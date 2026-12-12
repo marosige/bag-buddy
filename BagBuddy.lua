@@ -65,6 +65,7 @@ end)
 local HELP = {
     { "/bab", "open the settings" },
     { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
+    { "/bab sort", "sort the bags around your locked slots (the game's cleanup button does this too)" },
     { "/bab help", "list all commands" },
 }
 
@@ -77,6 +78,8 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         for _, row in ipairs(HELP) do
             DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. row[1] .. "|r  " .. row[2])
         end
+    elseif cmd == "sort" then
+        ns.StartSort()
     elseif cmd == "lock" then
         ns.SetLockMode(not ns.lockMode)
     else

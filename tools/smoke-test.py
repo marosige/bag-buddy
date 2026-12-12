@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Smoke test for Bag Buddy's sorter: runs the real Lua files against a mock of the WoW bag API.
+
+    python3 tools/smoke-test.py [seed]    (needs the `lupa` package)
+
+The mock bags behave like the game: picking up and putting down swaps or merges stacks, the
+cursor holds one stack. Checks: locked slots untouched, nothing lost, stacks merged, order right.
+"""
+import os, random, sys
+from lupa import LuaRuntime
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+LUA_MOCK = r'''
+local MAXSTACK = {}
+ITEMS = {}      -- itemID -> {name, class, sub, quality, stack}
+BAGS = {}       -- BAGS[bag][slot] = {itemID, count} or nil
+SIZES = { [0] = 16, [1] = 12, [2] = 8, [3] = 0, [4] = 0 }
+local cursor = nil   -- {itemID, count, bag, slot}
+local now = 0
+function GetTime() return now end
+function AdvanceTime(dt) now = now + dt end
+NUM_BAG_SLOTS = 4
+Enum = { BagSlotFlags = { DisableAutoSort = 1 } }
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) PRINTED[#PRINTED + 1] = m end }
+PRINTED = {}
+SlashCmdList = {}
+WOW_PROJECT_CAMELOT = nil
+function InCombatLockdown() return false end
+function UnitName() return "Tester" end
+function GetRealmName() return "Realm" end
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+function hooksecurefunc() end
+function CursorHasItem() return cursor ~= nil end
+function ClearCursor()
+    if cursor then
+        BAGS[cursor.bag][cursor.slot] = { itemID = cursor.itemID, count = cursor.count }
+        cursor = nil
+    end
+end
+C_Timer = { After = function(_, f) end }
+C_Texture = { GetAtlasInfo = function() return nil end }
+EVENT_FRAMES = {}
+function CreateFrame()
+    local f = { scripts = {}, events = {} }
+    setmetatable(f, { __index = function(t, k)
+        if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+        if k == "RegisterEvent" then return function(self, e) self.events[e] = true; EVENT_FRAMES[#EVENT_FRAMES + 1] = self end end
+        return function() return f end
+    end })
+    return f
+end
+BAG_CHANGED = false
+C_Container = {
+    GetContainerNumSlots = function(bag) return SIZES[bag] or 0 end,
+    GetContainerNumFreeSlots = function(bag) return 0, 0 end,
+    GetBackpackAutosortDisabled = function() return false end,
+    GetBagSlotFlag = function() return false end,
+    GetContainerItemInfo = function(bag, slot)
+        local it = BAGS[bag] and BAGS[bag][slot]
+        if not it then return nil end
+        local d = ITEMS[it.itemID]
+        return { itemID = it.itemID, stackCount = it.count, quality = d.quality, hyperlink = "item:" .. it.itemID, isLocked = false }
+    end,
+    PickupContainerItem = function(bag, slot)
+        BAG_CHANGED = true
+        local here = BAGS[bag][slot]
+        if not cursor then
+            if here then
+                BAGS[bag][slot] = nil
+                cursor = { itemID = here.itemID, count = here.count, bag = bag, slot = slot }
+            end
+            return
+        end
+        if not here then
+            BAGS[bag][slot] = { itemID = cursor.itemID, count = cursor.count }
+            cursor = nil
+        elseif here.itemID == cursor.itemID and ITEMS[here.itemID].stack > 1 then
+            local room = ITEMS[here.itemID].stack - here.count
+            local moved = math.min(room, cursor.count)
+            here.count = here.count + moved
+            cursor.count = cursor.count - moved
+            if cursor.count == 0 then cursor = nil end
+        else
+            BAGS[bag][slot] = { itemID = cursor.itemID, count = cursor.count }
+            cursor = { itemID = here.itemID, count = here.count, bag = bag, slot = slot }
+        end
+    end,
+    SortBags = function() ORIGINAL_SORT_CALLED = true end,
+}
+C_Item = {
+    GetItemInfoInstant = function(id) local d = ITEMS[id]; return id, "", "", "", 0, d.class, d.sub end,
+    GetItemInfo = function(x)
+        local id = type(x) == "string" and tonumber(x:match("item:(%d+)")) or x
+        local d = ITEMS[id]
+        return d.name, x, d.quality, 1, 1, "", "", d.stack
+    end,
+}
+function ItemSnapshot()
+    local out = {}
+    for bag = 0, 4 do
+        for slot = 1, SIZES[bag] do
+            local it = BAGS[bag][slot]
+            out[#out + 1] = it and (it.itemID .. ":" .. it.count) or "-"
+        end
+    end
+    return out
+end
+'''
+
+def main():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(LUA_MOCK)
+    g = lua.globals()
+    random.seed(int(sys.argv[1]) if len(sys.argv) > 1 else 7)
+
+    # item database
+    pool = []
+    for i in range(1, 26):
+        stack = random.choice([1, 1, 5, 20])
+        pool.append((i, f"Item{random.randint(0, 99):02d}", random.choice([0, 2, 4, 7, 12, 15, 0, 9]),
+                     random.randint(0, 3), random.choice([0, 1, 2, 3]), stack))
+    for (i, name, cls, sub, q, stack) in pool:
+        g.ITEMS[i] = lua.table(name=name, **{"class": cls}, sub=sub, quality=q, stack=stack)
+
+    sizes = {0: 16, 1: 12, 2: 8, 3: 0, 4: 0}
+    for bag in range(0, 5):
+        g.BAGS[bag] = lua.table()
+    placed = {}
+    for bag, size in sizes.items():
+        for slot in range(1, size + 1):
+            if random.random() < 0.7:
+                i, name, cls, sub, q, stack = random.choice(pool)
+                count = 1 if stack == 1 else random.randint(1, stack)
+                g.BAGS[bag][slot] = lua.table(itemID=i, count=count)
+
+    # shared addon table, like the game passes it
+    ns = lua.table()
+    loader = lua.eval("function(path, ns) local fn = assert(loadfile(path)); return fn('BagBuddy', ns) end")
+    for f in ("BagBuddy.lua", "Locks.lua", "Sort.lua"):
+        loader(os.path.join(ROOT, f), ns)
+
+    # fire ADDON_LOADED on the frame BagBuddy.lua made
+    for fr in list(g.EVENT_FRAMES.values()):
+        if fr.events["ADDON_LOADED"]:
+            fr.scripts["OnEvent"](fr, "ADDON_LOADED", "BagBuddy")
+    g.BagBuddyDB.showLocks = True
+
+    # lock a few slots: one with an item, one empty
+    locks = ["0:1", "0:2", "1:5", "2:3"]
+    g.BagBuddyDB.pins["Tester-Realm"] = lua.table()
+    pins = g.BagBuddyDB.pins["Tester-Realm"]
+    for k in locks:
+        b, s = map(int, k.split(":"))
+        it = g.BAGS[b][s]
+        pins[k] = it.itemID if it else 0
+
+    def snap():
+        return list(g.ItemSnapshot().values())
+
+    before = snap()
+    def total(sn):
+        t = {}
+        for e in sn:
+            if e != "-":
+                i, c = e.split(":"); t[i] = t.get(i, 0) + int(c)
+        return t
+    locked_before = {k: (g.BAGS[int(k.split(":")[0])][int(k.split(":")[1])] and
+                         (g.BAGS[int(k.split(":")[0])][int(k.split(":")[1])].itemID,
+                          g.BAGS[int(k.split(":")[0])][int(k.split(":")[1])].count)) for k in locks}
+
+    # wrapped SortBags must take over when locks exist
+    g.ORIGINAL_SORT_CALLED = False
+    g.C_Container.SortBags()
+    assert not g.ORIGINAL_SORT_CALLED, "SortBags should be ours when slots are locked"
+
+    # drive it like the game would: frames, server answer after every change
+    drv = [f for f in g.EVENT_FRAMES.values() if f.events["BAG_UPDATE_DELAYED"]][0]
+    steps = 0
+    while "OnUpdate" in drv.scripts and drv.scripts["OnUpdate"] is not None and steps < 5000:
+        g.AdvanceTime(0.1)
+        drv.scripts["OnUpdate"](drv, 0.1)
+        if g.BAG_CHANGED:
+            g.BAG_CHANGED = False
+            drv.scripts["OnEvent"](drv, "BAG_UPDATE_DELAYED")
+        steps += 1
+    assert steps < 5000, "sort never finished"
+
+    after = snap()
+    assert total(before) == total(after), "items were lost or created"
+    for k in locks:
+        b, s = map(int, k.split(":"))
+        it = g.BAGS[b][s]
+        now = (it.itemID, it.count) if it else None
+        assert now == locked_before[k], f"locked slot {k} changed: {locked_before[k]} -> {now}"
+
+    # unlocked slots: merged and ordered
+    seq = []
+    for bag in range(0, 5):
+        for slot in range(1, sizes[bag] + 1):
+            if f"{bag}:{slot}" in locks:
+                continue
+            it = g.BAGS[bag][slot]
+            seq.append(None if not it else (it.itemID, it.count))
+    # no gaps: once empty, always empty
+    first_empty = next((i for i, e in enumerate(seq) if e is None), len(seq))
+    assert all(e is None for e in seq[first_empty:]), "gap in the middle"
+    # at most one partial stack per item
+    partial = {}
+    for e in seq:
+        if e and g.ITEMS[e[0]].stack > e[1]:
+            partial[e[0]] = partial.get(e[0], 0) + 1
+    assert all(v <= 1 for v in partial.values()), f"partial stacks not merged: {partial}"
+    # order: same comparator as Sort.lua
+    CLASS_ORDER = {2: 1, 4: 2, 1: 3, 0: 4, 9: 5, 3: 6, 7: 7, 5: 8, 12: 9, 15: 10}
+    def key(e):
+        d = g.ITEMS[e[0]]
+        return (1 if d.quality == 0 else 0, CLASS_ORDER.get(d["class"], 50), d.sub, -d.quality, d.name, e[0], -e[1])
+    items = [e for e in seq if e]
+    assert items == sorted(items, key=key), "not in order"
+    print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
+    for m in g.PRINTED.values():
+        print("  chat:", m)
+
+main()
