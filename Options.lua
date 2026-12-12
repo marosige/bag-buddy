@@ -12,6 +12,9 @@ local SECTIONS = {
     { "Locked slots", {
         { "Show a lock mark on locked slots", "showLocks" },
     } },
+    { "Minimap", {
+        { "Show the minimap button", "showMinimapButton" },
+    } },
 }
 
 local function Build()
@@ -29,6 +32,15 @@ local function Build()
                 setting:SetValueChangedCallback(function() ns.Fire("settings") end)
             end
         end
+    end
+    -- a button that opens the review of unneeded items (the game's own button row, if this client has it)
+    if CreateSettingsButtonInitializer then
+        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Unneeded items"))
+        layout:AddInitializer(CreateSettingsButtonInitializer("Quest items you no longer need",
+            "Review...", function()
+                if SettingsPanel and SettingsPanel.Hide then HideUIPanel(SettingsPanel) end
+                ns.OpenCleanup()
+            end, nil, true))
     end
     Settings.RegisterAddOnCategory(cat)
     return cat
