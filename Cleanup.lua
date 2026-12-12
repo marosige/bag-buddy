@@ -41,10 +41,49 @@ ns.env = {
         return type(q) == "number" and q > 0 and q or nil
     end,
     relatedQuests = function(itemID) return Query(itemID, "relatedQuests") end,
+    logMention = function(name) return ns.QuestLogMention(name) end,
     isCompleted = function(q) return C_QuestLog.IsQuestFlaggedCompleted(q) and true or false end,
     isOnQuest = function(q) return C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(q) and true or false end,
     questName = function(q) return C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q) end,
 }
+
+---------------------------------------------------------------------------
+-- The quest log: which quest in it names the item in an objective ("1/9 Bloodscalp Tusk").
+-- The game's own "quest item" mark on bag items is not reliable here, the log is.
+---------------------------------------------------------------------------
+
+local logSnapshot, logTime = nil, -10
+
+local function LogSnapshot()
+    if logSnapshot and GetTime() - logTime < 1 then return logSnapshot end
+    local list = {}
+    if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo and C_QuestLog.GetQuestObjectives then
+        for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+            local info = C_QuestLog.GetInfo(i)
+            if info and not info.isHeader and info.questID then
+                local texts = {}
+                for _, o in ipairs(C_QuestLog.GetQuestObjectives(info.questID) or {}) do
+                    if o.text then table.insert(texts, o.text:lower()) end
+                end
+                table.insert(list, { title = info.title or ("quest " .. info.questID), texts = texts })
+            end
+        end
+    end
+    logSnapshot, logTime = list, GetTime()
+    return list
+end
+
+-- title of a quest in your log whose objectives name this item, or nil
+function ns.QuestLogMention(itemName)
+    if not itemName or itemName == "" then return nil end
+    local needle = itemName:lower()
+    for _, quest in ipairs(LogSnapshot()) do
+        for _, text in ipairs(quest.texts) do
+            if text:find(needle, 1, true) then return quest.title end
+        end
+    end
+    return nil
+end
 
 ---------------------------------------------------------------------------
 -- The verdict on one item (pure: it = { itemID, isQuest, questID, isActive })
@@ -58,6 +97,8 @@ end
 function ns.JudgeItem(it, env)
     env = env or ns.env
     if it.isActive then return nil, "a quest in your log uses it (the game marks it active)" end
+    local mention = it.name and env.logMention and env.logMention(it.name)
+    if mention then return nil, "your quest \"" .. mention .. "\" lists it in its objectives" end
 
     local quests, seen = {}, {}
     local function Add(q)
@@ -114,6 +155,7 @@ function ns.FindUnneeded()
                 local starts = ns.env.startQuest(info.itemID)
                 if isQuest or starts then
                     local verdict = ns.JudgeItem({
+                        name = info.itemName or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
                         itemID = info.itemID, isQuest = isQuest,
                         questID = q.questID, isActive = q.isActive,
                     })
@@ -173,6 +215,7 @@ function ns.ExplainItem(arg)
         end
     end
     local verdict, kept = ns.JudgeItem({
+        name = type(name) == "string" and name or nil,
         itemID = itemID, isQuest = classID == 12 or q.isQuestItem or false,
         questID = q.questID, isActive = q.isActive,
     })
