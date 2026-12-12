@@ -2,7 +2,9 @@
 Bag Buddy - sort that respects locked slots.
 No locked slots: the game's own sort runs, untouched. With locked slots Blizzard's sort cannot
 help (it has no way to skip a slot), so Bag Buddy sorts the carried bags itself: locked slots
-(and bags the game's "Ignore this bag > Cleanup" skips) are left alone, the rest is merged and ordered.
+(and bags the game's "Ignore this bag > Cleanup" skips) are left alone, the rest is merged and ordered,
+and a bag you assigned an item type to (bag menu > "Assign to": Equipment, Consumables, Profession
+Goods, Junk, Quest Items, Reagents) gets those items first, like the game's own sort does.
 
 How: every pass reads the real bags, plans a set of moves that touch different slots, does them
 (pick up A, put down on B, put back what came along), waits for the server (BAG_UPDATE_DELAYED
@@ -40,8 +42,9 @@ local function Less(x, y)
 end
 
 -- Returns a list of moves { a = from index, b = to index, merge = bool }, all on different slots.
+-- pos[i] describes the bag of position i (see below).
 -- Merges (partial stacks of one item) come first; when there are none, the ordering moves.
-function ns.PlanSort(cur, n)
+function ns.PlanSort(cur, n, pos)
     -- 1) merge partial stacks: smallest onto biggest
     local partial = {}
     for i = 1, n do
@@ -67,14 +70,68 @@ function ns.PlanSort(cur, n)
     end
     if #ops > 0 then return ops end
 
-    -- 2) order: target[i] is the entry that belongs in position i
+    -- 2) order: target[i] is the entry that belongs in position i.
+    -- pos[i] = { bag = bagID, cats = set of item categories the bag is assigned to, or nil }
     local items = {}
     for i = 1, n do
         if cur[i] then table.insert(items, cur[i]) end
     end
     table.sort(items, Less)
+
+    local bags, order = {}, {}
+    for i = 1, n do
+        local b = pos[i].bag
+        if not bags[b] then
+            bags[b] = { idx = {}, cats = pos[i].cats }
+            table.insert(order, b)
+        end
+        table.insert(bags[b].idx, i)
+    end
+
+    local function Matches(e, cats)
+        for c in pairs(e.cats) do
+            if cats[c] then return true end
+        end
+        return false
+    end
+
     local target = {}
-    for i = 1, n do target[i] = items[i] or false end
+    for i = 1, n do target[i] = false end
+    local taken = {}
+    -- assigned bags take their kind of item first (best first, in bag order)
+    for _, b in ipairs(order) do
+        local bg = bags[b]
+        if bg.cats then
+            local filled = 0
+            for k, e in ipairs(items) do
+                if filled >= #bg.idx then break end
+                if not taken[k] and Matches(e, bg.cats) then
+                    filled = filled + 1
+                    taken[k] = true
+                    target[bg.idx[filled]] = e
+                end
+            end
+        end
+    end
+    -- the rest: ordinary bags first, then what is left of the assigned bags
+    local rest = {}
+    for k, e in ipairs(items) do
+        if not taken[k] then table.insert(rest, e) end
+    end
+    local ri = 1
+    for pass = 1, 2 do
+        for _, b in ipairs(order) do
+            local bg = bags[b]
+            if (pass == 1) == (bg.cats == nil) then
+                for _, i in ipairs(bg.idx) do
+                    if not target[i] and rest[ri] then
+                        target[i] = rest[ri]
+                        ri = ri + 1
+                    end
+                end
+            end
+        end
+    end
 
     local used = {}
     for i = 1, n do
@@ -115,6 +172,7 @@ local function Meta(itemID, link)
         name, maxStack = n, stack
     end
     m = {
+        classID = classID,
         classRank = CLASS_ORDER[classID] or 50,
         subClassID = subClassID,
         name = name or "",
@@ -124,11 +182,48 @@ local function Meta(itemID, link)
     return m
 end
 
+-- which "Assign to" filters of a bag an item fits (an item can fit several)
+local function Categories(m, quality, bag, slot)
+    local c = {}
+    if quality == 0 then c.junk = true end
+    local isQuest = m.classID == 12
+    if not isQuest and C_Container.GetContainerItemQuestInfo then
+        local q = C_Container.GetContainerItemQuestInfo(bag, slot)
+        isQuest = q and q.isQuestItem or false
+    end
+    if isQuest then c.quest = true end
+    if m.classID == 2 or m.classID == 4 then c.equip = true end
+    if m.classID == 0 then c.consumable = true end
+    if m.classID == 7 then c.profession = true end
+    if m.classID == 5 then c.reagent = true end
+    return c
+end
+
+-- the bag's own "Assign to" filters as a set of categories, or nil
+local function BagCategories(bag)
+    if not (C_Container.GetBagSlotFlag and Enum.BagSlotFlags) then return nil end
+    local flags = Enum.BagSlotFlags
+    local map = {
+        { flags.ClassEquipment, "equip" }, { flags.ClassConsumables, "consumable" },
+        { flags.ClassProfessionGoods, "profession" }, { flags.ClassJunk, "junk" },
+        { flags.ClassQuestItems, "quest" }, { flags.ClassReagents, "reagent" },
+    }
+    local cats
+    for _, pair in ipairs(map) do
+        if pair[1] and C_Container.GetBagSlotFlag(bag, pair[1]) then
+            cats = cats or {}
+            cats[pair[2]] = true
+        end
+    end
+    return cats
+end
+
 local function ReadSlot(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if not info or not info.itemID then return false end
     local m = Meta(info.itemID, info.hyperlink)
     return {
+        cats = Categories(m, info.quality or 1, bag, slot),
         itemID = info.itemID,
         count = info.stackCount or 1,
         quality = info.quality or 1,
@@ -159,13 +254,15 @@ local function BuildGroups()
             family = family or 0
             local g = byFamily[family]
             if not g then
-                g = { slots = {} }
+                g = { slots = {}, pos = {} }
                 byFamily[family] = g
                 table.insert(groups, g)
             end
+            local cats = BagCategories(bag)
             for slot = 1, size do
                 if not ns.IsLocked(bag, slot) then
                     table.insert(g.slots, { bag = bag, slot = slot })
+                    table.insert(g.pos, { bag = bag, cats = cats })
                 end
             end
         end
@@ -227,7 +324,7 @@ local function Step()
         for _, g in ipairs(groups) do
             g.cur = {}
             for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot) end
-            g.ops = ns.PlanSort(g.cur, #g.slots)
+            g.ops = ns.PlanSort(g.cur, #g.slots, g.pos)
             total = total + #g.ops
         end
         if total == 0 then return Finish() end

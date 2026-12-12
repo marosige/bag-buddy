@@ -21,7 +21,8 @@ local now = 0
 function GetTime() return now end
 function AdvanceTime(dt) now = now + dt end
 NUM_BAG_SLOTS = 4
-Enum = { BagSlotFlags = { DisableAutoSort = 1 } }
+Enum = { BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8, ClassJunk = 16, ClassQuestItems = 32, ClassReagents = 64 } }
+BAGFLAGS = {}   -- BAGFLAGS[bag] = flag
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) PRINTED[#PRINTED + 1] = m end }
 PRINTED = {}
 SlashCmdList = {}
@@ -55,7 +56,8 @@ C_Container = {
     GetContainerNumSlots = function(bag) return SIZES[bag] or 0 end,
     GetContainerNumFreeSlots = function(bag) return 0, 0 end,
     GetBackpackAutosortDisabled = function() return false end,
-    GetBagSlotFlag = function() return false end,
+    GetBagSlotFlag = function(bag, flag) return BAGFLAGS[bag] == flag end,
+    GetContainerItemQuestInfo = function(bag, slot) return { isQuestItem = false } end,
     GetContainerItemInfo = function(bag, slot)
         local it = BAGS[bag] and BAGS[bag][slot]
         if not it then return nil end
@@ -146,6 +148,7 @@ def main():
             fr.scripts["OnEvent"](fr, "ADDON_LOADED", "BagBuddy")
     g.BagBuddyDB.showLocks = True
 
+    g.BAGFLAGS[2] = 32   # bag 2 is assigned to quest items
     # lock a few slots: one with an item, one empty
     locks = ["0:1", "0:2", "1:5", "2:3"]
     g.BagBuddyDB.pins["Tester-Realm"] = lua.table()
@@ -202,9 +205,16 @@ def main():
                 continue
             it = g.BAGS[bag][slot]
             seq.append(None if not it else (it.itemID, it.count))
-    # no gaps: once empty, always empty
-    first_empty = next((i for i, e in enumerate(seq) if e is None), len(seq))
-    assert all(e is None for e in seq[first_empty:]), "gap in the middle"
+    items = [e for e in seq if e]
+    # assigned bag: quest items (class 12) go into bag 2 first, other items only when the rest is full
+    quest_total = sum(1 for e in items if g.ITEMS[e[0]]["class"] == 12)
+    bag2 = [g.BAGS[2][s] for s in range(1, sizes[2] + 1) if f"2:{s}" not in locks]
+    bag2_free = len(bag2)
+    bag2_quest = sum(1 for it in bag2 if it and g.ITEMS[it.itemID]["class"] == 12)
+    assert bag2_quest == min(quest_total, bag2_free), f"quest items not in the assigned bag: {bag2_quest}/{min(quest_total, bag2_free)}"
+    others_empty = any(e is None for e in seq)
+    bag2_other = sum(1 for it in bag2 if it and g.ITEMS[it.itemID]["class"] != 12)
+    assert not (bag2_other and others_empty), "ordinary items in the assigned bag while room is left elsewhere"
     # at most one partial stack per item
     partial = {}
     for e in seq:
@@ -216,8 +226,15 @@ def main():
     def key(e):
         d = g.ITEMS[e[0]]
         return (1 if d.quality == 0 else 0, CLASS_ORDER.get(d["class"], 50), d.sub, -d.quality, d.name, e[0], -e[1])
-    items = [e for e in seq if e]
-    assert items == sorted(items, key=key), "not in order"
+    # order check: bag 2 (assigned) region and the rest region are each sorted
+    region2, rest = [], []
+    for bag in range(0, 5):
+        for slot in range(1, sizes[bag] + 1):
+            if f"{bag}:{slot}" in locks: continue
+            it = g.BAGS[bag][slot]
+            if it: (region2 if bag == 2 else rest).append((it.itemID, it.count))
+    assert region2 == sorted(region2, key=key), "assigned bag not in order"
+    assert rest == sorted(rest, key=key), "not in order"
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)
