@@ -72,15 +72,19 @@ local GOLD = { 1, 0.82, 0 }
 local function Decorate(button)
     if button.bagBuddyLock then return end
 
-    -- a locked slot is easy to spot: a gold frame, a soft tint and a lock on a dark disc
+    -- a locked slot always shows a lock on a dark disc; the gold frame and tint only in lock mode
     local mark = CreateFrame("Frame", nil, button)
     mark:SetAllPoints(button)
     mark:SetFrameLevel(button:GetFrameLevel() + 5)
     mark:EnableMouse(false)
 
+    local editParts = {}
+    mark.editParts = editParts
+
     local tint = mark:CreateTexture(nil, "OVERLAY", nil, 5)
     tint:SetAllPoints()
     tint:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.18)
+    table.insert(editParts, tint)
 
     local function Edge(p1, p2, w, h)
         local t = mark:CreateTexture(nil, "OVERLAY", nil, 6)
@@ -88,6 +92,7 @@ local function Decorate(button)
         t:SetPoint(p1); t:SetPoint(p2)
         if w then t:SetWidth(w) end
         if h then t:SetHeight(h) end
+        table.insert(editParts, t)
     end
     Edge("TOPLEFT", "TOPRIGHT", nil, 2)
     Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 2)
@@ -134,6 +139,7 @@ local function RefreshFrame(frame)
         Decorate(button)
         local locked = ns.IsLocked(button:GetBagID(), button:GetID())
         button.bagBuddyLock:SetShown(locked and ns.db.showLocks)
+        for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
         -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
         button.bagBuddyCatcher:SetShown(ns.lockMode)
         button.bagBuddyCatcher.yellow:SetShown(not locked)
