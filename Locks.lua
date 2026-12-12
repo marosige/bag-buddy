@@ -67,24 +67,59 @@ local function Toggle(bag, slot)
     ns.RefreshLocks()
 end
 
+local GOLD = { 1, 0.82, 0 }
+
 local function Decorate(button)
     if button.bagBuddyLock then return end
 
-    local lock = button:CreateTexture(nil, "OVERLAY", nil, 7)
-    lock:SetSize(14, 14)
-    lock:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
+    -- a locked slot is easy to spot: a gold frame, a soft tint and a lock on a dark disc
+    local mark = CreateFrame("Frame", nil, button)
+    mark:SetAllPoints(button)
+    mark:SetFrameLevel(button:GetFrameLevel() + 5)
+    mark:EnableMouse(false)
+
+    local tint = mark:CreateTexture(nil, "OVERLAY", nil, 5)
+    tint:SetAllPoints()
+    tint:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.18)
+
+    local function Edge(p1, p2, w, h)
+        local t = mark:CreateTexture(nil, "OVERLAY", nil, 6)
+        t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+        t:SetPoint(p1); t:SetPoint(p2)
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+    end
+    Edge("TOPLEFT", "TOPRIGHT", nil, 2)
+    Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 2)
+    Edge("TOPLEFT", "BOTTOMLEFT", 2, nil)
+    Edge("TOPRIGHT", "BOTTOMRIGHT", 2, nil)
+
+    local disc = mark:CreateTexture(nil, "OVERLAY", nil, 6)
+    disc:SetSize(20, 20)
+    disc:SetPoint("TOPRIGHT", mark, "TOPRIGHT", 3, 3)
+    disc:SetColorTexture(0, 0, 0, 0.75)
+    local mask = mark:CreateMaskTexture()
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(disc)
+    disc:AddMaskTexture(mask)
+
+    local lock = mark:CreateTexture(nil, "OVERLAY", nil, 7)
+    lock:SetSize(16, 16)
+    lock:SetPoint("CENTER", disc, "CENTER", 0, 0)
     SetLockLook(lock)
-    lock:Hide()
-    button.bagBuddyLock = lock
+
+    mark:Hide()
+    button.bagBuddyLock = mark
 
     -- a plain button over the slot, only shown in lock mode: the click never reaches the item
     local catcher = CreateFrame("Button", nil, button)
     catcher:SetAllPoints(button)
     catcher:SetFrameLevel(button:GetFrameLevel() + 10)
     catcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    local tint = catcher:CreateTexture(nil, "OVERLAY")
-    tint:SetAllPoints()
-    tint:SetColorTexture(1, 0.82, 0, 0.18)
+    local yellow = catcher:CreateTexture(nil, "OVERLAY")
+    yellow:SetAllPoints()
+    yellow:SetColorTexture(1, 0.82, 0, 0.22)
+    catcher.yellow = yellow
     catcher:SetScript("OnClick", function(self)
         local parent = self:GetParent()
         Toggle(parent:GetBagID(), parent:GetID())
@@ -99,7 +134,9 @@ local function RefreshFrame(frame)
         Decorate(button)
         local locked = ns.IsLocked(button:GetBagID(), button:GetID())
         button.bagBuddyLock:SetShown(locked and ns.db.showLocks)
+        -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
         button.bagBuddyCatcher:SetShown(ns.lockMode)
+        button.bagBuddyCatcher.yellow:SetShown(not locked)
     end
 end
 
