@@ -1,0 +1,82 @@
+--[[
+Bag Buddy - core: saved variables, events, slash commands.
+Makes the game's own bags better (it does not replace them): items locked to
+fixed slots, and "make room" by dropping the least valuable items.
+]]
+
+local ADDON, ns = ...
+
+local PREFIX = "|cff66ccffBag Buddy|r: "
+
+-- account-wide saved variables; every key a setting or data table has a default here
+ns.DEFAULTS = {
+    showLocks = true,   -- draw the lock mark on locked slots
+}
+
+-- Forever detection (Blizzard's "Camelot" client)
+ns.isForever = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
+
+function ns.Print(msg)
+    DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
+end
+
+---------------------------------------------------------------------------
+-- Tiny event bus: ns.On("settings", fn) / ns.Fire("settings")
+---------------------------------------------------------------------------
+
+local listeners = {}
+
+function ns.On(name, fn)
+    listeners[name] = listeners[name] or {}
+    table.insert(listeners[name], fn)
+end
+
+function ns.Fire(name, ...)
+    for _, fn in ipairs(listeners[name] or {}) do fn(...) end
+end
+
+---------------------------------------------------------------------------
+-- Saved variables
+---------------------------------------------------------------------------
+
+local function InitDB()
+    BagBuddyDB = BagBuddyDB or {}
+    for key, value in pairs(ns.DEFAULTS) do
+        if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
+    end
+    -- pins[Name-Realm] = { ["bag:slot"] = itemID } : filled in by the lock feature
+    BagBuddyDB.pins = BagBuddyDB.pins or {}
+    ns.db = BagBuddyDB
+end
+
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("ADDON_LOADED")
+frame:SetScript("OnEvent", function(self, event, name)
+    if name ~= ADDON then return end
+    self:UnregisterEvent("ADDON_LOADED")
+    InitDB()
+    ns.Fire("loaded")
+end)
+
+---------------------------------------------------------------------------
+-- Slash commands
+---------------------------------------------------------------------------
+
+local HELP = {
+    { "/bab", "open the settings" },
+    { "/bab help", "list all commands" },
+}
+
+SLASH_BAGBUDDY1 = "/bab"
+SLASH_BAGBUDDY2 = "/bagbuddy"
+SlashCmdList["BAGBUDDY"] = function(msg)
+    local cmd = (msg or ""):lower():match("^%s*(%S*)")
+    if cmd == "help" or cmd == "?" then
+        ns.Print("commands:")
+        for _, row in ipairs(HELP) do
+            DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. row[1] .. "|r  " .. row[2])
+        end
+    else
+        ns.OpenSettings()
+    end
+end

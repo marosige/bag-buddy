@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Bag Buddy
+## Notes: Lock items to fixed bag slots, and free bag space with one click by dropping the least valuable items.
+## Author: marosige
+## Version: 0.1.0
+## SavedVariables: BagBuddyDB
+## Category: Interface Enhancements
+
+BagBuddy.lua
+Options.lua
