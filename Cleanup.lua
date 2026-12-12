@@ -372,9 +372,20 @@ local function Row(i)
     row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -2)
     row.name:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
     row.name:SetJustifyH("LEFT")
+    -- "?": the item's Wowhead page (with the comments) as a link to copy
+    local help = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    help:SetSize(22, 20)
+    help:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -2, 2)
+    help:SetText("?")
+    help:SetScript("OnClick", function()
+        local e = row.entry
+        if e then StaticPopup_Show("BAGBUDDY_LINK", nil, nil, "https://www.wowhead.com/classic/item=" .. e.itemID) end
+    end)
+    row.help = help
+
     row.reason = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.reason:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
-    row.reason:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    row.reason:SetPoint("RIGHT", help, "LEFT", -4, 0)
     row.reason:SetJustifyH("LEFT")
 
     rows[i] = row
@@ -478,6 +489,27 @@ StaticPopupDialogs["BAGBUDDY_DELETE"] = {
     OnAccept = function()
         ns.DeleteEntries(CheckedEntries())
     end,
+}
+
+-- the link goes into an edit box (the game cannot copy to the clipboard on its own): Ctrl+C
+StaticPopupDialogs["BAGBUDDY_LINK"] = {
+    text = "Press Ctrl+C to copy the link, then paste it into your browser.",
+    button1 = OKAY or "OK",
+    hasEditBox = true,
+    editBoxWidth = 320,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    OnShow = function(self, data)
+        local box = self.GetEditBox and self:GetEditBox() or self.editBox or self.EditBox
+        if box then
+            box:SetText(data or "")
+            box:HighlightText()
+            box:SetFocus()
+        end
+    end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    EditBoxOnEnterPressed = function(self) self:GetParent():Hide() end,
 }
 
 function ns.OpenCleanup()
