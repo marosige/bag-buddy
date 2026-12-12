@@ -50,10 +50,10 @@ local function QuestLabel(env, q)
     return env.questName(q) or ("quest " .. q)
 end
 
--- returns nil (keep it) or { confidence = "high" | "medium" | "low", reason = text }
+-- Returns { confidence = "high" | "medium" | "low", reason = text }, or nil plus the reason it is kept.
 function ns.JudgeItem(it, env)
     env = env or ns.env
-    if it.isActive then return nil end   -- the game says a quest in your log uses it
+    if it.isActive then return nil, "a quest in your log uses it (the game marks it active)" end
 
     local quests, seen = {}, {}
     local function Add(q)
@@ -62,31 +62,36 @@ function ns.JudgeItem(it, env)
             table.insert(quests, q)
         end
     end
-    Add(env.startQuest(it.itemID))
+    local starts = env.startQuest(it.itemID)
+    Add(starts)
     for _, q in ipairs(env.relatedQuests(it.itemID) or {}) do Add(q) end
     if it.questID then Add(it.questID) end
 
     local done, pending = {}, {}
     for _, q in ipairs(quests) do
-        if env.isOnQuest(q) then return nil end
+        if env.isOnQuest(q) then return nil, "it belongs to " .. QuestLabel(env, q) .. ", which is in your log" end
         if env.isCompleted(q) then table.insert(done, q) else table.insert(pending, q) end
     end
 
     -- the item starts a quest you have not done: keep it
-    local starts = env.startQuest(it.itemID)
-    if starts and not env.isCompleted(starts) then return nil end
-    if it.questID and not env.isCompleted(it.questID) then return nil end
+    if starts and not env.isCompleted(starts) then
+        return nil, "it starts " .. QuestLabel(env, starts) .. ", which you have not done"
+    end
+    if it.questID and not env.isCompleted(it.questID) then
+        return nil, "the game ties it to " .. QuestLabel(env, it.questID) .. ", which you have not done"
+    end
 
     if #done > 0 and #pending == 0 then
         return { confidence = "high", reason = "Done: " .. QuestLabel(env, done[1]) }
     elseif #done > 0 then
         return { confidence = "medium", reason = "Done: " .. QuestLabel(env, done[1]) .. " (other quests with it are not)" }
     elseif #pending > 0 then
-        return nil   -- only quests you have not done mention it: it may still be needed
+        -- not in your log and not done: useless until you take that quest, but you might
+        return { confidence = "low", reason = "Not in your log: " .. QuestLabel(env, pending[1]) }
     elseif it.isQuest then
         return { confidence = "low", reason = "No quest in your log uses it" }
     end
-    return nil
+    return nil, "it is not a quest item and no quest is known for it"
 end
 
 local RANK = { high = 1, medium = 2, low = 3 }
@@ -124,6 +129,53 @@ function ns.FindUnneeded()
         return a.slot < b.slot
     end)
     return list
+end
+
+-- /bab why <item link or id>: what the addon knows about an item and why it is (not) listed
+function ns.ExplainItem(arg)
+    local itemID = tonumber((arg or ""):match("item:(%d+)")) or tonumber((arg or ""):match("^%s*(%d+)%s*$"))
+    if not itemID then
+        ns.Print("usage: /bab why <item link>  (shift-click the item to put its link here)")
+        return
+    end
+    local name = C_Item.GetItemInfo and C_Item.GetItemInfo(itemID) or ("item " .. itemID)
+    ns.Print(name .. " (" .. itemID .. ")")
+
+    local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(itemID))
+    local found
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if not found and info and info.itemID == itemID then found = { bag = bag, slot = slot } end
+        end
+    end
+    local q = {}
+    if found and C_Container.GetContainerItemQuestInfo then
+        q = C_Container.GetContainerItemQuestInfo(found.bag, found.slot) or {}
+    end
+    local function YN(v) return v and "yes" or "no" end
+    ns.Print(string.format("  in your bags: %s | class %s | quest item: %s | game quest id: %s | active: %s",
+        YN(found), tostring(classID), YN(q.isQuestItem), tostring(q.questID), YN(q.isActive)))
+
+    if not ns.env.hasDatabase() then
+        ns.Print("  Questie database: not found (install Questie for quest data)")
+    else
+        local starts = ns.env.startQuest(itemID)
+        ns.Print("  Questie: starts quest " .. tostring(starts))
+        for _, quest in ipairs(ns.env.relatedQuests(itemID) or {}) do
+            local state = ns.env.isOnQuest(quest) and "in your log" or (ns.env.isCompleted(quest) and "done" or "not done")
+            ns.Print(string.format("  Questie: related quest %d %s: %s", quest, ns.env.questName(quest) or "", state))
+        end
+    end
+    local verdict, kept = ns.JudgeItem({
+        itemID = itemID, isQuest = classID == 12 or q.isQuestItem or false,
+        questID = q.questID, isActive = q.isActive,
+    })
+    if verdict then
+        ns.Print("  verdict: listed (" .. verdict.confidence .. "): " .. verdict.reason)
+    else
+        ns.Print("  verdict: kept, " .. tostring(kept))
+    end
 end
 
 ---------------------------------------------------------------------------

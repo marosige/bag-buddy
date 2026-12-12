@@ -254,7 +254,9 @@ def main():
     assert judge(base, env(related=[10], done=[10], names={10: "Old Letter"}))[0] == "high"
     assert "Old Letter" in judge(base, env(related=[10], done=[10], names={10: "Old Letter"}))[1]
     assert judge(base, env(related=[10, 11], done=[10]))[0] == "medium"
-    assert judge(base, env(related=[11])) is None, "only undone quests: keep"
+    assert judge(base, env(related=[11]))[0] == "low", "only undone quests, not in the log: low"
+    assert judge(dict(itemID=1, isQuest=False), env(related=[11]))[0] == "low"
+    assert judge(base, env(related=[11], on=[11])) is None, "its quest is in the log: keep"
     assert judge(base, env(related=[10], done=[10], on=[10])) is None, "quest in the log: keep"
     assert judge(base, env(start=12)) is None, "starts a quest you have not done: keep"
     assert judge(base, env(start=12, done=[12]))[0] == "high"

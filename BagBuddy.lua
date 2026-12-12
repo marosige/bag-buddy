@@ -66,6 +66,7 @@ local HELP = {
     { "/bab", "open the settings" },
     { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
     { "/bab clean", "review the items you most likely don't need any more, and delete them" },
+    { "/bab why <item>", "what Bag Buddy knows about an item and why it is (not) in the review list" },
     { "/bab sort", "sort the bags around your locked slots (the game's cleanup button does this too)" },
     { "/bab help", "list all commands" },
 }
@@ -74,11 +75,14 @@ SLASH_BAGBUDDY1 = "/bab"
 SLASH_BAGBUDDY2 = "/bagbuddy"
 SlashCmdList["BAGBUDDY"] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
+    local rest = (msg or ""):match("^%s*%S+%s+(.*)$")
     if cmd == "help" or cmd == "?" then
         ns.Print("commands:")
         for _, row in ipairs(HELP) do
             DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. row[1] .. "|r  " .. row[2])
         end
+    elseif cmd == "why" then
+        ns.ExplainItem(rest)
     elseif cmd == "clean" then
         ns.OpenCleanup()
     elseif cmd == "sort" then
