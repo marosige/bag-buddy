@@ -353,9 +353,9 @@ def main():
     assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=31, equippedIlvl=31) == 4
     assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31) == 6, "maybe an upgrade: last"
     assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=10) == 6, "empty slot: maybe an upgrade"
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31, unusable="Plate") == 2, "can't wear it: early"
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31, unusable="Plate") == 3, "can't wear it: early"
     assert room(classID=7, unusable="Plate") == 5, "only gear is judged by the red tooltip"
-    assert room(classID=0, minLevel=5) == 3, "outdated food (before not-an-upgrade gear)"
+    assert room(classID=0, minLevel=5) == 2, "outdated food: before unusable gear"
     assert room(classID=0, minLevel=30) == 5, "level 30 food at level 40 is still fine"
     assert room(classID=7) == 5
     # the order: a 5c single goes before 20 x 3c (the stack is worth more per slot)

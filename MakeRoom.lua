@@ -4,8 +4,8 @@ vendor around (a dungeon run). Nothing is ticked, you choose; deleting is for go
 
 The order (what goes first), then cheapest bag slot first inside each group:
   1 Junk              grey items
-  2 Can't use         gear the tooltip shows in red (armor type or weapon you can't use, wrong class ...)
-  3 Outdated          consumables whose level requirement is far below your level
+  2 Outdated          consumables whose level requirement is far below your level (cheap)
+  3 Can't use         gear the tooltip shows in red (armor type or weapon you can't use, wrong class ...)
   4 Not an upgrade    gear whose item level is not above what you wear in that slot
   5 Low value         everything else that sells for something
   6 Could be upgrade  gear above what you wear (or for an empty slot): last, so you think twice
@@ -17,7 +17,7 @@ epic gear, items that can't be sold (their worth is unknown), locked slots, item
 
 local ADDON, ns = ...
 
-local TIER_COLOR = { "ff9d9d9d", "ffff9a3c", "ffffd100", "ffffd100", "ffffffff", "ffff6060" }
+local TIER_COLOR = { "ff9d9d9d", "ffffd100", "ffff9a3c", "ffffd100", "ffffffff", "ffff6060" }
 local NEVER_CLASS = {
     [1] = true,   -- container
     [5] = true,   -- reagent
@@ -49,7 +49,7 @@ function ns.JudgeRoom(it, ctx)
 
     local gear = (it.classID == 2 or it.classID == 4) and not NOT_GEAR[it.equipLoc or ""]
     if gear and it.unusable then
-        return { tier = 2, reason = "You can't use it: " .. it.unusable .. "." }
+        return { tier = 3, reason = "You can't use it: " .. it.unusable .. "." }
     end
     if gear and it.ilvl then
         if it.equippedIlvl and it.ilvl <= it.equippedIlvl then
@@ -60,7 +60,7 @@ function ns.JudgeRoom(it, ctx)
             or string.format("Could be an upgrade: item level %d, the slot is empty.", it.ilvl) }
     end
     if it.classID == 0 and (it.minLevel or 0) > 0 and it.minLevel + OUTDATED_GAP <= (ctx.level or 1) then
-        return { tier = 3, reason = string.format("Outdated: needs level %d, you are %d.", it.minLevel, ctx.level) }
+        return { tier = 2, reason = string.format("Outdated: needs level %d, you are %d.", it.minLevel, ctx.level) }
     end
     return { tier = 5, reason = "Low value for the space it takes." }
 end
