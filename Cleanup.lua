@@ -570,9 +570,9 @@ local function UpdateButton()
     window.intro:SetText(INTRO .. (ns.IsIndexing() and "\n|cffffd100Checking the quest database, one moment...|r" or ""))
 end
 
--- The Wowhead page to copy: the quest when we know it, else the item (comments often say what an item is for)
+-- The Wowhead page to copy: always the item's (its comments say whether you can throw it away;
+-- a quest page's comments are about how to do the quest)
 local function Link(e)
-    if e.quest then return "https://www.wowhead.com/classic/quest=" .. e.quest.id end
     return "https://www.wowhead.com/classic/item=" .. e.itemID
 end
 
