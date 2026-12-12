@@ -5,9 +5,10 @@ a confirmation. Nothing is ever deleted on its own.
 
 What counts as unneeded (quest-related items so far: the quest item you still carry from a quest you
 abandoned, or from one you finished):
-  high   a quest item (item class "Quest") that no quest in your log uses, or an item whose quests are
-         all done; "high" needs the Questie database to be sure no log quest needs it as a tool
-  medium the same without the Questie database, or done quests mixed with quests not done
+  high   an item whose quests are all done, or a quest item of a quest that is not in your log
+         (needs the Questie database to be sure no log quest needs it as a tool)
+  medium a quest item no quest is known for (Questie lacks it) that none in your log needs; or the
+         same as high without the Questie database; or done quests mixed with quests not done
   low    not a quest item itself, but Questie ties it to a quest that is not in your log
 Never listed: items a quest in your log names or needs (objective text, Questie's quest data), items
 that begin a quest you can still do, locked slots. Only "high" is ticked at first.
@@ -141,6 +142,16 @@ ns.env = {
     logMention = function(name, itemID) return ns.QuestLogMention(name, itemID) end,
     isCompleted = function(q) return C_QuestLog.IsQuestFlaggedCompleted(q) and true or false end,
     isOnQuest = function(q) return C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(q) and true or false end,
+    questZone = function(q)
+        local db = QuestieDB()
+        if not (db and db.QueryQuestSingle) then return nil end
+        local ok, zone = pcall(db.QueryQuestSingle, q, "zoneOrSort")
+        -- positive = a zone (area id); negative = a sort like a class or profession: no zone to show
+        if ok and type(zone) == "number" and zone > 0 and C_Map and C_Map.GetAreaInfo then
+            return C_Map.GetAreaInfo(zone)
+        end
+        return nil
+    end,
     questName = function(q)
         local name = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q)
         if name then return name end
@@ -222,7 +233,10 @@ end
 ---------------------------------------------------------------------------
 
 local function QuestLabel(env, q)
-    return env.questName(q) or ("quest " .. q)
+    local label = env.questName(q) or ("quest " .. q)
+    local zone = env.questZone and env.questZone(q)
+    if zone then label = label .. " (" .. zone .. ")" end
+    return label
 end
 
 -- "high" only when the Questie database could rule out a quest in your log needing it as a tool
@@ -275,7 +289,9 @@ function ns.JudgeItem(it, env)
     elseif #pending > 0 then
         return { confidence = "low", reason = "Not in your log: " .. QuestLabel(env, pending[1]) }
     elseif it.isQuest then
-        return { confidence = Sure(env), reason = "Leftover quest item: no quest in your log needs it" }
+        -- no quest is known for it (Questie lacks it): it is a quest item and nothing in your log
+        -- needs it, but we can't say which quest it came from
+        return { confidence = "medium", reason = "Quest item, no quest known for it; none in your log needs it" }
     end
     return nil, "it is not a quest item and no quest is known for it"
 end
@@ -602,6 +618,25 @@ local function CreateWindow()
         if n > 0 then StaticPopup_Show("BAGBUDDY_DELETE", n) end
     end)
     f.delete = del
+
+    local function SelectAll(on)
+        checked = {}
+        if on then
+            for _, e in ipairs(entries) do checked[Key(e)] = true end
+        end
+        f.touched = true
+        ns.RefreshCleanup()
+    end
+    local all = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    all:SetSize(86, 22)
+    all:SetPoint("BOTTOMLEFT", 16, 18)
+    all:SetText("Select all")
+    all:SetScript("OnClick", function() SelectAll(true) end)
+    local none = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    none:SetSize(86, 22)
+    none:SetPoint("BOTTOMRIGHT", -16, 18)
+    none:SetText("Select none")
+    none:SetScript("OnClick", function() SelectAll(false) end)
 
     f:SetScript("OnShow", function() f.touched = false; ns.RefreshCleanup() end)
     f:RegisterEvent("BAG_UPDATE_DELAYED")

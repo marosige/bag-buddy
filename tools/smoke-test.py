@@ -262,13 +262,13 @@ def main():
     assert judge(base, env(related=[11], db=False))[0] == "medium", "without the database: medium"
     assert judge(base, env(related=[11], on=[11])) is None, "its quest is in the log: keep"
     assert judge(base, env(related=[10], done=[10], on=[10])) is None, "quest in the log: keep"
-    assert judge(base, env(start=0))[0] == "high", "Questie says 0 = no quest"
+    assert judge(base, env(start=0))[0] == "medium", "Questie says 0 = no quest"
     assert judge(base, env(start=12)) is None, "starts a quest you have not done: keep"
     assert judge(base, env(start=12, done=[12]))[0] == "high"
     assert judge(dict(base, questID=13), env()) is None, "its quest is not done: keep"
     assert judge(dict(base, name="Bloodscalp Tusk"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"})) is None, "named in a quest of the log: keep"
-    assert judge(dict(base, name="Other"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"}))[0] == "high"
-    assert judge(base, env())[0] == "high", "leftover quest item"
+    assert judge(dict(base, name="Other"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"}))[0] == "medium"
+    assert judge(base, env())[0] == "medium", "quest item with no known quest: medium"
     assert judge(dict(itemID=1, isQuest=False), env()) is None, "not a quest item at all"
     print("ok: cleanup verdicts")
 
