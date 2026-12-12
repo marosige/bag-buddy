@@ -414,6 +414,7 @@ local function CreateWindow()
     local title = "Bag Buddy - Make Room"
     if f.SetTitle then f:SetTitle(title) elseif f.TitleText then f.TitleText:SetText(title) end
     table.insert(UISpecialFrames, "BagBuddyRoomWindow")
+    ns.AddTabs(f, "room")
 
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     intro:SetPoint("TOPLEFT", 74, -28)
@@ -513,6 +514,7 @@ StaticPopupDialogs["BAGBUDDY_DELETE_ROOM"] = {
 }
 
 function ns.OpenRoom()
+    ns.lastTab = "room"
     if not window then
         local ok, result = pcall(CreateWindow)
         if not ok then

@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: Bag Buddy
+## Notes: Lock items to fixed bag slots, and free bag space with one click by dropping the least valuable items.
+## Author: marosige
+## Version: 0.1.27
+## SavedVariables: BagBuddyDB
+## Category: Interface Enhancements
+## IconTexture: Interface\AddOns\BagBuddy\icon.tga
+
+BagBuddy.lua
+Options.lua
+Locks.lua
+BagMenu.lua
+Sort.lua
+Notes.lua
+Tabs.lua
+Cleanup.lua
+MakeRoom.lua
+BagButton.lua
+Minimap.lua

@@ -815,7 +815,7 @@ local function CreateWindow()
         local tex = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
         if tex and tex.SetTexture then tex:SetTexture(ICON_PATH) end
     end
-    f:SetSize(560, 580)
+    f:SetSize(560, 600)
     f:SetPoint("CENTER")
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
@@ -827,6 +827,7 @@ local function CreateWindow()
     local title = "Bag Buddy - Unneeded Items"
     if f.SetTitle then f:SetTitle(title) elseif f.TitleText then f.TitleText:SetText(title) end
     table.insert(UISpecialFrames, "BagBuddyCleanupWindow")
+    ns.AddTabs(f, "quest")
 
     -- the intro sits to the right of the portrait ring, above the list
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -929,6 +930,7 @@ StaticPopupDialogs["BAGBUDDY_DELETE"] = {
 }
 
 function ns.OpenCleanup()
+    ns.lastTab = "quest"
     if not window then
         local ok, result = pcall(CreateWindow)
         if not ok then
