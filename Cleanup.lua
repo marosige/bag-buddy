@@ -120,6 +120,56 @@ function ns.IndexItems(ids)
     end)
 end
 
+-- name of an area id: the client's, else Questie's own (dungeons ...)
+local function AreaName(areaID)
+    if type(areaID) ~= "number" or areaID <= 0 then return nil end
+    local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(areaID)
+    if name then return name end
+    local loader = _G.QuestieLoader
+    local zoneDB = loader and select(2, pcall(loader.ImportModule, loader, "ZoneDB"))
+    if type(zoneDB) == "table" and zoneDB.GetZoneName then
+        local ok, n = pcall(zoneDB.GetZoneName, areaID)
+        local _, unknown = pcall(zoneDB.GetZoneName, 0)
+        if ok and type(n) == "string" and n ~= unknown then return n end
+    end
+    return nil
+end
+
+-- "Warden Belamoore (Alterac Mountains)" for an NPC / object id
+local function EntityLabel(db, query, id)
+    if not query then return nil end
+    local okName, name = pcall(query, id, "name")
+    if not okName or type(name) ~= "string" then return nil end
+    local okZone, zone = pcall(query, id, "zoneID")
+    local area = okZone and AreaName(zone)
+    return area and (name .. " (" .. area .. ")") or name
+end
+
+-- where the item comes from, from Questie's item data: "Dropped by ...", "Found in ...", "Sold by ..."
+function ns.ItemSource(itemID)
+    local db = QuestieDB()
+    if not db then return nil end
+    local function List(key, query, verb)
+        local ids = Query(itemID, key)
+        if type(ids) ~= "table" then return nil end
+        local labels, total = {}, 0
+        for _, id in pairs(ids) do
+            total = total + 1
+            if #labels < 2 then
+                local label = EntityLabel(db, query, id)
+                if label then table.insert(labels, label) end
+            end
+        end
+        if #labels == 0 then return nil end
+        local text = verb .. " " .. table.concat(labels, ", ")
+        if total > #labels then text = text .. " +" .. (total - #labels) .. " more" end
+        return text
+    end
+    return List("npcDrops", db.QueryNPCSingle, "Dropped by")
+        or List("objectDrops", db.QueryObjectSingle, "Found in")
+        or List("vendors", db.QueryNPCSingle, "Sold by")
+end
+
 ns.env = {
     hasDatabase = function() return QuestieDB() ~= nil end,
     -- Questie answers 0 for "starts no quest"
@@ -157,16 +207,7 @@ ns.env = {
             local translated = select(2, pcall(l10n, name))
             return type(translated) == "string" and translated or name
         end
-        local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(zone)
-        if name then return name end
-        -- dungeons and the like: Questie's own zone names
-        local zoneDB = loader and select(2, pcall(loader.ImportModule, loader, "ZoneDB"))
-        if type(zoneDB) == "table" and zoneDB.GetZoneName then
-            local ok2, n = pcall(zoneDB.GetZoneName, zone)
-            local _, unknown = pcall(zoneDB.GetZoneName, 0)
-            if ok2 and type(n) == "string" and n ~= unknown then return n end
-        end
-        return nil
+        return AreaName(zone)
     end,
     questName = function(q)
         local name = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q)
@@ -352,6 +393,7 @@ function ns.FindUnneeded()
             local price = select(11, C_Item.GetItemInfo(info.itemID)) or 0
             table.insert(list, {
                 sell = price * (info.stackCount or 1),
+                source = ns.ItemSource(info.itemID),
                 bag = c.bag, slot = c.slot, itemID = info.itemID, link = info.hyperlink,
                 icon = info.iconFileID, count = info.stackCount or 1, quality = info.quality or 1,
                 confidence = verdict.confidence, reason = verdict.reason,
@@ -409,6 +451,7 @@ function ns.ExplainItem(arg)
         ns.Print("    " .. facts.lines[i])
     end
     local price = select(11, C_Item.GetItemInfo(itemID))
+    ns.Print("  source: " .. (ns.ItemSource(itemID) or "unknown (not in the Questie database)"))
     ns.Print("  vendor price: " .. ((price and price > 0) and GetCoinTextureString(price) or "none (it can't be sold)"))
     local verdict, kept = ns.JudgeItem({
         startsQuest = facts.startsQuest,
@@ -472,7 +515,7 @@ end
 -- The review window
 ---------------------------------------------------------------------------
 
-local ROW_H, ROWS_SHOWN = 40, 9
+local ROW_H, ROWS_SHOWN = 58, 9
 local INTRO = "Items you most likely don't need any more. Hover one to read it. Deleting is for good: an item with a vendor value can be sold instead."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
@@ -549,6 +592,12 @@ local function Row(i)
     row.reason:SetPoint("RIGHT", help, "LEFT", -4, 0)
     row.reason:SetJustifyH("LEFT")
 
+    row.source = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.source:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, -4)
+    row.source:SetPoint("RIGHT", help, "LEFT", -4, 0)
+    row.source:SetJustifyH("LEFT")
+    row.source:SetWordWrap(false)
+
     rows[i] = row
     return row
 end
@@ -574,6 +623,7 @@ function ns.RefreshCleanup()
         row.icon.tex:SetTexture(e.icon)
         row.name:SetText(e.link or ("item " .. e.itemID))
         row.reason:SetText(COLOR[e.confidence] .. e.confidence:gsub("^%l", string.upper) .. "|r  " .. e.reason)
+        row.source:SetText(e.source or "")
         row.price:SetText(e.sell > 0 and GetCoinTextureString(e.sell) or "|cff808080no vendor value|r")
         row.check:SetChecked(checked[Key(e)] and true or false)
         row:Show()

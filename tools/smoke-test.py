@@ -292,6 +292,25 @@ def main():
     assert list(ns.env.relatedQuests(999).values()) == [7]
     g.QuestieLoader = None
     print("ok: quest index")
+
+    # where an item comes from
+    g.C_Map = lua.eval("{ GetAreaInfo = function(id) if id == 2 then return 'Alterac Mountains' end end }")
+    g.QuestieLoader = lua.eval("""{ ImportModule = function(self, name) return {
+        QueryItemSingle = function(id, key)
+            if id == 3711 and key == "npcDrops" then return { 2415 } end
+            if id == 1 and key == "npcDrops" then return { 10, 11, 12 } end
+            return nil
+        end,
+        QueryNPCSingle = function(id, key)
+            if id == 2415 then return key == "name" and "Warden Belamoore" or 2 end
+            if key == "name" then return "Mob" .. id end
+            return nil
+        end } end }""")
+    assert ns.ItemSource(3711) == "Dropped by Warden Belamoore (Alterac Mountains)", ns.ItemSource(3711)
+    assert ns.ItemSource(1) == "Dropped by Mob10, Mob11 +1 more", ns.ItemSource(1)
+    assert ns.ItemSource(2) is None
+    g.QuestieLoader = None
+    print("ok: item source")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)
