@@ -9,7 +9,7 @@ Made for **World of Warcraft: Forever**.
 ## Planned features
 
 - **Locked slots** (works now): click the bag icon of a bag window, choose **Lock slots**, then click the slots you want to keep: a small lock appears. The fields sit in the game's own bag menu, like Trainer Buddy's *Hidden* in the trainer's filters. Locks are saved per character.
-- **Sort that respects locks** (works now): the game's cleanup button sorts as usual when nothing is locked; with locked slots Bag Buddy sorts the rest itself (merges stacks, junk last) and never touches a locked slot. Bags you set to *Ignore this bag > Cleanup* are skipped too. It prints how long it took.
+- **Sort that respects locks** (works now): the game's cleanup button sorts as usual when nothing is locked; with locked slots Bag Buddy sorts the rest itself (merges stacks, junk last) and never touches a locked slot. Bags you set to *Ignore this bag > Cleanup* are skipped too, and a bag you assigned an item type to (Equipment, Consumables, Profession Goods, Junk, Quest Items, Reagents) gets those items first. It prints how long it took.
 - **Make room**: need N free slots? Bag Buddy lists the least valuable items (by vendor price, junk first) and drops them after you confirm. Quest items and locked slots are never touched.
 
 ## Commands
