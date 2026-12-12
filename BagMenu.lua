@@ -7,9 +7,13 @@ local ADDON, ns = ...
 
 local function Fill(dropdown, root)
     local bagFrame = dropdown and dropdown.GetParent and dropdown:GetParent()
-    local bagID = bagFrame and bagFrame.GetBagID and bagFrame:GetBagID()
-    -- the backpack and the bags you carry, not the bank
-    if bagID == nil or not (ContainerFrame_IsHeldBag and ContainerFrame_IsHeldBag(bagID)) then return end
+    if not bagFrame then return end
+    -- the combined bag window, or a single backpack / carried bag window (not the bank)
+    local combined = bagFrame.IsCombinedBagContainer and bagFrame:IsCombinedBagContainer()
+    if not combined then
+        local bagID = bagFrame.GetBagID and bagFrame:GetBagID()
+        if bagID == nil or not (ContainerFrame_IsHeldBag and ContainerFrame_IsHeldBag(bagID)) then return end
+    end
 
     root:CreateDivider()
     root:CreateTitle("Bag Buddy")
@@ -33,6 +37,7 @@ end
 
 ns.On("loaded", function()
     if Menu and Menu.ModifyMenu then
-        Menu.ModifyMenu("MENU_CONTAINER_FRAME", Fill)
+        Menu.ModifyMenu("MENU_CONTAINER_FRAME", Fill)            -- separate bags
+        Menu.ModifyMenu("MENU_CONTAINER_FRAME_COMBINED", Fill)   -- combined bag
     end
 end)
