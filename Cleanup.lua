@@ -48,6 +48,27 @@ ns.env = {
 }
 
 ---------------------------------------------------------------------------
+-- What the item's own tooltip says ("Quest Item", "Begins a Quest", "Use:"): the game's quest
+-- flags on bag items are not reliable here, the tooltip is what you see too.
+function ns.TooltipFacts(bag, slot)
+    local facts = { lines = {} }
+    if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return facts end
+    local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
+    if not ok or not data then return facts end
+    if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, data) end
+    for _, line in ipairs(data.lines or {}) do
+        if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, line) end
+        local text = line.leftText
+        if type(text) == "string" and text ~= "" then
+            table.insert(facts.lines, text)
+            if ITEM_BIND_QUEST and text == ITEM_BIND_QUEST then facts.quest = true end
+            if ITEM_STARTS_QUEST and text == ITEM_STARTS_QUEST then facts.startsQuest = true end
+            if ITEM_SPELL_TRIGGER_ONUSE and text:find(ITEM_SPELL_TRIGGER_ONUSE, 1, true) == 1 then facts.use = true end
+        end
+    end
+    return facts
+end
+
 -- The quest log: which quest in it names the item in an objective ("1/9 Bloodscalp Tusk").
 -- The game's own "quest item" mark on bag items is not reliable here, the log is.
 ---------------------------------------------------------------------------
@@ -97,6 +118,7 @@ end
 function ns.JudgeItem(it, env)
     env = env or ns.env
     if it.isActive then return nil, "a quest in your log uses it (the game marks it active)" end
+    if it.startsQuest then return nil, "its tooltip says it begins a quest" end
     local mention = it.name and env.logMention and env.logMention(it.name)
     if mention then return nil, "your quest \"" .. mention .. "\" lists it in its objectives" end
 
@@ -151,16 +173,23 @@ function ns.FindUnneeded()
             if info and info.itemID and not ns.IsLocked(bag, slot) then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))
-                local isQuest = classID == 12 or q.isQuestItem or false
+                local facts = { lines = {} }
+                if classID == 12 or classID == 15 or q.isQuestItem then
+                    facts = ns.TooltipFacts(bag, slot)
+                end
+                local isQuest = classID == 12 or q.isQuestItem or facts.quest or false
                 local starts = ns.env.startQuest(info.itemID)
                 if isQuest or starts then
                     local verdict = ns.JudgeItem({
+                        startsQuest = facts.startsQuest,
                         name = info.itemName or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
                         itemID = info.itemID, isQuest = isQuest,
                         questID = q.questID, isActive = q.isActive,
                     })
                     if verdict then
+                        local price = select(11, C_Item.GetItemInfo(info.itemID)) or 0
                         table.insert(list, {
+                            sell = price * (info.stackCount or 1),
                             bag = bag, slot = slot, itemID = info.itemID, link = info.hyperlink,
                             icon = info.iconFileID, count = info.stackCount or 1, quality = info.quality or 1,
                             confidence = verdict.confidence, reason = verdict.reason,
@@ -214,9 +243,18 @@ function ns.ExplainItem(arg)
             ns.Print(string.format("  Questie: related quest %d %s: %s", quest, ns.env.questName(quest) or "", state))
         end
     end
+    local facts = found and ns.TooltipFacts(found.bag, found.slot) or { lines = {} }
+    ns.Print(string.format("  tooltip: quest item: %s | begins a quest: %s | has a Use effect: %s",
+        YN(facts.quest), YN(facts.startsQuest), YN(facts.use)))
+    for i = 2, math.min(#facts.lines, 7) do
+        ns.Print("    " .. facts.lines[i])
+    end
+    local price = select(11, C_Item.GetItemInfo(itemID))
+    ns.Print("  vendor price: " .. ((price and price > 0) and GetCoinTextureString(price) or "none (it can't be sold)"))
     local verdict, kept = ns.JudgeItem({
+        startsQuest = facts.startsQuest,
         name = type(name) == "string" and name or nil,
-        itemID = itemID, isQuest = classID == 12 or q.isQuestItem or false,
+        itemID = itemID, isQuest = classID == 12 or q.isQuestItem or facts.quest or false,
         questID = q.questID, isActive = q.isActive,
     })
     if verdict then
@@ -327,9 +365,12 @@ local function Row(i)
     icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row.icon = icon
 
+    row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -4)
+    row.price:SetJustifyH("RIGHT")
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -2)
-    row.name:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    row.name:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
     row.name:SetJustifyH("LEFT")
     row.reason = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.reason:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
@@ -361,6 +402,7 @@ function ns.RefreshCleanup()
         row.icon.tex:SetTexture(e.icon)
         row.name:SetText(e.link or ("item " .. e.itemID))
         row.reason:SetText(COLOR[e.confidence] .. e.confidence:gsub("^%l", string.upper) .. "|r  " .. e.reason)
+        row.price:SetText(e.sell > 0 and GetCoinTextureString(e.sell) or "|cff808080no vendor value|r")
         row.check:SetChecked(checked[Key(e)] and true or false)
         row:Show()
     end
@@ -398,7 +440,7 @@ local function CreateWindow()
     intro:SetPoint("TOPLEFT", 16, -34)
     intro:SetPoint("RIGHT", f, "RIGHT", -16, 0)
     intro:SetJustifyH("LEFT")
-    intro:SetText("Items you most likely don't need any more. Tick what to delete: they are gone for good.")
+    intro:SetText("Items you most likely don't need any more. Hover one to read it. Deleting is for good: an item with a vendor value can be sold instead.")
 
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 14, -80)
