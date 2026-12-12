@@ -34,6 +34,91 @@ local function Query(itemID, key)
     return ok and value or nil
 end
 
+-- Items a quest needs: its source item, the items it requires (tools) and its item objectives
+local function QuestieItemSet(questID, db)
+    db = db or QuestieDB()
+    if not (db and db.QueryQuestSingle) then return nil end
+    local function Q(key)
+        local ok, v = pcall(db.QueryQuestSingle, questID, key)
+        return ok and v or nil
+    end
+    local set = {}
+    local src = Q("sourceItemId")
+    if type(src) == "number" and src > 0 then set[src] = true end
+    local req = Q("requiredSourceItems")
+    if type(req) == "table" then
+        for _, id in pairs(req) do
+            if type(id) == "number" and id > 0 then set[id] = true end
+        end
+    end
+    local obj = Q("objectives")
+    if type(obj) == "table" and type(obj[3]) == "table" then
+        for _, o in pairs(obj[3]) do
+            if type(o) == "table" and type(o[1]) == "number" then set[o[1]] = true end
+        end
+    end
+    return set
+end
+
+-- Questie's item data often lacks the link "this item belongs to quest N" that its quest data has
+-- (a quest's objective / tool items). So for the items we judge, every quest is read once (in small
+-- slices over a few seconds) and the items each needs are noted: reverse[itemID] = { questID, ... }.
+local reverse, scanned = {}, {}
+local pending, queue, qpos = nil, nil, 0
+
+local function Indexing() return queue ~= nil end
+ns.IsIndexing = Indexing
+
+-- one slice of the scan; returns true while there is more to do
+function ns.StepIndex(budgetMs)
+    if not queue then return false end
+    local db = QuestieDB()
+    local clock = debugprofilestop or function() return GetTime() * 1000 end
+    local started = clock()
+    while clock() - started < budgetMs do
+        qpos = qpos + 1
+        local q = queue[qpos]
+        if q == nil then
+            pending, queue = nil, nil
+            return false
+        end
+        local set = db and QuestieItemSet(q, db)
+        if set then
+            for id in pairs(pending) do
+                if set[id] then table.insert(reverse[id], q) end
+            end
+        end
+    end
+    return true
+end
+
+local indexer = CreateFrame("Frame")
+
+function ns.IndexItems(ids)
+    local db = QuestieDB()
+    if not (db and db.QuestPointers and db.QueryQuestSingle) then return end
+    local add = false
+    pending = pending or {}
+    for _, id in ipairs(ids) do
+        if not scanned[id] then
+            scanned[id] = true
+            reverse[id] = {}
+            pending[id] = true
+            add = true
+        end
+    end
+    if not add then return end
+    -- (re)start over every quest: the newly added items need all of them
+    queue, qpos = {}, 0
+    for q in pairs(db.QuestPointers) do table.insert(queue, q) end
+    indexer:SetScript("OnUpdate", function(self)
+        if not ns.StepIndex(6) then
+            self:SetScript("OnUpdate", nil)
+            ns.RefreshCleanup()
+        end
+    end)
+end
+
 ns.env = {
     hasDatabase = function() return QuestieDB() ~= nil end,
     -- Questie answers 0 for "starts no quest"
@@ -41,11 +126,31 @@ ns.env = {
         local q = Query(itemID, "startQuest")
         return type(q) == "number" and q > 0 and q or nil
     end,
-    relatedQuests = function(itemID) return Query(itemID, "relatedQuests") end,
+    relatedQuests = function(itemID)
+        local list, seen = {}, {}
+        local function add(q)
+            if type(q) == "number" and q > 0 and not seen[q] then
+                seen[q] = true
+                table.insert(list, q)
+            end
+        end
+        for _, q in ipairs(Query(itemID, "relatedQuests") or {}) do add(q) end
+        for _, q in ipairs(reverse[itemID] or {}) do add(q) end
+        return list
+    end,
     logMention = function(name, itemID) return ns.QuestLogMention(name, itemID) end,
     isCompleted = function(q) return C_QuestLog.IsQuestFlaggedCompleted(q) and true or false end,
     isOnQuest = function(q) return C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(q) and true or false end,
-    questName = function(q) return C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q) end,
+    questName = function(q)
+        local name = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q)
+        if name then return name end
+        local db = QuestieDB()
+        if db and db.QueryQuestSingle then
+            local ok, n = pcall(db.QueryQuestSingle, q, "name")
+            if ok and type(n) == "string" then return n end
+        end
+        return nil
+    end,
 }
 
 ---------------------------------------------------------------------------
@@ -68,32 +173,6 @@ function ns.TooltipFacts(bag, slot)
         end
     end
     return facts
-end
-
--- Items a quest needs: its source item, the items it requires (tools) and its item objectives
-local function QuestieItemSet(questID)
-    local db = QuestieDB()
-    if not (db and db.QueryQuestSingle) then return nil end
-    local function Q(key)
-        local ok, v = pcall(db.QueryQuestSingle, questID, key)
-        return ok and v or nil
-    end
-    local set = {}
-    local src = Q("sourceItemId")
-    if type(src) == "number" and src > 0 then set[src] = true end
-    local req = Q("requiredSourceItems")
-    if type(req) == "table" then
-        for _, id in pairs(req) do
-            if type(id) == "number" and id > 0 then set[id] = true end
-        end
-    end
-    local obj = Q("objectives")
-    if type(obj) == "table" and type(obj[3]) == "table" then
-        for _, o in pairs(obj[3]) do
-            if type(o) == "table" and type(o[1]) == "number" then set[o[1]] = true end
-        end
-    end
-    return set
 end
 
 -- The quest log: which quest in it names the item in an objective ("1/9 Bloodscalp Tusk").
@@ -205,7 +284,8 @@ local RANK = { high = 1, medium = 2, low = 3 }
 
 -- Scans the carried bags; returns the list, best verdicts first.
 function ns.FindUnneeded()
-    local list = {}
+    -- 1) the candidates: quest items, and items that start a quest
+    local cands, ids = {}, {}
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -217,25 +297,33 @@ function ns.FindUnneeded()
                     facts = ns.TooltipFacts(bag, slot)
                 end
                 local isQuest = classID == 12 or q.isQuestItem or facts.quest or false
-                local starts = ns.env.startQuest(info.itemID)
-                if isQuest or starts then
-                    local verdict = ns.JudgeItem({
-                        startsQuest = facts.startsQuest,
-                        name = info.itemName or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
-                        itemID = info.itemID, isQuest = isQuest,
-                        questID = q.questID, isActive = q.isActive,
-                    })
-                    if verdict then
-                        local price = select(11, C_Item.GetItemInfo(info.itemID)) or 0
-                        table.insert(list, {
-                            sell = price * (info.stackCount or 1),
-                            bag = bag, slot = slot, itemID = info.itemID, link = info.hyperlink,
-                            icon = info.iconFileID, count = info.stackCount or 1, quality = info.quality or 1,
-                            confidence = verdict.confidence, reason = verdict.reason,
-                        })
-                    end
+                if isQuest or ns.env.startQuest(info.itemID) then
+                    table.insert(cands, { bag = bag, slot = slot, info = info, q = q, facts = facts, isQuest = isQuest })
+                    table.insert(ids, info.itemID)
                 end
             end
+        end
+    end
+    -- 2) which quests need them (Questie's quest data, read in the background)
+    ns.IndexItems(ids)
+
+    local list = {}
+    for _, c in ipairs(cands) do
+        local info = c.info
+        local verdict = ns.JudgeItem({
+            startsQuest = c.facts.startsQuest,
+            name = info.itemName or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
+            itemID = info.itemID, isQuest = c.isQuest,
+            questID = c.q.questID, isActive = c.q.isActive,
+        })
+        if verdict then
+            local price = select(11, C_Item.GetItemInfo(info.itemID)) or 0
+            table.insert(list, {
+                sell = price * (info.stackCount or 1),
+                bag = c.bag, slot = c.slot, itemID = info.itemID, link = info.hyperlink,
+                icon = info.iconFileID, count = info.stackCount or 1, quality = info.quality or 1,
+                confidence = verdict.confidence, reason = verdict.reason,
+            })
         end
     end
     table.sort(list, function(a, b)
@@ -353,6 +441,7 @@ end
 ---------------------------------------------------------------------------
 
 local ROW_H, ROWS_SHOWN = 40, 9
+local INTRO = "Items you most likely don't need any more. Hover one to read it. Deleting is for good: an item with a vendor value can be sold instead."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
 
@@ -370,7 +459,8 @@ local function UpdateButton()
     if not window then return end
     local n = #CheckedEntries()
     window.delete:SetText("Delete selected (" .. n .. ")")
-    window.delete:SetEnabled(n > 0 and not queue)
+    window.delete:SetEnabled(n > 0 and not queue and not ns.IsIndexing())
+    window.intro:SetText(INTRO .. (ns.IsIndexing() and "\n|cffffd100Checking the quest database, one moment...|r" or ""))
 end
 
 local function Row(i)
@@ -490,10 +580,11 @@ local function CreateWindow()
     intro:SetPoint("TOPLEFT", 16, -34)
     intro:SetPoint("RIGHT", f, "RIGHT", -16, 0)
     intro:SetJustifyH("LEFT")
-    intro:SetText("Items you most likely don't need any more. Hover one to read it. Deleting is for good: an item with a vendor value can be sold instead.")
+    intro:SetText(INTRO)
+    f.intro = intro
 
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 14, -80)
+    scroll:SetPoint("TOPLEFT", 14, -92)
     scroll:SetPoint("BOTTOMRIGHT", -34, 52)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(360, 1)

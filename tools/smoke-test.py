@@ -271,6 +271,27 @@ def main():
     assert judge(base, env())[0] == "high", "leftover quest item"
     assert judge(dict(itemID=1, isQuest=False), env()) is None, "not a quest item at all"
     print("ok: cleanup verdicts")
+
+    # reverse index: Questie's quest data says quest 1136 needs item 5838, the item data says nothing
+    g.debugprofilestop = lua.eval("function() return os.clock() * 1000 end")
+    g.QuestieLoader = lua.eval("""{ ImportModule = function(self, name) return {
+        QuestPointers = { [5] = true, [1136] = true, [7] = true },
+        QueryItemSingle = function(id, key) return nil end,
+        QueryQuestSingle = function(q, key)
+            if q == 1136 and key == "objectives" then return { nil, nil, { { 5838, "Kodo Skin Scroll" } } } end
+            if q == 7 and key == "requiredSourceItems" then return { 999 } end
+            return nil
+        end } end }""")
+    ns.IndexItems(lua.table_from([5838, 999]))
+    assert ns.IsIndexing(), "scan should start"
+    n = 0
+    while ns.StepIndex(5) and n < 1000: n += 1
+    assert not ns.IsIndexing(), "scan should finish"
+    rel = list(ns.env.relatedQuests(5838).values())
+    assert rel == [1136], rel
+    assert list(ns.env.relatedQuests(999).values()) == [7]
+    g.QuestieLoader = None
+    print("ok: quest index")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)
