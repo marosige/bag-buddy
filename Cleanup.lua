@@ -35,7 +35,11 @@ end
 
 ns.env = {
     hasDatabase = function() return QuestieDB() ~= nil end,
-    startQuest = function(itemID) return Query(itemID, "startQuest") end,
+    -- Questie answers 0 for "starts no quest"
+    startQuest = function(itemID)
+        local q = Query(itemID, "startQuest")
+        return type(q) == "number" and q > 0 and q or nil
+    end,
     relatedQuests = function(itemID) return Query(itemID, "relatedQuests") end,
     isCompleted = function(q) return C_QuestLog.IsQuestFlaggedCompleted(q) and true or false end,
     isOnQuest = function(q) return C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(q) and true or false end,
@@ -57,12 +61,13 @@ function ns.JudgeItem(it, env)
 
     local quests, seen = {}, {}
     local function Add(q)
-        if type(q) == "number" and not seen[q] then
+        if type(q) == "number" and q > 0 and not seen[q] then
             seen[q] = true
             table.insert(quests, q)
         end
     end
     local starts = env.startQuest(it.itemID)
+    if type(starts) ~= "number" or starts <= 0 then starts = nil end   -- 0 = starts no quest
     Add(starts)
     for _, q in ipairs(env.relatedQuests(it.itemID) or {}) do Add(q) end
     if it.questID then Add(it.questID) end
