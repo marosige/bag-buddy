@@ -500,16 +500,38 @@ end
 ---------------------------------------------------------------------------
 
 local deleter = CreateFrame("Frame")
-local queue, deleted = nil, 0
+local queue, deleted, mode, earned = nil, 0, "delete", 0
+
+function ns.MerchantOpen() return MerchantFrame ~= nil and MerchantFrame:IsShown() end
+
+local function Finish()
+    deleter:SetScript("OnUpdate", nil)
+    if mode == "sell" then
+        ns.Print(string.format("sold %d item%s for %s.", deleted, deleted == 1 and "" or "s", GetCoinTextureString(earned)))
+    else
+        ns.Print(string.format("deleted %d item%s.", deleted, deleted == 1 and "" or "s"))
+    end
+    queue = nil
+    ns.Fire("itemsChanged")
+end
 
 local function DeleteStep()
     if not queue then return end
     local e = table.remove(queue, 1)
-    if not e then
-        deleter:SetScript("OnUpdate", nil)
-        ns.Print(string.format("deleted %d item%s.", deleted, deleted == 1 and "" or "s"))
-        queue = nil
-        ns.Fire("itemsChanged")
+    if not e then return Finish() end
+    if mode == "sell" then
+        if not ns.MerchantOpen() then
+            ns.Print("the vendor window was closed.")
+            queue = {}
+            return Finish()
+        end
+        -- only what is still in that slot (the whole stack goes to the vendor; it can be bought back)
+        local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
+        if info and info.itemID == e.itemID and not info.isLocked then
+            C_Container.UseContainerItem(e.bag, e.slot)
+            deleted = deleted + 1
+            earned = earned + (e.value or e.sell or 0)
+        end
         return
     end
     -- the bags may have changed since the list was made: delete only what is still in that slot
@@ -525,18 +547,26 @@ end
 
 function ns.IsDeleting() return queue ~= nil end
 
-function ns.DeleteEntries(entries)
+-- what = "delete" (default) or "sell" (needs the vendor window open; items without a value stay)
+function ns.DeleteEntries(entries, what)
     if queue or #entries == 0 then return end
     if InCombatLockdown() then
         ns.Print("you can't do this in combat.")
         return
     end
-    queue, deleted = {}, 0
-    for _, e in ipairs(entries) do table.insert(queue, e) end
+    mode = what == "sell" and "sell" or "delete"
+    if mode == "sell" and not ns.MerchantOpen() then
+        ns.Print("open a vendor window first.")
+        return
+    end
+    queue, deleted, earned = {}, 0, 0
+    for _, e in ipairs(entries) do
+        if mode == "delete" or (e.value or e.sell or 0) > 0 then table.insert(queue, e) end
+    end
     local acc = 0
     deleter:SetScript("OnUpdate", function(self, elapsed)
         acc = acc + elapsed
-        if acc < 0.25 then return end
+        if acc < (mode == "sell" and 0.12 or 0.25) then return end
         acc = 0
         DeleteStep()
     end)

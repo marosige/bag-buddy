@@ -4,10 +4,11 @@ vendor around (a dungeon run). Nothing is ticked, you choose; deleting is for go
 
 The order (what goes first), then cheapest bag slot first inside each group:
   1 Junk              grey items
-  2 Not an upgrade    gear whose item level is not above what you wear in that slot
+  2 Can't use         gear the tooltip shows in red (armor type or weapon you can't use, wrong class ...)
   3 Outdated          consumables whose level requirement is far below your level
-  4 Low value         everything else that sells for something
-  5 Could be upgrade  gear above what you wear (or for an empty slot): last, so you think twice
+  4 Not an upgrade    gear whose item level is not above what you wear in that slot
+  5 Low value         everything else that sells for something
+  6 Could be upgrade  gear above what you wear (or for an empty slot): last, so you think twice
 A slot counts for the vendor value of the WHOLE stack: one item worth 5c goes before a stack of 20 worth
 3c each, because the stack makes more money per slot.
 Never listed: quest items, keys, bags, reagents, ammo, glyphs, pets, the Hearthstone, other misc items,
@@ -16,7 +17,7 @@ epic gear, items that can't be sold (their worth is unknown), locked slots, item
 
 local ADDON, ns = ...
 
-local TIER_COLOR = { "ff9d9d9d", "ffff9a3c", "ffffd100", "ffffffff", "ffff6060" }
+local TIER_COLOR = { "ff9d9d9d", "ffff9a3c", "ffffd100", "ffffd100", "ffffffff", "ffff6060" }
 local NEVER_CLASS = {
     [1] = true,   -- container
     [5] = true,   -- reagent
@@ -34,7 +35,8 @@ local OUTDATED_GAP = 15   -- a consumable that needs a level this far below your
 ---------------------------------------------------------------------------
 -- The verdict on one item (pure)
 -- it = { itemID, count, quality, sell (one item, copper), classID, equipLoc, ilvl, minLevel,
---        equippedIlvl (what you wear in that slot; nil = an empty slot) }, ctx = { level }
+--        equippedIlvl (what you wear in that slot; nil = an empty slot), unusable (red tooltip text) },
+-- ctx = { level }
 -- Returns { tier, reason } or nil.
 ---------------------------------------------------------------------------
 function ns.JudgeRoom(it, ctx)
@@ -46,18 +48,21 @@ function ns.JudgeRoom(it, ctx)
     if (it.sell or 0) <= 0 then return nil end   -- can't be sold: we can't tell what it is worth
 
     local gear = (it.classID == 2 or it.classID == 4) and not NOT_GEAR[it.equipLoc or ""]
+    if gear and it.unusable then
+        return { tier = 2, reason = "You can't use it: " .. it.unusable .. "." }
+    end
     if gear and it.ilvl then
         if it.equippedIlvl and it.ilvl <= it.equippedIlvl then
-            return { tier = 2, reason = string.format("Not an upgrade: item level %d, you wear %d in this slot.", it.ilvl, it.equippedIlvl) }
+            return { tier = 4, reason = string.format("Not an upgrade: item level %d, you wear %d in this slot.", it.ilvl, it.equippedIlvl) }
         end
-        return { tier = 5, reason = it.equippedIlvl
+        return { tier = 6, reason = it.equippedIlvl
             and string.format("Could be an upgrade: item level %d, you wear %d in this slot.", it.ilvl, it.equippedIlvl)
             or string.format("Could be an upgrade: item level %d, the slot is empty.", it.ilvl) }
     end
     if it.classID == 0 and (it.minLevel or 0) > 0 and it.minLevel + OUTDATED_GAP <= (ctx.level or 1) then
         return { tier = 3, reason = string.format("Outdated: needs level %d, you are %d.", it.minLevel, ctx.level) }
     end
-    return { tier = 4, reason = "Low value for the space it takes." }
+    return { tier = 5, reason = "Low value for the space it takes." }
 end
 
 -- the order of the list: group, then the value of the whole slot, then item level
@@ -102,6 +107,29 @@ local function EquippedIlvl(equipLoc)
     return lowest
 end
 
+-- The first red line of the item's tooltip that is not a level requirement: what the game itself shows
+-- as "you can't use this" (armor type, weapon type, other class ...). A level requirement means "not yet".
+local function UnusableText(bag, slot)
+    if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return nil end
+    local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
+    if not ok or not data then return nil end
+    if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, data) end
+    local levelPrefix = ITEM_MIN_LEVEL and ITEM_MIN_LEVEL:match("^(.-)%%") or "Requires Level"
+    local function Red(c) return c and c.r and c.r > 0.9 and c.g < 0.3 and c.b < 0.3 end
+    for i, line in ipairs(data.lines or {}) do
+        if i > 1 then
+            if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, line) end
+            for _, side in ipairs({ { line.leftText, line.leftColor }, { line.rightText, line.rightColor } }) do
+                local text = side[1]
+                if type(text) == "string" and text ~= "" and Red(side[2]) and not text:find(levelPrefix, 1, true) then
+                    return text
+                end
+            end
+        end
+    end
+    return nil
+end
+
 -- free and total slots in the carried bags
 function ns.FreeSlots()
     local free, total = 0, 0
@@ -132,6 +160,9 @@ function ns.FindRoom()
                         sell = sell or 0, classID = classID, equipLoc = equipLoc or "",
                         minLevel = minLevel, ilvl = ItemLevel(link),
                     }
+                    if SLOTS[it.equipLoc] and (classID == 2 or classID == 4) then
+                        it.unusable = UnusableText(bag, slot)
+                    end
                     if it.ilvl and SLOTS[it.equipLoc] then it.equippedIlvl = EquippedIlvl(it.equipLoc) end
                     local verdict = ns.JudgeRoom(it, ctx)
                     if verdict then
@@ -171,7 +202,7 @@ end
 local ROW_H, ROW_W = 72, 494
 local TEXT_W = 300
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
-local INTRO = "What to drop first, in this order: junk, gear that is not an upgrade, outdated consumables, then the least valuable per bag slot. Nothing is ticked: you choose."
+local INTRO = "What to drop first, in this order: junk, gear you can't use, outdated consumables, gear that is not an upgrade, then the least valuable per bag slot. Nothing is ticked: you choose."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
 
@@ -202,7 +233,7 @@ local function UpdateButton()
     if not window then return end
     local text, n = Summary()
     window.summary:SetText(text)
-    window.delete:SetText("Delete selected (" .. n .. ")")
+    window.delete:SetText((ns.MerchantOpen() and "Sell selected (" or "Delete selected (") .. n .. ")")
     window.delete:SetEnabled(n > 0 and not ns.IsDeleting())
 end
 
@@ -444,7 +475,12 @@ local function CreateWindow()
     del:SetPoint("BOTTOM", 0, 14)
     del:SetScript("OnClick", function()
         local n = #CheckedEntries()
-        if n > 0 then StaticPopup_Show("BAGBUDDY_DELETE_ROOM", n) end
+        if n == 0 then return end
+        if ns.MerchantOpen() then
+            ns.DeleteEntries(CheckedEntries(), "sell")   -- selling can be undone at the vendor: no question
+        else
+            StaticPopup_Show("BAGBUDDY_DELETE_ROOM", n)
+        end
     end)
     f.delete = del
 
@@ -460,6 +496,8 @@ local function CreateWindow()
     f:SetScript("OnShow", function() ns.RefreshRoom() end)
     f:SetScript("OnHide", function() link:ClearFocus() end)
     f:RegisterEvent("BAG_UPDATE_DELAYED")
+    f:RegisterEvent("MERCHANT_SHOW")
+    f:RegisterEvent("MERCHANT_CLOSED")
     f:SetScript("OnEvent", function() ns.RefreshRoom() end)
     return f
 end

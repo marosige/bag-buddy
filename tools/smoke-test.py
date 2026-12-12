@@ -349,17 +349,19 @@ def main():
     assert room(classID=15) is None, "misc items (mounts, pets ...) stay"
     assert room(quality=4) is None, "epics stay"
     assert room(sell=0) is None, "no vendor value: worth unknown"
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=20, equippedIlvl=31) == 2, "worse than worn"
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=31, equippedIlvl=31) == 2
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31) == 5, "maybe an upgrade: last"
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=10) == 5, "empty slot: maybe an upgrade"
-    assert room(classID=0, minLevel=5) == 3, "outdated food"
-    assert room(classID=0, minLevel=30) == 4, "level 30 food at level 40 is still fine"
-    assert room(classID=7) == 4
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=20, equippedIlvl=31) == 4, "worse than worn"
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=31, equippedIlvl=31) == 4
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31) == 6, "maybe an upgrade: last"
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=10) == 6, "empty slot: maybe an upgrade"
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31, unusable="Plate") == 2, "can't wear it: early"
+    assert room(classID=7, unusable="Plate") == 5, "only gear is judged by the red tooltip"
+    assert room(classID=0, minLevel=5) == 3, "outdated food (before not-an-upgrade gear)"
+    assert room(classID=0, minLevel=30) == 5, "level 30 food at level 40 is still fine"
+    assert room(classID=7) == 5
     # the order: a 5c single goes before 20 x 3c (the stack is worth more per slot)
     def entry(tier, value, ilvl=None, bag=0, slot=1):
         return lua.table(tier=tier, value=value, ilvl=ilvl, bag=bag, slot=slot)
-    single, stack, junk, upg = entry(4, 5, slot=1), entry(4, 60, slot=2), entry(1, 900, slot=3), entry(5, 1, slot=4)
+    single, stack, junk, upg = entry(5, 5, slot=1), entry(5, 60, slot=2), entry(1, 900, slot=3), entry(6, 1, slot=4)
     order = sorted([stack, upg, single, junk], key=lambda e: __import__("functools").cmp_to_key(
         lambda a, b: -1 if ns.RoomLess(a, b) else (1 if ns.RoomLess(b, a) else 0))(e))
     assert [e.slot for e in order] == [3, 1, 2, 4], [e.slot for e in order]
