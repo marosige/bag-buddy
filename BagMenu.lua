@@ -32,6 +32,8 @@ local function Fill(dropdown, root)
             ns.Fire("settings")
         end):SetResponse(MenuResponse.Close)
 
+    root:CreateButton("Review unneeded items...", ns.OpenCleanup)
+
     local count = ns.LockCount()
     if count > 0 then
         root:CreateButton("Unlock all slots (" .. count .. ")", ns.UnlockAll)
