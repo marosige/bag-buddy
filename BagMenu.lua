@@ -32,6 +32,7 @@ local function Fill(dropdown, root)
             ns.Fire("settings")
         end):SetResponse(MenuResponse.Close)
 
+    root:CreateButton("Make room...", ns.OpenRoom)
     root:CreateButton("Review unneeded items...", ns.OpenCleanup)
 
     local count = ns.LockCount()

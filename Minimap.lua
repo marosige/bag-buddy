@@ -1,5 +1,5 @@
 --[[
-Bag Buddy - minimap button: left-click opens the review of unneeded items, right-click the settings,
+Bag Buddy - minimap button: left-click opens a menu (make room, review unneeded items), right-click the settings,
 drag to move it around the minimap. Handy when you use another bag addon (Bagnon ...): the review does
 not depend on the game's bag windows. Hide it in the settings (Settings > AddOns > Bag Buddy).
 ]]
@@ -58,7 +58,19 @@ local function Create()
     border:SetPoint("TOPLEFT")
 
     b:SetScript("OnClick", function(_, mouse)
-        if mouse == "RightButton" then ns.OpenSettings() else ns.OpenCleanup() end
+        if mouse == "RightButton" then
+            ns.OpenSettings()
+        elseif MenuUtil and MenuUtil.CreateContextMenu then
+            -- the game's own menu
+            MenuUtil.CreateContextMenu(button, function(_, root)
+                root:CreateTitle("Bag Buddy")
+                root:CreateButton("Make room...", ns.OpenRoom)
+                root:CreateButton("Review unneeded items...", ns.OpenCleanup)
+                root:CreateButton("Settings", ns.OpenSettings)
+            end)
+        else
+            ns.OpenRoom()
+        end
     end)
     b:SetScript("OnDragStart", function(self)
         GameTooltip:Hide()
@@ -68,7 +80,7 @@ local function Create()
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Bag Buddy")
-        GameTooltip:AddLine("Left-click: review unneeded items", 1, 1, 1)
+        GameTooltip:AddLine("Left-click: make room, review items", 1, 1, 1)
         GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
         GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
         GameTooltip:Show()

@@ -35,7 +35,12 @@ local function Build()
     end
     -- a button that opens the review of unneeded items (the game's own button row, if this client has it)
     if CreateSettingsButtonInitializer then
-        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Unneeded items"))
+        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Free bag space"))
+        layout:AddInitializer(CreateSettingsButtonInitializer("What to drop first when the bags are full",
+            "Make room...", function()
+                if SettingsPanel and SettingsPanel.Hide then HideUIPanel(SettingsPanel) end
+                ns.OpenRoom()
+            end, nil, true))
         layout:AddInitializer(CreateSettingsButtonInitializer("Quest items you no longer need",
             "Review...", function()
                 if SettingsPanel and SettingsPanel.Hide then HideUIPanel(SettingsPanel) end

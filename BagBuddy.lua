@@ -69,6 +69,7 @@ end)
 local HELP = {
     { "/bab", "open the settings" },
     { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
+    { "/bab room", "make room: what to drop first when the bags are full, with the vendor value" },
     { "/bab clean", "review the items you most likely don't need any more, and delete them" },
     { "/bab forget", "show the items you told \"Keep\" in the review again" },
     { "/bab why <item>", "what Bag Buddy knows about an item and why it is (not) in the review list" },
@@ -90,6 +91,8 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.ForgetKept()
     elseif cmd == "why" then
         ns.ExplainItem(rest)
+    elseif cmd == "room" then
+        ns.OpenRoom()
     elseif cmd == "clean" then
         ns.OpenCleanup()
     elseif cmd == "sort" then

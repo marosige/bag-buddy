@@ -509,7 +509,7 @@ local function DeleteStep()
         deleter:SetScript("OnUpdate", nil)
         ns.Print(string.format("deleted %d item%s.", deleted, deleted == 1 and "" or "s"))
         queue = nil
-        ns.RefreshCleanup()
+        ns.Fire("itemsChanged")
         return
     end
     -- the bags may have changed since the list was made: delete only what is still in that slot
@@ -522,6 +522,8 @@ local function DeleteStep()
         end
     end
 end
+
+function ns.IsDeleting() return queue ~= nil end
 
 function ns.DeleteEntries(entries)
     if queue or #entries == 0 then return end
@@ -918,5 +920,7 @@ function ns.ForgetKept()
     for _ in pairs(ns.db.keep) do n = n + 1 end
     wipe(ns.db.keep)
     ns.Print(string.format("%d kept item%s will show up in the review again.", n, n == 1 and "" or "s"))
-    ns.RefreshCleanup()
+    ns.Fire("itemsChanged")
 end
+
+ns.On("itemsChanged", function() ns.RefreshCleanup() end)

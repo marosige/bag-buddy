@@ -141,7 +141,7 @@ def main():
     # shared addon table, like the game passes it
     ns = lua.table()
     loader = lua.eval("function(path, ns) local fn = assert(loadfile(path)); return fn('BagBuddy', ns) end")
-    for f in ("BagBuddy.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Cleanup.lua"):
+    for f in ("BagBuddy.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Cleanup.lua", "MakeRoom.lua"):
         loader(os.path.join(ROOT, f), ns)
 
     # fire ADDON_LOADED on the frame BagBuddy.lua made
@@ -334,6 +334,36 @@ def main():
     ns.ForgetKept()
     assert found(), "forgotten: listed again"
     print("ok: notes and keep list")
+
+    # --- MakeRoom.lua: what to drop first
+    ctx = lua.table(level=40)
+    def room(**kw):
+        it = dict(itemID=100, count=1, quality=1, sell=10, classID=7, equipLoc="", ilvl=None, minLevel=0, equippedIlvl=None)
+        it.update(kw)
+        r = ns.JudgeRoom(lua.table(**it), ctx)
+        return r.tier if r else None
+    assert room(quality=0, sell=0) == 1, "grey is junk even with no value"
+    assert room(quality=0, classID=12) is None, "quest items are never listed"
+    assert room(classID=12) is None and room(classID=13) is None and room(classID=5) is None
+    assert room(itemID=6948, classID=15) is None, "Hearthstone"
+    assert room(classID=15) is None, "misc items (mounts, pets ...) stay"
+    assert room(quality=4) is None, "epics stay"
+    assert room(sell=0) is None, "no vendor value: worth unknown"
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=20, equippedIlvl=31) == 2, "worse than worn"
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=31, equippedIlvl=31) == 2
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31) == 5, "maybe an upgrade: last"
+    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=10) == 5, "empty slot: maybe an upgrade"
+    assert room(classID=0, minLevel=5) == 3, "outdated food"
+    assert room(classID=0, minLevel=30) == 4, "level 30 food at level 40 is still fine"
+    assert room(classID=7) == 4
+    # the order: a 5c single goes before 20 x 3c (the stack is worth more per slot)
+    def entry(tier, value, ilvl=None, bag=0, slot=1):
+        return lua.table(tier=tier, value=value, ilvl=ilvl, bag=bag, slot=slot)
+    single, stack, junk, upg = entry(4, 5, slot=1), entry(4, 60, slot=2), entry(1, 900, slot=3), entry(5, 1, slot=4)
+    order = sorted([stack, upg, single, junk], key=lambda e: __import__("functools").cmp_to_key(
+        lambda a, b: -1 if ns.RoomLess(a, b) else (1 if ns.RoomLess(b, a) else 0))(e))
+    assert [e.slot for e in order] == [3, 1, 2, 4], [e.slot for e in order]
+    print("ok: make room order")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)
