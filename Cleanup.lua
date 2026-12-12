@@ -3,13 +3,14 @@ Bag Buddy - "Review unneeded items": the first step of making room.
 Lists items that are very likely useless now, with the reason, and deletes the ones you tick after
 a confirmation. Nothing is ever deleted on its own.
 
-What counts as unneeded (only quest-related items so far, a quest item you carry for ten levels):
-  high   a quest uses (or started from) this item, and every such quest is already done
-         (needs the Questie database, the game itself doesn't know which quests an item belongs to)
-  medium like high, but other quests mentioning the item are not done (e.g. the other faction's)
-  low    a quest item that no quest in your log uses (the game's own quest item mark is off)
-Never listed: items a quest in your log uses, items of a quest you can still do, locked slots.
-Only "high" is ticked at first.
+What counts as unneeded (quest-related items so far: the quest item you still carry from a quest you
+abandoned, or from one you finished):
+  high   a quest item (item class "Quest") that no quest in your log uses, or an item whose quests are
+         all done; "high" needs the Questie database to be sure no log quest needs it as a tool
+  medium the same without the Questie database, or done quests mixed with quests not done
+  low    not a quest item itself, but Questie ties it to a quest that is not in your log
+Never listed: items a quest in your log names or needs (objective text, Questie's quest data), items
+that begin a quest you can still do, locked slots. Only "high" is ticked at first.
 ]]
 
 local ADDON, ns = ...
@@ -41,7 +42,7 @@ ns.env = {
         return type(q) == "number" and q > 0 and q or nil
     end,
     relatedQuests = function(itemID) return Query(itemID, "relatedQuests") end,
-    logMention = function(name) return ns.QuestLogMention(name) end,
+    logMention = function(name, itemID) return ns.QuestLogMention(name, itemID) end,
     isCompleted = function(q) return C_QuestLog.IsQuestFlaggedCompleted(q) and true or false end,
     isOnQuest = function(q) return C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(q) and true or false end,
     questName = function(q) return C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q) end,
@@ -69,6 +70,32 @@ function ns.TooltipFacts(bag, slot)
     return facts
 end
 
+-- Items a quest needs: its source item, the items it requires (tools) and its item objectives
+local function QuestieItemSet(questID)
+    local db = QuestieDB()
+    if not (db and db.QueryQuestSingle) then return nil end
+    local function Q(key)
+        local ok, v = pcall(db.QueryQuestSingle, questID, key)
+        return ok and v or nil
+    end
+    local set = {}
+    local src = Q("sourceItemId")
+    if type(src) == "number" and src > 0 then set[src] = true end
+    local req = Q("requiredSourceItems")
+    if type(req) == "table" then
+        for _, id in pairs(req) do
+            if type(id) == "number" and id > 0 then set[id] = true end
+        end
+    end
+    local obj = Q("objectives")
+    if type(obj) == "table" and type(obj[3]) == "table" then
+        for _, o in pairs(obj[3]) do
+            if type(o) == "table" and type(o[1]) == "number" then set[o[1]] = true end
+        end
+    end
+    return set
+end
+
 -- The quest log: which quest in it names the item in an objective ("1/9 Bloodscalp Tusk").
 -- The game's own "quest item" mark on bag items is not reliable here, the log is.
 ---------------------------------------------------------------------------
@@ -86,7 +113,10 @@ local function LogSnapshot()
                 for _, o in ipairs(C_QuestLog.GetQuestObjectives(info.questID) or {}) do
                     if o.text then table.insert(texts, o.text:lower()) end
                 end
-                table.insert(list, { title = info.title or ("quest " .. info.questID), texts = texts })
+                table.insert(list, {
+                    title = info.title or ("quest " .. info.questID), texts = texts,
+                    items = QuestieItemSet(info.questID),
+                })
             end
         end
     end
@@ -94,13 +124,15 @@ local function LogSnapshot()
     return list
 end
 
--- title of a quest in your log whose objectives name this item, or nil
-function ns.QuestLogMention(itemName)
-    if not itemName or itemName == "" then return nil end
-    local needle = itemName:lower()
+-- title of a quest in your log that names this item in an objective or needs it (Questie), or nil
+function ns.QuestLogMention(itemName, itemID)
+    local needle = itemName and itemName ~= "" and itemName:lower() or nil
     for _, quest in ipairs(LogSnapshot()) do
-        for _, text in ipairs(quest.texts) do
-            if text:find(needle, 1, true) then return quest.title end
+        if itemID and quest.items and quest.items[itemID] then return quest.title end
+        if needle then
+            for _, text in ipairs(quest.texts) do
+                if text:find(needle, 1, true) then return quest.title end
+            end
         end
     end
     return nil
@@ -114,13 +146,18 @@ local function QuestLabel(env, q)
     return env.questName(q) or ("quest " .. q)
 end
 
+-- "high" only when the Questie database could rule out a quest in your log needing it as a tool
+local function Sure(env)
+    return env.hasDatabase and env.hasDatabase() and "high" or "medium"
+end
+
 -- Returns { confidence = "high" | "medium" | "low", reason = text }, or nil plus the reason it is kept.
 function ns.JudgeItem(it, env)
     env = env or ns.env
     if it.isActive then return nil, "a quest in your log uses it (the game marks it active)" end
     if it.startsQuest then return nil, "its tooltip says it begins a quest" end
-    local mention = it.name and env.logMention and env.logMention(it.name)
-    if mention then return nil, "your quest \"" .. mention .. "\" lists it in its objectives" end
+    local mention = env.logMention and env.logMention(it.name, it.itemID)
+    if mention then return nil, "your quest \"" .. mention .. "\" needs it" end
 
     local quests, seen = {}, {}
     local function Add(q)
@@ -153,11 +190,13 @@ function ns.JudgeItem(it, env)
         return { confidence = "high", reason = "Done: " .. QuestLabel(env, done[1]) }
     elseif #done > 0 then
         return { confidence = "medium", reason = "Done: " .. QuestLabel(env, done[1]) .. " (other quests with it are not)" }
+    elseif #pending > 0 and it.isQuest then
+        -- a quest item of a quest that is not in your log (abandoned): useless until you take it again
+        return { confidence = Sure(env), reason = "Leftover: " .. QuestLabel(env, pending[1]) .. " is not in your log" }
     elseif #pending > 0 then
-        -- not in your log and not done: useless until you take that quest, but you might
         return { confidence = "low", reason = "Not in your log: " .. QuestLabel(env, pending[1]) }
     elseif it.isQuest then
-        return { confidence = "low", reason = "No quest in your log uses it" }
+        return { confidence = Sure(env), reason = "Leftover quest item: no quest in your log needs it" }
     end
     return nil, "it is not a quest item and no quest is known for it"
 end

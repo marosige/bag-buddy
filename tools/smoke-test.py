@@ -238,9 +238,10 @@ def main():
     assert region2 == sorted(region2, key=key), "assigned bag not in order"
     assert rest == sorted(rest, key=key), "not in order"
     # --- Cleanup.lua: the verdict on one item
-    def env(start=None, related=(), done=(), on=(), names=None, log=None):
+    def env(start=None, related=(), done=(), on=(), names=None, log=None, db=True):
         return lua.table(
-            logMention=lambda n: (log or {}).get(n),
+            hasDatabase=lambda: db,
+            logMention=lambda n, i=None: (log or {}).get(n),
             startQuest=lambda i: start,
             relatedQuests=lambda i: lua.table_from(list(related)) if related else None,
             isCompleted=lambda q: q in done,
@@ -256,17 +257,18 @@ def main():
     assert judge(base, env(related=[10], done=[10], names={10: "Old Letter"}))[0] == "high"
     assert "Old Letter" in judge(base, env(related=[10], done=[10], names={10: "Old Letter"}))[1]
     assert judge(base, env(related=[10, 11], done=[10]))[0] == "medium"
-    assert judge(base, env(related=[11]))[0] == "low", "only undone quests, not in the log: low"
+    assert judge(base, env(related=[11]))[0] == "high", "quest item of a quest not in the log: leftover"
     assert judge(dict(itemID=1, isQuest=False), env(related=[11]))[0] == "low"
+    assert judge(base, env(related=[11], db=False))[0] == "medium", "without the database: medium"
     assert judge(base, env(related=[11], on=[11])) is None, "its quest is in the log: keep"
     assert judge(base, env(related=[10], done=[10], on=[10])) is None, "quest in the log: keep"
-    assert judge(base, env(start=0))[0] == "low", "Questie says 0 = no quest"
+    assert judge(base, env(start=0))[0] == "high", "Questie says 0 = no quest"
     assert judge(base, env(start=12)) is None, "starts a quest you have not done: keep"
     assert judge(base, env(start=12, done=[12]))[0] == "high"
     assert judge(dict(base, questID=13), env()) is None, "its quest is not done: keep"
     assert judge(dict(base, name="Bloodscalp Tusk"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"})) is None, "named in a quest of the log: keep"
-    assert judge(dict(base, name="Other"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"}))[0] == "low"
-    assert judge(base, env())[0] == "low"
+    assert judge(dict(base, name="Other"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"}))[0] == "high"
+    assert judge(base, env())[0] == "high", "leftover quest item"
     assert judge(dict(itemID=1, isQuest=False), env()) is None, "not a quest item at all"
     print("ok: cleanup verdicts")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
