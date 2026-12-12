@@ -4,11 +4,11 @@ Your bags, the way you wanted them. Bag Buddy improves the game's own bags (it d
 
 Made for **World of Warcraft: Forever**.
 
-> **Status: early work in progress (0.1.0).** Only the skeleton exists so far: the settings page and `/bab`. The features below are planned.
+> **Status: early work in progress (0.1.x).** Locking slots works; the sort that respects locks and *Make room* are coming.
 
 ## Planned features
 
-- **Locked slots**: pin your Hearthstone and other favourites to a slot; the sort skips locked slots and keeps those items where you put them. Drawn in the game's own style.
+- **Locked slots** (works now): click the bag icon of a bag window, choose **Lock slots**, then click the slots you want to keep: a small lock appears. The fields sit in the game's own bag menu, like Trainer Buddy's *Hidden* in the trainer's filters. Locks are saved per character.
 - **Sort that respects locks**: the game's own sort when nothing is locked, Bag Buddy's own sort when something is.
 - **Make room**: need N free slots? Bag Buddy lists the least valuable items (by vendor price, junk first) and drops them after you confirm. Quest items and locked slots are never touched.
 
@@ -17,6 +17,7 @@ Made for **World of Warcraft: Forever**.
 | Command | Action |
 | --- | --- |
 | `/bab`, `/bagbuddy` | open the settings |
+| `/bab lock` | lock mode on / off: click a bag slot to lock or unlock it |
 | `/bab help` | list all commands |
 
 ## Install

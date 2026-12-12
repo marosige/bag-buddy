@@ -44,7 +44,7 @@ local function InitDB()
     for key, value in pairs(ns.DEFAULTS) do
         if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
     end
-    -- pins[Name-Realm] = { ["bag:slot"] = itemID } : filled in by the lock feature
+    -- pins[Name-Realm] = { ["bag:slot"] = itemID (0 = empty slot) } : see Locks.lua
     BagBuddyDB.pins = BagBuddyDB.pins or {}
     ns.db = BagBuddyDB
 end
@@ -64,6 +64,7 @@ end)
 
 local HELP = {
     { "/bab", "open the settings" },
+    { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
     { "/bab help", "list all commands" },
 }
 
@@ -76,6 +77,8 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         for _, row in ipairs(HELP) do
             DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. row[1] .. "|r  " .. row[2])
         end
+    elseif cmd == "lock" then
+        ns.SetLockMode(not ns.lockMode)
     else
         ns.OpenSettings()
     end
