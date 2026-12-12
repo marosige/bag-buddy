@@ -141,7 +141,7 @@ def main():
     # shared addon table, like the game passes it
     ns = lua.table()
     loader = lua.eval("function(path, ns) local fn = assert(loadfile(path)); return fn('BagBuddy', ns) end")
-    for f in ("BagBuddy.lua", "Locks.lua", "Sort.lua", "Cleanup.lua"):
+    for f in ("BagBuddy.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Cleanup.lua"):
         loader(os.path.join(ROOT, f), ns)
 
     # fire ADDON_LOADED on the frame BagBuddy.lua made
@@ -311,6 +311,29 @@ def main():
     assert ns.ItemSource(2) is None
     g.QuestieLoader = None
     print("ok: item source")
+
+    # the review list: notes and "Keep" (quest-class items; the mock has none of class 12 by default)
+    victim = next(i for (i, name, cls, sub, q, stack) in pool
+                  if any(g.BAGS[b][s] and g.BAGS[b][s].itemID == i for b in range(5) for s in range(1, sizes[b] + 1) if g.BAGS[b][s]))
+    g.ITEMS[victim]["class"] = 12
+    for b in range(5):
+        for s in range(1, sizes[b] + 1):
+            pass
+    found = lambda: [e for e in ns.FindUnneeded().values() if e.itemID == victim]
+    assert found(), "a class 12 item with no known quest is listed"
+    assert found()[0].confidence == "medium"
+    ns.NOTES[victim] = lua.table(verdict="junk", note="Worthless: test")
+    assert found()[0].confidence == "high" and "Worthless" in found()[0].reason
+    ns.NOTES[victim] = lua.table(note="Only a note")
+    assert found()[0].note == "Only a note"
+    ns.NOTES[victim] = lua.table(verdict="keep", note="x")
+    assert not found(), "keep verdict: never listed"
+    ns.NOTES[victim] = None
+    g.BagBuddyDB.keep[victim] = True
+    assert not found(), "kept by the user: not listed"
+    ns.ForgetKept()
+    assert found(), "forgotten: listed again"
+    print("ok: notes and keep list")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)

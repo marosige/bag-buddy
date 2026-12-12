@@ -46,6 +46,8 @@ local function InitDB()
     end
     -- pins[Name-Realm] = { ["bag:slot"] = itemID (0 = empty slot) } : see Locks.lua
     BagBuddyDB.pins = BagBuddyDB.pins or {}
+    -- keep[itemID] = true : items you told "Keep" in the review of unneeded items
+    BagBuddyDB.keep = BagBuddyDB.keep or {}
     ns.db = BagBuddyDB
 end
 
@@ -66,6 +68,7 @@ local HELP = {
     { "/bab", "open the settings" },
     { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
     { "/bab clean", "review the items you most likely don't need any more, and delete them" },
+    { "/bab forget", "show the items you told \"Keep\" in the review again" },
     { "/bab why <item>", "what Bag Buddy knows about an item and why it is (not) in the review list" },
     { "/bab sort", "sort the bags around your locked slots (the game's cleanup button does this too)" },
     { "/bab help", "list all commands" },
@@ -81,6 +84,8 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         for _, row in ipairs(HELP) do
             DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. row[1] .. "|r  " .. row[2])
         end
+    elseif cmd == "forget" then
+        ns.ForgetKept()
     elseif cmd == "why" then
         ns.ExplainItem(rest)
     elseif cmd == "clean" then

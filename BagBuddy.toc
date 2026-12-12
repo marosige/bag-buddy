@@ -2,7 +2,7 @@
 ## Title: Bag Buddy
 ## Notes: Lock items to fixed bag slots, and free bag space with one click by dropping the least valuable items.
 ## Author: marosige
-## Version: 0.1.18
+## Version: 0.1.19
 ## SavedVariables: BagBuddyDB
 ## Category: Interface Enhancements
 
@@ -11,4 +11,5 @@ Options.lua
 Locks.lua
 BagMenu.lua
 Sort.lua
+Notes.lua
 Cleanup.lua

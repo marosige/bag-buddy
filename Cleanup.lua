@@ -359,10 +359,13 @@ local RANK = { high = 1, medium = 2, low = 3 }
 function ns.FindUnneeded()
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids = {}, {}
+    local keep = ns.db and ns.db.keep or {}
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info and info.itemID and not ns.IsLocked(bag, slot) then
+            local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
+            if info and info.itemID and not ns.IsLocked(bag, slot) and not keep[info.itemID]
+                and not (note and note.verdict == "keep") then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))
                 local facts = { lines = {} }
@@ -370,8 +373,8 @@ function ns.FindUnneeded()
                     facts = ns.TooltipFacts(bag, slot)
                 end
                 local isQuest = classID == 12 or q.isQuestItem or facts.quest or false
-                if isQuest or ns.env.startQuest(info.itemID) then
-                    table.insert(cands, { bag = bag, slot = slot, info = info, q = q, facts = facts, isQuest = isQuest })
+                if isQuest or ns.env.startQuest(info.itemID) or (note and note.verdict == "junk") then
+                    table.insert(cands, { bag = bag, slot = slot, info = info, q = q, facts = facts, isQuest = isQuest, note = note })
                     table.insert(ids, info.itemID)
                 end
             end
@@ -389,11 +392,15 @@ function ns.FindUnneeded()
             itemID = info.itemID, isQuest = c.isQuest,
             questID = c.q.questID, isActive = c.q.isActive,
         })
+        if c.note and c.note.verdict == "junk" then
+            verdict = { confidence = "high", reason = c.note.note }
+        end
         if verdict then
             local price = select(11, C_Item.GetItemInfo(info.itemID)) or 0
             table.insert(list, {
                 sell = price * (info.stackCount or 1),
                 source = ns.ItemSource(info.itemID),
+                note = c.note and c.note.note,
                 bag = c.bag, slot = c.slot, itemID = info.itemID, link = info.hyperlink,
                 icon = info.iconFileID, count = info.stackCount or 1, quality = info.quality or 1,
                 confidence = verdict.confidence, reason = verdict.reason,
@@ -515,7 +522,7 @@ end
 -- The review window
 ---------------------------------------------------------------------------
 
-local ROW_H, ROWS_SHOWN = 58, 9
+local ROW_H, ROWS_SHOWN = 66, 9
 local INTRO = "Items you most likely don't need any more. Hover one to read it. Deleting is for good: an item with a vendor value can be sold instead."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
@@ -587,14 +594,30 @@ local function Row(i)
     end)
     row.help = help
 
+    -- "Keep": this item stays out of the list from now on
+    local keepBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    keepBtn:SetSize(46, 20)
+    keepBtn:SetPoint("RIGHT", help, "LEFT", -2, 0)
+    keepBtn:SetText("Keep")
+    keepBtn:SetScript("OnClick", function()
+        local e = row.entry
+        if e then
+            ns.db.keep[e.itemID] = true
+            ns.RefreshCleanup()
+        end
+    end)
+    row.keepBtn = keepBtn
+
     row.reason = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.reason:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
-    row.reason:SetPoint("RIGHT", help, "LEFT", -4, 0)
+    row.reason:SetPoint("RIGHT", keepBtn, "LEFT", -4, 0)
+    row.reason:SetMaxLines(2)
     row.reason:SetJustifyH("LEFT")
 
     row.source = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.source:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, -4)
-    row.source:SetPoint("RIGHT", help, "LEFT", -4, 0)
+    -- under the reason, wherever it ends (the reason may take two lines)
+    row.source:SetPoint("TOPLEFT", row.reason, "BOTTOMLEFT", 0, -3)
+    row.source:SetPoint("RIGHT", row, "RIGHT", -4, 0)
     row.source:SetJustifyH("LEFT")
     row.source:SetWordWrap(false)
 
@@ -623,7 +646,7 @@ function ns.RefreshCleanup()
         row.icon.tex:SetTexture(e.icon)
         row.name:SetText(e.link or ("item " .. e.itemID))
         row.reason:SetText(COLOR[e.confidence] .. e.confidence:gsub("^%l", string.upper) .. "|r  " .. e.reason)
-        row.source:SetText(e.source or "")
+        row.source:SetText(e.note and ("|cffffd100" .. e.note .. "|r") or e.source or "")
         row.price:SetText(e.sell > 0 and GetCoinTextureString(e.sell) or "|cff808080no vendor value|r")
         row.check:SetChecked(checked[Key(e)] and true or false)
         row:Show()
@@ -647,7 +670,7 @@ local function CreateWindow()
     end
     assert(f, "no window template")
     if ButtonFrameTemplate_HidePortrait then pcall(ButtonFrameTemplate_HidePortrait, f) end
-    f:SetSize(420, 480)
+    f:SetSize(500, 500)
     f:SetPoint("CENTER")
     f:SetFrameStrata("HIGH")
     f:SetMovable(true)
@@ -669,7 +692,7 @@ local function CreateWindow()
     scroll:SetPoint("TOPLEFT", 14, -92)
     scroll:SetPoint("BOTTOMRIGHT", -34, 52)
     local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(360, 1)
+    content:SetSize(440, 1)
     scroll:SetScrollChild(content)
     f.content = content
 
@@ -757,4 +780,13 @@ function ns.OpenCleanup()
     else
         window:Show()
     end
+end
+
+-- /bab forget: the items you told "Keep" show up again
+function ns.ForgetKept()
+    local n = 0
+    for _ in pairs(ns.db.keep) do n = n + 1 end
+    wipe(ns.db.keep)
+    ns.Print(string.format("%d kept item%s will show up in the review again.", n, n == 1 and "" or "s"))
+    ns.RefreshCleanup()
 end
