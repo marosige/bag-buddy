@@ -12,7 +12,10 @@ local function Fill(dropdown, root)
     local combined = bagFrame.IsCombinedBagContainer and bagFrame:IsCombinedBagContainer()
     if not combined then
         local bagID = bagFrame.GetBagID and bagFrame:GetBagID()
-        if bagID == nil or not (ContainerFrame_IsHeldBag and ContainerFrame_IsHeldBag(bagID)) then return end
+        -- (the game's ContainerFrame_IsHeldBag is a local function, so check the range ourselves:
+        -- the backpack and the carried bags; bank, keyring and the rest are higher / lower)
+        local last = NUM_TOTAL_BAG_FRAMES or ((NUM_BAG_SLOTS or 4) + 1)
+        if bagID == nil or bagID < 0 or bagID > last then return end
     end
 
     root:CreateDivider()
