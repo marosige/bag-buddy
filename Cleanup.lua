@@ -142,13 +142,29 @@ ns.env = {
     logMention = function(name, itemID) return ns.QuestLogMention(name, itemID) end,
     isCompleted = function(q) return C_QuestLog.IsQuestFlaggedCompleted(q) and true or false end,
     isOnQuest = function(q) return C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(q) and true or false end,
+    -- the quest's zone, or for class / profession quests the class or profession (Questie's data)
     questZone = function(q)
         local db = QuestieDB()
         if not (db and db.QueryQuestSingle) then return nil end
         local ok, zone = pcall(db.QueryQuestSingle, q, "zoneOrSort")
-        -- positive = a zone (area id); negative = a sort like a class or profession: no zone to show
-        if ok and type(zone) == "number" and zone > 0 and C_Map and C_Map.GetAreaInfo then
-            return C_Map.GetAreaInfo(zone)
+        if not ok or type(zone) ~= "number" or zone == 0 then return nil end
+        local loader = _G.QuestieLoader
+        if zone < 0 then
+            -- a sort: a class, a profession, an event ...
+            local l10n = loader and select(2, pcall(loader.ImportModule, loader, "l10n"))
+            local name = type(l10n) == "table" and l10n.questCategoryLookup and l10n.questCategoryLookup[zone]
+            if type(name) ~= "string" then return nil end
+            local translated = select(2, pcall(l10n, name))
+            return type(translated) == "string" and translated or name
+        end
+        local name = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(zone)
+        if name then return name end
+        -- dungeons and the like: Questie's own zone names
+        local zoneDB = loader and select(2, pcall(loader.ImportModule, loader, "ZoneDB"))
+        if type(zoneDB) == "table" and zoneDB.GetZoneName then
+            local ok2, n = pcall(zoneDB.GetZoneName, zone)
+            local _, unknown = pcall(zoneDB.GetZoneName, 0)
+            if ok2 and type(n) == "string" and n ~= unknown then return n end
         end
         return nil
     end,
