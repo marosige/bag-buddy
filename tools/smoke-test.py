@@ -248,6 +248,7 @@ def main():
         )
     def judge(item, e):
         r = ns.JudgeItem(lua.table(**item), e)
+        if isinstance(r, tuple): r = r[0]   # (nil, why it is kept)
         return (r.confidence, r.reason) if r else None
     base = dict(itemID=1, isQuest=True)
     assert judge(dict(base, isActive=True), env()) is None, "active quest item must stay"
