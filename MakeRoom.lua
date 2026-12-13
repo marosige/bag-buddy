@@ -492,14 +492,23 @@ local function CreateWindow()
     end)
     f.delete = del
 
+    local function SelectAll(on)
+        checked = {}
+        if on then
+            for _, e in ipairs(entries) do checked[Key(e)] = true end
+        end
+        ns.RefreshRoom()
+    end
+    local all = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    all:SetSize(100, 22)
+    all:SetPoint("BOTTOMLEFT", 16, 16)
+    all:SetText("Select all")
+    all:SetScript("OnClick", function() SelectAll(true) end)
     local none = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     none:SetSize(100, 22)
-    none:SetPoint("BOTTOMLEFT", 16, 16)
+    none:SetPoint("BOTTOMRIGHT", -16, 16)
     none:SetText("Select none")
-    none:SetScript("OnClick", function()
-        checked = {}
-        ns.RefreshRoom()
-    end)
+    none:SetScript("OnClick", function() SelectAll(false) end)
 
     f:SetScript("OnShow", function() ns.RefreshRoom() end)
     f:SetScript("OnHide", function() link:ClearFocus() end)
