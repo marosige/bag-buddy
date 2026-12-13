@@ -19,6 +19,18 @@ function ns.OpenLast()
     Open(ns.lastTab)
 end
 
+-- the minimap button: the quest items if there is something to review, otherwise make room
+function ns.OpenBest()
+    local key = "room"
+    -- (still indexing = there are candidates, the quest tab fills itself in)
+    if #ns.FindUnneeded() > 0 or ns.IsIndexing() then key = "quest" end
+    for _, t in ipairs(TABS) do
+        local other = t.key ~= key and _G[t.window]
+        if other then other:Hide() end
+    end
+    Open(key)
+end
+
 function ns.SwitchTab(from, key)
     local left, top = from:GetLeft(), from:GetTop()
     from:Hide()
