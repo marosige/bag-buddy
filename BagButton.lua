@@ -1,13 +1,13 @@
 --[[
-Bag Buddy - a button next to the game's own cleanup (sort) button on the main bag window. It opens the
-review windows: the quest items you no longer need, and what to drop or sell first to make room.
-The game's search box is made a little narrower to give the button its place.
+Bag Buddy - a button left of the game's search box on the main bag window. It opens the review
+windows: the quest items you no longer need, and what to drop or sell first to make room.
+The game's search box starts a little further right (and is that much narrower) to give it room.
 ]]
 
 local ADDON, ns = ...
 
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
-local SHRINK = 30
+local SHRINK = 34   -- the button (26) plus the search box's left border
 local button
 
 local function Create(sortButton)
@@ -35,13 +35,19 @@ local function Create(sortButton)
     return b
 end
 
--- after the game has placed its search box: make room beside the sort button
+-- after the game has placed its search box: the button takes its left end
 local function MakeRoom(frame)
     local box = _G.BagItemSearchBox
     if not (box and box.anchorBag == frame and box:IsShown()) then return end
     if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return end
     local width = box:GetWidth()
-    if width and width > SHRINK + 40 then box:SetWidth(width - SHRINK) end
+    local point, relativeTo, relativePoint, x, y = box:GetPoint(1)
+    if not (point and width and width > SHRINK + 40) then return end
+    -- the game sets the point again before every call, so the shift never adds up
+    box:SetPoint(point, relativeTo, relativePoint, x + SHRINK, y)
+    box:SetWidth(width - SHRINK)
+    button:ClearAllPoints()
+    button:SetPoint("LEFT", box, "LEFT", -SHRINK, 0)
 end
 
 local function Watch(frame)
