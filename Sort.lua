@@ -458,11 +458,13 @@ function ns.StartSort(scope, bankType)
 end
 
 ---------------------------------------------------------------------------
--- /bab dumporder (temporary, for development): write the current slot order with each item's facts
--- into the saved variables, to learn how the game's own sort orders things
+-- /bab dumporder (temporary, for development): run the GAME's sort (bags, and the bank if it is open),
+-- then write the slot order with each item's facts into the saved variables
 ---------------------------------------------------------------------------
 
-function ns.DumpOrder()
+local gameSort = {}   -- the game's own functions, kept before we wrap them
+
+local function WriteOrder()
     local function Dump(bags)
         local out = {}
         for _, bag in ipairs(bags) do
@@ -489,6 +491,27 @@ function ns.DumpOrder()
         #ns.db.orderDump.bags, ns.db.orderDump.bank and #ns.db.orderDump.bank or 0))
 end
 
+function ns.DumpOrder()
+    if ns.LockCount() > 0 then
+        ns.Print("unlock every slot first: the game's sort would move the locked items.")
+        return
+    end
+    if not gameSort.SortBags then return ns.Print("this client has no sort function.") end
+    gameSort.SortBags()
+    if _G.BankFrame and _G.BankFrame:IsShown() then
+        local bankType = ns.ActiveBankType()
+        if gameSort.SortBank then
+            gameSort.SortBank(bankType)
+        elseif Enum and Enum.BankType and bankType == Enum.BankType.Account and gameSort.SortAccountBankBags then
+            gameSort.SortAccountBankBags()
+        elseif gameSort.SortBankBags then
+            gameSort.SortBankBags()
+        end
+    end
+    ns.Print("sorting with the game's own sort, wait a few seconds...")
+    C_Timer.After(8, WriteOrder)
+end
+
 ---------------------------------------------------------------------------
 -- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
 -- SortAccountBankBags, whichever this client has): with locked slots in that place it is ours
@@ -498,6 +521,7 @@ ns.On("loaded", function()
     if not C_Container then return end
     if C_Container.SortBags then
         local original = C_Container.SortBags
+        gameSort.SortBags = original
         C_Container.SortBags = function(...)
             if ns.LockedIn(ScopeBags("bags")) > 0 or ReagentsWaiting() then
                 ns.StartSort("bags")
@@ -509,6 +533,7 @@ ns.On("loaded", function()
     local function WrapBank(name, typeOf)
         local original = C_Container[name]
         if type(original) ~= "function" then return end
+        gameSort[name] = original
         C_Container[name] = function(...)
             local bankType = typeOf(...)
             if bankType ~= nil and ns.LockedIn(ns.BankBags(bankType)) > 0 then
