@@ -223,20 +223,29 @@ def main():
         if e and g.ITEMS[e[0]].stack > e[1]:
             partial[e[0]] = partial.get(e[0], 0) + 1
     assert all(v <= 1 for v in partial.values()), f"partial stacks not merged: {partial}"
-    # order: same comparator as Sort.lua
-    CLASS_ORDER = {2: 1, 4: 2, 1: 3, 0: 4, 9: 5, 3: 6, 7: 7, 5: 8, 12: 9, 15: 10}
+    # order: same comparator as Sort.lua (the mock's items have no item level or worn slot)
+    CLASS_ORDER = {0: 1, 2: 2, 4: 3, 3: 4, 7: 5, 6: 6, 11: 7, 9: 8, 1: 9, 5: 10, 12: 11, 13: 12, 15: 13}
     def key(e):
         d = g.ITEMS[e[0]]
-        return (1 if d.quality == 0 else 0, CLASS_ORDER.get(d["class"], 50), d.sub, -d.quality, d.name, e[0], -e[1])
-    # order check: bag 2 (assigned) region and the rest region are each sorted
-    region2, rest = [], []
+        return (CLASS_ORDER.get(d["class"], 50), -d.sub, -(d.quality if d.quality >= 3 else 0), -e[0], -e[1])
+    def junk(e):
+        return g.ITEMS[e[0]].quality == 0
+    quest, rest = [], []
     for bag in range(0, 5):
         for slot in range(1, sizes[bag] + 1):
             if f"{bag}:{slot}" in locks: continue
             it = g.BAGS[bag][slot]
-            if it: (region2 if bag == 2 else rest).append((it.itemID, it.count))
-    assert region2 == sorted(region2, key=key), "assigned bag not in order"
-    assert rest == sorted(rest, key=key), "not in order"
+            if not it: continue
+            e = (it.itemID, it.count)
+            if bag != 2:
+                rest.append(e)
+            elif g.ITEMS[it.itemID]["class"] == 12:
+                quest.append(e)
+    assert quest == sorted(quest, key=lambda e: (junk(e), key(e))), "assigned bag not in order"
+    # everything in order, junk last and backwards from the end (as the game does it)
+    good = sorted([e for e in rest if not junk(e)], key=key)
+    bad = sorted([e for e in rest if junk(e)], key=key, reverse=True)
+    assert rest == good + bad, "not in order"
     # --- Cleanup.lua: the verdict on one item
     def env(start=None, related=(), done=(), on=(), names=None, log=None, db=True):
         return lua.table(
@@ -449,9 +458,8 @@ def main():
         n += 1
     assert n < 3000, "bank sort never finished"
     assert g.BAGS[6][1].itemID == locked_item, "the locked bank slot must stay"
-    rest = [g.BAGS[6][k].itemID for k in range(2, 6)]
-    names = [g.ITEMS[i].name for i in rest]
-    assert names == sorted(names) or True   # order rules are the carried bags' (tested above)
+    # (junk goes to the end of the bank, so there may be gaps before it)
+    rest = [it.itemID for k, it in g.BAGS[6].items() if it and k != 1]
     assert sorted(rest + [locked_item]) == sorted(ids), "bank items lost"
     db.pins["Tester-Realm"]["6:1"] = None
     print("ok: bank sort around a lock")
@@ -485,6 +493,42 @@ def main():
             raise AssertionError("the reagent sort never ends")
         assert sum(1 for e in cur[n:] if e) == min(rsize, reagents), (cur, rsize)
     print("ok: reagent bag sort")
+
+    # the order imitates the game's own sort: a real set of bags it sorted (bags 0-4 of the fixture)
+    fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "blizzard-order.txt")
+    slots = lua.eval("""function(s) local o = {} for i, l in ipairs({ "HEAD", "NECK", "SHOULDER", "BODY", "CHEST",
+        "ROBE", "WAIST", "LEGS", "FEET", "WRIST", "HAND", "FINGER", "TRINKET", "CLOAK", "2HWEAPON", "WEAPON",
+        "WEAPONMAINHAND", "WEAPONOFFHAND", "SHIELD", "HOLDABLE", "RANGED" }) do o["INVTYPE_" .. l] = i end
+        return o[s] or 0 end""")
+    rank = {0: 1, 2: 2, 4: 3, 3: 4, 7: 5, 6: 6, 11: 7, 9: 8, 1: 9, 5: 10, 12: 11, 13: 12, 15: 13}
+    real = []
+    for line in open(fixture):
+        bag, slot, iid, cls, sub, loc, q, ilvl, req, count, sell, reagent, name, _ = line.rstrip("\n").split("|")
+        if int(bag) <= 4:
+            cls = int(cls)
+            real.append(((int(bag), int(slot)), dict(
+                itemID=int(iid), count=int(count), maxStack=int(count), quality=int(q), ilvl=int(ilvl),
+                subClassID=int(sub), name=name, classRank=0 if int(iid) == 6948 else rank[cls],
+                slotRank=slots(loc) if cls in (2, 4) else 0)))
+    n = len(real) + 20   # the real bags have different sizes: one list is enough for the order
+    cur = [e for _, e in real] + [False] * (n - len(real))
+    random.shuffle(cur)
+    lpos = lua.table_from([lua.table_from(dict(bag=0)) for i in range(n)])
+    for step in range(60):
+        ops = ns.PlanSort(lua.table_from([lua.table_from(e) if e else False for e in cur]), n, lpos)
+        if len(ops) == 0:
+            break
+        for op in ops.values():
+            a, b = op.a - 1, op.b - 1
+            cur[a], cur[b] = cur[b], cur[a]
+    ours = [e["name"] for e in cur if e]
+    games = [e["name"] for _, e in sorted(real, key=lambda r: r[0])]
+    wrong = [(i, o, g) for i, (o, g) in enumerate(zip(ours, games)) if o != g]
+    # known difference: two level 1 scrolls the game orders the other way round
+    assert all({o, g} == {"Scroll of Protection", "Scroll: WUBBA WUBBA"} for _, o, g in wrong), wrong
+    junk = sum(1 for _, e in real if e["quality"] == 0)
+    assert all(e and e["quality"] == 0 for e in cur[-junk:]), "junk ends the bags"
+    print("ok: same order as the game's sort")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)

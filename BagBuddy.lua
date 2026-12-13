@@ -136,8 +136,6 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.OpenCleanup()
     elseif cmd == "sort" then
         ns.StartSort((rest or ""):lower():find("^bank") and "bank" or "bags")
-    elseif cmd == "dumporder" then
-        ns.DumpOrder()
     elseif cmd == "lock" then
         ns.SetLockMode(not ns.lockMode)
     else

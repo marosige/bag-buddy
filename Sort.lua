@@ -5,8 +5,7 @@ help (it has no way to skip a slot), so Bag Buddy sorts the carried bags itself:
 (and bags the game's "Ignore this bag > Cleanup" skips) are left alone, the rest is merged and ordered,
 and a bag you assigned an item type to (bag menu > "Assign to": Equipment, Consumables, Profession
 Goods, Junk, Quest Items, Reagents) gets those items first, like the game's own sort does.
-The reagent bag takes crafting reagents, and only those; when reagents lie outside it while it has
-room, ours runs even without locked slots.
+The reagent bag takes crafting reagents, and only those.
 
 How: every pass reads the real bags, plans a set of moves that touch different slots, does them
 (pick up A, put down on B, put back what came along), waits for the server (BAG_UPDATE_DELAYED
@@ -20,8 +19,20 @@ local THROTTLE = 0.05      -- seconds between steps
 local PASS_TIMEOUT = 3     -- seconds to wait for the server after a pass
 local MAX_PASSES = 300
 
--- order of the item classes (itemClassID); anything else after these
-local CLASS_ORDER = { [2] = 1, [4] = 2, [1] = 3, [0] = 4, [9] = 5, [3] = 6, [7] = 7, [5] = 8, [12] = 9, [15] = 10 }
+-- The order imitates the game's own sort (learned from what it did with real bags): the Hearthstone,
+-- consumables, weapons, armor, gems, trade goods, recipes, containers, reagents, quest items,
+-- the rest; junk at the very end of the bags.
+local CLASS_ORDER = { [0] = 1, [2] = 2, [4] = 3, [3] = 4, [7] = 5, [6] = 6, [11] = 7, [9] = 8, [1] = 9,
+    [5] = 10, [12] = 11, [13] = 12, [15] = 13 }
+local HEARTHSTONE = 6948
+
+-- gear goes by the slot it is worn in (two-handers before one-handers)
+local SLOT_ORDER = {}
+for i, loc in ipairs({ "HEAD", "NECK", "SHOULDER", "BODY", "CHEST", "ROBE", "WAIST", "LEGS", "FEET", "WRIST",
+    "HAND", "FINGER", "TRINKET", "CLOAK", "2HWEAPON", "WEAPON", "WEAPONMAINHAND", "WEAPONOFFHAND", "SHIELD",
+    "HOLDABLE", "RANGED", "RANGEDRIGHT", "THROWN", "RELIC", "TABARD" }) do
+    SLOT_ORDER["INVTYPE_" .. loc] = i
+end
 
 ---------------------------------------------------------------------------
 -- Planning (pure functions: cur[i] = false (empty) or an entry table)
@@ -31,15 +42,25 @@ local function Sig(e)
     return e and (e.itemID .. ":" .. e.count) or ""
 end
 
--- junk last; then class, subclass, quality (best first), name, id, bigger stacks first
+-- junk last; then class. Gear: worn slot, item level, quality. Everything else: subclass (high
+-- first), rare and better first, item level. Ties: higher item id, bigger stack.
 local function Less(x, y)
     local xj, yj = x.quality == 0 and 1 or 0, y.quality == 0 and 1 or 0
     if xj ~= yj then return xj < yj end
     if x.classRank ~= y.classRank then return x.classRank < y.classRank end
-    if x.subClassID ~= y.subClassID then return x.subClassID < y.subClassID end
-    if x.quality ~= y.quality then return x.quality > y.quality end
-    if x.name ~= y.name then return x.name < y.name end
-    if x.itemID ~= y.itemID then return x.itemID < y.itemID end
+    local xs, ys = x.slotRank or 0, y.slotRank or 0
+    local xl, yl = x.ilvl or 0, y.ilvl or 0
+    if xs > 0 or ys > 0 then
+        if xs ~= ys then return xs < ys end
+        if xl ~= yl then return xl > yl end
+        if x.quality ~= y.quality then return x.quality > y.quality end
+    else
+        if x.subClassID ~= y.subClassID then return x.subClassID > y.subClassID end
+        local xr, yr = x.quality >= 3 and x.quality or 0, y.quality >= 3 and y.quality or 0
+        if xr ~= yr then return xr > yr end
+        if xl ~= yl then return xl > yl end
+    end
+    if x.itemID ~= y.itemID then return x.itemID > y.itemID end
     return x.count > y.count
 end
 
@@ -137,9 +158,9 @@ function ns.PlanSort(cur, n, pos)
         end
     end
     -- the rest: ordinary bags first, then what is left of the assigned bags
-    local rest = {}
+    local rest, junk = {}, {}
     for k, e in ipairs(items) do
-        if not taken[k] then table.insert(rest, e) end
+        if not taken[k] then table.insert(e.quality == 0 and junk or rest, e) end
     end
     local ri = 1
     for pass = 1, 2 do
@@ -150,6 +171,23 @@ function ns.PlanSort(cur, n, pos)
                     if not target[i] and rest[ri] then
                         target[i] = rest[ri]
                         ri = ri + 1
+                    end
+                end
+            end
+        end
+    end
+
+    -- junk fills the last free slots, backwards, like the game's own sort does
+    local ji = 1
+    for pass = 1, 2 do
+        for b = #order, 1, -1 do
+            local bg = bags[order[b]]
+            if not bg.reagentOnly and (pass == 1) == (bg.cats == nil) then
+                for k = #bg.idx, 1, -1 do
+                    local i = bg.idx[k]
+                    if not target[i] and junk[ji] then
+                        target[i] = junk[ji]
+                        ji = ji + 1
                     end
                 end
             end
@@ -190,19 +228,21 @@ local function Meta(itemID, link)
         local _, _, _, _, _, c, sc = C_Item.GetItemInfoInstant(itemID)
         classID, subClassID = c or 99, sc or 0
     end
-    local name, maxStack, isReagent
+    local name, maxStack, isReagent, ilvl, equipLoc
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if getInfo then
-        local n, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, _, reagent = getInfo(link or itemID)
-        name, maxStack, isReagent = n, stack, reagent
+        local n, _, _, level, _, _, _, stack, loc, _, _, _, _, _, _, _, reagent = getInfo(link or itemID)
+        name, maxStack, isReagent, ilvl, equipLoc = n, stack, reagent, level, loc
     end
     m = {
         classID = classID,
-        classRank = CLASS_ORDER[classID] or 50,
+        classRank = itemID == HEARTHSTONE and 0 or CLASS_ORDER[classID] or 50,
         subClassID = subClassID,
         name = name or "",
         maxStack = maxStack or 1,
         isReagent = isReagent and true or false,
+        ilvl = ilvl or 0,
+        slotRank = (classID == 2 or classID == 4) and SLOT_ORDER[equipLoc] or 0,
     }
     if name then metaCache[itemID] = m end   -- not cached by the game yet: ask again next pass
     return m
@@ -258,6 +298,8 @@ local function ReadSlot(bag, slot)
         name = m.name,
         maxStack = m.maxStack,
         isReagent = m.isReagent,
+        ilvl = m.ilvl,
+        slotRank = m.slotRank,
     }
 end
 
@@ -314,23 +356,6 @@ local function AnyLocked(groups)
             local info = C_Container.GetContainerItemInfo(s.bag, s.slot)
             if info and info.isLocked then return true end
         end
-    end
-    return false
-end
-
--- is there a crafting reagent in an ordinary bag while the reagent bag has a free slot?
-local function ReagentsWaiting()
-    for _, g in ipairs(BuildGroups("bags")) do
-        local free, outside = false, false
-        for i, s in ipairs(g.slots) do
-            local e = ReadSlot(s.bag, s.slot)
-            if g.pos[i].reagentOnly then
-                free = free or not e
-            elseif e and e.isReagent then
-                outside = true
-            end
-        end
-        if free and outside then return true end
     end
     return false
 end
@@ -458,61 +483,6 @@ function ns.StartSort(scope, bankType)
 end
 
 ---------------------------------------------------------------------------
--- /bab dumporder (temporary, for development): run the GAME's sort (bags, and the bank if it is open),
--- then write the slot order with each item's facts into the saved variables
----------------------------------------------------------------------------
-
-local gameSort = {}   -- the game's own functions, kept before we wrap them
-
-local function WriteOrder()
-    local function Dump(bags)
-        local out = {}
-        for _, bag in ipairs(bags) do
-            for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
-                local info = C_Container.GetContainerItemInfo(bag, slot)
-                if info and info.itemID then
-                    local name, _, quality, ilvl, req, _, _, _, equipLoc, _, sell, classID, subClassID, _, _, _, reagent
-                        = C_Item.GetItemInfo(info.hyperlink or info.itemID)
-                    table.insert(out, table.concat({ bag, slot, info.itemID, tostring(classID), tostring(subClassID),
-                        tostring(equipLoc), tostring(info.quality or quality), tostring(ilvl), tostring(req),
-                        tostring(info.stackCount), tostring(sell), tostring(reagent), tostring(name),
-                        ns.IsLocked(bag, slot) and "locked" or "" }, "|"))
-                end
-            end
-        end
-        return out
-    end
-    local bankType = _G.BankFrame and _G.BankFrame:IsShown() and ns.ActiveBankType()
-    ns.db.orderDump = {
-        bags = Dump(ScopeBags("bags")),
-        bank = bankType and Dump(ns.BankBags(bankType)) or nil,
-    }
-    ns.Print(string.format("order saved (%d bag items, %d bank items). Type /reload to write it to disk.",
-        #ns.db.orderDump.bags, ns.db.orderDump.bank and #ns.db.orderDump.bank or 0))
-end
-
-function ns.DumpOrder()
-    if ns.LockCount() > 0 then
-        ns.Print("unlock every slot first: the game's sort would move the locked items.")
-        return
-    end
-    if not gameSort.SortBags then return ns.Print("this client has no sort function.") end
-    gameSort.SortBags()
-    if _G.BankFrame and _G.BankFrame:IsShown() then
-        local bankType = ns.ActiveBankType()
-        if gameSort.SortBank then
-            gameSort.SortBank(bankType)
-        elseif Enum and Enum.BankType and bankType == Enum.BankType.Account and gameSort.SortAccountBankBags then
-            gameSort.SortAccountBankBags()
-        elseif gameSort.SortBankBags then
-            gameSort.SortBankBags()
-        end
-    end
-    ns.Print("sorting with the game's own sort, wait a few seconds...")
-    C_Timer.After(8, WriteOrder)
-end
-
----------------------------------------------------------------------------
 -- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
 -- SortAccountBankBags, whichever this client has): with locked slots in that place it is ours
 ---------------------------------------------------------------------------
@@ -521,9 +491,8 @@ ns.On("loaded", function()
     if not C_Container then return end
     if C_Container.SortBags then
         local original = C_Container.SortBags
-        gameSort.SortBags = original
         C_Container.SortBags = function(...)
-            if ns.LockedIn(ScopeBags("bags")) > 0 or ReagentsWaiting() then
+            if ns.LockedIn(ScopeBags("bags")) > 0 then
                 ns.StartSort("bags")
             else
                 return original(...)
@@ -533,7 +502,6 @@ ns.On("loaded", function()
     local function WrapBank(name, typeOf)
         local original = C_Container[name]
         if type(original) ~= "function" then return end
-        gameSort[name] = original
         C_Container[name] = function(...)
             local bankType = typeOf(...)
             if bankType ~= nil and ns.LockedIn(ns.BankBags(bankType)) > 0 then
