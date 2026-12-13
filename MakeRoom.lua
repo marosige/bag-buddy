@@ -224,7 +224,7 @@ local function Summary()
     local text = string.format("Free slots: %d of %d", free, total)
     if #chosen > 0 then
         text = text .. string.format("  >  |cff40c040%d|r after dropping the %d ticked", free + #chosen, #chosen)
-        if worth > 0 then text = text .. "  (" .. GetCoinTextureString(worth) .. " at a vendor)" end
+        if worth > 0 then text = text .. "  (" .. ns.Money(worth) .. " at a vendor)" end
     end
     return text, #chosen
 end
@@ -359,8 +359,8 @@ local function Fill(row, e)
     row.icon.count:SetText(e.count > 1 and e.count or "")
     row.name:SetText(e.link or ("item " .. e.itemID))
     if e.value > 0 then
-        local text = GetCoinTextureString(e.value)
-        if e.count > 1 then text = text .. "\n|cff808080" .. GetCoinTextureString(e.sell) .. " each|r" end
+        local text = ns.Money(e.value)
+        if e.count > 1 then text = text .. "\n|cff808080" .. ns.Money(e.sell) .. " each|r" end
         row.price:SetText(text)
     else
         row.price:SetText("|cff808080no vendor value|r")

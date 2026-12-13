@@ -37,6 +37,20 @@ function ns.Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
 end
 
+-- copper -> "1[gold] 2[silver] 3[copper]" with the game's coin icons. Our own, because the
+-- client's GetCoinTextureString throws ("attempt to call a nil value") in Forever.
+local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t"
+
+function ns.Money(copper)
+    copper = math.floor(copper or 0)
+    local gold, silver, rest = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts = {}
+    if gold > 0 then table.insert(parts, gold .. COIN:format("Gold")) end
+    if silver > 0 then table.insert(parts, silver .. COIN:format("Silver")) end
+    if rest > 0 or #parts == 0 then table.insert(parts, rest .. COIN:format("Copper")) end
+    return table.concat(parts, " ")
+end
+
 ---------------------------------------------------------------------------
 -- Tiny event bus: ns.On("settings", fn) / ns.Fire("settings")
 ---------------------------------------------------------------------------

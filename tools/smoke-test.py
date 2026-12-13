@@ -312,6 +312,12 @@ def main():
     g.QuestieLoader = None
     print("ok: item source")
 
+    # money text (the client's own formatter is not used)
+    plain = lambda s: __import__("re").sub(r"\|T.*?UI-(\w+)Icon.*?\|t", r"\1", s)
+    assert plain(ns.Money(12345)) == "1Gold 23Silver 45Copper", plain(ns.Money(12345))
+    assert plain(ns.Money(500)) == "5Silver" and plain(ns.Money(0)) == "0Copper"
+    print("ok: money text")
+
     # the review list: notes and "Keep" (quest-class items; the mock has none of class 12 by default)
     victim = next(i for (i, name, cls, sub, q, stack) in pool
                   if any(g.BAGS[b][s] and g.BAGS[b][s].itemID == i for b in range(5) for s in range(1, sizes[b] + 1) if g.BAGS[b][s]))

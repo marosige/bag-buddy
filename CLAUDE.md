@@ -18,6 +18,7 @@ Owner writes Hungarian in chat; **everything in the addon (UI, chat output, code
 
 ## Forever / Midnight API notes
 - `_G.GetSpellInfo`, `GetActionText`, `MAX_*_MACROS` are missing in this engine; assume other old globals may be too: prefer `C_Container`, `C_Item`, `C_Spell` namespaces and verify in game.
+- `GetCoinTextureString` throws "attempt to call a nil value" in game: use `ns.Money(copper)`.
 - Forever detection: `WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT`.
 - The combined bag frame is `ContainerFrameCombinedBags` (verify in game; Forever may differ). Item buttons come from the container frames: hook their update, don't replace them.
 - Moving items needs a round trip to the server per move: wait for `ITEM_LOCK_CHANGED` / `BAG_UPDATE_DELAYED` before assuming a slot changed. Not allowed in combat-restricted situations: check `InCombatLockdown` where in doubt.

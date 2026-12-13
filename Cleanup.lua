@@ -481,7 +481,7 @@ function ns.ExplainItem(arg)
     end
     local price = select(11, C_Item.GetItemInfo(itemID))
     ns.Print("  source: " .. (ns.ItemSource(itemID) or "unknown (not in the Questie database)"))
-    ns.Print("  vendor price: " .. ((price and price > 0) and GetCoinTextureString(price) or "none (it can't be sold)"))
+    ns.Print("  vendor price: " .. ((price and price > 0) and ns.Money(price) or "none (it can't be sold)"))
     local verdict, kept = ns.JudgeItem({
         startsQuest = facts.startsQuest,
         name = type(name) == "string" and name or nil,
@@ -507,7 +507,7 @@ function ns.MerchantOpen() return MerchantFrame ~= nil and MerchantFrame:IsShown
 local function Finish()
     deleter:SetScript("OnUpdate", nil)
     if mode == "sell" then
-        ns.Print(string.format("sold %d item%s for %s.", deleted, deleted == 1 and "" or "s", GetCoinTextureString(earned)))
+        ns.Print(string.format("sold %d item%s for %s.", deleted, deleted == 1 and "" or "s", ns.Money(earned)))
     else
         ns.Print(string.format("deleted %d item%s.", deleted, deleted == 1 and "" or "s"))
     end
@@ -755,7 +755,7 @@ local function Fill(row, e)
     row.icon.tex:SetTexture(e.icon)
     row.icon.count:SetText(e.count > 1 and e.count or "")
     row.name:SetText(e.link or ("item " .. e.itemID))
-    row.price:SetText(e.sell > 0 and GetCoinTextureString(e.sell) or "|cff808080no vendor value|r")
+    row.price:SetText(e.sell > 0 and ns.Money(e.sell) or "|cff808080no vendor value|r")
     row.status:SetText(e.state and STATUS[e.state] or "")
 
     -- detail lines: whatever we know; what we don't know is left out
