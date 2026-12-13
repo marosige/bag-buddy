@@ -146,6 +146,9 @@ local function EntityLabel(db, query, id)
 end
 
 -- where the item comes from, from Questie's item data: "Dropped by ...", "Found in ...", "Sold by ..."
+-- Only when it has one or two sources: a potion that half the world drops gets no line at all.
+local MAX_SOURCES = 2
+
 function ns.ItemSource(itemID)
     local db = QuestieDB()
     if not db then return nil end
@@ -155,19 +158,19 @@ function ns.ItemSource(itemID)
         local labels, total = {}, 0
         for _, id in pairs(ids) do
             total = total + 1
-            if #labels < 2 then
-                local label = EntityLabel(db, query, id)
-                if label then table.insert(labels, label) end
-            end
+            if total > MAX_SOURCES then return nil, true end   -- too many to be worth saying
+            local label = EntityLabel(db, query, id)
+            if label then table.insert(labels, label) end
         end
         if #labels == 0 then return nil end
-        local text = verb .. " " .. table.concat(labels, ", ")
-        if total > #labels then text = text .. " +" .. (total - #labels) .. " more" end
-        return text
+        return verb .. " " .. table.concat(labels, ", ")
     end
-    return List("npcDrops", db.QueryNPCSingle, "Dropped by")
-        or List("objectDrops", db.QueryObjectSingle, "Found in")
-        or List("vendors", db.QueryNPCSingle, "Sold by")
+    for _, l in ipairs({ { "npcDrops", db.QueryNPCSingle, "Dropped by" },
+                         { "objectDrops", db.QueryObjectSingle, "Found in" },
+                         { "vendors", db.QueryNPCSingle, "Sold by" } }) do
+        local text, many = List(l[1], l[2], l[3])
+        if text or many then return text end   -- a common item gets no "Sold by" instead
+    end
 end
 
 ns.env = {

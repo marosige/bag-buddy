@@ -307,7 +307,7 @@ def main():
             return nil
         end } end }""")
     assert ns.ItemSource(3711) == "Dropped by Warden Belamoore (Alterac Mountains)", ns.ItemSource(3711)
-    assert ns.ItemSource(1) == "Dropped by Mob10, Mob11 +1 more", ns.ItemSource(1)
+    assert ns.ItemSource(1) is None, ns.ItemSource(1)   # three droppers: too many to list
     assert ns.ItemSource(2) is None
     g.QuestieLoader = None
     print("ok: item source")
