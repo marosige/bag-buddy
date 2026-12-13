@@ -678,6 +678,10 @@ local function Row(i)
         UpdateButton()
     end)
     row.check = check
+    -- a click anywhere on the row ticks it (the Keep button takes its own clicks)
+    row:SetScript("OnMouseUp", function(self, mouse)
+        if mouse == "LeftButton" and self:IsMouseOver() then check:Click() end
+    end)
 
     local icon = CreateFrame("Button", nil, row)
     icon:SetSize(40, 40)
@@ -695,6 +699,7 @@ local function Row(i)
         GameTooltip:Show()
     end)
     icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    icon:SetScript("OnClick", function() check:Click() end)
     row.icon = icon
 
     row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
