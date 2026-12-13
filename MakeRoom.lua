@@ -185,6 +185,7 @@ function ns.FindRoom()
                             bag = bag, slot = slot, itemID = info.itemID, link = link,
                             icon = info.iconFileID, count = count, sell = it.sell, value = it.sell * count,
                             ilvl = it.ilvl, note = note and note.note,
+                            source = ns.ItemSource(info.itemID),
                         })
                     end
                 end
@@ -199,7 +200,7 @@ end
 -- The window (same look as the review of unneeded items)
 ---------------------------------------------------------------------------
 
-local ROW_H, ROW_W = 72, 494
+local ROW_H, ROW_W = 88, 494
 local TEXT_W = 300
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\portrait.tga"   -- zoomed out for the round frame
 local INTRO = "What to drop first, in this order: junk, outdated consumables, gear you can't use, gear that is not an upgrade, then the least valuable per bag slot. Nothing is ticked: you choose."
@@ -367,6 +368,7 @@ local function Fill(row, e)
     end
     local lines = { "|c" .. TIER_COLOR[e.tier] .. (e.note or e.reason) .. "|r" }
     if e.meta ~= "" then table.insert(lines, "|cffa0a0a0" .. e.meta .. "|r") end
+    if e.source then table.insert(lines, e.source) end   -- who drops it and where (Questie)
     row.details:SetText(table.concat(lines, "\n"))
     row.check:SetChecked(checked[Key(e)] and true or false)
     row:Show()
