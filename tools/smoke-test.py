@@ -402,6 +402,25 @@ def main():
     assert ns.LockedIn(lua.table_from([12, 13])) == 1 and ns.LockedIn(lua.table_from([0])) >= 1
     assert ns.LockedIn(lua.table_from([13])) == 0
     pins["12:3"] = None
+    # the bank panel lists its buttons from a frame pool: (button, true), not (index, button)
+    lua.execute("""
+        local widget
+        widget = function() return setmetatable({}, { __index = function(_, k)
+            if tostring(k):find("^bagBuddy") then return nil end   -- our own fields start empty
+            if k == "GetFrameLevel" then return function() return 1 end end
+            return function() return widget() end
+        end }) end
+        local button = widget()
+        rawset(button, "GetBankTabID", function() return 12 end)
+        rawset(button, "GetContainerSlotID", function() return 3 end)
+        local oldCreateFrame = CreateFrame
+        CreateFrame = function() return widget() end
+        BankPanel = { IsShown = function() return true end,
+                      EnumerateValidItems = function() return next, { [button] = true }, nil end }
+        TEST_RESTORE = function() CreateFrame = oldCreateFrame; BankPanel = nil end
+    """)
+    ns.RefreshLocks()
+    g.TEST_RESTORE()
     print("ok: bank locks")
 
     # --- sorting the bank around a locked slot (bank tab = bag 6, 10 slots)

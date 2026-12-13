@@ -237,7 +237,9 @@ local function RefreshBank()
     if not (panel and panel.EnumerateValidItems and panel:IsShown()) then return end
     local ok, iter, a, b = pcall(panel.EnumerateValidItems, panel)
     if not ok then return end
-    for _, button in iter, a, b do RefreshButton(button) end
+    -- the bank's list comes from a frame pool: the button is the key (the value is just "true"),
+    -- unlike the bag windows' (index, button)
+    for button in iter, a, b do RefreshButton(button) end
 end
 
 function ns.RefreshLocks()
