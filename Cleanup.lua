@@ -748,7 +748,7 @@ local function Row(i)
     return row
 end
 
-local QUEST_MARK = "|TInterface\\GossipFrame\\AvailableQuestIcon:14:14|t "
+local QUEST_MARK = "|TInterface\\GossipFrame\\AvailableQuestIcon:14:14:0:-2|t "
 
 local function Fill(row, e)
     row.entry = e
