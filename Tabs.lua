@@ -14,12 +14,7 @@ local function Open(key)
     if key == "room" then ns.OpenRoom() else ns.OpenCleanup() end
 end
 
--- opens the window of the tab you used last (the quest items to begin with)
-function ns.OpenLast()
-    Open(ns.lastTab)
-end
-
--- the minimap button: the quest items if there is something to review, otherwise make room
+-- the minimap and bag buttons: the quest items if there is something to review, otherwise make room
 function ns.OpenBest()
     local key = "room"
     -- (still indexing = there are candidates, the quest tab fills itself in)

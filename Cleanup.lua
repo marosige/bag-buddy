@@ -941,7 +941,6 @@ StaticPopupDialogs["BAGBUDDY_DELETE"] = {
 }
 
 function ns.OpenCleanup()
-    ns.lastTab = "quest"
     if not window then
         local ok, result = pcall(CreateWindow)
         if not ok then

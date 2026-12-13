@@ -550,7 +550,6 @@ StaticPopupDialogs["BAGBUDDY_SELL_ROOM"] = {
 }
 
 function ns.OpenRoom()
-    ns.lastTab = "room"
     if not window then
         local ok, result = pcall(CreateWindow)
         if not ok then
