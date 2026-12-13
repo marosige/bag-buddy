@@ -748,6 +748,8 @@ local function Row(i)
     return row
 end
 
+local QUEST_MARK = "|TInterface\\GossipFrame\\AvailableQuestIcon:14:14|t "
+
 local function Fill(row, e)
     row.entry = e
     row.icon.tex:SetTexture(e.icon)
@@ -759,7 +761,8 @@ local function Fill(row, e)
     -- detail lines: whatever we know; what we don't know is left out
     local lines = {}
     if e.quest then
-        local text = "|cffffd100" .. (e.quest.name or ("Quest #" .. e.quest.id)) .. "|r"
+        -- the game's yellow "!" says at a glance that this line is a quest
+        local text = QUEST_MARK .. "|cffffd100" .. (e.quest.name or ("Quest #" .. e.quest.id)) .. "|r"
         local level = LevelText(e.quest)
         if level then text = text .. "  |cffa0a0a0(" .. level .. ")|r" end
         table.insert(lines, text)
