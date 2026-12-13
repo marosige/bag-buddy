@@ -201,6 +201,7 @@ end
 ---------------------------------------------------------------------------
 
 local ROW_H, ROW_W = 88, 494
+local BUYBACK_SLOTS = 12
 local TEXT_W = 300
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\portrait.tga"   -- zoomed out for the round frame
 local INTRO = "What to drop first, in this order: junk, outdated consumables, gear you can't use, gear that is not an upgrade, then the least valuable per bag slot. Nothing is ticked: you choose."
@@ -485,7 +486,16 @@ local function CreateWindow()
         local n = #CheckedEntries()
         if n == 0 then return end
         if ns.MerchantOpen() then
-            ns.DeleteEntries(CheckedEntries(), "sell")   -- selling can be undone at the vendor: no question
+            -- the vendor gives back only the last 12 sales: ask when more than that would go
+            local sellable = 0
+            for _, e in ipairs(CheckedEntries()) do
+                if e.value > 0 then sellable = sellable + 1 end
+            end
+            if sellable > BUYBACK_SLOTS then
+                StaticPopup_Show("BAGBUDDY_SELL_ROOM", sellable)
+            else
+                ns.DeleteEntries(CheckedEntries(), "sell")
+            end
         else
             StaticPopup_Show("BAGBUDDY_DELETE_ROOM", n)
         end
@@ -527,6 +537,16 @@ StaticPopupDialogs["BAGBUDDY_DELETE_ROOM"] = {
     whileDead = false,
     hideOnEscape = true,
     OnAccept = function() ns.DeleteEntries(CheckedEntries()) end,
+}
+
+StaticPopupDialogs["BAGBUDDY_SELL_ROOM"] = {
+    text = "Sell %d items? The vendor can only give back the last 12.",
+    button1 = "Sell",
+    button2 = CANCEL or "Cancel",
+    timeout = 0,
+    whileDead = false,
+    hideOnEscape = true,
+    OnAccept = function() ns.DeleteEntries(CheckedEntries(), "sell") end,
 }
 
 function ns.OpenRoom()
