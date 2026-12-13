@@ -458,6 +458,38 @@ function ns.StartSort(scope, bankType)
 end
 
 ---------------------------------------------------------------------------
+-- /bab dumporder (temporary, for development): write the current slot order with each item's facts
+-- into the saved variables, to learn how the game's own sort orders things
+---------------------------------------------------------------------------
+
+function ns.DumpOrder()
+    local function Dump(bags)
+        local out = {}
+        for _, bag in ipairs(bags) do
+            for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+                local info = C_Container.GetContainerItemInfo(bag, slot)
+                if info and info.itemID then
+                    local name, _, quality, ilvl, req, _, _, _, equipLoc, _, sell, classID, subClassID, _, _, _, reagent
+                        = C_Item.GetItemInfo(info.hyperlink or info.itemID)
+                    table.insert(out, table.concat({ bag, slot, info.itemID, tostring(classID), tostring(subClassID),
+                        tostring(equipLoc), tostring(info.quality or quality), tostring(ilvl), tostring(req),
+                        tostring(info.stackCount), tostring(sell), tostring(reagent), tostring(name),
+                        ns.IsLocked(bag, slot) and "locked" or "" }, "|"))
+                end
+            end
+        end
+        return out
+    end
+    local bankType = _G.BankFrame and _G.BankFrame:IsShown() and ns.ActiveBankType()
+    ns.db.orderDump = {
+        bags = Dump(ScopeBags("bags")),
+        bank = bankType and Dump(ns.BankBags(bankType)) or nil,
+    }
+    ns.Print(string.format("order saved (%d bag items, %d bank items). Type /reload to write it to disk.",
+        #ns.db.orderDump.bags, ns.db.orderDump.bank and #ns.db.orderDump.bank or 0))
+end
+
+---------------------------------------------------------------------------
 -- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
 -- SortAccountBankBags, whichever this client has): with locked slots in that place it is ours
 ---------------------------------------------------------------------------

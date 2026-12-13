@@ -46,3 +46,6 @@ Forever's bank is the modern tabbed bank (`BankFrame` + `BankPanel`, `Enum.BankT
 
 ## Reagent bag (0.1.43)
 Bag id 5. `BagButton.lua` hooks `ContainerFrameCombinedBags` OnShow / OnHide and, one frame later (the game's ToggleAllBags counts open bags while closing), calls `OpenBag(5)` / `CloseBag(5)`; setting `openReagentBag` (default on). `Sort.lua`: bag 5 sorts with the ordinary bags, takes only items with `isCraftingReagent` (17th return of `C_Item.GetItemInfo`), filled first; our sort also runs without locks when a reagent waits outside and the bag has room. Not verified in game: that flag on Forever's items, that `OpenBag` from addon code causes no "action blocked" taint.
+
+## Matching the game's sort order (in progress, 0.1.46)
+Owner wants the Blizzard order everywhere, so `ns.PlanSort`'s `Less` has to imitate the game's sort. `/bab dumporder` (temporary, remove when done) saves the current slot order + item facts to `BagBuddyDB.orderDump` after the game's own cleanup; read it from `WTF/Account/*/SavedVariables/BagBuddy.lua`.
