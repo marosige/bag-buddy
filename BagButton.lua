@@ -1,18 +1,21 @@
 --[[
-Bag Buddy - a button left of the game's search box on the main bag window. It opens the review
-windows: the quest items you no longer need, and what to drop or sell first to make room.
-The game's search box starts a little further right (and is that much narrower) to give it room.
+Bag Buddy - a button next to the game's own cleanup (sort) button on the main bag window. It opens the
+review windows: the quest items you no longer need, and what to drop or sell first to make room.
+The game's search box starts further left (the game leaves a wide gap after the portrait) and ends
+before the button.
 ]]
 
 local ADDON, ns = ...
 
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
-local SHRINK = 34   -- the button (26) plus the search box's left border
+local SIZE = 26
+local LEFT = 10   -- how much of the gap after the portrait the search box takes back (combined bag)
+local GAP = 8     -- between the search box and the button
 local button
 
 local function Create(sortButton)
     local b = CreateFrame("Button", "BagBuddyBagButton", sortButton)   -- follows the sort button: shown with it, moved with it
-    b:SetSize(26, 26)
+    b:SetSize(SIZE, SIZE)
     b:SetPoint("RIGHT", sortButton, "LEFT", -2, 0)
     local icon = b:CreateTexture(nil, "ARTWORK")
     icon:SetTexture(ICON_PATH)
@@ -35,19 +38,23 @@ local function Create(sortButton)
     return b
 end
 
--- after the game has placed its search box: the button takes its left end
+-- after the game has placed its search box: less gap on the left, and it ends before our button
 local function MakeRoom(frame)
     local box = _G.BagItemSearchBox
     if not (box and box.anchorBag == frame and box:IsShown()) then return end
     if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return end
-    local width = box:GetWidth()
+    local width, frameWidth = box:GetWidth(), frame:GetWidth()
     local point, relativeTo, relativePoint, x, y = box:GetPoint(1)
-    if not (point and width and width > SHRINK + 40) then return end
+    if not (point and width and frameWidth) then return end
+    -- the game puts the sort button 9 from the right edge; ours sits 2 left of it
+    local limit = frameWidth - 9 - _G.BagItemAutoSortButton:GetWidth() - 2 - SIZE - GAP
+    -- only the combined bag has room on the left; the backpack's box already starts under the portrait
+    local newX = x > 50 and x - LEFT or x
+    local newWidth = math.min(x + width, limit) - newX
+    if newWidth < 40 then return end
     -- the game sets the point again before every call, so the shift never adds up
-    box:SetPoint(point, relativeTo, relativePoint, x + SHRINK, y)
-    box:SetWidth(width - SHRINK)
-    button:ClearAllPoints()
-    button:SetPoint("LEFT", box, "LEFT", -SHRINK, 0)
+    box:SetPoint(point, relativeTo, relativePoint, newX, y)
+    box:SetWidth(newWidth)
 end
 
 local function Watch(frame)
