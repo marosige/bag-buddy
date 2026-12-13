@@ -15,6 +15,21 @@ ns.DEFAULTS = {
     minimapAngle = 215, -- where it sits around the minimap, in degrees
 }
 
+-- what "Deposit" in the bank window stores (class 7 = trade goods, 3 = gems, 9 = recipes); key = setting
+ns.DEPOSIT_CATS = {
+    { key = "bankCloth", label = "Cloth", on = true },
+    { key = "bankLeather", label = "Leather", on = true },
+    { key = "bankMetal", label = "Metal & Stone (ore, bars, stone)", on = true },
+    { key = "bankHerb", label = "Herbs", on = true },
+    { key = "bankElemental", label = "Elemental", on = true },
+    { key = "bankEnchanting", label = "Enchanting materials", on = true },
+    { key = "bankOther", label = "Other trade goods and parts", on = true },
+    { key = "bankMeat", label = "Meat", on = false },
+    { key = "bankGems", label = "Gems", on = false },
+    { key = "bankRecipes", label = "Recipes", on = false },
+}
+for _, c in ipairs(ns.DEPOSIT_CATS) do ns.DEFAULTS[c.key] = c.on end
+
 -- Forever detection (Blizzard's "Camelot" client)
 ns.isForever = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
 
@@ -50,6 +65,9 @@ local function InitDB()
     BagBuddyDB.pins = BagBuddyDB.pins or {}
     -- keep[itemID] = true : items you told "Keep" in the review of unneeded items
     BagBuddyDB.keep = BagBuddyDB.keep or {}
+    -- bankAlways[itemID] / bankNever[itemID] = true : your own deposit lists (BankDeposit.lua)
+    BagBuddyDB.bankAlways = BagBuddyDB.bankAlways or {}
+    BagBuddyDB.bankNever = BagBuddyDB.bankNever or {}
     ns.db = BagBuddyDB
 end
 
@@ -70,10 +88,12 @@ local HELP = {
     { "/bab", "open the settings" },
     { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
     { "/bab room", "make room: what to drop first when the bags are full, with the vendor value" },
+    { "/bab bank", "bank open: store crafting materials (the Deposit button of the bank window does the same)" },
+    { "/bab pick", "pick mode: click an item to cycle it: always deposit / never deposit / default" },
     { "/bab clean", "review the items you most likely don't need any more, and delete them" },
     { "/bab forget", "show the items you told \"Keep\" in the review again" },
     { "/bab why <item>", "what Bag Buddy knows about an item and why it is (not) in the review list" },
-    { "/bab sort", "sort the bags around your locked slots (the game's cleanup button does this too)" },
+    { "/bab sort [bank]", "sort the bags (or the open bank) around your locked slots (the game's cleanup button does this too)" },
     { "/bab help", "list all commands" },
 }
 
@@ -91,12 +111,16 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.ForgetKept()
     elseif cmd == "why" then
         ns.ExplainItem(rest)
+    elseif cmd == "bank" then
+        ns.DepositNow()
+    elseif cmd == "pick" then
+        ns.SetPickMode(not ns.pickMode)
     elseif cmd == "room" then
         ns.OpenRoom()
     elseif cmd == "clean" then
         ns.OpenCleanup()
     elseif cmd == "sort" then
-        ns.StartSort()
+        ns.StartSort((rest or ""):lower():find("^bank") and "bank" or "bags")
     elseif cmd == "lock" then
         ns.SetLockMode(not ns.lockMode)
     else

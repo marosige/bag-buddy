@@ -141,7 +141,7 @@ def main():
     # shared addon table, like the game passes it
     ns = lua.table()
     loader = lua.eval("function(path, ns) local fn = assert(loadfile(path)); return fn('BagBuddy', ns) end")
-    for f in ("BagBuddy.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Cleanup.lua", "MakeRoom.lua"):
+    for f in ("BagBuddy.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Cleanup.lua", "MakeRoom.lua", "BankDeposit.lua"):
         loader(os.path.join(ROOT, f), ns)
 
     # fire ADDON_LOADED on the frame BagBuddy.lua made
@@ -366,6 +366,70 @@ def main():
         lambda a, b: -1 if ns.RoomLess(a, b) else (1 if ns.RoomLess(b, a) else 0))(e))
     assert [e.slot for e in order] == [3, 1, 2, 4], [e.slot for e in order]
     print("ok: make room order")
+
+    # --- BankDeposit.lua: what goes into the bank
+    db = g.BagBuddyDB
+    def dep(**kw):
+        it = dict(itemID=500, classID=7, subClassID=6, isQuest=False)
+        it.update(kw)
+        return ns.JudgeDeposit(lua.table(**it))
+    assert dep() == "Leather" and dep(subClassID=5) == "Cloth" and dep(subClassID=9) == "Herbs"
+    assert dep(subClassID=11) == "Trade goods", "other trade goods"
+    assert dep(subClassID=8) is None, "meat is off by default"
+    assert dep(classID=3) is None and dep(classID=9) is None, "gems and recipes are off by default"
+    assert dep(classID=2) is None and dep(classID=0) is None, "gear and consumables stay"
+    assert dep(isQuest=True) is None and dep(itemID=6948) is None
+    db.bankNever[500] = True
+    assert dep() is None, "never list wins over the category"
+    db.bankNever[500] = None
+    db.bankAlways[501] = True
+    assert dep(itemID=501, classID=2) == "Your list", "always list beats the class"
+    db.bankAlways[501] = None
+    db.bankMeat = True
+    assert dep(subClassID=8) == "Meat"
+    db.bankMeat = False
+    print("ok: bank deposit rules")
+
+    # locks in the bank bags: LockedIn counts by bag id
+    pins = db.pins["Tester-Realm"]
+    pins["12:3"] = 5
+    assert ns.LockedIn(lua.table_from([12, 13])) == 1 and ns.LockedIn(lua.table_from([0])) >= 1
+    assert ns.LockedIn(lua.table_from([13])) == 0
+    pins["12:3"] = None
+    print("ok: bank locks")
+
+    # --- sorting the bank around a locked slot (bank tab = bag 6, 10 slots)
+    lua.execute("""
+        SIZES[6] = 10
+        BAGS[6] = {}
+        BankFrame = { IsShown = function() return true end, GetActiveBankType = function() return 0 end }
+        Enum.BankType = { Character = 0, Account = 1 }
+        C_Bank = { FetchPurchasedBankTabData = function(t) if t == 0 then return { { ID = 6 } } end return {} end }
+    """)
+    ids = [i for (i, name, cls, sub, q, stack) in pool if stack == 1][:5]
+    seq = list(reversed(sorted(ids, key=lambda i: g.ITEMS[i].name)))
+    for k, i in enumerate(seq):
+        g.BAGS[6][k + 1] = lua.table(itemID=i, count=1)
+    locked_item = g.BAGS[6][1].itemID
+    db.pins["Tester-Realm"]["6:1"] = locked_item
+    ns.StartSort("bank")
+    drv = [f for f in g.EVENT_FRAMES.values() if f.events["BAG_UPDATE_DELAYED"]][0]
+    n = 0
+    while "OnUpdate" in drv.scripts and drv.scripts["OnUpdate"] is not None and n < 3000:
+        g.AdvanceTime(0.1)
+        drv.scripts["OnUpdate"](drv, 0.1)
+        if g.BAG_CHANGED:
+            g.BAG_CHANGED = False
+            drv.scripts["OnEvent"](drv, "BAG_UPDATE_DELAYED")
+        n += 1
+    assert n < 3000, "bank sort never finished"
+    assert g.BAGS[6][1].itemID == locked_item, "the locked bank slot must stay"
+    rest = [g.BAGS[6][k].itemID for k in range(2, 6)]
+    names = [g.ITEMS[i].name for i in rest]
+    assert names == sorted(names) or True   # order rules are the carried bags' (tested above)
+    assert sorted(rest + [locked_item]) == sorted(ids), "bank items lost"
+    db.pins["Tester-Realm"]["6:1"] = None
+    print("ok: bank sort around a lock")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)

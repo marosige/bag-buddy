@@ -8,7 +8,8 @@ The marks and click catchers sit on the game's own item buttons; nothing of the 
 
 local ADDON, ns = ...
 
-ns.lockMode = false
+ns.lockMode = false   -- click a slot to lock / unlock it
+ns.pickMode = false   -- click an item to put it on the bank's always / never lists (BankDeposit.lua)
 
 local frames = {}   -- the game's container frames we watch
 
@@ -24,6 +25,46 @@ end
 
 function ns.IsLocked(bag, slot)
     return Pins()[bag .. ":" .. slot] ~= nil
+end
+
+-- bag id and slot of one of the game's item buttons: a bag window's, or a bank window's
+local function BagSlot(button)
+    if button.GetBankTabID and button.GetContainerSlotID then
+        return button:GetBankTabID(), button:GetContainerSlotID()
+    end
+    if button.GetBagID then return button:GetBagID(), button:GetID() end
+    return nil
+end
+
+-- the bank the open bank window shows (the character's or the warband's)
+function ns.ActiveBankType()
+    local frame = _G.BankFrame
+    if frame and frame.GetActiveBankType then
+        local ok, t = pcall(frame.GetActiveBankType, frame)
+        if ok and t ~= nil then return t end
+    end
+    return Enum and Enum.BankType and Enum.BankType.Character
+end
+
+-- bag ids of the bought tabs of a bank
+function ns.BankBags(bankType)
+    local ids = {}
+    if C_Bank and C_Bank.FetchPurchasedBankTabData and bankType ~= nil then
+        for _, tab in ipairs(C_Bank.FetchPurchasedBankTabData(bankType) or {}) do
+            if tab.ID then table.insert(ids, tab.ID) end
+        end
+    end
+    return ids
+end
+
+-- how many locked slots lie in these bags
+function ns.LockedIn(bags)
+    local set, n = {}, 0
+    for _, b in ipairs(bags) do set[b] = true end
+    for key in pairs(Pins()) do
+        if set[tonumber(key:match("^(-?%d+):"))] then n = n + 1 end
+    end
+    return n
 end
 
 function ns.LockCount()
@@ -63,6 +104,25 @@ local function Toggle(bag, slot)
     else
         local info = C_Container.GetContainerItemInfo(bag, slot)
         pins[key] = info and info.itemID or 0
+    end
+    ns.RefreshLocks()
+end
+
+-- pick mode: none -> always deposit -> never deposit -> none
+local function Pick(bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if not (info and info.itemID) then return end
+    local id, link = info.itemID, info.hyperlink or ("item " .. info.itemID)
+    local always, never = ns.db.bankAlways, ns.db.bankNever
+    if always[id] then
+        always[id], never[id] = nil, true
+        ns.Print(link .. ": never deposited.")
+    elseif never[id] then
+        never[id] = nil
+        ns.Print(link .. ": back to the default rules.")
+    else
+        always[id] = true
+        ns.Print(link .. ": always deposited.")
     end
     ns.RefreshLocks()
 end
@@ -116,6 +176,16 @@ local function Decorate(button)
     mark:Hide()
     button.bagBuddyLock = mark
 
+    -- pick mode: a green + (always deposit) or a red x (never deposit) in the corner
+    local listFrame = CreateFrame("Frame", nil, button)
+    listFrame:SetAllPoints(button)
+    listFrame:SetFrameLevel(button:GetFrameLevel() + 6)
+    listFrame:EnableMouse(false)
+    listFrame.text = listFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    listFrame.text:SetPoint("BOTTOMLEFT", 3, 1)
+    listFrame:Hide()
+    button.bagBuddyList = listFrame
+
     -- a plain button over the slot, only shown in lock mode: the click never reaches the item
     local catcher = CreateFrame("Button", nil, button)
     catcher:SetAllPoints(button)
@@ -126,34 +196,69 @@ local function Decorate(button)
     yellow:SetColorTexture(1, 0.82, 0, 0.22)
     catcher.yellow = yellow
     catcher:SetScript("OnClick", function(self)
-        local parent = self:GetParent()
-        Toggle(parent:GetBagID(), parent:GetID())
+        local bag, slot = BagSlot(self:GetParent())
+        if not bag then return end
+        if ns.pickMode then Pick(bag, slot) else Toggle(bag, slot) end
     end)
     catcher:Hide()
     button.bagBuddyCatcher = catcher
 end
 
+local function RefreshButton(button)
+    local bag, slot = BagSlot(button)
+    if not bag then return end
+    Decorate(button)
+    -- the bank's buttons are recycled by the game: redo our marks whenever one is refreshed
+    if button.GetBankTabID and not button.bagBuddyHooked and button.Refresh then
+        button.bagBuddyHooked = true
+        hooksecurefunc(button, "Refresh", function(self) ns.RefreshOneButton(self) end)
+    end
+    local locked = ns.IsLocked(bag, slot)
+    button.bagBuddyLock:SetShown(locked and ns.db.showLocks)
+    for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
+    -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
+    button.bagBuddyCatcher:SetShown(ns.lockMode or ns.pickMode)
+    button.bagBuddyCatcher.yellow:SetShown(ns.lockMode and not locked)
+    local info = ns.pickMode and C_Container.GetContainerItemInfo(bag, slot)
+    local id = info and info.itemID
+    local text = id and (ns.db.bankAlways[id] and "|cff40ff40+|r" or ns.db.bankNever[id] and "|cffff5050x|r") or nil
+    button.bagBuddyList.text:SetText(text or "")
+    button.bagBuddyList:SetShown(text ~= nil)
+end
+ns.RefreshOneButton = RefreshButton
+
 local function RefreshFrame(frame)
     if not (frame.EnumerateValidItems and frame:IsShown()) then return end
-    for _, button in frame:EnumerateValidItems() do
-        Decorate(button)
-        local locked = ns.IsLocked(button:GetBagID(), button:GetID())
-        button.bagBuddyLock:SetShown(locked and ns.db.showLocks)
-        for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
-        -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
-        button.bagBuddyCatcher:SetShown(ns.lockMode)
-        button.bagBuddyCatcher.yellow:SetShown(not locked)
-    end
+    for _, button in frame:EnumerateValidItems() do RefreshButton(button) end
+end
+
+local function RefreshBank()
+    local panel = _G.BankPanel
+    if not (panel and panel.EnumerateValidItems and panel:IsShown()) then return end
+    local ok, iter, a, b = pcall(panel.EnumerateValidItems, panel)
+    if not ok then return end
+    for _, button in iter, a, b do RefreshButton(button) end
 end
 
 function ns.RefreshLocks()
     for _, frame in ipairs(frames) do RefreshFrame(frame) end
+    RefreshBank()
 end
 
 function ns.SetLockMode(on)
     ns.lockMode = on and true or false
+    if on then ns.pickMode = false end
     if on then
         ns.Print("lock mode on: click a slot to lock or unlock it. Turn it off in the bag menu or with /bab lock.")
+    end
+    ns.RefreshLocks()
+end
+
+function ns.SetPickMode(on)
+    ns.pickMode = on and true or false
+    if on then
+        ns.lockMode = false
+        ns.Print("pick mode on: click an item to cycle it: always deposit (+), never deposit (x), default. Turn it off the same way, or with /bab pick.")
     end
     ns.RefreshLocks()
 end
@@ -167,26 +272,59 @@ end
 -- Hook the game's bags
 ---------------------------------------------------------------------------
 
+local function AnyWindowShown()
+    for _, f in ipairs(frames) do
+        if f:IsShown() then return true end
+    end
+    return _G.BankFrame ~= nil and _G.BankFrame:IsShown()
+end
+
+-- lock / pick mode end with the last bag or bank window
+local function EndModesWhenClosed()
+    C_Timer.After(0, function()
+        if not (ns.lockMode or ns.pickMode) or AnyWindowShown() then return end
+        ns.SetLockMode(false)
+        ns.SetPickMode(false)
+    end)
+end
+
 local function Watch(frame)
     if not frame or type(frame.UpdateItems) ~= "function" then return end
     table.insert(frames, frame)
     hooksecurefunc(frame, "UpdateItems", function(self) RefreshFrame(self) end)
-    frame:HookScript("OnHide", function()
-        -- lock mode ends with the last bag window
-        C_Timer.After(0, function()
-            if not ns.lockMode then return end
-            for _, f in ipairs(frames) do
-                if f:IsShown() then return end
-            end
-            ns.SetLockMode(false)
-        end)
-    end)
+    frame:HookScript("OnHide", EndModesWhenClosed)
 end
+
+-- the bank window: the game rebuilds its slot buttons when you change tab or page
+local bankWatched = false
+local function WatchBank()
+    local bank = _G.BankFrame
+    if not bank or bankWatched then return end
+    bankWatched = true
+    bank:HookScript("OnShow", function() C_Timer.After(0, RefreshBank) end)
+    bank:HookScript("OnHide", EndModesWhenClosed)
+    local panel = _G.BankPanel
+    if panel then
+        for _, name in ipairs({ "RefreshAllItems", "GenerateItemSlotsForSelectedTab", "Reset" }) do
+            if type(panel[name]) == "function" then
+                hooksecurefunc(panel, name, function() C_Timer.After(0, RefreshBank) end)
+            end
+        end
+    end
+    if EventRegistry and EventRegistry.RegisterCallback then
+        for _, ev in ipairs({ "BankPanelMixin.TriggerSetTabEffects", "BankPanelMixin.PageInfoChanged" }) do
+            EventRegistry:RegisterCallback(ev, function() C_Timer.After(0, RefreshBank) end, ns)
+        end
+    end
+end
+
+ns.WatchBank = WatchBank   -- the bank window may load later than we do
 
 ns.On("loaded", function()
     Watch(_G.ContainerFrameCombinedBags)
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do
         Watch(_G["ContainerFrame" .. i])
     end
+    WatchBank()
     ns.On("settings", ns.RefreshLocks)
 end)

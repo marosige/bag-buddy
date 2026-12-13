@@ -244,10 +244,16 @@ end
 
 -- The carried bags, grouped by bag family (a quiver / herb bag sorts among its own kind);
 -- locked slots are left out of the lists, so nothing is ever moved into or out of them.
-local function BuildGroups()
+local function ScopeBags(scope, bankType)
+    if scope == "bank" then return ns.BankBags(bankType) end
+    local list = {}
+    for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(list, bag) end
+    return list
+end
+
+local function BuildGroups(scope, bankType)
     local groups, byFamily = {}, {}
-    local last = NUM_BAG_SLOTS or 4
-    for bag = 0, last do
+    for _, bag in ipairs(ScopeBags(scope, bankType)) do
         local size = C_Container.GetContainerNumSlots(bag)
         if size and size > 0 and not AutoSortDisabled(bag) then
             local _, family = C_Container.GetContainerNumFreeSlots(bag)
@@ -300,7 +306,7 @@ end
 
 local function Finish()
     if run.moves == 0 then
-        ns.Print("your bags are already in order.")
+        ns.Print(run.scope == "bank" and "your bank is already in order." or "your bags are already in order.")
     else
         ns.Print(string.format("sorted: %d moves in %.1f seconds.", run.moves, GetTime() - run.start))
     end
@@ -319,7 +325,7 @@ end
 local function Step()
     if run.state == "plan" then
         if run.passes >= MAX_PASSES then return Abort("too many passes") end
-        local groups = BuildGroups()
+        local groups = BuildGroups(run.scope, run.bankType)
         local total = 0
         for _, g in ipairs(groups) do
             g.cur = {}
@@ -378,8 +384,10 @@ function ns.IsSorting()
     return run ~= nil
 end
 
-function ns.StartSort()
+-- scope "bags" (default): the carried bags; "bank": the open bank (its character or warband tabs)
+function ns.StartSort(scope, bankType)
     if run then return end
+    scope = scope == "bank" and "bank" or "bags"
     if InCombatLockdown() then
         ns.Print("you can't sort in combat.")
         return
@@ -388,22 +396,48 @@ function ns.StartSort()
         ns.Print("put down the item on your cursor first.")
         return
     end
-    run = { start = GetTime(), moves = 0, passes = 0, timeouts = 0, state = "plan", acc = THROTTLE }
+    if scope == "bank" then
+        if not (_G.BankFrame and _G.BankFrame:IsShown()) then
+            ns.Print("open the bank first.")
+            return
+        end
+        bankType = bankType or ns.ActiveBankType()
+    end
+    run = { start = GetTime(), moves = 0, passes = 0, timeouts = 0, state = "plan", acc = THROTTLE,
+        scope = scope, bankType = bankType }
     driver:SetScript("OnUpdate", OnUpdate)
 end
 
 ---------------------------------------------------------------------------
--- The game's cleanup button calls C_Container.SortBags: with locked slots it is ours
+-- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
+-- SortAccountBankBags, whichever this client has): with locked slots in that place it is ours
 ---------------------------------------------------------------------------
 
 ns.On("loaded", function()
-    if not (C_Container and C_Container.SortBags) then return end
-    local original = C_Container.SortBags
-    C_Container.SortBags = function(...)
-        if ns.LockCount() > 0 then
-            ns.StartSort()
-        else
-            return original(...)
+    if not C_Container then return end
+    if C_Container.SortBags then
+        local original = C_Container.SortBags
+        C_Container.SortBags = function(...)
+            if ns.LockedIn(ScopeBags("bags")) > 0 then
+                ns.StartSort("bags")
+            else
+                return original(...)
+            end
         end
     end
+    local function WrapBank(name, typeOf)
+        local original = C_Container[name]
+        if type(original) ~= "function" then return end
+        C_Container[name] = function(...)
+            local bankType = typeOf(...)
+            if bankType ~= nil and ns.LockedIn(ns.BankBags(bankType)) > 0 then
+                ns.StartSort("bank", bankType)
+            else
+                return original(...)
+            end
+        end
+    end
+    WrapBank("SortBank", function(bankType) return bankType end)
+    WrapBank("SortBankBags", function() return Enum and Enum.BankType and Enum.BankType.Character end)
+    WrapBank("SortAccountBankBags", function() return Enum and Enum.BankType and Enum.BankType.Account end)
 end)

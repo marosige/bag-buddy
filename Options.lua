@@ -33,6 +33,12 @@ local function Build()
             end
         end
     end
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Bank: what Deposit stores"))
+    for _, c in ipairs(ns.DEPOSIT_CATS) do
+        local setting = Settings.RegisterAddOnSetting(cat, "BagBuddy_" .. c.key, c.key, ns.db,
+            Settings.VarType.Boolean, c.label, c.on)
+        Settings.CreateCheckbox(cat, setting)
+    end
     -- a button that opens the review of unneeded items (the game's own button row, if this client has it)
     if CreateSettingsButtonInitializer then
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Free bag space"))
