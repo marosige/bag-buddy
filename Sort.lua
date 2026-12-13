@@ -5,6 +5,8 @@ help (it has no way to skip a slot), so Bag Buddy sorts the carried bags itself:
 (and bags the game's "Ignore this bag > Cleanup" skips) are left alone, the rest is merged and ordered,
 and a bag you assigned an item type to (bag menu > "Assign to": Equipment, Consumables, Profession
 Goods, Junk, Quest Items, Reagents) gets those items first, like the game's own sort does.
+The reagent bag takes crafting reagents, and only those; when reagents lie outside it while it has
+room, ours runs even without locked slots.
 
 How: every pass reads the real bags, plans a set of moves that touch different slots, does them
 (pick up A, put down on B, put back what came along), waits for the server (BAG_UPDATE_DELAYED
@@ -41,6 +43,11 @@ local function Less(x, y)
     return x.count > y.count
 end
 
+-- may this entry lie in position p? (the reagent bag takes crafting reagents only)
+local function Fits(e, p)
+    return not e or not p.reagentOnly or e.isReagent
+end
+
 -- Returns a list of moves { a = from index, b = to index, merge = bool }, all on different slots.
 -- pos[i] describes the bag of position i (see below).
 -- Merges (partial stacks of one item) come first; when there are none, the ordering moves.
@@ -71,7 +78,8 @@ function ns.PlanSort(cur, n, pos)
     if #ops > 0 then return ops end
 
     -- 2) order: target[i] is the entry that belongs in position i.
-    -- pos[i] = { bag = bagID, cats = set of item categories the bag is assigned to, or nil }
+    -- pos[i] = { bag = bagID, cats = set of item categories the bag is assigned to, or nil,
+    --            reagentOnly = true in the reagent bag }
     local items = {}
     for i = 1, n do
         if cur[i] then table.insert(items, cur[i]) end
@@ -82,7 +90,7 @@ function ns.PlanSort(cur, n, pos)
     for i = 1, n do
         local b = pos[i].bag
         if not bags[b] then
-            bags[b] = { idx = {}, cats = pos[i].cats }
+            bags[b] = { idx = {}, cats = pos[i].cats, reagentOnly = pos[i].reagentOnly }
             table.insert(order, b)
         end
         table.insert(bags[b].idx, i)
@@ -98,10 +106,25 @@ function ns.PlanSort(cur, n, pos)
     local target = {}
     for i = 1, n do target[i] = false end
     local taken = {}
+    -- the reagent bag is filled first
+    for _, b in ipairs(order) do
+        local bg = bags[b]
+        if bg.reagentOnly then
+            local filled = 0
+            for k, e in ipairs(items) do
+                if filled >= #bg.idx then break end
+                if not taken[k] and e.isReagent then
+                    filled = filled + 1
+                    taken[k] = true
+                    target[bg.idx[filled]] = e
+                end
+            end
+        end
+    end
     -- assigned bags take their kind of item first (best first, in bag order)
     for _, b in ipairs(order) do
         local bg = bags[b]
-        if bg.cats then
+        if bg.cats and not bg.reagentOnly then
             local filled = 0
             for k, e in ipairs(items) do
                 if filled >= #bg.idx then break end
@@ -122,7 +145,7 @@ function ns.PlanSort(cur, n, pos)
     for pass = 1, 2 do
         for _, b in ipairs(order) do
             local bg = bags[b]
-            if (pass == 1) == (bg.cats == nil) then
+            if not bg.reagentOnly and (pass == 1) == (bg.cats == nil) then
                 for _, i in ipairs(bg.idx) do
                     if not target[i] and rest[ri] then
                         target[i] = rest[ri]
@@ -140,7 +163,9 @@ function ns.PlanSort(cur, n, pos)
             local ws = Sig(want)
             for j = 1, n do
                 -- take it from a slot where it does not belong yet
-                if j ~= i and not used[j] and cur[j] and Sig(cur[j]) == ws and Sig(cur[j]) ~= Sig(target[j]) then
+                -- (what lies in i goes back to j: it has to be allowed there)
+                if j ~= i and not used[j] and cur[j] and Sig(cur[j]) == ws and Sig(cur[j]) ~= Sig(target[j])
+                    and Fits(cur[i], pos[j]) then
                     table.insert(ops, { a = j, b = i })
                     used[i], used[j] = true, true
                     break
@@ -165,11 +190,11 @@ local function Meta(itemID, link)
         local _, _, _, _, _, c, sc = C_Item.GetItemInfoInstant(itemID)
         classID, subClassID = c or 99, sc or 0
     end
-    local name, maxStack
+    local name, maxStack, isReagent
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if getInfo then
-        local n, _, _, _, _, _, _, stack = getInfo(link or itemID)
-        name, maxStack = n, stack
+        local n, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, _, reagent = getInfo(link or itemID)
+        name, maxStack, isReagent = n, stack, reagent
     end
     m = {
         classID = classID,
@@ -177,6 +202,7 @@ local function Meta(itemID, link)
         subClassID = subClassID,
         name = name or "",
         maxStack = maxStack or 1,
+        isReagent = isReagent and true or false,
     }
     if name then metaCache[itemID] = m end   -- not cached by the game yet: ask again next pass
     return m
@@ -231,6 +257,7 @@ local function ReadSlot(bag, slot)
         subClassID = m.subClassID,
         name = m.name,
         maxStack = m.maxStack,
+        isReagent = m.isReagent,
     }
 end
 
@@ -242,12 +269,15 @@ local function AutoSortDisabled(bag)
         and C_Container.GetBagSlotFlag(bag, Enum.BagSlotFlags.DisableAutoSort)
 end
 
+local REAGENT_BAG = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
+
 -- The carried bags, grouped by bag family (a quiver / herb bag sorts among its own kind);
 -- locked slots are left out of the lists, so nothing is ever moved into or out of them.
 local function ScopeBags(scope, bankType)
     if scope == "bank" then return ns.BankBags(bankType) end
     local list = {}
     for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(list, bag) end
+    if (C_Container.GetContainerNumSlots(REAGENT_BAG) or 0) > 0 then table.insert(list, REAGENT_BAG) end
     return list
 end
 
@@ -257,7 +287,9 @@ local function BuildGroups(scope, bankType)
         local size = C_Container.GetContainerNumSlots(bag)
         if size and size > 0 and not AutoSortDisabled(bag) then
             local _, family = C_Container.GetContainerNumFreeSlots(bag)
-            family = family or 0
+            -- the reagent bag sorts together with the ordinary ones: reagents move between them
+            local reagentOnly = scope ~= "bank" and bag == REAGENT_BAG
+            family = reagentOnly and 0 or family or 0
             local g = byFamily[family]
             if not g then
                 g = { slots = {}, pos = {} }
@@ -268,7 +300,7 @@ local function BuildGroups(scope, bankType)
             for slot = 1, size do
                 if not ns.IsLocked(bag, slot) then
                     table.insert(g.slots, { bag = bag, slot = slot })
-                    table.insert(g.pos, { bag = bag, cats = cats })
+                    table.insert(g.pos, { bag = bag, cats = cats, reagentOnly = reagentOnly })
                 end
             end
         end
@@ -282,6 +314,23 @@ local function AnyLocked(groups)
             local info = C_Container.GetContainerItemInfo(s.bag, s.slot)
             if info and info.isLocked then return true end
         end
+    end
+    return false
+end
+
+-- is there a crafting reagent in an ordinary bag while the reagent bag has a free slot?
+local function ReagentsWaiting()
+    for _, g in ipairs(BuildGroups("bags")) do
+        local free, outside = false, false
+        for i, s in ipairs(g.slots) do
+            local e = ReadSlot(s.bag, s.slot)
+            if g.pos[i].reagentOnly then
+                free = free or not e
+            elseif e and e.isReagent then
+                outside = true
+            end
+        end
+        if free and outside then return true end
     end
     return false
 end
@@ -418,7 +467,7 @@ ns.On("loaded", function()
     if C_Container.SortBags then
         local original = C_Container.SortBags
         C_Container.SortBags = function(...)
-            if ns.LockedIn(ScopeBags("bags")) > 0 then
+            if ns.LockedIn(ScopeBags("bags")) > 0 or ReagentsWaiting() then
                 ns.StartSort("bags")
             else
                 return original(...)

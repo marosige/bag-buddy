@@ -455,6 +455,36 @@ def main():
     assert sorted(rest + [locked_item]) == sorted(ids), "bank items lost"
     db.pins["Tester-Realm"]["6:1"] = None
     print("ok: bank sort around a lock")
+
+    # the reagent bag: filled with reagents, never with anything else
+    for trial in range(300):
+        n, rsize = 12, random.randint(1, 6)
+        total = n + rsize
+        pos = [dict(bag=0) for _ in range(n)] + [dict(bag=5, reagentOnly=True) for _ in range(rsize)]
+        cur = []
+        for i in range(total):
+            iid = random.randint(1, 8)
+            reagent = iid <= 4
+            if random.random() < 0.35 or (i >= n and not reagent):
+                cur.append(False)
+            else:
+                cur.append(dict(itemID=iid, count=1, maxStack=1, quality=1, classRank=7, subClassID=0,
+                                name="i%d" % iid, isReagent=reagent))
+        reagents = sum(1 for e in cur if e and e["isReagent"])
+        lpos = lua.table_from([lua.table_from(p) for p in pos])
+        for step in range(50):
+            ops = ns.PlanSort(lua.table_from([lua.table_from(e) if e else False for e in cur]), total, lpos)
+            if len(ops) == 0:
+                break
+            for op in ops.values():
+                a, b = op.a - 1, op.b - 1
+                cur[a], cur[b] = cur[b], cur[a]
+                for k in (a, b):
+                    assert not (k >= n and cur[k] and not cur[k]["isReagent"]), "non-reagent into the reagent bag"
+        else:
+            raise AssertionError("the reagent sort never ends")
+        assert sum(1 for e in cur[n:] if e) == min(rsize, reagents), (cur, rsize)
+    print("ok: reagent bag sort")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)

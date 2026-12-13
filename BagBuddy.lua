@@ -11,6 +11,7 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 -- account-wide saved variables; every key a setting or data table has a default here
 ns.DEFAULTS = {
     showLocks = true,   -- draw the lock mark on locked slots
+    openReagentBag = true,   -- the reagent bag opens with the combined backpack (BagButton.lua)
     showMinimapButton = true,   -- the minimap button (Minimap.lua)
     minimapAngle = 215, -- where it sits around the minimap, in degrees
 }

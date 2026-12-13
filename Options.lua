@@ -9,6 +9,9 @@ local category
 
 -- section title, then { label, settings key } (all booleans in BagBuddyDB)
 local SECTIONS = {
+    { "Bags", {
+        { "Open the reagent bag together with the combined backpack", "openReagentBag" },
+    } },
     { "Locked slots", {
         { "Show a lock mark on locked slots", "showLocks" },
     } },

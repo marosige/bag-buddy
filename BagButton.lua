@@ -71,3 +71,31 @@ ns.On("loaded", function()
         Watch(_G["ContainerFrame" .. i])
     end
 end)
+
+---------------------------------------------------------------------------
+-- The reagent bag opens and closes with the combined backpack (the game only does that on
+-- shift, "open all bags"). Setting "openReagentBag"; off = the game's own behaviour.
+---------------------------------------------------------------------------
+
+local REAGENT_BAG = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
+
+-- one frame later: the game's "toggle all bags" counts the open bags while it closes them, and
+-- closing the reagent bag in the middle of that would make it open everything again
+local function Follow(combined)
+    C_Timer.After(0, function()
+        if not ns.db.openReagentBag or not (IsBagOpen and OpenBag and CloseBag) then return end
+        local open = IsBagOpen(REAGENT_BAG)
+        if combined:IsShown() then
+            if not open and (C_Container.GetContainerNumSlots(REAGENT_BAG) or 0) > 0 then OpenBag(REAGENT_BAG) end
+        elseif open then
+            CloseBag(REAGENT_BAG)
+        end
+    end)
+end
+
+ns.On("loaded", function()
+    local combined = _G.ContainerFrameCombinedBags
+    if not (combined and combined.HookScript) then return end
+    combined:HookScript("OnShow", Follow)
+    combined:HookScript("OnHide", Follow)
+end)
