@@ -9,7 +9,7 @@ local ADDON, ns = ...
 
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
 local SIZE = 26
-local LEFT = 10   -- how much of the gap after the portrait the search box takes back (combined bag)
+local LEFT = 18   -- how much of the gap after the portrait the search box takes back (combined bag)
 local GAP = 8     -- between the search box and the button
 local button
 
