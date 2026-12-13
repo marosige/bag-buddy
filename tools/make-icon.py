@@ -3,6 +3,10 @@
     python3 tools/make-icon.py [path/to/TrainerBuddy_icon.svg]
     then render: Playwright screenshot of the SVG at 512x512 -> icon/BagBuddy_icon_512.png
     and: convert icon/BagBuddy_icon_512.png -resize 128x128 -alpha on -depth 8 -define tga:rle=false -flip icon.tga
+
+The window portrait is the same picture zoomed out (the round frame crops the corners):
+    render icon/BagBuddy_portrait.svg the same way, flatten on #1c1c1e -> portrait.tga (same 18-byte header as icon.tga, rows bottom-up;
+    newer ImageMagick marks a flipped TGA as top-down, check with `xxd -l 18`)
 """
 import os, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -105,3 +109,13 @@ svg = head + extra + '''
 
     ''' + tail
 open(os.path.join(ROOT, 'icon', 'BagBuddy_icon.svg'), 'w').write(svg)
+
+# the portrait: the bag at 76%, without the square border
+portrait = svg.replace('<g transform="translate(4 10) scale(0.96) rotate(-7 256 256)">',
+                       '<g transform="translate(256 256) scale(0.76) translate(-256 -262)">'
+                       '<g transform="translate(4 10) scale(0.96) rotate(-7 256 256)">')
+grain = portrait.index('<!-- grain over everything -->')
+portrait = portrait[:grain].rstrip()
+assert portrait.endswith('</g>')
+portrait += '</g>\n\n    ' + svg[svg.index('<!-- grain over everything -->'):svg.index('<!-- dark WoW-style icon border -->')] + '</svg>\n'
+open(os.path.join(ROOT, 'icon', 'BagBuddy_portrait.svg'), 'w').write(portrait)

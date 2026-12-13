@@ -201,7 +201,7 @@ end
 
 local ROW_H, ROW_W = 72, 494
 local TEXT_W = 300
-local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
+local ICON_PATH = "Interface\\AddOns\\BagBuddy\\portrait.tga"   -- zoomed out for the round frame
 local INTRO = "What to drop first, in this order: junk, outdated consumables, gear you can't use, gear that is not an upgrade, then the least valuable per bag slot. Nothing is ticked: you choose."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true

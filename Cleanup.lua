@@ -579,7 +579,7 @@ end
 
 local ROW_H, ROW_W = 76, 494
 local TEXT_W = 262                  -- name / detail lines (the right column holds price, status, Keep)
-local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
+local ICON_PATH = "Interface\\AddOns\\BagBuddy\\portrait.tga"   -- zoomed out for the round frame
 local INTRO = "Quest items you most likely don't need any more. Deleting is for good: an item with a vendor value can be sold instead."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
