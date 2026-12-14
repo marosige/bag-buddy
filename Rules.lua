@@ -721,6 +721,7 @@ local function SellTo(e, ctx)
         if net <= vendor and ah > vendor then return "vendor", "A vendor pays more than you'd get at the AH." end
         if net <= vendor then return "vendor", "A vendor pays more." end
         local gain = math.floor((net - vendor) * (e.total or e.count or 1))
+        if gain < 1 then return "vendor", "Same at AH." end
         local more = ns.Money(gain) .. " more at AH."
         if net >= vendor * AH_MARGIN and gain >= ns.AHMinGain(ctx.money, ctx.ahShare) then return "ah", more end
         return "vendor", "Only " .. more
@@ -1406,7 +1407,7 @@ function ns.PriceLines(itemID, count, stack)
     local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
     if not unit then return {} end
     local n = (stack and count and count > 1) and count or 1
-    local suffix = n > 1 and (" x" .. n) or ""
+    local suffix = n > 1 and (" |cff66ccffx" .. n .. "|r") or ""
     local lines = {}
     local vendor = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
     if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
@@ -1417,7 +1418,7 @@ end
 local function AddPrices(tooltip, itemID, count)
     local stack = IsShiftKeyDown and IsShiftKeyDown()
     for _, line in ipairs(ns.PriceLines(itemID, count, stack)) do
-        tooltip:AddDoubleLine(line[1], MoneyText(line[2]), 0.4, 0.8, 1, 1, 1, 1)
+        tooltip:AddDoubleLine(line[1], MoneyText(line[2]), 1, 1, 1, 1, 1, 1)
     end
 end
 

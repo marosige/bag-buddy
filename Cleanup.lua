@@ -411,7 +411,7 @@ function ns.JudgeItem(it, env)
     elseif it.isQuest then
         -- no quest is known for it (Questie lacks it): it is a quest item and nothing in your log
         -- needs it, but we can't say which quest it came from
-        return { confidence = "medium", reason = "Quest item, no quest known for it; none in your log needs it" }
+        return { confidence = "medium", reason = "Quest item, quest unknown. Nothing in your log needs it." }
     end
     return nil, "it is not a quest item and no quest is known for it"
 end

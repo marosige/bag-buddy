@@ -1102,7 +1102,7 @@ def main():
         ITEMS[424242] = { name = "Test Potion", class = 0, sub = 1, quality = 1, stack = 20, price = 20 }""")
     one, five = ns.PriceLines(424242, 5, False), ns.PriceLines(424242, 5, True)
     assert [tuple(l.values()) for l in one.values()] == [("Vendor", 20), ("Auction", 95)], [tuple(l.values()) for l in one.values()]
-    assert [tuple(l.values()) for l in five.values()] == [("Vendor x5", 100), ("Auction x5", 475)]
+    assert [tuple(l.values()) for l in five.values()] == [("Vendor |cff66ccffx5|r", 100), ("Auction |cff66ccffx5|r", 475)]
     lua.execute("ITEMS[424242], Auctionator = nil, nil")
     assert len(ns.PriceLines(424242, 5, True)) == 0, "no auction price: no lines"
     db.showAHPrice = False
