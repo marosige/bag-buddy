@@ -15,9 +15,16 @@ local SLACK = 5       -- gear this many item levels below what you wear still co
 ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Store in bank", sell = "Sell", stay = "Leave where it is",
     vendor = "Sell to vendor", auction = "Sell at auction" }
 
--- the auction house: what you get after its cut; worth it when that is this much more than a vendor
--- pays and at least this much more for all you have (the deposit of an unsold auction is lost)
-local AH_CUT, AH_MARGIN, AH_MIN_GAIN = 0.95, 1.2, 500
+-- the auction house: what you get after its cut; worth it when that is 20% more than a vendor pays
+-- and, for all you have of it, more by a share of your money (your choice, ns.AH_SHARES) but at
+-- least 1 silver (the deposit of an unsold auction is lost)
+local AH_CUT, AH_MARGIN, AH_FLOOR = 0.95, 1.2, 100
+ns.AH_SHARES = { 0.1, 0.2, 0.5, 1, 2 }
+
+-- the least an auction must pay more than a vendor, for your money now
+function ns.AHMinGain(money, share)
+    return math.max(AH_FLOOR, math.floor((money or 0) * (share or 0) / 100))
+end
 
 -- the rows of the custom sort order, in Bag Buddy's order
 ns.SORT_GROUPS = {
@@ -382,11 +389,34 @@ function ns.FreePercent(mode)
     return ns.db.loadout[mode].free or FREE[mode]
 end
 
+function ns.SetFreePercent(value, mode)
+    ns.db.loadout[mode or ns.LoadoutMode()].free = value
+    ns.Fire("rulesChanged")
+end
+
+-- how much more than a vendor an auction must pay, in percent of your money
+function ns.AHShare() return ns.db.ahShare or ns.DEFAULTS.ahShare end
+
+function ns.SetAHShare(value)
+    ns.db.ahShare = value
+    ns.Fire("rulesChanged")
+end
+
+function ns.SetGearRole(role)
+    ns.db.gearRole = role
+    ns.Fire("rulesChanged")
+end
+
+local moneySeen = 0   -- your money when the places were last worked out
+
 function ns.Context()
     local _, class = UnitClass("player")
     local profs, byName = ns.Professions()
     local cache = {}
+    moneySeen = GetMoney and GetMoney() or 0
     return {
+        money = moneySeen,
+        ahShare = ns.AHShare(),
         class = class or "WARRIOR",
         level = UnitLevel("player") or 1,
         profs = profs,
@@ -584,6 +614,7 @@ end
 -- quality, bound, quest, slots } ; sets e.group, e.place, e.reason, e.sellTo, e.yours
 ---------------------------------------------------------------------------
 
+-- "vendor" | "ah" | nil, and a word on the prices when they decided
 local function SellTo(e, ctx)
     local f = e.f
     local vendor = f.price or 0
@@ -593,9 +624,13 @@ local function SellTo(e, ctx)
     -- scanned prices decide
     local ah = ctx.AHPrice and ctx.AHPrice(e.itemID)
     if ah then
+        if vendor <= 0 then return "ah" end
         local net = ah * AH_CUT
-        if net >= vendor * AH_MARGIN and (net - vendor) * (e.total or e.count or 1) >= AH_MIN_GAIN then return "ah" end
-        return vendor > 0 and "vendor" or "ah"
+        if net <= vendor then return "vendor", "A vendor pays more." end
+        local gain = math.floor((net - vendor) * (e.total or e.count or 1))
+        local more = ns.Money(gain) .. " more at the auction house."
+        if net >= vendor * AH_MARGIN and gain >= ns.AHMinGain(ctx.money, ctx.ahShare) then return "ah", more end
+        return "vendor", "Only " .. more
     end
     -- no prices yet: by kind
     if f.classID == 7 or f.classID == 3 or f.classID == 9 then return "ah" end
@@ -681,7 +716,9 @@ function ns.Decide(entries, ctx)
         end
     end
     for _, e in ipairs(entries) do
-        e.sellTo = e.place == "sell" and SellTo(e, ctx) or nil
+        local why
+        if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
+        if why and not e.yours then e.reason = e.reason .. " " .. why end
     end
     return entries
 end
@@ -868,7 +905,7 @@ end
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED",
     "LEARNED_SPELL_IN_TAB", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-    "PLAYERBANKSLOTS_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED" }) do
+    "PLAYERBANKSLOTS_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED", "PLAYER_MONEY" }) do
     pcall(events.RegisterEvent, events, event)
 end
 local scanQueued, refreshQueued = false, false
@@ -885,6 +922,11 @@ events:SetScript("OnEvent", function(self, event)
             pcall(ScanProfession)
         end)
         return
+    end
+    if event == "PLAYER_MONEY" then
+        -- the auction house's bar moves with your money: only a change of a tenth counts
+        local now = GetMoney and GetMoney() or 0
+        if math.abs(now - moneySeen) <= moneySeen * 0.1 then return end
     end
     if event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "NEW_RECIPE_LEARNED"
         or event == "LEARNED_SPELL_IN_TAB" then

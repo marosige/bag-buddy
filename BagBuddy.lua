@@ -12,6 +12,7 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 ns.DEFAULTS = {
     loadoutMode = "quest",      -- "quest" (Questing), "raid" (Dungeons & Raids) or "craft" (Crafting), Rules.lua
     gearRole = "both",          -- hybrid classes: "both", "melee" or "caster" gear
+    ahShare = 0.1,              -- sell at auction when it pays this % of your money more than a vendor
     sortPreset = "bagbuddy",    -- or "custom", "blizzard" (SortOrder.lua)
     showLocks = true,           -- a lock mark on locked slots
     showCoin = true,            -- the game's junk coin on items to sell to a vendor

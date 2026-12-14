@@ -45,8 +45,12 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 
 Sell means a vendor or the auction house. Soulbound and grey items always go to a vendor. With
 scanned prices (below) the auction house only when, after its 5% cut, it pays at least 20% more than
-a vendor and at least 5 silver more for all you have of it; without prices yet, materials, recipes,
-gems and tradable uncommon+ gear go to the auction house, the rest to a vendor.
+a vendor and, for all you have of it, more by a share of your money (0.1% by default; 0.2, 0.5, 1 or
+2% in the Items tab; at least 1 silver): the bar grows with your money, not your level. The reason
+says it: "4s 22c more at the auction house." / "Only 4s 22c more at the auction house." / "A vendor
+pays more." Your money is read with the places; a change of more than a tenth works them out again.
+Without prices yet, materials, recipes, gems and tradable uncommon+ gear go to the auction house,
+the rest to a vendor.
 
 ### Auction house prices
 
@@ -90,7 +94,9 @@ else (the Hearthstone, camp, food, potions, gathering tools) belongs in the bank
   vendor buys (asks first when more than 12, the buyback limit).
 - **Item tooltips**: one line for items Bag Buddy would bank or sell, and for the quest items the
   Quest Items tab lists (throw away / maybe not needed), with the reason.
-- **Settings** (Settings > AddOns > Bag Buddy): a handful of switches; Sort order on its own page.
+- **Settings** (Settings > AddOns > Bag Buddy): how Bag Buddy shows itself (marks, tooltip line, locks,
+  minimap button); Sort order on its own page. How Pack Bags packs is all in the Items tab (owner: one
+  place, next to the items).
 
 ## Sorting
 

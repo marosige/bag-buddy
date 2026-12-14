@@ -366,8 +366,8 @@ def main():
     PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171,
              "Enchanting": 333, "Skinning": 393}
     def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, items=None, groups=None, amounts=None, role="both",
-            mode="quest", ah=None):
-        c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10, mode=mode,
+            mode="quest", ah=None, money=0, share=0.1):
+        c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10, mode=mode, money=money, ahShare=share,
                       profs=lua.table_from({PROFS[p]: lua.table(name=p, rank=100, max=150) for p in profs}),
                       profByName=lua.table_from({p: PROFS[p] for p in profs}),
                       items=lua.table_from(items or {}), groups=lua.table_from(groups or {}),
@@ -545,6 +545,13 @@ def main():
     assert sold(ctx(items={2589: "vendor"}, groups={"cloth": "custom"}, ah={2589: 60}), count=20, **cloth) == "vendor"
     assert sold(ctx(items={2589: "auction"}, groups={"cloth": "custom"}), count=1, **cloth) == "ah"
     assert sold(ctx(groups={"cloth": "auction"}), count=1, **cloth) == "ah"
+    # the bar grows with your money: 20 Light Leather, 4s 22c more at auction
+    leather = dict(itemID=2318, cls=7, sub=6, price=15, stack=20, count=20)
+    assert sold(ctx(ah={2318: 38}, money=100000), **leather) == "ah", "0.1% of 10 gold is 1s"
+    e = item(**leather)
+    decide(ctx(ah={2318: 38}, money=100000, share=1), e)
+    assert e.sellTo == "vendor" and "Only" in e.reason and "more at the auction house" in e.reason, e.reason
+    assert ns.AHMinGain(0, 2) == 100, "at least 1 silver"
     print("ok: auction house prices")
 
     # Make Room: junk, then what you'd sell, auction items, the bank; never what you keep
@@ -900,8 +907,8 @@ def main():
             if tostring(k):find("^bagBuddy") or k == "Inset" or k == "touched" or k == "url" then return nil end
             if k == "IsShown" or k == "IsMouseOver" then return function() return true end end
             if k == "GetText" then return function() return "" end end
-            if k:match("^%u") then return function() return widget() end end
-        end }) end
+            if k:match("^%u") then return widget() end
+        end, __call = function() return widget() end }) end
         local oldCreateFrame = CreateFrame
         CreateFrame = function() return widget() end
         PanelTemplates_TabResize, PanelTemplates_SetNumTabs, PanelTemplates_SetTab = function() end, function() end, function() end
@@ -909,6 +916,7 @@ def main():
     """)
     assert [e.group for e in ns.FindRoom().values()] == ["junk"], "Make Room entries need their group"
     ns.OpenRoom()
+    ns.OpenItems()
     ns.NOTES[7001] = lua.table(verdict="junk", note="Worthless: test")
     ns.OpenCleanup()
     ns.NOTES[7001] = None

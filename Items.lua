@@ -2,8 +2,10 @@
 Bag Buddy - the Items tab: everything in your bags (and the bank, while it is open) under its group,
 with where it belongs and why. Every group header has the game's own dropdown: Automatic (the rows
 show the rules' choice and can't be changed), Custom (choose for each row, automatic by default),
-or Keep in bags / Store in bank / Sell for the whole group (rows can still differ). Groups you carry
-an amount of (food, potions ...) also say how many stacks, for the loadout chosen at the top.
+or Keep in bags / Store in bank / Sell to vendor / Sell at auction for the whole group (rows can still
+differ). Groups you carry an amount of (food, potions ...) also say how many stacks, for the loadout
+chosen at the top. Under it the rest of how Pack Bags packs: free bag space, when the auction house is
+worth it, and (hybrids) which gear is yours. One place for all of it, none in the settings.
 ]]
 
 local ADDON, ns = ...
@@ -17,6 +19,8 @@ local PLACE_DIM = { bags = "ff9d9d9d", stay = "ff9d9d9d", bank = "ffa38a2a", sel
 
 -- how many stacks a group's dropdown offers (-1 = all)
 local AMOUNTS = { best = { 0, 1, 2, 3, 4, 6, -1 }, each = { 0, 1, 2, 3, -1 } }
+local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
+local ROLES = { { "both", "Melee and caster" }, { "melee", "Melee" }, { "caster", "Caster" } }
 
 local window
 local headers, rows = {}, {}
@@ -312,8 +316,10 @@ function ns.RefreshItems()
     window.empty:SetShown(h == 0)
     window.empty:SetText(search ~= "" and "No item matches your search." or "Your bags are empty.")
     window.summary:SetText(Summary(entries, bankOpen, inBank))
-    if window.loadout then window.loadout:GenerateMenu() end
+    for _, dd in ipairs(window.dropdowns) do dd:GenerateMenu() end
 end
+
+local function Percent(n) return tostring(n) .. "%" end
 
 local function CreateItemsWindow()
     local f = ns.CreateWindow("BagBuddyItemsWindow", "Bag Buddy", "items")
@@ -328,19 +334,61 @@ local function CreateItemsWindow()
     end)
     f.search = search
 
-    f.loadout = Dropdown(f, 170)
-    if f.loadout then
-        f.loadout:SetPoint("TOPRIGHT", -14, -32)
-        f.loadout:SetupMenu(function(_, root)
-            for _, l in ipairs(ns.LOADOUTS) do
-                root:CreateRadio(l.label, function() return ns.LoadoutMode() == l.key end,
-                    function() ns.SetLoadoutMode(l.key) end)
+    f.dropdowns = {}
+    local function Add(width, menu, text)
+        local dd = Dropdown(f, width)
+        if not dd then return nil end
+        dd:SetupMenu(menu)
+        dd:SetSelectionText(text)
+        table.insert(f.dropdowns, dd)
+        return dd
+    end
+
+    local loadout = Add(170, function(_, root)
+        for _, l in ipairs(ns.LOADOUTS) do
+            root:CreateRadio(l.label, function() return ns.LoadoutMode() == l.key end,
+                function() ns.SetLoadoutMode(l.key) end)
+        end
+    end, function() return ns.LoadoutLabel() end)
+    if loadout then loadout:SetPoint("TOPRIGHT", -14, -32) end
+
+    -- how Pack Bags packs, for the loadout above
+    local free = Add(128, function(_, root)
+        root:CreateTitle("Free bag space: " .. ns.LoadoutLabel())
+        for _, n in ipairs(FREE_STEPS) do
+            root:CreateRadio(n .. "%", function() return ns.FreePercent() == n end, function() ns.SetFreePercent(n) end)
+        end
+    end, function() return "Free space: " .. ns.FreePercent() .. "%" end)
+    if free then free:SetPoint("TOPLEFT", 76, -60) end
+
+    local auction = Add(176, function(_, root)
+        root:CreateTitle("Sell at auction when it pays more by")
+        local money = GetMoney and GetMoney() or 0
+        for _, n in ipairs(ns.AH_SHARES) do
+            root:CreateRadio(Percent(n) .. " of your money |cff808080(" .. ns.Money(ns.AHMinGain(money, n)) .. ")|r",
+                function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
+        end
+    end, function() return "Auction: +" .. Percent(ns.AHShare()) .. " of money" end)
+    if auction then auction:SetPoint("LEFT", free or f, free and "RIGHT" or "TOPLEFT", 6, 0) end
+
+    local _, class = UnitClass("player")
+    if ns.HYBRID[class] then
+        local gear = Add(150, function(_, root)
+            root:CreateTitle("Which gear is yours")
+            for _, r in ipairs(ROLES) do
+                root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
+                    function() ns.SetGearRole(r[1]) end)
+            end
+        end, function()
+            for _, r in ipairs(ROLES) do
+                if r[1] == (ns.db.gearRole or "both") then return "Gear: " .. r[2] end
             end
         end)
+        if gear and auction then gear:SetPoint("LEFT", auction, "RIGHT", 6, 0) end
     end
 
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    intro:SetPoint("TOPLEFT", 78, -62)
+    intro:SetPoint("TOPLEFT", 78, -90)
     intro:SetPoint("RIGHT", f, "RIGHT", -16, 0)
     intro:SetJustifyH("LEFT")
     intro:SetText("Where each item belongs, and why. Set a group to Custom to choose for each item.")
@@ -348,7 +396,7 @@ local function CreateItemsWindow()
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -80)
+        inset:SetPoint("TOPLEFT", 8, -106)
         inset:SetPoint("BOTTOMRIGHT", -6, 40)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -356,7 +404,7 @@ local function CreateItemsWindow()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
     else
-        scroll:SetPoint("TOPLEFT", 14, -84)
+        scroll:SetPoint("TOPLEFT", 14, -110)
         scroll:SetPoint("BOTTOMRIGHT", -34, 44)
     end
     local content = CreateFrame("Frame", nil, scroll)
