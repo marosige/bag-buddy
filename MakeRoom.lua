@@ -6,7 +6,7 @@ around (a dungeon run). It follows where Bag Buddy says each item belongs (Rules
   3 Sell at auction      worth more to players: think twice
   4 Store in bank        you keep it, but not in your bags
 inside each, the cheapest bag slot first: a slot counts for the vendor value of the whole stack.
-Never listed: what you keep in your bags, quest items (the Quest Items tab has them), locked slots.
+Never listed: what you keep in your bags, quest items (the Quest Items to Throw Away tab has them), locked slots.
 Nothing is ticked: you choose; deleting is for good, after a confirmation. At a vendor it sells instead.
 ]]
 

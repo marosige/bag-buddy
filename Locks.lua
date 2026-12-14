@@ -174,7 +174,7 @@ end
 -- the top left corner: the game's junk coin on what you would sell to a vendor (the game itself
 -- shows it on grey items only, and only while a vendor window is open); the auctioneer's gavel on
 -- what you would sell at the auction house; a yellow "!" on items a quest in your log uses; a red X on quest items
--- the Quest Items tab is sure you can throw away
+-- the Quest Items to Throw Away tab is sure you can throw away
 local function Mark(button)
     if button.bagBuddyMark then return button.bagBuddyMark end
     local holder = CreateFrame("Frame", nil, button)

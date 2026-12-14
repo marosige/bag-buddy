@@ -12,7 +12,7 @@ you press a button, and it never sells or deletes anything on its own.
 | **Bank** | Keep it, but don't carry it. | Bags: at the bottom, until you visit the bank. Bank: from the top. |
 | **Sell** | You don't need it. | Bags: at the very bottom, with a coin. Bank: from the bottom. |
 
-Grey junk is always last; after it, in the bottom right corner, the quest items the Quest Items tab
+Grey junk is always last; after it, in the bottom right corner, the quest items the Quest Items to Throw Away tab
 is sure you can throw away (with a small red X where the coin would be). Items for
 the auction house carry the auctioneer's gavel there, items for a vendor the coin. Food, drink, potions, bandages and the like also have an **amount**: the
 number of bag slots they get. The best ones fill them (stacks of one item count as merged); the rest
@@ -34,7 +34,7 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 | Elixirs, flasks, other potions, scrolls | Bank while questing; Bags up to the amount for dungeons and raids |
 | Class reagents (runes, candles, shards, seeds, poisons ...) and ammo | Bags for your class, Sell for others |
 | Crafting tools (blacksmith hammer, spanners, runed rods, Philosopher's Stone, Flint and Tinder for the campfire kits) | Bank, Bags in the Crafting loadout, if it is your profession; else Sell |
-| Quest items | Bags (the Quest Items tab finds the ones you no longer need) |
+| Quest items | Bags (the Quest Items to Throw Away tab finds the ones you no longer need) |
 | Weapons and armor | Bags if you can use it, it is your armor type, its stats suit you and it is not much weaker than what you wear; Bank if your level is too low yet; else Sell |
 | Recipes | Bags if you can learn it now, Bank if your skill is too low, else Sell |
 | Materials (cloth, leather, ore, herbs ...) | Bank (Bags in the Crafting loadout) if one of your professions uses it (and, once you opened its window, still gets skill points from it), else Sell |
@@ -77,7 +77,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
 ## Screens
 
 - **Bags and bank**: one Bag Buddy button in the place of the game's cleanup button (Pack Bags). Bank
-  closed: left click sorts the bags, right click opens Quest Items when there is something to throw
+  closed: left click sorts the bags, right click opens Quest Items to Throw Away when there is something to throw
   away, else Make Room. Bank open: left click packs (what belongs in the bank goes in, what the
   loadout wants comes out, both sorted); right click has Pack Bags, Sell Run, loadout and locks. A mode
   picker (Questing, Dungeons & Raids, Crafting, Selling) sits left of the bank's search box. Bottom
@@ -91,12 +91,12 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
     the list of exceptions, each with what Bag Buddy would do without it and a cross for automatic.
     Owner: no rules for whole groups or per loadout, so nobody breaks the automatic sorting.
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
-  - **Quest Items**: quest items you no longer need.
+  - **Quest Items to Throw Away**: quest items you no longer need.
   - **Settings**: all of them; there is no page in the game's settings.
 - **Vendor**: a button next to the game's filter sells everything marked with a coin, after a list of
   what is sold and for how much (can be turned off).
 - **Item tooltips**: one line for items Bag Buddy would bank or sell, and for the quest items the
-  Quest Items tab lists (throw away / maybe not needed), with the reason.
+  Quest Items to Throw Away tab lists (throw away / maybe not needed), with the reason.
 - **Levels** (`db.level`, big icons on the Settings tab, each includes the one before): lists (Quest
   Items, Make Room), prices (+ scan, AH Price), advice (+ marks, tooltip line), full (+ packing, the
   Packing tab; the default). Below full, a setting locks slots on the game's bags: its cleanup button

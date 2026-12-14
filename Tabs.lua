@@ -1,8 +1,8 @@
 --[[
 Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
-like the game's own side tabs: Packing, Exceptions, Make Room, Quest Items, Settings. A tab hides this
+like the game's own side tabs: Packing, Exceptions, Make Room, Quest Items to Throw Away, Settings. A tab hides this
 window and opens the other one in the same place; the minimap button opens Packing, the bag button
-Quest Items or Make Room.
+Quest Items to Throw Away or Make Room.
 ]]
 
 local ADDON, ns = ...
@@ -11,7 +11,7 @@ local TABS = {
     { key = "items", text = "Packing", window = "BagBuddyItemsWindow" },
     { key = "exceptions", text = "Exceptions", window = "BagBuddyExceptionsWindow" },
     { key = "room", text = "Make Room", window = "BagBuddyRoomWindow" },
-    { key = "quest", text = "Quest Items", window = "BagBuddyCleanupWindow" },
+    { key = "quest", text = "Quest Items to Throw Away", window = "BagBuddyCleanupWindow" },
     { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
 }
 
@@ -49,7 +49,7 @@ function ns.OpenWindow(key)
     Open(key or last)
 end
 
--- the bag button: Quest Items when there is something to throw away, else Make Room
+-- the bag button: Quest Items to Throw Away when there is something to throw away, else Make Room
 function ns.OpenBest()
     local ok, list = pcall(ns.FindUnneeded)
     ns.OpenWindow(ok and #list > 0 and "quest" or "room")
@@ -148,6 +148,10 @@ function ns.CreateWindow(name, title, tab)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    -- "Bag Buddy - Make Room": the tab's name after the addon's
+    for _, t in ipairs(TABS) do
+        if t.key == tab then title = title .. " - " .. t.text end
+    end
     if f.SetTitle then f:SetTitle(title) elseif f.TitleText then f.TitleText:SetText(title) end
     table.insert(UISpecialFrames, name)
     ns.AddTabs(f, tab)
