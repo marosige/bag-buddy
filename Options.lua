@@ -19,7 +19,9 @@ local CHECKS = {
     { key = "confirmSell", level = "full", label = "Show the list before the Sell button sells" },
     { key = "showMinimapButton", level = "lists", label = "Show the minimap button" },
 }
-local CARD_W, ARROW_W = 112, 22
+-- the ribbon of levels: each step this wide and tall, its pointed end this far into the next one
+local STEP_W, STEP_H, TIP = 128, 186, 24
+local ON_COLOR, OFF_COLOR = { 0.30, 0.22, 0.04 }, { 0.11, 0.11, 0.11 }
 
 -- left of each setting's text: the mark or button it turns on (a game file, else the next one)
 local function Coin(t)
@@ -61,63 +63,84 @@ local function Dropdown(f, y, label, fill, text)
     dd:SetSelectionText(text)
 end
 
--- the four levels in the order you can have them, left to right: all up to yours are lit. Each has
--- its name and a line of what it adds. pick(key) on a click
-local function Cards(parent, y, pick)
+-- the pointed end of a step, on the start of what follows: its colour, and the ">" line
+local function Point(parent, x, y, on)
+    local color = on and ON_COLOR or OFF_COLOR
+    local tip = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+    tip:SetSize(TIP, STEP_H)
+    tip:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    tip:SetTexture("Interface\\AddOns\\BagBuddy\\chevron.tga")   -- tools/make-chevron.py
+    tip:SetVertexColor(color[1], color[2], color[3])
+    local line = parent:CreateTexture(nil, "ARTWORK", nil, 2)
+    line:SetSize(TIP, STEP_H)
+    line:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    line:SetTexture("Interface\\AddOns\\BagBuddy\\chevron-line.tga")
+    if on then line:SetVertexColor(1, 0.82, 0) else line:SetVertexColor(0.45, 0.45, 0.45) end
+end
+
+-- the four levels in the order you can have them, as a ribbon pointing right: all up to yours are
+-- lit. Each step has its icon, name and what it adds. pick(key) on a click
+local function Ribbon(parent, y, pick)
     local rank = 0
     for i, l in ipairs(ns.LEVELS) do
         if ns.Level() == l.key then rank = i end
     end
-    local width = #ns.LEVELS * CARD_W + (#ns.LEVELS - 1) * ARROW_W
+    local left = -(#ns.LEVELS * STEP_W + TIP) / 2
     for i, l in ipairs(ns.LEVELS) do
         local on = i <= rank
-        local x = -width / 2 + (i - 1) * (CARD_W + ARROW_W) + CARD_W / 2
         local b = CreateFrame("Button", nil, parent)
-        b:SetSize(48, 48)
-        b:SetPoint("TOP", x, y)
-        b:SetNormalTexture(l.icon)
-        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-        local name = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        name:SetPoint("TOP", b, "BOTTOM", 0, -8)
-        name:SetWidth(CARD_W)
+        b:SetSize(STEP_W, STEP_H)
+        b:SetPoint("TOPLEFT", parent, "TOP", left + (i - 1) * STEP_W, y)
+        local bg = b:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        local color = on and ON_COLOR or OFF_COLOR
+        bg:SetColorTexture(color[1], color[2], color[3], 1)
+        local hover = b:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetAllPoints()
+        hover:SetColorTexture(1, 1, 1, 0.07)
+        if i > 1 then Point(b, 0, 0, i - 1 <= rank) end
+        -- the content keeps clear of the point coming in from the left
+        local from = i > 1 and TIP or 4
+        local width, middle = STEP_W - from - 4, from + (STEP_W - from - 4) / 2
+        local icon = b:CreateTexture(nil, "ARTWORK", nil, 3)
+        icon:SetSize(40, 40)
+        icon:SetPoint("TOP", b, "TOPLEFT", middle, -10)
+        icon:SetTexture(l.icon)
+        if not on then
+            icon:SetDesaturated(true)
+            icon:SetAlpha(0.5)
+        end
+        local name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        name:SetPoint("TOP", icon, "BOTTOM", 0, -8)
+        name:SetWidth(width)
         name:SetText(on and l.label or ("|cff808080" .. l.label .. "|r"))
-        local text = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        text:SetPoint("TOP", name, "BOTTOM", 0, -4)
-        text:SetWidth(CARD_W)
+        local text = b:CreateFontString(nil, "OVERLAY", on and "GameFontHighlightSmall" or "GameFontDisableSmall")
+        text:SetPoint("TOP", name, "BOTTOM", 0, -6)
+        text:SetWidth(width)
         text:SetText(l.text)
-        if on then
-            local frame = b:CreateTexture(nil, "OVERLAY")
-            frame:SetPoint("TOPLEFT", -4, 4)
-            frame:SetPoint("BOTTOMRIGHT", 4, -4)
-            frame:SetTexture("Interface\\Common\\WhiteIconFrame")
-            frame:SetVertexColor(1, 0.82, 0)
-        else
-            b:GetNormalTexture():SetDesaturated(true)
-            b:SetAlpha(0.6)
-        end
-        if i < #ns.LEVELS then
-            local arrow = parent:CreateTexture(nil, "ARTWORK")
-            arrow:SetSize(20, 20)
-            arrow:SetPoint("TOP", x + (CARD_W + ARROW_W) / 2, y - 14)
-            arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-            if i < rank then arrow:SetVertexColor(1, 0.82, 0) else arrow:SetVertexColor(0.4, 0.4, 0.4) end
-        end
         b:SetScript("OnClick", function() pick(l.key) end)
+        -- the ribbon's own point, past the last step
+        if i == #ns.LEVELS then
+            local tail = CreateFrame("Frame", nil, parent)
+            tail:SetSize(TIP, STEP_H)
+            tail:SetPoint("TOPLEFT", b, "TOPRIGHT")
+            Point(tail, 0, 0, on)
+        end
     end
 end
 
 local function Levels(f)
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOP", 0, -48)
+    title:SetPoint("TOP", 0, -44)
     title:SetText("What is Bag Buddy to you?")
-    Cards(f, -76, function(key)
+    Ribbon(f, -70, function(key)
         -- next to another bag addon, auto packing is explained first
         if key == "full" and ns.OtherBagAddon() then ns.ShowWelcome() else ns.ChooseLevel(key) end
     end)
 end
 
 ---------------------------------------------------------------------------
--- The same cards in a window of their own: the first time, and next to another bag addon
+-- The same ribbon in a window of their own: the first time, and next to another bag addon
 ---------------------------------------------------------------------------
 
 local welcome
@@ -125,7 +148,7 @@ local welcome
 local function CreateWelcome()
     local ok, f = pcall(CreateFrame, "Frame", "BagBuddyWelcomeWindow", UIParent, "BasicFrameTemplateWithInset")
     if not ok then f = CreateFrame("Frame", "BagBuddyWelcomeWindow", UIParent) end
-    f:SetSize(560, 270)
+    f:SetSize(560, 312)
     f:SetPoint("CENTER", 0, 80)
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)
@@ -141,7 +164,7 @@ local function CreateWelcome()
     note:SetWidth(520)
     note:SetText(other and ("You also have " .. other .. " on. Auto packing works best on its own: picking it turns "
         .. other .. " off. Or step back and keep it.") or "Each step adds to the one before it. Click how far to go.")
-    Cards(f, -92, function(key)
+    Ribbon(f, -90, function(key)
         if not ns.ChooseLevel(key) then f:Hide() end
     end)
     local later = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -165,7 +188,7 @@ end
 local function Create()
     local f = ns.CreateWindow("BagBuddySettingsWindow", "Bag Buddy", "settings")
     Levels(f)
-    local y = -222
+    local y = -266
     local boxes = {}
     for _, c in ipairs(CHECKS) do
         if ns.AtLeast(c.level) and not (c.below and ns.AtLeast(c.below)) then
@@ -187,7 +210,7 @@ local function Create()
                 ns.Fire("rulesChanged")
             end)
             boxes[c.key] = box
-            y = y - 32
+            y = y - 30
         end
     end
 

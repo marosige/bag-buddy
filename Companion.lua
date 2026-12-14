@@ -16,13 +16,14 @@ local OTHERS = { "Bagnon", "Baganator", "ArkInventory", "AdiBags", "Combuctor", 
 -- name and text: always shown under each card (Options.lua)
 ns.LEVELS = {
     { key = "lists", label = "Clean-up", icon = "Interface\\Icons\\INV_Crate_01",
-      text = "Throw away old quest items, make room." },
+      text = "No vendor near? Throw out your least valuable things. At a vendor, sell them."
+          .. "\n\nWatches for quest items that are now junk." },
     { key = "prices", label = "AH prices", icon = "Interface\\Icons\\INV_Misc_Coin_02",
-      text = "Scan the auction house, see prices in tooltips." },
+      text = "Scans the auction house.\n\nShows the prices in item tooltips." },
     { key = "advice", label = "Advice", icon = "Interface\\Icons\\INV_Misc_Note_01",
-      text = "Marks and tooltips say what to do with each item." },
+      text = "Marks the items in your bags.\n\nTooltips say what to do with them." },
     { key = "full", label = "Auto packing", icon = "Interface\\Icons\\INV_Misc_Bag_08",
-      text = "Packs your bags and bank for you, sells with one button." },
+      text = "The bags' clean-up button becomes Pack Bags.\n\nPacks bags and bank, sells with one button." },
 }
 
 local RANK = {}
