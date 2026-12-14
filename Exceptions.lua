@@ -1,6 +1,6 @@
 --[[
 Bag Buddy - the Exceptions tab: the items whose place you chose yourself. Drop an item from your
-bags on the slot at the top (or click an item's icon on the Packing tab) and choose where it goes:
+bags on the slot at the top (or click an item's icon on the Rules tab) and choose where it goes:
 that counts in every loadout. The list has a cell per loadout to set them apart (store in the bank
 for raids, keep in the bags while questing); "Auto" leaves that one to Bag Buddy, and its tooltip
 says what that means. The cross puts the item back to automatic. Drag and drop is the game's own way

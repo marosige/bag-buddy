@@ -1,14 +1,14 @@
 --[[
 Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
-like the game's own side tabs: Packing, Exceptions, Make Room, Quest Items to Throw Away, Settings. A tab hides this
-window and opens the other one in the same place; the minimap button opens Packing, the bag button
+like the game's own side tabs: Rules, Exceptions, Make Room, Quest Items to Throw Away, Settings. A tab hides this
+window and opens the other one in the same place; the minimap button opens Rules, the bag button
 Quest Items to Throw Away or Make Room.
 ]]
 
 local ADDON, ns = ...
 
 local TABS = {
-    { key = "items", text = "Packing", window = "BagBuddyItemsWindow" },
+    { key = "items", text = "Rules", window = "BagBuddyItemsWindow" },
     { key = "exceptions", text = "Exceptions", window = "BagBuddyExceptionsWindow" },
     { key = "room", text = "Make Room", window = "BagBuddyRoomWindow" },
     { key = "quest", text = "Quest Items to Throw Away", window = "BagBuddyCleanupWindow" },
@@ -108,7 +108,7 @@ end
 function ns.AddTabs(f, active)
     local previous
     for _, t in ipairs(TABS) do
-        -- Packing and Exceptions only where Bag Buddy runs the bags
+        -- Rules and Exceptions only where Bag Buddy runs the bags
         if (t.key ~= "items" and t.key ~= "exceptions") or ns.Full() then
             local tab = TabButton(f, t, active)
             if previous then

@@ -1,24 +1,23 @@
 --[[
-Bag Buddy - the Packing tab: how Bag Buddy packs, to read, not to set up. One line per group of what
-is in your bags and bank, your own items as examples, and per loadout (Questing, Dungeons & Raids,
-Crafting) what the group does: how many stacks you carry, and where the items go (bags, bank,
-auction house, vendor). Groups can't be changed (owner: so nobody undoes the automatic sorting
-wholesale); an item that should go elsewhere becomes an exception: click its icon here, or drop it on
-the Exceptions tab. Right-click a group to move it up or down (the sort follows). The first line is
-the free bag space Pack Bags keeps, per loadout (click to change); the loadout in use has its column
-title in gold. The page follows docs/ui.md (UI.lua).
+Bag Buddy - the Rules tab: what Bag Buddy does with each group of items, in plain words, and your
+own rule for a group (owner, 0.1.124: rules by group, items as exceptions). One loadout at a time
+(the picker top right): one row per group, a sentence on what happens to it there, and on the right
+the choice: Automatic (Bag Buddy's rule), or bags / bank / vendor / auction / leave where it is (for
+every loadout, or only this one), and how many stacks you carry where the group has an amount. Click
+a row to see your items in it (bags and bank); click an item for an exception, which beats the rule.
+Right-click a row to move the group up or down (the sort follows). The first row is the free bag
+space Pack Bags keeps. The page follows docs/ui.md (UI.lua).
 ]]
 
 local ADDON, ns = ...
 
-local ROW_H = 48
-local COL = { 330, 400, 470 }      -- the centres of the loadout columns, in the list
-local CELL_W = 66
-local ICON, ICON_STEP, ICONS_END = 20, 22, 270
+local ROW_H, ITEM_H = 48, 28
+local CHOICE_W = 170
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
+local AMOUNTS = { 0, 1, 2, 3, 4, 6, -1 }
+local PLACES = { "bags", "bank", "vendor", "auction", "stay" }
 local SHORT = { quest = "Questing", raid = "Raid", craft = "Crafting" }
 ns.LOADOUT_SHORT = SHORT
-local KINDS = { "bags", "bank", "auction", "vendor" }
 
 ns.PLACE_ICON = {
     bags = "Interface\\Icons\\INV_Misc_Bag_08",
@@ -28,7 +27,26 @@ ns.PLACE_ICON = {
 }
 local PLACE_COLOR = ns.UI.PLACE_COLOR
 
+-- a group's icon when you have none of its items (the first of yours otherwise)
+local GROUP_ICON = {
+    hearthstone = "INV_Misc_Rune_01", camping = "Spell_Fire_Fire", gathering = "INV_Pick_02",
+    food = "INV_Misc_Food_14", drink = "INV_Drink_07", bandage = "INV_Misc_Bandage_15",
+    healing = "INV_Potion_51", power = "INV_Potion_72", buff = "INV_Potion_32", scroll = "INV_Scroll_02",
+    classitem = "INV_Misc_Ammo_Arrow_01", crafting = "Trade_BlackSmithing", campmats = "INV_TradeskillItem_01",
+    quest = "INV_Misc_Note_01", open = "INV_Box_01", weapon = "INV_Sword_04", armor = "INV_Chest_Chain",
+    recipe = "INV_Scroll_03", cloth = "INV_Fabric_Linen_01", leather = "INV_Misc_LeatherScrap_03",
+    metal = "INV_Ore_Copper_01", herb = "INV_Misc_Herb_10", meat = "INV_Misc_Fish_02",
+    elemental = "Spell_Fire_Fire", enchanting = "INV_Enchant_DustStrange", parts = "INV_Misc_Gear_01",
+    gem = "INV_Misc_Gem_Ruby_01", mats = "INV_Misc_Dust_02", container = "INV_Misc_Bag_08",
+    mount = "Ability_Mount_RidingHorse", other = "INV_Misc_QuestionMark", junk = "INV_Misc_Coin_02",
+}
+
+local SECTION = {}
+for _, s in ipairs(ns.SORT_GROUPS) do SECTION[s.key] = s.label end
+
 local window
+local view            -- the loadout shown
+local open = {}       -- [group] = true: its items are shown
 
 -- "bags" | "bank" | "vendor" | "auction" | "stay" of a decided entry
 local function Kind(e)
@@ -43,15 +61,11 @@ local function PlaceText(kind)
 end
 ns.PlaceKindText = PlaceText
 
-local function AmountText(group, n)
-    local g = ns.GROUP[group]
-    if n < 0 then return "Carry all of them." end
-    if n == 0 then return "Carry none." end
-    if group == "camping" then return "Carry " .. n .. " of each." end
-    local stacks = n == 1 and "1 stack" or (n .. " stacks")
-    if g.amount == "each" then return "Carry " .. stacks .. " of each." end
-    return "Carry " .. stacks .. " of the best."
+local function Colored(kind, text)
+    return "|c" .. (PLACE_COLOR[kind] or "ffffffff") .. (text or PlaceText(kind)) .. "|r"
 end
+
+local function LoadoutLabel(mode) return ns.LoadoutLabel(mode) or mode end
 
 -- the place menu of one item: Automatic, or an exception; for loadout `mode`, else for all
 function ns.PlaceMenu(owner, itemID, title, mode)
@@ -77,6 +91,12 @@ local function Menu(owner, title, fill)
         root:CreateTitle(title)
         fill(root)
     end)
+end
+
+local function SetIcon(tex, file)
+    local path = file:find("\\", 1, true) and file or ("Interface\\Icons\\" .. file)
+    if GetFileIDFromPath and not GetFileIDFromPath(path) then path = "Interface\\Icons\\INV_Misc_QuestionMark" end
+    tex:SetTexture(path)
 end
 
 ---------------------------------------------------------------------------
@@ -122,230 +142,247 @@ local function Collect()
 end
 
 ---------------------------------------------------------------------------
--- Frames (docs/ui.md: toolbar = search, body = column titles + list, footer = one line)
+-- What a group does in the loadout shown, and your choice for it
 ---------------------------------------------------------------------------
 
-local function Width(fs, default)
-    local w = tonumber(fs:GetStringWidth())
-    return w and w > 0 and w or default
+local function AmountWord(n)
+    if n < 0 then return "All" end
+    if n == 0 then return "None" end
+    return tostring(n)
 end
 
--- a loadout cell: the amount (for consumables) and the icons of the places the group's items go to
-local function Cell(parent)
-    local c = CreateFrame("Frame", nil, parent)
-    c:SetSize(CELL_W, 24)
-    c:EnableMouse(true)
-    c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    c.icons = {}
-    for i = 1, #KINDS do
-        c.icons[i] = c:CreateTexture(nil, "ARTWORK")
-        c.icons[i]:SetSize(16, 16)
-    end
-    ns.UI.Tooltip(c, function(tip, self) if self.tip then self.tip(tip) end end)
-    return c
+-- the text of a group's choice: your rule, else the stacks you changed, else Automatic; custom?
+local function ChoiceText(group)
+    local rule = ns.GroupRule(group, view)
+    if rule then return PlaceText(rule), true end
+    local n = ns.GROUP[group].amount and ns.CustomAmount(group, view)
+    if n then return (n < 0 and "Carry all") or (n == 0 and "Carry none") or ("Carry " .. n), true end
+    return "Automatic", false
 end
 
-local function FillCell(c, number, kinds)
-    local used = {}
-    for _, k in ipairs(KINDS) do
-        if kinds[k] then table.insert(used, k) end
-    end
-    local text = number or (#used == 0 and "|cff9d9d9d-|r") or nil
-    c.text:SetText(text or "")
-    local textW = text and Width(c.text, 10) + 3 or 0
-    local x = (CELL_W - textW - #used * 18 + 2) / 2
-    c.text:ClearAllPoints()
-    c.text:SetPoint("LEFT", c, "LEFT", x, 0)
-    x = x + textW
-    for i, tex in ipairs(c.icons) do
-        local k = used[i]
-        tex:SetShown(k ~= nil)
-        if k then
-            tex:SetTexture(ns.PLACE_ICON[k])
-            tex:ClearAllPoints()
-            tex:SetPoint("LEFT", c, "LEFT", x, 0)
-            x = x + 18
+-- the sentence under the group's name
+local function RuleLine(group, profs)
+    local rule = ns.GroupRule(group, view)
+    if not rule then return ns.RuleText(group, view, profs) end
+    local where = { bags = "In your bags", bank = "In the bank", vendor = "Sold to a vendor",
+        auction = "Sold at the auction house", stay = "Left where they are" }
+    local only = ns.RuleDiffers(group) and (" (only in " .. LoadoutLabel(view) .. ")") or ""
+    return "Your rule: " .. (where[rule] or PlaceText(rule)) .. only .. "."
+end
+
+-- the choice menu: the place for every loadout, the place only in this one, the stacks you carry
+local function ChoiceMenu(group)
+    return function(_, root)
+        local g = ns.GROUP[group]
+        local every = ns.db.groupRules[group]
+        local differs = type(every) == "table"
+        root:CreateTitle(g.label)
+        root:CreateRadio("Automatic", function() return every == nil end,
+            function() ns.SetGroupRule(group, nil) end)
+        for _, place in ipairs(PLACES) do
+            root:CreateRadio(PlaceText(place), function() return not differs and every == place end,
+                function() ns.SetGroupRule(group, place) end)
         end
-    end
-end
-
--- one of the group's items, as an example: hover for where it goes, click for an exception. Your
--- exceptions have a gold border
-local function Example(row, i)
-    if row.icons[i] then return row.icons[i] end
-    local b = ns.UI.ItemIcon(row, ICON)
-    b:SetPoint("TOPLEFT", 8 + (i - 1) * ICON_STEP, -24)
-    b.border:SetVertexColor(1, 0.82, 0)
-    row:Track(b)
-    ns.UI.Tooltip(b, function(tip, self)
-        local item = self.item
-        if not item then return end
-        if item.link then tip:SetHyperlink(item.link) else tip:SetItemByID(item.itemID) end
-        tip:AddLine(" ")
-        for _, l in ipairs(ns.LOADOUTS) do
-            local m = item.modes[l.key]
-            if m then
-                local kind = Kind(m.entry)
-                tip:AddDoubleLine(l.label, "|c" .. (PLACE_COLOR[kind] or "ffffffff") .. PlaceText(kind) .. "|r",
-                    1, 0.82, 0, 1, 1, 1)
-            end
+        root:CreateDivider()
+        local only = root:CreateButton("Only in " .. LoadoutLabel(view))
+        only:CreateRadio("Automatic", function() return ns.GroupRule(group, view) == nil end,
+            function() ns.SetGroupRule(group, nil, view) end)
+        for _, place in ipairs(PLACES) do
+            only:CreateRadio(PlaceText(place), function() return ns.GroupRule(group, view) == place end,
+                function() ns.SetGroupRule(group, place, view) end)
         end
-        if ns.db.exceptions[item.itemID] then
-            tip:AddLine("Your exception. Click to change.", 0.6, 0.6, 0.6, true)
-        else
-            if item.entry.reason and item.entry.reason ~= "" then
-                tip:AddLine(item.entry.reason, 0.8, 0.8, 0.8, true)
-            end
-            tip:AddLine("Click to choose its place yourself.", 0.6, 0.6, 0.6, true)
-        end
-    end)
-    b:SetScript("OnClick", function(self)
-        if self.item then ns.PlaceMenu(self, self.item.itemID, self.item.link or self.item.name) end
-    end)
-    row.icons[i] = b
-    return b
-end
-
-local function GroupRow()
-    local row = ns.UI.Row(window.content, ROW_H)
-    row.name = ns.UI.Text(row, "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", 8, -7)
-    row.name:SetWidth(ICONS_END - 8)
-    row.more = ns.UI.Text(row, "GameFontDisableSmall")
-    row.icons = {}
-    row.cells = {}
-    for n = 1, #ns.LOADOUTS do
-        row.cells[n] = Cell(row)
-        row.cells[n]:SetPoint("CENTER", row, "LEFT", COL[n], 0)
-        row:Track(row.cells[n])
-    end
-    -- right-click: the group's place in the sort order
-    row:RegisterForClicks("RightButtonUp")
-    row:SetScript("OnClick", function(self)
-        if self.group == "junk" then return end
-        Menu(self, ns.GROUP[self.group].label, function(root)
-            for _, move in ipairs({ { -1, "Move up" }, { 1, "Move down" } }) do
-                local other = self.neighbour and self.neighbour[move[1]]
-                if other then
-                    root:CreateButton(move[2], function()
-                        ns.MoveGroup(self.group, other)
-                        ns.Fire("rulesChanged")
-                    end)
+        if g.amount then
+            local stacks = root:CreateButton((group == "camping" and "How many of each you carry" or "Stacks you carry")
+                .. " (" .. LoadoutLabel(view) .. ")")
+            local default = g[view] or 0
+            stacks:CreateRadio("Automatic (" .. AmountWord(default) .. ")",
+                function() return ns.CustomAmount(group, view) == nil end,
+                function() ns.SetAmount(group, view, nil) end)
+            for _, n in ipairs(AMOUNTS) do
+                if n ~= default then
+                    stacks:CreateRadio(AmountWord(n), function() return ns.CustomAmount(group, view) == n end,
+                        function() ns.SetAmount(group, view, n) end)
                 end
             end
-        end)
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Frames (docs/ui.md: toolbar = search + loadout, body = the list, footer = your rules + reset)
+---------------------------------------------------------------------------
+
+local function Choice(row, fill, text)
+    local dd = ns.UI.Dropdown(row, CHOICE_W, fill, text)
+    if dd then
+        dd:SetPoint("RIGHT", -6, 0)
+        row:Track(dd)
+    end
+    return dd
+end
+
+-- one group: icon, name, how many of yours, the sentence; the choice on the right
+local function RuleRow()
+    local row = ns.UI.Row(window.content, ROW_H)
+    row.arrow = row:CreateTexture(nil, "ARTWORK")
+    row.arrow:SetSize(12, 12)
+    row.arrow:SetPoint("LEFT", 4, 0)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(28, 28)
+    row.icon:SetPoint("LEFT", 20, 0)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.name = ns.UI.Text(row, "GameFontNormal")
+    row.name:SetPoint("TOPLEFT", 56, -7)
+    row.count = ns.UI.Text(row, "GameFontDisableSmall")
+    row.count:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
+    row.line = ns.UI.Text(row, "GameFontHighlightSmall")
+    row.line:SetTextColor(0.8, 0.8, 0.8)
+    row.line:SetPoint("TOPLEFT", 56, -23)
+    row.line:SetWidth(window.listWidth - 56 - CHOICE_W - 16)
+    row.line:SetWordWrap(true)
+    if row.line.SetMaxLines then row.line:SetMaxLines(2) end
+    row.choice = Choice(row, function(owner, root)
+        if row.group then ChoiceMenu(row.group)(owner, root) end
+    end, function()
+        return row.group and (ChoiceText(row.group)) or ""
+    end)
+    -- click: your items in it; right-click: the group's place in the sort order
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if self.group == "junk" then return end
+            Menu(self, ns.GROUP[self.group].label, function(root)
+                for _, move in ipairs({ { -1, "Move up" }, { 1, "Move down" } }) do
+                    local other = self.neighbour and self.neighbour[move[1]]
+                    if other then
+                        root:CreateButton(move[2], function()
+                            ns.MoveGroup(self.group, other)
+                            ns.Fire("rulesChanged")
+                        end)
+                    end
+                end
+            end)
+        elseif self.items and #self.items > 0 then
+            open[self.group] = not open[self.group] or nil
+            ns.RefreshItems()
+        end
+    end)
+    ns.UI.Tooltip(row, function(tip, self)
+        local g = self.group and ns.GROUP[self.group]
+        if not g then return end
+        tip:SetText(g.label)
+        local _, custom = ChoiceText(self.group)
+        if custom then
+            tip:AddLine("Bag Buddy's rule: " .. ns.RuleText(self.group, view), 1, 1, 1, true)
+        end
+        if self.items and #self.items > 0 then
+            tip:AddLine((open[self.group] and "Click to hide your items." or "Click to see your items.")
+                .. " Right-click to move it in the sort.", 0.6, 0.6, 0.6, true)
+        else
+            tip:AddLine("You have none of these now. Right-click to move it in the sort.", 0.6, 0.6, 0.6, true)
+        end
     end)
     return row
 end
 
-local function FillRow(row, key, items)
+local function FillRow(row, key, items, profs)
     local g = ns.GROUP[key]
-    row.group = key
+    row.group, row.items = key, items
+    if items[1] and items[1].icon then row.icon:SetTexture(items[1].icon) else SetIcon(row.icon, GROUP_ICON[key] or "INV_Misc_QuestionMark") end
     row.name:SetText(g.label)
-    -- the examples: as many as fit, then "+N"
-    local fit = math.floor((ICONS_END - 8) / ICON_STEP)
-    local shown = #items > fit and fit - 1 or #items
-    for i = 1, shown do
-        local b = Example(row, i)
-        b.item = items[i]
-        b.icon:SetTexture(items[i].icon)
-        b.border:SetShown(ns.db.exceptions[items[i].itemID] ~= nil)
-        b:Show()
-    end
-    for i = shown + 1, #row.icons do row.icons[i]:Hide() end
-    row.more:ClearAllPoints()
-    row.more:SetPoint("LEFT", row, "TOPLEFT", 8 + shown * ICON_STEP + 2, -24 - ICON / 2)
-    row.more:SetText("+" .. (#items - shown))
-    row.more:SetShown(shown < #items)
-    for n, l in ipairs(ns.LOADOUTS) do
-        local mode, c = l.key, row.cells[n]
-        local kinds, lines = {}, {}
-        for _, item in ipairs(items) do
-            local m = item.modes[mode]
-            if m then
-                for k in pairs(m.kinds) do kinds[k] = true end
-                table.insert(lines, { item.link or item.name, Kind(m.entry), ns.PlaceChoice(item.itemID, mode) ~= nil })
-            end
+    row.count:SetText(#items > 0 and (#items == 1 and "1 of yours" or (#items .. " of yours")) or "")
+    row.line:SetText(RuleLine(key, profs))
+    local expandable = #items > 0
+    row.arrow:SetShown(expandable)
+    if expandable then
+        local atlas = open[key] and "Options_ListExpand_Down" or "Options_ListExpand_Right"
+        if not ns.SetAtlas(row.arrow, atlas) then
+            row.arrow:SetTexture(open[key] and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
         end
-        local amount = g.amount and ns.Amount(key, mode)
-        FillCell(c, amount and (amount < 0 and "all" or tostring(amount)), kinds)
-        c.tip = function(tip)
-            tip:SetText(l.label .. ": " .. g.label)
-            if amount then tip:AddLine(AmountText(key, amount), 1, 1, 1, true) end
-            for i, line in ipairs(lines) do
-                if i > 14 then
-                    tip:AddLine("and " .. (#lines - 14) .. " more", 0.6, 0.6, 0.6)
-                    break
-                end
-                tip:AddDoubleLine(line[1], "|c" .. (PLACE_COLOR[line[2]] or "ffffffff") .. PlaceText(line[2])
-                    .. (line[3] and " (exception)" or "") .. "|r")
-            end
+    end
+    row.selected:SetShown(open[key] and expandable or false)
+    if row.choice then
+        local _, custom = ChoiceText(key)
+        if row.choice.GenerateMenu then row.choice:GenerateMenu() end
+        local text = row.choice.Text
+        if text and text.SetTextColor then
+            if custom then text:SetTextColor(1, 0.82, 0) else text:SetTextColor(1, 1, 1) end
         end
     end
 end
 
--- the first line of the list: the slots Pack Bags leaves empty, per loadout (click to change)
-local function FreeCell(row, n, l)
-    local c = CreateFrame("Button", nil, row)
-    c:SetSize(CELL_W, 32)
-    c:SetPoint("CENTER", row, "LEFT", COL[n], 0)
-    row:Track(c)
-    c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    if not ns.HasFreeSpace(l.key) then
-        c.text:SetPoint("CENTER")
-        c.text:SetText("|cff9d9d9d-|r")
-        return c
-    end
-    c.text:SetPoint("TOP", 0, -2)
-    c.slots = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    c.slots:SetPoint("TOP", c.text, "BOTTOM", 0, -3)
-    c:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    c:SetScript("OnClick", function(self)
-        Menu(self, "Free slots: " .. l.label, function(root)
-            for _, p in ipairs(FREE_STEPS) do
-                local slots, total = ns.KeptSlots(p)
-                root:CreateRadio(p .. "%  (" .. slots .. " of " .. total .. " slots)",
-                    function() return ns.FreePercent(l.key) == p end,
-                    function() ns.SetFreePercent(p, l.key) end)
-            end
-        end)
+-- one of your items in an open group: where it goes in the loadout shown; click for an exception
+local function ItemLine()
+    local row = ns.UI.Row(window.content, ITEM_H)
+    row.item = ns.UI.ItemIcon(row, 20)
+    row.item:SetPoint("LEFT", 56, 0)
+    row.item:EnableMouse(false)
+    row.name = ns.UI.Text(row, "GameFontHighlightSmall")
+    row.name:SetPoint("LEFT", row.item, "RIGHT", 8, 0)
+    row.name:SetWidth(window.listWidth - 84 - CHOICE_W - 16)
+    row.where = ns.UI.Text(row, "GameFontHighlightSmall")
+    row.where:SetPoint("RIGHT", -12, 0)
+    row.where:SetJustifyH("RIGHT")
+    row:SetScript("OnClick", function(self)
+        local it = self.data
+        if it then ns.PlaceMenu(self, it.itemID, it.link or it.name) end
     end)
-    c:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(l.label .. ": Free slots")
-        local slots, total = ns.KeptSlots(ns.FreePercent(l.key))
-        GameTooltip:AddLine("Pack Bags leaves " .. slots .. " of your " .. total .. " slots empty.", 1, 1, 1, true)
-        GameTooltip:AddLine("Click to change.", 0.6, 0.6, 0.6)
-        GameTooltip:Show()
+    ns.UI.Tooltip(row, function(tip, self)
+        local it = self.data
+        if not it then return end
+        if it.link then tip:SetHyperlink(it.link) else tip:SetItemByID(it.itemID) end
+        local m = it.modes[view]
+        if m and m.entry.reason and m.entry.reason ~= "" then
+            tip:AddLine(" ")
+            tip:AddLine(LoadoutLabel(view) .. ": " .. PlaceText(Kind(m.entry)), 1, 0.82, 0)
+            tip:AddLine(m.entry.reason, 1, 1, 1, true)
+        end
+        tip:AddLine(ns.db.exceptions[it.itemID] and "Your exception. Click to change."
+            or "Click to choose its place yourself.", 0.6, 0.6, 0.6, true)
     end)
-    c:HookScript("OnLeave", function() GameTooltip:Hide() end)
-    return c
+    return row
 end
 
+local function FillItem(row, it)
+    row.data = it
+    local e = it.modes[view].entry
+    ns.UI.SetItem(row.item, it.icon, e.quality, nil)
+    row.name:SetText(ns.UI.ItemName(it.itemID, e.quality, it.name))
+    local kind = Kind(e)
+    row.where:SetText(Colored(kind) .. (ns.PlaceChoice(it.itemID, view) and " |cff9d9d9d(exception)|r" or ""))
+end
+
+-- the first row: the bag space Pack Bags leaves empty in this loadout
 local function FreeRow()
     local row = window.freeRow
     if not row then
         row = ns.UI.Row(window.content, ROW_H)
-        local name = ns.UI.Text(row, "GameFontNormal")
-        name:SetPoint("TOPLEFT", 8, -7)
-        name:SetText("Free slots")
-        local icon = ns.UI.ItemIcon(row, ICON)
-        icon:SetPoint("TOPLEFT", 8, -24)
-        icon.icon:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
-        icon:EnableMouse(false)
-        row.cells = {}
-        for n, l in ipairs(ns.LOADOUTS) do row.cells[n] = FreeCell(row, n, l) end
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(28, 28)
+        row.icon:SetPoint("LEFT", 20, 0)
+        row.icon:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+        row.name = ns.UI.Text(row, "GameFontNormal")
+        row.name:SetPoint("TOPLEFT", 56, -7)
+        row.name:SetText("Free bag space")
+        row.line = ns.UI.Text(row, "GameFontHighlightSmall")
+        row.line:SetTextColor(0.8, 0.8, 0.8)
+        row.line:SetPoint("TOPLEFT", 56, -23)
+        row.choice = Choice(row, function(_, root)
+            for _, p in ipairs(FREE_STEPS) do
+                local slots, total = ns.KeptSlots(p)
+                root:CreateRadio(p .. "%  (" .. slots .. " of " .. total .. " slots)",
+                    function() return ns.FreePercent(view) == p end,
+                    function() ns.SetFreePercent(p, view) end)
+            end
+        end, function()
+            local slots = ns.KeptSlots(ns.FreePercent(view))
+            return ns.FreePercent(view) .. "%  (" .. slots .. " slots)"
+        end)
         window.freeRow = row
     end
-    for n, l in ipairs(ns.LOADOUTS) do
-        local c = row.cells[n]
-        if c.slots then
-            local percent = ns.FreePercent(l.key)
-            local slots, total = ns.KeptSlots(percent)
-            c.text:SetText(percent .. "%")
-            c.slots:SetText(slots .. "/" .. total .. " slots")
-        end
-    end
+    local slots, total = ns.KeptSlots(ns.FreePercent(view))
+    row.line:SetText("Pack Bags leaves " .. slots .. " of your " .. total .. " slots empty.")
+    if row.choice and row.choice.GenerateMenu then row.choice:GenerateMenu() end
     return row
 end
 
@@ -353,55 +390,103 @@ end
 -- Refresh
 ---------------------------------------------------------------------------
 
+local function Matches(text, search) return search == "" or (text or ""):lower():find(search, 1, true) ~= nil end
+
 function ns.RefreshItems()
     if not (window and window:IsShown()) then return end
-    local list, bankOpen, remembered = Collect()
+    view = view or ns.LoadoutMode()
+    local list = Collect()
     local search = (window.search:GetText() or ""):lower()
+    local profs = ns.Professions()
+    -- your items by group, in the loadout shown
     local byGroup = {}
     for _, item in ipairs(list) do
-        if search == "" or item.name:lower():find(search, 1, true) then
-            byGroup[item.group] = byGroup[item.group] or {}
-            table.insert(byGroup[item.group], item)
+        local m = item.modes[view]
+        if m then
+            local group = m.entry.group or "other"
+            byGroup[group] = byGroup[group] or {}
+            table.insert(byGroup[group], item)
         end
     end
-    -- the groups and their items in the order your bags are sorted
+    -- every group in the order your bags are sorted (junk last), with a section title where the
+    -- kind changes
     local order = {}
     for _, key in ipairs(ns.GroupList()) do
-        if byGroup[key] and key ~= "junk" then table.insert(order, key) end
+        if key ~= "junk" then table.insert(order, key) end
     end
-    if byGroup.junk then table.insert(order, "junk") end
+    table.insert(order, "junk")
     local discard = ns.DiscardSet()
-    -- the free slots come first (not an item: out of the way while you search)
-    local frames = {}
-    if search == "" then table.insert(frames, FreeRow()) elseif window.freeRow then window.freeRow:Hide() end
+    local frames, rows, lines, heads = {}, 0, 0, 0
+    if search == "" and ns.HasFreeSpace(view) then
+        table.insert(frames, FreeRow())
+    elseif window.freeRow then
+        window.freeRow:Hide()
+    end
+    local section
     for i, key in ipairs(order) do
-        local items = byGroup[key]
-        ns.SortAsBags(items, function(item) return item.entry end, discard)
-        local row = window.rows:Get(i)
-        row.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
-        FillRow(row, key, items)
-        table.insert(frames, row)
+        local g = ns.GROUP[key]
+        local items = byGroup[key] or {}
+        ns.SortAsBags(items, function(item) return item.modes[view].entry end, discard)
+        -- searching: the group by its name, or by the items of yours that match (shown open)
+        local shown, found = items, nil
+        if search ~= "" and not Matches(g.label, search) then
+            found = {}
+            for _, item in ipairs(items) do
+                if Matches(item.name, search) then table.insert(found, item) end
+            end
+            shown = found
+        end
+        if search == "" or Matches(g.label, search) or #found > 0 then
+            if g.sort ~= section and search == "" then
+                section = g.sort
+                heads = heads + 1
+                local h = window.heads:Get(heads)
+                h:Set(SECTION[g.sort] or "")
+                table.insert(frames, h)
+            end
+            rows = rows + 1
+            local row = window.rows:Get(rows)
+            row.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
+            FillRow(row, key, items, profs)
+            table.insert(frames, row)
+            if open[key] or (found and #found > 0) then
+                for _, item in ipairs(shown) do
+                    lines = lines + 1
+                    local line = window.lines:Get(lines)
+                    FillItem(line, item)
+                    table.insert(frames, line)
+                end
+            end
+        end
     end
-    window.rows:HideFrom(#order + 1)
+    window.rows:HideFrom(rows + 1)
+    window.lines:HideFrom(lines + 1)
+    window.heads:HideFrom(heads + 1)
     ns.UI.Stack(window.content, frames)
-    for n, l in ipairs(ns.LOADOUTS) do
-        local on = ns.LoadoutMode() == l.key
-        local title = window.titles[n]
-        title:SetFontObject(on and "GameFontNormalSmall" or "GameFontDisableSmall")
-        title:SetText(ns.LoadoutText(l, SHORT[l.key]))
+    window.empty:SetShown(#frames == 0)
+    window.empty:SetText("Nothing matches your search.")
+
+    local rules, exceptions = ns.RuleCount(), 0
+    for _ in pairs(ns.db.exceptions) do exceptions = exceptions + 1 end
+    local parts = {}
+    if rules > 0 then table.insert(parts, rules == 1 and "1 rule of yours" or (rules .. " rules of yours")) end
+    if exceptions > 0 then
+        table.insert(parts, exceptions == 1 and "1 item exception" or (exceptions .. " item exceptions"))
     end
-    window.empty:SetShown(#order == 0)
-    window.empty:SetText(search ~= "" and "No item matches your search." or "Your bags are empty.")
-    window.note:SetText(bankOpen and "" or (remembered and "Bank as you last saw it." or "Visit your bank once to see it here too."))
+    window.status:SetText(#parts > 0 and table.concat(parts, ", ") or "Bag Buddy's rules for everything.")
+    window.reset:SetShown(rules > 0)
+    if window.loadout and window.loadout.GenerateMenu then window.loadout:GenerateMenu() end
 end
 
 local function CreateItemsWindow()
-    local f = ns.CreateWindow("BagBuddyItemsWindow", "Bag Buddy", "items", { columns = true })
+    local f = ns.CreateWindow("BagBuddyItemsWindow", "Bag Buddy", "items")
     window = f
-    f.rows = ns.UI.Pool(GroupRow)
+    f.rows = ns.UI.Pool(RuleRow)
+    f.lines = ns.UI.Pool(ItemLine)
+    f.heads = ns.UI.Pool(function() return ns.UI.SectionHeader(f.content) end)
 
     local search = CreateFrame("EditBox", nil, f.toolbar, "SearchBoxTemplate")
-    search:SetSize(200, 20)
+    search:SetSize(180, 20)
     search:SetPoint("LEFT", 8, 0)
     search:SetScript("OnTextChanged", function(self)
         if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
@@ -409,19 +494,51 @@ local function CreateItemsWindow()
     end)
     f.search = search
 
-    -- the columns: the group, then the loadouts (the one in use in gold)
-    ns.UI.ColumnTitle(f, "Group", 8, "LEFT")
-    f.titles = {}
-    for n in ipairs(ns.LOADOUTS) do f.titles[n] = ns.UI.ColumnTitle(f, "", COL[n]) end
+    -- the loadout shown (not the one in use: that is chosen on the bags)
+    f.loadout = ns.UI.Dropdown(f.toolbar, 170, function(_, root)
+        for _, l in ipairs(ns.LOADOUTS) do
+            root:CreateRadio(ns.LoadoutText(l), function() return view == l.key end, function()
+                view = l.key
+                ns.RefreshItems()
+            end)
+        end
+    end, function()
+        for _, l in ipairs(ns.LOADOUTS) do
+            if l.key == view then return ns.LoadoutText(l) end
+        end
+        return ""
+    end)
+    if f.loadout then
+        f.loadout:SetPoint("RIGHT", -4, 0)
+        local label = ns.UI.Text(f.toolbar, "GameFontNormalSmall")
+        label:SetPoint("RIGHT", f.loadout, "LEFT", -8, 0)
+        label:SetText("Rules for")
+    end
 
-    f.status:SetText("Something in the wrong place? Click its icon.")
-    f.note = ns.UI.Text(f.footer, "GameFontDisableSmall")
-    f.note:SetPoint("RIGHT", 0, 0)
-    f.note:SetJustifyH("RIGHT")
+    f.reset = ns.UI.Button(f.footer, "Reset to automatic", 150, 22)
+    f.reset:SetPoint("RIGHT", 0, 0)
+    f.reset:SetScript("OnClick", function()
+        if StaticPopup_Show then StaticPopup_Show("BAGBUDDY_RESET_RULES") else ns.ResetRules() end
+    end)
+    ns.UI.Tooltip(f.reset, { "Reset to automatic",
+        "Every group back to Bag Buddy's rules and amounts. Your item exceptions stay." })
 
-    f:SetScript("OnShow", ns.RefreshItems)
+    f:SetScript("OnShow", function()
+        view = ns.LoadoutMode()
+        ns.RefreshItems()
+    end)
     return f
 end
+
+StaticPopupDialogs["BAGBUDDY_RESET_RULES"] = {
+    text = "Put every group back to Bag Buddy's rules? Your item exceptions stay.",
+    button1 = YES or "Yes",
+    button2 = NO or "No",
+    OnAccept = function() ns.ResetRules() end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+}
 
 function ns.OpenItems()
     if not window then

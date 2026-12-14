@@ -65,7 +65,7 @@ The price used (`ns.AHPrice`) is a weighted median of the days (a day 3 days old
 days within half / double of it averaged with the same weights, and a steady trend followed halfway
 to tomorrow (kept within the days' range). Fewer than 3 auctions seen: no price, so no decision on
 it. Tooltips show it as "AH Price" (the whole stack, like the game's Sell Price) under Sell Price;
-the Packing tab's cell tooltips show both prices.
+the Rules tab's item tooltips show both.
 
 ## Three loadouts
 
@@ -85,14 +85,15 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   left: what you would have (bags, and with the bank). The banker button that shows your bank is in the
   combined bag's top row, left of the search box (separate bags: in the bag menu).
 - **Bag Buddy window** (portrait frame, the game's side tabs):
-  - **Packing** (read only): bags and bank (closed: as last seen, `ns.RememberBank`), one line per
-    group with your items as example icons, and per loadout the amount and the icons of the places
-    its items go to (tooltip: item by item). Clicking an example icon makes it an exception.
-    Right-click a group: Move up / down (sort order).
+  - **Rules**: one loadout at a time; one row per group with what Bag Buddy does with it in one
+    sentence, and your choice for it on the right (Automatic, a place for every loadout or only this
+    one, how many stacks you carry). Click a row: your items in it (bags and bank, closed: as last
+    seen, `ns.RememberBank`); click one for an exception, which beats the rule. Right-click a row:
+    Move up / down (sort order). First row: the free bag space Pack Bags keeps.
   - **Exceptions**: a drop slot (drag an item from the bags, `GetCursorInfo`, then a place menu) and
     the list of exceptions with a cell per loadout ("Auto" or your place; the tooltip says what
-    automatic means there) and a cross for automatic. Dropping an item sets every loadout.
-    Owner: single items only, no rules for whole groups, so nobody breaks the automatic sorting.
+    automatic means there) and a cross for automatic. Dropping an item sets every loadout. An
+    exception beats your rule for the item's group (Rules tab).
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
   - **Quest Items to Throw Away**: quest items you no longer need.
   - **Settings**: all of them; there is no page in the game's settings.
@@ -103,7 +104,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
 - **Look**: every page follows `docs/ui.md` (built from `UI.lua`).
 - **Levels** (`db.level`, a ribbon on the Settings tab, each includes the one before): lists (Quest
   Items, Make Room), prices (+ scan, AH Price), advice (+ marks, tooltip line), full (+ packing, the
-  Packing tab; the default). Below full, a setting locks slots on the game's bags: its cleanup button
+  Rules tab; the default). Below full, a setting locks slots on the game's bags: its cleanup button
   runs Bag Buddy's copy of the game's order only where something is locked. Next to another bag addon: asked whether to turn it off or step down.
 
 ## Sorting

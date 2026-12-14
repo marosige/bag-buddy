@@ -368,6 +368,14 @@ def main():
     # bandages need First Aid; food is for everyone
     assert one(ctx(), cls=0, sub=7) == ("bandage", "sell") and one(ctx(profs=["First Aid"]), cls=0, sub=7) == ("bandage", "bags")
     assert one(ctx("WARRIOR"), cls=0, sub=5) == ("food", "bags")
+    # your rule for a group (the Rules tab) beats Bag Buddy's; an item exception beats your rule
+    meat = dict(itemID=2672, cls=7, sub=8, price=4)
+    assert one(ctx(profs=["Cooking"]), **meat) == ("meat", "bank")
+    e = item(**meat)
+    assert decide(ctx(profs=["Cooking"], groups={"meat": "vendor"}), e)[0] == ("meat", "sell") and e.sellTo == "vendor"
+    assert e.reason == "Your rule for Meat and fish.", e.reason
+    assert one(ctx(profs=["Cooking"], groups={"meat": "vendor"}, items={2672: "bank"}), **meat) == ("meat", "bank")
+    assert one(ctx(groups={"food": "stay"}), cls=0, sub=5)[1] == "stay"
     # bandages (all item level 1, no level on Forever): the First Aid they need ranks them; one far
     # behind the best is sold, one close to it banked
     wool = item(itemID=3531, cls=0, sub=7, count=20, stack=20, skill=75)
@@ -715,6 +723,22 @@ def main():
     assert shape.tabs[1].bag == 6 and shape.tabs[1].size == 6, shape.tabs[1]
     assert sorted(e.itemID for slots in shape["items"].values() for e in slots.values()) == held
     assert ns.BankLayout("warband") is None
+
+    # the Rules tab: a sentence for every group in every loadout; rules and amounts you set, and reset
+    for grp in ns.GROUPS.values():
+        for mode in ("quest", "raid", "craft"):
+            assert ns.RuleText(grp.key, mode, lua.table_from({185: lua.table(name="Cooking")}))
+    assert "Cooking" in ns.RuleText("meat", "quest", lua.table_from({185: lua.table(name="Cooking")}))
+    ns.SetGroupRule("meat", "vendor")
+    ns.SetGroupRule("meat", "bank", "craft")
+    assert ns.GroupRule("meat", "quest") == "vendor" and ns.GroupRule("meat", "craft") == "bank" and ns.RuleDiffers("meat")
+    assert ns.Context("quest").groups["meat"] == "vendor"
+    ns.SetAmount("food", "quest", 3)
+    assert ns.Amount("food", "quest") == 3 and ns.Amount("food", "raid") == 1 and ns.RuleCount() == 2
+    ns.SetAmount("food", "quest", 1)   # (Bag Buddy's own amount: not a rule of yours)
+    assert ns.CustomAmount("food", "quest") is None
+    ns.ResetRules()
+    assert ns.GroupRule("meat", "quest") is None and ns.RuleCount() == 0
     every = ns.Evaluate(ns.CarriedBags(), None, kept)
     assert len([e for e in every.values() if e.bag == 6 and e.place]) == len(held)
     lua.execute("BankFrame = SAVED_BANKFRAME")
