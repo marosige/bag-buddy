@@ -127,6 +127,9 @@ local function Cell(parent)
     c.frame:SetVertexColor(1, 0.82, 0)
     c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     c.text:SetPoint("CENTER")
+    c.auto = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    c.auto:SetPoint("LEFT", c.icon, "RIGHT", 4, 0)
+    c.auto:SetText(AUTO)
     c:SetScript("OnEnter", function(self)
         if not self.tip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -138,7 +141,13 @@ local function Cell(parent)
     return c
 end
 
+-- what Bag Buddy decides says "auto"; your own choice has a gold frame (or a gold number)
+local AUTO = "|cff808080auto|r"
+
 local function SetCell(c, kind, own, text)
+    c.icon:ClearAllPoints()
+    c.icon:SetPoint("CENTER", (kind and not own) and -13 or 0, 0)
+    c.auto:SetShown(kind and not own and true or false)
     if kind then
         c.icon:SetTexture(ICON[kind])
         c.icon:SetShown(true)
@@ -203,14 +212,17 @@ local function FillHeader(h, group)
         local mode, c = l.key, h.cells[n]
         local place = ns.db.loadout[mode].groups[group]
         local amount = g.amount and ns.Amount(group, mode)
-        SetCell(c, place, true, amount and (amount < 0 and "all" or tostring(amount)) or "|cff808080auto|r")
+        local set = ns.db.loadout[mode].amounts[group] ~= nil
+        local number = amount and (amount < 0 and "all" or tostring(amount))
+        SetCell(c, place, true, not number and AUTO
+            or set and ("|cffffd100" .. number .. "|r") or (number .. " " .. AUTO))
         c.tip = function(tip)
             tip:SetText(l.label .. ": " .. g.label)
             if place then
                 tip:AddLine("Your choice for the whole group: " .. ns.PLACE_TEXT[place], 1, 0.82, 0, true)
             else
                 if amount then tip:AddLine(AmountText(group, amount), 1, 1, 1) end
-                tip:AddLine("Automatic.", 1, 1, 1)
+                tip:AddLine(set and "Your amount." or "Automatic.", 1, 1, 1)
             end
             tip:AddLine("Click to change.", 0.6, 0.6, 0.6)
         end
@@ -223,8 +235,15 @@ local function FillHeader(h, group)
                     end
                     root:CreateDivider()
                 end
-                Places(root, function() return ns.db.loadout[mode].groups[group] end,
-                    function(p) ns.SetGroupPlace(group, p, mode) end, "Automatic")
+                -- "Automatic" also forgets your amount
+                Places(root, function()
+                        local l = ns.db.loadout[mode]
+                        return l.groups[group] or (l.amounts[group] ~= nil and "amount") or nil
+                    end,
+                    function(p)
+                        if not p then ns.db.loadout[mode].amounts[group] = nil end
+                        ns.SetGroupPlace(group, p, mode)
+                    end, "Automatic")
             end)
         end
     end
