@@ -1,8 +1,7 @@
 --[[
-Bag Buddy - the sort. With the Blizzard order and nothing locked the game's own sort runs, untouched.
-Otherwise Bag Buddy sorts: locked slots (and bags the game's "Ignore this bag > Cleanup" skips) are left
+Bag Buddy - the sort: locked slots (and bags the game's "Ignore this bag > Cleanup" skips) are left
 alone, partial stacks are merged, and a bag you assigned an item type to (bag menu > "Assign to") gets
-those items first, like the game's own sort does. The reagent bag takes crafting reagents only.
+those items first. The reagent bag takes crafting reagents only.
 
 Bag Buddy's order (docs/design.md): what you keep, by group, from the top; from the bottom, in
 reading order: what goes to the bank, what you sell at the auction house, what a vendor buys, grey junk.
@@ -19,11 +18,6 @@ local THROTTLE = 0.05      -- seconds between steps
 local PASS_TIMEOUT = 3     -- seconds to wait for the server after a round
 local MAX_PASSES = 40
 
--- Blizzard's order (learned from what the game's sort did with real bags): the Hearthstone,
--- consumables, weapons, armor, gems, trade goods, ammo, quivers, recipes, bags, reagents, quest items
-local CLASS_ORDER = { [0] = 1, [2] = 2, [4] = 3, [3] = 4, [7] = 5, [6] = 6, [11] = 7, [9] = 8, [1] = 9,
-    [5] = 10, [12] = 11, [13] = 12, [15] = 13 }
-local HEARTHSTONE = 6948
 -- the front of the bags, items that never move: the Hearthstone, the sleeping bag, the gathering
 -- tools; then the campfire kits (best first) and the camp objects
 local CAMP_RANK = { [211527] = 1, [279974] = 3, [279961] = 4, [279981] = 5 }
@@ -328,7 +322,7 @@ local function ReadSlot(bag, slot)
     local f = e.f
     e.cats = Categories(e)
     e.maxStack, e.isReagent, e.ilvl, e.subClassID = f.maxStack, f.isReagent, f.ilvl, f.subClassID
-    e.classRank = e.itemID == HEARTHSTONE and 0 or CLASS_ORDER[f.classID] or 50
+    e.classRank = 0   -- (ApplyPlaces sets it from the item's group)
     e.slotRank = (f.classID == 2 or f.classID == 4) and SLOT_ORDER[f.equipLoc] or 0
     return e
 end
@@ -495,7 +489,7 @@ local function Plan()
         g.cur = {}
         for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot) end
     end
-    if ns.SortPreset() ~= "blizzard" or run.layout then ApplyPlaces(groups, run.scope, run.layout) end
+    ApplyPlaces(groups, run.scope, run.layout)
     local queue, pending = {}, nil
     for _, g in ipairs(groups) do
         local ops, nextRound = ns.PlanSort(g.cur, #g.slots, g.pos)
@@ -608,32 +602,20 @@ end
 
 ---------------------------------------------------------------------------
 -- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
--- SortAccountBankBags, whichever this client has): ours with Bag Buddy's or your own order, or
--- when that place has locked slots
+-- SortAccountBankBags, whichever this client has): ours instead
 ---------------------------------------------------------------------------
 
 ns.On("loaded", function()
     if not C_Container then return end
     if C_Container.SortBags then
-        local original = C_Container.SortBags
-        C_Container.SortBags = function(...)
-            if ns.SortPreset() ~= "blizzard" or ns.LockedIn(ScopeBags("bags")) > 0 then
-                ns.StartSort("bags")
-            else
-                return original(...)
-            end
-        end
+        C_Container.SortBags = function() ns.StartSort("bags") end
     end
     local function WrapBank(name, typeOf)
         local original = C_Container[name]
         if type(original) ~= "function" then return end
         C_Container[name] = function(...)
             local bankType = typeOf(...)
-            if bankType ~= nil and (ns.SortPreset() ~= "blizzard" or ns.LockedIn(ns.BankBags(bankType)) > 0) then
-                ns.StartSort("bank", bankType)
-            else
-                return original(...)
-            end
+            if bankType ~= nil then ns.StartSort("bank", bankType) else return original(...) end
         end
     end
     WrapBank("SortBank", function(bankType) return bankType end)

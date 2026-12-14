@@ -4,7 +4,7 @@ Each step: smoke test, bump `## Version:` in the TOC, commit (`0.1.x: ...`), pus
 No compatibility / migration code (not released, the owner is the only user). UI text is English.
 When all are ticked, delete this file and the auto-continue cron job.
 
-- [ ] 1. Remove the game-sort logic: the "Blizzard" preset, the wrapping of the game's sort functions, the
+- [x] 1. Remove the game-sort logic: the "Blizzard" preset, the wrapping of the game's sort functions, the
       Sort order settings subpage. First write it down in `docs/blizzard-sort.md` (the logic, and the order
       observed in the Forever client, dated, from `tools/fixtures/blizzard-order.txt`). Keep the in-group
       ordering Bag Buddy itself needs.
@@ -35,9 +35,3 @@ When all are ticked, delete this file and the auto-continue cron job.
 
 Owner was only wondering (do not act, tell him a recommendation at the end): whether locked bag slots
 are still needed now that Pack Bags arranges everything.
-
-## Notes for whoever continues (step 1 not started in code)
-- Sort.lua: `CLASS_ORDER` is dead once "blizzard" is gone (ApplyPlaces overwrites classRank); `Less` stays.
-  The `C_Container.SortBags` wrapping at the bottom goes with step 3 (our button replaces the broom).
-- tools/smoke-test.py to adjust: the locked-slot sort uses `SetSortPreset("blizzard")`; the fixture test
-  "same order as the game's sort"; "custom order" and "sort order page" tests.

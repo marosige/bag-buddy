@@ -194,9 +194,8 @@ def main():
         raise AssertionError("never finished")
 
     # ------------------------------------------------------------------
-    # the sort around locked slots, Blizzard's order
+    # the sort around locked slots
     # ------------------------------------------------------------------
-    ns.SetSortPreset("blizzard")
     g.BAGFLAGS[2] = 32   # bag 2 is assigned to quest items
     locks = ["0:1", "0:2", "1:5", "2:3"]
     db.pins["Tester-Realm"] = lua.table()
@@ -246,23 +245,6 @@ def main():
         if e and g.ITEMS[e[0]].stack > e[1]:
             partial[e[0]] = partial.get(e[0], 0) + 1
     assert all(v <= 1 for v in partial.values()), f"partial stacks not merged: {partial}"
-    CLASS_ORDER = {0: 1, 2: 2, 4: 3, 3: 4, 7: 5, 6: 6, 11: 7, 9: 8, 1: 9, 5: 10, 12: 11, 13: 12, 15: 13}
-    def key(e):
-        d = g.ITEMS[e[0]]
-        return (CLASS_ORDER.get(d["class"], 50), -d.sub, -(d.quality if d.quality >= 3 else 0), -e[0], -e[1])
-    junk = lambda e: g.ITEMS[e[0]].quality == 0
-    quest, rest = [], []
-    for bag in range(0, 5):
-        for slot in range(1, sizes[bag] + 1):
-            it = g.BAGS[bag][slot]
-            if f"{bag}:{slot}" in locks or not it: continue
-            e = (it.itemID, it.count)
-            if bag != 2: rest.append(e)
-            elif g.ITEMS[it.itemID]["class"] == 12: quest.append(e)
-    assert quest == sorted(quest, key=lambda e: (junk(e), key(e))), "assigned bag not in order"
-    good = sorted([e for e in rest if not junk(e)], key=key)
-    bad = sorted([e for e in rest if junk(e)], key=key, reverse=True)
-    assert rest == good + bad, ("not in order", rest, good + bad, list(g.PRINTED.values()))
     print("ok: sort around locks, %d items" % len(items))
 
     # ------------------------------------------------------------------
@@ -322,43 +304,6 @@ def main():
             raise AssertionError("the reagent sort never ends")
         assert sum(1 for e in cur[n:] if e) == min(rsize, reagents), (cur, rsize)
     print("ok: reagent bag sort")
-
-    # the Blizzard order imitates the game's own sort: a real set of bags it sorted
-    fixture = os.path.join(ROOT, "tools", "fixtures", "blizzard-order.txt")
-    slots = lua.eval("""function(s) local o = {} for i, l in ipairs({ "HEAD", "NECK", "SHOULDER", "BODY", "CHEST",
-        "ROBE", "WAIST", "LEGS", "FEET", "WRIST", "HAND", "FINGER", "TRINKET", "CLOAK", "2HWEAPON", "WEAPON",
-        "WEAPONMAINHAND", "WEAPONOFFHAND", "SHIELD", "HOLDABLE", "RANGED" }) do o["INVTYPE_" .. l] = i end
-        return o[s] or 0 end""")
-    real = []
-    for line in open(fixture):
-        bag, slot, iid, cls, sub, loc, q, ilvl, req, count, sell, reagent, name, _ = line.rstrip("\n").split("|")
-        if int(bag) <= 4:
-            cls = int(cls)
-            real.append(((int(bag), int(slot)), dict(
-                itemID=int(iid), count=int(count), maxStack=int(count), quality=int(q), ilvl=int(ilvl),
-                subClassID=int(sub), name=name, classRank=0 if int(iid) == 6948 else CLASS_ORDER[cls],
-                slotRank=slots(loc) if cls in (2, 4) else 0)))
-    n = len(real) + 20
-    cur = [e for _, e in real] + [False] * (n - len(real))
-    random.shuffle(cur)
-    lpos = lua.table_from([lua.table(bag=0) for i in range(n)])
-    for step in range(10):
-        first, second = plan(lua.table_from([lua.table_from(e) if e else False for e in cur]), n, lpos)
-        if len(first) == 0:
-            break
-        for ops in (first, second):
-            for op in (ops.values() if ops else []):
-                a, b = op.a - 1, op.b - 1
-                cur[a], cur[b] = cur[b], cur[a]
-    assert step <= 1, "the fixture took more than two rounds"
-    ours = [e["name"] for e in cur if e]
-    games = [e["name"] for _, e in sorted(real, key=lambda r: r[0])]
-    wrong = [(i, o, gm) for i, (o, gm) in enumerate(zip(ours, games)) if o != gm]
-    # known difference: two level 1 scrolls the game orders the other way round
-    assert all({o, gm} == {"Scroll of Protection", "Scroll: WUBBA WUBBA"} for _, o, gm in wrong), wrong
-    junk_n = sum(1 for _, e in real if e["quality"] == 0)
-    assert all(e and e["quality"] == 0 for e in cur[-junk_n:]), "junk ends the bags"
-    print("ok: same order as the game's sort")
 
     # ------------------------------------------------------------------
     # the rules: classes, professions, levels, amounts, your own choices
@@ -630,10 +575,9 @@ def main():
     """)
     db.pins["Tester-Realm"] = lua.table()
     ns.ForgetFacts()
-    ns.SetSortPreset("bagbuddy")
     g.ORIGINAL_SORT_CALLED = False
     g.C_Container.SortBags()
-    assert not g.ORIGINAL_SORT_CALLED, "Bag Buddy's order: SortBags is ours"
+    assert not g.ORIGINAL_SORT_CALLED, "SortBags is ours"
     drive()
     names = lambda bag: [g.ITEMS[g.BAGS[bag][s].itemID].name if g.BAGS[bag][s] else None for s in range(1, g.SIZES[bag] + 1)]
     got = names(0)
@@ -649,17 +593,12 @@ def main():
     for _ in range(5):
         lst = list(ns.SortOrderList().values())
         if lst.index("quest") > 2:
-            ns.SetSortPreset("custom")
             ns.MoveSortGroup(lst.index("quest") + 1, -1)
     assert list(ns.SortOrderList().values())[:3] == ["hearthstone", "camping", "quest"], list(ns.SortOrderList().values())
     g.C_Container.SortBags()
     drive()
     assert names(0)[:5] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Kodo Skin Scroll"], names(0)
     db.sortOrder = None
-    ns.SetSortPreset("blizzard")
-    g.C_Container.SortBags()
-    assert g.ORIGINAL_SORT_CALLED, "Blizzard's order without locks: the game's sort"
-    ns.SetSortPreset("bagbuddy")
     print("ok: custom order")
 
     # the Items tab lists a group the way the bags lie: the sleeping bag before the campfire kit
@@ -668,28 +607,6 @@ def main():
     ns.SortAsBags(camp, lua.eval("function(e) return e end"))
     assert [e.itemID for e in camp.values()][:2] == [211527, 279981], [e.itemID for e in camp.values()]
     print("ok: list in bag order")
-
-    # the settings page shows every preset
-    lua.execute("""
-        local oldCreateFrame = CreateFrame
-        local function widget()
-            local w = { scripts = {} }
-            return setmetatable(w, { __index = function(_, k)
-                if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
-                if k:match("^Create") then return function() return widget() end end
-                if k:match("^Set") or k == "Hide" then return function() end end
-            end })
-        end
-        CreateFrame = widget
-        Settings = { RegisterCanvasLayoutSubcategory = function(cat, panel, name) SORT_PAGE = panel end }
-        TEST_RESTORE = function() CreateFrame = oldCreateFrame; Settings = nil end
-    """)
-    ns.BuildSortOrderPage(lua.table())
-    for preset in ("custom", "blizzard", "bagbuddy"):
-        ns.SetSortPreset(preset)
-        g.SORT_PAGE.scripts["OnShow"](g.SORT_PAGE)
-    g.TEST_RESTORE()
-    print("ok: sort order page")
 
     # ------------------------------------------------------------------
     # at the bank: Pack Bags, a sell run, Pack Bags again

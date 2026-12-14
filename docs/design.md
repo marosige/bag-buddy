@@ -101,8 +101,8 @@ else (the Hearthstone, camp, food, potions, gathering tools) belongs in the bank
 
 ## Sorting
 
-Presets: **Blizzard** (the game's own sort when nothing is locked), **Bag Buddy** (places, then
-groups), **Custom** (your own order of the groups). Locked slots are never touched.
+One order: places, then groups (your own group order if you change it). Locked slots are never touched.
+The game's own sort and the old presets are described in `blizzard-sort.md`.
 
 Speed: the target layout is computed once; moving items into it is a permutation, and every
 permutation is the product of two sets of disjoint swaps (a cycle is two reflections). So after the

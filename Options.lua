@@ -41,7 +41,6 @@ local function Build()
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Minimap"))
     Checkbox(cat, "showMinimapButton", "Show the minimap button")
 
-    ns.BuildSortOrderPage(cat)
     Settings.RegisterAddOnCategory(cat)
     return cat
 end

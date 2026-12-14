@@ -1,3 +1,25 @@
+# The game's own bag sort (kept for reference)
+
+Recorded December 2026 on the WoW Forever client. Bag Buddy used to offer it as a "Blizzard" preset and
+imitated it around locked slots; that code was removed in 0.1.84 (it no longer fits the way Bag Buddy
+works). If it is ever needed again, git history before 0.1.84 has it.
+
+## The logic (learned from what the game's sort did with real bags)
+
+1. The Hearthstone first.
+2. By item class, in this order: consumables (0), weapons (2), armor (4), gems (3), trade goods (7),
+   ammo (6), quivers (11), recipes (9), bags (1), reagents (5), quest items (12), keys (13), misc (15).
+3. Gear: by worn slot (head ... ranged; two-handers before one-handers), item level (high first), quality.
+4. Everything else: subclass (high first), rare and better first, item level (high first).
+5. Ties: higher item id first, then the bigger stack.
+6. Grey items at the very end of the bags, backwards from the last slot.
+7. The reagent bag takes crafting reagents only; a bag with "Assign to" gets those items first.
+
+Known difference: two level 1 scrolls the game ordered the other way round.
+
+## Observed order (bag|slot|itemID|class|subclass|equipLoc|quality|ilvl|reqLevel|count|sellPrice|reagent|name)
+
+```
 0|1|6948|15|0|INVTYPE_NON_EQUIP_IGNORE|1|1|0|1|0|false|Hearthstone|
 0|2|264087|0|8|INVTYPE_NON_EQUIP_IGNORE|3|1|20|1|1|false|Craftsman's Writ: Fire Goggles|
 0|3|279981|0|8|INVTYPE_NON_EQUIP_IGNORE|1|4|0|1|0|false|Basic Campfire Kit|
@@ -58,3 +80,4 @@
 5|3|2934|7|6|INVTYPE_NON_EQUIP_IGNORE|1|5|0|1|7|true|Ruined Leather Scraps|
 5|4|2589|7|5|INVTYPE_NON_EQUIP_IGNORE|1|5|0|13|13|true|Linen Cloth|
 5|5|17056|15|1|INVTYPE_NON_EQUIP_IGNORE|1|1|0|1|7|true|Light Feather|
+```
