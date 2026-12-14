@@ -19,9 +19,9 @@ local CHECKS = {
     { key = "confirmSell", level = "full", label = "Show the list before the Sell button sells" },
     { key = "showMinimapButton", level = "lists", label = "Show the minimap button" },
 }
--- the ribbon of levels: each step this wide and tall, its pointed end this far into the next one
-local STEP_W, STEP_H, TIP = 128, 186, 24
-local ON_COLOR, OFF_COLOR = { 0.30, 0.22, 0.04 }, { 0.11, 0.11, 0.11 }
+-- the ribbon of levels: each step this wide, its bar this high with a point this long, STEP_H with
+-- what is under it
+local STEP_W, STEP_H, BAR_H, TIP = 124, 192, 44, 31
 
 -- left of each setting's text: the mark or button it turns on (a game file, else the next one)
 local function Coin(t)
@@ -63,69 +63,88 @@ local function Dropdown(f, y, label, fill, text)
     dd:SetSelectionText(text)
 end
 
--- the pointed end of a step, on the start of what follows: its colour, and the ">" line
-local function Point(parent, x, y, on)
-    local color = on and ON_COLOR or OFF_COLOR
-    local tip = parent:CreateTexture(nil, "ARTWORK", nil, 1)
-    tip:SetSize(TIP, STEP_H)
-    tip:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    tip:SetTexture("Interface\\AddOns\\BagBuddy\\chevron.tga")   -- tools/make-chevron.py
-    tip:SetVertexColor(color[1], color[2], color[3])
-    local line = parent:CreateTexture(nil, "ARTWORK", nil, 2)
-    line:SetSize(TIP, STEP_H)
-    line:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    line:SetTexture("Interface\\AddOns\\BagBuddy\\chevron-line.tga")
-    if on then line:SetVertexColor(1, 0.82, 0) else line:SetVertexColor(0.45, 0.45, 0.45) end
+-- the art of the game's own breadcrumb bar (map, Adventure Guide: NavigationBar.xml); 30 px high
+-- there, scaled up here with its proportions
+local NAV = "Interface\\HelpFrame\\CS_HelpTextures"
+local NAV_TILE = "Interface\\HelpFrame\\CS_HelpTextures_Tile"
+local NAV_BAR = { 0, 1, 0.18750000, 0.25390625 }
+local NAV_STEP = { 0, 1, 0.06250000, 0.12109375 }
+local NAV_ARROW = { 0.88867188, 0.92968750, 0.29687500, 0.53125000 }
+local NAV_SELECTED = { 0.00195313, 0.25195313, 0.37500000, 0.64062500 }
+
+-- one piece of the bar; lit = a step you have, with a warm glow in the same shape
+local function Art(parent, sub, file, coords, lit)
+    local t = parent:CreateTexture(nil, "ARTWORK", nil, sub)
+    t:SetTexture(file)
+    t:SetTexCoord(unpack(coords))
+    if lit == false then
+        t:SetDesaturated(true)
+        t:SetVertexColor(0.55, 0.55, 0.55)
+    elseif lit then
+        local glow = parent:CreateTexture(nil, "ARTWORK", nil, sub + 1)
+        glow:SetTexture(file)
+        glow:SetTexCoord(unpack(coords))
+        glow:SetBlendMode("ADD")
+        glow:SetVertexColor(1, 0.72, 0.2)
+        glow:SetAlpha(0.35)
+        glow:SetAllPoints(t)
+    end
+    return t
 end
 
 -- the four levels in the order you can have them, as a ribbon pointing right: all up to yours are
--- lit. Each step has its icon, name and what it adds. pick(key) on a click
+-- lit. Under each step its icon and what it adds. pick(key) on a click
 local function Ribbon(parent, y, pick)
     local rank = 0
     for i, l in ipairs(ns.LEVELS) do
         if ns.Level() == l.key then rank = i end
     end
     local left = -(#ns.LEVELS * STEP_W + TIP) / 2
+    local bar = parent:CreateTexture(nil, "BACKGROUND")
+    bar:SetTexture(NAV_TILE)
+    bar:SetTexCoord(unpack(NAV_BAR))
+    bar:SetPoint("TOPLEFT", parent, "TOP", left - 4, y + 2)
+    bar:SetSize(#ns.LEVELS * STEP_W + TIP + 8, BAR_H + 4)
     for i, l in ipairs(ns.LEVELS) do
         local on = i <= rank
         local b = CreateFrame("Button", nil, parent)
         b:SetSize(STEP_W, STEP_H)
         b:SetPoint("TOPLEFT", parent, "TOP", left + (i - 1) * STEP_W, y)
-        local bg = b:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        local color = on and ON_COLOR or OFF_COLOR
-        bg:SetColorTexture(color[1], color[2], color[3], 1)
+        -- each step's point lies over the start of the next one
+        b:SetFrameLevel(parent:GetFrameLevel() + 2 + #ns.LEVELS - i)
+        local step = Art(b, 0, NAV_TILE, NAV_STEP, on)
+        step:SetPoint("TOPLEFT")
+        step:SetSize(STEP_W, BAR_H)
+        local point = Art(b, 2, NAV, NAV_ARROW, on)
+        point:SetPoint("TOPLEFT", step, "TOPRIGHT")
+        point:SetSize(TIP, BAR_H)
+        if i == rank then
+            local selected = b:CreateTexture(nil, "ARTWORK", nil, 4)
+            selected:SetTexture(NAV)
+            selected:SetTexCoord(unpack(NAV_SELECTED))
+            selected:SetAllPoints(step)
+        end
         local hover = b:CreateTexture(nil, "HIGHLIGHT")
-        hover:SetAllPoints()
-        hover:SetColorTexture(1, 1, 1, 0.07)
-        if i > 1 then Point(b, 0, 0, i - 1 <= rank) end
+        hover:SetAllPoints(step)
+        hover:SetColorTexture(1, 1, 1, 0.08)
         -- the content keeps clear of the point coming in from the left
-        local from = i > 1 and TIP or 4
-        local width, middle = STEP_W - from - 4, from + (STEP_W - from - 4) / 2
-        local icon = b:CreateTexture(nil, "ARTWORK", nil, 3)
-        icon:SetSize(40, 40)
-        icon:SetPoint("TOP", b, "TOPLEFT", middle, -10)
+        local middle = STEP_W / 2 + (i > 1 and TIP / 3 or 0)
+        local name = b:CreateFontString(nil, "OVERLAY", on and "GameFontNormal" or "GameFontDisable")
+        name:SetPoint("CENTER", b, "TOPLEFT", middle, -BAR_H / 2)
+        name:SetText(l.label)
+        local icon = b:CreateTexture(nil, "ARTWORK", nil, 5)
+        icon:SetSize(36, 36)
+        icon:SetPoint("TOP", b, "TOPLEFT", middle, -BAR_H - 10)
         icon:SetTexture(l.icon)
         if not on then
             icon:SetDesaturated(true)
             icon:SetAlpha(0.5)
         end
-        local name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        name:SetPoint("TOP", icon, "BOTTOM", 0, -8)
-        name:SetWidth(width)
-        name:SetText(on and l.label or ("|cff808080" .. l.label .. "|r"))
         local text = b:CreateFontString(nil, "OVERLAY", on and "GameFontHighlightSmall" or "GameFontDisableSmall")
-        text:SetPoint("TOP", name, "BOTTOM", 0, -6)
-        text:SetWidth(width)
+        text:SetPoint("TOP", icon, "BOTTOM", 0, -8)
+        text:SetWidth(STEP_W - 10)
         text:SetText(l.text)
         b:SetScript("OnClick", function() pick(l.key) end)
-        -- the ribbon's own point, past the last step
-        if i == #ns.LEVELS then
-            local tail = CreateFrame("Frame", nil, parent)
-            tail:SetSize(TIP, STEP_H)
-            tail:SetPoint("TOPLEFT", b, "TOPRIGHT")
-            Point(tail, 0, 0, on)
-        end
     end
 end
 
@@ -148,7 +167,7 @@ local welcome
 local function CreateWelcome()
     local ok, f = pcall(CreateFrame, "Frame", "BagBuddyWelcomeWindow", UIParent, "BasicFrameTemplateWithInset")
     if not ok then f = CreateFrame("Frame", "BagBuddyWelcomeWindow", UIParent) end
-    f:SetSize(560, 312)
+    f:SetSize(560, 320)
     f:SetPoint("CENTER", 0, 80)
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)
