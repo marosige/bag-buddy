@@ -34,15 +34,15 @@ ns.SORT_GROUPS = {
 -- (camping: N pieces). quest / raid / craft = N for the loadouts (-1 = all).
 ns.GROUPS = {
     { key = "hearthstone", label = "Hearthstone", sort = "hearthstone" },
-    { key = "camping", label = "Camping", sort = "camping", amount = "each", quest = 2, raid = 1, craft = 2 },
+    { key = "camping", label = "Camping", sort = "camping", amount = "each", quest = 2, raid = 1, craft = 0 },
     { key = "gathering", label = "Gathering tools", sort = "camping" },
-    { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 1, craft = 1 },
-    { key = "drink", label = "Drink", sort = "food", amount = "best", quest = 1, raid = 2, craft = 1 },
-    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 2, raid = 2, craft = 2 },
-    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 2 },
-    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 2 },
+    { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 1, craft = 0 },
+    { key = "drink", label = "Drink", sort = "food", amount = "best", quest = 1, raid = 2, craft = 0 },
+    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 2, raid = 2, craft = 0 },
+    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 0 },
+    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 0 },
     { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each", quest = 0, raid = 2, craft = 0 },
-    { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1, craft = 1 },
+    { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1, craft = 0 },
     { key = "classitem", label = "Class reagents and ammo", sort = "class" },
     { key = "crafting", label = "Crafting tools", sort = "class" },
     { key = "quest", label = "Quest items", sort = "quest" },
@@ -71,7 +71,7 @@ for i, g in ipairs(ns.GROUPS) do
     ns.GROUP[g.key] = g
 end
 
--- Crafting: also your crafting tools, and the materials your professions use, in the bags
+-- Crafting: only what you craft with: your crafting tools, the materials your professions use, recipes
 ns.LOADOUTS = { { key = "quest", label = "Questing" }, { key = "raid", label = "Dungeons & Raids" },
     { key = "craft", label = "Crafting" } }
 local FREE = { quest = 20, raid = 10, craft = 10 }   -- percent of the bags Pack Bags leaves empty
@@ -587,11 +587,18 @@ local function SellTo(e)
     return f.price > 0 and "vendor" or nil
 end
 
+-- the groups the Crafting loadout keeps in the bags
+local CRAFT_GROUPS = { crafting = true, recipe = true, cloth = true, leather = true, metal = true, herb = true,
+    meat = true, elemental = true, enchanting = true, parts = true, gem = true, mats = true }
+
 function ns.Decide(entries, ctx)
     local pools = {}
     for i, e in ipairs(entries) do
         e.order = i
         local group, place, reason = ns.Judge(e, ctx)
+        if ctx.mode == "craft" and place == "bags" and not CRAFT_GROUPS[group] then
+            place, reason = "bank", "Not needed for crafting."
+        end
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
         -- a group on Automatic follows the rules only; Custom or a place for the whole group lets
         -- you choose for each item (Custom: automatic by default)

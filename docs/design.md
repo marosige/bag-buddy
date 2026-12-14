@@ -17,9 +17,9 @@ is sure you can throw away (with a small red X where the coin would be). Items f
 the auction house carry the auctioneer's gavel there, items for a vendor the coin. Food, drink, potions, bandages and the like also have an **amount**: the
 number of bag slots they get. The best ones fill them (stacks of one item count as merged); the rest
 is Bank, or Sell when it is far below your level. A druid's potion slots go to mana potions first.
-Defaults, Questing / Dungeons & Raids / Crafting: food 1 / 1 / 1, drink 1 / 2 / 1, bandages
-2 / 2 / 2, healing potions 2 / 4 / 2, mana, rage and energy potions 2 / 4 / 2, elixirs 0 / 2 / 0 of
-each, scrolls 1 / 1 / 1 of each, camp objects 2 / 1 / 2 each.
+Defaults, Questing / Dungeons & Raids: food 1 / 1, drink 1 / 2, bandages 2 / 2, healing potions
+2 / 4, mana, rage and energy potions 2 / 4, elixirs 0 / 2 of each, scrolls 1 / 1 of each, camp
+objects 2 / 1 each. Crafting carries none of these.
 
 ## How Bag Buddy decides (automatic)
 
@@ -48,9 +48,9 @@ Sell means a vendor for soulbound or cheap things, the auction house for tradabl
 ## Three loadouts
 
 **Questing** and **Dungeons & Raids** differ only in amounts and in how much bag space to keep free:
-more potions, food, elixirs and scrolls for a raid, fewer camp objects. **Crafting** is Questing
-with your crafting tools and the materials your professions use in the bags: Pack Bags hands them
-out. Switch in the bag menu, the bank button's menu or the Bag Buddy window.
+more potions, food, elixirs and scrolls for a raid, fewer camp objects. **Crafting** carries only
+what you craft with: your crafting tools, the materials your professions use and recipes. Everything
+else (the Hearthstone, camp, food, potions, gathering tools) belongs in the bank; Pack Bags swaps it. Switch in the bag menu, the bank button's menu or the Bag Buddy window.
 
 ## Screens
 

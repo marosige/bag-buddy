@@ -454,6 +454,11 @@ def main():
     # the Crafting loadout carries the materials your professions use
     assert one(ctx(profs=["First Aid"], mode="craft"), itemID=2589, cls=7, sub=5) == ("cloth", "bags")
     assert one(ctx(mode="craft"), itemID=2589, cls=7, sub=5) == ("cloth", "sell")
+    # ... and nothing else: no Hearthstone, camp, food or gathering tools
+    crafting = lambda **kw: one(ctx(profs=["Mining", "Cooking"], mode="craft"), **kw)[1]
+    assert crafting(itemID=6948, cls=15) == "bank" and crafting(itemID=211527, cls=15) == "bank"
+    assert crafting(itemID=279981, cls=0, sub=8) == "bank" and crafting(itemID=2901, cls=2, sub=14) == "bank"
+    assert crafting(cls=0, sub=5, req=25) == "bank"
     # armor type by class and level; cloaks are for everyone
     chest = dict(cls=4, loc="INVTYPE_CHEST", ilvl=30)
     assert one(ctx("WARRIOR"), sub=1, **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=3, **chest)[1] == "bags"
