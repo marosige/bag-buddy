@@ -891,7 +891,7 @@ def main():
     ns.ScanAuctions()
     assert g.REPLICATE_ASKED and ns.IsScanningAuctions()
     assert ns.ScanProgress() is None, "waiting for the auction house"
-    assert ns.ScanText() == "Waiting 0 s", ns.ScanText()
+    assert ns.ScanText() == "Preprocessing 0 s", ns.ScanText()
     for fr in g.EVENT_FRAMES.values():
         if fr.events["REPLICATE_ITEM_LIST_UPDATE"] and fr.scripts["OnEvent"] is not None:
             fr.scripts["OnEvent"](fr, "REPLICATE_ITEM_LIST_UPDATE")

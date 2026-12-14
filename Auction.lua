@@ -317,12 +317,12 @@ local function Ago(t)
 end
 
 -- what the button says: the auction house gives no progress while it gathers the auctions (the long
--- part), so that counts seconds; reading them counts percent
+-- part), so that says "Preprocessing" with the seconds; reading them counts percent
 function ns.ScanText()
     if not scan then return "Scan Prices" end
     local pct = ns.ScanProgress()
     if pct then return "Scanning " .. pct .. "%" end
-    return "Waiting " .. math.floor(scan.waited) .. " s"
+    return "Preprocessing " .. math.floor(scan.waited) .. " s"
 end
 
 UpdateButton = function()
@@ -337,7 +337,7 @@ local function Setup()
     local ah = _G.AuctionHouseFrame
     if button or not ah then return end
     button = CreateFrame("Button", "BagBuddyScanButton", ah, "UIPanelButtonTemplate")
-    button:SetSize(120, 22)
+    button:SetSize(140, 22)
     button:SetFrameLevel(ah:GetFrameLevel() + 20)   -- the bottom bar's art must not cover it or its note
     if ah.MoneyFrameBorder then
         button:SetPoint("LEFT", ah.MoneyFrameBorder, "RIGHT", 12, 0)
