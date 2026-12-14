@@ -388,10 +388,8 @@ UpdateButton = function()
     if not button then return end
     button:SetText(ns.ScanText())
     button:SetEnabled(not scan and ns.ScanWait() == 0)
-    -- closing the auction house stops the scan; else when the prices are from
-    local last = ns.LastAuctionScan()
-    button.note:SetText(scan and "Scan in progress: keep the auction house open."
-        or (last and ("Last scan: " .. Ago(last)) or ""))
+    -- closing the auction house stops the scan (when the prices are from: the button's tooltip)
+    button.note:SetText(scan and "Scan in progress: keep the auction house open." or "")
 end
 
 local function Setup()
