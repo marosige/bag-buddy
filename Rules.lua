@@ -745,9 +745,9 @@ local function Outdated(e, best, ctx)
     local f = e.f
     if (f.reqLevel or 0) == 0 and f.skillReq then
         return best and best.f.skillReq and f.skillReq + OUTDATED_SKILL <= best.f.skillReq or false,
-            "Far weaker than your best, and you have better."
+            "You have better ones."
     end
-    return (f.reqLevel or 0) + OUTDATED <= ctx.level, "Far below your level, and you have better."
+    return (f.reqLevel or 0) + OUTDATED <= ctx.level, "You have better ones."
 end
 
 function ns.Decide(entries, ctx)
