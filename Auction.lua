@@ -15,6 +15,7 @@ local MIN_LISTINGS = 3    -- fewer auctions seen in all: no price
 local READ_BATCH = 1000   -- auctions read per frame
 local SUM_BATCH = 300     -- items priced per frame
 local TIMEOUT = 180       -- seconds to wait for the auction house's answer
+local WAIT = 15 * 60      -- the server answers a full scan only this often
 
 local function Today()
     return math.floor((GetServerTime and GetServerTime() or time()) / 86400)
@@ -309,6 +310,7 @@ local function OnUpdate(_, elapsed)
     if scan.state == "wait" then
         scan.waited = scan.waited + elapsed
         if scan.waited > TIMEOUT then
+            ns.db.auctionAsked = scan.askedBefore   -- no answer: that request did not count
             Finish("the auction house did not answer. A full scan works only every 15 minutes or so; try again later.")
         end
     elseif scan.state == "read" then
@@ -341,6 +343,8 @@ function ns.ScanAuctions()
         return
     end
     scan = { state = "wait", waited = 0, auctions = 0, byItem = {}, prices = {}, counts = {} }
+    -- remembered at once (and saved): the wait counts even if you close the window or reload
+    scan.askedBefore, ns.db.auctionAsked = ns.db.auctionAsked, time()
     events:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     driver:SetScript("OnUpdate", OnUpdate)
     C_AuctionHouse.ReplicateItems()
@@ -348,6 +352,12 @@ function ns.ScanAuctions()
 end
 
 function ns.IsScanningAuctions() return scan ~= nil end
+
+-- seconds until the server answers a full scan again, 0 when it would now
+function ns.ScanWait()
+    local asked = ns.db and ns.db.auctionAsked
+    return asked and math.max(0, WAIT - (time() - asked)) or 0
+end
 
 ---------------------------------------------------------------------------
 -- The button: the auction house's bottom bar, right of your money
@@ -365,7 +375,10 @@ end
 -- what the button says: the auction house gives no progress while it sends the auctions (the long
 -- part), so that says "Waiting for data" with the seconds; reading them counts percent (quickly)
 function ns.ScanText()
-    if not scan then return "Scan Prices" end
+    if not scan then
+        local left = ns.ScanWait()
+        return left > 0 and ("Next scan: " .. math.ceil(left / 60) .. " min") or "Scan Prices"
+    end
     local pct = ns.ScanProgress()
     if pct then return "Scanning: " .. pct .. "%" end
     return "Waiting for data: " .. math.floor(scan.waited) .. " s"
@@ -374,9 +387,11 @@ end
 UpdateButton = function()
     if not button then return end
     button:SetText(ns.ScanText())
-    button:SetEnabled(not scan)
-    -- closing the auction house stops the scan
-    button.note:SetText(scan and "Scan in progress: keep the auction house open." or "")
+    button:SetEnabled(not scan and ns.ScanWait() == 0)
+    -- closing the auction house stops the scan; else when the prices are from
+    local last = ns.LastAuctionScan()
+    button.note:SetText(scan and "Scan in progress: keep the auction house open."
+        or (last and ("Last scan: " .. Ago(last)) or ""))
 end
 
 local function Setup()
@@ -402,6 +417,17 @@ local function Setup()
         button.note:SetPoint("TOPRIGHT", ah, "TOPRIGHT", -34, -5)
     end
     button:SetScript("OnClick", ns.ScanAuctions)
+    if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end
+    -- the minutes count down while the auction house is open
+    local since = 0
+    button:SetScript("OnUpdate", function(_, elapsed)
+        since = since + (elapsed or 0)
+        if since >= 1 then
+            since = 0
+            UpdateButton()
+        end
+    end)
+    button:HookScript("OnShow", function() UpdateButton() end)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Scan Prices")

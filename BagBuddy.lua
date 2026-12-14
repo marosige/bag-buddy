@@ -88,7 +88,7 @@ end
 
 -- what was learned or remembered, not chosen: kept when the settings start over
 local SCHEMA = 2
-local DATA = { "auction", "bank", "warband", "profMats", "recipes", "pins", "vendorSold" }
+local DATA = { "auction", "bank", "warband", "profMats", "recipes", "pins", "vendorSold", "auctionAsked" }
 
 local function InitDB()
     BagBuddyDB = BagBuddyDB or {}
