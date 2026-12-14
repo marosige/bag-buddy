@@ -1,11 +1,13 @@
 --[[
-Bag Buddy - one big choice, "does Bag Buddy run your bags?" (db.level):
-  "full"    its Pack Bags button on the bags and the bank, sorting, the vendor's Sell, the Rules tab
-  "advice"  your bags stay as they are (another bag addon, or just the way you like them)
-Everything else works either way and has its own switch on the Settings tab (Options.lua): the
-tooltip advice, the marks, the auction house prices; the clean-up lists are always there. Running
-your bags works on its own only, so next to another bag addon it turns that one off.
-Auctionator, when you have it, is where the auction prices come from: no second scan.
+Bag Buddy - three ways to use it, ns.Mode():
+  "full"   Bag Buddy runs your bags: rules, marks, tooltip advice, Pack Bags, sorting, the vendor's
+           Sell, the Rules tab (db.level = "full", the default)
+  "game"   the game's own bags with Bag Buddy's extras: slot locks (the game's sort skips them), the
+           remembered bank (db.level = "game")
+  "other"  next to another bag addon (Bagnon and the like), found by itself: nothing on the bags
+In every mode: the clean-up lists (Make Room, Quest Items) on the minimap button, and auction prices
+in tooltips unless a price addon (Auctionator, TradeSkillMaster) is there: then its prices are used
+and nothing is scanned twice. Owner (0.1.152): no ladder of levels, no advice without rules.
 ]]
 
 local ADDON, ns = ...
@@ -48,36 +50,47 @@ function ns.OtherBagAddon()
     if #list > 0 then return table.concat(list, ", ") end
 end
 
--- not chosen yet: everything, unless another bag addon is there
-function ns.Level()
-    local level = ns.db.level
-    if level == "full" or level == "advice" then return level end
-    return ns.OtherBagAddon() and "advice" or "full"
+function ns.Mode()
+    if ns.OtherBagAddon() then return "other" end
+    return ns.db.level == "game" and "game" or "full"
 end
 
--- does Bag Buddy run the bags (its buttons, sorting, the Rules tab)?
+-- does Bag Buddy run the bags (its buttons, sorting, marks, advice, the Rules tab)?
 function ns.Full()
-    return ns.Level() == "full"
+    return ns.Mode() == "full"
 end
 
--- can you lock bag slots? (when Bag Buddy runs the bags; else a setting, on the game's own bags)
+-- can you lock bag slots? (not next to another bag addon: it has its own)
 function ns.CanLock()
-    return ns.Full() or (ns.db.lockSlots == true and not ns.OtherBagAddon())
+    return ns.Mode() ~= "other"
 end
 
--- Auctionator's public prices, when you have it
-function ns.Auctionator()
-    local api = _G.Auctionator and _G.Auctionator.API and _G.Auctionator.API.v1
-    return api and api.GetAuctionPriceByItemID and api or nil
+-- the price addon you have, by name, or nil: its prices are used, and it shows them itself
+function ns.PriceAddon()
+    local a = _G.Auctionator and _G.Auctionator.API and _G.Auctionator.API.v1
+    if a and a.GetAuctionPriceByItemID then return "Auctionator" end
+    if _G.TSM_API and _G.TSM_API.GetCustomPriceValue then return "TradeSkillMaster" end
 end
 
--- our price line in tooltips: your choice; unasked, on unless Auctionator already shows prices
+-- its price for one of this item, or nil
+function ns.PriceAddonPrice(itemID)
+    local name = ns.PriceAddon()
+    local ok, price
+    if name == "Auctionator" then
+        ok, price = pcall(_G.Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, itemID)
+    elseif name == "TradeSkillMaster" then
+        ok, price = pcall(_G.TSM_API.GetCustomPriceValue, "DBMarket", "i:" .. itemID)
+    end
+    return ok and type(price) == "number" and price > 0 and price or nil
+end
+
+-- our "AH Sell Price" line: your setting, and only when no price addon shows its own
 function ns.ShowAHPrice()
-    if ns.db.showAHPrice == nil then return not ns.Auctionator() end
-    return ns.db.showAHPrice
+    return ns.db.showAHPrice ~= false and not ns.PriceAddon()
 end
 
--- takes a reload: the buttons are put on the game's windows when they load
+-- takes a reload: the buttons are put on the game's windows when they load. "full" next to another
+-- bag addon turns that one off
 function ns.SetLevel(level)
     ns.db.level, ns.db.nextLevel = level, nil
     local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
@@ -88,16 +101,16 @@ function ns.SetLevel(level)
     ReloadUI()
 end
 
--- picked in the settings: it waits for a reload (the button there, or any later one)
+-- picked in the settings ("full" or "game"): it waits for a reload (the button there, or any later one)
 function ns.PickLevel(level)
-    if level == ns.Level() then
+    if level == ns.Mode() then
         ns.db.level, ns.db.nextLevel = level, nil
     else
         ns.db.nextLevel = level
     end
 end
 
-local CHOICES = { full = true, advice = true }
+local CHOICES = { full = true, game = true }
 
 -- before the buttons go on the game's windows (this file's listener is the first)
 ns.On("loaded", function()
@@ -107,7 +120,7 @@ end)
 
 -- a click in the welcome window: false when nothing changes, so no reload is needed
 function ns.ChooseLevel(level)
-    if level == ns.Level() and not (level == "full" and ns.OtherBagAddon()) then
+    if level == ns.Mode() then
         ns.db.level = level
         return false
     end
@@ -118,11 +131,17 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function()
-    -- the first time, and whenever another bag addon runs while Bag Buddy runs the bags
     local db = ns.db
-    if not (db and ns.ShowWelcome) then return end
-    local chosen = CHOICES[db.level]
-    if (not chosen and not db.welcomed) or (ns.OtherBagAddon() and (not chosen or db.level == "full")) then
+    if not db then return end
+    local other = ns.OtherBagAddon()
+    if other then
+        -- next to another bag addon: no window, one line the first time (and when it changes)
+        if db.otherNoted ~= other then
+            db.otherNoted = other
+            ns.Print("works next to " .. other .. ": the minimap button has the clean-up lists. "
+                .. "To let Bag Buddy run your bags instead: /bab options.")
+        end
+    elseif not CHOICES[db.level] and not db.welcomed and ns.ShowWelcome then
         db.welcomed = true
         ns.ShowWelcome()
     end

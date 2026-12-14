@@ -1376,7 +1376,7 @@ local function OnItemTooltip(tooltip, data)
         count = info and info.stackCount or 1
     end
     if ns.ShowAHPrice() then AddAHPrice(tooltip, data and data.id, count) end
-    if not ns.db.showTooltip then return end
+    if not (ns.Full() and ns.db.showTooltip) then return end
     -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)
     local e = owner and owner.bagBuddyVerdict
     if not e and bag and slot then e = ns.PlaceOf(bag, slot) end

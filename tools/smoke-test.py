@@ -1041,9 +1041,9 @@ def main():
     ns.ToggleBankView()
     ns.Fire("placesChanged")   # (the mock's windows are always shown: this fills the bank view)
     # a level picked in the settings waits for a reload
-    saved, was = db.level, ns.Level()
-    ns.PickLevel("advice")
-    assert db.nextLevel == "advice" and ns.Level() == was
+    saved, was = db.level, ns.Mode()
+    ns.PickLevel("game")
+    assert db.nextLevel == "game" and ns.Mode() == was
     ns.PickLevel(was)
     assert db.nextLevel is None
     db.level = saved
@@ -1055,18 +1055,21 @@ def main():
     print("ok: list windows")
 
     # Bag Buddy runs the bags by default, not next to another bag addon until you say so
-    assert ns.Level() == "full" and ns.Full()
+    assert ns.Mode() == "full" and ns.Full() and ns.CanLock()
+    db.level = "game"
+    assert ns.Mode() == "game" and not ns.Full() and ns.CanLock()
+    db.level = None
     lua.execute('C_AddOns = { IsAddOnLoaded = function(n) return n == "Bagnon" end }')
-    assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "advice" and not ns.Full()
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "other" and not ns.Full() and not ns.CanLock()
     db.level = "full"
-    assert ns.Full()
+    assert ns.Mode() == "other", "next to Bagnon until it is turned off"
     db.level = None
     # Bagnon loads after Bag Buddy: on and loadable counts, load on demand does not
     lua.execute("""UnitGUID = function() return "Player-1-0001" end
         C_AddOns = { IsAddOnLoaded = function() return false end,
         GetAddOnEnableState = function(n, who) assert(who == "Player-1-0001") return n == "Bagnon" and 2 or 0 end,
         IsAddOnLoadOnDemand = function() return false end }""")
-    assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "advice"
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "other"
     # on for another character only ("Some"): not here
     lua.execute("C_AddOns.GetAddOnEnableState = function(n) return n == 'Bagnon' and 1 or 0 end")
     assert ns.OtherBagAddon() is None
@@ -1074,15 +1077,17 @@ def main():
     lua.execute("C_AddOns.IsAddOnLoadOnDemand = function() return true end")
     assert ns.OtherBagAddon() is None
     lua.execute("C_AddOns = nil")
-    # with Auctionator its prices are used, and our tooltip line is off unless asked for
-    assert ns.ShowAHPrice()
+    # a price addon's prices are used, and it shows them itself: no line of ours, no second scan
+    assert ns.ShowAHPrice() and ns.PriceAddon() is None
     lua.execute("Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424242 then return 777 end end } } }")
-    assert ns.AHPrice(424242) == 777 and not ns.ShowAHPrice()
+    assert ns.PriceAddon() == "Auctionator" and ns.AHPrice(424242) == 777 and not ns.ShowAHPrice()
+    lua.execute("Auctionator = nil; TSM_API = { GetCustomPriceValue = function(p, i) if i == 'i:424242' then return 555 end end }")
+    assert ns.PriceAddon() == "TradeSkillMaster" and ns.AHPrice(424242) == 555
+    lua.execute("TSM_API = nil")
+    assert ns.AHPrice(424242) is None and ns.ShowAHPrice()
+    db.showAHPrice = False
+    assert not ns.ShowAHPrice()
     db.showAHPrice = True
-    assert ns.ShowAHPrice()
-    db.showAHPrice = None
-    lua.execute("Auctionator = nil")
-    assert ns.AHPrice(424242) is None
     print("ok: levels")
 
     # plain bags with a locked slot: the game's cleanup button runs our sort in the game's order

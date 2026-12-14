@@ -179,7 +179,7 @@ function Fill()
         ns.SetAtlas(b.frame, e and "bank-frame-bag-slotframe" or "bank-frame-item-slotframe")
         local verdict = e and verdicts[s.bag .. ":" .. s.slot] or nil
         b.bagBuddyVerdict = verdict   -- (the tooltip's "Bag Buddy:" line)
-        ns.ShowMarks(b, ns.db.showCoin and verdict or nil, true)
+        ns.ShowMarks(b, ns.Full() and ns.db.showCoin and verdict or nil, true)
         b:Show()
     end
     for i = shown + 1, #window.slots do window.slots[i]:Hide() end

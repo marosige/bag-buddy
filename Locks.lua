@@ -242,7 +242,7 @@ function ns.ShowMarks(button, e, inBank)
 end
 
 local function RefreshCoin(button, bag, slot)
-    local e = ns.db.showCoin and ns.PlaceOf(bag, slot)
+    local e = ns.Full() and ns.db.showCoin and ns.PlaceOf(bag, slot)
     ns.ShowMarks(button, e or nil, button.GetBankTabID ~= nil)
 end
 
@@ -257,7 +257,7 @@ local function RefreshButton(button)
     end
     RefreshCoin(button, bag, slot)
     local locked = ns.IsLocked(bag, slot)
-    button.bagBuddyLock:SetShown(locked and ns.db.showLocks and ns.CanLock())
+    button.bagBuddyLock:SetShown(locked and ns.CanLock())
     for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
     -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
     button.bagBuddyCatcher:SetShown(ns.lockMode)

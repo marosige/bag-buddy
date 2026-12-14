@@ -102,14 +102,12 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
 - **Item tooltips**: every item of yours says what to do with it, reasons as bullets; the quest items the
   Quest Items to Throw Away tab lists (throw away / maybe not needed), with the reason.
 - **Look**: every page follows `docs/ui.md` (built from `UI.lua`).
-- **One choice** (`db.level`: "full" = Bag Buddy runs your bags, "advice" = it does not; default full,
-  advice next to another bag addon): full adds Pack Bags, sorting, the bank and vendor buttons and the
-  Rules tab. It was a ladder of four levels once; the features do not really depend on each other, so
-  everything else has its own switch: tooltip advice, marks (game's bags only), AH price line
-  (`db.showAHPrice`, unset = off with Auctionator). Without full, a setting locks slots on the game's
-  bags: its cleanup button runs Bag Buddy's copy of the game's order only where something is locked.
-  **Auctionator**: its `API.v1.GetAuctionPriceByItemID` is where prices come from (ours as fallback),
-  and there is no Scan Prices button.
+- **Three modes** (`ns.Mode()`, owner 0.1.152: no ladder, no advice without rules): "full" (Bag
+  Buddy runs the bags: rules, marks, tooltip advice, Pack Bags, sorting, vendor Sell, Rules tab),
+  "game" (`db.level = "game"`: the game's bags with slot locks the game's sort skips, the remembered
+  bank, AH prices), "other" (another bag addon, found by itself: nothing on the bags). Always: the
+  clean-up lists (minimap button). A price addon (Auctionator API v1, TSM_API "DBMarket") gives the
+  prices: no Scan Prices button, no tooltip line of ours (it shows its own).
 
 ## Sorting
 
@@ -126,7 +124,7 @@ learn a skill.
 
 `BagBuddyDB.exceptions[itemID]` = "bags" | "bank" | "vendor" | "auction" (every loadout) or
 { [loadout] = place } (a loadout left out = automatic; nil = automatic everywhere); `loadout[quest|raid|craft]` = { free = percent } (quest and raid only);
-`groupOrder` = your order of the groups; `level` = "advice" | "full";
+`groupOrder` = your order of the groups; `level` = "full" | "game";
 `auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
 `bank[Name-Realm]`, `warband` = what the bank held when last open; `profMats`, `recipes` = what your
 professions use; `pins` = locked slots. When `schema` changes the settings and choices start over
