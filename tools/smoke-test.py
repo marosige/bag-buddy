@@ -711,6 +711,17 @@ def main():
     db.pins["Tester-Realm"] = lua.table()
     print("ok: pack bags and sell run")
 
+    # the bank is remembered: its items are listed (and get places) with the bank closed
+    ns.RememberBank()
+    held = ids(6)
+    lua.execute("SAVED_BANKFRAME = BankFrame; BankFrame = nil")
+    kept = ns.RememberedBank()
+    assert sorted(e.itemID for e in kept.values()) == held, held
+    every = ns.Evaluate(ns.CarriedBags(), None, kept)
+    assert len([e for e in every.values() if e.bag == 6 and e.place]) == len(held)
+    lua.execute("BankFrame = SAVED_BANKFRAME")
+    print("ok: remembered bank")
+
     # ------------------------------------------------------------------
     # the quest item review (Cleanup.lua)
     # ------------------------------------------------------------------

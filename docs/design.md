@@ -79,7 +79,7 @@ else (the Hearthstone, camp, food, potions, gathering tools) belongs in the bank
   something to throw away, else Make Room; the minimap button opens Items. The
   game's cleanup button sorts. The game's bag menu has Lock slots and the loadout.
 - **Bag Buddy window** (portrait frame, tabs at the bottom like the Character window):
-  - **Items**: everything in your bags and bank, under group headers (the game's own list header).
+  - **Items**: everything in your bags and bank (closed: as last seen, `ns.RememberBank`), under group headers (the game's own list header).
     Every header has a dropdown: **Automatic** (the rows show the rules' choice, dimmed, and can't
     be changed), **Custom** (every row gets its own dropdown, Automatic by default), or Keep in
     bags / Store in bank / Sell to vendor / Sell at auction for the whole group (rows can still differ). A choice made in Make
@@ -114,6 +114,7 @@ learn a skill.
 `BagBuddyDB.groups[group]` = nil (Automatic) | "custom" | "bags" | "bank" | "vendor" | "auction";
 `BagBuddyDB.items[itemID]` = "bags" | "bank" | "vendor" | "auction" (used unless its group is on Automatic);
 `BagBuddyDB.auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
+`BagBuddyDB.bank[Name-Realm]`, `BagBuddyDB.warband` = what the bank held when last open (itemID, bag, slot, count ...);
 `BagBuddyDB.loadout[quest|raid|craft]` = { amounts per group, free = percent }; `pins` = locked slots.
 
 ## Verified game data (Wowhead, Forever data set, December 2026)

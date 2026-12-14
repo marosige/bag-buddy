@@ -755,8 +755,58 @@ function ns.BankOpen()
     return _G.BankFrame ~= nil and _G.BankFrame:IsShown()
 end
 
--- every item of these bags, decided together
-function ns.Evaluate(bags, ctx)
+-- what was in your bank the last time it was open: your own per character, the warband bank shared
+local KEPT = { "itemID", "bag", "slot", "link", "icon", "count", "quality", "bound", "quest" }
+
+local function BankStores()
+    local db, types = ns.db, Enum and Enum.BankType or {}
+    db.bank = db.bank or {}
+    return {
+        { type = types.Character, table = db.bank, key = ns.CharKey() },
+        { type = types.Account, table = db, key = "warband" },
+    }
+end
+
+function ns.RememberBank()
+    if not (ns.db and ns.BankOpen() and ns.BankBags) then return end
+    for _, store in ipairs(BankStores()) do
+        local list, slots = {}, 0
+        for _, bag in ipairs(store.type and ns.BankBags(store.type) or {}) do
+            local n = C_Container.GetContainerNumSlots(bag) or 0
+            slots = slots + n
+            for slot = 1, n do
+                local e = ns.ReadEntry(bag, slot)
+                if e then
+                    local rec = {}
+                    for _, k in ipairs(KEPT) do rec[k] = e[k] end
+                    table.insert(list, rec)
+                end
+            end
+        end
+        -- (no slots: that bank has no tabs, or is not readable now: keep what was seen)
+        if slots > 0 then store.table[store.key] = list end
+    end
+end
+
+-- the remembered bank as entries, or nil when it was never seen
+function ns.RememberedBank()
+    local entries, seen = {}, false
+    for _, store in ipairs(BankStores()) do
+        local list = store.table[store.key]
+        if list then seen = true end
+        for _, rec in ipairs(list or {}) do
+            local e = {}
+            for _, k in ipairs(KEPT) do e[k] = rec[k] end
+            e.f = ns.Facts(rec.itemID, rec.link)
+            e.slots, e.locked = e.f.slots, false
+            table.insert(entries, e)
+        end
+    end
+    return seen and entries or nil
+end
+
+-- every item of these bags (and of `extra`), decided together
+function ns.Evaluate(bags, ctx, extra)
     local entries = {}
     for _, bag in ipairs(bags) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
@@ -764,6 +814,7 @@ function ns.Evaluate(bags, ctx)
             if e then table.insert(entries, e) end
         end
     end
+    for _, e in ipairs(extra or {}) do table.insert(entries, e) end
     return ns.Decide(entries, ctx or ns.Context())
 end
 
@@ -932,11 +983,13 @@ events:SetScript("OnEvent", function(self, event)
         or event == "LEARNED_SPELL_IN_TAB" then
         ns.ForgetFacts()
     end
+    if event == "BAG_UPDATE_DELAYED" or event == "PLAYERBANKSLOTS_CHANGED" then ns.RememberBank() end
     dirty = true
     if refreshQueued then return end
     refreshQueued = true
     C_Timer.After(0.2, function()
         refreshQueued = false
+        ns.RememberBank()   -- (just opened: the bank can be read a moment later)
         ns.Fire("placesChanged")
     end)
 end)

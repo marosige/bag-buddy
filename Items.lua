@@ -59,7 +59,10 @@ local function Collect()
     for i, b in ipairs(bags) do
         if i > carried then inBank[b] = true end
     end
-    local entries = ns.Evaluate(bags)
+    -- bank closed: what it held when you last saw it
+    local remembered = not bankOpen and ns.RememberedBank() or nil
+    for _, e in ipairs(remembered or {}) do inBank[e.bag] = true end
+    local entries = ns.Evaluate(bags, nil, remembered)
     local byKey, groups = {}, {}
     for _, e in ipairs(entries) do
         local where = inBank[e.bag] and "bank" or "bags"
@@ -77,7 +80,7 @@ local function Collect()
             table.insert(groups[e.group], row)
         end
     end
-    return groups, entries, bankOpen, inBank
+    return groups, entries, bankOpen, inBank, remembered ~= nil
 end
 
 local function Matches(row, search)
@@ -244,7 +247,7 @@ end
 -- Refresh
 ---------------------------------------------------------------------------
 
-local function Summary(entries, bankOpen, inBank)
+local function Summary(entries, bankOpen, inBank, remembered)
     local toBank, toBags, sell, worth = 0, 0, 0, 0
     for _, e in ipairs(entries) do
         local banked = inBank[e.bag]
@@ -258,15 +261,18 @@ local function Summary(entries, bankOpen, inBank)
     local free, total = ns.FreeSlots()
     local parts = { string.format("Bags: %d of %d slots used.", total - free, total) }
     if toBank > 0 then table.insert(parts, string.format("%d for the bank.", toBank)) end
-    if bankOpen and toBags > 0 then table.insert(parts, string.format("%d to take out.", toBags)) end
+    if (bankOpen or remembered) and toBags > 0 then table.insert(parts, string.format("%d to take out.", toBags)) end
     if sell > 0 then table.insert(parts, string.format("%d to sell (%s).", sell, ns.Money(worth))) end
-    if not bankOpen then table.insert(parts, "|cff808080Open your bank to see it here too.|r") end
+    if not bankOpen then
+        table.insert(parts, remembered and "|cff808080Bank as you last saw it.|r"
+            or "|cff808080Visit your bank once to see it here too.|r")
+    end
     return table.concat(parts, "  ")
 end
 
 function ns.RefreshItems()
     if not (window and window:IsShown()) then return end
-    local groups, entries, bankOpen, inBank = Collect()
+    local groups, entries, bankOpen, inBank, remembered = Collect()
     local search = (window.search:GetText() or ""):lower()
     local y, h, r = 0, 0, 0
     -- the groups and their rows in the order your bags are sorted
@@ -315,7 +321,7 @@ function ns.RefreshItems()
     window.content:SetHeight(math.max(1, y))
     window.empty:SetShown(h == 0)
     window.empty:SetText(search ~= "" and "No item matches your search." or "Your bags are empty.")
-    window.summary:SetText(Summary(entries, bankOpen, inBank))
+    window.summary:SetText(Summary(entries, bankOpen, inBank, remembered))
     for _, dd in ipairs(window.dropdowns) do dd:GenerateMenu() end
 end
 
