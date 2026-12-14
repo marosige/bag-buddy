@@ -4,8 +4,8 @@ is in your bags and bank, your own items as examples, and per loadout (Questing,
 Crafting) what the group does: how many stacks you carry, and where the items go (bags, bank,
 auction house, vendor). Groups can't be changed (owner: so nobody undoes the automatic sorting
 wholesale); an item that should go elsewhere becomes an exception: click its icon here, or drop it on
-the Exceptions tab. Right-click a group to move it up or down (the sort follows). Free bag space is
-under each column; the loadout in use is marked.
+the Exceptions tab. Right-click a group to move it up or down (the sort follows). The first line is
+the free bag space Pack Bags keeps, per loadout (click to change); the loadout in use is marked.
 ]]
 
 local ADDON, ns = ...
@@ -303,6 +303,72 @@ local function FillRow(row, key, items, odd)
     row:Show()
 end
 
+-- the first line of the list: the slots Pack Bags leaves empty, per loadout (click to change)
+local function FreeCell(row, n, l)
+    local c = CreateFrame("Button", nil, row)
+    c:SetSize(CELL_W, 30)
+    c:SetPoint("CENTER", row, "LEFT", COL[n], 0)
+    c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    if not ns.HasFreeSpace(l.key) then
+        c.text:SetPoint("CENTER")
+        c.text:SetText("|cff9d9d9d-|r")
+        return c
+    end
+    c.text:SetPoint("TOP", 0, -2)
+    c.slots = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    c.slots:SetPoint("TOP", c.text, "BOTTOM", 0, -2)
+    c:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    c:SetScript("OnClick", function(self)
+        Menu(self, "Free slots: " .. l.label, function(root)
+            for _, p in ipairs(FREE_STEPS) do
+                local slots, total = ns.KeptSlots(p)
+                root:CreateRadio(p .. "%  (" .. slots .. " of " .. total .. " slots)",
+                    function() return ns.FreePercent(l.key) == p end,
+                    function() ns.SetFreePercent(p, l.key) end)
+            end
+        end)
+    end)
+    c:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(l.label .. ": Free slots")
+        local slots, total = ns.KeptSlots(ns.FreePercent(l.key))
+        GameTooltip:AddLine("Pack Bags leaves " .. slots .. " of your " .. total .. " slots empty.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click to change.", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return c
+end
+
+local function FreeRow()
+    local row = window.freeRow
+    if not row then
+        row = CreateFrame("Frame", nil, window.content)
+        row:SetSize(CONTENT_W, ROW_H)
+        row:SetPoint("TOPLEFT", 0, 0)
+        local name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        name:SetPoint("TOPLEFT", 8, -5)
+        name:SetText("Free slots")
+        local icon = row:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(ICON, ICON)
+        icon:SetPoint("TOPLEFT", 8, -22)
+        icon:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+        row.cells = {}
+        for n, l in ipairs(ns.LOADOUTS) do row.cells[n] = FreeCell(row, n, l) end
+        window.freeRow = row
+    end
+    for n, l in ipairs(ns.LOADOUTS) do
+        local c = row.cells[n]
+        if c.slots then
+            local percent = ns.FreePercent(l.key)
+            local slots, total = ns.KeptSlots(percent)
+            c.text:SetText(percent .. "%")
+            c.slots:SetText(slots .. "/" .. total .. " slots")
+        end
+    end
+    return row
+end
+
 ---------------------------------------------------------------------------
 -- Refresh
 ---------------------------------------------------------------------------
@@ -325,13 +391,17 @@ function ns.RefreshItems()
     end
     if byGroup.junk then table.insert(order, "junk") end
     local discard = ns.DiscardSet()
+    -- the free slots come first (not an item: out of the way while you search)
+    local top = search == "" and 1 or 0
+    FreeRow():SetShown(top == 1)
     for i, key in ipairs(order) do
         local items = byGroup[key]
         ns.SortAsBags(items, function(item) return item.entry end, discard)
         local row = Row(i)
         row.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-        FillRow(row, key, items, i % 2 == 0)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -(i - 1 + top) * ROW_H)
+        FillRow(row, key, items, (i + top) % 2 == 0)
     end
     for i = #order + 1, #rows do rows[i]:Hide() end
     for n, l in ipairs(ns.LOADOUTS) do
@@ -339,14 +409,8 @@ function ns.RefreshItems()
         local on = ns.LoadoutMode() == l.key
         col.title:SetText(ns.LoadoutText(l, (on and "|cffffd100" or "|cff9d9d9d") .. SHORT[l.key] .. "|r"))
         col.mark:SetShown(on)
-        if col.free then
-            local percent = ns.FreePercent(l.key)
-            local slots, total = ns.KeptSlots(percent)
-            col.free.text:SetText("Free " .. percent .. "%")
-            col.free.slots:SetText("|cff9d9d9d" .. slots .. "/" .. total .. " slots|r")
-        end
     end
-    window.content:SetHeight(math.max(1, #order * ROW_H))
+    window.content:SetHeight(math.max(1, (#order + top) * ROW_H))
     window.empty:SetShown(#order == 0)
     window.empty:SetText(search ~= "" and "No item matches your search." or "Your bags are empty.")
     local note = "Something in the wrong place? Click its icon."
@@ -357,43 +421,16 @@ function ns.RefreshItems()
     window.summary:SetText(note)
 end
 
--- the title of a loadout column: its name (the one in use marked) and its free bag space
+-- the title of a loadout column: its name, the one in use marked
 local function Column(f, n, l)
     local x = 12 + COL[n]
     local col = {}
     col.mark = f:CreateTexture(nil, "ARTWORK")
-    col.mark:SetSize(68, 52)
-    col.mark:SetPoint("TOP", f, "TOPLEFT", x, -40)
+    col.mark:SetSize(68, 24)
+    col.mark:SetPoint("TOP", f, "TOPLEFT", x, -48)
     col.mark:SetColorTexture(1, 0.82, 0, 0.12)
     col.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    col.title:SetPoint("TOP", f, "TOPLEFT", x, -44)
-    if not ns.HasFreeSpace(l.key) then return col end
-    col.free = CreateFrame("Button", nil, f)
-    col.free:SetSize(68, 28)
-    col.free:SetPoint("TOP", f, "TOPLEFT", x, -62)
-    col.free.text = col.free:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    col.free.text:SetPoint("TOP", 0, -1)
-    col.free.slots = col.free:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    col.free.slots:SetPoint("TOP", col.free.text, "BOTTOM", 0, -1)
-    col.free:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    col.free:SetScript("OnClick", function(self)
-        Menu(self, "Free bag space: " .. l.label, function(root)
-            for _, p in ipairs(FREE_STEPS) do
-                local slots, total = ns.KeptSlots(p)
-                root:CreateRadio(p .. "%  (" .. slots .. " of " .. total .. " slots)", function() return ns.FreePercent(l.key) == p end,
-                    function() ns.SetFreePercent(p, l.key) end)
-            end
-        end)
-    end)
-    col.free:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Free bag space")
-        GameTooltip:AddLine("Pack Bags leaves this much of your bags empty for " .. l.label .. ".", 1, 1, 1, true)
-        local slots, total = ns.KeptSlots(ns.FreePercent(l.key))
-        GameTooltip:AddLine(slots .. " of your " .. total .. " slots.", 1, 0.82, 0)
-        GameTooltip:Show()
-    end)
-    col.free:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    col.title:SetPoint("CENTER", col.mark, "CENTER")
     return col
 end
 
@@ -416,7 +453,7 @@ local function CreateItemsWindow()
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -96)
+        inset:SetPoint("TOPLEFT", 8, -76)
         inset:SetPoint("BOTTOMRIGHT", -6, 40)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -424,7 +461,7 @@ local function CreateItemsWindow()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
     else
-        scroll:SetPoint("TOPLEFT", 12, -100)
+        scroll:SetPoint("TOPLEFT", 12, -80)
         scroll:SetPoint("BOTTOMRIGHT", -34, 44)
     end
     local content = CreateFrame("Frame", nil, scroll)
