@@ -97,9 +97,10 @@ local function Summary()
     local worth = 0
     for _, e in ipairs(chosen) do worth = worth + e.value end
     local free, total = ns.FreeSlots()
-    local text = string.format("Free slots: %d of %d", free, total)
+    -- now -> after dropping the ticked ones
+    local text = string.format("Free slots: %d/%d", free, total)
     if #chosen > 0 then
-        text = text .. string.format("  >  |cff40c040%d|r after dropping the %d ticked", free + #chosen, #chosen)
+        text = text .. string.format(" -> |cff40c040%d/%d|r", free + #chosen, total)
         if worth > 0 then text = text .. "  (" .. ns.Money(worth) .. " at a vendor)" end
     end
     return text, #chosen
