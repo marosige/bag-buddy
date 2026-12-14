@@ -12,9 +12,12 @@ you press a button, and it never sells or deletes anything on its own.
 | **Bank** | Keep it, but don't carry it. | Bags: at the bottom, until you visit the bank. Bank: from the top. |
 | **Sell** | You don't need it. | Bags: at the very bottom, with a coin. Bank: from the bottom. |
 
-Grey junk is always last. Food, drink, potions, bandages and the like also have an **amount**: you
-carry the best ones up to that many stacks (weaker ones fill in while the best run low); the rest is
-Bank, or Sell when it is far below your level.
+Grey junk is always last. Food, drink, potions, bandages and the like also have an **amount**: the
+number of bag slots they get. The best ones fill them (stacks of one item count as merged); the rest
+is Bank, or Sell when it is far below your level. A druid's potion slots go to mana potions first.
+Defaults, Questing / Dungeons & Raids: food 1 / 1, drink 1 / 2, bandages 2 / 2, healing potions
+2 / 4, mana, rage and energy potions 2 / 4, elixirs 0 / 2 of each, scrolls 1 / 1 of each, camp
+objects 2 / 1 each.
 
 ## How Bag Buddy decides (automatic)
 

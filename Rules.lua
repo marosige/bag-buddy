@@ -30,16 +30,16 @@ ns.SORT_GROUPS = {
 }
 
 -- the groups (headers of the Items tab), in Bag Buddy's order. amount = "best": the best items of
--- the group up to N stacks; "each": N stacks of every item (camping: N pieces). quest / raid = N
--- for the two loadouts (-1 = all).
+-- the group in N bag slots (stacks of one item count as merged); "each": N slots of every item
+-- (camping: N pieces). quest / raid = N for the two loadouts (-1 = all).
 ns.GROUPS = {
     { key = "hearthstone", label = "Hearthstone", sort = "hearthstone" },
     { key = "camping", label = "Camping", sort = "camping", amount = "each", quest = 2, raid = 1 },
-    { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 2 },
+    { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 1 },
     { key = "drink", label = "Drink", sort = "food", amount = "best", quest = 1, raid = 2 },
-    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 1, raid = 2 },
-    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 1, raid = 4 },
-    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 1, raid = 4 },
+    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 2, raid = 2 },
+    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 2, raid = 4 },
+    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 2, raid = 4 },
     { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each", quest = 0, raid = 2 },
     { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1 },
     { key = "classitem", label = "Class reagents and ammo", sort = "class" },
@@ -574,19 +574,36 @@ function ns.Decide(entries, ctx)
             end
         end
     end
+    -- a druid's potions: mana first (rage and energy only fill the slots left)
+    local function Preferred(e)
+        return e.f.kind ~= "mana" and MANA_USER[ctx.class] ~= false and POWER_USERS.rage[ctx.class] and 1 or 0
+    end
     for _, pool in pairs(pools) do
         local group = pool.group
         local want = ctx.Amount(group)
         table.sort(pool, function(a, b)
+            if Preferred(a) ~= Preferred(b) then return Preferred(a) < Preferred(b) end
             if (a.f.ilvl or 0) ~= (b.f.ilvl or 0) then return (a.f.ilvl or 0) > (b.f.ilvl or 0) end
             if (a.f.reqLevel or 0) ~= (b.f.reqLevel or 0) then return (a.f.reqLevel or 0) > (b.f.reqLevel or 0) end
+            if (a.count or 1) ~= (b.count or 1) then return (a.count or 1) > (b.count or 1) end
             return a.order < b.order
         end)
-        local quota = want
-        if group ~= "camping" and want > 0 then quota = want * math.max(pool[1].f.maxStack or 1, 1) end
-        local have = 0
+        -- the amount is bag slots: stacks of one item merge when the bags are sorted, so an item
+        -- takes ceil(count / stack size) slots (camping: pieces)
+        local used, kept = 0, {}
         for _, e in ipairs(pool) do
-            if want < 0 or have < quota then
+            local count = e.count or 1
+            local extra
+            if group == "camping" then
+                extra = count
+            else
+                local size = math.max(e.f.maxStack or 1, 1)
+                local before = kept[e.itemID] or 0
+                extra = math.ceil((before + count) / size) - math.ceil(before / size)
+            end
+            if want < 0 or used + extra <= want then
+                used = used + extra
+                kept[e.itemID] = (kept[e.itemID] or 0) + count
                 e.place = "bags"
                 e.reason = want < 0 and "You carry all of these." or (group == "camping" and "You carry this many." or "One of your best.")
             elseif group ~= "camping" and (e.f.reqLevel or 0) + OUTDATED <= ctx.level then
@@ -595,7 +612,6 @@ function ns.Decide(entries, ctx)
                 e.place = "bank"
                 e.reason = want == 0 and "Not carried in this loadout." or "You have enough of these with you."
             end
-            have = have + (e.count or 1)
         end
     end
     for _, e in ipairs(entries) do

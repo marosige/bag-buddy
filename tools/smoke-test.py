@@ -406,10 +406,26 @@ def main():
     mid2 = item(itemID=929, cls=0, sub=1, spell=440, ilvl=22, req=12, count=5, stack=5)
     weak = item(itemID=118, cls=0, sub=1, spell=439, ilvl=5, req=1, count=5, stack=5)
     high = item(itemID=3928, cls=0, sub=1, spell=17534, ilvl=55, req=45, count=1, stack=5)
+    # the amount is bag slots: 1 slot = the best stack only, even a partial one
     near = item(itemID=930, cls=0, sub=1, spell=440, ilvl=20, req=20, count=5, stack=5)
-    r = decide(ctx(), weak, mid, strong, mid2, high, near)
-    assert [p for _, p in r] == ["sell", "bags", "bags", "sell", "bank", "bank"], (r, [e.reason for e in (weak, mid, strong, mid2, high, near)])
-    assert [p for _, p in decide(ctx(amounts={"healing": 2}), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "bags"]
+    r = decide(ctx(amounts={"healing": 1}), weak, mid, strong, mid2, high, near)
+    assert [p for _, p in r] == ["sell", "sell", "bags", "sell", "bank", "bank"], (r, [e.reason for e in (weak, mid, strong, mid2, high, near)])
+    # 2 slots (the default): the best, then the next best
+    assert [p for _, p in decide(ctx(), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "sell"]
+    # stacks of one item count as merged: 3 + 2 of the same potion fit one slot of 5
+    a3 = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=3, stack=5)
+    a2 = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=2, stack=5)
+    assert [p for _, p in decide(ctx(amounts={"healing": 1}), a3, a2, mid)] == ["bags", "bags", "sell"]
+    # food: one slot, a weaker food never fills in next to a partial stack of the best
+    boar = item(itemID=2888, cls=0, sub=5, ilvl=25, req=15, count=8, stack=20)
+    jerky = item(itemID=117, cls=0, sub=5, ilvl=5, req=1, count=20, stack=20)
+    assert [p for _, p in decide(ctx("DRUID", level=15), boar, jerky)] == ["bags", "bank"]
+    # a druid's potion slots: mana first
+    mp = item(itemID=3827, cls=0, sub=1, spell=437, ilvl=22, req=14, count=5, stack=5)
+    rp = item(itemID=5631, cls=0, sub=1, spell=6612, ilvl=25, req=15, count=5, stack=5)
+    mp2 = item(itemID=2455, cls=0, sub=1, spell=437, ilvl=14, req=5, count=5, stack=5)
+    assert [p for _, p in decide(ctx("DRUID", level=25), rp, mp, mp2)] == ["bank", "bags", "bags"]
+    assert [p for _, p in decide(ctx(amounts={"healing": 3}), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "bags"]
     assert [p for _, p in decide(ctx(amounts={"healing": -1}), weak, mid)] == ["bags", "bags"]
     # elixirs: not carried while questing
     assert one(ctx(), cls=0, sub=2, req=20)[1] == "bank" and one(ctx(amounts={"buff": 1}), cls=0, sub=2, req=20)[1] == "bags"
