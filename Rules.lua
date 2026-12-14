@@ -1298,7 +1298,7 @@ end)
 -- One tooltip line for items Bag Buddy would bank, sell or throw away
 ---------------------------------------------------------------------------
 
-local PLACE_COLOR = { bank = "ffffd100", sell = "ffff8040" }
+local PLACE_COLOR = { bags = "ff40ff40", bank = "ffffd100", sell = "ffff8040", stay = "ff9d9d9d" }
 
 -- why a quest item can go, in words
 local function QuestWhy(u)
@@ -1340,14 +1340,10 @@ function ns.ReasonLines(reason)
     return lines
 end
 
+-- "Bag Buddy: what to do", then the reasons under it, one bullet each (owner: always, even one)
 local function AddVerdict(tooltip, what, reason)
-    local lines = ns.ReasonLines(reason)
-    if #lines <= 1 then
-        tooltip:AddLine("|cff66ccffBag Buddy:|r " .. what .. (lines[1] and (" - " .. lines[1]) or ""), 1, 1, 1, true)
-        return
-    end
     tooltip:AddLine("|cff66ccffBag Buddy:|r " .. what, 1, 1, 1, true)
-    for _, line in ipairs(lines) do tooltip:AddLine("  \226\128\162 " .. line, 1, 1, 1, true) end
+    for _, line in ipairs(ns.ReasonLines(reason)) do tooltip:AddLine("  \226\128\162 " .. line, 1, 1, 1, true) end
 end
 
 local function OnItemTooltip(tooltip, data)
@@ -1365,17 +1361,18 @@ local function OnItemTooltip(tooltip, data)
         count = info and info.stackCount or 1
     end
     AddAHPrice(tooltip, data and data.id, count)
-    if not (ns.db.showTooltip and ns.AtLeast("advice") and bag and slot) then return end
-    local e = ns.PlaceOf(bag, slot)
+    if not (ns.db.showTooltip and ns.AtLeast("advice")) then return end
+    -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)
+    local e = owner and owner.bagBuddyVerdict
+    if not e and bag and slot then e = ns.PlaceOf(bag, slot) end
     if not e then return end
     if e.verdict then
         local what = e.discard and "|cffff4040Throw away|r" or "|cffff9a3cMaybe not needed|r"
         AddVerdict(tooltip, what, QuestWhy(e.verdict))
         return
     end
-    if not PLACE_COLOR[e.place] then return end
     local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor) or ns.PLACE_TEXT[e.place]
-    AddVerdict(tooltip, "|c" .. PLACE_COLOR[e.place] .. where .. "|r", e.reason)
+    AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", e.reason)
 end
 
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

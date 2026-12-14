@@ -17,7 +17,7 @@ ns.DEFAULTS = {
     confirmSell = true,         -- show the list of items before the vendor button sells them
     showLocks = true,           -- a lock mark on locked slots
     showCoin = true,            -- the game's junk coin on items to sell to a vendor
-    showTooltip = true,         -- one line in item tooltips for items to bank or sell
+    showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
     showMinimapButton = true,
     minimapAngle = 215,         -- where the minimap button sits, in degrees
 }

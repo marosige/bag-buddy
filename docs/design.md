@@ -99,7 +99,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   - **Settings**: all of them; there is no page in the game's settings.
 - **Vendor**: a button next to the game's filter sells everything marked with a coin, after a list of
   what is sold and for how much (can be turned off).
-- **Item tooltips**: one line for items Bag Buddy would bank or sell, and for the quest items the
+- **Item tooltips**: every item of yours says what to do with it, reasons as bullets; the quest items the
   Quest Items to Throw Away tab lists (throw away / maybe not needed), with the reason.
 - **Look**: every page follows `docs/ui.md` (built from `UI.lua`).
 - **Levels** (`db.level`, a ribbon on the Settings tab, each includes the one before): lists (Quest

@@ -28,7 +28,7 @@ Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/des
 - **What you would have**: bottom left of the bags and the bank, your money plus what Bag Buddy would sell, from your bags and with your bank too (vendor prices in full, auction prices 20% less).
 - **Your bank, anywhere**: the banker button left of the combined bag's search box (separate bags: in the bag menu) opens the bank window as you last saw it: every item in its slot, the pages, the bank's bags. Look only.
 - **As much as you want** (a ribbon of steps on top of the Settings tab, and in a window the first time; each adds to the one before): *Clean-up* (Quest Items to Throw Away, Make Room), *AH prices* (auction scan, the AH price in tooltips), *Advice* (marks on the bags, tooltip line), *Auto packing* (everything, the default). Next to another bag addon (Bagnon and the like) the window with the same ribbon offers to turn it off, or to step back. The marks show on the game's own bags only.
-- **Item tooltips** say when an item belongs in the bank, should be sold or (quest items) thrown away, and why.
+- **Item tooltips** of everything in your bags and bank say what to do with it (*Bag Buddy: Keep in bags*, *Store in bank*, ...) with the reasons as bullets (can be turned off).
 
 ## Commands
 

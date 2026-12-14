@@ -137,7 +137,7 @@ end
 -- Bag Buddy's verdict on every remembered bank item, by "bag:slot" (decided with the bags)
 local function Verdicts()
     local by = {}
-    if not (ns.db.showCoin and ns.AtLeast("advice")) then return by end
+    if not ns.AtLeast("advice") then return by end
     local remembered = ns.RememberedBank()
     if not remembered then return by end
     local mine = {}
@@ -178,7 +178,9 @@ function Fill()
         b.itemID, b.link = e and e.itemID, e and e.link
         ns.UI.SetItem(b, e and e.icon, e and e.quality, e and e.count)
         ns.SetAtlas(b.frame, e and "bank-frame-bag-slotframe" or "bank-frame-item-slotframe")
-        ns.ShowMarks(b, e and verdicts[s.bag .. ":" .. s.slot] or nil, true)
+        local verdict = e and verdicts[s.bag .. ":" .. s.slot] or nil
+        b.bagBuddyVerdict = verdict   -- (the tooltip's "Bag Buddy:" line)
+        ns.ShowMarks(b, ns.db.showCoin and verdict or nil, true)
         b:Show()
     end
     for i = shown + 1, #window.slots do window.slots[i]:Hide() end
