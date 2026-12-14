@@ -45,8 +45,8 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 
 Sell means a vendor or the auction house. Soulbound and grey items always go to a vendor. With
 scanned prices (below) the auction house only when, after its 5% cut, it pays at least 20% more than
-a vendor and, for all you have of it, more by a share of your money (0.1% by default; 0.2, 0.5, 1 or
-2% in the Items tab; at least 1 silver): the bar grows with your money, not your level. The reason
+a vendor and, for all you have of it, more by a share of your money (0.1% by default; 0.05, 0.2, 0.5, 1
+or 2% in the Items tab; at least 1 silver): the bar grows with your money, not your level. The reason
 says it: "4s 22c more at the auction house." / "Only 4s 22c more at the auction house." / "A vendor
 pays more." Your money is read with the places; a change of more than a tenth works them out again.
 Without prices yet, materials, recipes, gems and tradable uncommon+ gear go to the auction house,

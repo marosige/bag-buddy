@@ -19,7 +19,7 @@ ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Store in bank", sell = "Sell", 
 -- and, for all you have of it, more by a share of your money (your choice, ns.AH_SHARES) but at
 -- least 1 silver (the deposit of an unsold auction is lost)
 local AH_CUT, AH_MARGIN, AH_FLOOR = 0.95, 1.2, 100
-ns.AH_SHARES = { 0.1, 0.2, 0.5, 1, 2 }
+ns.AH_SHARES = { 0.05, 0.1, 0.2, 0.5, 1, 2 }
 
 -- the least an auction must pay more than a vendor, for your money now
 function ns.AHMinGain(money, share)
