@@ -1,63 +1,83 @@
 --[[
-Bag Buddy - settings page (Settings > AddOns > Bag Buddy, or /bab).
-Blizzard's own vertical settings list, so it looks like every other game setting.
+Bag Buddy - settings page (Settings > AddOns > Bag Buddy, or /bab options).
+Blizzard's own vertical settings list, so it looks like every other game setting. Only what a player
+would change once; everything item by item is in the Bag Buddy window.
 ]]
 
 local ADDON, ns = ...
 
 local category
 
--- section title, then { label, settings key } (all booleans in BagBuddyDB)
-local SECTIONS = {
-    { "Bags", {
-        { "Show a coin on junk items", "showJunkCoin" },
-    } },
-    { "Locked slots", {
-        { "Show a lock mark on locked slots", "showLocks" },
-    } },
-    { "Minimap", {
-        { "Show the minimap button", "showMinimapButton" },
-    } },
-}
+local function Changed(event)
+    return function() ns.Fire(event) end
+end
+
+local function Checkbox(cat, key, label, event)
+    local setting = Settings.RegisterAddOnSetting(cat, "BagBuddy_" .. key, key, ns.db,
+        Settings.VarType.Boolean, label, ns.DEFAULTS[key] and true or false)
+    Settings.CreateCheckbox(cat, setting)
+    if setting.SetValueChangedCallback then setting:SetValueChangedCallback(Changed(event or "settings")) end
+end
+
+local function Dropdown(cat, key, tbl, label, default, choices, tooltip)
+    local setting = Settings.RegisterAddOnSetting(cat, "BagBuddy_" .. key, key, tbl, Settings.VarType.String, label, default)
+    Settings.CreateDropdown(cat, setting, function()
+        local box = Settings.CreateControlTextContainer()
+        for _, c in ipairs(choices) do box:Add(c[1], c[2]) end
+        return box:GetData()
+    end, tooltip)
+    if setting.SetValueChangedCallback then setting:SetValueChangedCallback(Changed("rulesChanged")) end
+end
+
+local function Slider(cat, name, key, tbl, label, default, tooltip)
+    local setting = Settings.RegisterAddOnSetting(cat, "BagBuddy_" .. name, key, tbl, Settings.VarType.Number, label, default)
+    local options = Settings.CreateSliderOptions(0, 50, 5)
+    if options.SetLabelFormatter and MinimalSliderWithSteppersMixin then
+        options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value) return value .. "%" end)
+    end
+    Settings.CreateSlider(cat, setting, options, tooltip)
+end
 
 local function Build()
     assert(Settings.RegisterVerticalLayoutCategory and Settings.RegisterAddOnSetting and Settings.CreateCheckbox
         and CreateSettingsListSectionHeaderInitializer and Settings.VarType, "settings API missing")
     local cat, layout = Settings.RegisterVerticalLayoutCategory("Bag Buddy")
-    for _, section in ipairs(SECTIONS) do
-        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section[1]))
-        for _, item in ipairs(section[2]) do
-            local label, key = item[1], item[2]
-            local setting = Settings.RegisterAddOnSetting(cat, "BagBuddy_" .. key, key, ns.db,
-                Settings.VarType.Boolean, label, ns.DEFAULTS[key] and true or false)
-            Settings.CreateCheckbox(cat, setting)
-            if setting.SetValueChangedCallback then
-                setting:SetValueChangedCallback(function() ns.Fire("settings") end)
-            end
+
+    if CreateSettingsButtonInitializer then
+        layout:AddInitializer(CreateSettingsButtonInitializer("Where every item belongs, and your own choices",
+            "Open Bag Buddy", function()
+                if SettingsPanel then HideUIPanel(SettingsPanel) end
+                ns.OpenWindow("items")
+            end, nil, true))
+    end
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Bags"))
+    Checkbox(cat, "showCoin", "Show a coin on items to sell")
+    Checkbox(cat, "showTooltip", "Say in item tooltips what to do with them")
+    Checkbox(cat, "showLocks", "Show a lock on locked slots")
+
+    if Settings.CreateDropdown and Settings.CreateSliderOptions then
+        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Loadout"))
+        local choices = {}
+        for _, l in ipairs(ns.LOADOUTS) do table.insert(choices, { l.key, l.label }) end
+        Dropdown(cat, "loadoutMode", ns.db, "Loadout", ns.DEFAULTS.loadoutMode, choices,
+            "What you carry: more potions, food and elixirs for dungeons and raids.")
+        for _, l in ipairs(ns.LOADOUTS) do
+            Slider(cat, "free_" .. l.key, "free", ns.db.loadout[l.key], "Free bag space: " .. l.label, ns.FreePercent(l.key),
+                "How much of your bags Pack Bags leaves empty.")
+        end
+        local _, class = UnitClass("player")
+        if ns.HYBRID[class] then
+            Dropdown(cat, "gearRole", ns.db, "Gear for", ns.DEFAULTS.gearRole,
+                { { "both", "Melee and caster" }, { "melee", "Melee" }, { "caster", "Caster" } },
+                "Which stats on gear are yours.")
         end
     end
-    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Bank: what Deposit stores"))
-    for _, c in ipairs(ns.DEPOSIT_CATS) do
-        local setting = Settings.RegisterAddOnSetting(cat, "BagBuddy_" .. c.key, c.key, ns.db,
-            Settings.VarType.Boolean, c.label, c.on)
-        Settings.CreateCheckbox(cat, setting)
-    end
-    -- a button that opens the review of unneeded items (the game's own button row, if this client has it)
-    if CreateSettingsButtonInitializer then
-        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Free bag space"))
-        layout:AddInitializer(CreateSettingsButtonInitializer("What to drop first when the bags are full",
-            "Make room...", function()
-                if SettingsPanel and SettingsPanel.Hide then HideUIPanel(SettingsPanel) end
-                ns.OpenRoom()
-            end, nil, true))
-        layout:AddInitializer(CreateSettingsButtonInitializer("Quest items you no longer need",
-            "Review...", function()
-                if SettingsPanel and SettingsPanel.Hide then HideUIPanel(SettingsPanel) end
-                ns.OpenCleanup()
-            end, nil, true))
-    end
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Minimap"))
+    Checkbox(cat, "showMinimapButton", "Show the minimap button")
+
     ns.BuildSortOrderPage(cat)
-    ns.BuildLoadoutPage(cat)
     Settings.RegisterAddOnCategory(cat)
     return cat
 end

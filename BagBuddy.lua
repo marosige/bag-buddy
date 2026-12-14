@@ -1,38 +1,24 @@
 --[[
 Bag Buddy - core: saved variables, events, slash commands.
-Makes the game's own bags better (it does not replace them): items locked to
-fixed slots, and "make room" by dropping the least valuable items.
+Makes the game's own bags better (it does not replace them): every item has a place (bags, bank or
+sell), the sort follows it, Pack Bags at the bank and one click at a vendor do the rest.
 ]]
 
 local ADDON, ns = ...
 
 local PREFIX = "|cff66ccffBag Buddy|r: "
 
--- account-wide saved variables; every key a setting or data table has a default here
+-- account-wide saved variables; every setting has a default here
 ns.DEFAULTS = {
-    loadoutMode = "quest",   -- or "raid" (Loadout.lua)
-    statRole = "any",   -- or "physical", "caster": which gear stats are yours
-    sortPreset = "blizzard",   -- or "bagbuddy", "custom" (SortOrder.lua)
-    showLocks = true,   -- draw the lock mark on locked slots
-    showJunkCoin = true,   -- a coin on grey items that a vendor buys (Locks.lua)
-    showMinimapButton = true,   -- the minimap button (Minimap.lua)
-    minimapAngle = 215, -- where it sits around the minimap, in degrees
+    loadoutMode = "quest",      -- "quest" (Questing) or "raid" (Dungeons & Raids), Rules.lua
+    gearRole = "both",          -- hybrid classes: "both", "melee" or "caster" gear
+    sortPreset = "bagbuddy",    -- or "custom", "blizzard" (SortOrder.lua)
+    showLocks = true,           -- a lock mark on locked slots
+    showCoin = true,            -- the game's junk coin on items to sell to a vendor
+    showTooltip = true,         -- one line in item tooltips for items to bank or sell
+    showMinimapButton = true,
+    minimapAngle = 215,         -- where the minimap button sits, in degrees
 }
-
--- what "Deposit" in the bank window stores (class 7 = trade goods, 3 = gems, 9 = recipes); key = setting
-ns.DEPOSIT_CATS = {
-    { key = "bankCloth", label = "Cloth", on = true },
-    { key = "bankLeather", label = "Leather", on = true },
-    { key = "bankMetal", label = "Metal & Stone (ore, bars, stone)", on = true },
-    { key = "bankHerb", label = "Herbs", on = true },
-    { key = "bankElemental", label = "Elemental", on = true },
-    { key = "bankEnchanting", label = "Enchanting materials", on = true },
-    { key = "bankOther", label = "Other trade goods and parts", on = true },
-    { key = "bankMeat", label = "Meat", on = false },
-    { key = "bankGems", label = "Gems", on = false },
-    { key = "bankRecipes", label = "Recipes", on = false },
-}
-for _, c in ipairs(ns.DEPOSIT_CATS) do ns.DEFAULTS[c.key] = c.on end
 
 -- Forever detection (Blizzard's "Camelot" client)
 ns.isForever = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
@@ -53,6 +39,10 @@ function ns.Money(copper)
     if silver > 0 then table.insert(parts, silver .. COIN:format("Silver")) end
     if rest > 0 or #parts == 0 then table.insert(parts, rest .. COIN:format("Copper")) end
     return table.concat(parts, " ")
+end
+
+function ns.CharKey()
+    return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
 end
 
 ---------------------------------------------------------------------------
@@ -79,13 +69,8 @@ local function InitDB()
     for key, value in pairs(ns.DEFAULTS) do
         if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
     end
-    -- pins[Name-Realm] = { ["bag:slot"] = itemID (0 = empty slot) } : see Locks.lua
+    -- pins[Name-Realm] = { ["bag:slot"] = itemID (0 = empty slot) } : Locks.lua
     BagBuddyDB.pins = BagBuddyDB.pins or {}
-    -- keep[itemID] = true : items you told "Keep" in the review of unneeded items
-    BagBuddyDB.keep = BagBuddyDB.keep or {}
-    -- bankAlways[itemID] / bankNever[itemID] = true : your own deposit lists (BankDeposit.lua)
-    BagBuddyDB.bankAlways = BagBuddyDB.bankAlways or {}
-    BagBuddyDB.bankNever = BagBuddyDB.bankNever or {}
     ns.db = BagBuddyDB
 end
 
@@ -103,19 +88,14 @@ end)
 ---------------------------------------------------------------------------
 
 local HELP = {
-    { "/bab", "open the settings" },
+    { "/bab", "open the Bag Buddy window: where every item belongs, make room, quest items" },
+    { "/bab options", "open the settings" },
     { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
-    { "/bab room", "make room: what to drop first when the bags are full, with the vendor value" },
-    { "/bab bank", "bank open: store crafting materials (the Deposit button of the bank window does the same)" },
-    { "/bab mode", "switch between the Questing and Raid night loadouts" },
-    { "/bab rules", "item rules: click an item to say it is yours / not yours" },
-    { "/bab pack [drop|topup|sell]", "bank open: pack your bags for the loadout, drop off, top up, or set up a sell run" },
-    { "/bab pick", "pick mode: click an item to cycle it: always deposit / never deposit / default" },
-    { "/bab clean", "review the items you most likely don't need any more, and delete them" },
-    { "/bab forget", "show the items you told \"Keep\" in the review again" },
-    { "/bab why <item>", "what Bag Buddy knows about an item and why it is (not) in the review list" },
-    { "/bab sort [bank]", "sort the bags (or the open bank) around your locked slots (the game's cleanup button does this too)" },
-    { "/bab help", "list all commands" },
+    { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
+    { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
+    { "/bab sellrun", "at the bank: a sell run (everything to sell into your bags, the rest into the bank)" },
+    { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
+    { "/bab why <item>", "what Bag Buddy knows about a quest item" },
 }
 
 SLASH_BAGBUDDY1 = "/bab"
@@ -128,29 +108,24 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         for _, row in ipairs(HELP) do
             DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. row[1] .. "|r  " .. row[2])
         end
-    elseif cmd == "forget" then
-        ns.ForgetKept()
-    elseif cmd == "why" then
-        ns.ExplainItem(rest)
-    elseif cmd == "bank" then
-        ns.DepositNow()
-    elseif cmd == "mode" then
-        ns.SetLoadoutMode(ns.LoadoutMode() == "raid" and "quest" or "raid")
-    elseif cmd == "rules" then
-        ns.SetRuleMode(not ns.ruleMode)
-    elseif cmd == "pack" then
-        ns.Haul((rest or ""):lower():match("^(%a+)") or "pack")
-    elseif cmd == "pick" then
-        ns.SetPickMode(not ns.pickMode)
-    elseif cmd == "room" then
-        ns.OpenRoom()
-    elseif cmd == "clean" then
-        ns.OpenCleanup()
-    elseif cmd == "sort" then
-        ns.StartSort((rest or ""):lower():find("^bank") and "bank" or "bags")
+    elseif cmd == "options" or cmd == "settings" or cmd == "config" then
+        ns.OpenSettings()
     elseif cmd == "lock" then
         ns.SetLockMode(not ns.lockMode)
+    elseif cmd == "sort" then
+        ns.StartSort((rest or ""):lower():find("^bank") and "bank" or "bags")
+    elseif cmd == "pack" then
+        ns.Pack("pack")
+    elseif cmd == "sellrun" then
+        ns.Pack("sell")
+    elseif cmd == "mode" then
+        ns.SetLoadoutMode(ns.LoadoutMode() == "raid" and "quest" or "raid")
+        ns.Print("loadout: " .. ns.LoadoutLabel() .. ".")
+    elseif cmd == "why" then
+        ns.ExplainItem(rest)
+    elseif cmd == "" then
+        ns.OpenWindow()
     else
-        ns.OpenSettings()
+        ns.Print("unknown command. /bab help lists them.")
     end
 end

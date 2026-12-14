@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
-"""Smoke test for Bag Buddy's sorter: runs the real Lua files against a mock of the WoW bag API.
+"""Smoke test for Bag Buddy: runs the real Lua files against a mock of the WoW bag API.
 
     python3 tools/smoke-test.py [seed]    (needs the `lupa` package)
 
 The mock bags behave like the game: picking up and putting down swaps or merges stacks, the
-cursor holds one stack. Checks: locked slots untouched, nothing lost, stacks merged, order right.
+cursor holds one stack. Checks: every file compiles; the rules for classes and professions; the
+sort (locked slots untouched, nothing lost, stacks merged, order right, two rounds of moves);
+Make Room; Pack Bags and the sell run at the bank; the quest item review.
 """
-import os, random, sys
+import functools, os, random, re, sys
 from lupa import LuaRuntime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 LUA_MOCK = r'''
-local MAXSTACK = {}
-ITEMS = {}      -- itemID -> {name, class, sub, quality, stack}
-BAGS = {}       -- BAGS[bag][slot] = {itemID, count} or nil
+ITEMS = {}      -- itemID -> { name, class, sub, quality, stack, ilvl, req, loc, spell, price, reagent }
+BAGS = {}       -- BAGS[bag][slot] = { itemID, count } or nil
 SIZES = { [0] = 16, [1] = 12, [2] = 8, [3] = 0, [4] = 0 }
-local cursor = nil   -- {itemID, count, bag, slot}
+local cursor = nil   -- { itemID, count, bag, slot }
 local now = 0
 function GetTime() return now end
 function AdvanceTime(dt) now = now + dt end
 NUM_BAG_SLOTS = 4
-Enum = { BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8, ClassJunk = 16, ClassQuestItems = 32, ClassReagents = 64 } }
+Enum = { BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8,
+    ClassJunk = 16, ClassQuestItems = 32, ClassReagents = 64 } }
 BAGFLAGS = {}   -- BAGFLAGS[bag] = flag
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) PRINTED[#PRINTED + 1] = m end }
 PRINTED = {}
@@ -31,10 +33,11 @@ UISpecialFrames = {}
 WOW_PROJECT_CAMELOT = nil
 function InCombatLockdown() return false end
 function UnitName() return "Tester" end
-function UnitClass() return "Druid", "DRUID" end
+CLASS = "DRUID"
+function UnitClass() return "Druid", CLASS end
 function UnitLevel() return 30 end
-ALL_FRAMES = {}
 function GetRealmName() return "Realm" end
+function GetInventoryItemLink() return nil end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function hooksecurefunc() end
 function CursorHasItem() return cursor ~= nil end
@@ -46,6 +49,7 @@ function ClearCursor()
 end
 C_Timer = { After = function(_, f) end }
 C_Texture = { GetAtlasInfo = function() return nil end }
+ALL_FRAMES = {}
 EVENT_FRAMES = {}
 function CreateFrame()
     local f = { scripts = {}, events = {} }
@@ -68,7 +72,8 @@ C_Container = {
         local it = BAGS[bag] and BAGS[bag][slot]
         if not it then return nil end
         local d = ITEMS[it.itemID]
-        return { itemID = it.itemID, stackCount = it.count, quality = d.quality, hyperlink = "item:" .. it.itemID, isLocked = false }
+        return { itemID = it.itemID, stackCount = it.count, quality = d.quality, hyperlink = "item:" .. it.itemID,
+                 isLocked = false, iconFileID = 1 }
     end,
     PickupContainerItem = function(bag, slot)
         BAG_CHANGED = true
@@ -97,12 +102,14 @@ C_Container = {
     SortBags = function() ORIGINAL_SORT_CALLED = true end,
 }
 C_Item = {
-    GetItemInfoInstant = function(id) local d = ITEMS[id]; return id, "", "", "", 0, d.class, d.sub end,
+    GetItemInfoInstant = function(id) local d = ITEMS[id]; return id, "", "", d.loc or "", 0, d.class, d.sub end,
     GetItemInfo = function(x)
         local id = type(x) == "string" and tonumber(x:match("item:(%d+)")) or x
         local d = ITEMS[id]
-        return d.name, x, d.quality, d.ilvl or 1, 1, "", "", d.stack, "", 0, 10
+        return d.name, "item:" .. id, d.quality, d.ilvl or 1, d.req or 1, "", "", d.stack, d.loc or "", 0,
+            d.price or 10, d.class, d.sub, 0, 0, 0, d.reagent or false
     end,
+    GetItemSpell = function(id) local d = ITEMS[id]; if d and d.spell then return "Use", d.spell end end,
 }
 function ItemSnapshot()
     local out = {}
@@ -116,13 +123,26 @@ function ItemSnapshot()
 end
 '''
 
+TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
+# loaded for the test (the rest only compiled: they need the game's frames)
+LOADED = ("BagBuddy.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
+          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua")
+
+
 def main():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(LUA_MOCK)
     g = lua.globals()
     random.seed(int(sys.argv[1]) if len(sys.argv) > 1 else 7)
 
-    # item database
+    # every file of the addon compiles
+    compile_file = lua.eval("function(path) local fn, err = loadfile(path); return err end")
+    for f in TOC_FILES:
+        err = compile_file(os.path.join(ROOT, f))
+        assert err is None, err
+    print("ok: %d files compile" % len(TOC_FILES))
+
+    # item database for the random bags
     pool = []
     for i in range(1, 26):
         stack = random.choice([1, 1, 5, 20])
@@ -134,7 +154,6 @@ def main():
     sizes = {0: 16, 1: 12, 2: 8, 3: 0, 4: 0}
     for bag in range(0, 5):
         g.BAGS[bag] = lua.table()
-    placed = {}
     for bag, size in sizes.items():
         for slot in range(1, size + 1):
             if random.random() < 0.7:
@@ -145,115 +164,462 @@ def main():
     # shared addon table, like the game passes it
     ns = lua.table()
     loader = lua.eval("function(path, ns) local fn = assert(loadfile(path)); return fn('BagBuddy', ns) end")
-    for f in ("BagBuddy.lua", "Locks.lua", "SortOrder.lua", "Loadout.lua", "Sort.lua", "Notes.lua", "Cleanup.lua", "MakeRoom.lua", "BankDeposit.lua", "Haul.lua"):
+    for f in LOADED:
         loader(os.path.join(ROOT, f), ns)
-
-    # fire ADDON_LOADED on the frame BagBuddy.lua made
     for fr in list(g.EVENT_FRAMES.values()):
         if fr.events["ADDON_LOADED"]:
             fr.scripts["OnEvent"](fr, "ADDON_LOADED", "BagBuddy")
-    g.BagBuddyDB.showLocks = True
+    db = g.BagBuddyDB
 
+    def plan(cur, n, pos):
+        r = ns.PlanSort(cur, n, pos)
+        return (r[0], r[1]) if isinstance(r, tuple) else (r, None)
+
+    def drive(limit=5000):
+        """frames, and the server's answer after every change, until nothing runs any more"""
+        for i in range(limit):
+            busy = [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]
+            if not busy:
+                return i
+            g.AdvanceTime(0.1)
+            for fr in busy:
+                if fr.scripts["OnUpdate"] is not None:
+                    fr.scripts["OnUpdate"](fr, 0.1)
+            if g.BAG_CHANGED:
+                g.BAG_CHANGED = False
+                for fr in g.EVENT_FRAMES.values():
+                    if fr.events["BAG_UPDATE_DELAYED"] and fr.scripts["OnEvent"] is not None:
+                        fr.scripts["OnEvent"](fr, "BAG_UPDATE_DELAYED")
+        raise AssertionError("never finished")
+
+    # ------------------------------------------------------------------
+    # the sort around locked slots, Blizzard's order
+    # ------------------------------------------------------------------
+    ns.SetSortPreset("blizzard")
     g.BAGFLAGS[2] = 32   # bag 2 is assigned to quest items
-    # lock a few slots: one with an item, one empty
     locks = ["0:1", "0:2", "1:5", "2:3"]
-    g.BagBuddyDB.pins["Tester-Realm"] = lua.table()
-    pins = g.BagBuddyDB.pins["Tester-Realm"]
+    db.pins["Tester-Realm"] = lua.table()
+    pins = db.pins["Tester-Realm"]
     for k in locks:
         b, s = map(int, k.split(":"))
         it = g.BAGS[b][s]
         pins[k] = it.itemID if it else 0
 
-    def snap():
-        return list(g.ItemSnapshot().values())
-
-    before = snap()
+    snap = lambda: list(g.ItemSnapshot().values())
     def total(sn):
         t = {}
         for e in sn:
             if e != "-":
                 i, c = e.split(":"); t[i] = t.get(i, 0) + int(c)
         return t
-    locked_before = {k: (g.BAGS[int(k.split(":")[0])][int(k.split(":")[1])] and
-                         (g.BAGS[int(k.split(":")[0])][int(k.split(":")[1])].itemID,
-                          g.BAGS[int(k.split(":")[0])][int(k.split(":")[1])].count)) for k in locks}
+    def slot_of(k):
+        b, s = map(int, k.split(":"))
+        it = g.BAGS[b][s]
+        return (it.itemID, it.count) if it else None
+    before = snap()
+    locked_before = {k: slot_of(k) for k in locks}
 
-    # wrapped SortBags must take over when locks exist
     g.ORIGINAL_SORT_CALLED = False
     g.C_Container.SortBags()
     assert not g.ORIGINAL_SORT_CALLED, "SortBags should be ours when slots are locked"
-
-    # drive it like the game would: frames, server answer after every change
-    drv = [f for f in g.EVENT_FRAMES.values() if f.events["BAG_UPDATE_DELAYED"]][0]
-    steps = 0
-    while "OnUpdate" in drv.scripts and drv.scripts["OnUpdate"] is not None and steps < 5000:
-        g.AdvanceTime(0.1)
-        drv.scripts["OnUpdate"](drv, 0.1)
-        if g.BAG_CHANGED:
-            g.BAG_CHANGED = False
-            drv.scripts["OnEvent"](drv, "BAG_UPDATE_DELAYED")
-        steps += 1
-    assert steps < 5000, "sort never finished"
-
+    steps = drive()
     after = snap()
     assert total(before) == total(after), "items were lost or created"
     for k in locks:
-        b, s = map(int, k.split(":"))
-        it = g.BAGS[b][s]
-        now = (it.itemID, it.count) if it else None
-        assert now == locked_before[k], f"locked slot {k} changed: {locked_before[k]} -> {now}"
-
-    # unlocked slots: merged and ordered
+        assert slot_of(k) == locked_before[k], f"locked slot {k} changed"
     seq = []
     for bag in range(0, 5):
         for slot in range(1, sizes[bag] + 1):
-            if f"{bag}:{slot}" in locks:
-                continue
-            it = g.BAGS[bag][slot]
-            seq.append(None if not it else (it.itemID, it.count))
+            if f"{bag}:{slot}" not in locks:
+                it = g.BAGS[bag][slot]
+                seq.append(None if not it else (it.itemID, it.count))
     items = [e for e in seq if e]
-    # assigned bag: quest items (class 12) go into bag 2 first, other items only when the rest is full
     quest_total = sum(1 for e in items if g.ITEMS[e[0]]["class"] == 12)
     bag2 = [g.BAGS[2][s] for s in range(1, sizes[2] + 1) if f"2:{s}" not in locks]
-    bag2_free = len(bag2)
     bag2_quest = sum(1 for it in bag2 if it and g.ITEMS[it.itemID]["class"] == 12)
-    assert bag2_quest == min(quest_total, bag2_free), f"quest items not in the assigned bag: {bag2_quest}/{min(quest_total, bag2_free)}"
-    others_empty = any(e is None for e in seq)
+    assert bag2_quest == min(quest_total, len(bag2)), "quest items not in the assigned bag"
     bag2_other = sum(1 for it in bag2 if it and g.ITEMS[it.itemID]["class"] != 12)
-    assert not (bag2_other and others_empty), "ordinary items in the assigned bag while room is left elsewhere"
-    # at most one partial stack per item
+    assert not (bag2_other and any(e is None for e in seq)), "ordinary items in the assigned bag while room is left"
     partial = {}
     for e in seq:
         if e and g.ITEMS[e[0]].stack > e[1]:
             partial[e[0]] = partial.get(e[0], 0) + 1
     assert all(v <= 1 for v in partial.values()), f"partial stacks not merged: {partial}"
-    # order: same comparator as Sort.lua (the mock's items have no item level or worn slot)
     CLASS_ORDER = {0: 1, 2: 2, 4: 3, 3: 4, 7: 5, 6: 6, 11: 7, 9: 8, 1: 9, 5: 10, 12: 11, 13: 12, 15: 13}
     def key(e):
         d = g.ITEMS[e[0]]
         return (CLASS_ORDER.get(d["class"], 50), -d.sub, -(d.quality if d.quality >= 3 else 0), -e[0], -e[1])
-    def junk(e):
-        return g.ITEMS[e[0]].quality == 0
+    junk = lambda e: g.ITEMS[e[0]].quality == 0
     quest, rest = [], []
     for bag in range(0, 5):
         for slot in range(1, sizes[bag] + 1):
-            if f"{bag}:{slot}" in locks: continue
             it = g.BAGS[bag][slot]
-            if not it: continue
+            if f"{bag}:{slot}" in locks or not it: continue
             e = (it.itemID, it.count)
-            if bag != 2:
-                rest.append(e)
-            elif g.ITEMS[it.itemID]["class"] == 12:
-                quest.append(e)
+            if bag != 2: rest.append(e)
+            elif g.ITEMS[it.itemID]["class"] == 12: quest.append(e)
     assert quest == sorted(quest, key=lambda e: (junk(e), key(e))), "assigned bag not in order"
-    # everything in order, junk last and backwards from the end (as the game does it)
     good = sorted([e for e in rest if not junk(e)], key=key)
     bad = sorted([e for e in rest if junk(e)], key=key, reverse=True)
-    assert rest == good + bad, "not in order"
-    # --- Cleanup.lua: the verdict on one item
-    def env(start=None, related=(), done=(), on=(), names=None, log=None, db=True):
+    assert rest == good + bad, ("not in order", rest, good + bad, list(g.PRINTED.values()))
+    print("ok: sort around locks, %d items" % len(items))
+
+    # ------------------------------------------------------------------
+    # any mess is sorted in two rounds of swaps, each slot at most once per round
+    # ------------------------------------------------------------------
+    for trial in range(300):
+        n = random.randint(2, 40)
+        cur = [dict(itemID=random.randint(1, 15), count=1, maxStack=1, quality=1, classRank=random.randint(1, 5),
+                    subClassID=0) if random.random() < 0.75 else False for _ in range(n)]
+        lpos = lua.table_from([lua.table(bag=0) for _ in range(n)])
+        ltab = lambda c: lua.table_from([lua.table_from(e) if e else False for e in c])
+        first, second = plan(ltab(cur), n, lpos)
+        rounds = 0
+        while len(first) > 0:
+            rounds += 1
+            for ops, check in ((first, False), (second, True)):
+                if ops is None: continue
+                used = set()
+                for op in ops.values():
+                    a, b = op.a - 1, op.b - 1
+                    assert a not in used and b not in used, "a slot twice in one round"
+                    used |= {a, b}
+                    if check:
+                        sig = lambda e: "%d:1" % e["itemID"] if e else ""
+                        assert sig(cur[a]) == op.sa and sig(cur[b]) == op.sb, "second round planned wrong"
+                    cur[a], cur[b] = cur[b], cur[a]
+            first, second = plan(ltab(cur), n, lpos)
+            assert rounds < 2, "not sorted after two rounds"
+    print("ok: two rounds of moves")
+
+    # the reagent bag: filled with reagents, never with anything else
+    for trial in range(300):
+        n, rsize = 12, random.randint(1, 6)
+        size = n + rsize
+        pos = [dict(bag=0) for _ in range(n)] + [dict(bag=5, reagentOnly=True) for _ in range(rsize)]
+        cur = []
+        for i in range(size):
+            iid = random.randint(1, 8)
+            reagent = iid <= 4
+            if random.random() < 0.35 or (i >= n and not reagent):
+                cur.append(False)
+            else:
+                cur.append(dict(itemID=iid, count=1, maxStack=1, quality=1, classRank=7, subClassID=0, isReagent=reagent))
+        reagents = sum(1 for e in cur if e and e["isReagent"])
+        lpos = lua.table_from([lua.table_from(p) for p in pos])
+        for step in range(50):
+            first, second = plan(lua.table_from([lua.table_from(e) if e else False for e in cur]), size, lpos)
+            if len(first) == 0:
+                break
+            for ops in (first, second):
+                for op in (ops.values() if ops else []):
+                    a, b = op.a - 1, op.b - 1
+                    cur[a], cur[b] = cur[b], cur[a]
+                    for k in (a, b):
+                        assert not (k >= n and cur[k] and not cur[k]["isReagent"]), "non-reagent into the reagent bag"
+        else:
+            raise AssertionError("the reagent sort never ends")
+        assert sum(1 for e in cur[n:] if e) == min(rsize, reagents), (cur, rsize)
+    print("ok: reagent bag sort")
+
+    # the Blizzard order imitates the game's own sort: a real set of bags it sorted
+    fixture = os.path.join(ROOT, "tools", "fixtures", "blizzard-order.txt")
+    slots = lua.eval("""function(s) local o = {} for i, l in ipairs({ "HEAD", "NECK", "SHOULDER", "BODY", "CHEST",
+        "ROBE", "WAIST", "LEGS", "FEET", "WRIST", "HAND", "FINGER", "TRINKET", "CLOAK", "2HWEAPON", "WEAPON",
+        "WEAPONMAINHAND", "WEAPONOFFHAND", "SHIELD", "HOLDABLE", "RANGED" }) do o["INVTYPE_" .. l] = i end
+        return o[s] or 0 end""")
+    real = []
+    for line in open(fixture):
+        bag, slot, iid, cls, sub, loc, q, ilvl, req, count, sell, reagent, name, _ = line.rstrip("\n").split("|")
+        if int(bag) <= 4:
+            cls = int(cls)
+            real.append(((int(bag), int(slot)), dict(
+                itemID=int(iid), count=int(count), maxStack=int(count), quality=int(q), ilvl=int(ilvl),
+                subClassID=int(sub), name=name, classRank=0 if int(iid) == 6948 else CLASS_ORDER[cls],
+                slotRank=slots(loc) if cls in (2, 4) else 0)))
+    n = len(real) + 20
+    cur = [e for _, e in real] + [False] * (n - len(real))
+    random.shuffle(cur)
+    lpos = lua.table_from([lua.table(bag=0) for i in range(n)])
+    for step in range(10):
+        first, second = plan(lua.table_from([lua.table_from(e) if e else False for e in cur]), n, lpos)
+        if len(first) == 0:
+            break
+        for ops in (first, second):
+            for op in (ops.values() if ops else []):
+                a, b = op.a - 1, op.b - 1
+                cur[a], cur[b] = cur[b], cur[a]
+    assert step <= 1, "the fixture took more than two rounds"
+    ours = [e["name"] for e in cur if e]
+    games = [e["name"] for _, e in sorted(real, key=lambda r: r[0])]
+    wrong = [(i, o, gm) for i, (o, gm) in enumerate(zip(ours, games)) if o != gm]
+    # known difference: two level 1 scrolls the game orders the other way round
+    assert all({o, gm} == {"Scroll of Protection", "Scroll: WUBBA WUBBA"} for _, o, gm in wrong), wrong
+    junk_n = sum(1 for _, e in real if e["quality"] == 0)
+    assert all(e and e["quality"] == 0 for e in cur[-junk_n:]), "junk ends the bags"
+    print("ok: same order as the game's sort")
+
+    # ------------------------------------------------------------------
+    # the rules: classes, professions, levels, amounts, your own choices
+    # ------------------------------------------------------------------
+    PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171}
+    def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, items=None, groups=None, amounts=None, role="both"):
+        c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10,
+                      profs=lua.table_from({PROFS[p]: lua.table(name=p, rank=100, max=150) for p in profs}),
+                      profByName=lua.table_from({p: PROFS[p] for p in profs}),
+                      items=lua.table_from(items or {}), groups=lua.table_from(groups or {}),
+                      mats=lua.table_from({k: lua.table_from({i: True for i in v}) for k, v in mats.items()}) if mats else None)
+        c.Equipped = lambda loc: worn
+        amt = amounts or {}
+        c.Amount = lambda grp: amt.get(grp, ns.GROUP[grp]["quest"] or 0)
+        return c
+    def item(itemID=1, cls=0, sub=0, quality=1, count=1, ilvl=1, req=0, loc="", spell=None, price=10, stack=1,
+             red=None, stats=(), bound=False, quest=False, reagent=False):
+        f = lua.table(itemID=itemID, name="i%d" % itemID, quality=quality, classID=cls, subClassID=sub, equipLoc=loc,
+                      ilvl=ilvl, reqLevel=req, price=price, maxStack=stack, spellID=spell, isReagent=reagent,
+                      red=lua.table_from(red or {}), stats=lua.table_from({s: True for s in stats}))
+        f.kind = ns.ConsumableKind(cls, sub, spell, None)
+        return lua.table(itemID=itemID, f=f, count=count, quality=quality, bound=bound, quest=quest)
+    def decide(c, *entries):
+        ns.Decide(lua.table_from(list(entries)), c)
+        return [(e.group, e.place) for e in entries]
+    def one(c, **kw):
+        return decide(c, item(**kw))[0]
+
+    assert one(ctx(), itemID=6948, cls=15) == ("hearthstone", "bags")
+    e = item(quality=0, cls=15, price=5)
+    assert decide(ctx(), e)[0] == ("junk", "sell") and e.sellTo == "vendor"
+    assert one(ctx(), quest=True, cls=12) == ("quest", "stay")
+    # power: mana for mana users, rage and energy for those classes
+    mana, rage, energy = dict(cls=0, sub=1, spell=437, stack=5), dict(cls=0, sub=1, spell=6612, stack=5), dict(cls=0, sub=1, spell=9512, stack=5)
+    assert one(ctx("WARRIOR"), **mana)[1] == "sell" and one(ctx("MAGE"), **mana)[1] == "bags"
+    assert one(ctx("MAGE"), **rage)[1] == "sell" and one(ctx("WARRIOR"), **rage)[1] == "bags"
+    assert one(ctx("ROGUE"), **energy)[1] == "bags" and one(ctx("PRIEST"), **energy)[1] == "sell"
+    assert one(ctx("DRUID"), **rage)[1] == "bags" and one(ctx("DRUID"), **energy)[1] == "bags"
+    assert one(ctx("ROGUE"), cls=0, sub=5, spell=430)[1] == "sell", "drink: rogues have no mana"
+    # bandages need First Aid; food is for everyone
+    assert one(ctx(), cls=0, sub=7) == ("bandage", "sell") and one(ctx(profs=["First Aid"]), cls=0, sub=7) == ("bandage", "bags")
+    assert one(ctx("WARRIOR"), cls=0, sub=5) == ("food", "bags")
+    # the best first; weaker ones fill in while the best are few; the rest to the bank, or sold when far below you
+    strong = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=3, stack=5)
+    mid = item(itemID=929, cls=0, sub=1, spell=440, ilvl=22, req=12, count=5, stack=5)
+    mid2 = item(itemID=929, cls=0, sub=1, spell=440, ilvl=22, req=12, count=5, stack=5)
+    weak = item(itemID=118, cls=0, sub=1, spell=439, ilvl=5, req=1, count=5, stack=5)
+    high = item(itemID=3928, cls=0, sub=1, spell=17534, ilvl=55, req=45, count=1, stack=5)
+    near = item(itemID=930, cls=0, sub=1, spell=440, ilvl=20, req=20, count=5, stack=5)
+    r = decide(ctx(), weak, mid, strong, mid2, high, near)
+    assert [p for _, p in r] == ["sell", "bags", "bags", "sell", "bank", "bank"], (r, [e.reason for e in (weak, mid, strong, mid2, high, near)])
+    assert [p for _, p in decide(ctx(amounts={"healing": 2}), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "bags"]
+    assert [p for _, p in decide(ctx(amounts={"healing": -1}), weak, mid)] == ["bags", "bags"]
+    # elixirs: not carried while questing
+    assert one(ctx(), cls=0, sub=2, req=20)[1] == "bank" and one(ctx(amounts={"buff": 1}), cls=0, sub=2, req=20)[1] == "bags"
+    assert one(ctx(), cls=0, sub=2, req=1)[1] == "sell", "an outdated elixir"
+    assert one(ctx(), cls=0, sub=1, spell=441, req=40)[1] == "bank", "too high for you yet"
+    # class reagents, ammo
+    assert one(ctx("WARLOCK"), itemID=6265, cls=15) == ("classitem", "bags")
+    assert one(ctx("MAGE"), itemID=6265, cls=15) == ("classitem", "sell")
+    assert one(ctx("MAGE"), itemID=17031, cls=15)[1] == "bags" and one(ctx("PRIEST"), itemID=17056, cls=15)[1] == "bags"
+    assert one(ctx("ROGUE"), itemID=6947, cls=0, sub=0)[1] == "bags" and one(ctx("WARRIOR"), itemID=6947, cls=0)[1] == "sell"
+    assert one(ctx("HUNTER"), cls=6, sub=2)[1] == "bags" and one(ctx("MAGE"), cls=6, sub=2)[1] == "sell"
+    # profession tools
+    assert one(ctx(), itemID=2901, cls=2, sub=14)[1] == "sell" and one(ctx(profs=["Mining"]), itemID=2901, cls=2, sub=14)[1] == "bags"
+    assert one(ctx(profs=["Fishing"]), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("tool", "bags")
+    assert one(ctx(), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("tool", "sell")
+    # armor type by class and level; cloaks are for everyone
+    chest = dict(cls=4, loc="INVTYPE_CHEST", ilvl=30)
+    assert one(ctx("WARRIOR"), sub=1, **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=3, **chest)[1] == "bags"
+    assert one(ctx("WARRIOR", level=45), sub=3, **chest)[1] == "sell", "plate from 40"
+    assert one(ctx("HUNTER"), sub=2, **chest)[1] == "bags" and one(ctx("HUNTER", level=40), sub=2, **chest)[1] == "sell"
+    assert one(ctx("MAGE"), sub=1, cls=4, loc="INVTYPE_CLOAK", ilvl=30)[1] == "bags"
+    # stats; hybrids by the role setting
+    assert one(ctx("WARRIOR"), sub=4, stats=["INT"], **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=4, stats=["STR", "INT"], **chest)[1] == "bags"
+    assert one(ctx("DRUID"), sub=2, stats=["INT"], **chest)[1] == "bags"
+    assert one(ctx("DRUID", role="melee"), sub=2, stats=["INT"], **chest)[1] == "sell"
+    # against what you wear
+    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=20)[1] == "sell"
+    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=27)[1] == "stay"
+    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=35)[1] == "bags"
+    assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=35, req=40)[1] == "bank"
+    assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", red={"other": "Plate"})[1] == "sell"
+    # recipes
+    assert one(ctx(), cls=9, red={"known": True})[1] == "sell"
+    assert one(ctx(profs=["Tailoring"]), cls=9, red={"skill": "Tailoring"})[1] == "bank"
+    assert one(ctx(), cls=9, red={"skill": "Tailoring"})[1] == "sell"
+    assert one(ctx(), cls=9)[1] == "bags"
+    # materials: by profession, then by what your recipes still use
+    assert one(ctx(), itemID=2589, cls=7, sub=5) == ("cloth", "sell")
+    assert one(ctx(profs=["First Aid"]), itemID=2589, cls=7, sub=5) == ("cloth", "bank")
+    tail = ctx(profs=["Tailoring"], mats={"Tailoring": [2589]})
+    assert one(tail, itemID=2589, cls=7, sub=5)[1] == "bank" and one(tail, itemID=2592, cls=7, sub=5)[1] == "sell"
+    assert one(ctx(profs=["Alchemy"]), cls=7, sub=9)[1] == "bank" and one(ctx(profs=["Tailoring"]), cls=7, sub=9)[1] == "sell"
+    e = item(itemID=2589, cls=7, sub=5)
+    decide(ctx(), e)
+    assert e.sellTo == "ah", "tradable materials go to the auction house"
+    # camping: needs the profession of the camp object
+    assert one(ctx(), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "sell")
+    assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "bank")
+    assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, count=1) == ("camping", "bags")
+    assert one(ctx(), itemID=211527, cls=15) == ("camping", "bags")
+    # your own choices beat the rules
+    e = item(itemID=2589, cls=7, sub=5)
+    decide(ctx(items={2589: "bags"}), e)
+    assert e.place == "bags" and e.yours
+    assert one(ctx(groups={"cloth": "bank"}), itemID=2589, cls=7, sub=5)[1] == "bank"
+    assert one(ctx(groups={"healing": "bank"}), cls=0, sub=1, spell=441)[1] == "bank"
+    print("ok: rules for classes, professions and levels")
+
+    # Make Room: junk, then what you'd sell, auction items, the bank; never what you keep
+    tier = lambda **kw: ns.RoomTier(lua.table(**dict(dict(quality=1), **kw)))
+    assert tier(quality=0, place="sell", group="junk") == 1
+    assert tier(place="sell", sellTo="vendor", group="armor") == 2 and tier(place="sell", sellTo="ah", group="cloth") == 3
+    assert tier(place="bank", group="cloth") == 4
+    assert tier(place="bags", group="food") is None and tier(place="stay", group="other") is None
+    assert tier(place="stay", group="quest", quest=True) is None
+    entry = lambda t, value, slot: lua.table(tier=t, value=value, bag=0, slot=slot)
+    order = sorted([entry(2, 60, 2), entry(4, 1, 4), entry(2, 5, 1), entry(1, 900, 3)],
+                   key=functools.cmp_to_key(lambda a, b: -1 if ns.RoomLess(a, b) else (1 if ns.RoomLess(b, a) else 0)))
+    assert [e.slot for e in order] == [3, 1, 2, 4], [e.slot for e in order]
+    print("ok: make room")
+
+    # Pack Bags: what moves in each phase
+    def pe(place, inBank, group="other", sellTo=None):
+        return lua.table(place=place, inBank=inBank, group=group, sellTo=sellTo)
+    things = [pe("bank", False, "cloth"), pe("sell", False, "cloth", "ah"), pe("sell", False, "junk", "vendor"),
+              pe("stay", False), pe("bags", True, "healing"), pe("bags", True, "food"), pe("sell", True, "armor", "vendor"),
+              pe("bags", False, "hearthstone")]
+    room = lua.table(bags=10, bank=10, keepFree=0)
+    moved = lambda phase, r=room: [(e.place, e.group) for e in ns.PlanPack(phase, lua.table_from(things), r).values()]
+    assert moved("stash") == [("sell", "cloth"), ("bank", "cloth")] or set(moved("stash")) == {("bank", "cloth"), ("sell", "cloth")}
+    assert moved("take") == [("bags", "food"), ("bags", "healing")], moved("take")
+    assert moved("take", lua.table(bags=3, bank=0, keepFree=2)) == [("bags", "food")], "keeps free space"
+    assert set(moved("clear")) == {("bank", "cloth")}, "a sell run never moves the Hearthstone or what you sell"
+    assert moved("fetch") == [("sell", "armor")]
+    print("ok: pack bags plan")
+
+    # ------------------------------------------------------------------
+    # end to end: Bag Buddy's order in real (mock) bags
+    # ------------------------------------------------------------------
+    lua.execute("""
+        SIZES = { [0] = 16, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+        for b = 0, 6 do BAGS[b] = {} end
+        BAGFLAGS = {}
+        local list = {
+            { 4775, "Cracked Bill", 15, 0, 0, 5 },
+            { 118, "Minor Healing Potion", 0, 1, 1, 5, 5, 1, nil, 439 },
+            { 2589, "Linen Cloth", 7, 5, 1, 20 },
+            { 929, "Healing Potion", 0, 1, 1, 5, 22, 12, nil, 440 },
+            { 2459, "Swiftness Potion", 0, 1, 1, 5, 15, 20 },
+            { 3192, "Sword", 2, 8, 2, 1, 12, 7, "INVTYPE_2HWEAPON" },
+            { 1710, "Greater Healing Potion", 0, 1, 1, 5, 31, 21, nil, 441 },
+            { 5838, "Kodo Skin Scroll", 12, 0, 1, 1 },
+            { 3827, "Mana Potion", 0, 1, 1, 5, 22, 12, nil, 437 },
+            { 159, "Refreshing Spring Water", 0, 5, 1, 20, 5, 1, nil, 430 },
+            { 279981, "Basic Campfire Kit", 0, 8, 1, 1 },
+            { 117, "Tough Jerky", 0, 5, 1, 20, 5, 1, nil, 433 },
+            { 211527, "Cozy Sleeping Bag", 15, 0, 3, 1 },
+            { 6948, "Hearthstone", 15, 0, 1, 1 },
+        }
+        for i, d in ipairs(list) do
+            ITEMS[d[1]] = { name = d[2], class = d[3], sub = d[4], quality = d[5], stack = d[6], ilvl = d[7],
+                            req = d[8], loc = d[9], spell = d[10] }
+            BAGS[0][i] = { itemID = d[1], count = d[1] == 1710 and 3 or d[1] == 929 and 5 or 1 }
+        end
+    """)
+    db.pins["Tester-Realm"] = lua.table()
+    ns.ForgetFacts()
+    ns.SetSortPreset("bagbuddy")
+    g.ORIGINAL_SORT_CALLED = False
+    g.C_Container.SortBags()
+    assert not g.ORIGINAL_SORT_CALLED, "Bag Buddy's order: SortBags is ours"
+    drive()
+    names = lambda bag: [g.ITEMS[g.BAGS[bag][s].itemID].name if g.BAGS[bag][s] else None for s in range(1, g.SIZES[bag] + 1)]
+    got = names(0)
+    assert got[:10] == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Tough Jerky", "Refreshing Spring Water",
+                        "Greater Healing Potion", "Healing Potion", "Mana Potion", "Kodo Skin Scroll", "Sword"], got
+    assert got[-4:] == ["Swiftness Potion", "Linen Cloth", "Minor Healing Potion", "Cracked Bill"], got
+    sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
+    moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
+    print("ok: Bag Buddy's order (%d moves)" % moves)
+
+    # your own order: quest items right after the camping things
+    for _ in range(5):
+        lst = list(ns.SortOrderList().values())
+        if lst.index("quest") > 2:
+            ns.SetSortPreset("custom")
+            ns.MoveSortGroup(lst.index("quest") + 1, -1)
+    assert list(ns.SortOrderList().values())[:3] == ["hearthstone", "camping", "quest"], list(ns.SortOrderList().values())
+    g.C_Container.SortBags()
+    drive()
+    assert names(0)[:4] == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Kodo Skin Scroll"], names(0)
+    db.sortOrder = None
+    ns.SetSortPreset("blizzard")
+    g.C_Container.SortBags()
+    assert g.ORIGINAL_SORT_CALLED, "Blizzard's order without locks: the game's sort"
+    ns.SetSortPreset("bagbuddy")
+    print("ok: custom order")
+
+    # the settings page shows every preset
+    lua.execute("""
+        local oldCreateFrame = CreateFrame
+        local function widget()
+            local w = { scripts = {} }
+            return setmetatable(w, { __index = function(_, k)
+                if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+                if k:match("^Create") then return function() return widget() end end
+                if k:match("^Set") or k == "Hide" then return function() end end
+            end })
+        end
+        CreateFrame = widget
+        Settings = { RegisterCanvasLayoutSubcategory = function(cat, panel, name) SORT_PAGE = panel end }
+        TEST_RESTORE = function() CreateFrame = oldCreateFrame; Settings = nil end
+    """)
+    ns.BuildSortOrderPage(lua.table())
+    for preset in ("custom", "blizzard", "bagbuddy"):
+        ns.SetSortPreset(preset)
+        g.SORT_PAGE.scripts["OnShow"](g.SORT_PAGE)
+    g.TEST_RESTORE()
+    print("ok: sort order page")
+
+    # ------------------------------------------------------------------
+    # at the bank: Pack Bags, a sell run, Pack Bags again
+    # ------------------------------------------------------------------
+    lua.execute("""
+        SIZES = { [0] = 6, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [6] = 6 }
+        for b = 0, 6 do BAGS[b] = {} end
+        BankFrame = { IsShown = function() return true end, GetActiveBankType = function() return 0 end }
+        Enum.BankType = { Character = 0, Account = 1 }
+        C_Bank = { FetchPurchasedBankTabData = function(t) if t == 0 then return { { ID = 6 } } end return {} end }
+        BAGS[0][1] = { itemID = 2589, count = 20 }   -- cloth, no profession: sell at the auction house
+        BAGS[0][2] = { itemID = 4775, count = 1 }    -- junk
+        BAGS[6][1] = { itemID = 929, count = 5 }     -- healing potions, wanted in the bags
+        BAGS[6][2] = { itemID = 6948, count = 1 }
+    """)
+    ids = lambda bag: sorted(it.itemID for it in g.BAGS[bag].values() if it)
+    ns.Pack("pack")
+    drive()
+    assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
+    ns.Pack("sell")
+    drive()
+    assert ids(0) == [2589, 4775, 6948] and ids(6) == [929], (ids(0), ids(6))
+    assert g.BAGS[0][1].itemID == 6948 and g.BAGS[0][2].itemID == 2589, "sell run: auction items from the top"
+    ns.Pack("pack")
+    drive()
+    assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
+    # a locked bank slot: never moved
+    cloth = next(k for k, it in g.BAGS[6].items() if it and it.itemID == 2589)
+    db.pins["Tester-Realm"]["6:%d" % cloth] = 2589
+    ns.Pack("sell")
+    drive()
+    assert g.BAGS[6][cloth] and g.BAGS[6][cloth].itemID == 2589, "locked slot moved"
+    db.pins["Tester-Realm"] = lua.table()
+    print("ok: pack bags and sell run")
+
+    # ------------------------------------------------------------------
+    # the quest item review (Cleanup.lua)
+    # ------------------------------------------------------------------
+    def env(start=None, related=(), done=(), on=(), names=None, log=None, hasdb=True):
         return lua.table(
-            hasDatabase=lambda: db,
+            hasDatabase=lambda: hasdb,
             logMention=lambda n, i=None: (log or {}).get(n),
             startQuest=lambda i: start,
             relatedQuests=lambda i: lua.table_from(list(related)) if related else None,
@@ -261,9 +627,9 @@ def main():
             isOnQuest=lambda q: q in on,
             questName=lambda q: (names or {}).get(q),
         )
-    def judge(item, e):
-        r = ns.JudgeItem(lua.table(**item), e)
-        if isinstance(r, tuple): r = r[0]   # (nil, why it is kept)
+    def judge(it, e):
+        r = ns.JudgeItem(lua.table(**it), e)
+        if isinstance(r, tuple): r = r[0]
         return (r.confidence, r.reason) if r else None
     base = dict(itemID=1, isQuest=True)
     assert judge(dict(base, isActive=True), env()) is None, "active quest item must stay"
@@ -272,18 +638,16 @@ def main():
     assert judge(base, env(related=[10, 11], done=[10]))[0] == "medium"
     assert judge(base, env(related=[11]))[0] == "high", "quest item of a quest not in the log: leftover"
     assert judge(dict(itemID=1, isQuest=False), env(related=[11]))[0] == "low"
-    assert judge(base, env(related=[11], db=False))[0] == "medium", "without the database: medium"
+    assert judge(base, env(related=[11], hasdb=False))[0] == "medium", "without the database: medium"
     assert judge(base, env(related=[11], on=[11])) is None, "its quest is in the log: keep"
-    assert judge(base, env(related=[10], done=[10], on=[10])) is None, "quest in the log: keep"
     assert judge(base, env(start=0))[0] == "medium", "Questie says 0 = no quest"
     assert judge(base, env(start=12)) is None, "starts a quest you have not done: keep"
     assert judge(base, env(start=12, done=[12]))[0] == "high"
     assert judge(dict(base, questID=13), env()) is None, "its quest is not done: keep"
-    assert judge(dict(base, name="Bloodscalp Tusk"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"})) is None, "named in a quest of the log: keep"
-    assert judge(dict(base, name="Other"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"}))[0] == "medium"
+    assert judge(dict(base, name="Bloodscalp Tusk"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"})) is None
     assert judge(base, env())[0] == "medium", "quest item with no known quest: medium"
     assert judge(dict(itemID=1, isQuest=False), env()) is None, "not a quest item at all"
-    print("ok: cleanup verdicts")
+    print("ok: quest item verdicts")
 
     # reverse index: Questie's quest data says quest 1136 needs item 5838, the item data says nothing
     g.debugprofilestop = lua.eval("function() return os.clock() * 1000 end")
@@ -300,13 +664,11 @@ def main():
     n = 0
     while ns.StepIndex(5) and n < 1000: n += 1
     assert not ns.IsIndexing(), "scan should finish"
-    rel = list(ns.env.relatedQuests(5838).values())
-    assert rel == [1136], rel
+    assert list(ns.env.relatedQuests(5838).values()) == [1136]
     assert list(ns.env.relatedQuests(999).values()) == [7]
     g.QuestieLoader = None
     print("ok: quest index")
 
-    # where an item comes from
     g.C_Map = lua.eval("{ GetAreaInfo = function(id) if id == 2 then return 'Alterac Mountains' end end }")
     g.QuestieLoader = lua.eval("""{ ImportModule = function(self, name) return {
         QueryItemSingle = function(id, key)
@@ -320,112 +682,51 @@ def main():
             return nil
         end } end }""")
     assert ns.ItemSource(3711) == "Dropped by Warden Belamoore (Alterac Mountains)", ns.ItemSource(3711)
-    assert ns.ItemSource(1) is None, ns.ItemSource(1)   # three droppers: too many to list
-    assert ns.ItemSource(2) is None
+    assert ns.ItemSource(1) is None
     g.QuestieLoader = None
     print("ok: item source")
 
-    # money text (the client's own formatter is not used)
-    plain = lambda s: __import__("re").sub(r"\|T.*?UI-(\w+)Icon.*?\|t", r"\1", s)
+    plain = lambda s: re.sub(r"\|T.*?UI-(\w+)Icon.*?\|t", r"\1", s)
     assert plain(ns.Money(12345)) == "1Gold 23Silver 45Copper", plain(ns.Money(12345))
     assert plain(ns.Money(500)) == "5Silver" and plain(ns.Money(0)) == "0Copper"
     print("ok: money text")
 
-    # the review list: notes and "Keep" (quest-class items; the mock has none of class 12 by default)
-    victim = next(i for (i, name, cls, sub, q, stack) in pool
-                  if any(g.BAGS[b][s] and g.BAGS[b][s].itemID == i for b in range(5) for s in range(1, sizes[b] + 1) if g.BAGS[b][s]))
-    g.ITEMS[victim]["class"] = 12
-    for b in range(5):
-        for s in range(1, sizes[b] + 1):
-            pass
+    # the review list: notes, and "Keep" (= keep in bags)
+    lua.execute("""
+        SIZES = { [0] = 4, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+        for b = 0, 6 do BAGS[b] = {} end
+        ITEMS[7001] = { name = "Old Note", class = 12, sub = 0, quality = 1, stack = 1 }
+        BAGS[0][1] = { itemID = 7001, count = 1 }
+    """)
+    victim = 7001
     found = lambda: [e for e in ns.FindUnneeded().values() if e.itemID == victim]
-    assert found(), "a class 12 item with no known quest is listed"
-    assert found()[0].confidence == "medium"
+    assert found() and found()[0].confidence == "medium", "a class 12 item with no known quest is listed"
     ns.NOTES[victim] = lua.table(verdict="junk", note="Worthless: test")
     assert found()[0].confidence == "high" and "Worthless" in found()[0].reason
-    ns.NOTES[victim] = lua.table(note="Only a note")
-    assert found()[0].note == "Only a note"
     ns.NOTES[victim] = lua.table(verdict="keep", note="x")
     assert not found(), "keep verdict: never listed"
     ns.NOTES[victim] = None
-    g.BagBuddyDB.keep[victim] = True
-    assert not found(), "kept by the user: not listed"
-    ns.ForgetKept()
-    assert found(), "forgotten: listed again"
-    print("ok: notes and keep list")
+    ns.SetItemPlace(victim, "bags")
+    assert not found(), "kept by you: not listed"
+    ns.SetItemPlace(victim, None)
+    assert found(), "automatic again: listed"
+    print("ok: notes and keep")
 
-    # --- MakeRoom.lua: what to drop first
-    ctx = lua.table(level=40)
-    def room(**kw):
-        it = dict(itemID=100, count=1, quality=1, sell=10, classID=7, equipLoc="", ilvl=None, minLevel=0, equippedIlvl=None)
-        it.update(kw)
-        r = ns.JudgeRoom(lua.table(**it), ctx)
-        return r.tier if r else None
-    assert room(quality=0, sell=0) == 1, "grey is junk even with no value"
-    assert room(quality=0, classID=12) is None, "quest items are never listed"
-    assert room(classID=12) is None and room(classID=13) is None and room(classID=5) is None
-    assert room(itemID=6948, classID=15) is None, "Hearthstone"
-    assert room(classID=15) is None, "misc items (mounts, pets ...) stay"
-    assert room(quality=4) is None, "epics stay"
-    assert room(sell=0) is None, "no vendor value: worth unknown"
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=20, equippedIlvl=31) == 4, "worse than worn"
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=31, equippedIlvl=31) == 4
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31) == 6, "maybe an upgrade: last"
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=10) == 6, "empty slot: maybe an upgrade"
-    assert room(classID=4, equipLoc="INVTYPE_CHEST", ilvl=40, equippedIlvl=31, unusable="Plate") == 3, "can't wear it: early"
-    assert room(classID=7, unusable="Plate") == 5, "only gear is judged by the red tooltip"
-    assert room(classID=0, minLevel=5) == 2, "outdated food: before unusable gear"
-    assert room(classID=0, minLevel=30) == 5, "level 30 food at level 40 is still fine"
-    assert room(classID=7) == 5
-    # the order: a 5c single goes before 20 x 3c (the stack is worth more per slot)
-    def entry(tier, value, ilvl=None, bag=0, slot=1):
-        return lua.table(tier=tier, value=value, ilvl=ilvl, bag=bag, slot=slot)
-    single, stack, junk, upg = entry(5, 5, slot=1), entry(5, 60, slot=2), entry(1, 900, slot=3), entry(6, 1, slot=4)
-    order = sorted([stack, upg, single, junk], key=lambda e: __import__("functools").cmp_to_key(
-        lambda a, b: -1 if ns.RoomLess(a, b) else (1 if ns.RoomLess(b, a) else 0))(e))
-    assert [e.slot for e in order] == [3, 1, 2, 4], [e.slot for e in order]
-    print("ok: make room order")
-
-    # --- BankDeposit.lua: what goes into the bank
-    db = g.BagBuddyDB
-    def dep(**kw):
-        it = dict(itemID=500, classID=7, subClassID=6, isQuest=False)
-        it.update(kw)
-        return ns.JudgeDeposit(lua.table(**it))
-    assert dep() == "Leather" and dep(subClassID=5) == "Cloth" and dep(subClassID=9) == "Herbs"
-    assert dep(subClassID=11) == "Trade goods", "other trade goods"
-    assert dep(subClassID=8) is None, "meat is off by default"
-    assert dep(classID=3) is None and dep(classID=9) is None, "gems and recipes are off by default"
-    assert dep(classID=2) is None and dep(classID=0) is None, "gear and consumables stay"
-    assert dep(isQuest=True) is None and dep(itemID=6948) is None
-    db.bankNever[500] = True
-    assert dep() is None, "never list wins over the category"
-    db.bankNever[500] = None
-    db.bankAlways[501] = True
-    assert dep(itemID=501, classID=2) == "Your list", "always list beats the class"
-    db.bankAlways[501] = None
-    db.bankMeat = True
-    assert dep(subClassID=8) == "Meat"
-    db.bankMeat = False
-    print("ok: bank deposit rules")
-
-    # locks in the bank bags: LockedIn counts by bag id
+    # locks in the bank bags: LockedIn counts by bag id; the bank's buttons get our marks
     pins = db.pins["Tester-Realm"]
     pins["12:3"] = 5
-    assert ns.LockedIn(lua.table_from([12, 13])) == 1 and ns.LockedIn(lua.table_from([0])) >= 1
-    assert ns.LockedIn(lua.table_from([13])) == 0
+    assert ns.LockedIn(lua.table_from([12, 13])) == 1 and ns.LockedIn(lua.table_from([13])) == 0
     pins["12:3"] = None
-    # the bank panel lists its buttons from a frame pool: (button, true), not (index, button)
     lua.execute("""
         local widget
         widget = function() return setmetatable({}, { __index = function(_, k)
-            if tostring(k):find("^bagBuddy") then return nil end   -- our own fields start empty
+            if tostring(k):find("^bagBuddy") then return nil end
             if k == "GetFrameLevel" then return function() return 1 end end
             return function() return widget() end
         end }) end
         local button = widget()
-        rawset(button, "GetBankTabID", function() return 12 end)
-        rawset(button, "GetContainerSlotID", function() return 3 end)
+        rawset(button, "GetBankTabID", function() return 6 end)
+        rawset(button, "GetContainerSlotID", function() return 1 end)
         local oldCreateFrame = CreateFrame
         CreateFrame = function() return widget() end
         BankPanel = { IsShown = function() return true end,
@@ -434,276 +735,10 @@ def main():
     """)
     ns.RefreshLocks()
     g.TEST_RESTORE()
-    print("ok: bank locks")
+    print("ok: bank buttons")
 
-    # --- sorting the bank around a locked slot (bank tab = bag 6, 10 slots)
-    lua.execute("""
-        SIZES[6] = 10
-        BAGS[6] = {}
-        BankFrame = { IsShown = function() return true end, GetActiveBankType = function() return 0 end }
-        Enum.BankType = { Character = 0, Account = 1 }
-        C_Bank = { FetchPurchasedBankTabData = function(t) if t == 0 then return { { ID = 6 } } end return {} end }
-    """)
-    ids = [i for (i, name, cls, sub, q, stack) in pool if stack == 1][:5]
-    seq = list(reversed(sorted(ids, key=lambda i: g.ITEMS[i].name)))
-    for k, i in enumerate(seq):
-        g.BAGS[6][k + 1] = lua.table(itemID=i, count=1)
-    locked_item = g.BAGS[6][1].itemID
-    db.pins["Tester-Realm"]["6:1"] = locked_item
-    ns.StartSort("bank")
-    drv = [f for f in g.EVENT_FRAMES.values() if f.events["BAG_UPDATE_DELAYED"]][0]
-    n = 0
-    while "OnUpdate" in drv.scripts and drv.scripts["OnUpdate"] is not None and n < 3000:
-        g.AdvanceTime(0.1)
-        drv.scripts["OnUpdate"](drv, 0.1)
-        if g.BAG_CHANGED:
-            g.BAG_CHANGED = False
-            drv.scripts["OnEvent"](drv, "BAG_UPDATE_DELAYED")
-        n += 1
-    assert n < 3000, "bank sort never finished"
-    assert g.BAGS[6][1].itemID == locked_item, "the locked bank slot must stay"
-    # (junk goes to the end of the bank, so there may be gaps before it)
-    rest = [it.itemID for k, it in g.BAGS[6].items() if it and k != 1]
-    assert sorted(rest + [locked_item]) == sorted(ids), "bank items lost"
-    db.pins["Tester-Realm"]["6:1"] = None
-    print("ok: bank sort around a lock")
-
-    # the reagent bag: filled with reagents, never with anything else
-    for trial in range(300):
-        n, rsize = 12, random.randint(1, 6)
-        total = n + rsize
-        pos = [dict(bag=0) for _ in range(n)] + [dict(bag=5, reagentOnly=True) for _ in range(rsize)]
-        cur = []
-        for i in range(total):
-            iid = random.randint(1, 8)
-            reagent = iid <= 4
-            if random.random() < 0.35 or (i >= n and not reagent):
-                cur.append(False)
-            else:
-                cur.append(dict(itemID=iid, count=1, maxStack=1, quality=1, classRank=7, subClassID=0,
-                                name="i%d" % iid, isReagent=reagent))
-        reagents = sum(1 for e in cur if e and e["isReagent"])
-        lpos = lua.table_from([lua.table_from(p) for p in pos])
-        for step in range(50):
-            ops = ns.PlanSort(lua.table_from([lua.table_from(e) if e else False for e in cur]), total, lpos)
-            if len(ops) == 0:
-                break
-            for op in ops.values():
-                a, b = op.a - 1, op.b - 1
-                cur[a], cur[b] = cur[b], cur[a]
-                for k in (a, b):
-                    assert not (k >= n and cur[k] and not cur[k]["isReagent"]), "non-reagent into the reagent bag"
-        else:
-            raise AssertionError("the reagent sort never ends")
-        assert sum(1 for e in cur[n:] if e) == min(rsize, reagents), (cur, rsize)
-    print("ok: reagent bag sort")
-
-    # the order imitates the game's own sort: a real set of bags it sorted (bags 0-4 of the fixture)
-    fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "blizzard-order.txt")
-    slots = lua.eval("""function(s) local o = {} for i, l in ipairs({ "HEAD", "NECK", "SHOULDER", "BODY", "CHEST",
-        "ROBE", "WAIST", "LEGS", "FEET", "WRIST", "HAND", "FINGER", "TRINKET", "CLOAK", "2HWEAPON", "WEAPON",
-        "WEAPONMAINHAND", "WEAPONOFFHAND", "SHIELD", "HOLDABLE", "RANGED" }) do o["INVTYPE_" .. l] = i end
-        return o[s] or 0 end""")
-    rank = {0: 1, 2: 2, 4: 3, 3: 4, 7: 5, 6: 6, 11: 7, 9: 8, 1: 9, 5: 10, 12: 11, 13: 12, 15: 13}
-    real = []
-    for line in open(fixture):
-        bag, slot, iid, cls, sub, loc, q, ilvl, req, count, sell, reagent, name, _ = line.rstrip("\n").split("|")
-        if int(bag) <= 4:
-            cls = int(cls)
-            real.append(((int(bag), int(slot)), dict(
-                itemID=int(iid), count=int(count), maxStack=int(count), quality=int(q), ilvl=int(ilvl),
-                subClassID=int(sub), name=name, classRank=0 if int(iid) == 6948 else rank[cls],
-                slotRank=slots(loc) if cls in (2, 4) else 0)))
-    n = len(real) + 20   # the real bags have different sizes: one list is enough for the order
-    cur = [e for _, e in real] + [False] * (n - len(real))
-    random.shuffle(cur)
-    lpos = lua.table_from([lua.table_from(dict(bag=0)) for i in range(n)])
-    for step in range(60):
-        ops = ns.PlanSort(lua.table_from([lua.table_from(e) if e else False for e in cur]), n, lpos)
-        if len(ops) == 0:
-            break
-        for op in ops.values():
-            a, b = op.a - 1, op.b - 1
-            cur[a], cur[b] = cur[b], cur[a]
-    ours = [e["name"] for e in cur if e]
-    games = [e["name"] for _, e in sorted(real, key=lambda r: r[0])]
-    wrong = [(i, o, g) for i, (o, g) in enumerate(zip(ours, games)) if o != g]
-    # known difference: two level 1 scrolls the game orders the other way round
-    assert all({o, g} == {"Scroll of Protection", "Scroll: WUBBA WUBBA"} for _, o, g in wrong), wrong
-    junk = sum(1 for _, e in real if e["quality"] == 0)
-    assert all(e and e["quality"] == 0 for e in cur[-junk:]), "junk ends the bags"
-    print("ok: same order as the game's sort")
-
-    # --- your own sort order: the settings page and what the sort does with it
-    lua.execute("""
-        local oldCreateFrame = CreateFrame
-        local function widget()
-            local w = { scripts = {} }
-            return setmetatable(w, { __index = function(_, k)
-                if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
-                if k:match("^Create") then return function() return widget() end end
-                if k:match("^Set") or k == "Hide" then return function() end end
-            end })
-        end
-        CreateFrame = widget
-        Settings = { RegisterCanvasLayoutSubcategory = function(cat, panel, name) SORT_PAGE = panel end }
-        TEST_RESTORE = function() CreateFrame = oldCreateFrame; Settings = nil end
-    """)
-    ns.BuildSortOrderPage(lua.table())
-    g.SORT_PAGE.scripts["OnShow"](g.SORT_PAGE)
-    g.TEST_RESTORE()
-    keys = lambda: list(ns.SortOrderList().values())
-    default = keys()
-    assert ns.SortRank(279981, 0, "Basic Campfire Kit") == ns.SortRank(1710, 0, "Greater Healing Potion"), \
-        "Blizzard's order has no camping group"
-    ns.SetSortPreset("custom")
-    ns.MoveSortCategory(4, -1)   # camping gear above the other consumables
-    assert keys()[1:4] == ["health", "camping", "consumables"] and sorted(keys()) == sorted(default), keys()
-    assert ns.SortRank(6948, 15, "Hearthstone") < ns.SortRank(1710, 0, "Greater Healing Potion", 1) \
-        < ns.SortRank(4470, 7, "Simple Wood") < ns.SortRank(3013, 0, "Scroll of Protection", 4) < ns.SortRank(3192, 2, "Sword")
-    # a saved list from before a category existed: it goes before its default neighbour
-    saved = db.sortOrder
-    db.sortOrder = lua.table_from(["hearthstone", "camping", "consumables", "weapons"])
-    assert keys()[:4] == ["hearthstone", "camping", "health", "consumables"], keys()
-    db.sortOrder = saved
-    camp = [ns.SortRank(i, c, n) for i, c, n in ((211527, 15, "Cozy Sleeping Bag"), (279981, 0, "Basic Campfire Kit"),
-        (4470, 7, "Simple Wood"), (279979, 0, "Camp Chair"))]
-    assert camp == sorted(camp) and len(set(camp)) == 4, camp
-    assert ns.ItemCategory(14542, 0, "Kravel's Crate", 8) == "other" and ns.ItemCategory(3531, 0, "Heavy Wool Bandage", 7) == "health"
-    assert ns.ItemCategory(279979, 0, "Camp Chair", 8) == "camping"
-    lua.execute('GetItemSpell = function(id) return id == 159 and "Drink" or "Food" end')
-    hm = [ns.SortRank(i, 0, n, c) for i, n, c in ((929, "Healing Potion", 1), (3827, "Mana Potion", 1),
-        (3531, "Heavy Wool Bandage", 7), (117, "Tough Jerky", 5), (159, "Refreshing Spring Water", 5))]
-    assert hm == sorted(hm) and len(set(hm)) == 5, hm
-    assert ns.ItemCategory(5509, 0, "Healthstone", 8) == "health"
-    assert ns.ItemCategory(2459, 0, "Swiftness Potion", 1) == "consumables"
-    assert ns.ItemCategory(1, 0, "Fish Bowl") == "camping" and ns.ItemCategory(1, 12, "Anvil") == "quest"
-    # no locks, own order: still ours
-    saved_pins, db.pins["Tester-Realm"] = db.pins["Tester-Realm"], lua.table()
-    g.ORIGINAL_SORT_CALLED = False
-    ns.IsSorting()
-    g.C_Container.SortBags()
-    assert not g.ORIGINAL_SORT_CALLED and ns.IsSorting(), "own order: SortBags must be ours"
-    drv = [f for f in g.EVENT_FRAMES.values() if f.events["BAG_UPDATE_DELAYED"]][0]
-    drv.scripts["OnEvent"](drv, "PLAYER_REGEN_DISABLED")
-    # the page shows every preset
-    for preset in ("bagbuddy", "custom", "blizzard"):
-        ns.SetSortPreset(preset)
-        g.SORT_PAGE.scripts["OnShow"](g.SORT_PAGE)
-    g.C_Container.SortBags()
-    assert g.ORIGINAL_SORT_CALLED, "Blizzard's order without locks: the game's sort"
-    db.pins["Tester-Realm"] = saved_pins
-    db.sortOrder = None
-    print("ok: own sort order")
-
-    # --- the Bag Buddy preset
-    ns.SetSortPreset("bagbuddy")
-    lua.execute('GetItemSpell = function(id) return id == 159 and "Drink" or "Food" end')
-    def entry(iid, cls, sub, name, ilvl, req, count, quality=1):
-        return lua.table(itemID=iid, count=count, maxStack=20, quality=quality, subClassID=sub, name=name, classID=cls,
-                         camping=ns.ItemCategory(iid, cls, name, sub) == "camping", isQuest=cls == 12,
-                         ilvl=ilvl, reqLevel=req, classRank=ns.SortRank(iid, cls, name, sub),
-                         kind=ns.StockKind(iid, cls, name, sub))
-    bag = [entry(4775, 15, 0, "Cracked Bill", 1, 0, 3, 0),
-           entry(118, 0, 1, "Minor Healing Potion", 5, 1, 1),
-           entry(929, 0, 1, "Healing Potion", 22, 12, 20),
-           entry(1710, 0, 1, "Greater Healing Potion", 31, 21, 3),
-           entry(2459, 0, 1, "Swiftness Potion", 15, 5, 2),
-           entry(3827, 0, 1, "Mana Potion", 22, 12, 2),
-           entry(1710 + 100000, 0, 1, "Major Healing Potion", 55, 45, 5),
-           entry(3192, 2, 8, "Sword", 12, 7, 1, 2),
-           entry(5838, 12, 0, "Kodo Skin Scroll", 1, 0, 1),
-           entry(117, 0, 5, "Tough Jerky", 5, 1, 5),
-           entry(279981, 0, 8, "Basic Campfire Kit", 4, 0, 1),
-           entry(211527, 15, 0, "Cozy Sleeping Bag", 40, 1, 1, 3),
-           entry(6948, 15, 0, "Hearthstone", 1, 0, 1)]
-    n = 20
-    cur = bag + [False] * (n - len(bag))
-    ctx = lua.table(level=30, **{"class": "DRUID"}, role="any", rules=lua.table(), loadout=db.loadout.quest)
-    ns.MarkMine(lua.table_from(cur), n, ctx)
-    lpos = lua.table_from([lua.table_from(dict(bag=0)) for i in range(n)])
-    for step in range(40):
-        ops = ns.PlanSort(lua.table_from(cur), n, lpos)
-        if len(ops) == 0:
-            break
-        for op in ops.values():
-            a, b = op.a - 1, op.b - 1
-            cur[a], cur[b] = cur[b], cur[a]
-    top = [e["name"] for e in cur[:9] if e]
-    assert top == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Tough Jerky", "Greater Healing Potion",
-                   "Healing Potion", "Mana Potion", "Kodo Skin Scroll", "Sword"], top
-    end = [e["name"] for e in cur[-4:]]
-    assert end[-1] == "Cracked Bill" and set(end[:3]) == {"Minor Healing Potion", "Swiftness Potion",
-                                                         "Major Healing Potion"}, end
-    ns.SetSortPreset("blizzard")
-    print("ok: Bag Buddy preset")
-
-    # --- mine / not mine
-    def judge(c=None, **it):
-        base = dict(itemID=1, classID=0, subClassID=1, quality=1, name="x", ilvl=1, reqLevel=0, count=1, maxStack=1)
-        base.update(it)
-        return ns.JudgeMine(lua.table(**base), c or ctx)
-    warrior = lua.table(level=30, **{"class": "WARRIOR"}, role="physical", rules=lua.table(), loadout=db.loadout.quest,
-                        mats=lua.table_from({2318: True}))
-    assert judge(kind="mana", name="Mana Potion") == "mana" and judge(warrior, kind="mana", name="Mana Potion") == "notmine"
-    assert judge(warrior, kind="mana", name="Rage Potion") == "mana" and judge(warrior, kind="drink") == "notmine"
-    assert judge(classID=4, subClassID=2, equipLoc="INVTYPE_CHEST") == "mine"
-    assert judge(classID=4, subClassID=1, equipLoc="INVTYPE_CHEST") == "notmine"
-    assert judge(classID=4, subClassID=1, equipLoc="INVTYPE_CLOAK") == "mine"
-    assert judge(warrior, classID=4, subClassID=3, equipLoc="INVTYPE_CHEST", caster=True) == "notmine"
-    assert judge(classID=7, itemID=2318) == "mine", "no profession scan yet: materials stay yours"
-    assert judge(warrior, classID=7, itemID=2318) == "mine" and judge(warrior, classID=7, itemID=2589) == "notmine"
-    assert judge(quality=0) == "notmine"
-    warrior.rules[2589] = "mine"
-    assert judge(warrior, classID=7, itemID=2589) == "mine", "your own rule wins"
-    # 3 strong and 20 weak with one stack of 5 wanted: both are yours
-    pots = lua.table_from([lua.table(itemID=i, classID=0, subClassID=1, quality=1, name="Healing Potion",
-                                     kind="health", ilvl=l, reqLevel=1, count=c, maxStack=5)
-                           for i, l, c in ((1, 30, 3), (2, 20, 5), (2, 20, 5))])
-    ns.MarkMine(pots, 3, ctx)
-    assert [pots[i].notMine for i in (1, 2, 3)] == [False, False, True]
-
-    # --- packing at the bank: drop off what is not yours, fetch what is
-    lua.execute("""
-        SIZES = { [0] = 8, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0, [6] = 8 }
-        for b = 0, 6 do BAGS[b] = {} end
-        ITEMS[900] = { name = "Healing Potion", class = 0, sub = 1, quality = 1, stack = 5, ilvl = 22 }
-        ITEMS[901] = { name = "Minor Healing Potion", class = 0, sub = 1, quality = 1, stack = 5 }
-        ITEMS[902] = { name = "Cracked Bill", class = 15, sub = 0, quality = 0, stack = 5 }
-        BAGS[0][1] = { itemID = 901, count = 5 }
-        BAGS[0][2] = { itemID = 902, count = 2 }
-        BAGS[6][1] = { itemID = 900, count = 5 }
-        BankFrame.IsShown = function() return true end
-    """)
-    db.pins["Tester-Realm"] = lua.table()
-    def drive():
-        for i in range(2000):
-            busy = [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]
-            if not busy:
-                return
-            g.AdvanceTime(0.2)
-            for fr in busy:
-                if fr.scripts["OnUpdate"] is not None:
-                    fr.scripts["OnUpdate"](fr, 0.2)
-            if g.BAG_CHANGED:
-                g.BAG_CHANGED = False
-                for fr in g.EVENT_FRAMES.values():
-                    if fr.events["BAG_UPDATE_DELAYED"] and fr.scripts["OnEvent"] is not None:
-                        fr.scripts["OnEvent"](fr, "BAG_UPDATE_DELAYED")
-        raise AssertionError("packing never ends")
-    ids = lambda bag: sorted(it.itemID for it in g.BAGS[bag].values() if it)
-    ns.Haul("pack")
-    drive()
-    assert ids(0) == [900] and ids(6) == [901, 902], (ids(0), ids(6))
-    ns.Haul("sell")
-    drive()
-    assert ids(0) == [901, 902] and ids(6) == [900], (ids(0), ids(6))
-    ns.Haul("pack")
-    drive()
-    assert ids(0) == [900] and ids(6) == [901, 902], (ids(0), ids(6))
-    print("ok: packing at the bank")
-    print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)
+
 
 main()

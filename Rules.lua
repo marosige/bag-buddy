@@ -1,0 +1,833 @@
+--[[
+Bag Buddy - where every item belongs: Bags, Bank or Sell (docs/design.md).
+Facts come from the game and are cached per item. ns.Decide (pure) turns them into a place and a
+one-line reason, from your class, level, professions, what you wear, the loadout's amounts and your
+own choices (BagBuddyDB.items for one item, BagBuddyDB.groups for a whole group).
+The item and spell ids below were checked on Wowhead's Forever data (see docs/design.md).
+]]
+
+local ADDON, ns = ...
+
+local HEARTHSTONE = 6948
+local OUTDATED = 15   -- a consumable needing a level this far below yours is outdated
+local SLACK = 5       -- gear this many item levels below what you wear still counts as yours
+
+ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Store in bank", sell = "Sell", stay = "Leave where it is" }
+
+-- the rows of the custom sort order, in Bag Buddy's order
+ns.SORT_GROUPS = {
+    { key = "hearthstone", label = "Hearthstone" },
+    { key = "camping", label = "Camping" },
+    { key = "food", label = "Food and drink" },
+    { key = "potions", label = "Bandages and potions" },
+    { key = "buffs", label = "Elixirs and scrolls" },
+    { key = "class", label = "Class reagents and tools" },
+    { key = "quest", label = "Quest items, crates and writs" },
+    { key = "gear", label = "Weapons and armor" },
+    { key = "recipes", label = "Recipes" },
+    { key = "mats", label = "Materials" },
+    { key = "other", label = "Everything else" },
+}
+
+-- the groups (headers of the Items tab), in Bag Buddy's order. amount = "best": the best items of
+-- the group up to N stacks; "each": N stacks of every item (camping: N pieces). quest / raid = N
+-- for the two loadouts (-1 = all).
+ns.GROUPS = {
+    { key = "hearthstone", label = "Hearthstone", sort = "hearthstone" },
+    { key = "camping", label = "Camping", sort = "camping", amount = "each", quest = 2, raid = 1 },
+    { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 2 },
+    { key = "drink", label = "Drink", sort = "food", amount = "best", quest = 1, raid = 2 },
+    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 1, raid = 2 },
+    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 1, raid = 4 },
+    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 1, raid = 4 },
+    { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each", quest = 0, raid = 2 },
+    { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1 },
+    { key = "classitem", label = "Class reagents and ammo", sort = "class" },
+    { key = "tool", label = "Profession tools", sort = "class" },
+    { key = "quest", label = "Quest items", sort = "quest" },
+    { key = "open", label = "Crates, writs and lockboxes", sort = "quest" },
+    { key = "weapon", label = "Weapons", sort = "gear" },
+    { key = "armor", label = "Armor", sort = "gear" },
+    { key = "recipe", label = "Recipes", sort = "recipes" },
+    { key = "cloth", label = "Cloth", sort = "mats" },
+    { key = "leather", label = "Leather and hides", sort = "mats" },
+    { key = "metal", label = "Ore, bars and stone", sort = "mats" },
+    { key = "herb", label = "Herbs", sort = "mats" },
+    { key = "meat", label = "Meat and fish", sort = "mats" },
+    { key = "elemental", label = "Elemental", sort = "mats" },
+    { key = "enchanting", label = "Enchanting materials", sort = "mats" },
+    { key = "parts", label = "Engineering parts", sort = "mats" },
+    { key = "gem", label = "Gems", sort = "mats" },
+    { key = "mats", label = "Other trade goods", sort = "mats" },
+    { key = "container", label = "Bags", sort = "other" },
+    { key = "mount", label = "Mounts and pets", sort = "other" },
+    { key = "other", label = "Everything else", sort = "other" },
+    { key = "junk", label = "Junk", sort = "other" },
+}
+ns.GROUP = {}
+for i, g in ipairs(ns.GROUPS) do
+    g.index = i
+    ns.GROUP[g.key] = g
+end
+
+ns.LOADOUTS = { { key = "quest", label = "Questing" }, { key = "raid", label = "Dungeons & Raids" } }
+local FREE = { quest = 20, raid = 10 }   -- percent of the bags Pack Bags leaves empty
+
+---------------------------------------------------------------------------
+-- Game data (checked on Wowhead's Forever data set)
+---------------------------------------------------------------------------
+
+local PROF = { ALCHEMY = 171, BLACKSMITHING = 164, ENCHANTING = 333, ENGINEERING = 202, HERBALISM = 182,
+    LEATHERWORKING = 165, MINING = 186, SKINNING = 393, TAILORING = 197, FIRST_AID = 129, FISHING = 356,
+    COOKING = 185 }
+local CRAFTING = { 171, 164, 333, 202, 165, 197 }
+
+-- class reagents (space separated class tokens)
+local CLASS_ITEMS = {
+    [17031] = "MAGE", [17032] = "MAGE", [17020] = "MAGE", [17056] = "MAGE PRIEST",
+    [17028] = "PRIEST", [17029] = "PRIEST",
+    [17033] = "PALADIN", [21177] = "PALADIN",
+    [17030] = "SHAMAN", [17057] = "SHAMAN", [17058] = "SHAMAN",
+    [17021] = "DRUID", [17026] = "DRUID", [17034] = "DRUID", [17035] = "DRUID", [17036] = "DRUID",
+    [17037] = "DRUID", [17038] = "DRUID",
+    [6265] = "WARLOCK", [5565] = "WARLOCK", [16583] = "WARLOCK",
+    [5140] = "ROGUE", [5530] = "ROGUE", [5060] = "ROGUE",
+}
+for _, id in ipairs({ 6947, 6949, 6950, 8926, 8927, 8928, 2892, 2893, 8984, 8985, 20844, 3775, 3776, 5237,
+    6951, 9186, 10918, 10920, 10921, 10922 }) do
+    CLASS_ITEMS[id] = "ROGUE"   -- poisons
+end
+
+-- profession tools -> skill line (fishing poles: weapon subclass 20)
+local TOOLS = { [2901] = 186, [5956] = 164, [6219] = 202, [10498] = 202, [7005] = 393, [6218] = 333,
+    [6339] = 333, [11130] = 333, [11145] = 333, [16207] = 333, [9149] = 171 }
+
+-- camping: always carried (sleeping bag, campfire kits, flint, banner); the camp objects
+-- (279938-279990) need a profession and are carried up to the loadout's amount
+local CAMP_KEEP = { [211527] = true, [279981] = true, [279961] = true, [279974] = true, [4471] = true,
+    [278030] = true }
+local CAMP_FIRST, CAMP_LAST = 279938, 279990
+
+-- use spells of what restores health or power; unknown ones match by these spells' names
+local HEALING = { [439] = 1, [440] = 1, [441] = 1, [2024] = 1, [4042] = 1, [17534] = 1, [21393] = 1, [21394] = 1,
+    [2370] = 1, [22729] = 1, [6262] = 1, [6263] = 1, [5720] = 1, [5723] = 1, [11732] = 1, [23468] = 1,
+    [15822] = 1, [24360] = 1, [1244863] = 1 }
+local MANA = { [437] = 1, [438] = 1, [2023] = 1, [11903] = 1, [17530] = 1, [17531] = 1, [21395] = 1, [21396] = 1 }
+local RAGE = { [6612] = 1, [6613] = 1, [17528] = 1 }
+local ENERGY = { [9512] = 1 }
+local REFERENCE = { drink = 430, heal = 439, mana = 437, stone = 5720 }
+
+local MANA_USER = { WARRIOR = false, ROGUE = false }
+local POWER_USERS = { rage = { WARRIOR = true, DRUID = true }, energy = { ROGUE = true, DRUID = true } }
+-- armor subclass (1 cloth .. 4 plate) worn below level 40 and from 40
+local ARMOR = { MAGE = { 1, 1 }, PRIEST = { 1, 1 }, WARLOCK = { 1, 1 }, ROGUE = { 2, 2 }, DRUID = { 2, 2 },
+    HUNTER = { 2, 3 }, SHAMAN = { 2, 3 }, WARRIOR = { 3, 4 }, PALADIN = { 3, 4 } }
+-- primary stats: wrong = has some of these and none of the right ones
+local STATS = {
+    physical = { right = { "STR", "AGI" }, wrong = { "INT", "SPI" } },
+    caster = { right = { "INT", "SPI" }, wrong = { "STR", "AGI" } },
+    hunter = { right = { "AGI", "INT" }, wrong = { "SPI" } },
+}
+local CLASS_STATS = { WARRIOR = "physical", ROGUE = "physical", HUNTER = "hunter", MAGE = "caster",
+    PRIEST = "caster", WARLOCK = "caster" }
+ns.HYBRID = { PALADIN = true, SHAMAN = true, DRUID = true }
+
+-- trade goods subclass -> group, and the professions that use it
+local MAT_GROUP = { [5] = "cloth", [6] = "leather", [7] = "metal", [8] = "meat", [9] = "herb", [10] = "elemental",
+    [12] = "enchanting", [1] = "parts", [2] = "parts", [3] = "parts", [11] = "mats" }
+local MAT_USERS = { cloth = { 197, 129 }, leather = { 165 }, metal = { 164, 202, 186 }, meat = { 185 },
+    herb = { 171 }, elemental = CRAFTING, enchanting = { 333 }, parts = { 202 }, gem = CRAFTING,
+    mats = { 171, 164, 333, 202, 165, 197, 185, 129 } }
+
+local SLOTS = {
+    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
+    INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
+    INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 },
+    INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 },
+    INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
+    INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
+}
+
+---------------------------------------------------------------------------
+-- Facts about an item, cached (ns.ForgetFacts clears them)
+---------------------------------------------------------------------------
+
+local facts, refNames = {}, nil
+
+function ns.ForgetFacts()
+    wipe(facts)
+end
+
+local function SpellName(id)
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+    if GetSpellInfo then return (GetSpellInfo(id)) end
+end
+
+local function Has(text, part)
+    return text and part and part ~= "" and text:find(part, 1, true) ~= nil
+end
+
+local function Kind(classID, sub, spellID, spellName)
+    if classID ~= 0 then return nil end
+    if not refNames then
+        refNames = {}
+        for key, id in pairs(REFERENCE) do refNames[key] = SpellName(id) end
+    end
+    if sub == 7 then return "bandage" end
+    if sub == 5 then
+        return (spellID == REFERENCE.drink or Has(spellName, refNames.drink)) and "drink" or "food"
+    end
+    if HEALING[spellID] or Has(spellName, refNames.heal) or Has(spellName, refNames.stone) then return "healing" end
+    if MANA[spellID] or Has(spellName, refNames.mana) then return "mana" end
+    if RAGE[spellID] then return "rage" end
+    if ENERGY[spellID] then return "energy" end
+    if sub == 4 then return "scroll" end
+    if sub == 1 or sub == 2 or sub == 3 or sub == 6 then return "buff" end
+    if sub == 8 then return "open" end
+    return nil
+end
+ns.ConsumableKind = Kind
+
+-- format string of the game ("Requires %s (%d)") -> a pattern with captures
+local function Pattern(format)
+    if type(format) ~= "string" then return nil end
+    local p = format:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+    p = p:gsub("%%%%s", "(.+)"):gsub("%%%%d", "(%%d+)")
+    return "^" .. p .. "$"
+end
+
+-- the red lines of the item's tooltip (what the game itself shows as "you can't use this"), and the
+-- slot count of a bag
+local function ScanTooltip(itemID, f)
+    local data
+    if C_TooltipInfo and C_TooltipInfo.GetItemByID then
+        local ok, result = pcall(C_TooltipInfo.GetItemByID, itemID)
+        if ok then data = result end
+    end
+    local red = {}
+    f.red = red
+    if not (data and data.lines) then return end
+    if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, data) end
+    local slotsPattern = Pattern(CONTAINER_SLOTS or "%d Slot %s")
+    local levelPrefix = ITEM_MIN_LEVEL and ITEM_MIN_LEVEL:match("^(.-)%%") or "Requires Level"
+    local skill = Pattern(ITEM_MIN_SKILL or "Requires %s (%d)")
+    local known = ITEM_SPELL_KNOWN or "Already known"
+    for i, line in ipairs(data.lines) do
+        if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, line) end
+        local text, color = line.leftText, line.leftColor
+        local slots = f.classID == 1 and type(text) == "string" and slotsPattern and text:match(slotsPattern)
+        if slots then f.slots = tonumber(slots) end
+        if i > 1 and type(text) == "string" and color and color.r and color.r > 0.9 and color.g < 0.3 and color.b < 0.3 then
+            local name = skill and text:match(skill)
+            if text == known then
+                red.known = true
+            elseif text:find(levelPrefix, 1, true) == 1 then
+                red.level = true
+            elseif name then
+                red.skill = red.skill or name
+            else
+                red.other = red.other or text
+            end
+        end
+    end
+end
+
+local STAT_KEYS = { STR = "ITEM_MOD_STRENGTH_SHORT", AGI = "ITEM_MOD_AGILITY_SHORT",
+    INT = "ITEM_MOD_INTELLECT_SHORT", SPI = "ITEM_MOD_SPIRIT_SHORT" }
+
+-- f = { itemID, name, quality, classID, subClassID, equipLoc, ilvl, reqLevel, price, maxStack,
+--       isReagent, spellID, kind, red, stats, slots (bag size) }
+function ns.Facts(itemID, link)
+    local f = facts[itemID]
+    if f then return f end
+    f = { itemID = itemID, name = "", quality = 1, classID = 99, subClassID = 0, equipLoc = "", ilvl = 0,
+        reqLevel = 0, price = 0, maxStack = 1, red = {}, stats = {} }
+    if C_Item and C_Item.GetItemInfoInstant then
+        local _, _, _, loc, _, classID, sub = C_Item.GetItemInfoInstant(itemID)
+        f.classID, f.subClassID, f.equipLoc = classID or 99, sub or 0, loc or ""
+    end
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local name, _, quality, ilvl, minLevel, _, _, stack, loc, _, price, _, _, _, _, _, reagent = getInfo(link or itemID)
+    if not name then return f end   -- not loaded yet: asked again next time
+    f.name, f.quality, f.ilvl, f.reqLevel, f.maxStack = name, quality or 1, ilvl or 0, minLevel or 0, stack or 1
+    f.price, f.isReagent, f.equipLoc = price or 0, reagent and true or false, loc or f.equipLoc
+    local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if getSpell then
+        local spellName, spellID = getSpell(itemID)
+        f.spellID, f.spellName = spellID, spellName
+    end
+    f.kind = Kind(f.classID, f.subClassID, f.spellID, f.spellName)
+    if f.classID == 2 or f.classID == 4 or f.classID == 9 or f.classID == 15 or f.classID == 0
+        or f.classID == 1 or (f.itemID >= CAMP_FIRST and f.itemID <= CAMP_LAST) then
+        ScanTooltip(itemID, f)
+    end
+    if f.classID == 2 or f.classID == 4 then
+        local getStats = (C_Item and C_Item.GetItemStats) or GetItemStats
+        local itemLink = link or select(2, getInfo(itemID))
+        local stats = getStats and itemLink and getStats(itemLink) or {}
+        for short, key in pairs(STAT_KEYS) do
+            if (stats[key] or 0) > 0 then f.stats[short] = true end
+        end
+    end
+    facts[itemID] = f
+    return f
+end
+
+---------------------------------------------------------------------------
+-- You: class, level, professions, what you wear, the loadout, your choices
+---------------------------------------------------------------------------
+
+function ns.Professions()
+    local list, byName = {}, {}
+    if GetProfessions and GetProfessionInfo then
+        local indexes = { GetProfessions() }
+        for i = 1, 6 do
+            if indexes[i] then
+                local name, _, rank, maxRank, _, _, skillLine = GetProfessionInfo(indexes[i])
+                if skillLine then
+                    list[skillLine] = { name = name, rank = rank or 0, max = maxRank or 0 }
+                    if name then byName[name] = skillLine end
+                end
+            end
+        end
+    end
+    return list, byName
+end
+
+local function ItemLevel(link)
+    local level = C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
+    if not level then level = select(4, C_Item.GetItemInfo(link)) end
+    return type(level) == "number" and level > 0 and level or nil
+end
+
+-- the lowest item level you wear in the slots this item goes to; nil when one of them is empty
+function ns.EquippedIlvl(equipLoc)
+    local slots = SLOTS[equipLoc]
+    if not slots then return nil end
+    local lowest
+    for _, slot in ipairs(slots) do
+        local link = GetInventoryItemLink("player", slot)
+        local level = link and ItemLevel(link)
+        if not level then return nil end
+        lowest = lowest and math.min(lowest, level) or level
+    end
+    return lowest
+end
+
+local function SmallestBag()
+    local smallest
+    for bag = 1, (NUM_BAG_SLOTS or 4) do
+        local n = C_Container.GetContainerNumSlots(bag) or 0
+        smallest = smallest and math.min(smallest, n) or n
+    end
+    return smallest or 0
+end
+
+function ns.LoadoutMode()
+    return ns.db.loadoutMode == "raid" and "raid" or "quest"
+end
+
+function ns.LoadoutLabel(mode)
+    mode = mode or ns.LoadoutMode()
+    for _, l in ipairs(ns.LOADOUTS) do
+        if l.key == mode then return l.label end
+    end
+end
+
+function ns.SetLoadoutMode(mode)
+    ns.db.loadoutMode = mode == "raid" and "raid" or "quest"
+    ns.Fire("rulesChanged")
+end
+
+-- the amount of a group in a loadout (stacks, pieces for camping; -1 = all)
+function ns.Amount(group, mode)
+    mode = mode or ns.LoadoutMode()
+    local saved = ns.db.loadout[mode].amounts[group]
+    if saved ~= nil then return saved end
+    local g = ns.GROUP[group]
+    return g and g[mode] or 0
+end
+
+function ns.SetAmount(group, value, mode)
+    ns.db.loadout[mode or ns.LoadoutMode()].amounts[group] = value
+    ns.Fire("rulesChanged")
+end
+
+function ns.FreePercent(mode)
+    mode = mode or ns.LoadoutMode()
+    return ns.db.loadout[mode].free or FREE[mode]
+end
+
+function ns.Context()
+    local _, class = UnitClass("player")
+    local profs, byName = ns.Professions()
+    local cache = {}
+    return {
+        class = class or "WARRIOR",
+        level = UnitLevel("player") or 1,
+        profs = profs,
+        profByName = byName,
+        role = ns.db.gearRole or "both",
+        mode = ns.LoadoutMode(),
+        items = ns.db.items,
+        groups = ns.db.groups,
+        mats = ns.db.profMats[ns.CharKey()],
+        smallestBag = SmallestBag(),
+        Equipped = function(loc)
+            if cache[loc] == nil then cache[loc] = ns.EquippedIlvl(loc) or false end
+            return cache[loc] or nil
+        end,
+        Amount = function(group) return ns.Amount(group) end,
+    }
+end
+
+---------------------------------------------------------------------------
+-- The verdict on one item (pure): group, place ("bags" | "bank" | "sell" | "amount"), reason
+---------------------------------------------------------------------------
+
+local function ClassName(token)
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]) or token:sub(1, 1) .. token:sub(2):lower()
+end
+
+local function ProfName(ctx, skillLine)
+    local p = ctx.profs[skillLine]
+    if p and p.name then return p.name end
+    for name, id in pairs(PROF) do
+        if id == skillLine then return name:sub(1, 1) .. name:sub(2):lower():gsub("_(%a)", function(c) return " " .. c:upper() end) end
+    end
+    return "a profession"
+end
+
+-- the profession named in a red "Requires X (N)" line: one you have (skill too low) or not
+local function SkillLine(ctx, e)
+    local name = e.f.red.skill
+    if not name then return nil end
+    return ctx.profByName[name] and "low" or "missing", name
+end
+
+local function Gear(e, ctx)
+    local f = e.f
+    local group = f.classID == 2 and "weapon" or "armor"
+    local red = f.red
+    if f.equipLoc == "INVTYPE_BODY" or f.equipLoc == "INVTYPE_TABARD" then return group, "stay", "A shirt or tabard." end
+    if f.classID == 2 and f.subClassID == 20 then
+        if ctx.profs[PROF.FISHING] then return "tool", "bags", "A fishing pole, and you fish." end
+        return "tool", "sell", "A fishing pole, and you don't fish."
+    end
+    if TOOLS[f.itemID] then
+        local prof = TOOLS[f.itemID]
+        if ctx.profs[prof] then return "tool", "bags", ProfName(ctx, prof) .. " needs it." end
+        return "tool", "sell", "A tool for " .. ProfName(ctx, prof) .. ", which you don't have."
+    end
+    if not SLOTS[f.equipLoc] then return group, "stay", "Not something you wear." end
+    if red.other then return group, "sell", "You can't use it: " .. red.other .. "." end
+    local need, skillName = SkillLine(ctx, e)
+    if need == "missing" then return group, "sell", "Needs " .. skillName .. ", which you don't have." end
+    if need == "low" then return group, "bank", "Needs more " .. skillName .. " skill." end
+    if red.level or (f.reqLevel or 0) > ctx.level then
+        return group, "bank", "You can wear it from level " .. (f.reqLevel or 0) .. "."
+    end
+    local armor = ARMOR[ctx.class]
+    if f.classID == 4 and armor and f.subClassID >= 1 and f.subClassID <= 4 and f.equipLoc ~= "INVTYPE_CLOAK" then
+        local best = armor[ctx.level >= 40 and 2 or 1]
+        if f.subClassID < best then return group, "sell", "Not your armor type." end
+    end
+    local kind = CLASS_STATS[ctx.class] or (ctx.role == "melee" and "physical") or (ctx.role == "caster" and "caster")
+    local rule = kind and STATS[kind]
+    if rule then
+        local right, wrong = false, false
+        for _, s in ipairs(rule.right) do if f.stats[s] then right = true end end
+        for _, s in ipairs(rule.wrong) do if f.stats[s] then wrong = true end end
+        if wrong and not right then return group, "sell", "Its stats are not for you." end
+    end
+    local worn = ctx.Equipped(f.equipLoc)
+    local ilvl = f.ilvl or 0
+    if worn and ilvl > 0 and ilvl < worn - SLACK then
+        return group, "sell", string.format("Weaker than what you wear (item level %d, you wear %d).", ilvl, worn)
+    end
+    if not worn then return group, "bags", "For a slot you have nothing in." end
+    if ilvl > worn then return group, "bags", string.format("An upgrade (item level %d, you wear %d).", ilvl, worn) end
+    return group, "stay", "About as good as what you wear."
+end
+
+local function Mats(e, ctx, group, users)
+    local mine = {}
+    for _, id in ipairs(users) do
+        if ctx.profs[id] then table.insert(mine, id) end
+    end
+    if #mine == 0 then return group, "sell", "None of your professions use it." end
+    local unknown, scanned = false, false
+    for _, id in ipairs(mine) do
+        local set = ctx.mats and ctx.mats[ProfName(ctx, id)]
+        if set then
+            scanned = true
+            if set[e.itemID] then return group, "bank", "Your " .. ProfName(ctx, id) .. " recipes still use it." end
+        else
+            unknown = true
+        end
+    end
+    if scanned and not unknown then return group, "sell", "Your recipes don't give skill points with it any more." end
+    return group, "bank", ProfName(ctx, mine[1]) .. " uses it."
+end
+
+function ns.Judge(e, ctx)
+    local f = e.f
+    local id, class, sub = e.itemID, f.classID, f.subClassID
+    if id == HEARTHSTONE then return "hearthstone", "bags", "Takes you home." end
+    if e.quality == 0 then return "junk", "sell", "Grey: only good for the vendor." end
+    if e.quest then return "quest", "stay", "A quest item." end
+    if CAMP_KEEP[id] or (id >= CAMP_FIRST and id <= CAMP_LAST) then
+        local need, name = SkillLine(ctx, e)
+        if need == "missing" then return "camping", "sell", "Needs " .. name .. ", which you don't have." end
+        if need == "low" then return "camping", "bank", "Needs more " .. name .. " skill." end
+        if CAMP_KEEP[id] then return "camping", "bags", "For your camp." end
+        return "camping", "amount"
+    end
+    if CLASS_ITEMS[id] or class == 6 or class == 11 then
+        local classes = CLASS_ITEMS[id] or "HUNTER"
+        if (" " .. classes .. " "):find(" " .. ctx.class .. " ", 1, true) then
+            return "classitem", "bags", "Your class uses it."
+        end
+        local names = {}
+        for token in classes:gmatch("%S+") do table.insert(names, ClassName(token)) end
+        return "classitem", "sell", "Only for " .. table.concat(names, " and ") .. "."
+    end
+    if class == 2 or class == 4 then return Gear(e, ctx) end
+    if class == 0 then
+        local kind = f.kind
+        if kind == "open" then return "open", "stay", "Open it, or turn it in." end
+        if kind == "drink" and MANA_USER[ctx.class] == false then return "drink", "sell", "You don't use mana." end
+        if kind == "mana" and MANA_USER[ctx.class] == false then return "power", "sell", "You don't use mana." end
+        if (kind == "rage" or kind == "energy") and not POWER_USERS[kind][ctx.class] then
+            return "power", "sell", "Your class doesn't use " .. kind .. "."
+        end
+        if kind == "bandage" then
+            if not ctx.profs[PROF.FIRST_AID] then return "bandage", "sell", "Bandages need First Aid." end
+            if f.red.skill then return "bandage", "bank", "Needs more First Aid skill." end
+        end
+        local group = ({ food = "food", drink = "drink", bandage = "bandage", healing = "healing", mana = "power",
+            rage = "power", energy = "power", buff = "buff", scroll = "scroll" })[kind or ""]
+        if group and f.red.other then return group, "sell", "You can't use it: " .. f.red.other .. "." end
+        if group then return group, "amount" end
+        return "other", "stay", "No rule for this kind of item."
+    end
+    if class == 9 then
+        if f.red.known then return "recipe", "sell", "Already known." end
+        local need, name = SkillLine(ctx, e)
+        if need == "missing" then return "recipe", "sell", "For " .. name .. ", which you don't have." end
+        if need == "low" then return "recipe", "bank", "Needs more " .. name .. " skill." end
+        if f.red.other or f.red.level then return "recipe", "bank", "You can't learn it yet." end
+        return "recipe", "bags", "You can learn it now."
+    end
+    if class == 1 then
+        if sub ~= 0 then return "container", "stay", "A bag for one kind of item." end
+        if (e.slots or 0) > ctx.smallestBag then return "container", "bags", "Bigger than one of your bags." end
+        return "container", "sell", "Not bigger than the bags you use."
+    end
+    if class == 7 or class == 3 then
+        if class == 7 and sub == 11 and f.spellID and not f.isReagent then return "other", "stay", "An item you use." end
+        local group = class == 3 and "gem" or MAT_GROUP[sub] or "mats"
+        local users = MAT_USERS[group]
+        if group == "herb" and f.spellID then users = { PROF.HERBALISM } end   -- seeds for a Greenhouse
+        return Mats(e, ctx, group, users)
+    end
+    if class == 15 and (sub == 2 or sub == 5) then
+        if f.red.known then return "mount", "sell", "Already known." end
+        return "mount", "bags", "Yours to use."
+    end
+    return "other", "stay", "No rule for this kind of item."
+end
+
+---------------------------------------------------------------------------
+-- All entries at once: the amounts, then your own choices. e = { itemID, f = ns.Facts, count,
+-- quality, bound, quest, slots } ; sets e.group, e.place, e.reason, e.sellTo, e.yours
+---------------------------------------------------------------------------
+
+local function SellTo(e)
+    local f = e.f
+    if e.quality == 0 then return f.price > 0 and "vendor" or nil end
+    local tradable = not e.bound
+    if tradable and (f.classID == 7 or f.classID == 3 or f.classID == 9) then return "ah" end
+    if tradable and e.quality >= 2 and (f.classID == 2 or f.classID == 4) then return "ah" end
+    return f.price > 0 and "vendor" or nil
+end
+
+function ns.Decide(entries, ctx)
+    local pools = {}
+    for i, e in ipairs(entries) do
+        e.order = i
+        local group, place, reason = ns.Judge(e, ctx)
+        e.group, e.place, e.reason, e.yours = group, place, reason, nil
+        local own = ctx.items[e.itemID]
+        local whole = ctx.groups[group]
+        if own then
+            e.place, e.reason, e.yours = own, "Your choice.", true
+        elseif whole then
+            e.place, e.reason, e.yours = whole, "Your choice for " .. ns.GROUP[group].label:lower() .. ".", true
+        elseif place == "amount" then
+            if (e.f.reqLevel or 0) > ctx.level then
+                e.place, e.reason = "bank", "Usable from level " .. e.f.reqLevel .. "."
+            else
+                local key = ns.GROUP[group].amount == "each" and (group .. ":" .. e.itemID) or group
+                pools[key] = pools[key] or { group = group }
+                table.insert(pools[key], e)
+            end
+        end
+    end
+    for _, pool in pairs(pools) do
+        local group = pool.group
+        local want = ctx.Amount(group)
+        table.sort(pool, function(a, b)
+            if (a.f.ilvl or 0) ~= (b.f.ilvl or 0) then return (a.f.ilvl or 0) > (b.f.ilvl or 0) end
+            if (a.f.reqLevel or 0) ~= (b.f.reqLevel or 0) then return (a.f.reqLevel or 0) > (b.f.reqLevel or 0) end
+            return a.order < b.order
+        end)
+        local quota = want
+        if group ~= "camping" and want > 0 then quota = want * math.max(pool[1].f.maxStack or 1, 1) end
+        local have = 0
+        for _, e in ipairs(pool) do
+            if want < 0 or have < quota then
+                e.place = "bags"
+                e.reason = want < 0 and "You carry all of these." or (group == "camping" and "You carry this many." or "One of your best.")
+            elseif group ~= "camping" and (e.f.reqLevel or 0) + OUTDATED <= ctx.level then
+                e.place, e.reason = "sell", "Far below your level, and you have better."
+            else
+                e.place = "bank"
+                e.reason = want == 0 and "Not carried in this loadout." or "You have enough of these with you."
+            end
+            have = have + (e.count or 1)
+        end
+    end
+    for _, e in ipairs(entries) do
+        e.sellTo = e.place == "sell" and SellTo(e) or nil
+    end
+    return entries
+end
+
+---------------------------------------------------------------------------
+-- Reading the bags and the bank
+---------------------------------------------------------------------------
+
+-- one bag slot -> entry, or nil when it is empty
+function ns.ReadEntry(bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if not (info and info.itemID) then return nil end
+    local f = ns.Facts(info.itemID, info.hyperlink)
+    local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot)
+    local e = {
+        f = f, itemID = info.itemID, bag = bag, slot = slot, link = info.hyperlink, icon = info.iconFileID,
+        count = info.stackCount or 1, quality = info.quality or f.quality or 1,
+        bound = info.isBound and true or false, locked = info.isLocked and true or false,
+        quest = f.classID == 12 or (q ~= nil and (q.isQuestItem or q.questID ~= nil)) or false,
+        slots = f.slots,
+    }
+    return e
+end
+
+function ns.CarriedBags()
+    local list = {}
+    for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(list, bag) end
+    local reagent = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
+    if (C_Container.GetContainerNumSlots(reagent) or 0) > 0 then table.insert(list, reagent) end
+    return list
+end
+
+function ns.BankOpen()
+    return _G.BankFrame ~= nil and _G.BankFrame:IsShown()
+end
+
+-- every item of these bags, decided together
+function ns.Evaluate(bags, ctx)
+    local entries = {}
+    for _, bag in ipairs(bags) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local e = ns.ReadEntry(bag, slot)
+            if e then table.insert(entries, e) end
+        end
+    end
+    return ns.Decide(entries, ctx or ns.Context())
+end
+
+-- what the bags (and the open bank) decide, per "bag:slot", kept until something changes
+local places, dirty = {}, true
+
+local function Rebuild()
+    wipe(places)
+    local bags = ns.CarriedBags()
+    for _, e in ipairs(ns.Evaluate(bags)) do places[e.bag .. ":" .. e.slot] = e end
+    if ns.BankOpen() and ns.BankBags then
+        local all = {}
+        for _, b in ipairs(bags) do table.insert(all, b) end
+        local types = Enum and Enum.BankType or {}
+        for _, t in ipairs({ types.Character, types.Account }) do
+            for _, b in ipairs(ns.BankBags(t)) do table.insert(all, b) end
+        end
+        for _, e in ipairs(ns.Evaluate(all)) do
+            local key = e.bag .. ":" .. e.slot
+            if not places[key] then places[key] = e end
+        end
+    end
+    dirty = false
+end
+
+function ns.PlaceOf(bag, slot)
+    if dirty then Rebuild() end
+    return places[bag .. ":" .. slot]
+end
+
+function ns.MarkDirty()
+    dirty = true
+end
+
+---------------------------------------------------------------------------
+-- Your choices
+---------------------------------------------------------------------------
+
+function ns.SetItemPlace(itemID, place)
+    ns.db.items[itemID] = place
+    ns.Fire("rulesChanged")
+end
+
+function ns.SetGroupPlace(group, place)
+    ns.db.groups[group] = place
+    ns.Fire("rulesChanged")
+end
+
+function ns.ForgetChoices()
+    wipe(ns.db.items)
+    wipe(ns.db.groups)
+    for _, l in ipairs(ns.LOADOUTS) do wipe(ns.db.loadout[l.key].amounts) end
+    ns.Fire("rulesChanged")
+end
+
+---------------------------------------------------------------------------
+-- Learning what your recipes need, when a profession window is open: the reagents of recipes that
+-- still give skill points (and of the ones not learned yet)
+---------------------------------------------------------------------------
+
+local function ScanProfession()
+    local api = C_TradeSkillUI
+    if not (api and api.GetRecipeInfo and api.GetRecipeSchematic and api.GetBaseProfessionInfo) then return end
+    if (api.IsTradeSkillLinked and api.IsTradeSkillLinked()) or (api.IsTradeSkillGuild and api.IsTradeSkillGuild())
+        or (api.IsNPCCrafting and api.IsNPCCrafting()) then
+        return
+    end
+    local info = api.GetBaseProfessionInfo()
+    local name = info and info.professionName
+    if not name or name == "" then return end
+    local ids = (api.GetAllRecipeIDs and api.GetAllRecipeIDs()) or (api.GetFilteredRecipeIDs and api.GetFilteredRecipeIDs()) or {}
+    local trivial = Enum and Enum.TradeskillRelativeDifficulty and Enum.TradeskillRelativeDifficulty.Trivial
+    local set, count = {}, 0
+    for _, id in ipairs(ids) do
+        local recipe = api.GetRecipeInfo(id)
+        if recipe and (not recipe.learned or recipe.relativeDifficulty ~= trivial) then
+            count = count + 1
+            local schematic = api.GetRecipeSchematic(id, false)
+            for _, s in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
+                for _, r in ipairs(s.reagents or {}) do
+                    if r.itemID then set[r.itemID] = true end
+                end
+            end
+        end
+    end
+    if #ids == 0 then return end
+    local key = ns.CharKey()
+    ns.db.profMats[key] = ns.db.profMats[key] or {}
+    ns.db.profMats[key][name] = set
+    ns.Fire("rulesChanged")
+end
+
+-- has every profession you have that uses materials been looked at once?
+function ns.ProfessionsScanned()
+    local scanned = ns.db.profMats[ns.CharKey()] or {}
+    for id, p in pairs(ns.Professions()) do
+        if id ~= PROF.FISHING and id ~= PROF.HERBALISM and id ~= PROF.MINING and id ~= PROF.SKINNING
+            and not scanned[p.name] then
+            return false
+        end
+    end
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Keeping it fresh
+---------------------------------------------------------------------------
+
+local events = CreateFrame("Frame")
+for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED",
+    "LEARNED_SPELL_IN_TAB", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
+    "PLAYERBANKSLOTS_CHANGED", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED" }) do
+    pcall(events.RegisterEvent, events, event)
+end
+local scanQueued, refreshQueued = false, false
+events:SetScript("OnEvent", function(self, event)
+    if event == "BAG_UPDATE" then
+        dirty = true   -- the game redraws its buttons now; the refresh follows the delayed event
+        return
+    end
+    if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
+        if scanQueued then return end
+        scanQueued = true
+        C_Timer.After(0.5, function()
+            scanQueued = false
+            pcall(ScanProfession)
+        end)
+        return
+    end
+    if event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "NEW_RECIPE_LEARNED"
+        or event == "LEARNED_SPELL_IN_TAB" then
+        ns.ForgetFacts()
+    end
+    dirty = true
+    if refreshQueued then return end
+    refreshQueued = true
+    C_Timer.After(0.2, function()
+        refreshQueued = false
+        ns.Fire("placesChanged")
+    end)
+end)
+
+ns.On("rulesChanged", function()
+    dirty = true
+    ns.Fire("placesChanged")
+end)
+
+ns.On("loaded", function()
+    local db = ns.db
+    db.items = db.items or {}       -- [itemID] = "bags" | "bank" | "sell"
+    db.groups = db.groups or {}     -- [group] = "bags" | "bank" | "sell"
+    db.profMats = db.profMats or {} -- [Name-Realm][profession name] = { [itemID] = true }
+    db.loadout = db.loadout or {}
+    for _, l in ipairs(ns.LOADOUTS) do
+        db.loadout[l.key] = db.loadout[l.key] or {}
+        db.loadout[l.key].amounts = db.loadout[l.key].amounts or {}
+        if db.loadout[l.key].free == nil then db.loadout[l.key].free = FREE[l.key] end
+    end
+end)
+
+---------------------------------------------------------------------------
+-- One tooltip line for items Bag Buddy would bank or sell
+---------------------------------------------------------------------------
+
+local PLACE_COLOR = { bank = "ffffd100", sell = "ffff8040" }
+
+local function OnItemTooltip(tooltip)
+    if not ns.db or not ns.db.showTooltip or tooltip ~= GameTooltip then return end
+    local owner = tooltip:GetOwner()
+    if not owner then return end
+    local bag, slot
+    if owner.GetBankTabID and owner.GetContainerSlotID then
+        bag, slot = owner:GetBankTabID(), owner:GetContainerSlotID()
+    elseif owner.GetBagID and owner.GetID then
+        bag, slot = owner:GetBagID(), owner:GetID()
+    end
+    if not (bag and slot) then return end
+    local e = ns.PlaceOf(bag, slot)
+    if not (e and PLACE_COLOR[e.place]) then return end
+    local where = e.place == "sell" and (e.sellTo == "ah" and "Sell (auction house)" or "Sell") or ns.PLACE_TEXT[e.place]
+    tooltip:AddLine("|cff66ccffBag Buddy:|r |c" .. PLACE_COLOR[e.place] .. where .. "|r - " .. e.reason, 1, 1, 1, true)
+end
+
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnItemTooltip)
+end

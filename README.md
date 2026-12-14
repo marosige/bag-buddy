@@ -1,34 +1,37 @@
 # Bag Buddy
 
-Your bags, the way you wanted them. Bag Buddy improves the game's own bags (it does not replace them): lock items to fixed slots so sorting leaves them alone, and free bag space with one click by dropping the least valuable items.
+Takes bag management off your hands. Bag Buddy improves the game's own bags (it does not replace them): every item gets a place - **your bags**, **the bank** or **sell** - from your class, level, professions and what you wear. The game's cleanup button sorts by it, one button at the bank packs your bags, one button at a vendor sells. You can change any decision, for one item or a whole group.
 
-Made for **World of Warcraft: Forever**.
+Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/design.md).
 
-> **Status: early work in progress (0.1.x).** Locking slots and the sort around them work; *Make room* is coming.
+> **Status: work in progress (0.1.x), needs testing in game.**
 
-## Planned features
+## What it does
 
-- **Locked slots** (works now): click the bag icon of a bag window, choose **Lock slots**, then click the slots you want to keep: a small lock appears. The fields sit in the game's own bag menu, like Trainer Buddy's *Hidden* in the trainer's filters. Locks are saved per character.
-- **Junk coin**: grey items a vendor buys get a gold coin in their corner, all the time (can be turned off in the settings).
-- **Mine / not mine, loadouts, packing** ([docs/loadouts.md](docs/loadouts.md), new, needs testing in game): in *Bag Buddy order* what you use lies from the top, what is not yours from the bottom. Two loadouts (*Questing*, *Raid night*) say how much of each you carry. The bank's **Pack** button drops off the rest, tops up, sorts, or sets up a sell run.
-- **Sort order** (*Settings > AddOns > Bag Buddy > Sort order*), three presets: *Blizzard order*; *Bag Buddy order* (Hearthstone, camping gear, then food, drink, bandages and potions of the strongest you can use, quest items, gear, the rest; what is not yours goes down by the junk); *Custom order*, your own order of the groups. Junk always goes to the very end.
-- **Sort that respects locks** (works now): the game's cleanup button sorts as usual when nothing is locked and the order is Blizzard's; with locked slots Bag Buddy sorts the rest itself (merges stacks, junk last, in Blizzard's order or yours) and never touches a locked slot. Bags you set to *Ignore this bag > Cleanup* are skipped too, and a bag you assigned an item type to (Equipment, Consumables, Profession Goods, Junk, Quest Items, Reagents) gets those items first. It prints how long it took.
-- **Review unneeded items** (works now, bag menu > *Review unneeded items...* or `/bab clean`): lists quest items you no longer need, with the reason (*Done: <quest name>*, or *Leftover quest item* for what an abandoned quest left behind) and the vendor value, and deletes the ones you tick after a confirmation. It never lists an item a quest in your log names or needs (with the Questie addon it also knows the tools and objective items of every quest in your log). Each row shows the quest with its levels, its zone and whether it is done; hover a row and press Ctrl+C (Cmd+C) to copy its Wowhead link. The window also opens from the **minimap button** (works with any bag addon). Nothing is deleted on its own.
-- **Bag button**: next to the game's cleanup (sort) button on the bag window sits a Bag Buddy button that opens the review. The two windows (*Quest items* and *Make room*) are joined by tabs.
-- **Bank** (works now, needs testing in game): the bank window gets a **Deposit** button that stores your crafting materials (cloth, leather, ore, herbs, enchanting ... pick the categories in the settings or with a right-click on the button). *Pick mode* (right-click the button, or `/bab pick`) lets you click items in your bags to put them on an *always* or *never* deposit list. Locked slots work in the bank too, and sorting the bank (the game's cleanup button, or right-click > *Sort this bank*) leaves them alone.
-- **Make room** (works now, bag menu > *Make room...*, the minimap button or `/bab room`): a list of what to drop first when the bags are full and there is no vendor. Order: junk, outdated consumables, gear you can't use (red in its tooltip), gear that is not an item-level upgrade over what you wear, then the least valuable per bag slot (a stack counts as one slot: one 5c item goes before 20 items worth 3c each). Gear that could be an upgrade comes last. Nothing is ticked; with a vendor window open the button sells the ticked items instead of deleting them. The window shows your free slots now and after, and what the ticked items would fetch at a vendor. Quest items, keys, bags, reagents, ammo, epics, the Hearthstone, locked slots and items you told *Keep* are never listed.
+- **Every item has a place.** Food, drink, bandages and potions: the best ones you can use, as many stacks as your loadout says; weaker ones fill in while the best run low; far outdated ones are sold. Drink and mana potions only for mana users, rage potions for warriors and druids, bandages with First Aid. Class reagents and poisons for your class, profession tools for your professions, gear you can use, of your armor type, with your stats and not much weaker than what you wear. Materials your professions use go to the bank (once you opened a profession window, only what your recipes still get skill points from). Grey items are sold.
+- **The Bag Buddy window** (the button left of the bags' cleanup button, the minimap button, or `/bab`), three tabs:
+  - **Items**: everything you carry (and the bank, while it is open) under its group, with where it belongs and one line why. Every item and every group has a dropdown: *Automatic*, *Keep in bags*, *Store in bank*, *Sell*. Groups like food and potions also say how many stacks you carry.
+  - **Make Room**: bags full and no vendor near? What to drop first: junk, then what you would sell, then what belongs in the bank. Nothing is ticked; with a vendor open it sells instead of deleting.
+  - **Quest Items**: quest items you no longer need (better with the Questie addon).
+- **Two loadouts**, *Questing* and *Dungeons & Raids*: how much you carry of each group, and how much bag space to keep free. Switch in the bag menu, at the bank or in the window.
+- **Sorting** with the game's cleanup button. *Bag Buddy* order: what you keep from the top, by group; from the bottom what goes to the bank, what you sell, the junk last. Or *Custom* (your own order of the groups) or *Blizzard* (the game's own sort). It moves everything in two rounds after merging stacks, so even a messy bag is sorted in a second or two.
+- **Locked slots**: bag menu > *Lock slots*, then click a slot. Nothing ever moves a locked slot.
+- **At the bank**: **Pack Bags** (left of the bank's search box) puts away what belongs in the bank, takes out what your loadout wants and sorts both. Right-click: **Sell Run** - everything to sell comes out (auction items at the top, vendor items at the bottom), the rest goes in.
+- **At a vendor**: **Sell** (next to the vendor's filter) sells everything marked with a coin.
+- **Item tooltips** say when an item belongs in the bank or should be sold, and why.
 
 ## Commands
 
 | Command | Action |
 | --- | --- |
-| `/bab`, `/bagbuddy` | open the settings |
-| `/bab lock` | lock mode on / off: click a bag slot to lock or unlock it |
-| `/bab bank` | bank open: store your crafting materials |
-| `/bab pick` | pick mode for the bank's always / never lists |
-| `/bab room` | what to drop first when the bags are full |
-| `/bab clean` | review and delete items you most likely don't need any more |
-| `/bab sort` | sort the bags around your locked slots |
+| `/bab`, `/bagbuddy` | open the Bag Buddy window |
+| `/bab options` | open the settings |
+| `/bab lock` | lock mode: click a bag slot to lock or unlock it |
+| `/bab sort [bank]` | sort the bags (or the open bank) |
+| `/bab pack` | at the bank: Pack Bags |
+| `/bab sellrun` | at the bank: a sell run |
+| `/bab mode` | switch between the two loadouts |
+| `/bab why <item>` | what Bag Buddy knows about a quest item |
 | `/bab help` | list all commands |
 
 ## Install

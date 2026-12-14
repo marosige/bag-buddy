@@ -1,29 +1,44 @@
 --[[
-Bag Buddy - the two review windows (quest items, make room) are joined by tabs along the bottom, the
-way the game's own windows have them. A tab hides this window and opens the other one in the same place.
+Bag Buddy - the Bag Buddy window is three windows of the same size joined by tabs along the bottom,
+the way the game's own windows have them: Items, Make Room, Quest Items. A tab hides this window and
+opens the other one in the same place; the bag and minimap buttons open the tab you used last.
 ]]
 
 local ADDON, ns = ...
 
 local TABS = {
-    { key = "quest", text = "Quest items", window = "BagBuddyCleanupWindow" },
-    { key = "room", text = "Make room", window = "BagBuddyRoomWindow" },
+    { key = "items", text = "Items", window = "BagBuddyItemsWindow" },
+    { key = "room", text = "Make Room", window = "BagBuddyRoomWindow" },
+    { key = "quest", text = "Quest Items", window = "BagBuddyCleanupWindow" },
 }
 
+local last = "items"
+
 local function Open(key)
-    if key == "room" then ns.OpenRoom() else ns.OpenCleanup() end
+    last = key
+    if key == "room" then
+        ns.OpenRoom()
+    elseif key == "quest" then
+        ns.OpenCleanup()
+    else
+        ns.OpenItems()
+    end
 end
 
--- the minimap and bag buttons: the quest items if there is something to review, otherwise make room
-function ns.OpenBest()
-    local key = "room"
-    -- (still indexing = there are candidates, the quest tab fills itself in)
-    if #ns.FindUnneeded() > 0 or ns.IsIndexing() then key = "quest" end
+-- opens the window on a tab (default: the one you used last); a second call closes it
+function ns.OpenWindow(key)
     for _, t in ipairs(TABS) do
-        local other = t.key ~= key and _G[t.window]
-        if other then other:Hide() end
+        local w = _G[t.window]
+        if w and w:IsShown() then
+            if not key or key == t.key then
+                w:Hide()
+                return
+            end
+            ns.SwitchTab(w, key)
+            return
+        end
     end
-    Open(key)
+    Open(key or last)
 end
 
 function ns.SwitchTab(from, key)
@@ -73,4 +88,37 @@ function ns.AddTabs(f, active)
         end)
         previous = tab
     end
+end
+
+-- the game's portrait frame, 560 x 600, with the Bag Buddy logo in the portrait ring
+local PORTRAIT = "Interface\\AddOns\\BagBuddy\\portrait.tga"
+function ns.CreateWindow(name, title, tab)
+    local f
+    for _, template in ipairs({ "PortraitFrameTemplate", "ButtonFrameTemplate", "BasicFrameTemplateWithInset" }) do
+        local ok, frame = pcall(CreateFrame, "Frame", name, UIParent, template)
+        if ok and frame then
+            f = frame
+            break
+        end
+    end
+    assert(f, "no window template")
+    if f.SetPortraitToAsset then
+        pcall(f.SetPortraitToAsset, f, PORTRAIT)
+    else
+        local tex = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
+        if tex and tex.SetTexture then tex:SetTexture(PORTRAIT) end
+    end
+    f:SetSize(560, 600)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    if f.SetTitle then f:SetTitle(title) elseif f.TitleText then f.TitleText:SetText(title) end
+    table.insert(UISpecialFrames, name)
+    ns.AddTabs(f, tab)
+    return f
 end

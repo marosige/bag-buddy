@@ -1,68 +1,31 @@
 --[[
-Bag Buddy - "Make room": a list of what to throw away first when the bags are full and there is no
-vendor around (a dungeon run). Nothing is ticked, you choose; deleting is for good, after a confirmation.
-
-The order (what goes first), then cheapest bag slot first inside each group:
-  1 Junk              grey items
-  2 Outdated          consumables whose level requirement is far below your level (cheap)
-  3 Can't use         gear the tooltip shows in red (armor type or weapon you can't use, wrong class ...)
-  4 Not an upgrade    gear whose item level is not above what you wear in that slot
-  5 Low value         everything else that sells for something
-  6 Could be upgrade  gear above what you wear (or for an empty slot): last, so you think twice
-A slot counts for the vendor value of the WHOLE stack: one item worth 5c goes before a stack of 20 worth
-3c each, because the stack makes more money per slot.
-Never listed: quest items, keys, bags, reagents, ammo, glyphs, pets, the Hearthstone, other misc items,
-epic gear, items that can't be sold (their worth is unknown), locked slots, items you told "Keep".
+Bag Buddy - the Make Room tab: what to throw away first when the bags are full and there is no vendor
+around (a dungeon run). It follows where Bag Buddy says each item belongs (Rules.lua):
+  1 Junk                 grey items
+  2 Sell to a vendor     what you would sell anyway
+  3 Sell at auction      worth more to players: think twice
+  4 Store in bank        you keep it, but not in your bags
+inside each, the cheapest bag slot first: a slot counts for the vendor value of the whole stack.
+Never listed: what you keep in your bags, quest items (the Quest Items tab has them), locked slots.
+Nothing is ticked: you choose; deleting is for good, after a confirmation. At a vendor it sells instead.
 ]]
 
 local ADDON, ns = ...
 
-local TIER_COLOR = { "ff9d9d9d", "ffffd100", "ffff9a3c", "ffffd100", "ffffffff", "ffff6060" }
-local NEVER_CLASS = {
-    [1] = true,   -- container
-    [5] = true,   -- reagent
-    [6] = true,   -- projectile (ammo)
-    [12] = true,  -- quest
-    [13] = true,  -- key
-    [16] = true,  -- glyph
-    [17] = true,  -- battle pet
-    [18] = true,  -- WoW token
+local TIER_TEXT = {
+    "|cff9d9d9dJunk|r",
+    "|cffffd100Sell to a vendor|r",
+    "|cffff9a3cSell at the auction house|r",
+    "|cffffffffStore in the bank|r",
 }
-local NOT_GEAR = { INVTYPE_BAG = true, INVTYPE_AMMO = true, INVTYPE_TABARD = true, INVTYPE_BODY = true, INVTYPE_QUIVER = true, [""] = true }
-local HEARTHSTONE = 6948
-local OUTDATED_GAP = 15   -- a consumable that needs a level this far below yours
 
----------------------------------------------------------------------------
--- The verdict on one item (pure)
--- it = { itemID, count, quality, sell (one item, copper), classID, equipLoc, ilvl, minLevel,
---        equippedIlvl (what you wear in that slot; nil = an empty slot), unusable (red tooltip text) },
--- ctx = { level }
--- Returns { tier, reason } or nil.
----------------------------------------------------------------------------
-function ns.JudgeRoom(it, ctx)
-    if NEVER_CLASS[it.classID] or it.itemID == HEARTHSTONE then return nil end
-    if it.quality == 0 then
-        return { tier = 1, reason = "Junk: grey items are only good for the vendor." }
-    end
-    if it.quality >= 4 or it.classID == 15 then return nil end
-    if (it.sell or 0) <= 0 then return nil end   -- can't be sold: we can't tell what it is worth
-
-    local gear = (it.classID == 2 or it.classID == 4) and not NOT_GEAR[it.equipLoc or ""]
-    if gear and it.unusable then
-        return { tier = 3, reason = "You can't use it: " .. it.unusable .. "." }
-    end
-    if gear and it.ilvl then
-        if it.equippedIlvl and it.ilvl <= it.equippedIlvl then
-            return { tier = 4, reason = string.format("Not an upgrade: item level %d, you wear %d in this slot.", it.ilvl, it.equippedIlvl) }
-        end
-        return { tier = 6, reason = it.equippedIlvl
-            and string.format("Could be an upgrade: item level %d, you wear %d in this slot.", it.ilvl, it.equippedIlvl)
-            or string.format("Could be an upgrade: item level %d, the slot is empty.", it.ilvl) }
-    end
-    if it.classID == 0 and (it.minLevel or 0) > 0 and it.minLevel + OUTDATED_GAP <= (ctx.level or 1) then
-        return { tier = 2, reason = string.format("Outdated: needs level %d, you are %d.", it.minLevel, ctx.level) }
-    end
-    return { tier = 5, reason = "Low value for the space it takes." }
+-- the group of an entry decided by ns.Decide, or nil when it is not listed (pure)
+function ns.RoomTier(e)
+    if e.quest or e.group == "quest" or e.group == "hearthstone" then return nil end
+    if e.quality == 0 then return 1 end
+    if e.place == "sell" then return e.sellTo == "ah" and 3 or 2 end
+    if e.place == "bank" then return 4 end
+    return nil
 end
 
 -- the order of the list: group, then the value of the whole slot, then item level
@@ -73,64 +36,6 @@ function ns.RoomLess(a, b)
     if a.bag ~= b.bag then return a.bag < b.bag end
     return a.slot < b.slot
 end
-
----------------------------------------------------------------------------
--- Facts from the game
----------------------------------------------------------------------------
-
-local SLOTS = {
-    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
-    INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
-    INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 },
-    INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 },
-    INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
-    INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
-}
-
-local function ItemLevel(link)
-    local level = C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
-    if not level then level = select(4, C_Item.GetItemInfo(link)) end
-    return type(level) == "number" and level > 0 and level or nil
-end
-
--- the lowest item level you wear in the slots this item goes to; nil when one of them is empty
-local function EquippedIlvl(equipLoc)
-    local slots = SLOTS[equipLoc]
-    if not slots then return nil end
-    local lowest
-    for _, slot in ipairs(slots) do
-        local link = GetInventoryItemLink("player", slot)
-        local level = link and ItemLevel(link)
-        if not level then return nil end
-        lowest = lowest and math.min(lowest, level) or level
-    end
-    return lowest
-end
-
--- The first red line of the item's tooltip that is not a level requirement: what the game itself shows
--- as "you can't use this" (armor type, weapon type, other class ...). A level requirement means "not yet".
-local function UnusableText(bag, slot)
-    if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return nil end
-    local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
-    if not ok or not data then return nil end
-    if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, data) end
-    local levelPrefix = ITEM_MIN_LEVEL and ITEM_MIN_LEVEL:match("^(.-)%%") or "Requires Level"
-    local function Red(c) return c and c.r and c.r > 0.9 and c.g < 0.3 and c.b < 0.3 end
-    for i, line in ipairs(data.lines or {}) do
-        if i > 1 then
-            if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, line) end
-            for _, side in ipairs({ { line.leftText, line.leftColor }, { line.rightText, line.rightColor } }) do
-                local text = side[1]
-                if type(text) == "string" and text ~= "" and Red(side[2]) and not text:find(levelPrefix, 1, true) then
-                    return text
-                end
-            end
-        end
-    end
-    return nil
-end
-
-ns.UnusableText, ns.EquippedIlvl = UnusableText, EquippedIlvl
 
 -- free and total slots in the carried bags
 function ns.FreeSlots()
@@ -145,53 +50,21 @@ end
 
 function ns.FindRoom()
     local list = {}
-    local keep = ns.db and ns.db.keep or {}
-    local ctx = { level = UnitLevel("player") }
-    for bag = 0, (NUM_BAG_SLOTS or 4) do
-        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
-            local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
-            if info and info.itemID and not ns.IsLocked(bag, slot) and not keep[info.itemID]
-                and not (note and note.verdict == "keep") then
-                local link = info.hyperlink or ("item:" .. info.itemID)
-                local _, _, quality, _, minLevel, itemType, subType, _, equipLoc, _, sell, classID = C_Item.GetItemInfo(link)
-                if classID then
-                    local count = info.stackCount or 1
-                    local it = {
-                        itemID = info.itemID, count = count, quality = info.quality or quality or 1,
-                        sell = sell or 0, classID = classID, equipLoc = equipLoc or "",
-                        minLevel = minLevel, ilvl = ItemLevel(link),
-                    }
-                    if SLOTS[it.equipLoc] and (classID == 2 or classID == 4) then
-                        it.unusable = UnusableText(bag, slot)
-                    end
-                    if it.ilvl and SLOTS[it.equipLoc] then it.equippedIlvl = EquippedIlvl(it.equipLoc) end
-                    local verdict = ns.JudgeRoom(it, ctx)
-                    if verdict then
-                        local facts = {}
-                        if it.ilvl and SLOTS[it.equipLoc] then table.insert(facts, "Item level " .. it.ilvl) end
-                        local qname = _G["ITEM_QUALITY" .. it.quality .. "_DESC"]
-                        if qname then table.insert(facts, qname) end
-                        if type(subType) == "string" and subType ~= "" then
-                            table.insert(facts, subType)
-                        elseif type(itemType) == "string" then
-                            table.insert(facts, itemType)
-                        end
-                        if info.isBound then
-                            table.insert(facts, ITEM_SOULBOUND or "Soulbound")
-                        elseif SLOTS[it.equipLoc] and it.quality >= 2 then
-                            table.insert(facts, "Not soulbound: you could sell it to a player")
-                        end
-                        table.insert(list, {
-                            tier = verdict.tier, reason = verdict.reason, meta = table.concat(facts, "  -  "),
-                            bag = bag, slot = slot, itemID = info.itemID, link = link,
-                            icon = info.iconFileID, count = count, sell = it.sell, value = it.sell * count,
-                            ilvl = it.ilvl, note = note and note.note,
-                            source = ns.ItemSource(info.itemID),
-                        })
-                    end
-                end
-            end
+    for _, e in ipairs(ns.Evaluate(ns.CarriedBags())) do
+        local tier = not ns.IsLocked(e.bag, e.slot) and ns.RoomTier(e)
+        if tier then
+            local f = e.f
+            local facts = { TIER_TEXT[tier] }
+            local qname = _G["ITEM_QUALITY" .. e.quality .. "_DESC"]
+            if qname and e.quality ~= 1 then table.insert(facts, qname) end
+            if (f.classID == 2 or f.classID == 4) and (f.ilvl or 0) > 0 then table.insert(facts, "Item level " .. f.ilvl) end
+            if e.bound then table.insert(facts, ITEM_SOULBOUND or "Soulbound") end
+            table.insert(list, {
+                tier = tier, reason = e.reason, meta = table.concat(facts, "  -  "),
+                bag = e.bag, slot = e.slot, itemID = e.itemID, link = e.link,
+                icon = e.icon, count = e.count, sell = f.price or 0, value = (f.price or 0) * e.count,
+                ilvl = f.ilvl, source = ns.ItemSource and ns.ItemSource(e.itemID),
+            })
         end
     end
     table.sort(list, ns.RoomLess)
@@ -205,8 +78,7 @@ end
 local ROW_H, ROW_W = 88, 494
 local BUYBACK_SLOTS = 12
 local TEXT_W = 300
-local ICON_PATH = "Interface\\AddOns\\BagBuddy\\portrait.tga"   -- zoomed out for the round frame
-local INTRO = "What to drop first, in this order: junk, outdated consumables, gear you can't use, gear that is not an upgrade, then the least valuable per bag slot. Nothing is ticked: you choose."
+local INTRO = "Bags full, and no vendor near? What to drop first: junk, then what you would sell, then what belongs in the bank. Nothing is ticked: you choose."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
 
@@ -337,10 +209,7 @@ local function Row(i)
     keepBtn:SetText("Keep")
     keepBtn:SetScript("OnClick", function()
         local e = row.entry
-        if e then
-            ns.db.keep[e.itemID] = true
-            ns.Fire("itemsChanged")
-        end
+        if e then ns.SetItemPlace(e.itemID, "bags") end
     end)
     row.keepBtn = keepBtn
 
@@ -374,8 +243,7 @@ local function Fill(row, e)
     else
         row.price:SetText("|cff808080no vendor value|r")
     end
-    local lines = { "|c" .. TIER_COLOR[e.tier] .. (e.note or e.reason) .. "|r" }
-    if e.meta ~= "" then table.insert(lines, "|cffa0a0a0" .. e.meta .. "|r") end
+    local lines = { e.meta, "|cffa0a0a0" .. (e.reason or "") .. "|r" }
     if e.source then table.insert(lines, e.source) end   -- who drops it and where (Questie)
     row.details:SetText(table.concat(lines, "\n"))
     row.check:SetChecked(checked[Key(e)] and true or false)
@@ -395,36 +263,12 @@ function ns.RefreshRoom()
     for i = #entries + 1, #rows do rows[i]:Hide() end
     window.content:SetHeight(math.max(1, #entries * ROW_H))
     window.empty:SetShown(#entries == 0)
-    if #entries == 0 then window.empty:SetText("Nothing to suggest: no junk, and nothing of little value.") end
+    if #entries == 0 then window.empty:SetText("Nothing to suggest: everything in your bags is something you keep.") end
     UpdateButton()
 end
 
 local function CreateWindow()
-    local f
-    for _, template in ipairs({ "PortraitFrameTemplate", "ButtonFrameTemplate", "BasicFrameTemplateWithInset" }) do
-        local ok, frame = pcall(CreateFrame, "Frame", "BagBuddyRoomWindow", UIParent, template)
-        if ok and frame then f = frame break end
-    end
-    assert(f, "no window template")
-    if f.SetPortraitToAsset then
-        pcall(f.SetPortraitToAsset, f, ICON_PATH)
-    else
-        local tex = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-        if tex and tex.SetTexture then tex:SetTexture(ICON_PATH) end
-    end
-    f:SetSize(560, 600)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("HIGH")
-    f:SetToplevel(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    local title = "Bag Buddy - Make Room"
-    if f.SetTitle then f:SetTitle(title) elseif f.TitleText then f.TitleText:SetText(title) end
-    table.insert(UISpecialFrames, "BagBuddyRoomWindow")
-    ns.AddTabs(f, "room")
+    local f = ns.CreateWindow("BagBuddyRoomWindow", "Bag Buddy", "room")
 
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     intro:SetPoint("TOPLEFT", 74, -28)
@@ -564,3 +408,4 @@ function ns.OpenRoom()
 end
 
 ns.On("itemsChanged", function() ns.RefreshRoom() end)
+ns.On("placesChanged", function() ns.RefreshRoom() end)

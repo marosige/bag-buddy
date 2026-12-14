@@ -372,12 +372,12 @@ local RANK = { high = 1, medium = 2, low = 3 }
 function ns.FindUnneeded()
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids = {}, {}
-    local keep = ns.db and ns.db.keep or {}
+    local keep = ns.db and ns.db.items or {}
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
-            if info and info.itemID and not ns.IsLocked(bag, slot) and not keep[info.itemID]
+            if info and info.itemID and not ns.IsLocked(bag, slot) and keep[info.itemID] ~= "bags"
                 and not (note and note.verdict == "keep") then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))
@@ -582,7 +582,6 @@ end
 
 local ROW_H, ROW_W = 76, 494
 local TEXT_W = 262                  -- name / detail lines (the right column holds price, status, Keep)
-local ICON_PATH = "Interface\\AddOns\\BagBuddy\\portrait.tga"   -- zoomed out for the round frame
 local INTRO = "Quest items you most likely don't need any more. Deleting is for good: an item with a vendor value can be sold instead."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
@@ -730,10 +729,7 @@ local function Row(i)
     keepBtn:SetText("Keep")
     keepBtn:SetScript("OnClick", function()
         local e = row.entry
-        if e then
-            ns.db.keep[e.itemID] = true
-            ns.RefreshCleanup()
-        end
+        if e then ns.SetItemPlace(e.itemID, "bags") end
     end)
     row.keepBtn = keepBtn
 
@@ -813,32 +809,7 @@ function ns.RefreshCleanup()
 end
 
 local function CreateWindow()
-    local f
-    for _, template in ipairs({ "PortraitFrameTemplate", "ButtonFrameTemplate", "BasicFrameTemplateWithInset" }) do
-        local ok, frame = pcall(CreateFrame, "Frame", "BagBuddyCleanupWindow", UIParent, template)
-        if ok and frame then f = frame break end
-    end
-    assert(f, "no window template")
-    -- the Bag Buddy logo in the round portrait at the top left
-    if f.SetPortraitToAsset then
-        pcall(f.SetPortraitToAsset, f, ICON_PATH)
-    else
-        local tex = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-        if tex and tex.SetTexture then tex:SetTexture(ICON_PATH) end
-    end
-    f:SetSize(560, 600)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("HIGH")
-    f:SetToplevel(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    local title = "Bag Buddy - Unneeded Items"
-    if f.SetTitle then f:SetTitle(title) elseif f.TitleText then f.TitleText:SetText(title) end
-    table.insert(UISpecialFrames, "BagBuddyCleanupWindow")
-    ns.AddTabs(f, "quest")
+    local f = ns.CreateWindow("BagBuddyCleanupWindow", "Bag Buddy", "quest")
 
     -- the intro sits to the right of the portrait ring, above the list
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -956,13 +927,5 @@ function ns.OpenCleanup()
     end
 end
 
--- /bab forget: the items you told "Keep" show up again
-function ns.ForgetKept()
-    local n = 0
-    for _ in pairs(ns.db.keep) do n = n + 1 end
-    wipe(ns.db.keep)
-    ns.Print(string.format("%d kept item%s will show up in the review again.", n, n == 1 and "" or "s"))
-    ns.Fire("itemsChanged")
-end
-
 ns.On("itemsChanged", function() ns.RefreshCleanup() end)
+ns.On("rulesChanged", function() ns.RefreshCleanup() end)

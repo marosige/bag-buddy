@@ -1,27 +1,22 @@
 --[[
-Bag Buddy - locked slots.
-A locked slot keeps what is in it: sorting (Bag Buddy's own, coming next) leaves it alone.
-Lock mode (bag menu > Bag Buddy, or /bab lock): click a slot to lock or unlock it.
+Bag Buddy - locked slots, and the marks on the game's item buttons.
+A locked slot keeps what is in it: no sort, Pack Bags or sell run touches it.
+Lock mode (bag menu > Lock slots, or /bab lock): click a slot to lock or unlock it.
 Locks are saved per character: BagBuddyDB.pins[Name-Realm]["bag:slot"] = itemID (0 = empty slot).
+Items to sell to a vendor get the game's junk coin in the corner (setting).
 The marks and click catchers sit on the game's own item buttons; nothing of the game is replaced.
 ]]
 
 local ADDON, ns = ...
 
 ns.lockMode = false   -- click a slot to lock / unlock it
-ns.pickMode = false   -- click an item to put it on the bank's always / never lists (BankDeposit.lua)
-ns.ruleMode = false   -- click an item to say it is yours / not yours (Loadout.lua)
 
 local frames = {}   -- the game's container frames we watch
 
-local function CharKey()
-    return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
-end
-
 local function Pins()
-    local all = ns.db.pins
-    all[CharKey()] = all[CharKey()] or {}
-    return all[CharKey()]
+    local all, key = ns.db.pins, ns.CharKey()
+    all[key] = all[key] or {}
+    return all[key]
 end
 
 function ns.IsLocked(bag, slot)
@@ -109,48 +104,6 @@ local function Toggle(bag, slot)
     ns.RefreshLocks()
 end
 
--- pick mode: none -> always deposit -> never deposit -> none
-local function Pick(bag, slot)
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if not (info and info.itemID) then return end
-    local id, link = info.itemID, info.hyperlink or ("item " .. info.itemID)
-    local always, never = ns.db.bankAlways, ns.db.bankNever
-    if always[id] then
-        always[id], never[id] = nil, true
-        ns.Print(link .. ": never deposited.")
-    elseif never[id] then
-        never[id] = nil
-        ns.Print(link .. ": back to the default rules.")
-    else
-        always[id] = true
-        ns.Print(link .. ": always deposited.")
-    end
-    ns.RefreshLocks()
-end
-
--- rule mode: automatic -> mine -> not mine -> automatic
-local function Rule(bag, slot)
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if not (info and info.itemID) then return end
-    local id, link, rules = info.itemID, info.hyperlink or ("item " .. info.itemID), ns.db.itemRule
-    if rules[id] == "mine" then
-        rules[id] = "notmine"
-        ns.Print(link .. ": never yours.")
-    elseif rules[id] then
-        rules[id] = nil
-        ns.Print(link .. ": automatic again.")
-    else
-        rules[id] = "mine"
-        ns.Print(link .. ": always yours.")
-    end
-    ns.RefreshLocks()
-end
-
-local RULE_MARK = {
-    mine = "|TInterface\\RaidFrame\\ReadyCheck-Ready:16|t",
-    notmine = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:16|t",
-}
-
 local GOLD = { 1, 0.82, 0 }
 
 local function Decorate(button)
@@ -200,16 +153,6 @@ local function Decorate(button)
     mark:Hide()
     button.bagBuddyLock = mark
 
-    -- pick mode: a green + (always deposit) or a red x (never deposit) in the corner
-    local listFrame = CreateFrame("Frame", nil, button)
-    listFrame:SetAllPoints(button)
-    listFrame:SetFrameLevel(button:GetFrameLevel() + 6)
-    listFrame:EnableMouse(false)
-    listFrame.text = listFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    listFrame.text:SetPoint("BOTTOMLEFT", 3, 1)
-    listFrame:Hide()
-    button.bagBuddyList = listFrame
-
     -- a plain button over the slot, only shown in lock mode: the click never reaches the item
     local catcher = CreateFrame("Button", nil, button)
     catcher:SetAllPoints(button)
@@ -222,17 +165,17 @@ local function Decorate(button)
     catcher:SetScript("OnClick", function(self)
         local bag, slot = BagSlot(self:GetParent())
         if not bag then return end
-        if ns.ruleMode then Rule(bag, slot) elseif ns.pickMode then Pick(bag, slot) else Toggle(bag, slot) end
+        Toggle(bag, slot)
     end)
     catcher:Hide()
     button.bagBuddyCatcher = catcher
 end
 
--- the game's junk coin in the top left corner of grey items worth selling (the game itself only
--- shows it while a vendor window is open)
+-- the game's junk coin in the top left corner of what you would sell to a vendor (the game itself
+-- shows it on grey items only, and only while a vendor window is open)
 local function RefreshCoin(button, bag, slot)
-    local info = ns.db.showJunkCoin and C_Container.GetContainerItemInfo(bag, slot)
-    local junk = info and info.quality == 0 and not info.hasNoValue or false
+    local e = ns.db.showCoin and ns.PlaceOf(bag, slot)
+    local junk = e and e.place == "sell" and e.sellTo == "vendor" or false
     if junk and not button.bagBuddyCoin then
         local holder = CreateFrame("Frame", nil, button)
         holder:SetAllPoints(button)
@@ -265,13 +208,8 @@ local function RefreshButton(button)
     button.bagBuddyLock:SetShown(locked and ns.db.showLocks)
     for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
     -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
-    button.bagBuddyCatcher:SetShown(ns.lockMode or ns.pickMode or ns.ruleMode)
+    button.bagBuddyCatcher:SetShown(ns.lockMode)
     button.bagBuddyCatcher.yellow:SetShown(ns.lockMode and not locked)
-    local info = (ns.pickMode or ns.ruleMode) and C_Container.GetContainerItemInfo(bag, slot)
-    local id = info and info.itemID
-    local text = ns.ruleMode and RULE_MARK[id and ns.db.itemRule[id] or ""] or ns.pickMode and id and (ns.db.bankAlways[id] and "|cff40ff40+|r" or ns.db.bankNever[id] and "|cffff5050x|r") or nil
-    button.bagBuddyList.text:SetText(text or "")
-    button.bagBuddyList:SetShown(text ~= nil)
 end
 ns.RefreshOneButton = RefreshButton
 
@@ -297,27 +235,8 @@ end
 
 function ns.SetLockMode(on)
     ns.lockMode = on and true or false
-    if on then ns.pickMode, ns.ruleMode = false, false end
     if on then
         ns.Print("lock mode on: click a slot to lock or unlock it. Turn it off in the bag menu or with /bab lock.")
-    end
-    ns.RefreshLocks()
-end
-
-function ns.SetPickMode(on)
-    ns.pickMode = on and true or false
-    if on then
-        ns.lockMode, ns.ruleMode = false, false
-        ns.Print("pick mode on: click an item to cycle it: always deposit (+), never deposit (x), default. Turn it off the same way, or with /bab pick.")
-    end
-    ns.RefreshLocks()
-end
-
-function ns.SetRuleMode(on)
-    ns.ruleMode = on and true or false
-    if on then
-        ns.lockMode, ns.pickMode = false, false
-        ns.Print("item rules on: click an item to cycle it: always yours / never yours / automatic. Turn it off the same way, or with /bab rules.")
     end
     ns.RefreshLocks()
 end
@@ -338,13 +257,11 @@ local function AnyWindowShown()
     return _G.BankFrame ~= nil and _G.BankFrame:IsShown()
 end
 
--- lock / pick mode end with the last bag or bank window
+-- lock mode ends with the last bag or bank window
 local function EndModesWhenClosed()
     C_Timer.After(0, function()
-        if not (ns.lockMode or ns.pickMode or ns.ruleMode) or AnyWindowShown() then return end
+        if not ns.lockMode or AnyWindowShown() then return end
         ns.SetLockMode(false)
-        ns.SetPickMode(false)
-        ns.SetRuleMode(false)
     end)
 end
 
@@ -378,8 +295,6 @@ local function WatchBank()
     end
 end
 
-ns.WatchBank = WatchBank   -- the bank window may load later than we do
-
 ns.On("loaded", function()
     Watch(_G.ContainerFrameCombinedBags)
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do
@@ -387,4 +302,9 @@ ns.On("loaded", function()
     end
     WatchBank()
     ns.On("settings", ns.RefreshLocks)
+    ns.On("placesChanged", ns.RefreshLocks)
+    -- the bank window may be made later than we load
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("BANKFRAME_OPENED")
+    events:SetScript("OnEvent", function() C_Timer.After(0, WatchBank) end)
 end)

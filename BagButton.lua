@@ -1,6 +1,6 @@
 --[[
 Bag Buddy - a button next to the game's own cleanup (sort) button on the main bag window. It opens the
-review windows: the quest items you no longer need, and what to drop or sell first to make room.
+Bag Buddy window (Items, Make Room, Quest Items) on the tab you used last.
 The game's search box starts further left (the game leaves a wide gap after the portrait) and ends
 before the button.
 ]]
@@ -26,12 +26,12 @@ local function Create(sortButton)
     b:SetScript("OnMouseUp", function() icon:SetPoint("TOPLEFT", 1, -1) icon:SetPoint("BOTTOMRIGHT", -1, 1) end)
     b:SetScript("OnClick", function()
         if PlaySound and SOUNDKIT and SOUNDKIT.IG_BACKPACK_OPEN then PlaySound(SOUNDKIT.IG_BACKPACK_OPEN) end
-        ns.OpenBest()
+        ns.OpenWindow()
     end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Free up space")
-        GameTooltip:AddLine("Quest items you no longer need, and what to drop or sell first.", 1, 1, 1, true)
+        GameTooltip:SetText("Bag Buddy")
+        GameTooltip:AddLine("Where every item belongs, what to drop first, quest items you no longer need.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)

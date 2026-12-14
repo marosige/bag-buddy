@@ -1,24 +1,25 @@
 ## Interface: 16001
 ## Title: Bag Buddy
-## Notes: Lock items to fixed bag slots, and free bag space with one click by dropping the least valuable items.
+## Notes: Every item gets a place - bags, bank or sell - from your class, level and professions. Sort, pack at the bank and sell at a vendor in one click.
 ## Author: marosige
-## Version: 0.1.57
+## Version: 0.1.58
 ## SavedVariables: BagBuddyDB
 ## Category: Interface Enhancements
 ## IconTexture: Interface\AddOns\BagBuddy\icon.tga
 
 BagBuddy.lua
+Rules.lua
 SortOrder.lua
-Loadout.lua
 Options.lua
 Locks.lua
 BagMenu.lua
 Sort.lua
 Notes.lua
 Tabs.lua
+Items.lua
 Cleanup.lua
 MakeRoom.lua
-BankDeposit.lua
-Haul.lua
+Bank.lua
+Merchant.lua
 BagButton.lua
 Minimap.lua

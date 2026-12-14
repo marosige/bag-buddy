@@ -20,30 +20,15 @@ local function Fill(dropdown, root)
 
     root:CreateDivider()
     root:CreateTitle("Bag Buddy")
-
-    root:CreateCheckbox("Lock slots (click a slot to lock it)",
+    root:CreateButton("Open Bag Buddy", function() ns.OpenWindow() end)
+    root:CreateCheckbox("Lock slots",
         function() return ns.lockMode end,
         function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
-
-    root:CreateCheckbox("Show lock marks",
-        function() return ns.db.showLocks end,
-        function()
-            ns.db.showLocks = not ns.db.showLocks
-            ns.Fire("settings")
-        end):SetResponse(MenuResponse.Close)
-
     for _, l in ipairs(ns.LOADOUTS) do
-        root:CreateRadio(l.label .. " loadout",
+        root:CreateRadio(l.label,
             function() return ns.LoadoutMode() == l.key end,
             function() ns.SetLoadoutMode(l.key) end)
     end
-    root:CreateCheckbox("Item rules (click an item: yours / not yours)",
-        function() return ns.ruleMode end,
-        function() ns.SetRuleMode(not ns.ruleMode) end):SetResponse(MenuResponse.Close)
-
-    root:CreateButton("Make room...", ns.OpenRoom)
-    root:CreateButton("Review unneeded items...", ns.OpenCleanup)
-
     local count = ns.LockCount()
     if count > 0 then
         root:CreateButton("Unlock all slots (" .. count .. ")", ns.UnlockAll)

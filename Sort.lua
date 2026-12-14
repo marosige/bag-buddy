@@ -1,23 +1,31 @@
 --[[
-Bag Buddy - sort that respects locked slots and your sort order (SortOrder.lua).
-No locked slots and the Blizzard preset: the game's own sort runs, untouched. Blizzard's sort cannot
-skip a slot or take another order, so otherwise Bag Buddy sorts the carried bags itself: locked slots
-(and bags the game's "Ignore this bag > Cleanup" skips) are left alone, the rest is merged and ordered,
-and a bag you assigned an item type to (bag menu > "Assign to": Equipment, Consumables, Profession
-Goods, Junk, Quest Items, Reagents) gets those items first, like the game's own sort does.
-The reagent bag takes crafting reagents, and only those.
+Bag Buddy - the sort. With the Blizzard order and nothing locked the game's own sort runs, untouched.
+Otherwise Bag Buddy sorts: locked slots (and bags the game's "Ignore this bag > Cleanup" skips) are left
+alone, partial stacks are merged, and a bag you assigned an item type to (bag menu > "Assign to") gets
+those items first, like the game's own sort does. The reagent bag takes crafting reagents only.
 
-How: every pass reads the real bags, plans a set of moves that touch different slots, does them
-(pick up A, put down on B, put back what came along), waits for the server (BAG_UPDATE_DELAYED
-and no locked slot), and starts again until nothing is left to do. Re-reading every pass makes it
-self-correcting: a move the server refused is simply planned again.
+Bag Buddy's order (docs/design.md): what you keep, by group, from the top; from the bottom, in
+reading order: what goes to the bank, what you sell at the auction house, what a vendor buys, grey junk.
+
+Speed: the target layout is computed once. Moving everything into it is a permutation, and every
+permutation is two rounds of swaps that each touch every slot at most once (a cycle is the product
+of two reflections). So a sort is a merge round (when there are partial stacks) and two rounds of
+moves, one server round trip each, however messy the bags are.
 ]]
 
 local ADDON, ns = ...
 
 local THROTTLE = 0.05      -- seconds between steps
-local PASS_TIMEOUT = 3     -- seconds to wait for the server after a pass
-local MAX_PASSES = 300
+local PASS_TIMEOUT = 3     -- seconds to wait for the server after a round
+local MAX_PASSES = 40
+
+-- Blizzard's order (learned from what the game's sort did with real bags): the Hearthstone,
+-- consumables, weapons, armor, gems, trade goods, ammo, quivers, recipes, bags, reagents, quest items
+local CLASS_ORDER = { [0] = 1, [2] = 2, [4] = 3, [3] = 4, [7] = 5, [6] = 6, [11] = 7, [9] = 8, [1] = 9,
+    [5] = 10, [12] = 11, [13] = 12, [15] = 13 }
+local HEARTHSTONE = 6948
+-- inside camping: the sleeping bag, the campfire kits (best first), flint and tinder, the camp objects
+local CAMP_RANK = { [211527] = 1, [279974] = 2, [279961] = 3, [279981] = 4, [4471] = 5 }
 
 -- gear goes by the slot it is worn in (two-handers before one-handers)
 local SLOT_ORDER = {}
@@ -28,18 +36,18 @@ for i, loc in ipairs({ "HEAD", "NECK", "SHOULDER", "BODY", "CHEST", "ROBE", "WAI
 end
 
 ---------------------------------------------------------------------------
--- Planning (pure functions: cur[i] = false (empty) or an entry table)
+-- Planning (pure). cur[i] = false (empty) or an entry: itemID, count, maxStack, quality, classRank,
+-- subClassID, ilvl, slotRank, isReagent, cats, tier (0 = from the top, 1-4 = from the bottom).
+-- pos[i] = { bag, cats = the bag's "Assign to" set or nil, reagentOnly = true in the reagent bag }
 ---------------------------------------------------------------------------
 
 local function Sig(e)
     return e and (e.itemID .. ":" .. e.count) or ""
 end
 
--- junk last; then category (SortOrder.lua). Gear: worn slot, item level, quality. Everything else: subclass (high
--- first), rare and better first, item level. Ties: higher item id, bigger stack.
+-- group, then gear: worn slot, item level, quality; anything else: subclass (high first), rare and
+-- better first, item level. Ties: higher item id, bigger stack.
 local function Less(x, y)
-    local xj, yj = x.quality == 0 and 1 or 0, y.quality == 0 and 1 or 0
-    if xj ~= yj then return xj < yj end
     if x.classRank ~= y.classRank then return x.classRank < y.classRank end
     local xs, ys = x.slotRank or 0, y.slotRank or 0
     local xl, yl = x.ilvl or 0, y.ilvl or 0
@@ -62,9 +70,101 @@ local function Fits(e, p)
     return not e or not p.reagentOnly or e.isReagent
 end
 
--- Returns a list of moves { a = from index, b = to index, merge = bool }, all on different slots.
--- pos[i] describes the bag of position i (see below).
--- Merges (partial stacks of one item) come first; when there are none, the ordering moves.
+local function Tier(e)
+    return e.tier or (e.quality == 0 and 4 or 0)
+end
+
+-- target[i]: the entry that belongs in position i
+local function Target(cur, n, pos)
+    local items = {}
+    for i = 1, n do
+        if cur[i] then table.insert(items, cur[i]) end
+    end
+    table.sort(items, Less)
+
+    local bags, order = {}, {}
+    for i = 1, n do
+        local b = pos[i].bag
+        if not bags[b] then
+            bags[b] = { idx = {}, cats = pos[i].cats, reagentOnly = pos[i].reagentOnly }
+            table.insert(order, b)
+        end
+        table.insert(bags[b].idx, i)
+    end
+
+    local function Matches(e, cats)
+        for c in pairs(e.cats or {}) do
+            if cats[c] then return true end
+        end
+        return false
+    end
+
+    local target = {}
+    for i = 1, n do target[i] = false end
+    local taken = {}
+    -- the reagent bag first, then the bags you assigned an item type to (in bag order)
+    for pass = 1, 2 do
+        for _, b in ipairs(order) do
+            local bg = bags[b]
+            if (pass == 1 and bg.reagentOnly) or (pass == 2 and bg.cats and not bg.reagentOnly) then
+                local filled = 0
+                for k, e in ipairs(items) do
+                    if filled >= #bg.idx then break end
+                    if not taken[k] and ((pass == 1 and e.isReagent) or (pass == 2 and Matches(e, bg.cats))) then
+                        filled = filled + 1
+                        taken[k] = true
+                        target[bg.idx[filled]] = e
+                    end
+                end
+            end
+        end
+    end
+    -- the rest: from the top of the ordinary bags (then the assigned ones), and the tiers from the bottom
+    local top, bottom = {}, {}
+    for k, e in ipairs(items) do
+        if not taken[k] then table.insert(Tier(e) > 0 and bottom or top, e) end
+    end
+    table.sort(bottom, function(a, b)
+        local x, y = Tier(a), Tier(b)
+        if x ~= y then return x < y end
+        -- the junk the game's way: backwards from the last slot
+        if x == 4 then return Less(b, a) end
+        return Less(a, b)
+    end)
+    local ti, bi = 1, #bottom
+    for pass = 1, 2 do
+        for _, b in ipairs(order) do
+            local bg = bags[b]
+            if not bg.reagentOnly and (pass == 1) == (bg.cats == nil) then
+                for _, i in ipairs(bg.idx) do
+                    if not target[i] and top[ti] then
+                        target[i] = top[ti]
+                        ti = ti + 1
+                    end
+                end
+            end
+        end
+    end
+    -- backwards from the last slot: the last tier ends the bags, like the game's junk
+    for pass = 1, 2 do
+        for b = #order, 1, -1 do
+            local bg = bags[order[b]]
+            if not bg.reagentOnly and (pass == 1) == (bg.cats == nil) then
+                for k = #bg.idx, 1, -1 do
+                    local i = bg.idx[k]
+                    if not target[i] and bottom[bi] then
+                        target[i] = bottom[bi]
+                        bi = bi - 1
+                    end
+                end
+            end
+        end
+    end
+    return target
+end
+
+-- Returns the swaps of this round ({ a, b }: every slot at most once) and, when the second round can
+-- be planned now, that round too, with what its slots must hold by then ({ a, b, sa, sb }).
 function ns.PlanSort(cur, n, pos)
     -- 1) merge partial stacks: smallest onto biggest
     local partial = {}
@@ -91,181 +191,114 @@ function ns.PlanSort(cur, n, pos)
     end
     if #ops > 0 then return ops end
 
-    -- 2) order: target[i] is the entry that belongs in position i.
-    -- pos[i] = { bag = bagID, cats = set of item categories the bag is assigned to, or nil,
-    --            reagentOnly = true in the reagent bag }
-    local items = {}
+    -- 2) where everything goes, and where it comes from (what is already in place stays)
+    local target = Target(cur, n, pos)
+    local placed, free = {}, {}
     for i = 1, n do
-        if cur[i] then table.insert(items, cur[i]) end
+        if Sig(cur[i]) == Sig(target[i]) then placed[i] = true end
     end
-    table.sort(items, Less)
-
-    local bags, order = {}, {}
+    for j = 1, n do
+        if not placed[j] then
+            local s = Sig(cur[j])
+            free[s] = free[s] or {}
+            table.insert(free[s], j)
+        end
+    end
+    local go = {}   -- go[j] = i: what lies in j goes to i
     for i = 1, n do
-        local b = pos[i].bag
-        if not bags[b] then
-            bags[b] = { idx = {}, cats = pos[i].cats, reagentOnly = pos[i].reagentOnly }
-            table.insert(order, b)
+        if not placed[i] then
+            local list = free[Sig(target[i])]
+            local j = list and table.remove(list, 1)
+            if j then go[j] = i end
         end
-        table.insert(bags[b].idx, i)
     end
 
-    local function Matches(e, cats)
-        for c in pairs(e.cats) do
-            if cats[c] then return true end
-        end
-        return false
+    -- 3) every cycle c[1] -> c[2] -> ... -> c[1] in two rounds: t <-> s-t, then t <-> s+1-t
+    local first, second, seen, after = {}, {}, {}, {}
+    for i = 1, n do after[i] = cur[i] end
+    local function Swap(a, b)
+        if not after[a] and not after[b] then return end   -- two empty slots
+        if not after[a] then a, b = b, a end               -- pick up the one with an item
+        table.insert(first, { a = a, b = b })
+        after[a], after[b] = after[b], after[a]
     end
-
-    local target = {}
-    for i = 1, n do target[i] = false end
-    local taken = {}
-    -- the reagent bag is filled first
-    for _, b in ipairs(order) do
-        local bg = bags[b]
-        if bg.reagentOnly then
-            local filled = 0
-            for k, e in ipairs(items) do
-                if filled >= #bg.idx then break end
-                if not taken[k] and e.isReagent then
-                    filled = filled + 1
-                    taken[k] = true
-                    target[bg.idx[filled]] = e
-                end
+    for start = 1, n do
+        if go[start] and not seen[start] then
+            local c, j = {}, start
+            while j and not seen[j] do
+                seen[j] = true
+                table.insert(c, j)
+                j = go[j]
             end
-        end
-    end
-    -- assigned bags take their kind of item first (best first, in bag order)
-    for _, b in ipairs(order) do
-        local bg = bags[b]
-        if bg.cats and not bg.reagentOnly then
-            local filled = 0
-            for k, e in ipairs(items) do
-                if filled >= #bg.idx then break end
-                if not taken[k] and Matches(e, bg.cats) then
-                    filled = filled + 1
-                    taken[k] = true
-                    target[bg.idx[filled]] = e
+            local k = #c
+            if j == start and k >= 2 then
+                -- a reflection whose first round puts nothing where it may not lie
+                local axis
+                for s = 0, k - 1 do
+                    local ok = true
+                    for t = 0, k - 1 do
+                        if not Fits(cur[c[t + 1]], pos[c[(s - t) % k + 1]]) then
+                            ok = false
+                            break
+                        end
+                    end
+                    if ok then
+                        axis = s
+                        break
+                    end
                 end
-            end
-        end
-    end
-    -- the rest: ordinary bags first, then what is left of the assigned bags
-    local rest, junk, bottom = {}, {}, {}
-    for k, e in ipairs(items) do
-        if not taken[k] then table.insert(e.quality == 0 and junk or e.notMine and bottom or rest, e) end
-    end
-    -- what is not yours (ns.MarkMine) lies just before it, in reading order
-    -- in reading order: what could be auctioned, then what a vendor takes, then the grey junk
-    table.sort(bottom, function(a, b)
-        local x, y = a.sell == "vendor" and 2 or 1, b.sell == "vendor" and 2 or 1
-        if x ~= y then return x < y end
-        return Less(a, b)
-    end)
-    for k = #bottom, 1, -1 do table.insert(junk, bottom[k]) end
-    local ri = 1
-    for pass = 1, 2 do
-        for _, b in ipairs(order) do
-            local bg = bags[b]
-            if not bg.reagentOnly and (pass == 1) == (bg.cats == nil) then
-                for _, i in ipairs(bg.idx) do
-                    if not target[i] and rest[ri] then
-                        target[i] = rest[ri]
-                        ri = ri + 1
+                if axis then
+                    for t = 0, k - 1 do
+                        local u = (axis - t) % k
+                        if t < u then Swap(c[t + 1], c[u + 1]) end
+                    end
+                    for t = 0, k - 1 do
+                        local u = (axis + 1 - t) % k
+                        if t < u then table.insert(second, { a = c[t + 1], b = c[u + 1] }) end
+                    end
+                else
+                    -- (a cycle through the reagent bag) one swap that is allowed now, the rest next round
+                    for t = 1, k do
+                        local a, b = c[t], c[t % k + 1]
+                        if Fits(cur[b], pos[a]) then
+                            Swap(a, b)
+                            break
+                        end
                     end
                 end
             end
         end
     end
-
-    -- junk fills the last free slots, backwards, like the game's own sort does
-    local ji = 1
-    for pass = 1, 2 do
-        for b = #order, 1, -1 do
-            local bg = bags[order[b]]
-            if not bg.reagentOnly and (pass == 1) == (bg.cats == nil) then
-                for k = #bg.idx, 1, -1 do
-                    local i = bg.idx[k]
-                    if not target[i] and junk[ji] then
-                        target[i] = junk[ji]
-                        ji = ji + 1
-                    end
-                end
-            end
+    -- the second round, against what the slots hold after the first
+    local nextRound = {}
+    for _, op in ipairs(second) do
+        local a, b = op.a, op.b
+        if after[a] or after[b] then
+            if not after[a] then a, b = b, a end
+            table.insert(nextRound, { a = a, b = b, sa = Sig(after[a]), sb = Sig(after[b]) })
         end
     end
-
-    local used = {}
-    for i = 1, n do
-        local want = target[i]
-        if want and not used[i] and Sig(cur[i]) ~= Sig(want) then
-            local ws = Sig(want)
-            for j = 1, n do
-                -- take it from a slot where it does not belong yet
-                -- (what lies in i goes back to j: it has to be allowed there)
-                if j ~= i and not used[j] and cur[j] and Sig(cur[j]) == ws and Sig(cur[j]) ~= Sig(target[j])
-                    and Fits(cur[i], pos[j]) then
-                    table.insert(ops, { a = j, b = i })
-                    used[i], used[j] = true, true
-                    break
-                end
-            end
-        end
+    if #first == 0 then
+        -- (cycles of two: the first reflection is the identity)
+        for _, op in ipairs(nextRound) do table.insert(first, { a = op.a, b = op.b }) end
+        return first
     end
-    return ops
+    return first, (#nextRound > 0 and nextRound or nil)
 end
 
 ---------------------------------------------------------------------------
 -- Reading the bags
 ---------------------------------------------------------------------------
 
-local metaCache = {}
-
-local function Meta(itemID, link)
-    local m = metaCache[itemID]
-    if m then return m end
-    local classID, subClassID = 99, 0
-    if C_Item and C_Item.GetItemInfoInstant then
-        local _, _, _, _, _, c, sc = C_Item.GetItemInfoInstant(itemID)
-        classID, subClassID = c or 99, sc or 0
-    end
-    local name, maxStack, isReagent, ilvl, equipLoc, reqLevel, price
-    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    if getInfo then
-        local n, _, _, level, minLevel, _, _, stack, loc, _, sell, _, _, _, _, _, reagent = getInfo(link or itemID)
-        name, maxStack, isReagent, ilvl, equipLoc = n, stack, reagent, level, loc
-        reqLevel, price = minLevel, sell
-    end
-    m = {
-        classID = classID,
-        subClassID = subClassID,
-        name = name or "",
-        maxStack = maxStack or 1,
-        isReagent = isReagent and true or false,
-        ilvl = ilvl or 0,
-        reqLevel = reqLevel or 0,
-        price = price or 0,
-        equipLoc = equipLoc,
-        slotRank = (classID == 2 or classID == 4) and SLOT_ORDER[equipLoc] or 0,
-    }
-    if name then metaCache[itemID] = m end   -- not cached by the game yet: ask again next pass
-    return m
-end
-
 -- which "Assign to" filters of a bag an item fits (an item can fit several)
-local function Categories(m, quality, bag, slot)
-    local c = {}
-    if quality == 0 then c.junk = true end
-    local isQuest = m.classID == 12
-    if not isQuest and C_Container.GetContainerItemQuestInfo then
-        local q = C_Container.GetContainerItemQuestInfo(bag, slot)
-        isQuest = q and q.isQuestItem or false
-    end
-    if isQuest then c.quest = true end
-    if m.classID == 2 or m.classID == 4 then c.equip = true end
-    if m.classID == 0 then c.consumable = true end
-    if m.classID == 7 then c.profession = true end
-    if m.classID == 5 then c.reagent = true end
+local function Categories(e)
+    local c, f = {}, e.f
+    if e.quality == 0 then c.junk = true end
+    if e.quest then c.quest = true end
+    if f.classID == 2 or f.classID == 4 then c.equip = true end
+    if f.classID == 0 then c.consumable = true end
+    if f.classID == 7 then c.profession = true end
+    if f.classID == 5 then c.reagent = true end
     return c
 end
 
@@ -288,36 +321,21 @@ local function BagCategories(bag)
     return cats
 end
 
-local function ReadSlot(bag, slot, facts)
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if not info or not info.itemID then return false end
-    local m = Meta(info.itemID, info.hyperlink)
-    local e = {
-        cats = Categories(m, info.quality or 1, bag, slot),
-        itemID = info.itemID,
-        count = info.stackCount or 1,
-        quality = info.quality or 1,
-        classRank = ns.SortRank(info.itemID, m.classID, m.name, m.subClassID),
-        subClassID = m.subClassID,
-        name = m.name,
-        maxStack = m.maxStack,
-        isReagent = m.isReagent,
-        ilvl = m.ilvl,
-        reqLevel = m.reqLevel,
-        kind = ns.StockKind(info.itemID, m.classID, m.name, m.subClassID),
-        classID = m.classID,
-        equipLoc = m.equipLoc,
-        price = m.price,
-        bound = info.isBound and true or false,
-        camping = ns.ItemCategory(info.itemID, m.classID, m.name, m.subClassID) == "camping",
-        isQuest = m.classID == 12,
-        slotRank = m.slotRank,
-    }
-    if e.cats.quest then e.isQuest = true end
-    if facts then ns.AddFacts(e, bag, slot, info.hyperlink) end
+local function ReadSlot(bag, slot)
+    local e = ns.ReadEntry(bag, slot)
+    if not e then return false end
+    local f = e.f
+    e.cats = Categories(e)
+    e.maxStack, e.isReagent, e.ilvl, e.subClassID = f.maxStack, f.isReagent, f.ilvl, f.subClassID
+    e.classRank = e.itemID == HEARTHSTONE and 0 or CLASS_ORDER[f.classID] or 50
+    e.slotRank = (f.classID == 2 or f.classID == 4) and SLOT_ORDER[f.equipLoc] or 0
     return e
 end
-ns.ReadSlot = ReadSlot
+
+local function SlotSig(s)
+    local info = C_Container.GetContainerItemInfo(s.bag, s.slot)
+    return info and info.itemID and (info.itemID .. ":" .. (info.stackCount or 1)) or ""
+end
 
 local function AutoSortDisabled(bag)
     if bag == 0 then
@@ -329,16 +347,13 @@ end
 
 local REAGENT_BAG = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
 
--- The carried bags, grouped by bag family (a quiver / herb bag sorts among its own kind);
--- locked slots are left out of the lists, so nothing is ever moved into or out of them.
 local function ScopeBags(scope, bankType)
     if scope == "bank" then return ns.BankBags(bankType) end
-    local list = {}
-    for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(list, bag) end
-    if (C_Container.GetContainerNumSlots(REAGENT_BAG) or 0) > 0 then table.insert(list, REAGENT_BAG) end
-    return list
+    return ns.CarriedBags()
 end
 
+-- the bags, grouped by bag family (a quiver / herb bag sorts among its own kind); locked slots are
+-- left out of the lists, so nothing is ever moved into or out of them
 local function BuildGroups(scope, bankType)
     local groups, byFamily = {}, {}
     for _, bag in ipairs(ScopeBags(scope, bankType)) do
@@ -364,6 +379,29 @@ local function BuildGroups(scope, bankType)
         end
     end
     return groups
+end
+
+-- Bag Buddy's and your own order: the place decides top or bottom, the group the rank
+local TIER = { bags = 0, stay = 0, bank = 1 }
+local function ApplyPlaces(groups, scope, layout)
+    local all = {}
+    for _, g in ipairs(groups) do
+        for i = 1, #g.slots do
+            if g.cur[i] then table.insert(all, g.cur[i]) end
+        end
+    end
+    ns.Decide(all, ns.Context())
+    for _, e in ipairs(all) do
+        local tier = TIER[e.place] or (e.sellTo == "ah" and 2 or 3)
+        if e.quality == 0 then tier = 4 end
+        if scope == "bank" and tier == 1 then tier = 0 end
+        local rank = ns.GroupRank(e.group) * 10 + (e.group == "camping" and (CAMP_RANK[e.itemID] or 6) or 0)
+        if layout == "sell" and tier == 2 then
+            -- a sell run: auction items from the top (after the Hearthstone), vendor items from the bottom
+            rank, tier = ns.GroupRank("hearthstone") * 10 + 9, 0
+        end
+        e.classRank, e.tier = rank, tier
+    end
 end
 
 local function AnyLocked(groups)
@@ -395,18 +433,20 @@ local function Abort(why)
 end
 
 local function Finish()
-    local done = run.onDone
-    if run.moves == 0 then
-        ns.Print(run.scope == "bank" and "your bank is already in order." or "your bags are already in order.")
-    else
-        ns.Print(string.format("sorted: %d moves in %.1f seconds.", run.moves, GetTime() - run.start))
+    local done, quiet = run.onDone, run.quiet
+    if not quiet then
+        if run.moves == 0 then
+            ns.Print(run.scope == "bank" and "your bank is already in order." or "your bags are already in order.")
+        else
+            ns.Print(string.format("sorted: %d moves in %.1f seconds.", run.moves, GetTime() - run.start))
+        end
     end
     Stop()
     if done then done() end
 end
 
-local function Exec(slots, op)
-    local A, B = slots[op.a], slots[op.b]
+local function Exec(op)
+    local A, B = op.A, op.B
     C_Container.PickupContainerItem(A.bag, A.slot)
     C_Container.PickupContainerItem(B.bag, B.slot)
     -- a swap leaves the other item on the cursor: put it where the first one came from
@@ -414,58 +454,73 @@ local function Exec(slots, op)
     if CursorHasItem() then ClearCursor() end
 end
 
+local function Plan()
+    if run.passes >= MAX_PASSES then return Abort("too many passes") end
+    local groups = BuildGroups(run.scope, run.bankType)
+    for _, g in ipairs(groups) do
+        g.cur = {}
+        for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot) end
+    end
+    if ns.SortPreset() ~= "blizzard" or run.layout then ApplyPlaces(groups, run.scope, run.layout) end
+    local queue, pending = {}, nil
+    for _, g in ipairs(groups) do
+        local ops, nextRound = ns.PlanSort(g.cur, #g.slots, g.pos)
+        for _, op in ipairs(ops) do
+            table.insert(queue, { A = g.slots[op.a], B = g.slots[op.b] })
+        end
+        for _, op in ipairs(nextRound or {}) do
+            pending = pending or {}
+            table.insert(pending, { A = g.slots[op.a], B = g.slots[op.b], sa = op.sa, sb = op.sb })
+        end
+    end
+    run.groups = groups
+    return queue, pending
+end
+
+local function Execute(queue)
+    for _, op in ipairs(queue) do Exec(op) end
+    run.moves = run.moves + #queue
+    run.passes = run.passes + 1
+    run.gotUpdate = false
+    run.execAt = GetTime()
+    run.state = "wait"
+end
+
 local function Step()
     if run.state == "plan" then
-        if run.passes >= MAX_PASSES then return Abort("too many passes") end
-        local groups = BuildGroups(run.scope, run.bankType)
-        local total = 0
-        for _, g in ipairs(groups) do
-            g.cur = {}
-            ns.layout = run.layout
-            local two = ns.SortPreset() == "bagbuddy"
-            for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot, two) end
-            if two then
-                ns.MarkMine(g.cur, #g.slots, ns.MineContext())
-                for _, e in pairs(g.cur) do
-                    if e then
-                        e.sell = ns.SellKind(e)
-                        -- sell run: auction items from the top, the rest of what is not yours from the bottom
-                        if run.layout == "sell" then
-                            e.classRank = e.sell == "ah" and 0 or e.classRank + 1
-                            e.notMine = e.sell == "vendor" and e.notMine
-                        end
-                    end
+        local queue, pending = Plan()
+        if not run then return end
+        if #queue == 0 then return Finish() end
+        run.pending = pending
+        Execute(queue)
+        return
+    end
+    local waited = GetTime() - run.execAt
+    if (run.gotUpdate or waited > PASS_TIMEOUT) and not AnyLocked(run.groups) then
+        if run.gotUpdate then
+            run.timeouts = 0
+        else
+            run.timeouts = run.timeouts + 1
+            if run.timeouts > 2 then return Abort("the server did not answer") end
+        end
+        -- the planned second round goes ahead when the first did what it should; else plan again
+        local pending = run.pending
+        run.pending = nil
+        if pending then
+            for _, op in ipairs(pending) do
+                if SlotSig(op.A) ~= op.sa or SlotSig(op.B) ~= op.sb then
+                    pending = nil
+                    break
                 end
             end
-            g.ops = ns.PlanSort(g.cur, #g.slots, g.pos)
-            ns.layout = nil
-            total = total + #g.ops
         end
-        if total == 0 then return Finish() end
-        for _, g in ipairs(groups) do
-            for _, op in ipairs(g.ops) do
-                Exec(g.slots, op)
-                run.moves = run.moves + 1
-            end
-        end
-        run.groups = groups
-        run.passes = run.passes + 1
-        run.gotUpdate = false
-        run.execAt = GetTime()
-        run.state = "wait"
-    else
-        local waited = GetTime() - run.execAt
-        if (run.gotUpdate or waited > PASS_TIMEOUT) and not AnyLocked(run.groups) then
-            if run.gotUpdate then
-                run.timeouts = 0
-            else
-                run.timeouts = run.timeouts + 1
-                if run.timeouts > 2 then return Abort("the server did not answer") end
-            end
+        if pending then
+            Execute(pending)
+        else
             run.state = "plan"
-        elseif waited > PASS_TIMEOUT * 3 then
-            Abort("items stay locked")
         end
+    elseif waited > PASS_TIMEOUT * 3 then
+        Abort("items stay locked")
     end
 end
 
@@ -492,8 +547,9 @@ function ns.IsSorting()
     return run ~= nil
 end
 
--- scope "bags" (default): the carried bags; "bank": the open bank (its character or warband tabs)
-function ns.StartSort(scope, bankType, layout, onDone)
+-- scope "bags" (default): the carried bags; "bank": the open bank (its character or warband tabs).
+-- layout "sell": the sell run's layout. onDone: called when it is done; quiet: no chat line.
+function ns.StartSort(scope, bankType, layout, onDone, quiet)
     if run then return end
     scope = scope == "bank" and "bank" or "bags"
     if InCombatLockdown() then
@@ -505,21 +561,21 @@ function ns.StartSort(scope, bankType, layout, onDone)
         return
     end
     if scope == "bank" then
-        if not (_G.BankFrame and _G.BankFrame:IsShown()) then
+        if not ns.BankOpen() then
             ns.Print("open the bank first.")
             return
         end
         bankType = bankType or ns.ActiveBankType()
     end
     run = { start = GetTime(), moves = 0, passes = 0, timeouts = 0, state = "plan", acc = THROTTLE,
-        scope = scope, bankType = bankType, layout = layout, onDone = onDone }
+        scope = scope, bankType = bankType, layout = layout, onDone = onDone, quiet = quiet }
     driver:SetScript("OnUpdate", OnUpdate)
 end
 
 ---------------------------------------------------------------------------
 -- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
--- SortAccountBankBags, whichever this client has): with another sort preset, or locked slots in
--- that place, it is ours
+-- SortAccountBankBags, whichever this client has): ours with Bag Buddy's or your own order, or
+-- when that place has locked slots
 ---------------------------------------------------------------------------
 
 ns.On("loaded", function()

@@ -1,0 +1,101 @@
+# Bag Buddy - design
+
+For casual players: Bag Buddy takes bag management off your hands. It decides for you, explains
+why in one line, and lets you change any decision for one item or a whole group. It only acts when
+you press a button, and it never sells or deletes anything on its own.
+
+## One idea: every item has a place
+
+| Place | Meaning | Where it lies |
+|---|---|---|
+| **Bags** | You carry it. | Bags: from the top. Bank: from the top. |
+| **Bank** | Keep it, but don't carry it. | Bags: at the bottom, until you visit the bank. Bank: from the top. |
+| **Sell** | You don't need it. | Bags: at the very bottom, with a coin. Bank: from the bottom. |
+
+Grey junk is always last. Food, drink, potions, bandages and the like also have an **amount**: you
+carry the best ones up to that many stacks (weaker ones fill in while the best run low); the rest is
+Bank, or Sell when it is far below your level.
+
+## How Bag Buddy decides (automatic)
+
+It knows your class, level and professions (`GetProfessions`), and what you wear.
+
+| Group | Automatic place |
+|---|---|
+| Hearthstone | Bags |
+| Camping (campfire kits, sleeping bag, camp objects) | Bags, up to the amount of each camp object; one you can't use (it needs a profession you lack) Sell |
+| Food, drink, bandages, healing potions and healthstones, mana / rage / energy potions | Bags up to the amount; drink and mana potions only for mana users, rage and energy only for those classes, bandages only with First Aid |
+| Elixirs, flasks, other potions, scrolls | Bank while questing; Bags up to the amount for dungeons and raids |
+| Class reagents (runes, candles, shards, seeds, poisons ...) and ammo | Bags for your class, Sell for others |
+| Profession tools (mining pick, skinning knife, runed rods, fishing poles ...) | Bags if it is your profession, else Sell |
+| Quest items | Bags (the Quest Items tab finds the ones you no longer need) |
+| Weapons and armor | Bags if you can use it, it is your armor type, its stats suit you and it is not much weaker than what you wear; Bank if your level is too low yet; else Sell |
+| Recipes | Bags if you can learn it now, Bank if your skill is too low, else Sell |
+| Materials (cloth, leather, ore, herbs ...) | Bank if one of your professions uses it (and, once you opened its window, still gets skill points from it), else Sell |
+| Crates, writs, lockboxes | Bags |
+| Mounts and pets | Bags, Sell when already known |
+| Everything else | Bags |
+| Grey items | Sell |
+
+Sell means a vendor for soulbound or cheap things, the auction house for tradable uncommon and better.
+
+## Two loadouts
+
+**Questing** and **Dungeons & Raids** differ only in amounts and in how much bag space to keep free:
+more potions, food, elixirs and scrolls for a raid, fewer camp objects. Switch in the bag menu, the
+bank button's menu or the Bag Buddy window.
+
+## Screens
+
+- **Bags**: the Bag Buddy button left of the game's cleanup button opens the Bag Buddy window. The
+  game's cleanup button sorts. The game's bag menu has Lock slots and the loadout.
+- **Bag Buddy window** (portrait frame, tabs at the bottom like the Character window):
+  - **Items**: everything in your bags and bank, under group headers (the game's own list header).
+    Every row and every header has a dropdown: Automatic / Keep in bags / Store in bank / Sell; the
+    headers of consumables also set the amount. One grey line says why.
+  - **Make Room**: when the bags are full and no vendor is near: what to delete first.
+  - **Quest Items**: quest items you no longer need.
+- **Bank**: **Pack Bags** left of the bank's search box: what belongs in the bank goes in, what the
+  loadout wants comes out, both are sorted. Right-click: **Sell Run** (what you keep goes into the
+  bank, everything to sell comes out: auction items from the top, vendor items from the bottom).
+- **Vendor**: a button next to the game's Sell All Junk button sells everything marked Sell that a
+  vendor buys (asks first when more than 12, the buyback limit).
+- **Item tooltips**: one line for items Bag Buddy would bank or sell, with the reason.
+- **Settings** (Settings > AddOns > Bag Buddy): a handful of switches; Sort order on its own page.
+
+## Sorting
+
+Presets: **Blizzard** (the game's own sort when nothing is locked), **Bag Buddy** (places, then
+groups), **Custom** (your own order of the groups). Locked slots are never touched.
+
+Speed: the target layout is computed once; moving items into it is a permutation, and every
+permutation is the product of two sets of disjoint swaps (a cycle is two reflections). So after the
+stacks are merged, any mess is sorted in **two** server round trips instead of one per step.
+Item facts (class, kind, tooltip checks) are cached per item and cleared when you level up or
+learn a skill.
+
+## Data
+
+`BagBuddyDB.items[itemID]` and `BagBuddyDB.groups[group]` = "bags" | "bank" | "sell";
+`BagBuddyDB.loadout[quest|raid]` = { amounts per group, free = percent }; `pins` = locked slots.
+
+## Verified game data (Wowhead, Forever data set, December 2026)
+
+- Class reagents: Rune of Teleportation 17031, Rune of Portals 17032, Arcane Powder 17020, Light
+  Feather 17056, Holy Candle 17028, Sacred Candle 17029, Symbol of Divinity 17033, Symbol of Kings
+  21177, Ankh 17030, Shiny Fish Scales 17057, Fish Oil 17058, Wild Berries 17021, Wild Thornroot
+  17026, Maple / Stranglethorn / Ashwood / Hornbeam / Ironwood Seed 17034-17038, Soul Shard 6265,
+  Infernal Stone 5565, Demonic Figurine 16583, Flash Powder 5140, Blinding Powder 5530, Thieves'
+  Tools 5060; rogue poisons (Instant I-VI, Deadly I-V, Crippling I-II, Mind-numbing I-III, Wound I-IV).
+- Tools: Mining Pick 2901, Blacksmith Hammer 5956, Arclight Spanner 6219, Gyromatic
+  Micro-Adjustor 10498, Skinning Knife 7005, runed rods 6218 6339 11130 11145 16207, Philosopher's
+  Stone 9149; fishing poles are weapon subclass 20.
+- Use spells: healing potions 439 440 441 2024 4042 17534 (+ draughts 21393 21394, Forever's
+  discolored potions such as 1244863), mana 437 438 2023 11903 17530 17531 (+ 21395 21396),
+  rejuvenation 2370 22729, healthstones 6262 6263 5720 5723 11732 23468, dreamless sleep 15822
+  24360, rage 6612 6613 17528, energy 9512, drink 430 (others share its name), food 433 434 435
+  (Forever adds "Nutritious Food"). Unknown ones are matched by the name of these spells, in the
+  game's own language.
+- Camping (Forever): campfire kits 279981 279961 279974, Camp Chair 279979, Camp Tent 279978,
+  Cozy Sleeping Bag 211527, Scarlet Banner 278030, Flint and Tinder 4471, camp objects 279938-279990
+  (each needs a profession skill).
