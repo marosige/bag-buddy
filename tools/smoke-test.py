@@ -891,10 +891,11 @@ def main():
     ns.ScanAuctions()
     assert g.REPLICATE_ASKED and ns.IsScanningAuctions()
     assert ns.ScanProgress() is None, "waiting for the auction house"
+    assert ns.ScanText() == "Waiting 0 s", ns.ScanText()
     for fr in g.EVENT_FRAMES.values():
         if fr.events["REPLICATE_ITEM_LIST_UPDATE"] and fr.scripts["OnEvent"] is not None:
             fr.scripts["OnEvent"](fr, "REPLICATE_ITEM_LIST_UPDATE")
-    assert ns.ScanProgress() == 0
+    assert ns.ScanProgress() == 0 and ns.ScanText() == "Scanning 0%"
     steps = []
     while ns.IsScanningAuctions():
         for fr in [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]:

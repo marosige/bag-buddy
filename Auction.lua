@@ -316,20 +316,29 @@ local function Ago(t)
     return math.floor(s / 86400) .. " days ago"
 end
 
+-- what the button says: the auction house gives no progress while it gathers the auctions (the long
+-- part), so that counts seconds; reading them counts percent
+function ns.ScanText()
+    if not scan then return "Scan Prices" end
+    local pct = ns.ScanProgress()
+    if pct then return "Scanning " .. pct .. "%" end
+    return "Waiting " .. math.floor(scan.waited) .. " s"
+end
+
 UpdateButton = function()
     if not button then return end
-    button:SetText(scan and "Scanning..." or "Scan Prices")
+    button:SetText(ns.ScanText())
     button:SetEnabled(not scan)
     -- closing the auction house stops the scan
-    local pct = ns.ScanProgress()
-    button.note:SetText(scan and ((pct and (pct .. "%   ") or "") .. "Keep the auction house open.") or "")
+    button.note:SetText(scan and "Keep the auction house open." or "")
 end
 
 local function Setup()
     local ah = _G.AuctionHouseFrame
     if button or not ah then return end
     button = CreateFrame("Button", "BagBuddyScanButton", ah, "UIPanelButtonTemplate")
-    button:SetSize(110, 22)
+    button:SetSize(120, 22)
+    button:SetFrameLevel(ah:GetFrameLevel() + 20)   -- the bottom bar's art must not cover it or its note
     if ah.MoneyFrameBorder then
         button:SetPoint("LEFT", ah.MoneyFrameBorder, "RIGHT", 12, 0)
     else
