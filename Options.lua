@@ -34,7 +34,10 @@ local SETTINGS = {
             return name and ("Prices from " .. name) or "How much more than a vendor it has to pay"
         end },
     showAHPrice = { prices = true, label = "AH price in tooltips",
-        about = function() return "Scan Prices at the auction house" end },
+        about = function(mode)
+            if mode == "full" then return "Scan Prices stays either way: selling uses the prices" end
+            return "And the Scan Prices button at the auction house"
+        end },
     gearRole = { full = true, hybrid = true, label = "Which gear is yours",
         about = function() return "Your class can do both" end },
     showMinimapButton = { label = "Minimap button",

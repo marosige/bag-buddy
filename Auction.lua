@@ -387,8 +387,16 @@ function ns.ScanText()
     return "Waiting for data: " .. math.floor(scan.waited) .. " s"
 end
 
+-- the Scan Prices button: not next to a price addon (its scan is the one), and without Bag Buddy
+-- running the bags only while you want the price line (owner: unticked = no interest in prices;
+-- with the bags run by rules, selling needs the prices either way)
+function ns.ScanWanted()
+    return not ns.PriceAddon() and (ns.Full() or ns.db.showAHPrice ~= false)
+end
+
 UpdateButton = function()
     if not button then return end
+    button:SetShown(scan ~= nil or ns.ScanWanted())
     button:SetText(ns.ScanText())
     button:SetEnabled(not scan and ns.ScanWait() == 0)
     -- closing the auction house stops the scan (when the prices are from: the button's tooltip)
@@ -397,8 +405,8 @@ end
 
 local function Setup()
     local ah = _G.AuctionHouseFrame
-    -- (with a price addon its scan is the one: no second button)
-    if button or not ah or ns.PriceAddon() then return end
+    if button then return UpdateButton() end
+    if not ah or not ns.ScanWanted() then return end
     button = CreateFrame("Button", "BagBuddyScanButton", ah, "UIPanelButtonTemplate")
     button:SetSize(140, 22)
     button:SetFrameLevel(ah:GetFrameLevel() + 20)   -- the bottom bar's art must not cover it or its note
@@ -444,6 +452,8 @@ local function Setup()
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
     UpdateButton()
 end
+
+ns.On("settings", function() if UpdateButton then UpdateButton() end end)
 
 local setup = CreateFrame("Frame")
 setup:RegisterEvent("ADDON_LOADED")

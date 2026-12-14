@@ -1086,8 +1086,11 @@ def main():
     lua.execute("TSM_API = nil")
     assert ns.AHPrice(424242) is None and ns.ShowAHPrice()
     db.showAHPrice = False
-    assert not ns.ShowAHPrice()
-    db.showAHPrice = True
+    assert not ns.ShowAHPrice() and ns.ScanWanted(), "Bag Buddy runs the bags: selling needs the prices"
+    db.level = "game"
+    assert not ns.ScanWanted(), "the game's bags, no price line: no Scan Prices button either"
+    db.level, db.showAHPrice = None, True
+    assert ns.ScanWanted()
     print("ok: levels")
 
     # plain bags with a locked slot: the game's cleanup button runs our sort in the game's order
