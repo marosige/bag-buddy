@@ -4,7 +4,7 @@ once (C_AuctionHouse.ReplicateItems), boils each item down to one price for the 
 what is listed, without outliers) and keeps 14 days of them. ns.AHPrice(itemID) is the price to
 expect when you sell: recent days count more, one odd day is ignored, a steady trend is followed
 halfway to tomorrow. Rules.lua uses it to choose between a vendor and the auction house; item
-tooltips show it as "AH Sell Price" under the game's "Sell Price". Buying and selling stay the game's.
+tooltips show it as "Auction" (and "Vendor") lines of their own, Shift for the stack. Buying and selling stay the game's.
 ]]
 
 local ADDON, ns = ...

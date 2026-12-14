@@ -17,7 +17,7 @@ ns.DEFAULTS = {
     confirmSell = true,         -- show the list of items before the vendor button sells them
     showCoin = true,            -- the game's junk coin on items to sell to a vendor
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
-    showAHPrice = true,         -- "AH Sell Price" in tooltips (not next to a price addon)
+    showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (not next to a price addon)
     showMinimapButton = true,
     minimapAngle = 215,         -- where the minimap button sits, in degrees
 }

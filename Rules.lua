@@ -1323,8 +1323,7 @@ local function QuestWhy(u)
     return u.reason or ""
 end
 
--- "AH Sell Price: 41s 80c", the way the game writes its "Sell Price" line, to compare the two: what you'd
--- get at the auction house (after its 5% cut), for the whole stack as the game's
+-- money the way the game writes its "Sell Price" line (coin icons)
 local function MoneyText(money)
     if MoneyFormatterUtil and MoneyFormatterUtil.FormatMoney and _G.GameTooltipMoneyFormat then
         local ok, text = pcall(MoneyFormatterUtil.FormatMoney, money, _G.GameTooltipMoneyFormat)
@@ -1333,15 +1332,26 @@ local function MoneyText(money)
     return ns.Money(money)
 end
 
-local function AddAHPrice(tooltip, itemID, count)
+-- owner (like Auctionator's): our own two lines, the name on the left and the money on the right,
+-- "Vendor" (what a vendor pays) and "Auction" (what you get after the auction house's 5% cut); for
+-- one item, or with Shift for the whole stack ("Auction x5"). Only for items with an auction price.
+-- Returns { { label, money } }
+function ns.PriceLines(itemID, count, stack)
     local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
-    if not unit then return end
-    local money = math.floor(unit * (count or 1) * AH_CUT + 0.5)
-    local text = "AH Sell Price: " .. MoneyText(money)
-    if GameTooltip_AddHighlightLine then
-        GameTooltip_AddHighlightLine(tooltip, text)
-    else
-        tooltip:AddLine(text, 1, 1, 1)
+    if not unit then return {} end
+    local n = (stack and count and count > 1) and count or 1
+    local suffix = n > 1 and (" x" .. n) or ""
+    local lines = {}
+    local vendor = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
+    if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
+    table.insert(lines, { "Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) })
+    return lines
+end
+
+local function AddPrices(tooltip, itemID, count)
+    local stack = IsShiftKeyDown and IsShiftKeyDown()
+    for _, line in ipairs(ns.PriceLines(itemID, count, stack)) do
+        tooltip:AddDoubleLine(line[1], MoneyText(line[2]), 0.4, 0.8, 1, 1, 1, 1)
     end
 end
 
@@ -1375,7 +1385,7 @@ local function OnItemTooltip(tooltip, data)
         local info = C_Container.GetContainerItemInfo(bag, slot)
         count = info and info.stackCount or 1
     end
-    if ns.ShowAHPrice() then AddAHPrice(tooltip, data and data.id, count) end
+    if ns.ShowAHPrice() then AddPrices(tooltip, data and data.id, count) end
     if not (ns.Full() and ns.db.showTooltip) then return end
     -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)
     local e = owner and owner.bagBuddyVerdict
@@ -1393,3 +1403,13 @@ end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnItemTooltip)
 end
+
+-- Shift pressed or let go over an item: the tooltip again, one item or the whole stack
+local shift = CreateFrame("Frame")
+shift:RegisterEvent("MODIFIER_STATE_CHANGED")
+shift:SetScript("OnEvent", function(_, _, key)
+    if not (key == "LSHIFT" or key == "RSHIFT") then return end
+    if GameTooltip and GameTooltip:IsShown() and GameTooltip.RefreshData and ns.db and ns.ShowAHPrice() then
+        pcall(GameTooltip.RefreshData, GameTooltip)
+    end
+end)

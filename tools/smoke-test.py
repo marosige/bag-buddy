@@ -1085,6 +1085,14 @@ def main():
     assert ns.PriceAddon() == "TradeSkillMaster" and ns.AHPrice(424242) == 555
     lua.execute("TSM_API = nil")
     assert ns.AHPrice(424242) is None and ns.ShowAHPrice()
+    # the tooltip's own price lines: one item, Shift for the stack (after the 5% cut)
+    lua.execute("""Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424242 then return 100 end end } } }
+        ITEMS[424242] = { name = "Test Potion", class = 0, sub = 1, quality = 1, stack = 20, price = 20 }""")
+    one, five = ns.PriceLines(424242, 5, False), ns.PriceLines(424242, 5, True)
+    assert [tuple(l.values()) for l in one.values()] == [("Vendor", 20), ("Auction", 95)], [tuple(l.values()) for l in one.values()]
+    assert [tuple(l.values()) for l in five.values()] == [("Vendor x5", 100), ("Auction x5", 475)]
+    lua.execute("ITEMS[424242], Auctionator = nil, nil")
+    assert len(ns.PriceLines(424242, 5, True)) == 0, "no auction price: no lines"
     db.showAHPrice = False
     assert not ns.ShowAHPrice() and ns.ScanWanted(), "Bag Buddy runs the bags: selling needs the prices"
     db.level = "game"

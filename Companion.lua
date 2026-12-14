@@ -84,7 +84,7 @@ function ns.PriceAddonPrice(itemID)
     return ok and type(price) == "number" and price > 0 and price or nil
 end
 
--- our "AH Sell Price" line: your setting, and only when no price addon shows its own
+-- our "Vendor" / "Auction" tooltip lines: your setting, and only when no price addon shows its own
 function ns.ShowAHPrice()
     return ns.db.showAHPrice ~= false and not ns.PriceAddon()
 end
