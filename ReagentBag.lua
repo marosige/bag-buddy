@@ -36,6 +36,7 @@ local function Button(slot)
     if b then return b end
     b = CreateFrame("ItemButton", "BagBuddyReagentSlot" .. slot, holder, "ContainerFrameItemButtonTemplate")
     b:SetID(slot)
+    if b.BagIndicator then b.BagIndicator:Hide() end   -- (the blue of hovering the bag)
     local empty = b:CreateTexture(nil, "BACKGROUND")
     empty:SetAllPoints()
     if not ns.SetAtlas(empty, "bags-item-slot64") then empty:SetColorTexture(0, 0, 0, 0.4) end
@@ -131,7 +132,12 @@ function ns.SetupReagentBag(frame)
         slot:HookScript("OnEnter", function() Highlight(true) end)
         slot:HookScript("OnLeave", function() Highlight(false) end)
     end
-    if frame.HookScript then frame:HookScript("OnShow", HideOwnWindow) end
+    if frame.HookScript then
+        frame:HookScript("OnShow", function()
+            HideOwnWindow()
+            Highlight(false)   -- (no blue until you hover the bag)
+        end)
+    end
 
     for _, event in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
         "INVENTORY_SEARCH_UPDATE" }) do

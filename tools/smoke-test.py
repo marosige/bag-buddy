@@ -61,7 +61,7 @@ function CreateFrame(kind, name, parent)
         f.SetID = function(self, id) self.id = id end
         f.GetID = function(self) return self.id end
         f.GetBagID = function() return REAGENT_BAG end
-        f.GetBankTabID, f.GetContainerSlotID = false, false
+        f.GetBankTabID, f.GetContainerSlotID, f.BagIndicator = false, false, false
     end
     setmetatable(f, { __index = function(t, k)
         if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
