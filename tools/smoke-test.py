@@ -559,6 +559,8 @@ def main():
     camp = [ns.SortRank(i, c, n) for i, c, n in ((211527, 15, "Cozy Sleeping Bag"), (279981, 0, "Basic Campfire Kit"),
         (4470, 7, "Simple Wood"), (279979, 0, "Camp Chair"))]
     assert camp == sorted(camp) and len(set(camp)) == 4, camp
+    assert ns.ItemCategory(14542, 0, "Kravel's Crate", 8) == "other" and ns.ItemCategory(3531, 0, "Heavy Wool Bandage", 7) == "consumables"
+    assert ns.ItemCategory(279979, 0, "Camp Chair", 8) == "camping"
     assert ns.ItemCategory(1, 0, "Fish Bowl") == "camping" and ns.ItemCategory(1, 12, "Anvil") == "quest"
     # no locks, own order: still ours
     saved_pins, db.pins["Tester-Realm"] = db.pins["Tester-Realm"], lua.table()

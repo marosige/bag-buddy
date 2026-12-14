@@ -285,7 +285,7 @@ local function ReadSlot(bag, slot)
         itemID = info.itemID,
         count = info.stackCount or 1,
         quality = info.quality or 1,
-        classRank = ns.SortRank(info.itemID, m.classID, m.name),
+        classRank = ns.SortRank(info.itemID, m.classID, m.name, m.subClassID),
         subClassID = m.subClassID,
         name = m.name,
         maxStack = m.maxStack,

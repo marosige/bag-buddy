@@ -63,9 +63,11 @@ local CAMPING_RANK = {
 }
 local CAMPING_REST = 6
 
-function ns.ItemCategory(itemID, classID, name)
+function ns.ItemCategory(itemID, classID, name, subClassID)
     if itemID == HEARTHSTONE then return "hearthstone" end
     if CAMPING_ITEMS[itemID] or (classID == 0 and CAMPING_NAMES[name]) then return "camping" end
+    -- the game's consumable "Other" is crates, writs and the like: nothing you consume
+    if classID == 0 and subClassID == 8 then return "other" end
     return BY_CLASS[classID] or "other"
 end
 
@@ -89,10 +91,10 @@ function ns.CategoryLabel(key)
 end
 
 -- smaller comes first
-function ns.SortRank(itemID, classID, name)
+function ns.SortRank(itemID, classID, name, subClassID)
     local base = itemID == HEARTHSTONE and 0 or CLASS_ORDER[classID] or 50
     if not ns.db.sortOrder then return base end
-    local category = ns.ItemCategory(itemID, classID, name)
+    local category = ns.ItemCategory(itemID, classID, name, subClassID)
     if category == "camping" then base = CAMPING_RANK[itemID] or CAMPING_REST end
     for i, key in ipairs(ns.SortOrderList()) do
         if key == category then return i * 100 + base end
