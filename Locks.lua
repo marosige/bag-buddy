@@ -173,7 +173,7 @@ end
 
 -- the top left corner: the game's junk coin on what you would sell to a vendor (the game itself
 -- shows it on grey items only, and only while a vendor window is open); the auctioneer's gavel on
--- what you would sell at the auction house; a red X on quest items
+-- what you would sell at the auction house; a yellow "!" on items a quest in your log uses; a red X on quest items
 -- the Quest Items tab is sure you can throw away
 local function Mark(button)
     if button.bagBuddyMark then return button.bagBuddyMark end
@@ -192,6 +192,10 @@ local function Mark(button)
     holder.ah:SetSize(15, 15)
     -- our own (tools/make-gavel.py): the game's auctioneer icon is coins, too much like the junk coin
     holder.ah:SetTexture("Interface\\AddOns\\BagBuddy\\gavel.tga")
+    holder.bang = holder:CreateTexture(nil, "OVERLAY")
+    holder.bang:SetPoint("TOPLEFT", 0, 0)
+    holder.bang:SetSize(15, 15)
+    holder.bang:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(13, 13)
@@ -207,12 +211,15 @@ local function RefreshCoin(button, bag, slot)
     local discard = e and e.discard or false
     local sell = not discard and e and e.place == "sell" and e.sellTo or nil
     local coin, ah = sell == "vendor", sell == "ah"
-    if not (coin or ah or discard or button.bagBuddyMark) then return end
+    local active = e and e.active or false
+    if active then coin, ah = false, false end
+    if not (coin or ah or active or discard or button.bagBuddyMark) then return end
     local mark = Mark(button)
     mark.coin:SetShown(coin)
     mark.ah:SetShown(ah)
     mark.x:SetShown(discard)
-    mark:SetShown(coin or ah or discard)
+    mark.bang:SetShown(active)
+    mark:SetShown(coin or ah or active or discard)
 end
 
 local function RefreshButton(button)

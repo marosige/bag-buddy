@@ -318,6 +318,23 @@ local function Sure(env)
 end
 
 -- Returns { confidence = "high" | "medium" | "low", reason = text }, or nil plus the reason it is kept.
+-- does a quest in your log use this item right now? (the game's mark, the log's text, Questie)
+function ns.QuestInUse(bag, slot, itemID, name)
+    local ok, used = pcall(function()
+        local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
+        if q.isActive then return true end
+        local env = ns.env
+        if env.logMention(name, itemID) then return true end
+        local quests = { q.questID, env.startQuest(itemID) }
+        for _, id in ipairs(env.relatedQuests(itemID) or {}) do table.insert(quests, id) end
+        for _, id in pairs(quests) do
+            if type(id) == "number" and id > 0 and env.isOnQuest(id) then return true end
+        end
+        return false
+    end)
+    return ok and used or false
+end
+
 function ns.JudgeItem(it, env)
     env = env or ns.env
     if it.isActive then return nil, "a quest in your log uses it (the game marks it active)" end

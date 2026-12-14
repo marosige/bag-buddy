@@ -740,6 +740,7 @@ local function Rebuild()
     for _, e in ipairs(ns.Evaluate(bags)) do
         e.verdict = verdicts[e.itemID]
         e.discard = (e.verdict and e.verdict.confidence == "high") or nil
+        e.active = (e.quest and not e.verdict and ns.QuestInUse and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
         places[e.bag .. ":" .. e.slot] = e
     end
     if ns.BankOpen() and ns.BankBags then
@@ -846,7 +847,7 @@ end
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED",
     "LEARNED_SPELL_IN_TAB", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-    "PLAYERBANKSLOTS_CHANGED", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED" }) do
+    "PLAYERBANKSLOTS_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED" }) do
     pcall(events.RegisterEvent, events, event)
 end
 local scanQueued, refreshQueued = false, false

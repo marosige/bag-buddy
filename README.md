@@ -15,7 +15,7 @@ Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/des
   - **Quest Items**: quest items you no longer need (better with the Questie addon).
 - **Three loadouts**, *Questing*, *Dungeons & Raids* and *Crafting*: how much you carry of each group, and how much bag space to keep free. *Crafting* carries only what you craft with (crafting tools, your professions' materials, recipes); everything else, the Hearthstone too, goes to the bank. Switch in the bag menu, at the bank or in the window.
 - **Sorting** with the game's cleanup button. *Bag Buddy* order: what you keep from the top, by group; from the bottom what goes to the bank, what you sell, the junk last. Or *Custom* (your own order of the groups) or *Blizzard* (the game's own sort). It moves everything in two rounds after merging stacks, so even a messy bag is sorted in a second or two.
-- **Marks in the bags**: a coin on what to sell to a vendor, a gavel on what to sell at the auction house.
+- **Marks in the bags**: a yellow "!" on items a quest in your log uses, a coin on what to sell to a vendor, a gavel on what to sell at the auction house.
 - **Quest items you can throw away** (the Quest Items tab is sure) get a small red X and go to the bottom right corner of the bags.
 - **Locked slots**: bag menu > *Lock slots*, then click a slot. Nothing ever moves a locked slot.
 - **At the bank**: pick a mode (*Questing*, *Dungeons & Raids*, *Crafting* or *Selling*) next to the button. **Pack Bags** (left of the bank's search box; *Sell Run* when Selling) puts away what belongs in the bank, takes out what your loadout wants and sorts both. Right-click: **Sell Run** - everything to sell comes out (auction items at the top, vendor items at the bottom), the rest goes in.

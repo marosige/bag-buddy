@@ -786,6 +786,20 @@ def main():
     ns.NOTES[victim] = None
     print("ok: throw-away quest items")
 
+    # a quest item a quest in your log uses: the yellow "!"
+    lua.execute("""
+        BAGS[0] = { { itemID = 7001, count = 1 } }
+        local old = C_Container.GetContainerItemQuestInfo
+        C_Container.GetContainerItemQuestInfo = function() return { isQuestItem = true, isActive = true } end
+        TEST_RESTORE = function() C_Container.GetContainerItemQuestInfo = old end
+    """)
+    ns.MarkDirty()
+    assert ns.PlaceOf(0, 1).active and not ns.PlaceOf(0, 1).discard
+    g.TEST_RESTORE()
+    ns.MarkDirty()
+    assert not ns.PlaceOf(0, 1).active
+    print("ok: active quest items")
+
     # locks in the bank bags: LockedIn counts by bag id; the bank's buttons get our marks
     pins = db.pins["Tester-Realm"]
     pins["12:3"] = 5
