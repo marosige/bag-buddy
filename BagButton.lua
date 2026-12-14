@@ -4,8 +4,8 @@ on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: wha
 ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
 On the combined bag the row reads: search box, loadout picker, Pack Bags. The row starts a bit
 earlier, in the gap the game leaves after the portrait (separate bags have no room for the picker:
-there it is in the bag menu). Its title bar gets three buttons left of the close X (owner, like
-Bagnon's): your character (a menu: your bank, the warband bank, your other characters' items), a
+there it is in the bag menu). Its title bar gets three buttons on the left, after the bag's round
+icon (owner, like Bagnon's): your character (a menu: your bank, the warband bank, your other characters' items), a
 lock (lock mode) and a gear (Bag Buddy's settings). Owner: with Bag Buddy running the bags the
 game's bag menu has nothing left that makes sense (which bag takes what, what the cleanup skips), so
 the combined bag's icon and title open no menu; and Bag Buddy wants the combined bag.
@@ -148,59 +148,20 @@ local function NoBagMenu(frame)
     end
 end
 
+-- the title bar's buttons sit on the left, after the bag's round icon (owner), this far apart
+local TITLE_X, TITLE_GAP = 64, 8
+
 local function TitleBar(frame)
     local close = frame and frame.CloseButton
     if titleBar or not close then return end
+    -- a row from the bag's icon onwards, its bottom at the height of the close X's middle (the title's)
     titleBar = CreateFrame("Frame", nil, frame)
-    titleBar:SetSize(1, 1)
-    titleBar:SetPoint("RIGHT", close, "LEFT")
-
-    -- the gear: Bag Buddy's settings (the game's own gear, as on the raid frame manager)
-    local gear = TitleButton(frame, 18, close)
-    gear:SetPoint("RIGHT", close, "LEFT", -1, 0)
-    local icon = gear:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
-    if not ns.SetAtlas(icon, "GM-icon-settings") then icon:SetTexture("Interface\\Buttons\\UI-OptionsButton") end
-    local glow = gear:CreateTexture(nil, "HIGHLIGHT")
-    glow:SetAllPoints()
-    if not ns.SetAtlas(glow, "GM-icon-settings-hover") then
-        glow:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
-        glow:SetBlendMode("ADD")
-    end
-    gear:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 1, -1) icon:SetPoint("BOTTOMRIGHT", 1, -1) end)
-    gear:SetScript("OnMouseUp", function() icon:SetPoint("TOPLEFT", 0, 0) icon:SetPoint("BOTTOMRIGHT", 0, 0) end)
-    gear:SetScript("OnClick", function() ns.OpenWindow("settings") end)
-    gear:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Bag Buddy settings")
-        GameTooltip:Show()
-    end)
-
-    -- the lock: lock mode on and off (while on, it stays lit)
-    local lock = TitleButton(frame, 18, close)
-    lock:SetPoint("RIGHT", gear, "LEFT", -3, 0)
-    local padlock = lock:CreateTexture(nil, "ARTWORK")
-    padlock:SetAllPoints()
-    if ns.SetLockLook then ns.SetLockLook(padlock) end
-    lock:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    local function Lit()
-        if ns.lockMode then lock:LockHighlight() else lock:UnlockHighlight() end
-        padlock:SetDesaturated(not ns.lockMode)
-    end
-    Lit()
-    ns.On("lockMode", Lit)
-    lock:SetScript("OnClick", function() ns.SetLockMode(not ns.lockMode) end)
-    lock:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Lock slots")
-        GameTooltip:AddLine(ns.lockMode and "Click slots to lock or unlock them. Click here to finish."
-            or "Locked slots keep their items when you sort.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
+    titleBar:SetPoint("TOPLEFT", frame, "TOPLEFT", TITLE_X, 0)
+    titleBar:SetPoint("BOTTOM", close, "CENTER")
 
     -- your character: the menu of your bank and your other characters' items
     local who = TitleButton(frame, 18, close)
-    who:SetPoint("RIGHT", lock, "LEFT", -3, 0)
+    who:SetPoint("LEFT", titleBar, "BOTTOMLEFT", 0, 0)
     local face = who:CreateTexture(nil, "ARTWORK")
     face:SetAllPoints()
     local ok, mask = pcall(who.CreateMaskTexture, who)
@@ -222,6 +183,60 @@ local function TitleBar(frame)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Your bank and characters")
         GameTooltip:AddLine("As you last saw them.", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+
+    -- the lock: lock mode on and off; while on, a gold frame like the slots' in lock mode
+    local lock = TitleButton(frame, 18, close)
+    lock:SetPoint("LEFT", who, "RIGHT", TITLE_GAP, 0)
+    local padlock = lock:CreateTexture(nil, "ARTWORK")
+    padlock:SetAllPoints()
+    if ns.SetLockLook then ns.SetLockLook(padlock) end
+    lock:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    local edges = {}
+    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
+        { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local edge = lock:CreateTexture(nil, "OVERLAY")
+        edge:SetColorTexture(1, 0.82, 0, 1)
+        for _, point in ipairs(side) do
+            edge:SetPoint(point, lock, point, point:find("LEFT") and -3 or 3, point:find("TOP") and 3 or -3)
+        end
+        if i <= 2 then edge:SetHeight(2) else edge:SetWidth(2) end
+        edges[i] = edge
+    end
+    local function Lit()
+        for _, edge in ipairs(edges) do edge:SetShown(ns.lockMode) end
+        padlock:SetDesaturated(not ns.lockMode)
+    end
+    Lit()
+    ns.On("lockMode", Lit)
+    lock:SetScript("OnClick", function() ns.SetLockMode(not ns.lockMode) end)
+    lock:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Lock slots")
+        GameTooltip:AddLine(ns.lockMode and "Click slots to lock or unlock them. Click here to finish."
+            or "Locked slots keep their items when you sort.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+
+    -- the gear: Bag Buddy's settings (the game's own gear, as on the raid frame manager)
+    local gear = TitleButton(frame, 18, close)
+    gear:SetPoint("LEFT", lock, "RIGHT", TITLE_GAP, 0)
+    local icon = gear:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints()
+    if not ns.SetAtlas(icon, "GM-icon-settings") then icon:SetTexture("Interface\\Buttons\\UI-OptionsButton") end
+    local glow = gear:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints()
+    if not ns.SetAtlas(glow, "GM-icon-settings-hover") then
+        glow:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
+        glow:SetBlendMode("ADD")
+    end
+    gear:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 1, -1) icon:SetPoint("BOTTOMRIGHT", 1, -1) end)
+    gear:SetScript("OnMouseUp", function() icon:SetPoint("TOPLEFT", 0, 0) icon:SetPoint("BOTTOMRIGHT", 0, 0) end)
+    gear:SetScript("OnClick", function() ns.OpenWindow("settings") end)
+    gear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Bag Buddy settings")
         GameTooltip:Show()
     end)
 end
