@@ -1,6 +1,9 @@
 --[[
 Bag Buddy - the Settings tab of the Bag Buddy window (/bab options, or right-click the minimap
-button). Everything is in our window; there is no page in the game's own settings.
+button), and the first-run window. Everything is in our window; there is no page in the game's own
+settings. The page follows docs/ui.md (UI.lua): the levels on a ribbon, then a section per place
+with the game's Settings rows (icon and label on the left, the control on the right). Nothing
+reloads by itself: "Reload to apply" in the footer.
 ]]
 
 local ADDON, ns = ...
@@ -8,20 +11,27 @@ local ADDON, ns = ...
 local SWORD, STAFF = "|TInterface\\Icons\\INV_Sword_04:14|t ", "|TInterface\\Icons\\INV_Staff_13:14|t "
 local ROLES = { { "both", SWORD .. STAFF .. "Melee and caster" }, { "melee", SWORD .. "Melee" },
     { "caster", STAFF .. "Caster" } }
--- each setting from the level that uses it (Companion.lua)
-local CHECKS = {
-    { key = "showCoin", level = "advice", label = "Mark items in the bags by where they go" },
-    { key = "showTooltip", level = "advice", label = "Say in item tooltips what to do with them" },
-    { key = "lockSlots", level = "lists", below = "full", reload = true,
-        label = "Lock bag slots (the game's cleanup button skips them)" },
-    { key = "showLocks", level = "full", label = "Show a lock on locked slots" },
-    { key = "autoSell", level = "full", label = "Sell what has a coin as soon as you talk to a vendor" },
-    { key = "confirmSell", level = "full", label = "Show the list before the Sell button sells" },
-    { key = "showMinimapButton", level = "lists", label = "Show the minimap button" },
+-- each setting from the level that uses it (Companion.lua); a section per place
+local SETTINGS = {
+    showCoin = { level = "advice", label = "Mark items in the bags by where they go" },
+    showTooltip = { level = "advice", label = "Say in item tooltips what to do with them" },
+    lockSlots = { level = "lists", below = "full", reload = true, label = "Lock bag slots: the cleanup button skips them" },
+    showLocks = { level = "full", label = "Show a lock on locked slots" },
+    autoSell = { level = "full", label = "Sell what has a coin when a vendor opens" },
+    confirmSell = { level = "full", label = "Show the list before the Sell button sells" },
+    ahShare = { level = "advice", label = "Sell at the auction house if it pays more by" },
+    gearRole = { level = "advice", hybrid = true, label = "Which gear is yours" },
+    showMinimapButton = { level = "lists", label = "Show the minimap button" },
+}
+local SECTIONS = {
+    { title = "In your bags", keys = { "showCoin", "showTooltip", "lockSlots", "showLocks" } },
+    { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
+    { title = "Your gear", keys = { "gearRole" } },
+    { title = "Other", keys = { "showMinimapButton" } },
 }
 -- the ribbon of levels: each step this wide, its bar this high with a point this long, STEP_H with
 -- what is under it
-local STEP_W, STEP_H, BAR_H, TIP = 124, 192, 44, 31
+local STEP_W, STEP_H, BAR_H, TIP = 120, 192, 44, 31
 
 -- left of each setting's text: the mark or button it turns on (a game file, else the next one)
 local function Coin(t)
@@ -30,6 +40,8 @@ end
 local function Lock(t) if ns.SetLockLook then ns.SetLockLook(t) end end
 local ICONS = {
     showCoin = Coin,
+    ahShare = { "Interface\\Icons\\INV_Misc_Coin_02" },
+    gearRole = { "Interface\\Icons\\INV_Sword_04" },
     showTooltip = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" },
     lockSlots = Lock,
     showLocks = Lock,
@@ -50,17 +62,16 @@ local function SetIcon(tex, spec)
 end
 
 local window
+local startLock   -- lockSlots when the game loaded: changing it needs a reload
 
-local function Dropdown(f, y, label, fill, text)
-    local caption = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    caption:SetPoint("TOPLEFT", 40, y)
-    caption:SetText(label)
-    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-    if not ok then return end
-    dd:SetWidth(260)
-    dd:SetPoint("TOPLEFT", 40, y - 18)
-    dd:SetupMenu(fill)
-    dd:SetSelectionText(text)
+local function Shown(key)
+    local c = SETTINGS[key]
+    if not ns.AtLeast(c.level) or (c.below and ns.AtLeast(c.below)) then return false end
+    if c.hybrid then
+        local _, class = UnitClass("player")
+        return ns.HYBRID[class] == true
+    end
+    return true
 end
 
 -- the art of the game's own breadcrumb bar (map, Adventure Guide: NavigationBar.xml); 30 px high
@@ -160,62 +171,163 @@ local function Ribbon(parent, y, pick)
     return Paint
 end
 
--- returns refresh(): a new level waits for the reload button, nothing reloads by itself
-local function Levels(f)
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOP", 0, -44)
-    title:SetText("What is Bag Buddy to you?")
-    local reload = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    reload:SetSize(150, 24)
-    reload:SetPoint("BOTTOMRIGHT", -16, 14)
-    reload:SetText("Reload to apply")
-    reload:SetScript("OnClick", function() ns.SetLevel(ns.db.nextLevel or ns.Level()) end)
+-- the controls of the settings that are not a checkbox
+local function AHShareDropdown(parent)
+    return ns.UI.Dropdown(parent, 170, function(_, root)
+        local money = GetMoney and GetMoney() or 0
+        for _, n in ipairs(ns.AH_SHARES) do
+            root:CreateRadio(n .. "% of your money (" .. ns.Money(ns.AHMinGain(money, n)) .. ")",
+                function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
+        end
+    end, function()
+        local money = GetMoney and GetMoney() or 0
+        return ns.AHShare() .. "%  (" .. ns.Money(ns.AHMinGain(money, ns.AHShare())) .. ")"
+    end)
+end
+
+local function GearDropdown(parent)
+    return ns.UI.Dropdown(parent, 170, function(_, root)
+        for _, r in ipairs(ROLES) do
+            root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
+                function() ns.SetGearRole(r[1]) end)
+        end
+    end, function()
+        for _, r in ipairs(ROLES) do
+            if r[1] == (ns.db.gearRole or "both") then return r[2] end
+        end
+    end)
+end
+
+local function Create()
+    local f = ns.CreateWindow("BagBuddySettingsWindow", "Bag Buddy", "settings")
+    window = f
+    startLock = ns.db.lockSlots
+    local frames, boxes = {}, {}
+
+    -- the footer: a change that needs a reload waits for this button
+    local reload = ns.UI.Button(f.footer, "Reload to apply", 150, 22)
+    reload:SetPoint("RIGHT", 0, 0)
+    reload:SetScript("OnClick", function()
+        if ns.db.nextLevel then ns.SetLevel(ns.db.nextLevel) else ReloadUI() end
+    end)
     local paint
-    local function Refresh()
-        paint(ns.db.nextLevel or ns.Level())
-        reload:SetShown(ns.db.nextLevel ~= nil)
+    local function Pending()
+        local waiting = ns.db.nextLevel ~= nil or ns.db.lockSlots ~= startLock
+        reload:SetShown(waiting)
+        f.status:SetText(waiting and "Some changes apply after a reload." or "")
+        if paint then paint(ns.db.nextLevel or ns.Level()) end
     end
-    paint = Ribbon(f, -70, function(key)
+
+    f.toolbar.text = ns.UI.Text(f.toolbar, "GameFontHighlight")
+    f.toolbar.text:SetPoint("LEFT", 6, 0)
+    f.toolbar.text:SetText("Each step adds to the one before it.")
+
+    -- how much Bag Buddy does: the ribbon
+    local header = ns.UI.SectionHeader(f.content)
+    header:Set("What is Bag Buddy to you?")
+    table.insert(frames, header)
+    local holder = CreateFrame("Frame", nil, f.content)
+    holder.height = STEP_H + 14
+    holder:SetHeight(holder.height)
+    paint = Ribbon(holder, -10, function(key)
         -- next to another bag addon, auto packing is explained first
         if key == "full" and ns.OtherBagAddon() then return ns.ShowWelcome() end
         ns.PickLevel(key)
-        Refresh()
+        Pending()
     end)
-    Refresh()
-    return Refresh
+    table.insert(frames, holder)
+
+    -- a section per place, the game's Settings rows
+    for _, section in ipairs(SECTIONS) do
+        local rows = {}
+        for _, key in ipairs(section.keys) do
+            if Shown(key) then
+                local c = SETTINGS[key]
+                local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
+                if key == "ahShare" then
+                    local dd = AHShareDropdown(row)
+                    if dd then row:Control(dd) end
+                elseif key == "gearRole" then
+                    local dd = GearDropdown(row)
+                    if dd then row:Control(dd) end
+                else
+                    local box = row:Control(ns.UI.Checkbox(row))
+                    box:SetChecked(ns.db[key])
+                    box:SetScript("OnClick", function(self)
+                        ns.db[key] = self:GetChecked() and true or false
+                        if c.reload then return Pending() end
+                        ns.Fire("settings")
+                        ns.Fire("rulesChanged")
+                    end)
+                    boxes[key] = box
+                end
+                table.insert(rows, row)
+            end
+        end
+        if #rows > 0 then
+            local h = ns.UI.SectionHeader(f.content)
+            h:Set(section.title)
+            table.insert(frames, h)
+            for _, row in ipairs(rows) do table.insert(frames, row) end
+        end
+    end
+    ns.UI.Stack(f.content, frames)
+    if f.empty then f.empty:Hide() end
+
+    f:SetScript("OnShow", function()
+        for key, box in pairs(boxes) do box:SetChecked(ns.db[key]) end
+        Pending()
+    end)
+    Pending()
+    return f
+end
+
+function ns.OpenSettings()
+    if not window then
+        local ok, result = pcall(Create)
+        if not ok then
+            window = nil
+            ns.Print("could not build the settings: " .. tostring(result))
+            return
+        end
+    end
+    window:Show()
 end
 
 ---------------------------------------------------------------------------
--- The same ribbon in a window of their own: the first time, and next to another bag addon
+-- The same ribbon in a window of its own: the first time, and next to another bag addon. A pick
+-- here applies at once (reload)
 ---------------------------------------------------------------------------
 
 local welcome
 
 local function CreateWelcome()
-    local ok, f = pcall(CreateFrame, "Frame", "BagBuddyWelcomeWindow", UIParent, "BasicFrameTemplateWithInset")
-    if not ok then f = CreateFrame("Frame", "BagBuddyWelcomeWindow", UIParent) end
-    f:SetSize(560, 320)
+    local f = ns.UI.Window("BagBuddyWelcomeWindow", "Bag Buddy", 560, 350)
     f:SetPoint("CENTER", 0, 80)
     f:SetFrameStrata("DIALOG")
-    f:EnableMouse(true)
-    if f.TitleText then f.TitleText:SetText("Bag Buddy") end
-    table.insert(UISpecialFrames, "BagBuddyWelcomeWindow")
+    ns.UI.Page(f, { scroll = false })
+
+    local title = ns.UI.Text(f.toolbar, "GameFontNormalLarge")
+    title:SetPoint("LEFT", 6, 0)
+    title:SetText("What is Bag Buddy to you?")
 
     local other = ns.OtherBagAddon()
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOP", 0, -36)
-    title:SetText("What is Bag Buddy to you?")
-    local note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    note:SetPoint("TOP", title, "BOTTOM", 0, -6)
-    note:SetWidth(520)
-    note:SetText(other and ("You also have " .. other .. " on. Auto packing works best on its own: picking it turns "
-        .. other .. " off. Or step back and keep it.") or "Each step adds to the one before it. Click how far to go.")
-    Ribbon(f, -90, function(key)
+    local note = ns.UI.Text(f.body, "GameFontHighlight")
+    note:SetPoint("TOPLEFT", 16, -12)
+    note:SetPoint("TOPRIGHT", -16, -12)
+    note:SetJustifyH("CENTER")
+    note:SetWordWrap(true)
+    note:SetText(other and ("You also have " .. other .. " on: Auto packing turns it off. Or step back and keep it.")
+        or "Each step adds to the one before it. Click how far to go.")
+    local holder = CreateFrame("Frame", nil, f.body)
+    holder:SetPoint("TOPLEFT", 0, -40)
+    holder:SetPoint("TOPRIGHT", 0, -40)
+    holder:SetHeight(STEP_H)
+    Ribbon(holder, 0, function(key)
         if not ns.ChooseLevel(key) then f:Hide() end
     end)
-    local later = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    later:SetPoint("BOTTOM", 0, 14)
-    later:SetText("You can always change that in the settings later.")
+    f.status:SetText("You can always change that in the settings later.")
+    f.status:SetFontObject("GameFontDisableSmall")
     return f
 end
 
@@ -229,79 +341,4 @@ function ns.ShowWelcome()
         welcome = result
     end
     welcome:Show()
-end
-
-local function Create()
-    local f = ns.CreateWindow("BagBuddySettingsWindow", "Bag Buddy", "settings")
-    local levels = Levels(f)
-    local y = -266
-    local boxes = {}
-    for _, c in ipairs(CHECKS) do
-        if ns.AtLeast(c.level) and not (c.below and ns.AtLeast(c.below)) then
-            local box = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-            box:SetSize(28, 28)
-            box:SetPoint("TOPLEFT", 36, y)
-            local icon = f:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(18, 18)
-            icon:SetPoint("LEFT", box, "RIGHT", 4, 0)
-            if ICONS[c.key] then SetIcon(icon, ICONS[c.key]) end
-            local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-            label:SetText(c.label)
-            box:SetChecked(ns.db[c.key])
-            box:SetScript("OnClick", function(self)
-                ns.db[c.key] = self:GetChecked() and true or false
-                if c.reload then return ReloadUI() end
-                ns.Fire("settings")
-                ns.Fire("rulesChanged")
-            end)
-            boxes[c.key] = box
-            y = y - 30
-        end
-    end
-
-    if ns.AtLeast("advice") then
-        Dropdown(f, y - 16, "Sell at the auction house if it pays more by", function(_, root)
-            local money = GetMoney and GetMoney() or 0
-            for _, n in ipairs(ns.AH_SHARES) do
-                root:CreateRadio(n .. "% of your money (" .. ns.Money(ns.AHMinGain(money, n)) .. ")",
-                    function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
-            end
-        end, function()
-            local money = GetMoney and GetMoney() or 0
-            return ns.AHShare() .. "%  (" .. ns.Money(ns.AHMinGain(money, ns.AHShare())) .. ")"
-        end)
-
-        local _, class = UnitClass("player")
-        if ns.HYBRID[class] then
-            Dropdown(f, y - 70, "Which gear is yours", function(_, root)
-                for _, r in ipairs(ROLES) do
-                    root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
-                        function() ns.SetGearRole(r[1]) end)
-                end
-            end, function()
-                for _, r in ipairs(ROLES) do
-                    if r[1] == (ns.db.gearRole or "both") then return r[2] end
-                end
-            end)
-        end
-    end
-
-    f:SetScript("OnShow", function()
-        levels()
-        for key, box in pairs(boxes) do box:SetChecked(ns.db[key]) end
-    end)
-    return f
-end
-
-function ns.OpenSettings()
-    if not window then
-        local ok, result = pcall(Create)
-        if not ok then
-            ns.Print("could not build the settings: " .. tostring(result))
-            return
-        end
-        window = result
-    end
-    window:Show()
 end

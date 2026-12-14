@@ -1,0 +1,67 @@
+# Bag Buddy UI principles
+
+Every Bag Buddy page follows these. The building blocks are in `UI.lua` (`ns.UI`); a page that
+needs something new adds it there instead of drawing its own.
+
+## 1. The game's current UI, nothing of our own
+
+Bag Buddy looks like a window Blizzard shipped with the Dragonflight-era UI: the Professions
+window, the Auction House, the Settings panel. Only their templates and atlases are used:
+`PortraitFrameTemplate`, `InsetFrameTemplate`, `ScrollFrameTemplate` (the thin modern scroll bar),
+the minimal checkbox (`checkbox-minimal`), `WowStyle1DropdownTemplate`, `SearchBoxTemplate`, the
+red panel button, the Auction House row highlight (`auctionhouse-ui-row-highlight` / `-select`), the
+gold divider of Settings and Professions (`Options_HorizontalDivider`). No hand-drawn stripes,
+boxes or frames, no 2004 widgets (`UICheckButtonTemplate`, `UIPanelScrollFrameTemplate`,
+`BasicFrameTemplateWithInset`). An atlas the client lacks falls back to something quiet
+(`ns.SetAtlas`), never to a bright colour.
+
+## 2. One window, one shape
+
+The Bag Buddy window is 560 x 600 with the icon tabs down its right side. Every page has the same
+three bands, built by `ns.UI.Page`:
+
+| Band | Where | What goes in |
+|---|---|---|
+| **Toolbar** | right of the portrait, under the title | the page's controls (search, drop slot) or one live line about the page (free slots, how many found) |
+| **Body** | one inset panel, the rest of the window | optional column titles, then the scrolling list |
+| **Footer** | under the inset | status or a helper field on the left, **one** main action on the right |
+
+A page that only shows things has no footer button. Small windows (your bank, the first-run window)
+use the same frame, portrait and bands, without tabs.
+
+## 3. Say it once, briefly
+
+- No paragraphs on a page. The tab's name and at most one line say what the page is for.
+- Reasons, sources and the rest go into tooltips. A row has a name and at most two grey lines.
+- An empty list says, in one centred line, what would appear there.
+- English, sentence case, the game's words ("Store in the bank", "Sell to a vendor").
+
+## 4. Lists look the same everywhere
+
+- **Column titles**: small gold text, a gold divider under them. A list you tick has a "select all"
+  checkbox there instead of buttons.
+- **Section headers**: gold name, grey count, gold divider (like the Professions recipe list).
+- **Item rows**: no stripes; the game's row highlight on hover. Left to right: checkbox (if the list
+  is ticked), icon with its quality border and stack count, name in its quality colour with the grey
+  lines under it, values right-aligned in a column, the row's one action at the right edge.
+- Rows are 40 px (50 px with two grey lines); icons 32 px (36 px in 50 px rows).
+
+## 5. Type and colour
+
+- Three styles: `GameFontNormal` (gold) for titles and labels, `GameFontHighlight` (white) for names
+  and values, `GameFontDisableSmall` (grey) for everything secondary. `GameFontNormalLarge` only for
+  a page's single big title.
+- Colour means something or is not used: item quality; places (bags white, bank blue, vendor gold,
+  auction orange, junk grey); green for "better after". No decorative colour codes.
+
+## 6. Spacing
+
+An 8 px grid: 12 px from the frame edge to the inset, 8 px inside it, 8 px between controls. Columns
+line up between pages: the icon column, the name column, the value column.
+
+## 7. Controls
+
+- Settings rows are the game's Settings rows: icon and label on the left, the control (checkbox or
+  dropdown) in a column on the right, a soft highlight under the whole row on hover.
+- Every icon-only button has a tooltip; everything clickable has a hover highlight.
+- A change that needs a reload never reloads by itself: the footer shows "Reload to apply".

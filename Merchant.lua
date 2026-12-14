@@ -8,7 +8,7 @@ them by itself as soon as the vendor window opens.
 local ADDON, ns = ...
 
 local BUYBACK_SLOTS = 12
-local ROW_H = 24
+local ROW_H = 32
 local button, window
 
 -- what in the carried bags goes to the vendor
@@ -18,7 +18,7 @@ local function ToSell()
         if e.sellTo == "vendor" and not ns.IsLocked(e.bag, e.slot) and (e.f.price or 0) > 0 then
             local value = e.f.price * e.count
             table.insert(list, { bag = e.bag, slot = e.slot, itemID = e.itemID, value = value,
-                link = e.link, icon = e.icon, count = e.count, name = e.f.name })
+                link = e.link, icon = e.icon, count = e.count, name = e.f.name, quality = e.quality })
             worth = worth + value
         end
     end
@@ -40,33 +40,25 @@ local function Update()
 end
 
 ---------------------------------------------------------------------------
--- The list you agree to before anything is sold (selling is our rule, not the game's)
+-- The list you agree to before anything is sold (selling is our rule, not the game's). The Bag
+-- Buddy frame without tabs (docs/ui.md): toolbar = what you get, body = the items, footer = the
+-- setting to skip this list, Cancel and Sell
 ---------------------------------------------------------------------------
 
-local function Row(i)
-    local row = window.rows[i]
-    if row then return row end
-    row = CreateFrame("Frame", nil, window.content)
-    row:SetSize(300, ROW_H)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:EnableMouse(true)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(20, 20)
-    row.icon:SetPoint("LEFT", 2, 0)
-    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-    row.name:SetWidth(170)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
-    row.value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.value:SetPoint("RIGHT", -2, 0)
-    row:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
-        GameTooltip:Show()
+local function Row()
+    local row = ns.UI.Row(window.content, ROW_H)
+    row.item = ns.UI.ItemIcon(row, 24)
+    row.item:SetPoint("LEFT", 6, 0)
+    row.item:EnableMouse(false)
+    row.name = ns.UI.Text(row, "GameFontHighlight")
+    row.name:SetPoint("LEFT", row.item, "RIGHT", 8, 0)
+    row.name:SetWidth(window.listWidth - 130)
+    row.value = ns.UI.Text(row, "GameFontHighlightSmall")
+    row.value:SetPoint("RIGHT", -8, 0)
+    row.value:SetJustifyH("RIGHT")
+    ns.UI.Tooltip(row, function(tip, self)
+        if self.link then tip:SetHyperlink(self.link) else tip:SetItemByID(self.itemID) end
     end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    window.rows[i] = row
     return row
 end
 
@@ -80,63 +72,59 @@ local function Tip()
 end
 
 local function CreateSellWindow()
-    local ok, f = pcall(CreateFrame, "Frame", "BagBuddySellWindow", UIParent, "BasicFrameTemplateWithInset")
-    if not ok then f = CreateFrame("Frame", "BagBuddySellWindow", UIParent) end
-    f:SetSize(350, 420)
-    f:SetPoint("LEFT", _G.MerchantFrame, "RIGHT", 10, 0)
+    local f = ns.UI.Window("BagBuddySellWindow", "Bag Buddy - Sell these?", 380, 460)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", _G.MerchantFrame, "TOPRIGHT", 16, 0)
     f:SetFrameStrata("DIALOG")
-    f:EnableMouse(true)
-    if f.TitleText then f.TitleText:SetText("Sell these?") end
-    table.insert(UISpecialFrames, "BagBuddySellWindow")
-    local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 10, -30)
-    scroll:SetPoint("BOTTOMRIGHT", -30, 92)
-    f.content = CreateFrame("Frame", nil, scroll)
-    f.content:SetSize(300, 1)
-    scroll:SetScrollChild(f.content)
-    f.rows = {}
+    ns.UI.Page(f)
+    f.rows = ns.UI.Pool(Row)
+    f.total = ns.UI.Text(f.toolbar, "GameFontHighlight")
+    f.total:SetPoint("LEFT", 6, 0)
 
-    f.total = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.total:SetPoint("BOTTOMLEFT", 14, 70)
-
-    f.ask = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    f.ask:SetSize(24, 24)
-    f.ask:SetPoint("BOTTOMLEFT", 10, 38)
-    local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    label:SetPoint("LEFT", f.ask, "RIGHT", 2, 0)
-    label:SetText("Show this list before selling")
+    f.ask = ns.UI.Checkbox(f.footer)
+    f.ask:SetPoint("LEFT", -6, 0)
+    f.ask:SetScale(0.85)
+    f.status:ClearAllPoints()
+    f.status:SetPoint("LEFT", f.ask, "RIGHT", 0, 0)
+    f.status:SetFontObject("GameFontHighlightSmall")
+    f.status:SetText("Always show this list")
     f.ask:SetScript("OnClick", function(self) ns.db.confirmSell = self:GetChecked() and true or false end)
 
-    local sell = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    sell:SetSize(110, 22)
-    sell:SetPoint("BOTTOMRIGHT", -12, 12)
-    sell:SetText("Sell")
+    local sell = ns.UI.Button(f.footer, "Sell", 90, 22)
+    sell:SetPoint("RIGHT", 0, 0)
     sell:SetScript("OnClick", function()
         f:Hide()
         ns.DeleteEntries(ToSell(), "sell")
         Tip()
     end)
-    local cancel = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    cancel:SetSize(110, 22)
+    local cancel = ns.UI.Button(f.footer, CANCEL or "Cancel", 90, 22)
     cancel:SetPoint("RIGHT", sell, "LEFT", -6, 0)
-    cancel:SetText(CANCEL or "Cancel")
     cancel:SetScript("OnClick", function() f:Hide() end)
     return f
 end
 
 local function ShowList(list, worth)
-    window = window or CreateSellWindow()
-    for i, item in ipairs(list) do
-        local row = Row(i)
-        row.link, row.itemID = item.link, item.itemID
-        row.icon:SetTexture(item.icon)
-        row.name:SetText((item.link or item.name or "") .. (item.count > 1 and (" x" .. item.count) or ""))
-        row.value:SetText(ns.Money(item.value))
-        row:Show()
+    if not window then
+        local ok, result = pcall(CreateSellWindow)
+        if not ok then
+            window = nil
+            ns.Print("could not build the window: " .. tostring(result))
+            return
+        end
     end
-    for i = #list + 1, #window.rows do window.rows[i]:Hide() end
-    window.content:SetHeight(math.max(1, #list * ROW_H))
-    window.total:SetText(#list .. " items, you get " .. ns.Money(worth)
+    local frames = {}
+    for i, item in ipairs(list) do
+        local row = window.rows:Get(i)
+        row.link, row.itemID = item.link, item.itemID
+        ns.UI.SetItem(row.item, item.icon, item.quality, item.count)
+        row.name:SetText(item.link or item.name or "")
+        row.value:SetText(ns.Money(item.value))
+        table.insert(frames, row)
+    end
+    window.rows:HideFrom(#list + 1)
+    ns.UI.Stack(window.content, frames)
+    window.empty:Hide()
+    window.total:SetText((#list == 1 and "1 item" or (#list .. " items")) .. ", you get " .. ns.Money(worth)
         .. (#list > BUYBACK_SLOTS and "  |cffff8040(only 12 can be bought back)|r" or ""))
     window.ask:SetChecked(ns.db.confirmSell)
     window:Show()

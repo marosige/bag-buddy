@@ -5,13 +5,13 @@ Crafting) what the group does: how many stacks you carry, and where the items go
 auction house, vendor). Groups can't be changed (owner: so nobody undoes the automatic sorting
 wholesale); an item that should go elsewhere becomes an exception: click its icon here, or drop it on
 the Exceptions tab. Right-click a group to move it up or down (the sort follows). The first line is
-the free bag space Pack Bags keeps, per loadout (click to change); the loadout in use is marked.
+the free bag space Pack Bags keeps, per loadout (click to change); the loadout in use has its column
+title in gold. The page follows docs/ui.md (UI.lua).
 ]]
 
 local ADDON, ns = ...
 
-local ROW_H = 46
-local CONTENT_W = 512
+local ROW_H = 48
 local COL = { 330, 400, 470 }      -- the centres of the loadout columns, in the list
 local CELL_W = 66
 local ICON, ICON_STEP, ICONS_END = 20, 22, 270
@@ -26,10 +26,9 @@ ns.PLACE_ICON = {
     vendor = "Interface\\MoneyFrame\\UI-GoldIcon",
     auction = "Interface\\AddOns\\BagBuddy\\gavel.tga",
 }
-local PLACE_COLOR = { bags = "ffffffff", bank = "ff66ccff", vendor = "ffffd100", auction = "ffff9a3c", stay = "ff9d9d9d" }
+local PLACE_COLOR = ns.UI.PLACE_COLOR
 
 local window
-local rows = {}
 
 -- "bags" | "bank" | "vendor" | "auction" | "stay" of a decided entry
 local function Kind(e)
@@ -123,7 +122,7 @@ local function Collect()
 end
 
 ---------------------------------------------------------------------------
--- Frames
+-- Frames (docs/ui.md: toolbar = search, body = column titles + list, footer = one line)
 ---------------------------------------------------------------------------
 
 local function Width(fs, default)
@@ -142,13 +141,7 @@ local function Cell(parent)
         c.icons[i] = c:CreateTexture(nil, "ARTWORK")
         c.icons[i]:SetSize(16, 16)
     end
-    c:SetScript("OnEnter", function(self)
-        if not self.tip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        self.tip(GameTooltip)
-        GameTooltip:Show()
-    end)
-    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.UI.Tooltip(c, function(tip, self) if self.tip then self.tip(tip) end end)
     return c
 end
 
@@ -176,45 +169,36 @@ local function FillCell(c, number, kinds)
     end
 end
 
--- one of the group's items, as an example: hover for where it goes, click for an exception
-local function ItemIcon(row, i)
+-- one of the group's items, as an example: hover for where it goes, click for an exception. Your
+-- exceptions have a gold border
+local function Example(row, i)
     if row.icons[i] then return row.icons[i] end
-    local b = CreateFrame("Button", nil, row)
-    b:SetSize(ICON, ICON)
-    b:SetPoint("TOPLEFT", 8 + (i - 1) * ICON_STEP, -22)
-    b.tex = b:CreateTexture(nil, "ARTWORK")
-    b.tex:SetAllPoints()
-    b.own = b:CreateTexture(nil, "OVERLAY")
-    b.own:SetPoint("TOPLEFT", -3, 3)
-    b.own:SetPoint("BOTTOMRIGHT", 3, -3)
-    b.own:SetTexture("Interface\\Common\\WhiteIconFrame")
-    b.own:SetVertexColor(1, 0.82, 0)
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b:SetScript("OnEnter", function(self)
+    local b = ns.UI.ItemIcon(row, ICON)
+    b:SetPoint("TOPLEFT", 8 + (i - 1) * ICON_STEP, -24)
+    b.border:SetVertexColor(1, 0.82, 0)
+    row:Track(b)
+    ns.UI.Tooltip(b, function(tip, self)
         local item = self.item
         if not item then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if item.link then GameTooltip:SetHyperlink(item.link) else GameTooltip:SetItemByID(item.itemID) end
-        GameTooltip:AddLine(" ")
+        if item.link then tip:SetHyperlink(item.link) else tip:SetItemByID(item.itemID) end
+        tip:AddLine(" ")
         for _, l in ipairs(ns.LOADOUTS) do
             local m = item.modes[l.key]
             if m then
                 local kind = Kind(m.entry)
-                GameTooltip:AddDoubleLine(l.label, "|c" .. (PLACE_COLOR[kind] or "ffffffff") .. PlaceText(kind) .. "|r",
+                tip:AddDoubleLine(l.label, "|c" .. (PLACE_COLOR[kind] or "ffffffff") .. PlaceText(kind) .. "|r",
                     1, 0.82, 0, 1, 1, 1)
             end
         end
         if ns.db.exceptions[item.itemID] then
-            GameTooltip:AddLine("Your exception. Click to change.", 0.6, 0.6, 0.6, true)
+            tip:AddLine("Your exception. Click to change.", 0.6, 0.6, 0.6, true)
         else
             if item.entry.reason and item.entry.reason ~= "" then
-                GameTooltip:AddLine(item.entry.reason, 0.8, 0.8, 0.8, true)
+                tip:AddLine(item.entry.reason, 0.8, 0.8, 0.8, true)
             end
-            GameTooltip:AddLine("Click to choose its place yourself.", 0.6, 0.6, 0.6, true)
+            tip:AddLine("Click to choose its place yourself.", 0.6, 0.6, 0.6, true)
         end
-        GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b:SetScript("OnClick", function(self)
         if self.item then ns.PlaceMenu(self, self.item.itemID, self.item.link or self.item.name) end
     end)
@@ -222,23 +206,18 @@ local function ItemIcon(row, i)
     return b
 end
 
-local function Row(i)
-    if rows[i] then return rows[i] end
-    local row = CreateFrame("Button", nil, window.content)
-    row:SetSize(CONTENT_W, ROW_H)
-    row.bg = row:CreateTexture(nil, "BACKGROUND")
-    row.bg:SetAllPoints()
-    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", 8, -5)
+local function GroupRow()
+    local row = ns.UI.Row(window.content, ROW_H)
+    row.name = ns.UI.Text(row, "GameFontNormal")
+    row.name:SetPoint("TOPLEFT", 8, -7)
     row.name:SetWidth(ICONS_END - 8)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
-    row.more = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.more = ns.UI.Text(row, "GameFontDisableSmall")
     row.icons = {}
     row.cells = {}
     for n = 1, #ns.LOADOUTS do
         row.cells[n] = Cell(row)
         row.cells[n]:SetPoint("CENTER", row, "LEFT", COL[n], 0)
+        row:Track(row.cells[n])
     end
     -- right-click: the group's place in the sort order
     row:RegisterForClicks("RightButtonUp")
@@ -256,28 +235,26 @@ local function Row(i)
             end
         end)
     end)
-    rows[i] = row
     return row
 end
 
-local function FillRow(row, key, items, odd)
+local function FillRow(row, key, items)
     local g = ns.GROUP[key]
     row.group = key
-    row.bg:SetColorTexture(1, 1, 1, odd and 0.04 or 0)
     row.name:SetText(g.label)
     -- the examples: as many as fit, then "+N"
     local fit = math.floor((ICONS_END - 8) / ICON_STEP)
     local shown = #items > fit and fit - 1 or #items
     for i = 1, shown do
-        local b = ItemIcon(row, i)
+        local b = Example(row, i)
         b.item = items[i]
-        b.tex:SetTexture(items[i].icon)
-        b.own:SetShown(ns.db.exceptions[items[i].itemID] ~= nil)
+        b.icon:SetTexture(items[i].icon)
+        b.border:SetShown(ns.db.exceptions[items[i].itemID] ~= nil)
         b:Show()
     end
     for i = shown + 1, #row.icons do row.icons[i]:Hide() end
     row.more:ClearAllPoints()
-    row.more:SetPoint("LEFT", row, "TOPLEFT", 8 + shown * ICON_STEP + 2, -22 - ICON / 2)
+    row.more:SetPoint("LEFT", row, "TOPLEFT", 8 + shown * ICON_STEP + 2, -24 - ICON / 2)
     row.more:SetText("+" .. (#items - shown))
     row.more:SetShown(shown < #items)
     for n, l in ipairs(ns.LOADOUTS) do
@@ -305,14 +282,14 @@ local function FillRow(row, key, items, odd)
             end
         end
     end
-    row:Show()
 end
 
 -- the first line of the list: the slots Pack Bags leaves empty, per loadout (click to change)
 local function FreeCell(row, n, l)
     local c = CreateFrame("Button", nil, row)
-    c:SetSize(CELL_W, 30)
+    c:SetSize(CELL_W, 32)
     c:SetPoint("CENTER", row, "LEFT", COL[n], 0)
+    row:Track(c)
     c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     if not ns.HasFreeSpace(l.key) then
         c.text:SetPoint("CENTER")
@@ -321,7 +298,7 @@ local function FreeCell(row, n, l)
     end
     c.text:SetPoint("TOP", 0, -2)
     c.slots = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    c.slots:SetPoint("TOP", c.text, "BOTTOM", 0, -2)
+    c.slots:SetPoint("TOP", c.text, "BOTTOM", 0, -3)
     c:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     c:SetScript("OnClick", function(self)
         Menu(self, "Free slots: " .. l.label, function(root)
@@ -333,7 +310,7 @@ local function FreeCell(row, n, l)
             end
         end)
     end)
-    c:SetScript("OnEnter", function(self)
+    c:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(l.label .. ": Free slots")
         local slots, total = ns.KeptSlots(ns.FreePercent(l.key))
@@ -341,23 +318,21 @@ local function FreeCell(row, n, l)
         GameTooltip:AddLine("Click to change.", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
-    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    c:HookScript("OnLeave", function() GameTooltip:Hide() end)
     return c
 end
 
 local function FreeRow()
     local row = window.freeRow
     if not row then
-        row = CreateFrame("Frame", nil, window.content)
-        row:SetSize(CONTENT_W, ROW_H)
-        row:SetPoint("TOPLEFT", 0, 0)
-        local name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        name:SetPoint("TOPLEFT", 8, -5)
+        row = ns.UI.Row(window.content, ROW_H)
+        local name = ns.UI.Text(row, "GameFontNormal")
+        name:SetPoint("TOPLEFT", 8, -7)
         name:SetText("Free slots")
-        local icon = row:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(ICON, ICON)
-        icon:SetPoint("TOPLEFT", 8, -22)
-        icon:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+        local icon = ns.UI.ItemIcon(row, ICON)
+        icon:SetPoint("TOPLEFT", 8, -24)
+        icon.icon:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+        icon:EnableMouse(false)
         row.cells = {}
         for n, l in ipairs(ns.LOADOUTS) do row.cells[n] = FreeCell(row, n, l) end
         window.freeRow = row
@@ -397,91 +372,52 @@ function ns.RefreshItems()
     if byGroup.junk then table.insert(order, "junk") end
     local discard = ns.DiscardSet()
     -- the free slots come first (not an item: out of the way while you search)
-    local top = search == "" and 1 or 0
-    FreeRow():SetShown(top == 1)
+    local frames = {}
+    if search == "" then table.insert(frames, FreeRow()) elseif window.freeRow then window.freeRow:Hide() end
     for i, key in ipairs(order) do
         local items = byGroup[key]
         ns.SortAsBags(items, function(item) return item.entry end, discard)
-        local row = Row(i)
+        local row = window.rows:Get(i)
         row.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 0, -(i - 1 + top) * ROW_H)
-        FillRow(row, key, items, (i + top) % 2 == 0)
+        FillRow(row, key, items)
+        table.insert(frames, row)
     end
-    for i = #order + 1, #rows do rows[i]:Hide() end
+    window.rows:HideFrom(#order + 1)
+    ns.UI.Stack(window.content, frames)
     for n, l in ipairs(ns.LOADOUTS) do
-        local col = window.columns[n]
         local on = ns.LoadoutMode() == l.key
-        col.title:SetText(ns.LoadoutText(l, (on and "|cffffd100" or "|cff9d9d9d") .. SHORT[l.key] .. "|r"))
-        col.mark:SetShown(on)
+        local title = window.titles[n]
+        title:SetFontObject(on and "GameFontNormalSmall" or "GameFontDisableSmall")
+        title:SetText(ns.LoadoutText(l, SHORT[l.key]))
     end
-    window.content:SetHeight(math.max(1, (#order + top) * ROW_H))
     window.empty:SetShown(#order == 0)
     window.empty:SetText(search ~= "" and "No item matches your search." or "Your bags are empty.")
-    local note = "Something in the wrong place? Click its icon."
-    if not bankOpen then
-        note = note .. "  |cff808080" .. (remembered and "Bank as you last saw it." or
-            "Visit your bank once to see it here too.") .. "|r"
-    end
-    window.summary:SetText(note)
-end
-
--- the title of a loadout column: its name, the one in use marked
-local function Column(f, n, l)
-    local x = 12 + COL[n]
-    local col = {}
-    col.mark = f:CreateTexture(nil, "ARTWORK")
-    col.mark:SetSize(68, 24)
-    col.mark:SetPoint("TOP", f, "TOPLEFT", x, -48)
-    col.mark:SetColorTexture(1, 0.82, 0, 0.12)
-    col.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    col.title:SetPoint("CENTER", col.mark, "CENTER")
-    return col
+    window.note:SetText(bankOpen and "" or (remembered and "Bank as you last saw it." or "Visit your bank once to see it here too."))
 end
 
 local function CreateItemsWindow()
-    local f = ns.CreateWindow("BagBuddyItemsWindow", "Bag Buddy", "items")
+    local f = ns.CreateWindow("BagBuddyItemsWindow", "Bag Buddy", "items", { columns = true })
     window = f
+    f.rows = ns.UI.Pool(GroupRow)
 
-    local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
-    search:SetSize(160, 20)
-    search:SetPoint("TOPLEFT", 76, -50)
+    local search = CreateFrame("EditBox", nil, f.toolbar, "SearchBoxTemplate")
+    search:SetSize(200, 20)
+    search:SetPoint("LEFT", 8, 0)
     search:SetScript("OnTextChanged", function(self)
         if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
         ns.RefreshItems()
     end)
     f.search = search
 
-    f.columns = {}
-    for n, l in ipairs(ns.LOADOUTS) do f.columns[n] = Column(f, n, l) end
+    -- the columns: the group, then the loadouts (the one in use in gold)
+    ns.UI.ColumnTitle(f, "Group", 8, "LEFT")
+    f.titles = {}
+    for n in ipairs(ns.LOADOUTS) do f.titles[n] = ns.UI.ColumnTitle(f, "", COL[n]) end
 
-    local inset = f.Inset
-    if inset then
-        inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -76)
-        inset:SetPoint("BOTTOMRIGHT", -6, 40)
-    end
-    local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    if inset then
-        scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
-        scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
-    else
-        scroll:SetPoint("TOPLEFT", 12, -80)
-        scroll:SetPoint("BOTTOMRIGHT", -34, 44)
-    end
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(CONTENT_W, 1)
-    scroll:SetScrollChild(content)
-    f.content = content
-
-    f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    f.empty:SetPoint("CENTER", scroll, "CENTER", 0, 0)
-
-    f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.summary:SetPoint("BOTTOMLEFT", 16, 16)
-    f.summary:SetPoint("RIGHT", f, "RIGHT", -16, 0)
-    f.summary:SetJustifyH("LEFT")
-    f.summary:SetWordWrap(false)
+    f.status:SetText("Something in the wrong place? Click its icon.")
+    f.note = ns.UI.Text(f.footer, "GameFontDisableSmall")
+    f.note:SetPoint("RIGHT", 0, 0)
+    f.note:SetJustifyH("RIGHT")
 
     f:SetScript("OnShow", ns.RefreshItems)
     return f

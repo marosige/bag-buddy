@@ -126,7 +126,7 @@ end
 
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
-LOADED = ("BagBuddy.lua", "Exceptions.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
+LOADED = ("BagBuddy.lua", "UI.lua", "Exceptions.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
           "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "Options.lua")
 
 
@@ -156,6 +156,13 @@ def main():
         for n, line in enumerate(open(os.path.join(ROOT, f)), 1):
             assert not re.match(r"\s*(StaticPopupDialogs|UISpecialFrames|SlashCmdList|UIParent|C_\w+)\s*=[^=]", line), \
                 "%s:%d assigns a global of the game" % (f, n)
+
+    # docs/ui.md: the 2004 widgets only as UI.lua's fallbacks; every page builds on UI.lua
+    for f in TOC_FILES:
+        if f.endswith(".lua") and f != "UI.lua":
+            text = open(os.path.join(ROOT, f)).read()
+            for old in ("UIPanelScrollFrameTemplate", "UICheckButtonTemplate", "BasicFrameTemplateWithInset"):
+                assert old not in text, "%s uses %s (docs/ui.md: use UI.lua)" % (f, old)
 
     # item database for the random bags
     pool = []
@@ -922,6 +929,7 @@ def main():
     ns.SetItemPlace(2589, None)
     ns.OpenSettings()
     ns.ShowWelcome()
+    ns.ToggleBankView()
     # a level picked in the settings waits for a reload
     saved, was = db.level, ns.Level()
     ns.PickLevel("lists")

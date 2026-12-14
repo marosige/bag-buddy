@@ -121,39 +121,15 @@ function ns.AddTabs(f, active)
     end
 end
 
--- the game's portrait frame, 560 x 600, with the Bag Buddy logo in the portrait ring
-local PORTRAIT = "Interface\\AddOns\\BagBuddy\\portrait.tga"
-function ns.CreateWindow(name, title, tab)
-    local f
-    for _, template in ipairs({ "PortraitFrameTemplate", "ButtonFrameTemplate", "BasicFrameTemplateWithInset" }) do
-        local ok, frame = pcall(CreateFrame, "Frame", name, UIParent, template)
-        if ok and frame then
-            f = frame
-            break
-        end
-    end
-    assert(f, "no window template")
-    if f.SetPortraitToAsset then
-        pcall(f.SetPortraitToAsset, f, PORTRAIT)
-    else
-        local tex = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-        if tex and tex.SetTexture then tex:SetTexture(PORTRAIT) end
-    end
-    f:SetSize(560, 600)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("HIGH")
-    f:SetToplevel(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+-- the Bag Buddy window: the game's portrait frame, 560 x 600, with the three bands of a page
+-- (UI.lua, docs/ui.md); opts go to ns.UI.Page
+function ns.CreateWindow(name, title, tab, opts)
     -- "Bag Buddy - Make Room": the tab's name after the addon's
     for _, t in ipairs(TABS) do
         if t.key == tab then title = title .. " - " .. t.text end
     end
-    if f.SetTitle then f:SetTitle(title) elseif f.TitleText then f.TitleText:SetText(title) end
-    table.insert(UISpecialFrames, name)
+    local f = ns.UI.Window(name, title, 560, 600)
+    ns.UI.Page(f, opts)
     ns.AddTabs(f, tab)
     return f
 end

@@ -597,14 +597,12 @@ function ns.DeleteEntries(entries, what)
 end
 
 ---------------------------------------------------------------------------
--- The review window: the game's own portrait frame with the Bag Buddy logo in the portrait ring,
--- one tall row per item (icon, name, quest with its levels, zone, and whether the quest is done)
+-- The page (docs/ui.md): toolbar = how many were found, body = one row per item (icon, name, the
+-- quest with its levels, zone; value and whether the quest is done), footer = the Wowhead link box
+-- and Delete
 ---------------------------------------------------------------------------
 
-local ROW_H, ROW_W = 50, 516
-local TEXT_W = 296                  -- name / detail line (the right column holds price, status, Keep)
-local INTRO = "Quest items you most likely don't need any more. Deleting is for good: an item with a vendor value can be sold instead."
-local window, rows, entries = nil, {}, {}
+local window, entries = nil, {}
 local checked = {}   -- "bag:slot:itemID" -> true
 
 local function Key(e) return e.bag .. ":" .. e.slot .. ":" .. e.itemID end
@@ -620,15 +618,17 @@ end
 local function UpdateButton()
     if not window then return end
     local n = #CheckedEntries()
-    window.delete:SetText("Delete selected (" .. n .. ")")
+    window.delete:SetText("Delete (" .. n .. ")")
     window.delete:SetEnabled(n > 0 and not queue and not ns.IsIndexing())
-    window.intro:SetText(INTRO .. (ns.IsIndexing() and "\n|cffffd100Checking the quest database, one moment...|r" or ""))
-end
-
--- The Wowhead page to copy: always the item's (its comments say whether you can throw it away;
--- a quest page's comments are about how to do the quest)
-local function Link(e)
-    return ns.WowheadURL(e.itemID)
+    window.all:SetChecked(#entries > 0 and n == #entries)
+    if ns.IsIndexing() then
+        window.summary:SetText("|cffffd100Checking the quest database, one moment...|r")
+    elseif #entries > 0 then
+        window.summary:SetText((#entries == 1 and "1 quest item" or (#entries .. " quest items"))
+            .. " you most likely don't need")
+    else
+        window.summary:SetText("")
+    end
 end
 
 local function LevelText(q)
@@ -645,140 +645,33 @@ local STATUS = {
     notinlog = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12|t |cffc8c8c8Not in log|r",
 }
 
--- the link box at the bottom: filled when you hover a row, focused so Ctrl+C (Cmd+C) copies it
-local function ShowLink(e)
-    local box = window and window.link
-    if not (box and e) then return end
-    box.url = Link(e)
-    box:SetText(box.url)
-    box:SetCursorPosition(0)
-    box:SetFocus()
-    box:HighlightText()
-end
-
--- the box keeps the keyboard only while the mouse is over a row or the box (it would block walking)
-local function ReleaseLink()
-    local box = window and window.link
-    if not box then return end
-    if box:IsMouseOver() then return end
-    for _, row in ipairs(rows) do
-        if row:IsShown() and row:IsMouseOver() then return end
-    end
-    box:ClearFocus()
-end
-
-local function Row(i)
-    if rows[i] then return rows[i] end
-    local row = CreateFrame("Frame", nil, window.content)
-    row:SetHeight(ROW_H)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
-    row:EnableMouse(true)
-
-    -- every second row a little lighter, and a line between rows
-    row.bg = row:CreateTexture(nil, "BACKGROUND")
-    row.bg:SetAllPoints()
-    row.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.05 or 0)
-    row.hover = row:CreateTexture(nil, "BACKGROUND", nil, 1)
-    row.hover:SetAllPoints()
-    row.hover:SetColorTexture(1, 0.82, 0, 0.10)
-    row.hover:Hide()
-    local line = row:CreateTexture(nil, "BORDER")
-    line:SetColorTexture(0.5, 0.45, 0.3, 0.35)
-    line:SetPoint("BOTTOMLEFT")
-    line:SetPoint("BOTTOMRIGHT")
-    line:SetHeight(1)
-
-    local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-    check:SetSize(24, 24)
-    check:SetPoint("LEFT", 4, 0)
-    check:SetScript("OnClick", function(self)
+local function Row()
+    local row = ns.UI.ItemRow(window.content, { check = true, lines = 2, action = "Keep", width = window.listWidth })
+    table.insert(window.link.rows, row)
+    row.check:SetScript("OnClick", function(self)
         local e = row.entry
         if e then checked[Key(e)] = self:GetChecked() and true or nil end
         UpdateButton()
     end)
-    row.check = check
     -- a click anywhere on the row ticks it (the Keep button takes its own clicks)
-    row:SetScript("OnMouseUp", function(self, mouse)
-        if mouse == "LeftButton" and self:IsMouseOver() then check:Click() end
-    end)
-
-    local icon = CreateFrame("Button", nil, row)
-    icon:SetSize(36, 36)
-    icon:SetPoint("LEFT", check, "RIGHT", 4, 0)
-    icon.tex = icon:CreateTexture(nil, "ARTWORK")
-    icon.tex:SetAllPoints()
-    icon.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    icon.count = icon:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-    icon.count:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon:SetScript("OnEnter", function(self)
+    row:SetScript("OnClick", function() row.check:Click() end)
+    row.item:SetScript("OnClick", function() row.check:Click() end)
+    ns.UI.Tooltip(row.item, function(tip)
         local e = row.entry
         if not e then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetBagItem(e.bag, e.slot)
-        -- the row is one line: all of it here
-        if row.more then GameTooltip:AddLine(row.more, 1, 0.82, 0, true) end
-        GameTooltip:Show()
+        tip:SetBagItem(e.bag, e.slot)
+        if row.more then tip:AddLine(row.more, 1, 0.82, 0, true) end
     end)
-    icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    icon:SetScript("OnClick", function() check:Click() end)
-    row.icon = icon
-
-    row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -66, -11)
-    row.price:SetJustifyH("RIGHT")
-    row.status = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.status:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -66, 11)
-    row.status:SetJustifyH("RIGHT")
-
-    -- "Keep": this item stays out of the list from now on
-    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 3)
-    row.name:SetWidth(TEXT_W)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
-
-    row.details = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.details:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
-    row.details:SetWidth(TEXT_W)
-    row.details:SetJustifyH("LEFT")
-    row.details:SetJustifyV("TOP")
-    row.details:SetMaxLines(2)
-
-    local keepBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    keepBtn:SetSize(52, 20)
-    keepBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    keepBtn:SetText("Keep")
-    keepBtn:SetScript("OnClick", function()
+    -- Keep: this item stays out of the list from now on
+    row.action:SetScript("OnClick", function()
         local e = row.entry
         if e then ns.SetItemPlace(e.itemID, "bags") end
     end)
-    keepBtn:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Keep")
-        GameTooltip:AddLine("It stays in your bags and isn't listed again.", 1, 1, 1, true)
-        GameTooltip:AddLine("Undo it on the Exceptions tab.", 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
-    end)
-    keepBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row.keepBtn = keepBtn
-
-    -- hovering the row (or anything on it) puts its Wowhead link in the box at the bottom
-    local function Enter()
-        row.hover:Show()
-        ShowLink(row.entry)
-    end
-    local function Leave()
-        if row:IsMouseOver() then return end
-        row.hover:Hide()
-        ReleaseLink()
-    end
-    for _, region in ipairs({ row, check, icon, keepBtn }) do
-        region:HookScript("OnEnter", Enter)
-        region:HookScript("OnLeave", Leave)
-    end
-
-    rows[i] = row
+    ns.UI.Tooltip(row.action, { "Keep", "It stays in your bags and isn't listed again. Undo it on the Exceptions tab." })
+    -- hovering the row puts the item's Wowhead link in the box at the bottom (its comments say
+    -- whether you can throw it away; a quest page's comments are about doing the quest)
+    table.insert(row.onEnter, function() if row.entry then window.link:Fill(ns.WowheadURL(row.entry.itemID)) end end)
+    table.insert(row.onLeave, function() window.link:Release() end)
     return row
 end
 
@@ -786,31 +679,31 @@ local QUEST_MARK = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12|t "
 
 local function Fill(row, e)
     row.entry = e
-    row.icon.tex:SetTexture(e.icon)
-    row.icon.count:SetText(e.count > 1 and e.count or "")
+    local quality = e.link and C_Item.GetItemInfo and select(3, C_Item.GetItemInfo(e.link)) or nil
+    ns.UI.SetItem(row.item, e.icon, quality, e.count)
     row.name:SetText(e.link or ("item " .. e.itemID))
-    row.price:SetText(e.sell > 0 and ns.Money(e.sell) or "|cff808080no value|r")
+    row.value:SetText(e.sell > 0 and ns.Money(e.sell) or "|cff808080no value|r")
     local unsure = e.confidence ~= "high" and not e.note
-    row.status:SetText(unsure and "|cffff9a3cNot certain|r" or e.state and STATUS[e.state] or "")
+    row.sub:SetText(unsure and "|cffff9a3cNot certain|r" or e.state and STATUS[e.state] or "")
 
-    -- detail lines: whatever we know; what we don't know is left out
+    -- the grey lines: whatever we know; what we don't know is left out
     local lines = {}
     if e.quest then
         -- the game's yellow "!" says at a glance that this line is a quest
         local text = QUEST_MARK .. "|cffffd100" .. (e.quest.name or ("Quest #" .. e.quest.id)) .. "|r"
         local level = LevelText(e.quest)
-        if level then text = text .. "  |cffa0a0a0(" .. level .. ")|r" end
+        if level then text = text .. "  (" .. level .. ")" end
         table.insert(lines, text)
         if e.quest.zone then table.insert(lines, e.quest.zone) end
     else
-        table.insert(lines, e.note or e.source or "|cffa0a0a0No quest found for this item.|r")
+        table.insert(lines, e.note or e.source or "No quest found for this item.")
         if e.note and e.source then table.insert(lines, e.source) end
     end
-    row.details:SetText(table.concat(lines, "\n"))   -- quest, then zone
+    row.line[1]:SetText(lines[1] or "")
+    row.line[2]:SetText(lines[2] or "")
     if unsure then table.insert(lines, "Not certain: double-check it on Wowhead (hover, then Ctrl+C).") end
     row.more = table.concat(lines, "\n")
     row.check:SetChecked(checked[Key(e)] and true or false)
-    row:Show()
 end
 
 function ns.RefreshCleanup()
@@ -826,104 +719,59 @@ function ns.RefreshCleanup()
         end
     end
     checked = fresh
-    for i, e in ipairs(entries) do Fill(Row(i), e) end
-    for i = #entries + 1, #rows do rows[i]:Hide() end
-    window.content:SetHeight(math.max(1, #entries * ROW_H))
-    window.empty:SetShown(#entries == 0)
-    if #entries == 0 then
-        window.empty:SetText(ns.env.hasDatabase()
-            and "Nothing to review: no unneeded quest items found."
-            or "Nothing to review. (Install Questie for a much better list.)")
+    local frames = {}
+    for i, e in ipairs(entries) do
+        local row = window.rows:Get(i)
+        Fill(row, e)
+        table.insert(frames, row)
     end
+    window.rows:HideFrom(#entries + 1)
+    ns.UI.Stack(window.content, frames)
+    window.empty:SetShown(#entries == 0)
+    window.empty:SetText(ns.env.hasDatabase()
+        and "Nothing to review: no unneeded quest items found."
+        or "Nothing to review. (Install Questie for a much better list.)")
     UpdateButton()
 end
 
 local function CreateWindow()
-    local f = ns.CreateWindow("BagBuddyCleanupWindow", "Bag Buddy", "quest")
+    local f = ns.CreateWindow("BagBuddyCleanupWindow", "Bag Buddy", "quest", { columns = true })
+    window = f
+    f.rows = ns.UI.Pool(Row)
 
-    -- the intro sits to the right of the portrait ring, above the list
-    local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    intro:SetPoint("TOPLEFT", 74, -40)
-    intro:SetPoint("RIGHT", f, "RIGHT", -16, 0)
-    intro:SetJustifyH("LEFT")
-    intro:SetText(INTRO)
-    f.intro = intro
+    f.summary = ns.UI.Text(f.toolbar, "GameFontHighlight")
+    f.summary:SetPoint("LEFT", 6, 0)
 
-    -- the list sits in the frame's own inset panel
-    local inset = f.Inset
-    if inset then
-        inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -76)
-        inset:SetPoint("BOTTOMRIGHT", -6, 100)
-    end
-    local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    if inset then
-        scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 2, -3)
-        scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -24, 3)
-    else
-        scroll:SetPoint("TOPLEFT", 14, -80)
-        scroll:SetPoint("BOTTOMRIGHT", -34, 104)
-    end
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(ROW_W, 1)
-    scroll:SetScrollChild(content)
-    f.content = content
-
-    f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    f.empty:SetPoint("CENTER", scroll, "CENTER", 0, 0)
-
-    -- Wowhead link of the hovered row, to copy (Ctrl+C / Cmd+C)
-    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("BOTTOMLEFT", 16, 74)
-    hint:SetText((IsMacClient and IsMacClient() and "Hover an item, then press Cmd+C" or "Hover an item, then press Ctrl+C")
-        .. " to copy its Wowhead link.")
-    local link = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-    link:SetAutoFocus(false)
-    link:SetSize(500, 22)
-    link:SetPoint("BOTTOMLEFT", 22, 48)
-    link:SetFontObject("ChatFontNormal")
-    link.url = ""
-    link:SetScript("OnTextChanged", function(self, byUser)
-        if byUser and self.url and self:GetText() ~= self.url then
-            self:SetText(self.url)
-            self:HighlightText()
+    -- the columns: tick all, the item, what a vendor pays
+    f.all = ns.UI.Checkbox(f.columns)
+    f.all:SetPoint("LEFT", 0, 0)
+    f.all:SetScale(0.85)
+    f.all:SetScript("OnClick", function(self)
+        checked = {}
+        if self:GetChecked() then
+            for _, e in ipairs(entries) do checked[Key(e)] = true end
         end
+        f.touched = true
+        ns.RefreshCleanup()
     end)
-    link:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    link:SetScript("OnEnter", function(self) self:SetFocus(); self:HighlightText() end)
-    link:SetScript("OnLeave", ReleaseLink)
-    f.link = link
+    ns.UI.Tooltip(f.all, { "Select all" })
+    ns.UI.ColumnTitle(f, "Item", 78, "LEFT")
+    ns.UI.ColumnTitle(f, "Vendor value", f.listWidth - 70, "RIGHT")
 
-    local del = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    del:SetSize(190, 26)
-    del:SetPoint("BOTTOM", 0, 14)
+    local copy = (IsMacClient and IsMacClient()) and "Cmd+C" or "Ctrl+C"
+    f.link = ns.UI.CopyBox(f.footer, 250, "Hover an item, then " .. copy .. " copies its Wowhead link")
+    f.link:SetPoint("LEFT", 6, 0)
+
+    local del = ns.UI.Button(f.footer, "Delete (0)", 140, 22)
+    del:SetPoint("RIGHT", 0, 0)
     del:SetScript("OnClick", function()
         local n = #CheckedEntries()
         if n > 0 then StaticPopup_Show("BAGBUDDY_DELETE", n) end
     end)
     f.delete = del
 
-    local function SelectAll(on)
-        checked = {}
-        if on then
-            for _, e in ipairs(entries) do checked[Key(e)] = true end
-        end
-        f.touched = true
-        ns.RefreshCleanup()
-    end
-    local all = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    all:SetSize(100, 22)
-    all:SetPoint("BOTTOMLEFT", 16, 16)
-    all:SetText("Select all")
-    all:SetScript("OnClick", function() SelectAll(true) end)
-    local none = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    none:SetSize(100, 22)
-    none:SetPoint("BOTTOMRIGHT", -16, 16)
-    none:SetText("Select none")
-    none:SetScript("OnClick", function() SelectAll(false) end)
-
     f:SetScript("OnShow", function() f.touched = false; ns.RefreshCleanup() end)
-    f:SetScript("OnHide", function() link:ClearFocus() end)
+    f:SetScript("OnHide", function() f.link:ClearFocus() end)
     f:RegisterEvent("BAG_UPDATE_DELAYED")
     f:SetScript("OnEvent", function() ns.RefreshCleanup() end)
     return f
@@ -945,10 +793,10 @@ function ns.OpenCleanup()
     if not window then
         local ok, result = pcall(CreateWindow)
         if not ok then
+            window = nil
             ns.Print("could not build the window: " .. tostring(result))
             return
         end
-        window = result
     end
     if window:IsShown() then
         ns.RefreshCleanup()

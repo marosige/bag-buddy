@@ -1,29 +1,32 @@
 --[[
-Bag Buddy - your bank, from anywhere: a banker button on the bags (BagButton.lua) opens a window with what the
-bank held when you last saw it (or holds now, when it is open). Look only.
+Bag Buddy - your bank, from anywhere: a banker button on the bags (BagButton.lua) opens a window with
+what the bank held when you last saw it (or holds now, when it is open). Look only. The window is
+the Bag Buddy frame without tabs (docs/ui.md): the items as the bags show them, in their slots.
 ]]
 
 local ADDON, ns = ...
 
-local SIZE, GAP, PER_ROW = 36, 4, 10
+local SIZE, GAP, PER_ROW = 37, 4, 10
 local window
 
 local function Button(i)
     local b = window.buttons[i]
     if b then return b end
-    b = CreateFrame("Button", nil, window.content)
-    b:SetSize(SIZE, SIZE)
-    b:SetPoint("TOPLEFT", ((i - 1) % PER_ROW) * (SIZE + GAP), -math.floor((i - 1) / PER_ROW) * (SIZE + GAP))
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    b.count:SetPoint("BOTTOMRIGHT", -2, 2)
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
-        GameTooltip:Show()
+    b = ns.UI.ItemIcon(window.content, SIZE)
+    b:SetPoint("TOPLEFT", 2 + ((i - 1) % PER_ROW) * (SIZE + GAP), -2 - math.floor((i - 1) / PER_ROW) * (SIZE + GAP))
+    -- the bags' own empty slot behind the icon
+    local slot = b:CreateTexture(nil, "BACKGROUND")
+    slot:SetPoint("CENTER")
+    if ns.SetAtlas(slot, "bags-item-slot64") then
+        slot:SetSize(SIZE + 4, SIZE + 4)
+    else
+        slot:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+        slot:SetSize(SIZE * 1.6, SIZE * 1.6)
+    end
+    b.count:SetFontObject("NumberFontNormal")
+    ns.UI.Tooltip(b, function(tip, self)
+        if self.link then tip:SetHyperlink(self.link) else tip:SetItemByID(self.itemID) end
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     window.buttons[i] = b
     return b
 end
@@ -38,44 +41,38 @@ local function Fill()
     for i, e in ipairs(entries) do
         local b = Button(i)
         b.link, b.itemID = e.link, e.itemID
-        b.icon:SetTexture(e.icon)
-        b.count:SetText(e.count > 1 and e.count or "")
+        ns.UI.SetItem(b, e.icon, e.quality or (e.f and e.f.quality), e.count)
         b:Show()
     end
     for i = #entries + 1, #window.buttons do window.buttons[i]:Hide() end
     window.content:SetHeight(math.max(1, math.ceil(#entries / PER_ROW) * (SIZE + GAP)))
-    window.empty:SetText(list and (#entries == 0 and "Your bank is empty." or "") or "Visit your bank once to see it here.")
+    window.empty:SetShown(not list or #entries == 0)
+    window.empty:SetText(list and "Your bank is empty." or "Visit your bank once to see it here.")
+    window.summary:SetText(ns.BankOpen() and "Your bank, open now" or "Your bank as you last saw it")
+    window.status:SetText(#entries == 1 and "1 item" or (#entries .. " items"))
 end
 
 local function Create()
-    local ok, f = pcall(CreateFrame, "Frame", "BagBuddyBankView", UIParent, "BasicFrameTemplateWithInset")
-    if not ok then f = CreateFrame("Frame", "BagBuddyBankView", UIParent) end
-    f:SetSize(PER_ROW * (SIZE + GAP) + 44, 420)
+    -- the list is exactly ten slots wide
+    local f = ns.UI.Window("BagBuddyBankView", "Bag Buddy - Your bank", PER_ROW * (SIZE + GAP) + 48, 460)
     f:SetPoint("CENTER", -200, 0)
-    f:SetFrameStrata("HIGH")
-    f:SetToplevel(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    if f.TitleText then f.TitleText:SetText("Your bank") end
-    table.insert(UISpecialFrames, "BagBuddyBankView")
-    local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 10, -30)
-    scroll:SetPoint("BOTTOMRIGHT", -30, 10)
-    f.content = CreateFrame("Frame", nil, scroll)
-    f.content:SetSize(PER_ROW * (SIZE + GAP), 1)
-    scroll:SetScrollChild(f.content)
-    f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    f.empty:SetPoint("CENTER")
+    ns.UI.Page(f)
+    f.summary = ns.UI.Text(f.toolbar, "GameFontHighlight")
+    f.summary:SetPoint("LEFT", 6, 0)
     f.buttons = {}
     f:Hide()
     return f
 end
 
 function ns.ToggleBankView()
-    window = window or Create()
+    if not window then
+        local ok, result = pcall(Create)
+        if not ok then
+            ns.Print("could not build the window: " .. tostring(result))
+            return
+        end
+        window = result
+    end
     if window:IsShown() then
         window:Hide()
     else
