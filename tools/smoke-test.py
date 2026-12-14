@@ -1111,6 +1111,12 @@ def main():
     one, five = ns.PriceLines(424242, 5, False), ns.PriceLines(424242, 5, True)
     assert [tuple(l.values()) for l in one.values()] == [("Vendor", 20), ("Auction", 95)], [tuple(l.values()) for l in one.values()]
     assert [tuple(l.values()) for l in five.values()] == [("Vendor |cff66ccffx5|r", 100), ("Auction |cff66ccffx5|r", 475)]
+    # joke listings: a quest item no vendor buys, under a silver, has no auction price
+    lua.execute("""Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424243 then return 1 elseif id == 424244 then return 500 end end } } }
+        ITEMS[424243] = { name = "Joke Book", class = 12, sub = 0, quality = 1, stack = 1, price = 0 }
+        ITEMS[424244] = { name = "Old Coin", class = 12, sub = 0, quality = 1, stack = 20, price = 0 }""")
+    assert ns.AHPrice(424243) is None and ns.AHPrice(424244) == 500
+    lua.execute("ITEMS[424243], ITEMS[424244] = nil, nil")
     lua.execute("ITEMS[424242], Auctionator = nil, nil")
     assert len(ns.PriceLines(424242, 5, True)) == 0, "no auction price: no lines"
     db.showAHPrice = False

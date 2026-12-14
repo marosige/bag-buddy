@@ -158,6 +158,17 @@ end
 local cache = {}
 
 -- the price to expect for one of this item at the auction house, or nil
+-- joke listings (owner: a quest book offered from 1 copper to 1000 gold): a quest item no vendor
+-- buys, asked for under a silver, has no market. Real goods of that kind (coins, scourgestones) go
+-- for more
+local QUEST_CLASS, JOKE_BELOW = 12, 100
+
+local function Joke(itemID, price)
+    if not (price < JOKE_BELOW and C_Item and C_Item.GetItemInfo) then return false end
+    local sells, class = select(11, C_Item.GetItemInfo(itemID))
+    return sells == 0 and class == QUEST_CLASS
+end
+
 function ns.AHPrice(itemID)
     if not itemID then return nil end
     -- a price addon's price first (not cached: its scans are its own), else ours
@@ -170,6 +181,7 @@ function ns.AHPrice(itemID)
         cache[itemID] = v
     end
     if theirs then v = theirs end
+    if v and Joke(itemID, v) then return nil end
     -- never more than a vendor sells it for: nobody pays more, whatever is asked at the auction house
     local sold = v and ns.db.vendorSold and ns.db.vendorSold[itemID]
     if sold and v > sold then return sold end

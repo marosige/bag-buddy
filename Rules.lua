@@ -1385,8 +1385,8 @@ local PLACE_COLOR = { bags = "ff40ff40", bank = "ffffd100", sell = "ffff8040", s
 -- why a quest item can go, in words
 local function QuestWhy(u)
     local name = u.quest and u.quest.name
-    if name and u.state == "done" then return "you already completed its quest, " .. name .. "." end
-    if name and u.state == "notinlog" then return "its quest, " .. name .. ", is not in your log." end
+    if name and u.state == "done" then return "Quest already done: " .. name .. "." end
+    if name and u.state == "notinlog" then return "Quest not in your log: " .. name .. "." end
     return u.reason or ""
 end
 
