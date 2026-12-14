@@ -465,6 +465,15 @@ def main():
     # an exception counts in every loadout
     ns.SetItemPlace(2589, "bank")
     assert db.exceptions[2589] == "bank" and ns.Context("raid")["items"][2589] == "bank" and not ns.IsKept(2589)
+    # one loadout apart from the others, then the same everywhere again (one value)
+    ns.SetItemPlace(2589, "bags", "quest")
+    assert ns.PlaceChoice(2589, "quest") == "bags" and ns.PlaceChoice(2589, "raid") == "bank"
+    assert ns.Context("quest")["items"][2589] == "bags" and ns.Context("raid")["items"][2589] == "bank"
+    ns.SetItemPlace(2589, "bank", "quest")
+    assert db.exceptions[2589] == "bank"
+    for mode in ("quest", "raid", "craft"):
+        ns.SetItemPlace(2589, None, mode)
+    assert db.exceptions[2589] is None
     ns.SetItemPlace(2589, None)
     print("ok: rules for classes, professions and levels")
 
@@ -907,6 +916,7 @@ def main():
     ns.OpenRoom()
     ns.OpenItems()
     ns.SetItemPlace(2589, "bank")
+    ns.SetItemPlace(2589, "bags", "quest")
     ns.OpenExceptions()
     ns.RefreshExceptions()
     ns.SetItemPlace(2589, None)

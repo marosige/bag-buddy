@@ -1,15 +1,18 @@
 --[[
-Bag Buddy - the Exceptions tab: the items whose place you chose yourself (in every loadout). Drop an
-item from your bags on the slot at the top (or click an item's icon on the Packing tab) and choose
-where it goes. The list shows every exception with what Bag Buddy would do on its own; the cross puts
-the item back to automatic. Drag and drop is the game's own way (the trade window, the auction
-house): a modified click on a bag item would clash with the game's (link, split stack).
+Bag Buddy - the Exceptions tab: the items whose place you chose yourself. Drop an item from your
+bags on the slot at the top (or click an item's icon on the Packing tab) and choose where it goes:
+that counts in every loadout. The list has a cell per loadout to set them apart (store in the bank
+for raids, keep in the bags while questing); "Auto" leaves that one to Bag Buddy, and its tooltip
+says what that means. The cross puts the item back to automatic. Drag and drop is the game's own way
+(the trade window, the auction house): a modified click on a bag item would clash with the game's.
 ]]
 
 local ADDON, ns = ...
 
 local ROW_H = 44
 local CONTENT_W = 512
+local COL = { 298, 366, 434 }      -- the centres of the loadout columns, in the list
+local CELL_W = 64
 
 local window
 local rows = {}
@@ -24,10 +27,8 @@ local function ItemIcon(itemID)
     return select(5, C_Item.GetItemInfoInstant(itemID))
 end
 
--- what Bag Buddy would do with each of your items without your exceptions (the loadout in use)
+-- what Bag Buddy would do with each of your items without your exceptions, per loadout
 local function Automatic()
-    local ctx = ns.Context()
-    ctx.items = {}
     local bags = ns.CarriedBags()
     local remembered
     if ns.BankOpen() then
@@ -39,8 +40,14 @@ local function Automatic()
         remembered = ns.RememberedBank()
     end
     local auto = {}
-    for _, e in ipairs(ns.Evaluate(bags, ctx, remembered)) do
-        if ns.db.exceptions[e.itemID] and (not auto[e.itemID] or e.place == "bags") then auto[e.itemID] = e end
+    for _, l in ipairs(ns.LOADOUTS) do
+        local ctx = ns.Context(l.key)
+        ctx.items = {}
+        local found = {}
+        for _, e in ipairs(ns.Evaluate(bags, ctx, remembered)) do
+            if ns.db.exceptions[e.itemID] and (not found[e.itemID] or e.place == "bags") then found[e.itemID] = e end
+        end
+        auto[l.key] = found
     end
     return auto
 end
@@ -90,7 +97,7 @@ local function DropSlot(f)
     text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     text:SetWidth(380)
     text:SetJustifyH("LEFT")
-    text:SetText("It counts in every loadout. Or click an item's icon on the Packing tab.")
+    text:SetText("It counts in every loadout; a cell in the list sets one loadout apart.")
     return slot
 end
 
@@ -111,48 +118,50 @@ local function Row(i)
     icon:SetPoint("LEFT", 8, 0)
     icon.tex = icon:CreateTexture(nil, "ARTWORK")
     icon.tex:SetAllPoints()
-    -- the item, and why Bag Buddy would put it elsewhere on its own
     local function Tooltip(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetItemByID(row.itemID)
-        if row.why then
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine(row.why, 0.8, 0.8, 0.8, true)
-        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Click to choose its place in every loadout.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end
     icon:SetScript("OnEnter", Tooltip)
     icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    icon:SetScript("OnClick", function(self) ns.PlaceMenu(self, row.itemID, ItemName(row.itemID)) end)
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2)
-    row.name:SetWidth(250)
+    row.name:SetPoint("LEFT", icon, "RIGHT", 10, 0)
+    row.name:SetWidth(COL[1] - CELL_W / 2 - 56)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
-    row.auto = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.auto:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-    row.auto:SetWidth(250)
-    row.auto:SetJustifyH("LEFT")
-    row.auto:SetWordWrap(false)
-    -- the name and the grey line: hover for the whole reason
-    local hover = CreateFrame("Frame", nil, row)
-    hover:SetPoint("TOPLEFT", row.name, "TOPLEFT")
-    hover:SetPoint("BOTTOMRIGHT", row.auto, "BOTTOMRIGHT")
-    hover:EnableMouse(true)
-    hover:SetScript("OnEnter", Tooltip)
-    hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- your place for it: click to change
-    local place = CreateFrame("Button", nil, row)
-    place:SetSize(150, 24)
-    place:SetPoint("RIGHT", -40, 0)
-    place.icon = place:CreateTexture(nil, "ARTWORK")
-    place.icon:SetSize(18, 18)
-    place.icon:SetPoint("LEFT", 4, 0)
-    place.text = place:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    place.text:SetPoint("LEFT", place.icon, "RIGHT", 6, 0)
-    place:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    place:SetScript("OnClick", function(self) ns.PlaceMenu(self, row.itemID, ItemName(row.itemID)) end)
+    -- your place for it in each loadout: click to change
+    row.cells = {}
+    for n, l in ipairs(ns.LOADOUTS) do
+        local cell = CreateFrame("Button", nil, row)
+        cell:SetSize(CELL_W, 32)
+        cell:SetPoint("CENTER", row, "LEFT", COL[n], 0)
+        cell.icon = cell:CreateTexture(nil, "ARTWORK")
+        cell.icon:SetSize(22, 22)
+        cell.icon:SetPoint("CENTER")
+        cell.auto = cell:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        cell.auto:SetPoint("CENTER")
+        cell.auto:SetText("Auto")
+        cell:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        cell:SetScript("OnClick", function(self)
+            ns.PlaceMenu(self, row.itemID, l.label .. ": " .. ItemName(row.itemID), l.key)
+        end)
+        cell:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(l.label)
+            local choice = ns.PlaceChoice(row.itemID, l.key)
+            if choice then GameTooltip:AddLine("Your choice: " .. ns.PLACE_TEXT[choice], 1, 1, 1, true) end
+            GameTooltip:AddLine(self.automatic, 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+        cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row.cells[n] = cell
+    end
 
     local remove = CreateFrame("Button", nil, row)
     remove:SetSize(20, 20)
@@ -167,7 +176,7 @@ local function Row(i)
     end)
     remove:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    row.icon, row.place = icon, place
+    row.icon = icon
     rows[i] = row
     return row
 end
@@ -175,8 +184,8 @@ end
 function ns.RefreshExceptions()
     if not (window and window:IsShown()) then return end
     local list = {}
-    for itemID, place in pairs(ns.db.exceptions) do
-        table.insert(list, { itemID = itemID, place = place, name = ItemName(itemID) })
+    for itemID in pairs(ns.db.exceptions) do
+        table.insert(list, { itemID = itemID, name = ItemName(itemID) })
     end
     table.sort(list, function(a, b) return a.name < b.name end)
     local auto = Automatic()
@@ -188,18 +197,18 @@ function ns.RefreshExceptions()
         local f = ns.Facts(x.itemID)
         local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[f.quality or 1]
         row.name:SetText((color and color.hex or "") .. x.name .. (color and "|r" or ""))
-        local e = auto[x.itemID]
-        -- short, so it fits: "Automatic: Store in bank"; the reason is in the tooltip
-        if e then
-            local where = ns.PlaceKindText(ns.PlaceKind(e))
-            row.auto:SetText("Automatic: " .. where)
-            row.why = (e.reason and e.reason ~= "") and ("Automatic: " .. where .. ". " .. e.reason) or nil
-        else
-            row.auto:SetText("Not in your bags or bank now")
-            row.why = nil
+        for n, l in ipairs(ns.LOADOUTS) do
+            local cell, choice, e = row.cells[n], ns.PlaceChoice(x.itemID, l.key), auto[l.key][x.itemID]
+            cell.icon:SetShown(choice ~= nil)
+            if choice then cell.icon:SetTexture(ns.PLACE_ICON[choice]) end
+            cell.auto:SetShown(choice == nil)
+            if e then
+                local why = (e.reason and e.reason ~= "") and (" " .. e.reason) or ""
+                cell.automatic = "Automatic: " .. ns.PlaceKindText(ns.PlaceKind(e)) .. "." .. why
+            else
+                cell.automatic = "Automatic: not in your bags or bank now."
+            end
         end
-        row.place.icon:SetTexture(ns.PLACE_ICON[x.place])
-        row.place.text:SetText(ns.PLACE_TEXT[x.place] or x.place)
         row:Show()
     end
     for i = #list + 1, #rows do rows[i]:Hide() end
@@ -212,10 +221,16 @@ local function Create()
     window = f
     DropSlot(f)
 
+    for n, l in ipairs(ns.LOADOUTS) do
+        local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        title:SetPoint("TOP", f, "TOPLEFT", 12 + COL[n], -100)
+        title:SetText(ns.LoadoutText(l, ns.LOADOUT_SHORT[l.key]))
+    end
+
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -98)
+        inset:SetPoint("TOPLEFT", 8, -116)
         inset:SetPoint("BOTTOMRIGHT", -6, 26)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -223,7 +238,7 @@ local function Create()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
     else
-        scroll:SetPoint("TOPLEFT", 12, -102)
+        scroll:SetPoint("TOPLEFT", 12, -120)
         scroll:SetPoint("BOTTOMRIGHT", -34, 30)
     end
     f.content = CreateFrame("Frame", nil, scroll)

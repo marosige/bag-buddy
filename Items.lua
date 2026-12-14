@@ -17,6 +17,7 @@ local CELL_W = 66
 local ICON, ICON_STEP, ICONS_END = 20, 22, 270
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
 local SHORT = { quest = "Questing", raid = "Raid", craft = "Crafting" }
+ns.LOADOUT_SHORT = SHORT
 local KINDS = { "bags", "bank", "auction", "vendor" }
 
 ns.PLACE_ICON = {
@@ -53,16 +54,20 @@ local function AmountText(group, n)
     return "Carry " .. stacks .. " of the best."
 end
 
--- the place menu of one item: Automatic, or an exception (every loadout)
-function ns.PlaceMenu(owner, itemID, title)
+-- the place menu of one item: Automatic, or an exception; for loadout `mode`, else for all
+function ns.PlaceMenu(owner, itemID, title, mode)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle(title or ("Item " .. itemID))
-        root:CreateRadio("Automatic", function() return ns.db.exceptions[itemID] == nil end,
-            function() ns.SetItemPlace(itemID, nil) end)
+        local function Now()
+            if mode then return ns.PlaceChoice(itemID, mode) end
+            return ns.db.exceptions[itemID]
+        end
+        root:CreateRadio("Automatic", function() return Now() == nil end,
+            function() ns.SetItemPlace(itemID, nil, mode) end)
         for _, place in ipairs({ "bags", "bank", "vendor", "auction" }) do
-            root:CreateRadio(ns.PLACE_TEXT[place], function() return ns.db.exceptions[itemID] == place end,
-                function() ns.SetItemPlace(itemID, place) end)
+            root:CreateRadio(ns.PLACE_TEXT[place], function() return Now() == place end,
+                function() ns.SetItemPlace(itemID, place, mode) end)
         end
     end)
 end
@@ -282,7 +287,7 @@ local function FillRow(row, key, items, odd)
             local m = item.modes[mode]
             if m then
                 for k in pairs(m.kinds) do kinds[k] = true end
-                table.insert(lines, { item.link or item.name, Kind(m.entry), ns.db.exceptions[item.itemID] ~= nil })
+                table.insert(lines, { item.link or item.name, Kind(m.entry), ns.PlaceChoice(item.itemID, mode) ~= nil })
             end
         end
         local amount = g.amount and ns.Amount(key, mode)

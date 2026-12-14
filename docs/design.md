@@ -89,8 +89,9 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
     its items go to (tooltip: item by item). Clicking an example icon makes it an exception.
     Right-click a group: Move up / down (sort order).
   - **Exceptions**: a drop slot (drag an item from the bags, `GetCursorInfo`, then a place menu) and
-    the list of exceptions, each with what Bag Buddy would do without it and a cross for automatic.
-    Owner: no rules for whole groups or per loadout, so nobody breaks the automatic sorting.
+    the list of exceptions with a cell per loadout ("Auto" or your place; the tooltip says what
+    automatic means there) and a cross for automatic. Dropping an item sets every loadout.
+    Owner: single items only, no rules for whole groups, so nobody breaks the automatic sorting.
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
   - **Quest Items to Throw Away**: quest items you no longer need.
   - **Settings**: all of them; there is no page in the game's settings.
@@ -116,8 +117,8 @@ learn a skill.
 
 ## Data
 
-`BagBuddyDB.exceptions[itemID]` = "bags" | "bank" | "vendor" | "auction" (every loadout; nil =
-automatic); `loadout[quest|raid|craft]` = { free = percent } (quest and raid only);
+`BagBuddyDB.exceptions[itemID]` = "bags" | "bank" | "vendor" | "auction" (every loadout) or
+{ [loadout] = place } (a loadout left out = automatic; nil = automatic everywhere); `loadout[quest|raid|craft]` = { free = percent } (quest and raid only);
 `groupOrder` = your order of the groups; `level` = "lists" | "prices" | "advice" | "full";
 `auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
 `bank[Name-Realm]`, `warband` = what the bank held when last open; `profMats`, `recipes` = what your
