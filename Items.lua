@@ -426,7 +426,7 @@ function ns.RefreshItems()
         header.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
         header:SetPoint("TOPLEFT", 0, -y)
         local open = expanded[key] or search ~= ""
-        local title = ns.GROUP[key].label .. "  |cff808080" .. #group .. "|r"
+        local title = ns.GROUP[key].label
         header:SetHeaderText(title)
         if header.CollapseButton then header.CollapseButton:UpdateCollapsedState(not open) end
         window.measure:SetText(title)
