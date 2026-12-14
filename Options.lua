@@ -13,10 +13,37 @@ local CHECKS = {
     { key = "lockSlots", level = "lists", below = "full", reload = true,
         label = "Lock bag slots (the game's cleanup button skips them)" },
     { key = "showLocks", level = "full", label = "Show a lock on locked slots" },
-    { key = "confirmSell", level = "full", label = "Show the list before the vendor button sells" },
+    { key = "autoSell", level = "full", label = "Sell what has a coin as soon as you talk to a vendor" },
+    { key = "confirmSell", level = "full", label = "Show the list before the Sell button sells" },
     { key = "showMinimapButton", level = "lists", label = "Show the minimap button" },
 }
 local LEVEL_W = 126
+
+-- left of each setting's text: the mark or button it turns on (a game file, else the next one)
+local function Coin(t)
+    if not ns.SetAtlas(t, "bags-junkcoin") then t:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon") end
+end
+local function Lock(t) if ns.SetLockLook then ns.SetLockLook(t) end end
+local ICONS = {
+    showCoin = Coin,
+    showTooltip = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" },
+    lockSlots = Lock,
+    showLocks = Lock,
+    autoSell = { "Interface\\GossipFrame\\VendorGossipIcon", Coin },
+    confirmSell = { "Interface\\Icons\\INV_Misc_Note_01" },
+    showMinimapButton = { "Interface\\AddOns\\BagBuddy\\icon.tga" },
+}
+
+local function SetIcon(tex, spec)
+    if type(spec) == "function" then return spec(tex) end
+    for i, choice in ipairs(spec) do
+        if type(choice) == "function" then return choice(tex) end
+        -- a game file the client may lack (our own files are not in its list)
+        local known = i == #spec or not GetFileIDFromPath or choice:find("AddOns", 1, true)
+            or GetFileIDFromPath(choice)
+        if known then return tex:SetTexture(choice) end
+    end
+end
 
 local window
 
@@ -88,8 +115,12 @@ local function Create()
             local box = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
             box:SetSize(28, 28)
             box:SetPoint("TOPLEFT", 36, y)
+            local icon = f:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(18, 18)
+            icon:SetPoint("LEFT", box, "RIGHT", 4, 0)
+            if ICONS[c.key] then SetIcon(icon, ICONS[c.key]) end
             local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            label:SetPoint("LEFT", box, "RIGHT", 6, 0)
+            label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
             label:SetText(c.label)
             box:SetChecked(ns.db[c.key])
             box:SetScript("OnClick", function(self)

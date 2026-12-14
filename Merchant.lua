@@ -1,7 +1,8 @@
 --[[
 Bag Buddy - at a vendor: a "Sell" button next to the vendor's filter, for everything Bag Buddy marked
 with a coin (grey junk, and what you would sell to a vendor). One item every 0.12 s, only what is still
-in its slot; first it shows the list with what you get (db.confirmSell).
+in its slot; first it shows the list with what you get (db.confirmSell). With db.autoSell it sells
+them by itself as soon as the vendor window opens.
 ]]
 
 local ADDON, ns = ...
@@ -137,6 +138,13 @@ local function Sell()
     if ns.db.confirmSell then ShowList(list, worth) else ns.DeleteEntries(list, "sell") end
 end
 
+-- the vendor window just opened: sell without asking (the Settings tab turns this on)
+local function AutoSell()
+    if not (ns.db.autoSell and ns.MerchantOpen()) or ns.IsDeleting() then return end
+    local list = ToSell()
+    if #list > 0 then ns.DeleteEntries(list, "sell") end
+end
+
 local function Setup()
     local frame = _G.MerchantFrame
     if button or not frame then return end
@@ -159,6 +167,8 @@ local function Setup()
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
     if type(_G.MerchantFrame_Update) == "function" then hooksecurefunc("MerchantFrame_Update", Update) end
     frame:HookScript("OnShow", Update)
+    -- a moment later: the vendor's window and the bags are ready
+    frame:HookScript("OnShow", function() C_Timer.After(0.3, AutoSell) end)
     frame:HookScript("OnHide", function() if window then window:Hide() end end)
 end
 

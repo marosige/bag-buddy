@@ -13,6 +13,7 @@ ns.DEFAULTS = {
     loadoutMode = "quest",      -- "quest" (Questing), "raid" (Dungeons & Raids) or "craft" (Crafting), Rules.lua
     gearRole = "both",          -- hybrid classes: "both", "melee" or "caster" gear
     ahShare = 0.1,              -- sell at auction when it pays this % of your money more than a vendor
+    autoSell = false,           -- sell what is marked with a coin as soon as a vendor window opens
     confirmSell = true,         -- show the list of items before the vendor button sells them
     showLocks = true,           -- a lock mark on locked slots
     showCoin = true,            -- the game's junk coin on items to sell to a vendor

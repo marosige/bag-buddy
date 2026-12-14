@@ -87,6 +87,7 @@ local function SetLockLook(tex)
     end
     tex:SetTexture(LOCK_FILE)
 end
+ns.SetLockLook = SetLockLook   -- (the Settings tab shows it too)
 
 ---------------------------------------------------------------------------
 -- Marks and click catchers

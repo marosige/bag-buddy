@@ -317,12 +317,12 @@ local function Ago(t)
 end
 
 -- what the button says: the auction house gives no progress while it gathers the auctions (the long
--- part), so that says "Preprocessing" with the seconds; reading them counts percent
+-- part), so that says "Starting scan" with the seconds; reading them counts percent
 function ns.ScanText()
     if not scan then return "Scan Prices" end
     local pct = ns.ScanProgress()
     if pct then return "Scanning " .. pct .. "%" end
-    return "Preprocessing " .. math.floor(scan.waited) .. " s"
+    return "Starting scan " .. math.floor(scan.waited) .. " s"
 end
 
 UpdateButton = function()
