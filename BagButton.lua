@@ -1,7 +1,7 @@
 --[[
 Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button, on the bags and
-on the bank. Click: Pack Bags (with the bank open) or sort the bags (what goes to the bank ends up at
-the bottom). Right-click: the Bag Buddy window, or the bank's menu.
+on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: what goes to the bank
+ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
 On the combined bag the row reads: your bank, search box, loadout picker, Pack Bags. The row starts a
 bit earlier, in the gap the game leaves after the portrait (separate bags have no room for the banker
 button and the picker: there both are in the bag menu).
@@ -16,7 +16,8 @@ local PICKER_W, GAP, MIN_SEARCH = 150, 6, 110
 
 local function Tooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText("Pack Bags")
+    -- (Pack Bags only does that with the bank open: without it the button sorts)
+    GameTooltip:SetText(ns.BankOpen() and "Pack Bags" or "Sort Bags")
     if ns.BankOpen() then
         GameTooltip:AddLine(ns.PackTooltip(), 1, 1, 1, true)
         GameTooltip:AddLine("Right-click: lock slots and more.", 0.7, 0.7, 0.7, true)

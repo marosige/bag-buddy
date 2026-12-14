@@ -702,6 +702,11 @@ def main():
     lua.execute("SAVED_BANKFRAME = BankFrame; BankFrame = nil")
     kept = ns.RememberedBank()
     assert sorted(e.itemID for e in kept.values()) == held, held
+    # and its shape, for the bank view: the bags in order, their sizes, every item in its slot
+    shape = ns.BankLayout("char")
+    assert shape.tabs[1].bag == 6 and shape.tabs[1].size == 6, shape.tabs[1]
+    assert sorted(e.itemID for slots in shape["items"].values() for e in slots.values()) == held
+    assert ns.BankLayout("warband") is None
     every = ns.Evaluate(ns.CarriedBags(), None, kept)
     assert len([e for e in every.values() if e.bag == 6 and e.place]) == len(held)
     lua.execute("BankFrame = SAVED_BANKFRAME")
@@ -930,6 +935,7 @@ def main():
     ns.OpenSettings()
     ns.ShowWelcome()
     ns.ToggleBankView()
+    ns.Fire("placesChanged")   # (the mock's windows are always shown: this fills the bank view)
     # a level picked in the settings waits for a reload
     saved, was = db.level, ns.Level()
     ns.PickLevel("lists")

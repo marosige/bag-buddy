@@ -821,22 +821,40 @@ end
 -- what was in your bank the last time it was open: your own per character, the warband bank shared
 local KEPT = { "itemID", "bag", "slot", "link", "icon", "count", "quality", "bound", "quest" }
 
+-- and its shape (db.bankTabs: the bags in order, their sizes, the bag slots; the bank view draws it)
 local function BankStores()
     local db, types = ns.db, Enum and Enum.BankType or {}
     db.bank = db.bank or {}
+    db.bankTabs = db.bankTabs or {}
     return {
-        { type = types.Character, table = db.bank, key = ns.CharKey() },
-        { type = types.Account, table = db, key = "warband" },
+        { type = types.Character, table = db.bank, key = ns.CharKey(), name = "char" },
+        { type = types.Account, table = db, key = "warband", name = "warband" },
     }
+end
+
+-- the bag in one of the bank's bag slots (on Forever the bank's bags are items of a container of
+-- their own, as the game's bank window reads them)
+local function BankBag(bankType, index)
+    local ok, icon, link = pcall(function()
+        local bagIndex = Enum.BagIndex
+        local container = bankType == Enum.BankType.Account and bagIndex.Accountbanktab or bagIndex.Characterbanktab
+        local loc = ItemLocation:CreateFromBagAndSlot(container, index)
+        if not C_Item.DoesItemExist(loc) then return end
+        return C_Item.GetItemIcon(loc), C_Item.GetItemLink(loc)
+    end)
+    if ok then return icon, link end
 end
 
 function ns.RememberBank()
     if not (ns.db and ns.BankOpen() and ns.BankBags) then return end
     for _, store in ipairs(BankStores()) do
-        local list, slots = {}, 0
-        for _, bag in ipairs(store.type and ns.BankBags(store.type) or {}) do
+        local list, slots, tabs = {}, 0, {}
+        for i, bag in ipairs(store.type and ns.BankBags(store.type) or {}) do
             local n = C_Container.GetContainerNumSlots(bag) or 0
             slots = slots + n
+            local tab = { bag = bag, size = n }
+            if i > 1 then tab.icon, tab.link = BankBag(store.type, i) end
+            tabs[i] = tab
             for slot = 1, n do
                 local e = ns.ReadEntry(bag, slot)
                 if e then
@@ -847,7 +865,39 @@ function ns.RememberBank()
             end
         end
         -- (no slots: that bank has no tabs, or is not readable now: keep what was seen)
-        if slots > 0 then store.table[store.key] = list end
+        if slots > 0 then
+            store.table[store.key] = list
+            local max = C_Bank and C_Bank.FetchMaxNumBankTabs and C_Bank.FetchMaxNumBankTabs(store.type)
+            ns.db.bankTabs[store.key] = { tabs = tabs, max = max }
+        end
+    end
+end
+
+-- the remembered bank as the bank window shows it: "char" or "warband" -> { tabs = { {bag, size,
+-- icon, link} }, max = bag slots, items = { [bag] = { [slot] = entry } } }, nil if never seen. Seen
+-- before its shape was kept: the bags it had items in, each as big as its last item
+function ns.BankLayout(which)
+    if not ns.db then return end
+    for _, store in ipairs(BankStores()) do
+        local list = store.name == which and store.table[store.key]
+        if list then
+            local shape = ns.db.bankTabs[store.key]
+            local items, tabs = {}, shape and shape.tabs
+            for _, rec in ipairs(list) do
+                items[rec.bag] = items[rec.bag] or {}
+                items[rec.bag][rec.slot] = rec
+            end
+            if not tabs then
+                tabs = {}
+                for bag, slots in pairs(items) do
+                    local size = 0
+                    for slot in pairs(slots) do size = math.max(size, slot) end
+                    table.insert(tabs, { bag = bag, size = size })
+                end
+                table.sort(tabs, function(a, b) return a.bag < b.bag end)
+            end
+            return { tabs = tabs, max = shape and shape.max, items = items }
+        end
     end
 end
 

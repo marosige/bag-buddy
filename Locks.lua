@@ -214,15 +214,16 @@ local function Mark(button)
     return holder
 end
 
-local function RefreshCoin(button, bag, slot)
-    local e = ns.db.showCoin and ns.AtLeast("advice") and ns.PlaceOf(bag, slot)
+-- the marks of one verdict (e: an entry Decide has seen, or nil) on any item button; inBank: no
+-- banker mark (the bank view uses this too)
+function ns.ShowMarks(button, e, inBank)
     local discard = e and e.discard or false
     local sell = not discard and e and e.place == "sell" and e.sellTo or nil
     local coin, ah = sell == "vendor", sell == "ah"
     local active = e and e.active or false
     if active then coin, ah = false, false end
     -- (in the bags only: in the bank's own window it is there already)
-    local bank = e and e.place == "bank" and not (active or discard or button.GetBankTabID) or false
+    local bank = e and e.place == "bank" and not (active or discard or inBank) or false
     local craft = e and e.craft and not (coin or ah or active or discard or bank) or false
     local any = coin or ah or active or discard or bank or craft
     if not (any or button.bagBuddyMark) then return end
@@ -234,6 +235,11 @@ local function RefreshCoin(button, bag, slot)
     mark.bank:SetShown(bank)
     mark.craft:SetShown(craft)
     mark:SetShown(any)
+end
+
+local function RefreshCoin(button, bag, slot)
+    local e = ns.db.showCoin and ns.AtLeast("advice") and ns.PlaceOf(bag, slot)
+    ns.ShowMarks(button, e or nil, button.GetBankTabID ~= nil)
 end
 
 local function RefreshButton(button)

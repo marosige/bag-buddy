@@ -1,65 +1,284 @@
 --[[
-Bag Buddy - your bank, from anywhere: a banker button on the bags (BagButton.lua) opens a window with
-what the bank held when you last saw it (or holds now, when it is open). Look only. The window is
-the Bag Buddy frame without tabs (docs/ui.md): the items as the bags show them, in their slots.
+Bag Buddy - your bank, from anywhere: a banker button on the bags (BagButton.lua) opens a copy of the
+game's bank window (Blizzard_UIPanels_Game/Camelot/BankFrame.xml and the BankPanel it uses) with what
+the bank held when you last saw it (or holds now, when it is open). Every item sits in its own slot as
+in the bank: eight to a row, 88 to a page, the pages as side tabs (your bank, then the warband bank),
+the bank's bags along the bottom, Bag Buddy's marks on the items. Look only: no search, no sort
+button, nothing can be moved.
 ]]
 
 local ADDON, ns = ...
 
-local SIZE, GAP, PER_ROW = 37, 4, 10
+-- the game's bank window (Camelot): 480 wide, 460 high up to six rows, one row more = 47 higher
+local WIDTH, HEIGHT, ROW_H, MIN_ROWS = 480, 460, 47, 6
+local COLUMNS, PER_PAGE = 8, 88
+local SIZE, STEP, LEFT, TOP = 37, 50, 47, 63
+local PAGE_ICONS = {
+    char = { "Interface\\Icons\\INV_SideTab_Bank_c60", "Interface\\Icons\\ACHIEVEMENT_GUILDPERK_MOBILEBANKING",
+        "Interface\\Icons\\TRADE_ARCHAEOLOGY_CHESTOFTINYGLASSANIMALS", "Interface\\Icons\\Ability_Racial_PackHobgoblin" },
+    warband = { "Interface\\Icons\\UI_Warbands" },
+}
 local window
+local view = { which = "char", page = 1 }
+local Fill
 
-local function Button(i)
-    local b = window.buttons[i]
+local function HideTooltip() GameTooltip:Hide() end
+
+-- one slot of the bank: the bank's empty slot, or the item with the bank's slot frame around it
+local function Slot(i)
+    local b = window.slots[i]
     if b then return b end
-    b = ns.UI.ItemIcon(window.content, SIZE)
-    b:SetPoint("TOPLEFT", 2 + ((i - 1) % PER_ROW) * (SIZE + GAP), -2 - math.floor((i - 1) / PER_ROW) * (SIZE + GAP))
-    -- the bags' own empty slot behind the icon
-    local slot = b:CreateTexture(nil, "BACKGROUND")
-    slot:SetPoint("CENTER")
-    if ns.SetAtlas(slot, "bags-item-slot64") then
-        slot:SetSize(SIZE + 4, SIZE + 4)
+    b = ns.UI.ItemIcon(window.items, SIZE)
+    b:SetPoint("TOPLEFT", window, "TOPLEFT", LEFT + ((i - 1) % COLUMNS) * STEP,
+        -(TOP + math.floor((i - 1) / COLUMNS) * ROW_H))
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    if ns.SetAtlas(b.bg, "bags-item-bankslot64") or ns.SetAtlas(b.bg, "bags-item-slot64") then
+        b.bg:SetAllPoints()
     else
-        slot:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-        slot:SetSize(SIZE * 1.6, SIZE * 1.6)
+        b.bg:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+        b.bg:SetPoint("CENTER")
+        b.bg:SetSize(SIZE * 1.6, SIZE * 1.6)
     end
+    b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.frame:SetAllPoints()
     b.count:SetFontObject("NumberFontNormal")
-    ns.UI.Tooltip(b, function(tip, self)
-        if self.link then tip:SetHyperlink(self.link) else tip:SetItemByID(self.itemID) end
+    b:SetScript("OnEnter", function(self)
+        if not self.itemID then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
+        GameTooltip:Show()
     end)
-    window.buttons[i] = b
+    b:SetScript("OnLeave", HideTooltip)
+    window.slots[i] = b
     return b
 end
 
-local function Fill()
+-- one of the bank's bag slots along the bottom (the game draws them at three quarters size)
+local function BagSlot(i)
+    local b = window.bags[i]
+    if b then return b end
+    b = CreateFrame("Button", nil, window.items)
+    b:SetSize(SIZE, SIZE)
+    b:SetScale(0.75)
+    if i == 1 then
+        b:SetPoint("LEFT", window, "BOTTOMLEFT", 200, 115)
+    else
+        b:SetPoint("TOPLEFT", window.bags[i - 1], "TOPLEFT", STEP, 0)
+    end
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    if not ns.SetAtlas(b.bg, "bank-frame-bag-slot-bg") then
+        b.bg:SetTexture("Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag")
+    end
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.frame:SetAllPoints()
+    ns.SetAtlas(b.frame, "bank-frame-bag-slotframe")
+    b.lock = b:CreateTexture(nil, "ARTWORK", nil, 2)
+    b.lock:SetAllPoints()
+    if not ns.SetAtlas(b.lock, "bankslot-icon-lock") then b.lock:SetColorTexture(0, 0, 0, 0.6) end
+    b:SetHighlightTexture("Interface\\Buttons\\CheckButtonHilight", "ADD")
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.link then
+            GameTooltip:SetHyperlink(self.link)
+        else
+            GameTooltip:SetText(self.bought and (_G.BANK_BAG or "Bank Bag")
+                or (_G.BANK_BAG_PURCHASE or "Purchasable Bank Slot"))
+        end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", HideTooltip)
+    window.bags[i] = b
+    return b
+end
+
+-- a page of the bank as a side tab, like the bank's own
+local function PageTab(i)
+    local tab = window.tabs[i]
+    if tab then return tab end
+    local ok
+    ok, tab = pcall(CreateFrame, "Frame", nil, window, "LargeSideTabButtonTemplate")
+    if ok and tab and tab.Icon and tab.SetCustomOnMouseUpHandler then
+        tab:SetCustomOnMouseUpHandler(function(self, button, upInside)
+            if button == "LeftButton" and upInside ~= false then
+                view.which, view.page = self.which, self.page
+                Fill()
+            end
+        end)
+    else
+        -- (a client without the game's side tab: a plain icon button)
+        tab = CreateFrame("Button", nil, window)
+        tab:SetSize(34, 34)
+        tab.Icon = tab:CreateTexture(nil, "ARTWORK")
+        tab.Icon:SetAllPoints()
+        tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        tab:SetScript("OnClick", function(self)
+            view.which, view.page = self.which, self.page
+            Fill()
+        end)
+        tab:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.tooltipText)
+            GameTooltip:Show()
+        end)
+        tab:SetScript("OnLeave", HideTooltip)
+    end
+    if i == 1 then
+        tab:SetPoint("TOPLEFT", window, "TOPRIGHT", 0, -60)
+    else
+        tab:SetPoint("TOPLEFT", window.tabs[i - 1], "BOTTOMLEFT", 0, -2)
+    end
+    window.tabs[i] = tab
+    return tab
+end
+
+-- Bag Buddy's verdict on every remembered bank item, by "bag:slot" (decided with the bags)
+local function Verdicts()
+    local by = {}
+    if not (ns.db.showCoin and ns.AtLeast("advice")) then return by end
+    local remembered = ns.RememberedBank()
+    if not remembered then return by end
+    local mine = {}
+    for _, e in ipairs(remembered) do mine[e] = true end
+    for _, e in ipairs(ns.Evaluate(ns.CarriedBags(), nil, remembered)) do
+        if mine[e] then by[e.bag .. ":" .. e.slot] = e end
+    end
+    return by
+end
+
+local function Pages(layout)
+    local slots = 0
+    for _, tab in ipairs(layout and layout.tabs or {}) do slots = slots + (tab.size or 0) end
+    return math.max(1, math.ceil(slots / PER_PAGE))
+end
+
+function Fill()
     ns.RememberBank()
-    local list = ns.RememberedBank()
-    local entries = {}
-    for _, e in ipairs(list or {}) do table.insert(entries, e) end
-    ns.Decide(entries, ns.Context())
-    ns.SortAsBags(entries, function(e) return e end, ns.DiscardSet())
-    for i, e in ipairs(entries) do
-        local b = Button(i)
-        b.link, b.itemID = e.link, e.itemID
-        ns.UI.SetItem(b, e.icon, e.quality or (e.f and e.f.quality), e.count)
+    local layout = ns.BankLayout(view.which)
+    if not layout and view.which ~= "char" then
+        view.which, view.page = "char", 1
+        layout = ns.BankLayout("char")
+    end
+
+    -- the slots in the bank's order: bag after bag, slot after slot
+    local slots = {}
+    for _, tab in ipairs(layout and layout.tabs or {}) do
+        for slot = 1, (tab.size or 0) do table.insert(slots, { bag = tab.bag, slot = slot }) end
+    end
+    view.page = math.min(math.max(1, view.page), Pages(layout))
+    local first = (view.page - 1) * PER_PAGE
+    local shown = math.max(0, math.min(PER_PAGE, #slots - first))
+    local verdicts = Verdicts()
+    for i = 1, shown do
+        local s = slots[first + i]
+        local e = layout.items[s.bag] and layout.items[s.bag][s.slot]
+        local b = Slot(i)
+        b.itemID, b.link = e and e.itemID, e and e.link
+        ns.UI.SetItem(b, e and e.icon, e and e.quality, e and e.count)
+        ns.SetAtlas(b.frame, e and "bank-frame-bag-slotframe" or "bank-frame-item-slotframe")
+        ns.ShowMarks(b, e and verdicts[s.bag .. ":" .. s.slot] or nil, true)
         b:Show()
     end
-    for i = #entries + 1, #window.buttons do window.buttons[i]:Hide() end
-    window.content:SetHeight(math.max(1, math.ceil(#entries / PER_ROW) * (SIZE + GAP)))
-    window.empty:SetShown(not list or #entries == 0)
-    window.empty:SetText(list and "Your bank is empty." or "Visit your bank once to see it here.")
-    window.summary:SetText(ns.BankOpen() and "Your bank, open now" or "Your bank as you last saw it")
-    window.status:SetText(#entries == 1 and "1 item" or (#entries .. " items"))
+    for i = shown + 1, #window.slots do window.slots[i]:Hide() end
+    local rows = math.ceil(shown / COLUMNS)
+    window:SetHeight(HEIGHT + math.max(0, rows - MIN_ROWS) * ROW_H)
+
+    -- the bank's bags: the first of its "bags" is the bank itself, the rest are bag slots
+    local tabs = layout and layout.tabs or {}
+    local bagSlots = math.max(0, (layout and layout.max or #tabs) - 1)
+    for i = 1, bagSlots do
+        local tab = tabs[i + 1]
+        local b = BagSlot(i)
+        b.bought, b.link = tab ~= nil, tab and tab.link
+        b.icon:SetTexture(tab and tab.icon)
+        b.lock:SetShown(tab == nil)
+        b:Show()
+    end
+    for i = bagSlots + 1, #window.bags do window.bags[i]:Hide() end
+    window.bagText:SetShown(bagSlots > 0)
+
+    -- the pages: your bank's, then the warband bank's (when it was ever seen)
+    local list = {}
+    for _, which in ipairs({ "char", "warband" }) do
+        local l = ns.BankLayout(which)
+        if l or which == "char" then
+            for page = 1, Pages(l) do table.insert(list, { which = which, page = page }) end
+        end
+    end
+    for i, p in ipairs(list) do
+        local tab = PageTab(i)
+        tab.which, tab.page = p.which, p.page
+        local icons = PAGE_ICONS[p.which]
+        tab.Icon:SetTexture(icons[p.page] or icons[1])
+        tab.tooltipText = p.which == "warband"
+            and string.format(_G.ACCOUNT_BANK_PAGE_NUMBER or "Warband Bank Page %d", p.page)
+            or string.format(_G.PAGE_NUMBER or "Page %d", p.page)
+        if tab.SetChecked then tab:SetChecked(p.which == view.which and p.page == view.page) end
+        tab:Show()
+    end
+    for i = #list + 1, #window.tabs do window.tabs[i]:Hide() end
+
+    local title = view.which == "warband" and (_G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank") or (_G.BANK or "Bank")
+    if window.SetTitle then window:SetTitle(title) elseif window.TitleText then window.TitleText:SetText(title) end
+    window.empty:SetShown(layout == nil)
+    window.note:SetText(not ns.BankOpen() and layout and "As you last saw it" or "")
 end
 
 local function Create()
-    -- the list is exactly ten slots wide
-    local f = ns.UI.Window("BagBuddyBankView", "Bag Buddy - Your bank", PER_ROW * (SIZE + GAP) + 48, 460)
+    local f = ns.UI.Window("BagBuddyBankView", _G.BANK or "Bank", WIDTH, HEIGHT)
     f:SetPoint("CENTER", -200, 0)
-    ns.UI.Page(f)
-    f.summary = ns.UI.Text(f.toolbar, "GameFontHighlight")
-    f.summary:SetPoint("LEFT", 6, 0)
-    f.buttons = {}
+
+    -- the bank's own look: its tiled background, an inset border, the shadows along its edges
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetPoint("TOPLEFT", 0, -20)
+    bg:SetPoint("BOTTOMRIGHT", 0, 30)
+    if ns.SetAtlas(bg, "bank-frame-background") then
+        bg:SetHorizTile(true)
+        bg:SetVertTile(true)
+    else
+        bg:Hide()
+    end
+    local ok, inset = pcall(CreateFrame, "Frame", nil, f, "NineSlicePanelTemplate")
+    if ok and inset then
+        inset:SetPoint("TOPLEFT", 0, -20)
+        inset:SetPoint("BOTTOMRIGHT", 0, 30)
+        inset:SetFrameLevel(f:GetFrameLevel())
+        if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
+            pcall(NineSliceUtil.ApplyLayoutByName, inset, "InsetFrameTemplate")
+        end
+        local shadowOk, shadows = pcall(CreateFrame, "Frame", nil, f, "BankPanelEdgeShadowTemplate")
+        if shadowOk and shadows then
+            shadows:ClearAllPoints()
+            shadows:SetPoint("TOPLEFT")
+            shadows:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT")
+        end
+    end
+
+    -- the items above all of that
+    f.items = CreateFrame("Frame", nil, f)
+    f.items:SetAllPoints()
+    f.items:SetFrameLevel(f:GetFrameLevel() + 3)
+    f.slots, f.bags, f.tabs = {}, {}, {}
+
+    -- the bottom: "Bag Slots:", the bags, the divider above them
+    f.bagText = f.items:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    f.bagText:SetSize(120, 40)
+    f.bagText:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 15, 67)
+    f.bagText:SetJustifyH("RIGHT")
+    f.bagText:SetText(_G.BAGSLOTTEXT_COLON or "Bag Slots:")
+    local divider = f.items:CreateTexture(nil, "ARTWORK")
+    if ns.SetAtlas(divider, "bank-divider", true) then
+        divider:SetScale(0.48)
+        divider:SetPoint("BOTTOM", f, "BOTTOM", 0, 220)
+    end
+
+    f.note = f.items:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    f.note:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 10)
+    f.empty = f.items:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    f.empty:SetPoint("CENTER", f, "CENTER", 0, 20)
+    f.empty:SetText("Visit your bank once to see it here.")
     f:Hide()
     return f
 end
@@ -77,7 +296,8 @@ function ns.ToggleBankView()
         window:Hide()
     else
         window:Show()
-        Fill()
+        local ok, err = pcall(Fill)
+        if not ok then ns.Print("could not fill the window: " .. tostring(err)) end
     end
 end
 

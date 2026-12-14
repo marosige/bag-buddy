@@ -26,8 +26,9 @@ three bands, built by `ns.UI.Page`:
 | **Body** | one inset panel, the rest of the window | optional column titles, then the scrolling list |
 | **Footer** | under the inset | status or a helper field on the left, **one** main action on the right |
 
-A page that only shows things has no footer button. Small windows (your bank, the first-run window)
-use the same frame, portrait and bands, without tabs.
+A page that only shows things has no footer button. Small windows (the vendor's sell list, the first-run
+window) use the same frame, portrait and bands, without tabs. One exception: **your bank** copies the
+game's own bank window (its background, slots, page tabs and bag slots), so it reads as the bank.
 
 ## 3. Say it once, briefly
 
