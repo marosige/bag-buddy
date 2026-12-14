@@ -1308,23 +1308,7 @@ local function QuestWhy(u)
     return u.reason or ""
 end
 
--- the game's "Sell Price: X" reads "Sell to vendor: X" next to our line (owner). Only the tooltip's
--- own text is changed: the game's SELL_PRICE string stays as it is (assigning it would taint)
-local function RenameSellPrice(tooltip)
-    local label = _G.SELL_PRICE
-    local name = tooltip.GetName and tooltip:GetName()
-    if not (label and name and tooltip.NumLines) then return end
-    local function Rename(fs)
-        local text = fs and fs.GetText and fs:GetText()
-        if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return end
-        if text:find(label .. ":", 1, true) == 1 then fs:SetText("Sell to vendor:" .. text:sub(#label + 2)) end
-    end
-    -- a line of the tooltip, or (as some clients draw it) the label of a money frame in it
-    for i = 2, tooltip:NumLines() or 0 do Rename(_G[name .. "TextLeft" .. i]) end
-    for i = 1, tooltip.shownMoneyFrames or 0 do Rename(_G[name .. "MoneyFrame" .. i .. "PrefixText"]) end
-end
-
--- "Sell at AH: 41s 80c", written like the line above, to compare the two: what you'd
+-- "AH Sell Price: 41s 80c", the way the game writes its "Sell Price" line, to compare the two: what you'd
 -- get at the auction house (after its 5% cut), for the whole stack as the game's
 local function MoneyText(money)
     if MoneyFormatterUtil and MoneyFormatterUtil.FormatMoney and _G.GameTooltipMoneyFormat then
@@ -1338,7 +1322,7 @@ local function AddAHPrice(tooltip, itemID, count)
     local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
     if not unit then return end
     local money = math.floor(unit * (count or 1) * AH_CUT + 0.5)
-    local text = "Sell at AH: " .. MoneyText(money)
+    local text = "AH Sell Price: " .. MoneyText(money)
     if GameTooltip_AddHighlightLine then
         GameTooltip_AddHighlightLine(tooltip, text)
     else
@@ -1380,7 +1364,6 @@ local function OnItemTooltip(tooltip, data)
         local info = C_Container.GetContainerItemInfo(bag, slot)
         count = info and info.stackCount or 1
     end
-    pcall(RenameSellPrice, tooltip)
     AddAHPrice(tooltip, data and data.id, count)
     if not (ns.db.showTooltip and ns.AtLeast("advice") and bag and slot) then return end
     local e = ns.PlaceOf(bag, slot)

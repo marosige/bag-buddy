@@ -1,7 +1,7 @@
 --[[
 Bag Buddy - how much of it you want (db.level), each level adding to the one before:
   "lists"  only the Bag Buddy window: quest items to throw away and making room
-  "prices" + the auction house scan and "Sell at AH" in item tooltips
+  "prices" + the auction house scan and "AH Sell Price" in item tooltips
   "advice" + where every item should go: the marks on your bags and the tooltip line
   "full"   + Bag Buddy packs: its button on the bags and the bank, the vendor's Sell, the Rules tab
 Full ("Auto packing") works best on its own, so next to another bag addon it offers to turn that one
