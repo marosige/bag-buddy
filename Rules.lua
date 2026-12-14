@@ -715,7 +715,7 @@ local function SellTo(e, ctx)
     if ah then
         if vendor <= 0 then return "ah" end
         local net = ah * AH_CUT
-        if net <= vendor and ah > vendor then return "vendor", "A vendor pays more, after the auction house's 5% cut." end
+        if net <= vendor and ah > vendor then return "vendor", "A vendor pays more than you'd get at the AH." end
         if net <= vendor then return "vendor", "A vendor pays more." end
         local gain = math.floor((net - vendor) * (e.total or e.count or 1))
         local more = ns.Money(gain) .. " more at the auction house."
@@ -1308,8 +1308,8 @@ local function QuestWhy(u)
     return u.reason or ""
 end
 
--- "AH Price: 44s (41s 80c after the 5% cut)", the way the game writes its "Sell Price" line: for the
--- whole stack, as it does; in brackets what you get, to compare with the vendor
+-- "AH: buy 44s, sell 41s 80c": what you'd pay for it and what you'd get (after the 5% cut), for the
+-- whole stack, like the game's "Sell Price"
 local function MoneyText(money)
     if MoneyFormatterUtil and MoneyFormatterUtil.FormatMoney and _G.GameTooltipMoneyFormat then
         local ok, text = pcall(MoneyFormatterUtil.FormatMoney, money, _G.GameTooltipMoneyFormat)
@@ -1323,7 +1323,7 @@ local function AddAHPrice(tooltip, itemID, count)
     if not unit then return end
     local money = math.floor(unit * (count or 1) + 0.5)
     local net = math.floor(money * AH_CUT + 0.5)
-    local text = string.format("AH Price: %s |cff9d9d9d(%s after the 5%% cut)|r", MoneyText(money), MoneyText(net))
+    local text = string.format("AH: buy %s, sell %s", MoneyText(money), MoneyText(net))
     if GameTooltip_AddHighlightLine then
         GameTooltip_AddHighlightLine(tooltip, text)
     else
