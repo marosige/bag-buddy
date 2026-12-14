@@ -1,8 +1,9 @@
 --[[
 Bag Buddy - the Items tab: everything in your bags (and the bank, while it is open) under its group,
-with where it belongs and why. Every row and every group header has the game's own dropdown:
-Automatic / Keep in bags / Store in bank / Sell. Groups you carry an amount of (food, potions ...)
-also say how many stacks, for the loadout chosen at the top.
+with where it belongs and why. Every group header has the game's own dropdown: Automatic (the rows
+show the rules' choice and can't be changed), Custom (choose for each row, automatic by default),
+or Keep in bags / Store in bank / Sell for the whole group (rows can still differ). Groups you carry
+an amount of (food, potions ...) also say how many stacks, for the loadout chosen at the top.
 ]]
 
 local ADDON, ns = ...
@@ -11,6 +12,8 @@ local HEADER_H, ROW_H = 30, 40
 local CONTENT_W = 512
 local CHOICES = { "bags", "bank", "sell" }
 local PLACE_COLOR = { bags = "ffffffff", stay = "ffc8c8c8", bank = "ffffd100", sell = "ffff8040" }
+-- the same, dimmed, in a row you can't change (its group is on Automatic)
+local PLACE_DIM = { bags = "ff9d9d9d", stay = "ff9d9d9d", bank = "ffa38a2a", sell = "ffa3603a" }
 local ORDER = { bags = 1, stay = 2, bank = 3, sell = 4 }
 
 -- how many stacks a group's dropdown offers (-1 = all)
@@ -20,10 +23,10 @@ local window
 local headers, rows = {}, {}
 local collapsed = {}
 
-local function PlaceText(place, e)
+local function PlaceText(place, e, dim)
     local text = ns.PLACE_TEXT[place] or place
     if place == "sell" and e and e.sellTo == "ah" then text = "Sell (auction)" end
-    return "|c" .. (PLACE_COLOR[place] or "ffffffff") .. text .. "|r"
+    return "|c" .. ((dim and PLACE_DIM or PLACE_COLOR)[place] or "ffffffff") .. text .. "|r"
 end
 
 local function AmountText(group, n)
@@ -89,10 +92,14 @@ local function Dropdown(parent, width)
 end
 
 -- the place dropdown of a row or a header: get() = your choice or nil, set(place or nil),
--- shown() = the text to show
-local function SetupPlaceMenu(dd, get, set, shown)
+-- shown() = the text to show; first = the label of "no choice", custom = offer Custom (headers)
+local function SetupPlaceMenu(dd, get, set, shown, first, custom)
     dd:SetupMenu(function(_, root)
-        root:CreateRadio("Automatic", function() return get() == nil end, function() set(nil) end)
+        root:CreateRadio(first(), function() return get() == nil end, function() set(nil) end)
+        if custom then
+            root:CreateRadio("Custom", function() return get() == "custom" end, function() set("custom") end)
+            if root.CreateDivider then root:CreateDivider() end
+        end
         for _, place in ipairs(CHOICES) do
             root:CreateRadio(ns.PLACE_TEXT[place], function() return get() == place end, function() set(place) end)
         end
@@ -133,8 +140,10 @@ local function Header(i)
             function(place) ns.SetGroupPlace(h.group, place) end,
             function()
                 local own = ns.db.groups[h.group]
+                if own == "custom" then return "Custom" end
                 return own and PlaceText(own) or "Automatic"
-            end)
+            end,
+            function() return "Automatic" end, true)
     end
     h.amount = Dropdown(h, 120)
     if h.amount then
@@ -194,8 +203,12 @@ local function Row(i)
         row.place:SetPoint("RIGHT", row, "RIGHT", -8, 0)
         SetupPlaceMenu(row.place,
             function() return row.data and ns.db.items[row.data.itemID] end,
-            function(place) if row.data then ns.SetItemPlace(row.data.itemID, place) end end,
-            function() return row.data and PlaceText(row.data.place, row.data) or "" end)
+            function(place) if row.data then ns.SetItemPlace(row.data.itemID, place, row.data.group) end end,
+            function() return row.data and PlaceText(row.data.place, row.data, not row.place:IsEnabled()) or "" end,
+            function()
+                local whole = row.data and ns.db.groups[row.data.group]
+                return (whole == nil or whole == "custom") and "Automatic" or "Same as the group"
+            end)
     end
     rows[i] = row
     return row
@@ -210,7 +223,11 @@ local function FillRow(row, r, odd)
     local reason = r.reason or ""
     if r.inBank then reason = reason .. "  |cff808080(in the bank)|r" end
     row.reason:SetText(reason)
-    if row.place then row.place:GenerateMenu() end
+    if row.place then
+        -- a group on Automatic: the rows show the rules' choice, unchangeable
+        row.place:SetEnabled(ns.db.groups[r.group] ~= nil)
+        row.place:GenerateMenu()
+    end
     row:Show()
 end
 
@@ -316,7 +333,7 @@ local function CreateItemsWindow()
     intro:SetPoint("TOPLEFT", 78, -62)
     intro:SetPoint("RIGHT", f, "RIGHT", -16, 0)
     intro:SetJustifyH("LEFT")
-    intro:SetText("Where each item belongs, and why. Change it for one item, or for a whole group.")
+    intro:SetText("Where each item belongs, and why. Set a group to Custom to choose for each item.")
 
     local inset = f.Inset
     if inset then

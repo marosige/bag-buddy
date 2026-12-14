@@ -8,13 +8,14 @@ Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/des
 
 ## What it does
 
-- **Every item has a place.** Food, drink, bandages and potions: the best ones you can use, as many stacks as your loadout says; weaker ones fill in while the best run low; far outdated ones are sold. Drink and mana potions only for mana users, rage potions for warriors and druids, bandages with First Aid. Class reagents and poisons for your class, profession tools for your professions, gear you can use, of your armor type, with your stats and not much weaker than what you wear. Materials your professions use go to the bank (once you opened a profession window, only what your recipes still get skill points from). Grey items are sold.
+- **Every item has a place.** Food, drink, bandages and potions: the best ones you can use, as many stacks as your loadout says; weaker ones fill in while the best run low; far outdated ones are sold. Drink and mana potions only for mana users, rage potions for warriors and druids, bandages with First Aid. Class reagents and poisons for your class; your gathering tools (mining pick, skinning knife, fishing pole) always, at the front of the bags next to the Hearthstone and the sleeping bag; crafting tools stay in the bank until you craft; gear you can use, of your armor type, with your stats and not much weaker than what you wear. Materials your professions use go to the bank (once you opened a profession window, only what your recipes still get skill points from). Grey items are sold.
 - **The Bag Buddy window** (the button left of the bags' cleanup button, the minimap button, or `/bab`), three tabs:
-  - **Items**: everything you carry (and the bank, while it is open) under its group, with where it belongs and one line why. Every item and every group has a dropdown: *Automatic*, *Keep in bags*, *Store in bank*, *Sell*. Groups like food and potions also say how many stacks you carry.
+  - **Items**: everything you carry (and the bank, while it is open) under its group, with where it belongs and one line why. Each group has a dropdown: *Automatic* (the items show what Bag Buddy decided), *Custom* (choose for each item; automatic until you do), or *Keep in bags* / *Store in bank* / *Sell* for the whole group. Groups like food and potions also say how many bag slots you give them.
   - **Make Room**: bags full and no vendor near? What to drop first: junk, then what you would sell, then what belongs in the bank. Nothing is ticked; with a vendor open it sells instead of deleting.
   - **Quest Items**: quest items you no longer need (better with the Questie addon).
-- **Two loadouts**, *Questing* and *Dungeons & Raids*: how much you carry of each group, and how much bag space to keep free. Switch in the bag menu, at the bank or in the window.
+- **Three loadouts**, *Questing*, *Dungeons & Raids* and *Crafting*: how much you carry of each group, and how much bag space to keep free. *Crafting* also hands you your crafting tools and the materials your professions use. Switch in the bag menu, at the bank or in the window.
 - **Sorting** with the game's cleanup button. *Bag Buddy* order: what you keep from the top, by group; from the bottom what goes to the bank, what you sell, the junk last. Or *Custom* (your own order of the groups) or *Blizzard* (the game's own sort). It moves everything in two rounds after merging stacks, so even a messy bag is sorted in a second or two.
+- **Quest items you can throw away** (the Quest Items tab is sure) get a small red X and go to the bottom right corner of the bags.
 - **Locked slots**: bag menu > *Lock slots*, then click a slot. Nothing ever moves a locked slot.
 - **At the bank**: **Pack Bags** (left of the bank's search box) puts away what belongs in the bank, takes out what your loadout wants and sorts both. Right-click: **Sell Run** - everything to sell comes out (auction items at the top, vendor items at the bottom), the rest goes in.
 - **At a vendor**: **Sell** (next to the vendor's filter) sells everything marked with a coin.
@@ -30,7 +31,7 @@ Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/des
 | `/bab sort [bank]` | sort the bags (or the open bank) |
 | `/bab pack` | at the bank: Pack Bags |
 | `/bab sellrun` | at the bank: a sell run |
-| `/bab mode` | switch between the two loadouts |
+| `/bab mode` | switch to the next loadout |
 | `/bab why <item>` | what Bag Buddy knows about a quest item |
 | `/bab help` | list all commands |
 

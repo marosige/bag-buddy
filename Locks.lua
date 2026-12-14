@@ -171,27 +171,40 @@ local function Decorate(button)
     button.bagBuddyCatcher = catcher
 end
 
--- the game's junk coin in the top left corner of what you would sell to a vendor (the game itself
--- shows it on grey items only, and only while a vendor window is open)
+-- the top left corner: the game's junk coin on what you would sell to a vendor (the game itself
+-- shows it on grey items only, and only while a vendor window is open); a red X on quest items
+-- the Quest Items tab is sure you can throw away
+local function Mark(button)
+    if button.bagBuddyMark then return button.bagBuddyMark end
+    local holder = CreateFrame("Frame", nil, button)
+    holder:SetAllPoints(button)
+    holder:SetFrameLevel(button:GetFrameLevel() + 4)
+    holder:EnableMouse(false)
+    holder.coin = holder:CreateTexture(nil, "OVERLAY")
+    holder.coin:SetPoint("TOPLEFT", 1, 0)
+    if not ns.SetAtlas(holder.coin, "bags-junkcoin", true) then
+        holder.coin:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
+        holder.coin:SetSize(14, 14)
+    end
+    holder.x = holder:CreateTexture(nil, "OVERLAY")
+    holder.x:SetPoint("TOPLEFT", 1, -1)
+    holder.x:SetSize(13, 13)
+    if not ns.SetAtlas(holder.x, "auctionhouse-ui-filter-redx") then
+        holder.x:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
+    end
+    button.bagBuddyMark = holder
+    return holder
+end
+
 local function RefreshCoin(button, bag, slot)
     local e = ns.db.showCoin and ns.PlaceOf(bag, slot)
-    local junk = e and e.place == "sell" and e.sellTo == "vendor" or false
-    if junk and not button.bagBuddyCoin then
-        local holder = CreateFrame("Frame", nil, button)
-        holder:SetAllPoints(button)
-        holder:SetFrameLevel(button:GetFrameLevel() + 4)
-        holder:EnableMouse(false)
-        local coin = holder:CreateTexture(nil, "OVERLAY")
-        coin:SetPoint("TOPLEFT", 1, 0)
-        if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("bags-junkcoin") then
-            coin:SetAtlas("bags-junkcoin", true)
-        else
-            coin:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
-            coin:SetSize(14, 14)
-        end
-        button.bagBuddyCoin = holder
-    end
-    if button.bagBuddyCoin then button.bagBuddyCoin:SetShown(junk) end
+    local discard = e and e.discard or false
+    local coin = not discard and e and e.place == "sell" and e.sellTo == "vendor" or false
+    if not (coin or discard or button.bagBuddyMark) then return end
+    local mark = Mark(button)
+    mark.coin:SetShown(coin)
+    mark.x:SetShown(discard)
+    mark:SetShown(coin or discard)
 end
 
 local function RefreshButton(button)

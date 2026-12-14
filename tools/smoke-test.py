@@ -362,16 +362,18 @@ def main():
     # ------------------------------------------------------------------
     # the rules: classes, professions, levels, amounts, your own choices
     # ------------------------------------------------------------------
-    PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171}
-    def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, items=None, groups=None, amounts=None, role="both"):
-        c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10,
+    PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171,
+             "Enchanting": 333, "Skinning": 393}
+    def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, items=None, groups=None, amounts=None, role="both",
+            mode="quest"):
+        c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10, mode=mode,
                       profs=lua.table_from({PROFS[p]: lua.table(name=p, rank=100, max=150) for p in profs}),
                       profByName=lua.table_from({p: PROFS[p] for p in profs}),
                       items=lua.table_from(items or {}), groups=lua.table_from(groups or {}),
                       mats=lua.table_from({k: lua.table_from({i: True for i in v}) for k, v in mats.items()}) if mats else None)
         c.Equipped = lambda loc: worn
         amt = amounts or {}
-        c.Amount = lambda grp: amt.get(grp, ns.GROUP[grp]["quest"] or 0)
+        c.Amount = lambda grp: amt.get(grp, ns.GROUP[grp][mode] or 0)
         return c
     def item(itemID=1, cls=0, sub=0, quality=1, count=1, ilvl=1, req=0, loc="", spell=None, price=10, stack=1,
              red=None, stats=(), bound=False, quest=False, reagent=False):
@@ -437,10 +439,21 @@ def main():
     assert one(ctx("MAGE"), itemID=17031, cls=15)[1] == "bags" and one(ctx("PRIEST"), itemID=17056, cls=15)[1] == "bags"
     assert one(ctx("ROGUE"), itemID=6947, cls=0, sub=0)[1] == "bags" and one(ctx("WARRIOR"), itemID=6947, cls=0)[1] == "sell"
     assert one(ctx("HUNTER"), cls=6, sub=2)[1] == "bags" and one(ctx("MAGE"), cls=6, sub=2)[1] == "sell"
-    # profession tools
-    assert one(ctx(), itemID=2901, cls=2, sub=14)[1] == "sell" and one(ctx(profs=["Mining"]), itemID=2901, cls=2, sub=14)[1] == "bags"
-    assert one(ctx(profs=["Fishing"]), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("tool", "bags")
-    assert one(ctx(), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("tool", "sell")
+    # gathering tools: always carried with the profession
+    assert one(ctx(), itemID=2901, cls=2, sub=14) == ("gathering", "sell")
+    assert one(ctx(profs=["Mining"]), itemID=2901, cls=2, sub=14) == ("gathering", "bags")
+    assert one(ctx(profs=["Skinning"]), itemID=7005, cls=2, sub=15) == ("gathering", "bags")
+    assert one(ctx(profs=["Fishing"]), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("gathering", "bags")
+    assert one(ctx(), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("gathering", "sell")
+    # crafting tools: in the bank, in the bags only in the Crafting loadout; Flint and Tinder is one (Cooking)
+    assert one(ctx(profs=["Enchanting"]), itemID=6218, cls=7, sub=11) == ("crafting", "bank")
+    assert one(ctx(profs=["Enchanting"], mode="craft"), itemID=6218, cls=7, sub=11) == ("crafting", "bags")
+    assert one(ctx(), itemID=6218, cls=7, sub=11) == ("crafting", "sell")
+    assert one(ctx(profs=["Cooking"]), itemID=4471, cls=7, sub=11) == ("crafting", "bank")
+    assert one(ctx(profs=["Cooking"], mode="craft"), itemID=4471, cls=7, sub=11) == ("crafting", "bags")
+    # the Crafting loadout carries the materials your professions use
+    assert one(ctx(profs=["First Aid"], mode="craft"), itemID=2589, cls=7, sub=5) == ("cloth", "bags")
+    assert one(ctx(mode="craft"), itemID=2589, cls=7, sub=5) == ("cloth", "sell")
     # armor type by class and level; cloaks are for everyone
     chest = dict(cls=4, loc="INVTYPE_CHEST", ilvl=30)
     assert one(ctx("WARRIOR"), sub=1, **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=3, **chest)[1] == "bags"
@@ -476,11 +489,26 @@ def main():
     assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "bank")
     assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, count=1) == ("camping", "bags")
     assert one(ctx(), itemID=211527, cls=15) == ("camping", "bags")
-    # your own choices beat the rules
+    # your own choices beat the rules: one item in a Custom group (or a group with a place of its own)
     e = item(itemID=2589, cls=7, sub=5)
-    decide(ctx(items={2589: "bags"}), e)
+    decide(ctx(items={2589: "bags"}, groups={"cloth": "custom"}), e)
     assert e.place == "bags" and e.yours
+    e = item(itemID=2592, cls=7, sub=5)
+    decide(ctx(items={2589: "bags"}, groups={"cloth": "custom"}), e)
+    assert e.place == "sell" and not e.yours, "Custom: automatic by default"
+    assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "sell", "Automatic: only the rules"
+    assert one(ctx(items={2589: "bags"}, groups={"cloth": "bank"}), itemID=2589, cls=7, sub=5)[1] == "bags"
     assert one(ctx(groups={"cloth": "bank"}), itemID=2589, cls=7, sub=5)[1] == "bank"
+    # a choice for one item turns its Automatic group to Custom
+    db.groups = lua.table()
+    db.items = lua.table()
+    ns.SetItemPlace(2589, "bags", "cloth")
+    assert db.groups["cloth"] == "custom"
+    db.groups["cloth"] = "bank"
+    ns.SetItemPlace(2589, "sell", "cloth")
+    assert db.groups["cloth"] == "bank", "a group's own place stays"
+    db.groups = lua.table()
+    db.items = lua.table()
     assert one(ctx(groups={"healing": "bank"}), cls=0, sub=1, spell=441)[1] == "bank"
     print("ok: rules for classes, professions and levels")
 
@@ -534,7 +562,10 @@ def main():
             { 117, "Tough Jerky", 0, 5, 1, 20, 5, 1, nil, 433 },
             { 211527, "Cozy Sleeping Bag", 15, 0, 3, 1 },
             { 6948, "Hearthstone", 15, 0, 1, 1 },
+            { 2901, "Mining Pick", 2, 14, 1, 1, 4, 1, "INVTYPE_WEAPONMAINHAND" },
         }
+        function GetProfessions() return 1 end
+        function GetProfessionInfo(i) return "Mining", nil, 100, 150, nil, nil, 186 end
         for i, d in ipairs(list) do
             ITEMS[d[1]] = { name = d[2], class = d[3], sub = d[4], quality = d[5], stack = d[6], ilvl = d[7],
                             req = d[8], loc = d[9], spell = d[10] }
@@ -550,8 +581,9 @@ def main():
     drive()
     names = lambda bag: [g.ITEMS[g.BAGS[bag][s].itemID].name if g.BAGS[bag][s] else None for s in range(1, g.SIZES[bag] + 1)]
     got = names(0)
-    assert got[:10] == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Tough Jerky", "Refreshing Spring Water",
-                        "Greater Healing Potion", "Healing Potion", "Mana Potion", "Kodo Skin Scroll", "Sword"], got
+    assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Tough Jerky",
+                        "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion", "Mana Potion",
+                        "Kodo Skin Scroll", "Sword"], got
     assert got[-4:] == ["Swiftness Potion", "Linen Cloth", "Minor Healing Potion", "Cracked Bill"], got
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
@@ -566,7 +598,7 @@ def main():
     assert list(ns.SortOrderList().values())[:3] == ["hearthstone", "camping", "quest"], list(ns.SortOrderList().values())
     g.C_Container.SortBags()
     drive()
-    assert names(0)[:4] == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Kodo Skin Scroll"], names(0)
+    assert names(0)[:5] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Kodo Skin Scroll"], names(0)
     db.sortOrder = None
     ns.SetSortPreset("blizzard")
     g.C_Container.SortBags()
@@ -727,6 +759,19 @@ def main():
     ns.SetItemPlace(victim, None)
     assert found(), "automatic again: listed"
     print("ok: notes and keep")
+
+    # a quest item you can surely throw away: a red X, and the very end of the bags (after the junk)
+    ns.NOTES[victim] = lua.table(verdict="junk", note="Worthless: test")
+    lua.execute("BAGS[0][2] = { itemID = 4775, count = 1 }; BAGS[0][3] = { itemID = 6948, count = 1 }")
+    ns.MarkDirty()
+    assert ns.DiscardSet()[victim] and ns.PlaceOf(0, 1).discard, "marked"
+    assert not ns.PlaceOf(0, 2).discard
+    g.C_Container.SortBags()
+    drive()
+    assert [g.BAGS[0][i].itemID if g.BAGS[0][i] else None for i in range(1, 5)] == [6948, None, 4775, victim], \
+        [g.BAGS[0][i].itemID if g.BAGS[0][i] else None for i in range(1, 5)]
+    ns.NOTES[victim] = None
+    print("ok: throw-away quest items")
 
     # locks in the bank bags: LockedIn counts by bag id; the bank's buttons get our marks
     pins = db.pins["Tester-Realm"]

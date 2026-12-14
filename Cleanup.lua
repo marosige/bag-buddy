@@ -116,6 +116,9 @@ function ns.IndexItems(ids)
         if not ns.StepIndex(6) then
             self:SetScript("OnUpdate", nil)
             ns.RefreshCleanup()
+            -- now sure about more quest items: their marks in the bags
+            ns.MarkDirty()
+            ns.Fire("placesChanged")
         end
     end)
 end

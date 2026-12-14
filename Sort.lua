@@ -24,8 +24,9 @@ local MAX_PASSES = 40
 local CLASS_ORDER = { [0] = 1, [2] = 2, [4] = 3, [3] = 4, [7] = 5, [6] = 6, [11] = 7, [9] = 8, [1] = 9,
     [5] = 10, [12] = 11, [13] = 12, [15] = 13 }
 local HEARTHSTONE = 6948
--- inside camping: the sleeping bag, the campfire kits (best first), flint and tinder, the camp objects
-local CAMP_RANK = { [211527] = 1, [279974] = 2, [279961] = 3, [279981] = 4, [4471] = 5 }
+-- the front of the bags, items that never move: the Hearthstone, the sleeping bag, the gathering
+-- tools; then the campfire kits (best first) and the camp objects
+local CAMP_RANK = { [211527] = 1, [279974] = 3, [279961] = 4, [279981] = 5 }
 
 -- gear goes by the slot it is worn in (two-handers before one-handers)
 local SLOT_ORDER = {}
@@ -391,11 +392,19 @@ local function ApplyPlaces(groups, scope, layout)
         end
     end
     ns.Decide(all, ns.Context())
+    local discard = scope == "bags" and ns.DiscardSet() or {}
     for _, e in ipairs(all) do
         local tier = TIER[e.place] or (e.sellTo == "ah" and 2 or 3)
         if e.quality == 0 then tier = 4 end
+        -- quest items you can throw away: the very end, after the junk
+        if discard[e.itemID] then tier = 5 end
         if scope == "bank" and tier == 1 then tier = 0 end
-        local rank = ns.GroupRank(e.group) * 10 + (e.group == "camping" and (CAMP_RANK[e.itemID] or 6) or 0)
+        local rank = ns.GroupRank(e.group) * 10
+        if e.group == "camping" then
+            rank = rank + (CAMP_RANK[e.itemID] or 6)
+        elseif e.group == "gathering" then
+            rank = ns.GroupRank("camping") * 10 + 2
+        end
         if layout == "sell" and tier == 2 then
             -- a sell run: auction items from the top (after the Hearthstone), vendor items from the bottom
             rank, tier = ns.GroupRank("hearthstone") * 10 + 9, 0

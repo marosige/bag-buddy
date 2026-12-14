@@ -52,7 +52,7 @@ local function Build()
     end
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Bags"))
-    Checkbox(cat, "showCoin", "Show a coin on items to sell")
+    Checkbox(cat, "showCoin", "Mark items to sell or throw away")
     Checkbox(cat, "showTooltip", "Say in item tooltips what to do with them")
     Checkbox(cat, "showLocks", "Show a lock on locked slots")
 

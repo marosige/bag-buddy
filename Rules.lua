@@ -17,11 +17,11 @@ ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Store in bank", sell = "Sell", 
 -- the rows of the custom sort order, in Bag Buddy's order
 ns.SORT_GROUPS = {
     { key = "hearthstone", label = "Hearthstone" },
-    { key = "camping", label = "Camping" },
+    { key = "camping", label = "Sleeping bag, gathering tools, camping" },
     { key = "food", label = "Food and drink" },
     { key = "potions", label = "Bandages and potions" },
     { key = "buffs", label = "Elixirs and scrolls" },
-    { key = "class", label = "Class reagents and tools" },
+    { key = "class", label = "Class reagents and crafting tools" },
     { key = "quest", label = "Quest items, crates and writs" },
     { key = "gear", label = "Weapons and armor" },
     { key = "recipes", label = "Recipes" },
@@ -31,19 +31,20 @@ ns.SORT_GROUPS = {
 
 -- the groups (headers of the Items tab), in Bag Buddy's order. amount = "best": the best items of
 -- the group in N bag slots (stacks of one item count as merged); "each": N slots of every item
--- (camping: N pieces). quest / raid = N for the two loadouts (-1 = all).
+-- (camping: N pieces). quest / raid / craft = N for the loadouts (-1 = all).
 ns.GROUPS = {
     { key = "hearthstone", label = "Hearthstone", sort = "hearthstone" },
-    { key = "camping", label = "Camping", sort = "camping", amount = "each", quest = 2, raid = 1 },
-    { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 1 },
-    { key = "drink", label = "Drink", sort = "food", amount = "best", quest = 1, raid = 2 },
-    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 2, raid = 2 },
-    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 2, raid = 4 },
-    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 2, raid = 4 },
-    { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each", quest = 0, raid = 2 },
-    { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1 },
+    { key = "camping", label = "Camping", sort = "camping", amount = "each", quest = 2, raid = 1, craft = 2 },
+    { key = "gathering", label = "Gathering tools", sort = "camping" },
+    { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 1, craft = 1 },
+    { key = "drink", label = "Drink", sort = "food", amount = "best", quest = 1, raid = 2, craft = 1 },
+    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 2, raid = 2, craft = 2 },
+    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 2 },
+    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 2 },
+    { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each", quest = 0, raid = 2, craft = 0 },
+    { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1, craft = 1 },
     { key = "classitem", label = "Class reagents and ammo", sort = "class" },
-    { key = "tool", label = "Profession tools", sort = "class" },
+    { key = "crafting", label = "Crafting tools", sort = "class" },
     { key = "quest", label = "Quest items", sort = "quest" },
     { key = "open", label = "Crates, writs and lockboxes", sort = "quest" },
     { key = "weapon", label = "Weapons", sort = "gear" },
@@ -70,8 +71,10 @@ for i, g in ipairs(ns.GROUPS) do
     ns.GROUP[g.key] = g
 end
 
-ns.LOADOUTS = { { key = "quest", label = "Questing" }, { key = "raid", label = "Dungeons & Raids" } }
-local FREE = { quest = 20, raid = 10 }   -- percent of the bags Pack Bags leaves empty
+-- Crafting: also your crafting tools, and the materials your professions use, in the bags
+ns.LOADOUTS = { { key = "quest", label = "Questing" }, { key = "raid", label = "Dungeons & Raids" },
+    { key = "craft", label = "Crafting" } }
+local FREE = { quest = 20, raid = 10, craft = 10 }   -- percent of the bags Pack Bags leaves empty
 
 ---------------------------------------------------------------------------
 -- Game data (checked on Wowhead's Forever data set)
@@ -98,14 +101,16 @@ for _, id in ipairs({ 6947, 6949, 6950, 8926, 8927, 8928, 2892, 2893, 8984, 8985
     CLASS_ITEMS[id] = "ROGUE"   -- poisons
 end
 
--- profession tools -> skill line (fishing poles: weapon subclass 20)
-local TOOLS = { [2901] = 186, [5956] = 164, [6219] = 202, [10498] = 202, [7005] = 393, [6218] = 333,
-    [6339] = 333, [11130] = 333, [11145] = 333, [16207] = 333, [9149] = 171 }
+-- tools -> skill line. Gathering tools are always carried (fishing poles too: weapon subclass 20);
+-- crafting tools only in the Crafting loadout (Flint and Tinder: for the Cooking recipes of the
+-- campfire kits)
+local GATHERING = { [2901] = 186, [7005] = 393 }
+local CRAFTING_TOOLS = { [5956] = 164, [6219] = 202, [10498] = 202, [6218] = 333, [6339] = 333, [11130] = 333,
+    [11145] = 333, [16207] = 333, [9149] = 171, [4471] = 185 }
 
--- camping: always carried (sleeping bag, campfire kits, flint, banner); the camp objects
+-- camping: always carried (sleeping bag, campfire kits, banner); the camp objects
 -- (279938-279990) need a profession and are carried up to the loadout's amount
-local CAMP_KEEP = { [211527] = true, [279981] = true, [279961] = true, [279974] = true, [4471] = true,
-    [278030] = true }
+local CAMP_KEEP = { [211527] = true, [279981] = true, [279961] = true, [279974] = true, [278030] = true }
 local CAMP_FIRST, CAMP_LAST = 279938, 279990
 
 -- use spells of what restores health or power; unknown ones match by these spells' names
@@ -323,8 +328,22 @@ local function SmallestBag()
     return smallest or 0
 end
 
+local function ValidMode(mode)
+    for _, l in ipairs(ns.LOADOUTS) do
+        if l.key == mode then return mode end
+    end
+    return "quest"
+end
+
 function ns.LoadoutMode()
-    return ns.db.loadoutMode == "raid" and "raid" or "quest"
+    return ValidMode(ns.db.loadoutMode)
+end
+
+-- the next loadout (/bab mode)
+function ns.NextLoadout()
+    for i, l in ipairs(ns.LOADOUTS) do
+        if l.key == ns.LoadoutMode() then return ns.LOADOUTS[i % #ns.LOADOUTS + 1].key end
+    end
 end
 
 function ns.LoadoutLabel(mode)
@@ -335,7 +354,7 @@ function ns.LoadoutLabel(mode)
 end
 
 function ns.SetLoadoutMode(mode)
-    ns.db.loadoutMode = mode == "raid" and "raid" or "quest"
+    ns.db.loadoutMode = ValidMode(mode)
     ns.Fire("rulesChanged")
 end
 
@@ -410,15 +429,6 @@ local function Gear(e, ctx)
     local group = f.classID == 2 and "weapon" or "armor"
     local red = f.red
     if f.equipLoc == "INVTYPE_BODY" or f.equipLoc == "INVTYPE_TABARD" then return group, "stay", "A shirt or tabard." end
-    if f.classID == 2 and f.subClassID == 20 then
-        if ctx.profs[PROF.FISHING] then return "tool", "bags", "A fishing pole, and you fish." end
-        return "tool", "sell", "A fishing pole, and you don't fish."
-    end
-    if TOOLS[f.itemID] then
-        local prof = TOOLS[f.itemID]
-        if ctx.profs[prof] then return "tool", "bags", ProfName(ctx, prof) .. " needs it." end
-        return "tool", "sell", "A tool for " .. ProfName(ctx, prof) .. ", which you don't have."
-    end
     if not SLOTS[f.equipLoc] then return group, "stay", "Not something you wear." end
     if red.other then return group, "sell", "You can't use it: " .. red.other .. "." end
     local need, skillName = SkillLine(ctx, e)
@@ -456,18 +466,41 @@ local function Mats(e, ctx, group, users)
         if ctx.profs[id] then table.insert(mine, id) end
     end
     if #mine == 0 then return group, "sell", "None of your professions use it." end
+    -- crafting: in the bags, else in the bank
+    local place = ctx.mode == "craft" and "bags" or "bank"
     local unknown, scanned = false, false
     for _, id in ipairs(mine) do
         local set = ctx.mats and ctx.mats[ProfName(ctx, id)]
         if set then
             scanned = true
-            if set[e.itemID] then return group, "bank", "Your " .. ProfName(ctx, id) .. " recipes still use it." end
+            if set[e.itemID] then return group, place, "Your " .. ProfName(ctx, id) .. " recipes still use it." end
         else
             unknown = true
         end
     end
     if scanned and not unknown then return group, "sell", "Your recipes don't give skill points with it any more." end
-    return group, "bank", ProfName(ctx, mine[1]) .. " uses it."
+    return group, place, ProfName(ctx, mine[1]) .. " uses it."
+end
+
+local function Tool(e, ctx)
+    local f = e.f
+    if f.classID == 2 and f.subClassID == 20 then
+        if ctx.profs[PROF.FISHING] then return "gathering", "bags", "A fishing pole, and you fish." end
+        return "gathering", "sell", "A fishing pole, and you don't fish."
+    end
+    local prof = GATHERING[e.itemID]
+    if prof then
+        if ctx.profs[prof] then return "gathering", "bags", ProfName(ctx, prof) .. " needs it." end
+        return "gathering", "sell", "A tool for " .. ProfName(ctx, prof) .. ", which you don't have."
+    end
+    prof = CRAFTING_TOOLS[e.itemID]
+    if prof then
+        if not ctx.profs[prof] then
+            return "crafting", "sell", "A tool for " .. ProfName(ctx, prof) .. ", which you don't have."
+        end
+        if ctx.mode == "craft" then return "crafting", "bags", ProfName(ctx, prof) .. " needs it." end
+        return "crafting", "bank", "Only needed when you craft."
+    end
 end
 
 function ns.Judge(e, ctx)
@@ -476,6 +509,8 @@ function ns.Judge(e, ctx)
     if id == HEARTHSTONE then return "hearthstone", "bags", "Takes you home." end
     if e.quality == 0 then return "junk", "sell", "Grey: only good for the vendor." end
     if e.quest then return "quest", "stay", "A quest item." end
+    local tool, toolPlace, toolReason = Tool(e, ctx)
+    if tool then return tool, toolPlace, toolReason end
     if CAMP_KEEP[id] or (id >= CAMP_FIRST and id <= CAMP_LAST) then
         local need, name = SkillLine(ctx, e)
         if need == "missing" then return "camping", "sell", "Needs " .. name .. ", which you don't have." end
@@ -558,8 +593,11 @@ function ns.Decide(entries, ctx)
         e.order = i
         local group, place, reason = ns.Judge(e, ctx)
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
-        local own = ctx.items[e.itemID]
+        -- a group on Automatic follows the rules only; Custom or a place for the whole group lets
+        -- you choose for each item (Custom: automatic by default)
         local whole = ctx.groups[group]
+        local own = whole and ctx.items[e.itemID] or nil
+        if whole == "custom" then whole = nil end
         if own then
             e.place, e.reason, e.yours = own, "Your choice.", true
         elseif whole then
@@ -664,13 +702,29 @@ function ns.Evaluate(bags, ctx)
     return ns.Decide(entries, ctx or ns.Context())
 end
 
+-- items in your bags the Quest Items tab is sure you can throw away: [itemID] = true
+function ns.DiscardSet()
+    local set = {}
+    if not ns.FindUnneeded then return set end
+    local ok, list = pcall(ns.FindUnneeded)
+    if not ok then return set end
+    for _, u in ipairs(list) do
+        if u.confidence == "high" then set[u.itemID] = true end
+    end
+    return set
+end
+
 -- what the bags (and the open bank) decide, per "bag:slot", kept until something changes
 local places, dirty = {}, true
 
 local function Rebuild()
     wipe(places)
     local bags = ns.CarriedBags()
-    for _, e in ipairs(ns.Evaluate(bags)) do places[e.bag .. ":" .. e.slot] = e end
+    local discard = ns.DiscardSet()
+    for _, e in ipairs(ns.Evaluate(bags)) do
+        e.discard = discard[e.itemID] or nil
+        places[e.bag .. ":" .. e.slot] = e
+    end
     if ns.BankOpen() and ns.BankBags then
         local all = {}
         for _, b in ipairs(bags) do table.insert(all, b) end
@@ -699,8 +753,11 @@ end
 -- Your choices
 ---------------------------------------------------------------------------
 
-function ns.SetItemPlace(itemID, place)
+-- a choice for one item; when its group is on Automatic, the group becomes Custom (the other
+-- items stay automatic)
+function ns.SetItemPlace(itemID, place, group)
     ns.db.items[itemID] = place
+    if place and group and ns.db.groups[group] == nil then ns.db.groups[group] = "custom" end
     ns.Fire("rulesChanged")
 end
 
@@ -810,8 +867,8 @@ end)
 
 ns.On("loaded", function()
     local db = ns.db
-    db.items = db.items or {}       -- [itemID] = "bags" | "bank" | "sell"
-    db.groups = db.groups or {}     -- [group] = "bags" | "bank" | "sell"
+    db.items = db.items or {}       -- [itemID] = "bags" | "bank" | "sell" (not on Automatic groups)
+    db.groups = db.groups or {}     -- [group] = "custom" | "bags" | "bank" | "sell"; nil = Automatic
     db.profMats = db.profMats or {} -- [Name-Realm][profession name] = { [itemID] = true }
     db.loadout = db.loadout or {}
     for _, l in ipairs(ns.LOADOUTS) do

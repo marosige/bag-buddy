@@ -10,7 +10,7 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 
 -- account-wide saved variables; every setting has a default here
 ns.DEFAULTS = {
-    loadoutMode = "quest",      -- "quest" (Questing) or "raid" (Dungeons & Raids), Rules.lua
+    loadoutMode = "quest",      -- "quest" (Questing), "raid" (Dungeons & Raids) or "craft" (Crafting), Rules.lua
     gearRole = "both",          -- hybrid classes: "both", "melee" or "caster" gear
     sortPreset = "bagbuddy",    -- or "custom", "blizzard" (SortOrder.lua)
     showLocks = true,           -- a lock mark on locked slots
@@ -30,6 +30,15 @@ end
 -- copper -> "1[gold] 2[silver] 3[copper]" with the game's coin icons. Our own, because the
 -- client's GetCoinTextureString throws ("attempt to call a nil value") in Forever.
 local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t"
+
+-- an atlas when the client has it; false lets the caller fall back to a plain texture
+function ns.SetAtlas(tex, name, useAtlasSize)
+    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) then
+        tex:SetAtlas(name, useAtlasSize)
+        return true
+    end
+    return false
+end
 
 function ns.Money(copper)
     copper = math.floor(copper or 0)
@@ -119,7 +128,7 @@ SlashCmdList["BAGBUDDY"] = function(msg)
     elseif cmd == "sellrun" then
         ns.Pack("sell")
     elseif cmd == "mode" then
-        ns.SetLoadoutMode(ns.LoadoutMode() == "raid" and "quest" or "raid")
+        ns.SetLoadoutMode(ns.NextLoadout())
         ns.Print("loadout: " .. ns.LoadoutLabel() .. ".")
     elseif cmd == "why" then
         ns.ExplainItem(rest)
