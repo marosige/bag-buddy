@@ -94,8 +94,9 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   what is sold and for how much (can be turned off).
 - **Item tooltips**: one line for items Bag Buddy would bank or sell, and for the quest items the
   Quest Items tab lists (throw away / maybe not needed), with the reason.
-- **Another bag addon**: asked once who runs the bags. Keeping the other one (`db.bagMode =
-  "companion"`) leaves Make Room, Quest Items and Settings, and nothing on the bags.
+- **Levels** (`db.level`, big icons on the Settings tab, each includes the one before): lists (Quest
+  Items, Make Room), prices (+ scan, AH Price), advice (+ marks, tooltip line), full (+ packing, the
+  Items tab; the default). Next to another bag addon: asked whether to turn it off or step down.
 
 ## Sorting
 
@@ -113,7 +114,7 @@ learn a skill.
 `BagBuddyDB.loadout[quest|raid|craft]` = { amounts per group, free = percent,
 items = { [itemID] = place }, groups = { [group] = place } } (place: "bags" | "bank" | "vendor" |
 "auction"; nil = Automatic; an item's choice wins over its group's);
-`groupOrder` = your order of the groups; `bagMode` = "full" | "companion";
+`groupOrder` = your order of the groups; `level` = "lists" | "prices" | "advice" | "full";
 `auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
 `bank[Name-Realm]`, `warband` = what the bank held when last open; `profMats`, `recipes` = what your
 professions use; `pins` = locked slots. When `schema` changes the settings and choices start over

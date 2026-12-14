@@ -128,7 +128,10 @@ SLASH_BAGBUDDY2 = "/bagbuddy"
 SlashCmdList["BAGBUDDY"] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
     local rest = (msg or ""):match("^%s*%S+%s+(.*)$")
-    if cmd == "help" or cmd == "?" then
+    local packing = cmd == "lock" or cmd == "sort" or cmd == "pack" or cmd == "sellrun"
+    if packing and not ns.Full() then
+        ns.Print("that is part of the full Bag Buddy. Choose it in /bab options.")
+    elseif cmd == "help" or cmd == "?" then
         ns.Print("commands:")
         for _, row in ipairs(HELP) do
             DEFAULT_CHAT_FRAME:AddMessage("  |cffffd100" .. row[1] .. "|r  " .. row[2])

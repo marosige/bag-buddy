@@ -335,7 +335,7 @@ end
 
 local function Setup()
     local ah = _G.AuctionHouseFrame
-    if button or not ah then return end
+    if button or not ah or not ns.AtLeast("prices") then return end
     button = CreateFrame("Button", "BagBuddyScanButton", ah, "UIPanelButtonTemplate")
     button:SetSize(140, 22)
     button:SetFrameLevel(ah:GetFrameLevel() + 20)   -- the bottom bar's art must not cover it or its note

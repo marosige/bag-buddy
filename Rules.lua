@@ -1126,7 +1126,7 @@ local function AddAHPrice(tooltip, itemID, count)
 end
 
 local function OnItemTooltip(tooltip, data)
-    if not ns.db or tooltip ~= GameTooltip or not ns.Full() then return end
+    if not ns.db or tooltip ~= GameTooltip or not ns.AtLeast("prices") then return end
     local owner = tooltip:GetOwner()
     local bag, slot
     if owner and owner.GetBankTabID and owner.GetContainerSlotID then
@@ -1140,7 +1140,7 @@ local function OnItemTooltip(tooltip, data)
         count = info and info.stackCount or 1
     end
     AddAHPrice(tooltip, data and data.id, count)
-    if not (ns.db.showTooltip and bag and slot) then return end
+    if not (ns.db.showTooltip and ns.AtLeast("advice") and bag and slot) then return end
     local e = ns.PlaceOf(bag, slot)
     if not e then return end
     if e.verdict then

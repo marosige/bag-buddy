@@ -1,59 +1,102 @@
 --[[
-Bag Buddy - next to another bag addon (Bagnon ...). On the first start it asks which one runs your
-bags. "All of Bag Buddy" turns the other addon off; keeping it leaves Bag Buddy with the two lists
-(quest items you can throw away, and make room), nothing on your bags.
-db.bagMode = "full" | "companion" (nil: not asked)
+Bag Buddy - how much of it you want (db.level), each level adding to the one before:
+  "lists"  only the Bag Buddy window: quest items to throw away and making room
+  "prices" + the auction house scan and "AH Price" in item tooltips
+  "advice" + where every item should go: the marks on your bags and the tooltip line
+  "full"   + Bag Buddy packs: its button on the bags and the bank, the vendor's Sell, the Items tab
+Full works best on its own, so next to another bag addon it offers to turn that one off.
 ]]
 
 local ADDON, ns = ...
 
 local OTHERS = { "Bagnon", "Baganator", "ArkInventory", "AdiBags", "Combuctor", "OneBag3", "BetterBags", "LiteBag" }
 
+ns.LEVELS = {
+    { key = "lists", label = "Clean-up only", icon = "Interface\\Icons\\INV_Crate_01",
+      text = "Quest items you can throw away, and Make Room when your bags are full. Nothing else changes." },
+    { key = "prices", label = "+ AH prices", icon = "Interface\\Icons\\INV_Misc_Coin_02",
+      text = "Also scans the auction house and shows the AH Price in item tooltips." },
+    { key = "advice", label = "+ Advice", icon = "Interface\\Icons\\INV_Misc_Note_01",
+      text = "Also says what to do with every item: marks on your bags (auction, vendor, bank ...) and a line in the tooltip." },
+    { key = "full", label = "Full Bag Buddy", icon = "Interface\\Icons\\INV_Misc_Bag_08",
+      text = "Also packs for you: one button sorts your bags and bank, one sells at the vendor, and you set the rules per item." },
+}
+
+local RANK = {}
+for i, l in ipairs(ns.LEVELS) do RANK[l.key] = i end
+
 local function Loaded(name)
     local is = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
     return is ~= nil and is(name) and true or false
 end
 
-function ns.OtherBagAddon()
+local function Others()
+    local list = {}
     for _, name in ipairs(OTHERS) do
-        if Loaded(name) then return name end
+        if Loaded(name) then table.insert(list, name) end
     end
+    return list
 end
 
--- does Bag Buddy run the bags (marks, buttons, sorting, the Items tab)?
+-- the names of the other bag addons running ("Bagnon"), or nil
+function ns.OtherBagAddon()
+    local list = Others()
+    if #list > 0 then return table.concat(list, ", ") end
+end
+
+-- not chosen yet: everything, or only the lists next to another bag addon
+function ns.Level()
+    if RANK[ns.db.level] then return ns.db.level end
+    return ns.OtherBagAddon() and "lists" or "full"
+end
+
+function ns.AtLeast(level)
+    return RANK[ns.Level()] >= RANK[level]
+end
+
+-- does Bag Buddy run the bags (its buttons, sorting, the Items tab)?
 function ns.Full()
-    if ns.db.bagMode then return ns.db.bagMode == "full" end
-    return ns.OtherBagAddon() == nil
+    return ns.AtLeast("full")
 end
 
--- the choice takes a reload: the other addon goes (full) or our bag parts stay away (companion)
-function ns.SetBagMode(mode, other)
-    ns.db.bagMode = mode
+-- takes a reload: the parts of each level are put on the game's windows when it loads
+function ns.SetLevel(level)
+    ns.db.level = level
     local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
-    if mode == "full" and other and disable then disable(other, UnitName("player")) end
+    if level == "full" and disable then
+        for _, name in ipairs(Others()) do disable(name, UnitName("player")) end
+    end
     ReloadUI()
 end
 
 StaticPopupDialogs = StaticPopupDialogs or {}
 StaticPopupDialogs["BAGBUDDY_WHICH_BAGS"] = {
-    text = "You also have %s. Who runs your bags?\n\nAll of Bag Buddy turns %s off. Or keep it, and use Bag Buddy only for its lists: quest items to throw away and making room.",
-    button1 = "All of Bag Buddy",
-    button2 = "Keep it",
-    OnAccept = function(_, other) ns.SetBagMode("full", other) end,
-    OnCancel = function(_, other, reason)
-        if reason == "clicked" then ns.SetBagMode("companion", other) end
+    text = "Full Bag Buddy works best on its own.\n\nTurn %s off? Or step down: keep it, and let Bag Buddy only advise (change this any time in Bag Buddy's settings).",
+    button1 = "Turn it off",
+    button2 = "Step down",
+    OnAccept = function() ns.SetLevel("full") end,
+    OnCancel = function(_, _, reason)
+        if reason == "clicked" then ns.SetLevel("advice") end
     end,
     timeout = 0,
     whileDead = true,
     hideOnEscape = false,
 }
 
+-- a click on a level in the settings
+function ns.ChooseLevel(level)
+    if level == "full" and ns.OtherBagAddon() then
+        StaticPopup_Show("BAGBUDDY_WHICH_BAGS", ns.OtherBagAddon())
+    elseif level ~= ns.Level() then
+        ns.SetLevel(level)
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function()
     local other = ns.OtherBagAddon()
-    if ns.db and not ns.db.bagMode and other then
-        local popup = StaticPopup_Show("BAGBUDDY_WHICH_BAGS", other, other)
-        if popup then popup.data = other end
+    if ns.db and other and (not RANK[ns.db.level] or ns.db.level == "full") then
+        StaticPopup_Show("BAGBUDDY_WHICH_BAGS", other)
     end
 end)

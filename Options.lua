@@ -6,13 +6,15 @@ button). Everything is in our window; there is no page in the game's own setting
 local ADDON, ns = ...
 
 local ROLES = { { "both", "Melee and caster" }, { "melee", "Melee" }, { "caster", "Caster" } }
+-- each setting from the level that uses it (Companion.lua)
 local CHECKS = {
-    { key = "showCoin", label = "Mark items in the bags by where they go" },
-    { key = "showTooltip", label = "Say in item tooltips what to do with them" },
-    { key = "showLocks", label = "Show a lock on locked slots" },
-    { key = "confirmSell", label = "Show the list before the vendor button sells" },
-    { key = "showMinimapButton", label = "Show the minimap button" },
+    { key = "showCoin", level = "advice", label = "Mark items in the bags by where they go" },
+    { key = "showTooltip", level = "advice", label = "Say in item tooltips what to do with them" },
+    { key = "showLocks", level = "full", label = "Show a lock on locked slots" },
+    { key = "confirmSell", level = "full", label = "Show the list before the vendor button sells" },
+    { key = "showMinimapButton", level = "lists", label = "Show the minimap button" },
 }
+local LEVEL_W = 126
 
 local window
 
@@ -28,60 +30,101 @@ local function Dropdown(f, y, label, fill, text)
     dd:SetSelectionText(text)
 end
 
+-- the big icons at the top: how much of Bag Buddy you want
+local function Levels(f)
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOP", 0, -42)
+    title:SetText("What is Bag Buddy to you?")
+    local current
+    for i, l in ipairs(ns.LEVELS) do
+        local x = (i - 2.5) * LEVEL_W
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(56, 56)
+        b:SetPoint("TOP", x, -72)
+        b:SetNormalTexture(l.icon)
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("TOP", b, "BOTTOM", 0, -6)
+        label:SetWidth(LEVEL_W - 6)
+        label:SetText(l.label)
+        if ns.Level() == l.key then
+            current = l
+            local frame = b:CreateTexture(nil, "OVERLAY")
+            frame:SetPoint("TOPLEFT", -4, 4)
+            frame:SetPoint("BOTTOMRIGHT", 4, -4)
+            frame:SetTexture("Interface\\Common\\WhiteIconFrame")
+            frame:SetVertexColor(1, 0.82, 0)
+            label:SetText("|cffffd100" .. l.label .. "|r")
+        else
+            b:GetNormalTexture():SetDesaturated(true)
+        end
+        b:SetScript("OnClick", function() ns.ChooseLevel(l.key) end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(l.label)
+            GameTooltip:AddLine(l.text, 1, 1, 1, true)
+            if ns.Level() ~= l.key then
+                GameTooltip:AddLine("Click to choose. Reloads the interface.", 0.6, 0.6, 0.6, true)
+            end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    local text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    text:SetPoint("TOP", 0, -162)
+    text:SetWidth(480)
+    text:SetText(current.text)
+end
+
 local function Create()
     local f = ns.CreateWindow("BagBuddySettingsWindow", "Bag Buddy", "settings")
-    local y = -76
+    Levels(f)
+    local y = -212
     local boxes = {}
     for _, c in ipairs(CHECKS) do
-        local box = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-        box:SetSize(28, 28)
-        box:SetPoint("TOPLEFT", 36, y)
-        local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        label:SetPoint("LEFT", box, "RIGHT", 6, 0)
-        label:SetText(c.label)
-        box:SetChecked(ns.db[c.key])
-        box:SetScript("OnClick", function(self)
-            ns.db[c.key] = self:GetChecked() and true or false
-            ns.Fire("settings")
-            ns.Fire("rulesChanged")
-        end)
-        boxes[c.key] = box
-        y = y - 32
+        if ns.AtLeast(c.level) then
+            local box = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+            box:SetSize(28, 28)
+            box:SetPoint("TOPLEFT", 36, y)
+            local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            label:SetPoint("LEFT", box, "RIGHT", 6, 0)
+            label:SetText(c.label)
+            box:SetChecked(ns.db[c.key])
+            box:SetScript("OnClick", function(self)
+                ns.db[c.key] = self:GetChecked() and true or false
+                ns.Fire("settings")
+                ns.Fire("rulesChanged")
+            end)
+            boxes[c.key] = box
+            y = y - 32
+        end
     end
 
-    Dropdown(f, y - 16, "Sell at the auction house if it pays more by", function(_, root)
-        local money = GetMoney and GetMoney() or 0
-        for _, n in ipairs(ns.AH_SHARES) do
-            root:CreateRadio(n .. "% of your money (" .. ns.Money(ns.AHMinGain(money, n)) .. ")",
-                function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
-        end
-    end, function()
-        local money = GetMoney and GetMoney() or 0
-        return ns.AHShare() .. "%  (" .. ns.Money(ns.AHMinGain(money, ns.AHShare())) .. ")"
-    end)
-
-    local _, class = UnitClass("player")
-    if ns.HYBRID[class] then
-        Dropdown(f, y - 70, "Which gear is yours", function(_, root)
-            for _, r in ipairs(ROLES) do
-                root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
-                    function() ns.SetGearRole(r[1]) end)
+    if ns.AtLeast("advice") then
+        Dropdown(f, y - 16, "Sell at the auction house if it pays more by", function(_, root)
+            local money = GetMoney and GetMoney() or 0
+            for _, n in ipairs(ns.AH_SHARES) do
+                root:CreateRadio(n .. "% of your money (" .. ns.Money(ns.AHMinGain(money, n)) .. ")",
+                    function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
             end
         end, function()
-            for _, r in ipairs(ROLES) do
-                if r[1] == (ns.db.gearRole or "both") then return r[2] end
-            end
+            local money = GetMoney and GetMoney() or 0
+            return ns.AHShare() .. "%  (" .. ns.Money(ns.AHMinGain(money, ns.AHShare())) .. ")"
         end)
-    end
 
-    local other = ns.OtherBagAddon()
-    if other then
-        Dropdown(f, y - 124, "Who runs your bags (" .. other .. " is installed)", function(_, root)
-            root:CreateRadio("All of Bag Buddy", function() return ns.Full() end,
-                function() ns.SetBagMode("full", other) end)
-            root:CreateRadio("Keep " .. other, function() return not ns.Full() end,
-                function() ns.SetBagMode("companion", other) end)
-        end, function() return ns.Full() and "All of Bag Buddy" or ("Keep " .. other) end)
+        local _, class = UnitClass("player")
+        if ns.HYBRID[class] then
+            Dropdown(f, y - 70, "Which gear is yours", function(_, root)
+                for _, r in ipairs(ROLES) do
+                    root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
+                        function() ns.SetGearRole(r[1]) end)
+                end
+            end, function()
+                for _, r in ipairs(ROLES) do
+                    if r[1] == (ns.db.gearRole or "both") then return r[2] end
+                end
+            end)
+        end
     end
 
     f:SetScript("OnShow", function()

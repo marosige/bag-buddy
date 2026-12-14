@@ -880,15 +880,15 @@ def main():
     assert not [m for m in g.PRINTED.values() if "could not build" in m], list(g.PRINTED.values())
     print("ok: list windows")
 
-    # next to another bag addon: not asked = hands off the bags; the choice decides
-    assert ns.Full()
+    # the levels: everything by default, only the lists next to another bag addon until you choose
+    assert ns.Level() == "full" and ns.Full()
     lua.execute('C_AddOns = { IsAddOnLoaded = function(n) return n == "Bagnon" end }')
-    assert ns.OtherBagAddon() == "Bagnon" and not ns.Full()
-    db.bagMode = "full"
-    assert ns.Full()
-    db.bagMode = None
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "lists" and not ns.AtLeast("prices")
+    db.level = "advice"
+    assert ns.AtLeast("prices") and ns.AtLeast("advice") and not ns.Full()
+    db.level = None
     lua.execute("C_AddOns = nil")
-    print("ok: other bag addon")
+    print("ok: levels")
 
     for m in g.PRINTED.values():
         print("  chat:", m)
