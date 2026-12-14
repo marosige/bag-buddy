@@ -215,7 +215,7 @@ local function Row(i)
     keepBtn:SetText("Keep")
     keepBtn:SetScript("OnClick", function()
         local e = row.entry
-        if e then ns.SetItemPlace(e.itemID, "bags", e.group) end
+        if e then ns.SetItemPlace(e.itemID, "bags") end
     end)
     row.keepBtn = keepBtn
 

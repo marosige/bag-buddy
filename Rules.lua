@@ -2,7 +2,7 @@
 Bag Buddy - where every item belongs: Bags, Bank or Sell (docs/design.md).
 Facts come from the game and are cached per item. ns.Decide (pure) turns them into a place and a
 one-line reason, from your class, level, professions, what you wear, the loadout's amounts and your
-own choice for one item (BagBuddyDB.loadout[mode].items).
+exceptions (BagBuddyDB.exceptions: one item's place, in every loadout).
 The item and spell ids below were checked on Wowhead's Forever data (see docs/design.md).
 ]]
 
@@ -417,7 +417,7 @@ function ns.Context(mode)
         profByName = byName,
         role = ns.db.gearRole or "both",
         mode = mode,
-        items = ns.db.loadout[mode].items,
+        items = ns.db.exceptions,
         mats = ns.db.profMats[ns.CharKey()],
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
@@ -678,7 +678,7 @@ function ns.Decide(entries, ctx)
             place, reason = "bank", "Not needed for crafting."
         end
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
-        -- your choice for this item (per loadout), else the rules
+        -- your exception for this item, else the rules
         local choice = ctx.items[e.itemID]
         if choice then
             e.place, e.yours = choice, true
@@ -903,29 +903,20 @@ end
 -- Your choices
 ---------------------------------------------------------------------------
 
--- your choice for an item or a group, in one loadout or (no mode) in all of them
-local function EachLoadout(mode, fn)
-    for _, l in ipairs(ns.LOADOUTS) do
-        if not mode or mode == l.key then fn(ns.db.loadout[l.key]) end
-    end
-end
-
-function ns.SetItemPlace(itemID, place, group, mode)
-    EachLoadout(mode, function(l) l.items[itemID] = place end)
+-- an exception: this item goes to `place` ("bags" | "bank" | "vendor" | "auction") in every
+-- loadout; nil = back to automatic. (owner: single items only, no rules for whole groups)
+function ns.SetItemPlace(itemID, place)
+    ns.db.exceptions[itemID] = place
     ns.Fire("rulesChanged")
 end
 
--- have you asked to keep it in your bags, in any loadout?
+-- have you asked to keep it in your bags?
 function ns.IsKept(itemID)
-    local kept = false
-    EachLoadout(nil, function(l) kept = kept or l.items[itemID] == "bags" end)
-    return kept
+    return ns.db.exceptions[itemID] == "bags"
 end
 
 function ns.ForgetChoices()
-    EachLoadout(nil, function(l)
-        wipe(l.items)
-    end)
+    wipe(ns.db.exceptions)
     ns.Fire("rulesChanged")
 end
 
@@ -1067,11 +1058,10 @@ end)
 ns.On("loaded", function()
     local db = ns.db
     db.profMats = db.profMats or {} -- [Name-Realm][profession name] = { [itemID] = true }
+    db.exceptions = db.exceptions or {}   -- [itemID] = "bags" | "bank" | "vendor" | "auction"
     db.loadout = db.loadout or {}
     for _, l in ipairs(ns.LOADOUTS) do
         db.loadout[l.key] = db.loadout[l.key] or {}
-        -- [itemID] = "bags" | "bank" | "vendor" | "auction"; nil = Automatic
-        db.loadout[l.key].items = db.loadout[l.key].items or {}
         if db.loadout[l.key].free == nil then db.loadout[l.key].free = FREE[l.key] end
     end
 end)

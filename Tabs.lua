@@ -1,13 +1,15 @@
 --[[
-Bag Buddy - the Bag Buddy window is four windows of the same size joined by icon tabs down the right
-side, like the game's own side tabs: Items, Make Room, Quest Items. A tab hides this window and
-opens the other one in the same place; the minimap button opens Items, the bag button Quest Items or Make Room.
+Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
+like the game's own side tabs: Packing, Exceptions, Make Room, Quest Items, Settings. A tab hides this
+window and opens the other one in the same place; the minimap button opens Packing, the bag button
+Quest Items or Make Room.
 ]]
 
 local ADDON, ns = ...
 
 local TABS = {
     { key = "items", text = "Packing", window = "BagBuddyItemsWindow" },
+    { key = "exceptions", text = "Exceptions", window = "BagBuddyExceptionsWindow" },
     { key = "room", text = "Make Room", window = "BagBuddyRoomWindow" },
     { key = "quest", text = "Quest Items", window = "BagBuddyCleanupWindow" },
     { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
@@ -16,7 +18,7 @@ local TABS = {
 local last = "items"
 
 local function Open(key)
-    if key == "items" and not ns.Full() then key = "room" end
+    if (key == "items" or key == "exceptions") and not ns.Full() then key = "room" end
     last = key
     if key == "room" then
         ns.OpenRoom()
@@ -24,6 +26,8 @@ local function Open(key)
         ns.OpenCleanup()
     elseif key == "settings" then
         ns.OpenSettings()
+    elseif key == "exceptions" then
+        ns.OpenExceptions()
     else
         ns.OpenItems()
     end
@@ -66,7 +70,7 @@ function ns.SwitchTab(from, key)
     end
 end
 
-local ICONS = { items = "Interface\\Icons\\INV_Misc_Bag_08", room = "Interface\\Icons\\INV_Crate_01",
+local ICONS = { items = "Interface\\Icons\\INV_Misc_Bag_08", exceptions = "Interface\\Icons\\INV_Scroll_03", room = "Interface\\Icons\\INV_Crate_01",
     quest = "Interface\\Icons\\INV_Misc_Book_09", settings = "Interface\\Icons\\Trade_Engineering" }
 
 local function TabButton(f, entry, active)
@@ -104,8 +108,8 @@ end
 function ns.AddTabs(f, active)
     local previous
     for _, t in ipairs(TABS) do
-        -- the Packing tab only where Bag Buddy runs the bags
-        if t.key ~= "items" or ns.Full() then
+        -- Packing and Exceptions only where Bag Buddy runs the bags
+        if (t.key ~= "items" and t.key ~= "exceptions") or ns.Full() then
             local tab = TabButton(f, t, active)
             if previous then
                 tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -2)

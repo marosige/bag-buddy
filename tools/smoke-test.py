@@ -126,7 +126,7 @@ end
 
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
-LOADED = ("BagBuddy.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
+LOADED = ("BagBuddy.lua", "Exceptions.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
           "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "Options.lua")
 
 
@@ -448,11 +448,9 @@ def main():
     assert e.place == "sell" and not e.yours, "Custom: automatic by default"
     assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "bags", "your choice for the item"
     assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "bags"
-    # a choice for one item turns its Automatic group to Custom
-    ns.SetItemPlace(2589, "bags", "cloth", "raid")
-    assert db.loadout.raid["items"][2589] == "bags" and db.loadout.quest["items"][2589] is None
+    # an exception counts in every loadout
     ns.SetItemPlace(2589, "bank")
-    assert db.loadout.quest["items"][2589] == "bank" and db.loadout.craft["items"][2589] == "bank"
+    assert db.exceptions[2589] == "bank" and ns.Context("raid")["items"][2589] == "bank" and not ns.IsKept(2589)
     ns.SetItemPlace(2589, None)
     print("ok: rules for classes, professions and levels")
 
@@ -880,9 +878,10 @@ def main():
     assert [e.group for e in ns.FindRoom().values()] == ["junk"], "Make Room entries need their group"
     ns.OpenRoom()
     ns.OpenItems()
-    ns.ToggleGroup("food")
-    ns.ToggleGroup("food")
-    ns.ToggleGroup("cloth")
+    ns.SetItemPlace(2589, "bank")
+    ns.OpenExceptions()
+    ns.RefreshExceptions()
+    ns.SetItemPlace(2589, None)
     ns.OpenSettings()
     ns.NOTES[7001] = lua.table(verdict="junk", note="Worthless: test")
     ns.OpenCleanup()
@@ -899,10 +898,15 @@ def main():
     assert ns.AtLeast("prices") and ns.AtLeast("advice") and not ns.Full()
     db.level = None
     # Bagnon loads after Bag Buddy: on and loadable counts, load on demand does not
-    lua.execute("""C_AddOns = { IsAddOnLoaded = function() return false end,
-        GetAddOnEnableState = function(n, who) assert(who == "Tester") return n == "Bagnon" and 2 or 0 end,
+    lua.execute("""UnitGUID = function() return "Player-1-0001" end
+        C_AddOns = { IsAddOnLoaded = function() return false end,
+        GetAddOnEnableState = function(n, who) assert(who == "Player-1-0001") return n == "Bagnon" and 2 or 0 end,
         IsAddOnLoadOnDemand = function() return false end }""")
     assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "lists"
+    # on for another character only ("Some"): not here
+    lua.execute("C_AddOns.GetAddOnEnableState = function(n) return n == 'Bagnon' and 1 or 0 end")
+    assert ns.OtherBagAddon() is None
+    lua.execute("C_AddOns.GetAddOnEnableState = function(n) return n == 'Bagnon' and 2 or 0 end")
     lua.execute("C_AddOns.IsAddOnLoadOnDemand = function() return true end")
     assert ns.OtherBagAddon() is None
     lua.execute("C_AddOns = nil")

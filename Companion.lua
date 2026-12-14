@@ -31,14 +31,13 @@ local function Loaded(name)
     local api = C_AddOns or {}
     local is = api.IsAddOnLoaded or IsAddOnLoaded
     if is and is(name) then return true end
-    local player = UnitName("player")
-    local ok, state
-    if api.GetAddOnEnableState then
-        ok, state = pcall(api.GetAddOnEnableState, name, player)
-    elseif GetAddOnEnableState then
-        ok, state = pcall(GetAddOnEnableState, player, name)   -- (the old global: character first)
-    end
-    if not (ok and type(state) == "number" and state > 0) then return false end
+    -- on for this character: the game's own check (AddOnUtil) asks by the player's GUID and wants
+    -- "All"; a name, or "Some", is the state over all your characters (on for another one)
+    local player = UnitGUID and UnitGUID("player")
+    if not (player and api.GetAddOnEnableState) then return false end
+    local ok, state = pcall(api.GetAddOnEnableState, name, player)
+    local all = Enum and Enum.AddOnEnableState and Enum.AddOnEnableState.All or 2
+    if not (ok and state == all) then return false end
     local onDemand = api.IsAddOnLoadOnDemand or IsAddOnLoadOnDemand
     if onDemand and onDemand(name) then return false end
     if api.IsAddOnLoadable then
@@ -87,7 +86,8 @@ function ns.SetLevel(level)
     ns.db.level = level
     local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
     if level == "full" and disable then
-        for _, name in ipairs(Others()) do disable(name, UnitName("player")) end
+        local player = UnitGUID and UnitGUID("player") or UnitName("player")
+        for _, name in ipairs(Others()) do disable(name, player) end
     end
     ReloadUI()
 end

@@ -83,11 +83,13 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   picker (Questing, Dungeons & Raids, Crafting, Selling) sits left of the bank's search box. Bottom
   left: what you would have (bags, and with the bank), and a banker button that shows your bank.
 - **Bag Buddy window** (portrait frame, the game's side tabs):
-  - **Packing**: bags and bank (closed: as last seen, `ns.RememberBank`), one line per group (the
-    game's list header) with its items as small icons and one column per loadout: what Bag Buddy
-    does with the group (read only: only single items can be forced). Closed by default; open (or search) for one row per item, where a cell is the
-    place icon ("auto", or a gold frame for your choice; tooltip says why, click opens the menu).
-    Your own choices show even while closed. Right-click a group: Move up / down (sort order).
+  - **Packing** (read only): bags and bank (closed: as last seen, `ns.RememberBank`), one line per
+    group with your items as example icons, and per loadout the amount and the icons of the places
+    its items go to (tooltip: item by item). Clicking an example icon makes it an exception.
+    Right-click a group: Move up / down (sort order).
+  - **Exceptions**: a drop slot (drag an item from the bags, `GetCursorInfo`, then a place menu) and
+    the list of exceptions, each with what Bag Buddy would do without it and a cross for automatic.
+    Owner: no rules for whole groups or per loadout, so nobody breaks the automatic sorting.
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
   - **Quest Items**: quest items you no longer need.
   - **Settings**: all of them; there is no page in the game's settings.
@@ -113,9 +115,8 @@ learn a skill.
 
 ## Data
 
-`BagBuddyDB.loadout[quest|raid|craft]` = { free = percent,
-items = { [itemID] = place } } (place: "bags" | "bank" | "vendor" |
-"auction"; nil = Automatic);
+`BagBuddyDB.exceptions[itemID]` = "bags" | "bank" | "vendor" | "auction" (every loadout; nil =
+automatic); `loadout[quest|raid|craft]` = { free = percent };
 `groupOrder` = your order of the groups; `level` = "lists" | "prices" | "advice" | "full";
 `auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
 `bank[Name-Realm]`, `warband` = what the bank held when last open; `profMats`, `recipes` = what your

@@ -1,61 +1,86 @@
 --[[
-Bag Buddy - the Packing tab: one line per group of everything in your bags and bank, with its items as
-small icons and what each loadout (Questing, Dungeons & Raids, Crafting) does with the group. Groups
-are Bag Buddy's to decide and can't be changed; open one (or search) to force a single item, in one
-loadout at a time: "auto" while Bag Buddy decides, a gold frame for your own choice. What you forced
-shows even while its group is closed. Right-click a group to move it up or down (the sort follows).
-Free bag space is under each column; the loadout in use is marked.
+Bag Buddy - the Packing tab: how Bag Buddy packs, to read, not to set up. One line per group of what
+is in your bags and bank, your own items as examples, and per loadout (Questing, Dungeons & Raids,
+Crafting) what the group does: how many stacks you carry, and where the items go (bags, bank,
+auction house, vendor). Groups can't be changed (owner: so nobody undoes the automatic sorting
+wholesale); an item that should go elsewhere becomes an exception: click its icon here, or drop it on
+the Exceptions tab. Right-click a group to move it up or down (the sort follows). Free bag space is
+under each column; the loadout in use is marked.
 ]]
 
 local ADDON, ns = ...
 
-local HEADER_H, ROW_H = 30, 34
+local ROW_H = 46
 local CONTENT_W = 512
-local NAME_W = 220
-local COL = { 306, 374, 442 }      -- the centres of the loadout columns, in the list
-local ICONS_END = 270              -- the group's item icons stop here
-local ICON_SIZE = 20
-local CELL = 22
-local CHOICES = { "bags", "bank", "vendor", "auction" }
+local COL = { 330, 400, 470 }      -- the centres of the loadout columns, in the list
+local CELL_W = 66
+local ICON, ICON_STEP, ICONS_END = 20, 22, 270
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
 local SHORT = { quest = "Questing", raid = "Raid", craft = "Crafting" }
-local ICON = {
+local KINDS = { "bags", "bank", "auction", "vendor" }
+
+ns.PLACE_ICON = {
     bags = "Interface\\Icons\\INV_Misc_Bag_08",
     bank = "Interface\\Minimap\\Tracking\\Banker",
     vendor = "Interface\\MoneyFrame\\UI-GoldIcon",
     auction = "Interface\\AddOns\\BagBuddy\\gavel.tga",
-    stay = "Interface\\Buttons\\LockButton-Locked-Up",
 }
-
-local AUTO = "|cff808080auto|r"
+local PLACE_COLOR = { bags = "ffffffff", bank = "ff66ccff", vendor = "ffffd100", auction = "ffff9a3c", stay = "ff9d9d9d" }
 
 local window
-local headers, rows = {}, {}
-local expanded = {}                -- the groups you opened
+local rows = {}
 
 -- "bags" | "bank" | "vendor" | "auction" | "stay" of a decided entry
 local function Kind(e)
     if e.place == "sell" then return e.sellTo == "ah" and "auction" or "vendor" end
     return e.place
 end
+ns.PlaceKind = Kind
+
+local function PlaceText(kind)
+    if kind == "stay" then return "Leave where it is" end
+    return ns.PLACE_TEXT[kind] or kind
+end
+ns.PlaceKindText = PlaceText
 
 local function AmountText(group, n)
     local g = ns.GROUP[group]
-    if n < 0 then return "Carry all" end
-    if n == 0 then return "Carry none" end
-    if group == "camping" then return "Carry " .. n .. " each" end
+    if n < 0 then return "Carry all of them." end
+    if n == 0 then return "Carry none." end
+    if group == "camping" then return "Carry " .. n .. " of each." end
     local stacks = n == 1 and "1 stack" or (n .. " stacks")
-    return "Carry " .. stacks .. (g.amount == "each" and " each" or "")
+    if g.amount == "each" then return "Carry " .. stacks .. " of each." end
+    return "Carry " .. stacks .. " of the best."
+end
+
+-- the place menu of one item: Automatic, or an exception (every loadout)
+function ns.PlaceMenu(owner, itemID, title)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(title or ("Item " .. itemID))
+        root:CreateRadio("Automatic", function() return ns.db.exceptions[itemID] == nil end,
+            function() ns.SetItemPlace(itemID, nil) end)
+        for _, place in ipairs({ "bags", "bank", "vendor", "auction" }) do
+            root:CreateRadio(ns.PLACE_TEXT[place], function() return ns.db.exceptions[itemID] == place end,
+                function() ns.SetItemPlace(itemID, place) end)
+        end
+    end)
+end
+
+local function Menu(owner, title, fill)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(title)
+        fill(root)
+    end)
 end
 
 ---------------------------------------------------------------------------
--- The data: one row per item, with what each loadout does with it
+-- The data: one entry per item, with what each loadout does with it
 ---------------------------------------------------------------------------
 
 local function Collect()
     local bags = ns.CarriedBags()
-    local carried = {}
-    for _, b in ipairs(bags) do carried[b] = true end
     local bankOpen = ns.BankOpen()
     if bankOpen then
         local types = Enum and Enum.BankType or {}
@@ -66,33 +91,28 @@ local function Collect()
     -- bank closed: what it held when you last saw it
     local remembered = not bankOpen and ns.RememberedBank() or nil
     local byID, order = {}, {}
-    local active = ns.LoadoutMode()
     for _, l in ipairs(ns.LOADOUTS) do
         for _, e in ipairs(ns.Evaluate(bags, ns.Context(l.key), remembered)) do
-            local row = byID[e.itemID]
-            if not row then
-                row = { itemID = e.itemID, link = e.link, icon = e.icon, name = e.f.name or "",
-                    modes = {}, count = 0, banked = 0 }
-                byID[e.itemID] = row
-                table.insert(order, row)
+            local item = byID[e.itemID]
+            if not item then
+                item = { itemID = e.itemID, link = e.link, icon = e.icon, name = e.f.name or "", modes = {} }
+                byID[e.itemID] = item
+                table.insert(order, item)
             end
-            local m = row.modes[l.key]
+            local m = item.modes[l.key]
             if not m then
-                m = { slots = {}, entry = e }
-                row.modes[l.key] = m
+                m = { kinds = {}, entry = e }
+                item.modes[l.key] = m
             end
             local kind = Kind(e)
-            m.slots[kind] = (m.slots[kind] or 0) + 1
-            if kind == "bags" then m.entry = e end
-            if l.key == active then
-                row.count = row.count + e.count
-                if not carried[e.bag] then row.banked = row.banked + e.count end
-            end
+            m.kinds[kind] = true
+            if kind == "bags" then m.entry = e end   -- (split stacks: the reason of the part you carry)
         end
     end
-    for _, row in ipairs(order) do
-        row.entry = (row.modes[active] or row.modes.quest).entry
-        row.group = row.entry.group
+    local active = ns.LoadoutMode()
+    for _, item in ipairs(order) do
+        item.entry = (item.modes[active] or item.modes.quest).entry
+        item.group = item.entry.group
     end
     return order, bankOpen, remembered ~= nil
 end
@@ -101,37 +121,22 @@ end
 -- Frames
 ---------------------------------------------------------------------------
 
-local function Menu(owner, title, fill)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(title)
-        fill(root)
-    end)
+local function Width(fs, default)
+    local w = tonumber(fs:GetStringWidth())
+    return w and w > 0 and w or default
 end
 
-local function Places(root, get, set, first)
-    root:CreateRadio(first, function() return get() == nil end, function() set(nil) end)
-    for _, place in ipairs(CHOICES) do
-        root:CreateRadio(ns.PLACE_TEXT[place], function() return get() == place end, function() set(place) end)
-    end
-end
-
--- a cell: an icon or a short text, with a gold frame when it is your own choice
+-- a loadout cell: the amount (for consumables) and the icons of the places the group's items go to
 local function Cell(parent)
-    local c = CreateFrame("Button", nil, parent)
-    c:SetSize(64, CELL + 4)
-    c.icon = c:CreateTexture(nil, "ARTWORK")
-    c.icon:SetSize(CELL - 4, CELL - 4)
-    c.icon:SetPoint("CENTER")
-    c.frame = c:CreateTexture(nil, "OVERLAY")
-    c.frame:SetPoint("TOPLEFT", c.icon, "TOPLEFT", -3, 3)
-    c.frame:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 3, -3)
-    c.frame:SetTexture("Interface\\Common\\WhiteIconFrame")
-    c.frame:SetVertexColor(1, 0.82, 0)
-    c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    c.text:SetPoint("CENTER")
-    c.auto = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    c.auto:SetText(AUTO)
+    local c = CreateFrame("Frame", nil, parent)
+    c:SetSize(CELL_W, 24)
+    c:EnableMouse(true)
+    c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    c.icons = {}
+    for i = 1, #KINDS do
+        c.icons[i] = c:CreateTexture(nil, "ARTWORK")
+        c.icons[i]:SetSize(16, 16)
+    end
     c:SetScript("OnEnter", function(self)
         if not self.tip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -139,219 +144,160 @@ local function Cell(parent)
         GameTooltip:Show()
     end)
     c:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    c:SetScript("OnClick", function(self) if self.click then self.click(self) end end)
     return c
 end
 
--- the icon or number stays in the middle of its column either way; what Bag Buddy decides has a
--- small "auto" after it, your own choice a gold frame (or a gold number)
-local function SetCell(c, kind, own, text, auto)
-    c.auto:SetShown(auto or (kind and not own) or false)
-    c.auto:ClearAllPoints()
-    c.auto:SetPoint("LEFT", kind and c.icon or c.text, "RIGHT", 3, 0)
-    if kind then
-        c.icon:SetTexture(ICON[kind])
-        c.icon:SetShown(true)
-        c.text:SetText("")
-    else
-        c.icon:SetShown(false)
-        c.text:SetText(text or "")
+local function FillCell(c, number, kinds)
+    local used = {}
+    for _, k in ipairs(KINDS) do
+        if kinds[k] then table.insert(used, k) end
     end
-    c.frame:SetShown(own and kind ~= nil or false)
-end
-
-local function Header(i)
-    if headers[i] then return headers[i] end
-    local ok, h = pcall(CreateFrame, "Button", nil, window.content, "ListHeaderVisualTemplate")
-    if not ok then
-        -- (a client without the game's list header: a plain one)
-        h = CreateFrame("Button", nil, window.content)
-        local bg = h:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(1, 1, 1, 0.08)
-        local text = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        text:SetPoint("LEFT", 8, 0)
-        h.SetHeaderText = function(_, t) text:SetText(t) end
-    end
-    h:SetSize(CONTENT_W, HEADER_H - 2)
-    if h.RegisterForClicks then h:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-    h:SetScript("OnClick", function(self, button)
-        if button ~= "RightButton" then
-            ns.ToggleGroup(self.group)
-        elseif self.group ~= "junk" then
-            Menu(self, ns.GROUP[self.group].label, function(root)
-                for _, move in ipairs({ { -1, "Move up" }, { 1, "Move down" } }) do
-                    local other = self.neighbour and self.neighbour[move[1]]
-                    if other then
-                        root:CreateButton(move[2], function()
-                            ns.MoveGroup(self.group, other)
-                            ns.Fire("rulesChanged")
-                        end)
-                    end
-                end
-            end)
+    local text = number or (#used == 0 and "|cff9d9d9d-|r") or nil
+    c.text:SetText(text or "")
+    local textW = text and Width(c.text, 10) + 3 or 0
+    local x = (CELL_W - textW - #used * 18 + 2) / 2
+    c.text:ClearAllPoints()
+    c.text:SetPoint("LEFT", c, "LEFT", x, 0)
+    x = x + textW
+    for i, tex in ipairs(c.icons) do
+        local k = used[i]
+        tex:SetShown(k ~= nil)
+        if k then
+            tex:SetTexture(ns.PLACE_ICON[k])
+            tex:ClearAllPoints()
+            tex:SetPoint("LEFT", c, "LEFT", x, 0)
+            x = x + 18
         end
-    end)
-    h.icons = {}
-    h.more = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    h.cells = {}
-    for n = 1, #ns.LOADOUTS do
-        h.cells[n] = Cell(h)
-        h.cells[n]:SetPoint("CENTER", h, "LEFT", COL[n], 0)
-    end
-    headers[i] = h
-    return h
-end
-
--- a group only shows what Bag Buddy does with it (owner: whole groups can't be changed, so the
--- automatic sorting can't be undone wholesale); a different choice is made item by item
-local function FillHeader(h, group)
-    local g = ns.GROUP[group]
-    for n, l in ipairs(ns.LOADOUTS) do
-        local c = h.cells[n]
-        local amount = g.amount and ns.Amount(group, l.key)
-        SetCell(c, nil, false, amount and (amount < 0 and "all" or tostring(amount)) or AUTO)
-        c.tip = function(tip)
-            tip:SetText(l.label .. ": " .. g.label)
-            if amount then tip:AddLine(AmountText(group, amount), 1, 1, 1) end
-            tip:AddLine("Automatic. Open the group to change a single item.", 0.6, 0.6, 0.6, true)
-        end
-        c.click = function() ns.ToggleGroup(group) end
     end
 end
 
--- the small item icons on a group's line: what is in it, and on hover where each goes
-local function HeaderIcon(h, i)
-    if h.icons[i] then return h.icons[i] end
-    local b = CreateFrame("Button", nil, h)
-    b:SetSize(ICON_SIZE - 2, ICON_SIZE - 2)
+-- one of the group's items, as an example: hover for where it goes, click for an exception
+local function ItemIcon(row, i)
+    if row.icons[i] then return row.icons[i] end
+    local b = CreateFrame("Button", nil, row)
+    b:SetSize(ICON, ICON)
+    b:SetPoint("TOPLEFT", 8 + (i - 1) * ICON_STEP, -22)
     b.tex = b:CreateTexture(nil, "ARTWORK")
     b.tex:SetAllPoints()
+    b.own = b:CreateTexture(nil, "OVERLAY")
+    b.own:SetPoint("TOPLEFT", -3, 3)
+    b.own:SetPoint("BOTTOMRIGHT", 3, -3)
+    b.own:SetTexture("Interface\\Common\\WhiteIconFrame")
+    b.own:SetVertexColor(1, 0.82, 0)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     b:SetScript("OnEnter", function(self)
-        local r = self.data
-        if not r then return end
+        local item = self.item
+        if not item then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if r.link then GameTooltip:SetHyperlink(r.link) else GameTooltip:SetItemByID(r.itemID) end
+        if item.link then GameTooltip:SetHyperlink(item.link) else GameTooltip:SetItemByID(item.itemID) end
+        GameTooltip:AddLine(" ")
         for _, l in ipairs(ns.LOADOUTS) do
-            local m = r.modes[l.key]
+            local m = item.modes[l.key]
             if m then
                 local kind = Kind(m.entry)
-                GameTooltip:AddDoubleLine(l.label, (ns.PLACE_TEXT[kind] or kind) .. (m.entry.yours and " (yours)" or ""),
+                GameTooltip:AddDoubleLine(l.label, "|c" .. (PLACE_COLOR[kind] or "ffffffff") .. PlaceText(kind) .. "|r",
                     1, 0.82, 0, 1, 1, 1)
             end
+        end
+        if ns.db.exceptions[item.itemID] then
+            GameTooltip:AddLine("Your exception. Click to change.", 0.6, 0.6, 0.6, true)
+        else
+            if item.entry.reason and item.entry.reason ~= "" then
+                GameTooltip:AddLine(item.entry.reason, 0.8, 0.8, 0.8, true)
+            end
+            GameTooltip:AddLine("Click to choose its place yourself.", 0.6, 0.6, 0.6, true)
         end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    b:SetScript("OnClick", function() ns.ToggleGroup(h.group) end)
-    h.icons[i] = b
+    b:SetScript("OnClick", function(self)
+        if self.item then ns.PlaceMenu(self, self.item.itemID, self.item.link or self.item.name) end
+    end)
+    row.icons[i] = b
     return b
-end
-
--- `group` = its rows, `from` = where the header's text ends; an open group needs no icons
-local function FillIcons(h, group, from, open)
-    local fit = open and 0 or math.max(0, math.floor((ICONS_END - from) / ICON_SIZE))
-    local shown = math.min(fit, #group)
-    if not open and shown < #group then shown = math.max(0, shown - 1) end   -- room for "+N"
-    for i = 1, shown do
-        local b = HeaderIcon(h, i)
-        b.data = group[i]
-        b.tex:SetTexture(group[i].icon)
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", h, "LEFT", from + (i - 1) * ICON_SIZE, 0)
-        b:Show()
-    end
-    for i = shown + 1, #h.icons do h.icons[i]:Hide() end
-    h.more:ClearAllPoints()
-    h.more:SetPoint("LEFT", h, "LEFT", from + shown * ICON_SIZE + 2, 0)
-    h.more:SetText("+" .. (#group - shown))
-    h.more:SetShown(not open and shown < #group)
-end
-
--- have you chosen something for this item yourself, in any loadout?
-local function Chosen(itemID)
-    for _, l in ipairs(ns.LOADOUTS) do
-        if ns.db.loadout[l.key].items[itemID] then return true end
-    end
-    return false
-end
-
-function ns.ToggleGroup(key)
-    expanded[key] = not expanded[key] or nil
-    ns.RefreshItems()
 end
 
 local function Row(i)
     if rows[i] then return rows[i] end
-    local row = CreateFrame("Frame", nil, window.content)
+    local row = CreateFrame("Button", nil, window.content)
     row:SetSize(CONTENT_W, ROW_H)
     row.bg = row:CreateTexture(nil, "BACKGROUND")
     row.bg:SetAllPoints()
-
-    local icon = CreateFrame("Button", nil, row)
-    icon:SetSize(28, 28)
-    icon:SetPoint("LEFT", 8, 0)
-    icon.tex = icon:CreateTexture(nil, "ARTWORK")
-    icon.tex:SetAllPoints()
-    icon.count = icon:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-    icon.count:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon:SetScript("OnEnter", function(self)
-        local r = row.data
-        if not r then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if r.link then GameTooltip:SetHyperlink(r.link) else GameTooltip:SetItemByID(r.itemID) end
-        if r.banked > 0 then GameTooltip:AddLine(r.banked .. " in the bank.", 0.6, 0.6, 0.6) end
-        GameTooltip:Show()
-    end)
-    icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row.icon = icon
-
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-    row.name:SetWidth(NAME_W)
+    row.name:SetPoint("TOPLEFT", 8, -5)
+    row.name:SetWidth(ICONS_END - 8)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
-
+    row.more = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.icons = {}
     row.cells = {}
     for n = 1, #ns.LOADOUTS do
         row.cells[n] = Cell(row)
         row.cells[n]:SetPoint("CENTER", row, "LEFT", COL[n], 0)
     end
+    -- right-click: the group's place in the sort order
+    row:RegisterForClicks("RightButtonUp")
+    row:SetScript("OnClick", function(self)
+        if self.group == "junk" then return end
+        Menu(self, ns.GROUP[self.group].label, function(root)
+            for _, move in ipairs({ { -1, "Move up" }, { 1, "Move down" } }) do
+                local other = self.neighbour and self.neighbour[move[1]]
+                if other then
+                    root:CreateButton(move[2], function()
+                        ns.MoveGroup(self.group, other)
+                        ns.Fire("rulesChanged")
+                    end)
+                end
+            end
+        end)
+    end)
     rows[i] = row
     return row
 end
 
-local function FillRow(row, data, odd)
-    row.data = data
+local function FillRow(row, key, items, odd)
+    local g = ns.GROUP[key]
+    row.group = key
     row.bg:SetColorTexture(1, 1, 1, odd and 0.04 or 0)
-    row.icon.tex:SetTexture(data.icon)
-    row.icon.count:SetText(data.count > 1 and data.count or "")
-    row.name:SetText(data.link or data.name)
+    row.name:SetText(g.label)
+    -- the examples: as many as fit, then "+N"
+    local fit = math.floor((ICONS_END - 8) / ICON_STEP)
+    local shown = #items > fit and fit - 1 or #items
+    for i = 1, shown do
+        local b = ItemIcon(row, i)
+        b.item = items[i]
+        b.tex:SetTexture(items[i].icon)
+        b.own:SetShown(ns.db.exceptions[items[i].itemID] ~= nil)
+        b:Show()
+    end
+    for i = shown + 1, #row.icons do row.icons[i]:Hide() end
+    row.more:ClearAllPoints()
+    row.more:SetPoint("LEFT", row, "TOPLEFT", 8 + shown * ICON_STEP + 2, -22 - ICON / 2)
+    row.more:SetText("+" .. (#items - shown))
+    row.more:SetShown(shown < #items)
     for n, l in ipairs(ns.LOADOUTS) do
         local mode, c = l.key, row.cells[n]
-        local m = data.modes[mode]
-        local e = m and m.entry
-        local kind = e and Kind(e)
-        SetCell(c, kind, e and e.yours)
-        c.tip = e and function(tip)
-            tip:SetText(l.label .. ": " .. (ns.PLACE_TEXT[kind] or kind))
-            tip:AddLine(e.yours and "Your choice." or ("Automatic. " .. (e.reason or "")), 1, 1, 1, true)
-            local split = {}
-            for _, k in ipairs({ "bags", "bank", "vendor", "auction", "stay" }) do
-                if m.slots[k] then table.insert(split, m.slots[k] .. " " .. (ns.PLACE_TEXT[k] or k):lower()) end
+        local kinds, lines = {}, {}
+        for _, item in ipairs(items) do
+            local m = item.modes[mode]
+            if m then
+                for k in pairs(m.kinds) do kinds[k] = true end
+                table.insert(lines, { item.link or item.name, Kind(m.entry), ns.db.exceptions[item.itemID] ~= nil })
             end
-            if #split > 1 then tip:AddLine("Stacks: " .. table.concat(split, ", ") .. ".", 0.8, 0.8, 0.8, true) end
-            local ah = ns.AHPrice and ns.AHPrice(data.itemID)
-            if ah then
-                tip:AddLine("AH " .. ns.Money(ah) .. "   Vendor " .. ns.Money(e.f.price or 0) .. " each", 0.8, 0.8, 0.8)
-            end
-            tip:AddLine("Click to change.", 0.6, 0.6, 0.6)
         end
-        c.click = function(owner)
-            Menu(owner, l.label .. ": " .. data.name, function(root)
-                Places(root, function() return ns.db.loadout[mode].items[data.itemID] end,
-                    function(p) ns.SetItemPlace(data.itemID, p, data.group, mode) end, "Automatic")
-            end)
+        local amount = g.amount and ns.Amount(key, mode)
+        FillCell(c, amount and (amount < 0 and "all" or tostring(amount)), kinds)
+        c.tip = function(tip)
+            tip:SetText(l.label .. ": " .. g.label)
+            if amount then tip:AddLine(AmountText(key, amount), 1, 1, 1, true) end
+            for i, line in ipairs(lines) do
+                if i > 14 then
+                    tip:AddLine("and " .. (#lines - 14) .. " more", 0.6, 0.6, 0.6)
+                    break
+                end
+                tip:AddDoubleLine(line[1], "|c" .. (PLACE_COLOR[line[2]] or "ffffffff") .. PlaceText(line[2])
+                    .. (line[3] and " (exception)" or "") .. "|r")
+            end
         end
     end
     row:Show()
@@ -361,67 +307,33 @@ end
 -- Refresh
 ---------------------------------------------------------------------------
 
-local function Summary(bankOpen, remembered)
-    local free, total = ns.FreeSlots()
-    local text = string.format("Bags: %d of %d slots used.  Click an item's icon to change it.", total - free, total)
-    if not bankOpen then
-        text = text .. "  |cff808080" .. (remembered and "Bank as you last saw it." or
-            "Visit your bank once to see it here too.") .. "|r"
-    end
-    return text
-end
-
 function ns.RefreshItems()
     if not (window and window:IsShown()) then return end
     local list, bankOpen, remembered = Collect()
     local search = (window.search:GetText() or ""):lower()
     local byGroup = {}
-    for _, row in ipairs(list) do
-        if search == "" or row.name:lower():find(search, 1, true) then
-            byGroup[row.group] = byGroup[row.group] or {}
-            table.insert(byGroup[row.group], row)
+    for _, item in ipairs(list) do
+        if search == "" or item.name:lower():find(search, 1, true) then
+            byGroup[item.group] = byGroup[item.group] or {}
+            table.insert(byGroup[item.group], item)
         end
     end
-    -- the groups and their rows in the order your bags are sorted
+    -- the groups and their items in the order your bags are sorted
     local order = {}
     for _, key in ipairs(ns.GroupList()) do
         if byGroup[key] and key ~= "junk" then table.insert(order, key) end
     end
     if byGroup.junk then table.insert(order, "junk") end
     local discard = ns.DiscardSet()
-    local y, h, r = 0, 0, 0
     for i, key in ipairs(order) do
-        local group = byGroup[key]
-        ns.SortAsBags(group, function(row) return row.entry end, discard)
-        h = h + 1
-        local header = Header(h)
-        header.group = key
-        header.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
-        header:SetPoint("TOPLEFT", 0, -y)
-        local open = expanded[key] or search ~= ""
-        local title = ns.GROUP[key].label
-        header:SetHeaderText(title)
-        if header.CollapseButton then header.CollapseButton:UpdateCollapsedState(not open) end
-        window.measure:SetText(title)
-        FillIcons(header, group, (tonumber(window.measure:GetStringWidth()) or 100) + 22, open)
-        FillHeader(header, key)
-        header:Show()
-        y = y + HEADER_H
-        local k = 0
-        for _, data in ipairs(group) do
-            -- closed: only what you chose for yourself stays in sight
-            if open or Chosen(data.itemID) then
-                k, r = k + 1, r + 1
-                local row = Row(r)
-                row:SetPoint("TOPLEFT", 0, -y)
-                FillRow(row, data, k % 2 == 0)
-                y = y + ROW_H
-            end
-        end
-        if k > 0 then y = y + 4 end
+        local items = byGroup[key]
+        ns.SortAsBags(items, function(item) return item.entry end, discard)
+        local row = Row(i)
+        row.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+        FillRow(row, key, items, i % 2 == 0)
     end
-    for i = h + 1, #headers do headers[i]:Hide() end
-    for i = r + 1, #rows do rows[i]:Hide() end
+    for i = #order + 1, #rows do rows[i]:Hide() end
     for n, l in ipairs(ns.LOADOUTS) do
         local col = window.columns[n]
         local on = ns.LoadoutMode() == l.key
@@ -429,10 +341,15 @@ function ns.RefreshItems()
         col.mark:SetShown(on)
         col.free.text:SetText("Free " .. ns.FreePercent(l.key) .. "%")
     end
-    window.content:SetHeight(math.max(1, y))
-    window.empty:SetShown(h == 0)
+    window.content:SetHeight(math.max(1, #order * ROW_H))
+    window.empty:SetShown(#order == 0)
     window.empty:SetText(search ~= "" and "No item matches your search." or "Your bags are empty.")
-    window.summary:SetText(Summary(bankOpen, remembered))
+    local note = "Something in the wrong place? Click its icon."
+    if not bankOpen then
+        note = note .. "  |cff808080" .. (remembered and "Bank as you last saw it." or
+            "Visit your bank once to see it here too.") .. "|r"
+    end
+    window.summary:SetText(note)
 end
 
 -- the title of a loadout column: its name (the one in use marked) and its free bag space
@@ -459,6 +376,13 @@ local function Column(f, n, l)
             end
         end)
     end)
+    col.free:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Free bag space")
+        GameTooltip:AddLine("Pack Bags leaves this much of your bags empty for " .. l.label .. ".", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    col.free:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return col
 end
 
@@ -474,10 +398,6 @@ local function CreateItemsWindow()
         ns.RefreshItems()
     end)
     f.search = search
-
-    f.measure = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    f.measure:SetAlpha(0)
-    f.measure:SetPoint("BOTTOMRIGHT")
 
     f.columns = {}
     for n, l in ipairs(ns.LOADOUTS) do f.columns[n] = Column(f, n, l) end
