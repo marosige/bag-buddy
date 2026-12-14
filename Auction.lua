@@ -390,7 +390,11 @@ local function Setup()
     else
         button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 180, 4)
     end
-    button.note = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    -- its own frame above the window's border (level 500) and title bar (510), which hid it
+    local top = CreateFrame("Frame", nil, ah)
+    top:SetAllPoints()
+    top:SetFrameLevel(ah:GetFrameLevel() + 600)
+    button.note = top:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     -- in the title bar, left of the close X (the bottom bar has no room for it)
     if ah.CloseButton then
         button.note:SetPoint("RIGHT", ah.CloseButton, "LEFT", -8, 0)
