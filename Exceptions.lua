@@ -111,11 +111,17 @@ local function Row(i)
     icon:SetPoint("LEFT", 8, 0)
     icon.tex = icon:CreateTexture(nil, "ARTWORK")
     icon.tex:SetAllPoints()
-    icon:SetScript("OnEnter", function(self)
+    -- the item, and why Bag Buddy would put it elsewhere on its own
+    local function Tooltip(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetItemByID(row.itemID)
+        if row.why then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(row.why, 0.8, 0.8, 0.8, true)
+        end
         GameTooltip:Show()
-    end)
+    end
+    icon:SetScript("OnEnter", Tooltip)
     icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -128,6 +134,13 @@ local function Row(i)
     row.auto:SetWidth(250)
     row.auto:SetJustifyH("LEFT")
     row.auto:SetWordWrap(false)
+    -- the name and the grey line: hover for the whole reason
+    local hover = CreateFrame("Frame", nil, row)
+    hover:SetPoint("TOPLEFT", row.name, "TOPLEFT")
+    hover:SetPoint("BOTTOMRIGHT", row.auto, "BOTTOMRIGHT")
+    hover:EnableMouse(true)
+    hover:SetScript("OnEnter", Tooltip)
+    hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- your place for it: click to change
     local place = CreateFrame("Button", nil, row)
@@ -176,11 +189,14 @@ function ns.RefreshExceptions()
         local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[f.quality or 1]
         row.name:SetText((color and color.hex or "") .. x.name .. (color and "|r" or ""))
         local e = auto[x.itemID]
+        -- short, so it fits: "Automatic: Store in bank"; the reason is in the tooltip
         if e then
-            local kind = ns.PlaceKind(e)
-            row.auto:SetText("Without it: " .. ns.PlaceKindText(kind) .. ". " .. (e.reason or ""))
+            local where = ns.PlaceKindText(ns.PlaceKind(e))
+            row.auto:SetText("Automatic: " .. where)
+            row.why = (e.reason and e.reason ~= "") and ("Automatic: " .. where .. ". " .. e.reason) or nil
         else
-            row.auto:SetText("Not in your bags or bank now.")
+            row.auto:SetText("Not in your bags or bank now")
+            row.why = nil
         end
         row.place.icon:SetTexture(ns.PLACE_ICON[x.place])
         row.place.text:SetText(ns.PLACE_TEXT[x.place] or x.place)
