@@ -325,78 +325,92 @@ local function CreateItemsWindow()
     local f = ns.CreateWindow("BagBuddyItemsWindow", "Bag Buddy", "items")
     window = f
 
-    local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
-    search:SetSize(200, 20)
-    search:SetPoint("TOPLEFT", 76, -36)
-    search:SetScript("OnTextChanged", function(self)
-        if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
-        ns.RefreshItems()
-    end)
-    f.search = search
-
     f.dropdowns = {}
-    local function Add(width, menu, text)
-        local dd = Dropdown(f, width)
+    -- the settings of Pack Bags, in a box of their own: a label over each dropdown, two to a row
+    local box = CreateFrame("Frame", nil, f)
+    box:SetPoint("TOPLEFT", 70, -28)
+    box:SetSize(478, 108)
+    local ok, border = pcall(CreateFrame, "Frame", nil, box, "InsetFrameTemplate")
+    if ok and border then
+        border:SetAllPoints()
+        border:SetFrameLevel(box:GetFrameLevel())
+    else
+        local bg = box:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0, 0, 0, 0.25)
+    end
+    local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", 12, -8)
+    title:SetText("Pack Bags")
+
+    local function Add(col, row, label, menu, text)
+        local x, y = 12 + col * 232, -26 - row * 40
+        local caption = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        caption:SetPoint("TOPLEFT", x, y)
+        caption:SetText(label)
+        local dd = Dropdown(box, 222)
         if not dd then return nil end
+        dd:SetPoint("TOPLEFT", x, y - 12)
         dd:SetupMenu(menu)
         dd:SetSelectionText(text)
         table.insert(f.dropdowns, dd)
         return dd
     end
 
-    local loadout = Add(170, function(_, root)
+    Add(0, 0, "Loadout", function(_, root)
         for _, l in ipairs(ns.LOADOUTS) do
             root:CreateRadio(l.label, function() return ns.LoadoutMode() == l.key end,
                 function() ns.SetLoadoutMode(l.key) end)
         end
     end, function() return ns.LoadoutLabel() end)
-    if loadout then loadout:SetPoint("TOPRIGHT", -14, -32) end
 
-    -- how Pack Bags packs, for the loadout above
-    local free = Add(128, function(_, root)
-        root:CreateTitle("Free bag space: " .. ns.LoadoutLabel())
+    Add(1, 0, "Keep this much of your bags free", function(_, root)
         for _, n in ipairs(FREE_STEPS) do
             root:CreateRadio(n .. "%", function() return ns.FreePercent() == n end, function() ns.SetFreePercent(n) end)
         end
-    end, function() return "Free space: " .. ns.FreePercent() .. "%" end)
-    if free then free:SetPoint("TOPLEFT", 76, -60) end
+    end, function() return ns.FreePercent() .. "%" end)
 
-    local auction = Add(176, function(_, root)
-        root:CreateTitle("Sell at auction when it pays more by")
+    Add(0, 1, "Sell at auction when it pays more by", function(_, root)
         local money = GetMoney and GetMoney() or 0
         for _, n in ipairs(ns.AH_SHARES) do
             root:CreateRadio(Percent(n) .. " of your money |cff808080(" .. ns.Money(ns.AHMinGain(money, n)) .. ")|r",
                 function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
         end
-    end, function() return "Auction: +" .. Percent(ns.AHShare()) .. " of money" end)
-    if auction then auction:SetPoint("LEFT", free or f, free and "RIGHT" or "TOPLEFT", 6, 0) end
+    end, function() return Percent(ns.AHShare()) .. " of your money" end)
 
     local _, class = UnitClass("player")
     if ns.HYBRID[class] then
-        local gear = Add(150, function(_, root)
-            root:CreateTitle("Which gear is yours")
+        Add(1, 1, "Gear for", function(_, root)
             for _, r in ipairs(ROLES) do
                 root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
                     function() ns.SetGearRole(r[1]) end)
             end
         end, function()
             for _, r in ipairs(ROLES) do
-                if r[1] == (ns.db.gearRole or "both") then return "Gear: " .. r[2] end
+                if r[1] == (ns.db.gearRole or "both") then return r[2] end
             end
         end)
-        if gear and auction then gear:SetPoint("LEFT", auction, "RIGHT", 6, 0) end
     end
 
+    local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
+    search:SetSize(200, 20)
+    search:SetPoint("TOPLEFT", 18, -142)
+    search:SetScript("OnTextChanged", function(self)
+        if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
+        ns.RefreshItems()
+    end)
+    f.search = search
+
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    intro:SetPoint("TOPLEFT", 78, -90)
-    intro:SetPoint("RIGHT", f, "RIGHT", -16, 0)
+    intro:SetPoint("LEFT", search, "RIGHT", 12, 0)
+    intro:SetPoint("RIGHT", f, "RIGHT", -14, 0)
     intro:SetJustifyH("LEFT")
     intro:SetText("Where each item belongs, and why. Set a group to Custom to choose for each item.")
 
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -106)
+        inset:SetPoint("TOPLEFT", 8, -170)
         inset:SetPoint("BOTTOMRIGHT", -6, 40)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -404,7 +418,7 @@ local function CreateItemsWindow()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
     else
-        scroll:SetPoint("TOPLEFT", 14, -110)
+        scroll:SetPoint("TOPLEFT", 14, -174)
         scroll:SetPoint("BOTTOMRIGHT", -34, 44)
     end
     local content = CreateFrame("Frame", nil, scroll)
