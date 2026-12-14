@@ -59,6 +59,11 @@ function ns.Full()
     return ns.AtLeast("full")
 end
 
+-- can you lock bag slots? (full always; below it, a setting)
+function ns.CanLock()
+    return ns.Full() or ns.db.lockSlots == true
+end
+
 -- takes a reload: the parts of each level are put on the game's windows when it loads
 function ns.SetLevel(level)
     ns.db.level = level

@@ -97,7 +97,8 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   Quest Items tab lists (throw away / maybe not needed), with the reason.
 - **Levels** (`db.level`, big icons on the Settings tab, each includes the one before): lists (Quest
   Items, Make Room), prices (+ scan, AH Price), advice (+ marks, tooltip line), full (+ packing, the
-  Items tab; the default). Next to another bag addon: asked whether to turn it off or step down.
+  Items tab; the default). Below full, a setting locks slots on the game's bags: its cleanup button
+  runs Bag Buddy's copy of the game's order only where something is locked. Next to another bag addon: asked whether to turn it off or step down.
 
 ## Sorting
 

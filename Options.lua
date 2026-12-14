@@ -10,6 +10,8 @@ local ROLES = { { "both", "Melee and caster" }, { "melee", "Melee" }, { "caster"
 local CHECKS = {
     { key = "showCoin", level = "advice", label = "Mark items in the bags by where they go" },
     { key = "showTooltip", level = "advice", label = "Say in item tooltips what to do with them" },
+    { key = "lockSlots", level = "lists", below = "full", reload = true,
+        label = "Lock bag slots (the game's cleanup button skips them)" },
     { key = "showLocks", level = "full", label = "Show a lock on locked slots" },
     { key = "confirmSell", level = "full", label = "Show the list before the vendor button sells" },
     { key = "showMinimapButton", level = "lists", label = "Show the minimap button" },
@@ -82,7 +84,7 @@ local function Create()
     local y = -212
     local boxes = {}
     for _, c in ipairs(CHECKS) do
-        if ns.AtLeast(c.level) then
+        if ns.AtLeast(c.level) and not (c.below and ns.AtLeast(c.below)) then
             local box = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
             box:SetSize(28, 28)
             box:SetPoint("TOPLEFT", 36, y)
@@ -92,6 +94,7 @@ local function Create()
             box:SetChecked(ns.db[c.key])
             box:SetScript("OnClick", function(self)
                 ns.db[c.key] = self:GetChecked() and true or false
+                if c.reload then return ReloadUI() end
                 ns.Fire("settings")
                 ns.Fire("rulesChanged")
             end)

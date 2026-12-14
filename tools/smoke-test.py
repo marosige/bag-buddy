@@ -893,6 +893,24 @@ def main():
     lua.execute("C_AddOns = nil")
     print("ok: levels")
 
+    # plain bags with a locked slot: the game's cleanup button runs our sort in the game's order
+    assert not ns.CanLock() or ns.Full()
+    lua.execute("GAME_SORTS = 0; C_Container.SortBags = function() GAME_SORTS = GAME_SORTS + 1 end")
+    ns.WrapGameSort()
+    ns.UnlockAll()
+    g.C_Container.SortBags()
+    assert g.GAME_SORTS == 1 and not ns.IsSorting(), "nothing locked: the game sorts"
+    slot = next(n for n in range(2, 17) if g.BAGS[0][n] is not None)
+    held = g.BAGS[0][slot].itemID
+    db.pins["Tester-Realm"] = lua.table()
+    db.pins["Tester-Realm"]["0:%d" % slot] = held
+    g.C_Container.SortBags()
+    assert ns.IsSorting() and g.GAME_SORTS == 1, "something locked: ours"
+    drive()
+    assert g.BAGS[0][slot].itemID == held, "the locked slot stays"
+    db.pins["Tester-Realm"] = lua.table()
+    print("ok: locked plain bags")
+
     for m in g.PRINTED.values():
         print("  chat:", m)
 

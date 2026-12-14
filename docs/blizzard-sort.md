@@ -2,7 +2,7 @@
 
 Recorded December 2026 on the WoW Forever client. Bag Buddy used to offer it as a "Blizzard" preset and
 imitated it around locked slots; that code was removed in 0.1.84 (it no longer fits the way Bag Buddy
-works). If it is ever needed again, git history before 0.1.84 has it.
+works). Since 0.1.96 the class order is back in `Sort.lua`, for the plain bags with locked slots only.
 
 ## The logic (learned from what the game's sort did with real bags)
 

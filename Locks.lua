@@ -214,7 +214,7 @@ local function Mark(button)
 end
 
 local function RefreshCoin(button, bag, slot)
-    local e = ns.db.showCoin and ns.PlaceOf(bag, slot)
+    local e = ns.db.showCoin and ns.AtLeast("advice") and ns.PlaceOf(bag, slot)
     local discard = e and e.discard or false
     local sell = not discard and e and e.place == "sell" and e.sellTo or nil
     local coin, ah = sell == "vendor", sell == "ah"
@@ -246,7 +246,7 @@ local function RefreshButton(button)
     end
     RefreshCoin(button, bag, slot)
     local locked = ns.IsLocked(bag, slot)
-    button.bagBuddyLock:SetShown(locked and ns.db.showLocks and ns.Full())
+    button.bagBuddyLock:SetShown(locked and ns.db.showLocks and ns.CanLock())
     for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
     -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
     button.bagBuddyCatcher:SetShown(ns.lockMode)
@@ -337,7 +337,7 @@ local function WatchBank()
 end
 
 ns.On("loaded", function()
-    if not ns.AtLeast("advice") then return end
+    if not (ns.AtLeast("advice") or ns.CanLock()) then return end
     Watch(_G.ContainerFrameCombinedBags)
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do
         Watch(_G["ContainerFrame" .. i])

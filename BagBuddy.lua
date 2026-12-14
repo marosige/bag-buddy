@@ -129,6 +129,7 @@ SlashCmdList["BAGBUDDY"] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
     local rest = (msg or ""):match("^%s*%S+%s+(.*)$")
     local packing = cmd == "lock" or cmd == "sort" or cmd == "pack" or cmd == "sellrun"
+    if cmd == "lock" then packing = not ns.CanLock() end
     if packing and not ns.Full() then
         ns.Print("that is part of the full Bag Buddy. Choose it in /bab options.")
     elseif cmd == "help" or cmd == "?" then

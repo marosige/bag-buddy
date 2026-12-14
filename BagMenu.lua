@@ -24,7 +24,7 @@ local function Fill(dropdown, root)
     root:CreateCheckbox("Lock slots",
         function() return ns.lockMode end,
         function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
-    for _, l in ipairs(ns.LOADOUTS) do
+    for _, l in ipairs(ns.Full() and ns.LOADOUTS or {}) do
         root:CreateRadio(l.label,
             function() return ns.LoadoutMode() == l.key end,
             function() ns.SetLoadoutMode(l.key) end)
@@ -36,7 +36,7 @@ local function Fill(dropdown, root)
 end
 
 ns.On("loaded", function()
-    if not ns.Full() then return end
+    if not ns.CanLock() then return end
     if Menu and Menu.ModifyMenu then
         Menu.ModifyMenu("MENU_CONTAINER_FRAME", Fill)            -- separate bags
         Menu.ModifyMenu("MENU_CONTAINER_FRAME_COMBINED", Fill)   -- combined bag

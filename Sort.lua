@@ -22,6 +22,11 @@ local MAX_PASSES = 40
 -- tools; then the campfire kits (best first) and the camp objects
 local CAMP_RANK = { [211527] = 1, [279974] = 3, [279961] = 4, [279981] = 5 }
 
+-- the game's own order (docs/blizzard-sort.md), for the plain bags with locked slots: by item class
+local CLASS_ORDER = { [0] = 1, [2] = 2, [4] = 3, [3] = 4, [7] = 5, [6] = 6, [11] = 7, [9] = 8, [1] = 9,
+    [5] = 10, [12] = 11, [13] = 12, [15] = 13 }
+local HEARTHSTONE = 6948
+
 -- gear goes by the slot it is worn in (two-handers before one-handers)
 local SLOT_ORDER = {}
 for i, loc in ipairs({ "HEAD", "NECK", "SHOULDER", "BODY", "CHEST", "ROBE", "WAIST", "LEGS", "FEET", "WRIST",
@@ -322,7 +327,8 @@ local function ReadSlot(bag, slot)
     local f = e.f
     e.cats = Categories(e)
     e.maxStack, e.isReagent, e.ilvl, e.subClassID = f.maxStack, f.isReagent, f.ilvl, f.subClassID
-    e.classRank = 0   -- (ApplyPlaces sets it from the item's group)
+    -- the game's order; ApplyPlaces puts Bag Buddy's over it
+    e.classRank = e.itemID == HEARTHSTONE and 0 or CLASS_ORDER[f.classID] or 50
     e.slotRank = (f.classID == 2 or f.classID == 4) and SLOT_ORDER[f.equipLoc] or 0
     return e
 end
@@ -496,7 +502,7 @@ local function Plan()
         g.cur = {}
         for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot) end
     end
-    ApplyPlaces(groups, run.scope, run.layout)
+    if run.layout ~= "blizzard" then ApplyPlaces(groups, run.scope, run.layout) end
     local queue, pending = {}, nil
     for _, g in ipairs(groups) do
         local ops, nextRound = ns.PlanSort(g.cur, #g.slots, g.pos)
@@ -583,7 +589,7 @@ function ns.IsSorting()
 end
 
 -- scope "bags" (default): the carried bags; "bank": the open bank (its character or warband tabs).
--- layout "sell": the sell run's layout. onDone: called when it is done; quiet: no chat line.
+-- layout "sell": the sell run's layout; "blizzard": the game's order. onDone: called when it is done; quiet: no chat line.
 function ns.StartSort(scope, bankType, layout, onDone, quiet)
     if run then return end
     scope = scope == "bank" and "bank" or "bags"
@@ -606,3 +612,34 @@ function ns.StartSort(scope, bankType, layout, onDone, quiet)
         scope = scope, bankType = bankType, layout = layout, onDone = onDone, quiet = quiet }
     driver:SetScript("OnUpdate", OnUpdate)
 end
+
+---------------------------------------------------------------------------
+-- Plain bags with lockable slots (below the full level, a setting): the game's cleanup buttons
+-- stay the game's, except where you locked a slot - its sort can't skip one, so ours runs there,
+-- in the game's order
+---------------------------------------------------------------------------
+
+function ns.WrapGameSort()
+    if not C_Container then return end
+    local function Wrap(name, scopeOf)
+        local original = C_Container[name]
+        if type(original) ~= "function" then return end
+        C_Container[name] = function(...)
+            local scope, bankType = scopeOf(...)
+            local bags = scope == "bags" and ns.CarriedBags() or (bankType and ns.BankBags(bankType))
+            if bags and ns.LockedIn(bags) > 0 then
+                ns.StartSort(scope, bankType, "blizzard")
+            else
+                return original(...)
+            end
+        end
+    end
+    Wrap("SortBags", function() return "bags" end)
+    Wrap("SortBank", function(bankType) return "bank", bankType end)
+    Wrap("SortBankBags", function() return "bank", Enum and Enum.BankType and Enum.BankType.Character end)
+    Wrap("SortAccountBankBags", function() return "bank", Enum and Enum.BankType and Enum.BankType.Account end)
+end
+
+ns.On("loaded", function()
+    if not ns.Full() and ns.db.lockSlots then ns.WrapGameSort() end
+end)
