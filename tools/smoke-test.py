@@ -798,6 +798,33 @@ def main():
     g.TEST_RESTORE()
     print("ok: bank buttons")
 
+    # Make Room rows carry their group (Keep needs it); both list windows build and fill
+    lua.execute("""
+        SIZES = { [0] = 4, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
+        for b = 0, 6 do BAGS[b] = {} end
+        BAGS[0][1] = { itemID = 4775, count = 3 }
+        BAGS[0][2] = { itemID = 7001, count = 1 }
+        local widget
+        widget = function() return setmetatable({}, { __index = function(_, k)
+            if tostring(k):find("^bagBuddy") or k == "Inset" or k == "touched" or k == "url" then return nil end
+            if k == "IsShown" or k == "IsMouseOver" then return function() return true end end
+            if k == "GetText" then return function() return "" end end
+            if k:match("^%u") then return function() return widget() end end
+        end }) end
+        local oldCreateFrame = CreateFrame
+        CreateFrame = function() return widget() end
+        PanelTemplates_TabResize, PanelTemplates_SetNumTabs, PanelTemplates_SetTab = function() end, function() end, function() end
+        TEST_RESTORE = function() CreateFrame = oldCreateFrame end
+    """)
+    assert [e.group for e in ns.FindRoom().values()] == ["junk"], "Make Room entries need their group"
+    ns.OpenRoom()
+    ns.NOTES[7001] = lua.table(verdict="junk", note="Worthless: test")
+    ns.OpenCleanup()
+    ns.NOTES[7001] = None
+    g.TEST_RESTORE()
+    assert not [m for m in g.PRINTED.values() if "could not build" in m], list(g.PRINTED.values())
+    print("ok: list windows")
+
     for m in g.PRINTED.values():
         print("  chat:", m)
 

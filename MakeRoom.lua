@@ -60,7 +60,7 @@ function ns.FindRoom()
             if (f.classID == 2 or f.classID == 4) and (f.ilvl or 0) > 0 then table.insert(facts, "Item level " .. f.ilvl) end
             if e.bound then table.insert(facts, ITEM_SOULBOUND or "Soulbound") end
             table.insert(list, {
-                tier = tier, reason = e.reason, meta = table.concat(facts, "  -  "),
+                tier = tier, group = e.group, reason = e.reason, meta = table.concat(facts, "  -  "),
                 bag = e.bag, slot = e.slot, itemID = e.itemID, link = e.link,
                 icon = e.icon, count = e.count, sell = f.price or 0, value = (f.price or 0) * e.count,
                 ilvl = f.ilvl, source = ns.ItemSource and ns.ItemSource(e.itemID),
@@ -75,9 +75,9 @@ end
 -- The window (same look as the review of unneeded items)
 ---------------------------------------------------------------------------
 
-local ROW_H, ROW_W = 88, 494
+local ROW_H, ROW_W = 38, 494
 local BUYBACK_SLOTS = 12
-local TEXT_W = 300
+local TEXT_W = 262
 local INTRO = "Bags full, and no vendor near? What to drop first: junk, then what you would sell, then what belongs in the bank. Nothing is ticked: you choose."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
@@ -154,7 +154,7 @@ local function Row(i)
     line:SetHeight(1)
 
     local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-    check:SetSize(26, 26)
+    check:SetSize(24, 24)
     check:SetPoint("LEFT", 4, 0)
     check:SetScript("OnClick", function(self)
         local e = row.entry
@@ -168,18 +168,20 @@ local function Row(i)
     end)
 
     local icon = CreateFrame("Button", nil, row)
-    icon:SetSize(40, 40)
+    icon:SetSize(30, 30)
     icon:SetPoint("LEFT", check, "RIGHT", 4, 0)
     icon.tex = icon:CreateTexture(nil, "ARTWORK")
     icon.tex:SetAllPoints()
     icon.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    icon.count = icon:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    icon.count:SetPoint("BOTTOMRIGHT", -2, 2)
+    icon.count = icon:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    icon.count:SetPoint("BOTTOMRIGHT", -1, 1)
     icon:SetScript("OnEnter", function(self)
         local e = row.entry
         if not e then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetBagItem(e.bag, e.slot)
+        -- the row is one line: all of it here
+        if row.more then GameTooltip:AddLine(row.more, 1, 0.82, 0, true) end
         GameTooltip:Show()
     end)
     icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -187,25 +189,27 @@ local function Row(i)
     row.icon = icon
 
     row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -8)
+    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -66, -7)
     row.price:SetJustifyH("RIGHT")
+    row.each = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.each:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -66, 6)
+    row.each:SetJustifyH("RIGHT")
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -1)
+    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -1)
     row.name:SetWidth(TEXT_W)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
 
     row.details = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.details:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
+    row.details:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 1)
     row.details:SetWidth(TEXT_W)
     row.details:SetJustifyH("LEFT")
-    row.details:SetJustifyV("TOP")
-    row.details:SetSpacing(2)
+    row.details:SetWordWrap(false)
 
     local keepBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    keepBtn:SetSize(56, 20)
-    keepBtn:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -8, 7)
+    keepBtn:SetSize(52, 20)
+    keepBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     keepBtn:SetText("Keep")
     keepBtn:SetScript("OnClick", function()
         local e = row.entry
@@ -236,16 +240,12 @@ local function Fill(row, e)
     row.icon.tex:SetTexture(e.icon)
     row.icon.count:SetText(e.count > 1 and e.count or "")
     row.name:SetText(e.link or ("item " .. e.itemID))
-    if e.value > 0 then
-        local text = ns.Money(e.value)
-        if e.count > 1 then text = text .. "\n|cff808080" .. ns.Money(e.sell) .. " each|r" end
-        row.price:SetText(text)
-    else
-        row.price:SetText("|cff808080no vendor value|r")
-    end
-    local lines = { e.meta, "|cffa0a0a0" .. (e.reason or "") .. "|r" }
-    if e.source then table.insert(lines, e.source) end   -- who drops it and where (Questie)
-    row.details:SetText(table.concat(lines, "\n"))
+    row.price:SetText(e.value > 0 and ns.Money(e.value) or "|cff808080no value|r")
+    row.each:SetText(e.value > 0 and e.count > 1 and (ns.Money(e.sell) .. " each") or "")
+    local reason = e.reason or ""
+    row.details:SetText(e.meta .. "  |cffa0a0a0" .. reason .. "|r")
+    -- the tooltip: the whole line, and who drops it and where (Questie)
+    row.more = e.meta .. "\n" .. reason .. (e.source and ("\n" .. e.source) or "")
     row.check:SetChecked(checked[Key(e)] and true or false)
     row:Show()
 end

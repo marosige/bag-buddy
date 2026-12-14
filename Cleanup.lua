@@ -583,8 +583,8 @@ end
 -- one tall row per item (icon, name, quest with its levels, zone, and whether the quest is done)
 ---------------------------------------------------------------------------
 
-local ROW_H, ROW_W = 76, 494
-local TEXT_W = 262                  -- name / detail lines (the right column holds price, status, Keep)
+local ROW_H, ROW_W = 38, 494
+local TEXT_W = 262                  -- name / detail line (the right column holds price, status, Keep)
 local INTRO = "Quest items you most likely don't need any more. Deleting is for good: an item with a vendor value can be sold instead."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
@@ -623,8 +623,8 @@ local function LevelText(q)
 end
 
 local STATUS = {
-    done     = "|TInterface\\RaidFrame\\ReadyCheck-Ready:16|t |cff40c040Quest completed|r",
-    notinlog = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:16|t |cffc8c8c8Not in your quest log|r",
+    done     = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t |cff40c040Completed|r",
+    notinlog = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12|t |cffc8c8c8Not in log|r",
 }
 
 -- the link box at the bottom: filled when you hover a row, focused so Ctrl+C (Cmd+C) copies it
@@ -672,7 +672,7 @@ local function Row(i)
     line:SetHeight(1)
 
     local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-    check:SetSize(26, 26)
+    check:SetSize(24, 24)
     check:SetPoint("LEFT", 4, 0)
     check:SetScript("OnClick", function(self)
         local e = row.entry
@@ -686,18 +686,20 @@ local function Row(i)
     end)
 
     local icon = CreateFrame("Button", nil, row)
-    icon:SetSize(40, 40)
+    icon:SetSize(30, 30)
     icon:SetPoint("LEFT", check, "RIGHT", 4, 0)
     icon.tex = icon:CreateTexture(nil, "ARTWORK")
     icon.tex:SetAllPoints()
     icon.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    icon.count = icon:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    icon.count:SetPoint("BOTTOMRIGHT", -2, 2)
+    icon.count = icon:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    icon.count:SetPoint("BOTTOMRIGHT", -1, 1)
     icon:SetScript("OnEnter", function(self)
         local e = row.entry
         if not e then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetBagItem(e.bag, e.slot)
+        -- the row is one line: all of it here
+        if row.more then GameTooltip:AddLine(row.more, 1, 0.82, 0, true) end
         GameTooltip:Show()
     end)
     icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -705,30 +707,28 @@ local function Row(i)
     row.icon = icon
 
     row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -8)
+    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -66, -7)
     row.price:SetJustifyH("RIGHT")
+    row.status = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.status:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -66, 6)
+    row.status:SetJustifyH("RIGHT")
 
+    -- "Keep": this item stays out of the list from now on
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -1)
+    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -1)
     row.name:SetWidth(TEXT_W)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
 
     row.details = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.details:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
+    row.details:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 1)
     row.details:SetWidth(TEXT_W)
     row.details:SetJustifyH("LEFT")
-    row.details:SetJustifyV("TOP")
-    row.details:SetSpacing(2)
+    row.details:SetWordWrap(false)
 
-    row.status = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.status:SetPoint("RIGHT", row, "RIGHT", -8, 2)
-    row.status:SetJustifyH("RIGHT")
-
-    -- "Keep": this item stays out of the list from now on
     local keepBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    keepBtn:SetSize(56, 20)
-    keepBtn:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -8, 7)
+    keepBtn:SetSize(52, 20)
+    keepBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     keepBtn:SetText("Keep")
     keepBtn:SetScript("OnClick", function()
         local e = row.entry
@@ -755,15 +755,16 @@ local function Row(i)
     return row
 end
 
-local QUEST_MARK = "|TInterface\\GossipFrame\\AvailableQuestIcon:14:14:0:-2|t "
+local QUEST_MARK = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12|t "
 
 local function Fill(row, e)
     row.entry = e
     row.icon.tex:SetTexture(e.icon)
     row.icon.count:SetText(e.count > 1 and e.count or "")
     row.name:SetText(e.link or ("item " .. e.itemID))
-    row.price:SetText(e.sell > 0 and ns.Money(e.sell) or "|cff808080no vendor value|r")
-    row.status:SetText(e.state and STATUS[e.state] or "")
+    row.price:SetText(e.sell > 0 and ns.Money(e.sell) or "|cff808080no value|r")
+    local unsure = e.confidence ~= "high" and not e.note
+    row.status:SetText(unsure and "|cffff9a3cNot certain|r" or e.state and STATUS[e.state] or "")
 
     -- detail lines: whatever we know; what we don't know is left out
     local lines = {}
@@ -778,10 +779,9 @@ local function Fill(row, e)
         table.insert(lines, e.note or e.source or "|cffa0a0a0No quest found for this item.|r")
         if e.note and e.source then table.insert(lines, e.source) end
     end
-    if e.confidence ~= "high" and not e.note then
-        table.insert(lines, "|cffff9a3cNot certain: double-check it on Wowhead (hover, then Ctrl+C).|r")
-    end
-    row.details:SetText(table.concat(lines, "\n"))
+    row.details:SetText(table.concat(lines, "  -  "))
+    if unsure then table.insert(lines, "Not certain: double-check it on Wowhead (hover, then Ctrl+C).") end
+    row.more = table.concat(lines, "\n")
     row.check:SetChecked(checked[Key(e)] and true or false)
     row:Show()
 end
