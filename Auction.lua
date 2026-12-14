@@ -14,7 +14,7 @@ local HALF_LIFE = 3       -- days: a day this old counts half
 local MIN_LISTINGS = 3    -- fewer auctions seen in all: no price
 local READ_BATCH = 1000   -- auctions read per frame
 local SUM_BATCH = 300     -- items priced per frame
-local TIMEOUT = 60        -- seconds to wait for the auction house's answer
+local TIMEOUT = 180       -- seconds to wait for the auction house's answer
 
 local function Today()
     return math.floor((GetServerTime and GetServerTime() or time()) / 86400)
@@ -362,13 +362,13 @@ local function Ago(t)
     return math.floor(s / 86400) .. " days ago"
 end
 
--- what the button says: the auction house gives no progress while it gathers the auctions (the long
--- part), so that says "Starting scan" with the seconds; reading them counts percent
+-- what the button says: the auction house gives no progress while it sends the auctions (the long
+-- part), so that says "Waiting for data" with the seconds; reading them counts percent (quickly)
 function ns.ScanText()
     if not scan then return "Scan Prices" end
     local pct = ns.ScanProgress()
     if pct then return "Scanning: " .. pct .. "%" end
-    return "Starting scan: " .. math.floor(scan.waited) .. " s"
+    return "Waiting for data: " .. math.floor(scan.waited) .. " s"
 end
 
 UpdateButton = function()
