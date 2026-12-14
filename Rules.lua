@@ -405,7 +405,7 @@ function ns.BagSlots()
 end
 
 -- that percent in slots: how many stay empty, of how many
-function ns.FreeSlots(percent)
+function ns.KeptSlots(percent)
     local total = ns.BagSlots()
     return math.ceil(total * percent / 100), total
 end

@@ -143,6 +143,13 @@ def main():
         assert err is None, err
     print("ok: %d files compile" % len(TOC_FILES))
 
+    # one name, one function: a second "function ns.X" in a later file silently replaces the first
+    defined = {}
+    for f in TOC_FILES:
+        for name in re.findall(r"^function (ns\.\w+)\(", open(os.path.join(ROOT, f)).read(), re.M):
+            assert name not in defined, "%s is defined in %s and %s" % (name, defined[name], f)
+            defined[name] = f
+
     # never assign a global of the game, not even "X = X or {}": it taints it ("blocked from an
     # action only available to the Blizzard UI")
     for f in TOC_FILES:
@@ -512,6 +519,7 @@ def main():
     # Crafting fills the bags; only Questing and Raid keep free space
     assert ns.FreePercent("craft") == 0 and ns.FreePercent("quest") == 20
     assert not ns.HasFreeSpace("craft") and ns.HasFreeSpace("raid")
+    assert ns.KeptSlots(10)[0] < ns.KeptSlots(20)[0]
 
     # tooltip reasons: one line per sentence (numbers like 1.5 stay whole)
     lines = lambda s: list(ns.ReasonLines(s).values())

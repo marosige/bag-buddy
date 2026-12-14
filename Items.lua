@@ -341,7 +341,7 @@ function ns.RefreshItems()
         col.mark:SetShown(on)
         if col.free then
             local percent = ns.FreePercent(l.key)
-            local slots, total = ns.FreeSlots(percent)
+            local slots, total = ns.KeptSlots(percent)
             col.free.text:SetText("Free " .. percent .. "%")
             col.free.slots:SetText("|cff9d9d9d" .. slots .. "/" .. total .. " slots|r")
         end
@@ -379,7 +379,7 @@ local function Column(f, n, l)
     col.free:SetScript("OnClick", function(self)
         Menu(self, "Free bag space: " .. l.label, function(root)
             for _, p in ipairs(FREE_STEPS) do
-                local slots, total = ns.FreeSlots(p)
+                local slots, total = ns.KeptSlots(p)
                 root:CreateRadio(p .. "%  (" .. slots .. " of " .. total .. " slots)", function() return ns.FreePercent(l.key) == p end,
                     function() ns.SetFreePercent(p, l.key) end)
             end
@@ -389,7 +389,7 @@ local function Column(f, n, l)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Free bag space")
         GameTooltip:AddLine("Pack Bags leaves this much of your bags empty for " .. l.label .. ".", 1, 1, 1, true)
-        local slots, total = ns.FreeSlots(ns.FreePercent(l.key))
+        local slots, total = ns.KeptSlots(ns.FreePercent(l.key))
         GameTooltip:AddLine(slots .. " of your " .. total .. " slots.", 1, 0.82, 0)
         GameTooltip:Show()
     end)
