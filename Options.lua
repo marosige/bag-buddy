@@ -19,7 +19,7 @@ local CHECKS = {
     { key = "confirmSell", level = "full", label = "Show the list before the Sell button sells" },
     { key = "showMinimapButton", level = "lists", label = "Show the minimap button" },
 }
-local LEVEL_W = 126
+local CARD_W, ARROW_W = 112, 22
 
 -- left of each setting's text: the mark or button it turns on (a game file, else the next one)
 local function Coin(t)
@@ -61,50 +61,105 @@ local function Dropdown(f, y, label, fill, text)
     dd:SetSelectionText(text)
 end
 
--- the big icons at the top: how much of Bag Buddy you want
-local function Levels(f)
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOP", 0, -52)
-    title:SetText("What is Bag Buddy to you?")
-    local current
+-- the four levels in the order you can have them, left to right: all up to yours are lit. Each has
+-- its name and a line of what it adds. pick(key) on a click
+local function Cards(parent, y, pick)
+    local rank = 0
     for i, l in ipairs(ns.LEVELS) do
-        local x = (i - 2.5) * LEVEL_W
-        local b = CreateFrame("Button", nil, f)
-        b:SetSize(56, 56)
-        b:SetPoint("TOP", x, -82)
+        if ns.Level() == l.key then rank = i end
+    end
+    local width = #ns.LEVELS * CARD_W + (#ns.LEVELS - 1) * ARROW_W
+    for i, l in ipairs(ns.LEVELS) do
+        local on = i <= rank
+        local x = -width / 2 + (i - 1) * (CARD_W + ARROW_W) + CARD_W / 2
+        local b = CreateFrame("Button", nil, parent)
+        b:SetSize(48, 48)
+        b:SetPoint("TOP", x, y)
         b:SetNormalTexture(l.icon)
         b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-        local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        label:SetPoint("TOP", b, "BOTTOM", 0, -6)
-        label:SetWidth(LEVEL_W - 6)
-        label:SetText(l.label)
-        if ns.Level() == l.key then
-            current = l
+        local name = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        name:SetPoint("TOP", b, "BOTTOM", 0, -8)
+        name:SetWidth(CARD_W)
+        name:SetText(on and l.label or ("|cff808080" .. l.label .. "|r"))
+        local text = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        text:SetPoint("TOP", name, "BOTTOM", 0, -4)
+        text:SetWidth(CARD_W)
+        text:SetText(l.text)
+        if on then
             local frame = b:CreateTexture(nil, "OVERLAY")
             frame:SetPoint("TOPLEFT", -4, 4)
             frame:SetPoint("BOTTOMRIGHT", 4, -4)
             frame:SetTexture("Interface\\Common\\WhiteIconFrame")
             frame:SetVertexColor(1, 0.82, 0)
-            label:SetText("|cffffd100" .. l.label .. "|r")
         else
             b:GetNormalTexture():SetDesaturated(true)
+            b:SetAlpha(0.6)
         end
-        b:SetScript("OnClick", function() ns.ChooseLevel(l.key) end)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:SetText(l.label)
-            GameTooltip:AddLine(l.text, 1, 1, 1, true)
-            if ns.Level() ~= l.key then
-                GameTooltip:AddLine("Click to choose. Reloads the interface.", 0.6, 0.6, 0.6, true)
-            end
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        if i < #ns.LEVELS then
+            local arrow = parent:CreateTexture(nil, "ARTWORK")
+            arrow:SetSize(20, 20)
+            arrow:SetPoint("TOP", x + (CARD_W + ARROW_W) / 2, y - 14)
+            arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+            if i < rank then arrow:SetVertexColor(1, 0.82, 0) else arrow:SetVertexColor(0.4, 0.4, 0.4) end
+        end
+        b:SetScript("OnClick", function() pick(l.key) end)
     end
-    local text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    text:SetPoint("TOP", 0, -172)
-    text:SetWidth(480)
-    text:SetText(current.text)
+end
+
+local function Levels(f)
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOP", 0, -48)
+    title:SetText("What is Bag Buddy to you?")
+    Cards(f, -76, function(key)
+        -- next to another bag addon, auto packing is explained first
+        if key == "full" and ns.OtherBagAddon() then ns.ShowWelcome() else ns.ChooseLevel(key) end
+    end)
+end
+
+---------------------------------------------------------------------------
+-- The same cards in a window of their own: the first time, and next to another bag addon
+---------------------------------------------------------------------------
+
+local welcome
+
+local function CreateWelcome()
+    local ok, f = pcall(CreateFrame, "Frame", "BagBuddyWelcomeWindow", UIParent, "BasicFrameTemplateWithInset")
+    if not ok then f = CreateFrame("Frame", "BagBuddyWelcomeWindow", UIParent) end
+    f:SetSize(560, 270)
+    f:SetPoint("CENTER", 0, 80)
+    f:SetFrameStrata("DIALOG")
+    f:EnableMouse(true)
+    if f.TitleText then f.TitleText:SetText("Bag Buddy") end
+    table.insert(UISpecialFrames, "BagBuddyWelcomeWindow")
+
+    local other = ns.OtherBagAddon()
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOP", 0, -36)
+    title:SetText("What is Bag Buddy to you?")
+    local note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    note:SetPoint("TOP", title, "BOTTOM", 0, -6)
+    note:SetWidth(520)
+    note:SetText(other and ("You also have " .. other .. " on. Auto packing works best on its own: picking it turns "
+        .. other .. " off. Or step back and keep it.") or "Each step adds to the one before it. Click how far to go.")
+    Cards(f, -92, function(key)
+        if not ns.ChooseLevel(key) then f:Hide() end
+    end)
+    local later = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    later:SetPoint("BOTTOM", 0, 14)
+    later:SetText("You can always change that in the settings later.")
+    return f
+end
+
+function ns.ShowWelcome()
+    if not welcome then
+        local ok, result = pcall(CreateWelcome)
+        if not ok then
+            ns.Print("could not build the window: " .. tostring(result))
+            return
+        end
+        welcome = result
+    end
+    welcome:Show()
 end
 
 local function Create()

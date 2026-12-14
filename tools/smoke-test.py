@@ -902,6 +902,7 @@ def main():
     ns.RefreshExceptions()
     ns.SetItemPlace(2589, None)
     ns.OpenSettings()
+    ns.ShowWelcome()
     ns.NOTES[7001] = lua.table(verdict="junk", note="Worthless: test")
     ns.OpenCleanup()
     ns.NOTES[7001] = None

@@ -4,22 +4,25 @@ Bag Buddy - how much of it you want (db.level), each level adding to the one bef
   "prices" + the auction house scan and "AH Price" in item tooltips
   "advice" + where every item should go: the marks on your bags and the tooltip line
   "full"   + Bag Buddy packs: its button on the bags and the bank, the vendor's Sell, the Packing tab
-Full works best on its own, so next to another bag addon it offers to turn that one off.
+Full ("Auto packing") works best on its own, so next to another bag addon it offers to turn that one
+off or to step back. The choice is made on the cards (Options.lua): on the Settings tab, and in a
+window of its own the first time.
 ]]
 
 local ADDON, ns = ...
 
 local OTHERS = { "Bagnon", "Baganator", "ArkInventory", "AdiBags", "Combuctor", "OneBag3", "BetterBags", "LiteBag" }
 
+-- name and text: always shown under each card (Options.lua)
 ns.LEVELS = {
-    { key = "lists", label = "Clean-up only", icon = "Interface\\Icons\\INV_Crate_01",
-      text = "Quest items you can throw away, and Make Room when your bags are full. Nothing else changes." },
-    { key = "prices", label = "+ AH prices", icon = "Interface\\Icons\\INV_Misc_Coin_02",
-      text = "Also scans the auction house and shows the AH Price in item tooltips." },
-    { key = "advice", label = "+ Advice", icon = "Interface\\Icons\\INV_Misc_Note_01",
-      text = "Also says what to do with every item: marks on your bags (auction, vendor, bank ...) and a line in the tooltip." },
-    { key = "full", label = "Full Bag Buddy", icon = "Interface\\Icons\\INV_Misc_Bag_08",
-      text = "Also packs for you: one button sorts your bags and bank, one sells at the vendor, and you set the rules per item." },
+    { key = "lists", label = "Clean-up", icon = "Interface\\Icons\\INV_Crate_01",
+      text = "Throw away old quest items, make room." },
+    { key = "prices", label = "AH prices", icon = "Interface\\Icons\\INV_Misc_Coin_02",
+      text = "Scan the auction house, see prices in tooltips." },
+    { key = "advice", label = "Advice", icon = "Interface\\Icons\\INV_Misc_Note_01",
+      text = "Marks and tooltips say what to do with each item." },
+    { key = "full", label = "Auto packing", icon = "Interface\\Icons\\INV_Misc_Bag_08",
+      text = "Packs your bags and bank for you, sells with one button." },
 }
 
 local RANK = {}
@@ -92,35 +95,25 @@ function ns.SetLevel(level)
     ReloadUI()
 end
 
--- (only add our entry: assigning a global of the game, even to itself, taints it, and the game then
--- blocks things like using an item from the bags)
-StaticPopupDialogs["BAGBUDDY_WHICH_BAGS"] = {
-    text = "Full Bag Buddy works best on its own.\n\nTurn %s off? Or step down: keep it, and let Bag Buddy only advise (change this any time in Bag Buddy's settings).",
-    button1 = "Turn it off",
-    button2 = "Step down",
-    OnAccept = function() ns.SetLevel("full") end,
-    OnCancel = function(_, _, reason)
-        if reason == "clicked" then ns.SetLevel("advice") end
-    end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = false,
-}
-
--- a click on a level in the settings
+-- a click on a card: false when nothing changes, so no reload is needed
 function ns.ChooseLevel(level)
-    if level == "full" and ns.OtherBagAddon() then
-        StaticPopup_Show("BAGBUDDY_WHICH_BAGS", ns.OtherBagAddon())
-    elseif level ~= ns.Level() then
-        ns.SetLevel(level)
+    if level == ns.Level() and not (level == "full" and ns.OtherBagAddon()) then
+        ns.db.level = level
+        return false
     end
+    ns.SetLevel(level)
+    return true
 end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function()
-    local other = ns.OtherBagAddon()
-    if ns.db and other and (not RANK[ns.db.level] or ns.db.level == "full") then
-        StaticPopup_Show("BAGBUDDY_WHICH_BAGS", other)
+    -- the first time, and whenever another bag addon runs next to auto packing
+    local db = ns.db
+    if not (db and ns.ShowWelcome) then return end
+    local chosen = RANK[db.level]
+    if (not chosen and not db.welcomed) or (ns.OtherBagAddon() and (not chosen or db.level == "full")) then
+        db.welcomed = true
+        ns.ShowWelcome()
     end
 end)
