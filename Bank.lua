@@ -221,12 +221,47 @@ local function ShowMenu(owner)
     end)
 end
 
+-- the mode picker next to the button: the three loadouts (Pack Bags) or Selling (a sell run).
+-- Selling is for this visit only; the loadout is the saved one.
+local selling = false
+local button, picker
+
+local function ShowMode()
+    if button then button:SetText(selling and "Sell Run" or "Pack Bags") end
+    if picker then picker:GenerateMenu() end
+end
+
+local function CreatePicker(bank)
+    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, bank, "WowStyle1DropdownTemplate")
+    if not ok then return end
+    dd:SetWidth(140)
+    dd:SetPoint("RIGHT", button, "LEFT", -6, 0)
+    dd:SetupMenu(function(_, root)
+        for _, l in ipairs(ns.LOADOUTS) do
+            root:CreateRadio(l.label,
+                function() return not selling and ns.LoadoutMode() == l.key end,
+                function()
+                    selling = false
+                    ns.SetLoadoutMode(l.key)
+                    ShowMode()
+                end)
+        end
+        root:CreateRadio("Selling", function() return selling end, function()
+            selling = true
+            ShowMode()
+        end)
+    end)
+    dd:SetSelectionText(function() return selling and "Selling" or ns.LoadoutLabel() end)
+    return dd
+end
+
 local made = false
 local function Setup()
     local bank = _G.BankFrame
     if made or not bank then return end
     made = true
     local b = CreateFrame("Button", "BagBuddyPackButton", bank, "UIPanelButtonTemplate")
+    button = b
     b:SetSize(100, 22)
     b:SetText("Pack Bags")
     local search = _G.BankItemSearchBox
@@ -237,14 +272,20 @@ local function Setup()
     end
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, mouse)
-        if mouse == "RightButton" then ShowMenu(self) else ns.Pack("pack") end
+        if mouse == "RightButton" then ShowMenu(self) else ns.Pack(selling and "sell" or "pack") end
     end)
+    picker = CreatePicker(bank)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText("Pack Bags")
-        GameTooltip:AddLine(string.format("Puts away what belongs in the bank, takes out what you carry for %s, then sorts both.",
-            ns.LoadoutLabel()), 1, 1, 1, true)
-        GameTooltip:AddLine("Right-click: sell run, loadout, lock slots.", 0.7, 0.7, 0.7, true)
+        if selling then
+            GameTooltip:SetText("Sell Run")
+            GameTooltip:AddLine("Takes out everything to sell and puts what you keep into the bank.", 1, 1, 1, true)
+        else
+            GameTooltip:SetText("Pack Bags")
+            GameTooltip:AddLine(string.format("Puts away what belongs in the bank, takes out what you carry for %s, then sorts both.",
+                ns.LoadoutLabel()), 1, 1, 1, true)
+        end
+        GameTooltip:AddLine("Right-click: lock slots and more.", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -254,5 +295,14 @@ ns.On("loaded", function()
     Setup()
     local events = CreateFrame("Frame")
     events:RegisterEvent("BANKFRAME_OPENED")
-    events:SetScript("OnEvent", function() C_Timer.After(0, Setup) end)
+    events:RegisterEvent("BANKFRAME_CLOSED")
+    events:SetScript("OnEvent", function(_, event)
+        if event == "BANKFRAME_CLOSED" then
+            selling = false
+            ShowMode()
+        else
+            C_Timer.After(0, Setup)
+        end
+    end)
+    ns.On("rulesChanged", ShowMode)
 end)

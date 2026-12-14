@@ -18,7 +18,7 @@ Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/des
 - **Marks in the bags**: a coin on what to sell to a vendor, a gavel on what to sell at the auction house.
 - **Quest items you can throw away** (the Quest Items tab is sure) get a small red X and go to the bottom right corner of the bags.
 - **Locked slots**: bag menu > *Lock slots*, then click a slot. Nothing ever moves a locked slot.
-- **At the bank**: **Pack Bags** (left of the bank's search box) puts away what belongs in the bank, takes out what your loadout wants and sorts both. Right-click: **Sell Run** - everything to sell comes out (auction items at the top, vendor items at the bottom), the rest goes in.
+- **At the bank**: pick a mode (*Questing*, *Dungeons & Raids*, *Crafting* or *Selling*) next to the button. **Pack Bags** (left of the bank's search box; *Sell Run* when Selling) puts away what belongs in the bank, takes out what your loadout wants and sorts both. Right-click: **Sell Run** - everything to sell comes out (auction items at the top, vendor items at the bottom), the rest goes in.
 - **At a vendor**: **Sell** (next to the vendor's filter) sells everything marked with a coin.
 - **Item tooltips** say when an item belongs in the bank, should be sold or (quest items) thrown away, and why.
 

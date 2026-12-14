@@ -66,7 +66,7 @@ else (the Hearthstone, camp, food, potions, gathering tools) belongs in the bank
     says why.
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
   - **Quest Items**: quest items you no longer need.
-- **Bank**: **Pack Bags** left of the bank's search box: what belongs in the bank goes in, what the
+- **Bank**: a mode picker (Questing, Dungeons & Raids, Crafting, Selling) and, next to it, **Pack Bags** left of the bank's search box; with Selling the button is **Sell Run**. Pack Bags: what belongs in the bank goes in, what the
   loadout wants comes out, both are sorted. Right-click: **Sell Run** (what you keep goes into the
   bank, everything to sell comes out: auction items from the top, vendor items from the bottom).
 - **Vendor**: a button next to the game's Sell All Junk button sells everything marked Sell that a

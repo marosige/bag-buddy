@@ -190,9 +190,8 @@ local function Mark(button)
     holder.ah = holder:CreateTexture(nil, "OVERLAY")
     holder.ah:SetPoint("TOPLEFT", 1, -1)
     holder.ah:SetSize(15, 15)
-    if not ns.SetAtlas(holder.ah, "Auctioneer") then
-        holder.ah:SetTexture("Interface\\Minimap\\Tracking\\Auctioneer")
-    end
+    -- our own (tools/make-gavel.py): the game's auctioneer icon is coins, too much like the junk coin
+    holder.ah:SetTexture("Interface\\AddOns\\BagBuddy\\gavel.tga")
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(13, 13)
