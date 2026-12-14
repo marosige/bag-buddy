@@ -766,6 +766,7 @@ def main():
     ns.MarkDirty()
     assert ns.DiscardSet()[victim] and ns.PlaceOf(0, 1).discard, "marked"
     assert not ns.PlaceOf(0, 2).discard
+    assert "Worthless" in ns.PlaceOf(0, 1).verdict.reason, "the tooltip's reason"
     g.C_Container.SortBags()
     drive()
     assert [g.BAGS[0][i].itemID if g.BAGS[0][i] else None for i in range(1, 5)] == [6948, None, 4775, victim], \

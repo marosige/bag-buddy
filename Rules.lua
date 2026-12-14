@@ -702,14 +702,23 @@ function ns.Evaluate(bags, ctx)
     return ns.Decide(entries, ctx or ns.Context())
 end
 
--- items in your bags the Quest Items tab is sure you can throw away: [itemID] = true
-function ns.DiscardSet()
+-- what the Quest Items tab says about the items in your bags: [itemID] = its entry
+function ns.QuestVerdicts()
     local set = {}
     if not ns.FindUnneeded then return set end
     local ok, list = pcall(ns.FindUnneeded)
     if not ok then return set end
     for _, u in ipairs(list) do
-        if u.confidence == "high" then set[u.itemID] = true end
+        set[u.itemID] = set[u.itemID] or u   -- the list has the surest first
+    end
+    return set
+end
+
+-- the ones it is sure you can throw away: [itemID] = true
+function ns.DiscardSet()
+    local set = {}
+    for itemID, u in pairs(ns.QuestVerdicts()) do
+        if u.confidence == "high" then set[itemID] = true end
     end
     return set
 end
@@ -720,9 +729,10 @@ local places, dirty = {}, true
 local function Rebuild()
     wipe(places)
     local bags = ns.CarriedBags()
-    local discard = ns.DiscardSet()
+    local verdicts = ns.QuestVerdicts()
     for _, e in ipairs(ns.Evaluate(bags)) do
-        e.discard = discard[e.itemID] or nil
+        e.verdict = verdicts[e.itemID]
+        e.discard = (e.verdict and e.verdict.confidence == "high") or nil
         places[e.bag .. ":" .. e.slot] = e
     end
     if ns.BankOpen() and ns.BankBags then
@@ -879,10 +889,18 @@ ns.On("loaded", function()
 end)
 
 ---------------------------------------------------------------------------
--- One tooltip line for items Bag Buddy would bank or sell
+-- One tooltip line for items Bag Buddy would bank, sell or throw away
 ---------------------------------------------------------------------------
 
 local PLACE_COLOR = { bank = "ffffd100", sell = "ffff8040" }
+
+-- why a quest item can go, in words
+local function QuestWhy(u)
+    local name = u.quest and u.quest.name
+    if name and u.state == "done" then return "you already completed its quest, " .. name .. "." end
+    if name and u.state == "notinlog" then return "its quest, " .. name .. ", is not in your log." end
+    return u.reason or ""
+end
 
 local function OnItemTooltip(tooltip)
     if not ns.db or not ns.db.showTooltip or tooltip ~= GameTooltip then return end
@@ -896,7 +914,13 @@ local function OnItemTooltip(tooltip)
     end
     if not (bag and slot) then return end
     local e = ns.PlaceOf(bag, slot)
-    if not (e and PLACE_COLOR[e.place]) then return end
+    if not e then return end
+    if e.verdict then
+        local what = e.discard and "|cffff4040Throw away|r" or "|cffff9a3cMaybe not needed|r"
+        tooltip:AddLine("|cff66ccffBag Buddy:|r " .. what .. " - " .. QuestWhy(e.verdict), 1, 1, 1, true)
+        return
+    end
+    if not PLACE_COLOR[e.place] then return end
     local where = e.place == "sell" and (e.sellTo == "ah" and "Sell (auction house)" or "Sell") or ns.PLACE_TEXT[e.place]
     tooltip:AddLine("|cff66ccffBag Buddy:|r |c" .. PLACE_COLOR[e.place] .. where .. "|r - " .. e.reason, 1, 1, 1, true)
 end

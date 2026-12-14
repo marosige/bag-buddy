@@ -20,7 +20,7 @@ Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/des
 - **Locked slots**: bag menu > *Lock slots*, then click a slot. Nothing ever moves a locked slot.
 - **At the bank**: **Pack Bags** (left of the bank's search box) puts away what belongs in the bank, takes out what your loadout wants and sorts both. Right-click: **Sell Run** - everything to sell comes out (auction items at the top, vendor items at the bottom), the rest goes in.
 - **At a vendor**: **Sell** (next to the vendor's filter) sells everything marked with a coin.
-- **Item tooltips** say when an item belongs in the bank or should be sold, and why.
+- **Item tooltips** say when an item belongs in the bank, should be sold or (quest items) thrown away, and why.
 
 ## Commands
 

@@ -71,7 +71,8 @@ out. Switch in the bag menu, the bank button's menu or the Bag Buddy window.
   bank, everything to sell comes out: auction items from the top, vendor items from the bottom).
 - **Vendor**: a button next to the game's Sell All Junk button sells everything marked Sell that a
   vendor buys (asks first when more than 12, the buyback limit).
-- **Item tooltips**: one line for items Bag Buddy would bank or sell, with the reason.
+- **Item tooltips**: one line for items Bag Buddy would bank or sell, and for the quest items the
+  Quest Items tab lists (throw away / maybe not needed), with the reason.
 - **Settings** (Settings > AddOns > Bag Buddy): a handful of switches; Sort order on its own page.
 
 ## Sorting
