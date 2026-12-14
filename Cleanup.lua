@@ -583,8 +583,8 @@ end
 -- one tall row per item (icon, name, quest with its levels, zone, and whether the quest is done)
 ---------------------------------------------------------------------------
 
-local ROW_H, ROW_W = 38, 494
-local TEXT_W = 262                  -- name / detail line (the right column holds price, status, Keep)
+local ROW_H, ROW_W = 50, 516
+local TEXT_W = 296                  -- name / detail line (the right column holds price, status, Keep)
 local INTRO = "Quest items you most likely don't need any more. Deleting is for good: an item with a vendor value can be sold instead."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
@@ -686,7 +686,7 @@ local function Row(i)
     end)
 
     local icon = CreateFrame("Button", nil, row)
-    icon:SetSize(30, 30)
+    icon:SetSize(36, 36)
     icon:SetPoint("LEFT", check, "RIGHT", 4, 0)
     icon.tex = icon:CreateTexture(nil, "ARTWORK")
     icon.tex:SetAllPoints()
@@ -707,24 +707,25 @@ local function Row(i)
     row.icon = icon
 
     row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -66, -7)
+    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -66, -11)
     row.price:SetJustifyH("RIGHT")
     row.status = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.status:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -66, 6)
+    row.status:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -66, 11)
     row.status:SetJustifyH("RIGHT")
 
     -- "Keep": this item stays out of the list from now on
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -1)
+    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 3)
     row.name:SetWidth(TEXT_W)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
 
     row.details = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.details:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 1)
+    row.details:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
     row.details:SetWidth(TEXT_W)
     row.details:SetJustifyH("LEFT")
-    row.details:SetWordWrap(false)
+    row.details:SetJustifyV("TOP")
+    row.details:SetMaxLines(2)
 
     local keepBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     keepBtn:SetSize(52, 20)
@@ -779,7 +780,7 @@ local function Fill(row, e)
         table.insert(lines, e.note or e.source or "|cffa0a0a0No quest found for this item.|r")
         if e.note and e.source then table.insert(lines, e.source) end
     end
-    row.details:SetText(table.concat(lines, "  -  "))
+    row.details:SetText(table.concat(lines, "\n"))   -- quest, then zone
     if unsure then table.insert(lines, "Not certain: double-check it on Wowhead (hover, then Ctrl+C).") end
     row.more = table.concat(lines, "\n")
     row.check:SetChecked(checked[Key(e)] and true or false)

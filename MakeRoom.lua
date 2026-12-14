@@ -75,9 +75,9 @@ end
 -- The window (same look as the review of unneeded items)
 ---------------------------------------------------------------------------
 
-local ROW_H, ROW_W = 38, 494
+local ROW_H, ROW_W = 50, 516
 local BUYBACK_SLOTS = 12
-local TEXT_W = 262
+local TEXT_W = 296
 local INTRO = "Bags full, and no vendor near? What to drop first: junk, then what you would sell, then what belongs in the bank. Nothing is ticked: you choose."
 local window, rows, entries = nil, {}, {}
 local checked = {}   -- "bag:slot:itemID" -> true
@@ -168,7 +168,7 @@ local function Row(i)
     end)
 
     local icon = CreateFrame("Button", nil, row)
-    icon:SetSize(30, 30)
+    icon:SetSize(36, 36)
     icon:SetPoint("LEFT", check, "RIGHT", 4, 0)
     icon.tex = icon:CreateTexture(nil, "ARTWORK")
     icon.tex:SetAllPoints()
@@ -189,23 +189,24 @@ local function Row(i)
     row.icon = icon
 
     row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -66, -7)
+    row.price:SetPoint("TOPRIGHT", row, "TOPRIGHT", -66, -11)
     row.price:SetJustifyH("RIGHT")
     row.each = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.each:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -66, 6)
+    row.each:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -66, 11)
     row.each:SetJustifyH("RIGHT")
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -1)
+    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 3)
     row.name:SetWidth(TEXT_W)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
 
     row.details = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.details:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 1)
+    row.details:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
     row.details:SetWidth(TEXT_W)
     row.details:SetJustifyH("LEFT")
-    row.details:SetWordWrap(false)
+    row.details:SetJustifyV("TOP")
+    row.details:SetMaxLines(2)
 
     local keepBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     keepBtn:SetSize(52, 20)
@@ -243,7 +244,7 @@ local function Fill(row, e)
     row.price:SetText(e.value > 0 and ns.Money(e.value) or "|cff808080no value|r")
     row.each:SetText(e.value > 0 and e.count > 1 and (ns.Money(e.sell) .. " each") or "")
     local reason = e.reason or ""
-    row.details:SetText(e.meta .. "  |cffa0a0a0" .. reason .. "|r")
+    row.details:SetText(e.meta .. "\n|cffa0a0a0" .. reason .. "|r")
     -- the tooltip: the whole line, and who drops it and where (Questie)
     row.more = e.meta .. "\n" .. reason .. (e.source and ("\n" .. e.source) or "")
     row.check:SetChecked(checked[Key(e)] and true or false)
