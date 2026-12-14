@@ -21,6 +21,25 @@ local PLACE_DIM = { bags = "ff9d9d9d", stay = "ff9d9d9d", bank = "ffa38a2a", sel
 local AMOUNTS = { best = { 0, 1, 2, 3, 4, 6, -1 }, each = { 0, 1, 2, 3, -1 } }
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
 local ROLES = { { "both", "Melee and caster" }, { "melee", "Melee" }, { "caster", "Caster" } }
+-- the game's own icons for the settings
+local ICONS = "Interface\\Icons\\"
+local LOADOUT_ICON = { quest = "Interface\\GossipFrame\\AvailableQuestIcon", raid = ICONS .. "INV_Misc_Head_Dragon_01",
+    craft = ICONS .. "Trade_BlackSmithing" }
+local function Inline(icon) return "|T" .. icon .. ":14:14|t " end
+
+-- an icon in a thin gold frame
+local function Icon(parent, size, texture)
+    local tex = parent:CreateTexture(nil, "ARTWORK")
+    tex:SetSize(size, size)
+    tex:SetTexture(texture)
+    if texture:find("Icons", 1, true) then tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    local border = parent:CreateTexture(nil, "OVERLAY")
+    border:SetPoint("TOPLEFT", tex, "TOPLEFT", -1, 1)
+    border:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", 1, -1)
+    border:SetTexture("Interface\\Common\\WhiteIconFrame")
+    border:SetVertexColor(0.82, 0.66, 0.22)
+    return tex
+end
 
 local window
 local headers, rows = {}, {}
@@ -335,7 +354,7 @@ local function CreateItemsWindow()
     -- the settings of Pack Bags, in a box of their own: a label over each dropdown, two to a row
     local box = CreateFrame("Frame", nil, f)
     box:SetPoint("TOPLEFT", 70, -28)
-    box:SetSize(478, 108)
+    box:SetSize(478, 118)
     local ok, border = pcall(CreateFrame, "Frame", nil, box, "InsetFrameTemplate")
     if ok and border then
         border:SetAllPoints()
@@ -345,48 +364,60 @@ local function CreateItemsWindow()
         bg:SetAllPoints()
         bg:SetColorTexture(0, 0, 0, 0.25)
     end
-    local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("TOPLEFT", 12, -8)
+    local logo = Icon(box, 18, ICONS .. "INV_Misc_Bag_08")
+    logo:SetPoint("TOPLEFT", 12, -8)
+    local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("LEFT", logo, "RIGHT", 7, 0)
     title:SetText("Pack Bags")
+    local line = box:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    line:SetPoint("RIGHT", box, "RIGHT", -12, 0)
+    line:SetHeight(1)
+    line:SetColorTexture(0.82, 0.66, 0.22, 0.5)
 
-    local function Add(col, row, label, menu, text)
-        local x, y = 12 + col * 232, -26 - row * 40
-        local caption = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        caption:SetPoint("TOPLEFT", x, y)
+    local function Add(col, row, icon, label, menu, text)
+        local x, y = 14 + col * 232, -32 - row * 42
+        local tex = Icon(box, 30, icon)
+        tex:SetPoint("TOPLEFT", x, y - 4)
+        local caption = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        caption:SetPoint("TOPLEFT", x + 38, y)
         caption:SetText(label)
-        local dd = Dropdown(box, 222)
+        local dd = Dropdown(box, 180)
         if not dd then return nil end
-        dd:SetPoint("TOPLEFT", x, y - 12)
+        dd:SetPoint("TOPLEFT", x + 37, y - 12)
         dd:SetupMenu(menu)
         dd:SetSelectionText(text)
         table.insert(f.dropdowns, dd)
         return dd
     end
 
-    Add(0, 0, "Loadout", function(_, root)
+    Add(0, 0, ICONS .. "INV_Misc_Map_01", "Loadout", function(_, root)
         for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(l.label, function() return ns.LoadoutMode() == l.key end,
+            root:CreateRadio(Inline(LOADOUT_ICON[l.key]) .. l.label, function() return ns.LoadoutMode() == l.key end,
                 function() ns.SetLoadoutMode(l.key) end)
         end
-    end, function() return ns.LoadoutLabel() end)
+    end, function() return Inline(LOADOUT_ICON[ns.LoadoutMode()]) .. ns.LoadoutLabel() end)
 
-    Add(1, 0, "Keep this much of your bags free", function(_, root)
+    Add(1, 0, ICONS .. "INV_Misc_Bag_10", "Keep this much of your bags free", function(_, root)
         for _, n in ipairs(FREE_STEPS) do
             root:CreateRadio(n .. "%", function() return ns.FreePercent() == n end, function() ns.SetFreePercent(n) end)
         end
     end, function() return ns.FreePercent() .. "%" end)
 
-    Add(0, 1, "Sell at auction when it pays more by", function(_, root)
+    Add(0, 1, ICONS .. "INV_Misc_Coin_01", "Sell at auction if it pays more by", function(_, root)
         local money = GetMoney and GetMoney() or 0
         for _, n in ipairs(ns.AH_SHARES) do
             root:CreateRadio(Percent(n) .. " of your money |cff808080(" .. ns.Money(ns.AHMinGain(money, n)) .. ")|r",
                 function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
         end
-    end, function() return Percent(ns.AHShare()) .. " of your money" end)
+    end, function()
+        local money = GetMoney and GetMoney() or 0
+        return Percent(ns.AHShare()) .. "  |cffffffff(" .. ns.Money(ns.AHMinGain(money, ns.AHShare())) .. ")|r"
+    end)
 
     local _, class = UnitClass("player")
     if ns.HYBRID[class] then
-        Add(1, 1, "Gear for", function(_, root)
+        Add(1, 1, ICONS .. "INV_Chest_Chain", "Gear for", function(_, root)
             for _, r in ipairs(ROLES) do
                 root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
                     function() ns.SetGearRole(r[1]) end)
@@ -400,7 +431,7 @@ local function CreateItemsWindow()
 
     local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
     search:SetSize(200, 20)
-    search:SetPoint("TOPLEFT", 18, -142)
+    search:SetPoint("TOPLEFT", 18, -152)
     search:SetScript("OnTextChanged", function(self)
         if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
         ns.RefreshItems()
@@ -416,7 +447,7 @@ local function CreateItemsWindow()
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -170)
+        inset:SetPoint("TOPLEFT", 8, -180)
         inset:SetPoint("BOTTOMRIGHT", -6, 40)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -424,7 +455,7 @@ local function CreateItemsWindow()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
     else
-        scroll:SetPoint("TOPLEFT", 14, -174)
+        scroll:SetPoint("TOPLEFT", 14, -184)
         scroll:SetPoint("BOTTOMRIGHT", -34, 44)
     end
     local content = CreateFrame("Frame", nil, scroll)
