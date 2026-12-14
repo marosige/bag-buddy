@@ -119,11 +119,14 @@ function ns.ItemsMenu(owner)
     end)
 end
 
--- a small button in the title bar, above its click area (that one opens the bag menu)
-local function TitleButton(parent, size)
+-- a small button in the title bar, as high as the close X: the frame's border (with the title bar's
+-- art) is drawn at level 500 and the title at 510 (PortraitFrameBaseTemplate), and the title's click
+-- area opens the bag menu
+local function TitleButton(parent, size, close)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(size, size)
-    b:SetFrameLevel(parent:GetFrameLevel() + 10)
+    local title = parent.TitleContainer
+    b:SetFrameLevel(math.max(close:GetFrameLevel(), title and title:GetFrameLevel() or 0) + 2)
     b:SetScript("OnLeave", HideTooltip)
     return b
 end
@@ -136,7 +139,7 @@ local function TitleBar(frame)
     titleBar:SetPoint("RIGHT", close, "LEFT")
 
     -- the gear: Bag Buddy's settings (the game's own gear, as on the raid frame manager)
-    local gear = TitleButton(frame, 18)
+    local gear = TitleButton(frame, 18, close)
     gear:SetPoint("RIGHT", close, "LEFT", -1, 0)
     local icon = gear:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints()
@@ -157,7 +160,7 @@ local function TitleBar(frame)
     end)
 
     -- your character: the menu of your bank and your other characters' items
-    local who = TitleButton(frame, 18)
+    local who = TitleButton(frame, 18, close)
     who:SetPoint("RIGHT", gear, "LEFT", -4, 0)
     local face = who:CreateTexture(nil, "ARTWORK")
     face:SetAllPoints()
