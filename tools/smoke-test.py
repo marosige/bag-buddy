@@ -552,17 +552,26 @@ def main():
     default = keys()
     assert ns.SortRank(279981, 0, "Basic Campfire Kit") == ns.SortRank(1710, 0, "Greater Healing Potion"), \
         "Blizzard's order has no camping group"
-    ns.MoveSortCategory(3, -1)   # camping gear above consumables
-    assert keys()[1:3] == ["camping", "consumables"] and sorted(keys()) == sorted(default), keys()
-    assert ns.SortRank(6948, 15, "Hearthstone") < ns.SortRank(4470, 7, "Simple Wood") \
-        < ns.SortRank(1710, 0, "Greater Healing Potion") < ns.SortRank(3192, 2, "Sword")
+    ns.MoveSortCategory(4, -1)   # camping gear above the other consumables
+    assert keys()[1:4] == ["health", "camping", "consumables"] and sorted(keys()) == sorted(default), keys()
+    assert ns.SortRank(6948, 15, "Hearthstone") < ns.SortRank(1710, 0, "Greater Healing Potion", 1) \
+        < ns.SortRank(4470, 7, "Simple Wood") < ns.SortRank(3013, 0, "Scroll of Protection", 4) < ns.SortRank(3192, 2, "Sword")
+    # a saved list from before a category existed: it goes before its default neighbour
+    saved = db.sortOrder
+    db.sortOrder = lua.table_from(["hearthstone", "camping", "consumables", "weapons"])
+    assert keys()[:4] == ["hearthstone", "camping", "health", "consumables"], keys()
+    db.sortOrder = saved
     camp = [ns.SortRank(i, c, n) for i, c, n in ((211527, 15, "Cozy Sleeping Bag"), (279981, 0, "Basic Campfire Kit"),
         (4470, 7, "Simple Wood"), (279979, 0, "Camp Chair"))]
     assert camp == sorted(camp) and len(set(camp)) == 4, camp
-    assert ns.ItemCategory(14542, 0, "Kravel's Crate", 8) == "other" and ns.ItemCategory(3531, 0, "Heavy Wool Bandage", 7) == "consumables"
+    assert ns.ItemCategory(14542, 0, "Kravel's Crate", 8) == "other" and ns.ItemCategory(3531, 0, "Heavy Wool Bandage", 7) == "health"
     assert ns.ItemCategory(279979, 0, "Camp Chair", 8) == "camping"
-    cons = [ns.SortRank(1, 0, "x", s) for s in (7, 5, 1, 4)]   # bandage, food, potion, scroll
-    assert cons == sorted(cons) and len(set(cons)) == 4, cons
+    lua.execute('GetItemSpell = function(id) return id == 159 and "Drink" or "Food" end')
+    hm = [ns.SortRank(i, 0, n, c) for i, n, c in ((929, "Healing Potion", 1), (3827, "Mana Potion", 1),
+        (3531, "Heavy Wool Bandage", 7), (117, "Tough Jerky", 5), (159, "Refreshing Spring Water", 5))]
+    assert hm == sorted(hm) and len(set(hm)) == 5, hm
+    assert ns.ItemCategory(5509, 0, "Healthstone", 8) == "health"
+    assert ns.ItemCategory(2459, 0, "Swiftness Potion", 1) == "consumables"
     assert ns.ItemCategory(1, 0, "Fish Bowl") == "camping" and ns.ItemCategory(1, 12, "Anvil") == "quest"
     # no locks, own order: still ours
     saved_pins, db.pins["Tester-Realm"] = db.pins["Tester-Realm"], lua.table()

@@ -17,7 +17,8 @@ local HEARTHSTONE = 6948
 -- those items stay where their item class puts them.
 local CATEGORIES = {
     { key = "hearthstone", label = "Hearthstone" },
-    { key = "consumables", label = "Consumables", classes = { 0 } },
+    { key = "health", label = "Health and mana" },   -- not a group of the game's either
+    { key = "consumables", label = "Other consumables", classes = { 0 } },
     { key = "camping", label = "Camping gear" },
     { key = "weapons", label = "Weapons", classes = { 2 } },
     { key = "armor", label = "Armor", classes = { 4 } },
@@ -63,13 +64,26 @@ local CAMPING_RANK = {
 }
 local CAMPING_REST = 6
 
--- inside consumables, by subclass: bandages, food and drink, potions, elixirs, flasks, scrolls, the rest
-local CONSUMABLE_RANK = { [7] = 1, [5] = 2, [1] = 3, [2] = 4, [3] = 5, [4] = 6 }
-local CONSUMABLE_REST = 7
+-- inside health and mana: healing potions and healthstones, mana potions, bandages, food, drink
+local function HealthRank(itemID, name, subClassID)
+    if subClassID == 7 then return 3 end
+    if subClassID == 5 then
+        local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+        return getSpell and getSpell(itemID) == "Drink" and 5 or 4
+    end
+    name = name or ""
+    if name:find("Healing Potion") or name:find("Healthstone") or name:find("Rejuvenation Potion") then return 1 end
+    if name:find("Mana Potion") then return 2 end
+end
+
+-- inside the other consumables, by subclass: elixirs, flasks, scrolls, the rest
+local CONSUMABLE_RANK = { [2] = 1, [3] = 2, [4] = 3 }
+local CONSUMABLE_REST = 4
 
 function ns.ItemCategory(itemID, classID, name, subClassID)
     if itemID == HEARTHSTONE then return "hearthstone" end
     if CAMPING_ITEMS[itemID] or (classID == 0 and CAMPING_NAMES[name]) then return "camping" end
+    if classID == 0 and HealthRank(itemID, name, subClassID) then return "health" end
     -- the game's consumable "Other" is crates, writs and the like: nothing you consume
     if classID == 0 and subClassID == 8 then return "other" end
     return BY_CLASS[classID] or "other"
@@ -84,8 +98,18 @@ function ns.SortOrderList()
             seen[key] = true
         end
     end
-    for i, c in ipairs(CATEGORIES) do
-        if not seen[c.key] then table.insert(list, math.min(i, #list + 1), c.key) end
+    -- a missing one goes right before the category that follows it by default
+    for i = #CATEGORIES, 1, -1 do
+        local key = CATEGORIES[i].key
+        if not seen[key] then
+            local at = #list + 1
+            local after = CATEGORIES[i + 1]
+            for k, other in ipairs(list) do
+                if after and other == after.key then at = k end
+            end
+            table.insert(list, at, key)
+            seen[key] = true
+        end
     end
     return list
 end
@@ -100,6 +124,7 @@ function ns.SortRank(itemID, classID, name, subClassID)
     if not ns.db.sortOrder then return base end
     local category = ns.ItemCategory(itemID, classID, name, subClassID)
     if category == "camping" then base = CAMPING_RANK[itemID] or CAMPING_REST end
+    if category == "health" then base = HealthRank(itemID, name, subClassID) end
     if category == "consumables" then base = CONSUMABLE_RANK[subClassID] or CONSUMABLE_REST end
     for i, key in ipairs(ns.SortOrderList()) do
         if key == category then return i * 100 + base end
@@ -154,8 +179,9 @@ function ns.BuildSortOrderPage(category)
         local list = ns.SortOrderList()
         for i, row in ipairs(rows) do
             local label = ns.CategoryLabel(list[i])
-            -- in Blizzard's order camping gear is not kept together
-            if not own and list[i] == "camping" then
+            -- in Blizzard's order camping gear and health and mana are not kept together
+            if not own and list[i] == "consumables" then label = "Consumables" end
+            if not own and (list[i] == "camping" or list[i] == "health") then
                 label = "|cff808080" .. label .. " (not a group of its own in Blizzard's order)|r"
             end
             row.label:SetText(label)
