@@ -447,15 +447,13 @@ def main():
     decide(ctx(items={2589: "bags"}), e)
     assert e.place == "sell" and not e.yours, "Custom: automatic by default"
     assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "bags", "your choice for the item"
-    assert one(ctx(items={2589: "bags"}, groups={"cloth": "bank"}), itemID=2589, cls=7, sub=5)[1] == "bags"
-    assert one(ctx(groups={"cloth": "bank"}), itemID=2589, cls=7, sub=5)[1] == "bank"
+    assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "bags"
     # a choice for one item turns its Automatic group to Custom
     ns.SetItemPlace(2589, "bags", "cloth", "raid")
     assert db.loadout.raid["items"][2589] == "bags" and db.loadout.quest["items"][2589] is None
     ns.SetItemPlace(2589, "bank")
     assert db.loadout.quest["items"][2589] == "bank" and db.loadout.craft["items"][2589] == "bank"
     ns.SetItemPlace(2589, None)
-    assert one(ctx(groups={"healing": "bank"}), cls=0, sub=1, spell=441)[1] == "bank"
     print("ok: rules for classes, professions and levels")
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction
@@ -483,7 +481,6 @@ def main():
     assert sold(ctx(ah={2589: 60}), count=20, **cloth) == "ah"
     assert sold(ctx(items={2589: "vendor"}, ah={2589: 60}), count=20, **cloth) == "vendor"
     assert sold(ctx(items={2589: "auction"}), count=1, **cloth) == "ah"
-    assert sold(ctx(groups={"cloth": "auction"}), count=1, **cloth) == "ah"
     # the bar grows with your money: 20 Light Leather, 4s 22c more at auction
     leather = dict(itemID=2318, cls=7, sub=6, price=15, stack=20, count=20)
     assert sold(ctx(ah={2318: 38}, money=100000), **leather) == "ah", "0.1% of 10 gold is 1s"

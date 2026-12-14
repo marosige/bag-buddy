@@ -2,7 +2,7 @@
 Bag Buddy - where every item belongs: Bags, Bank or Sell (docs/design.md).
 Facts come from the game and are cached per item. ns.Decide (pure) turns them into a place and a
 one-line reason, from your class, level, professions, what you wear, the loadout's amounts and your
-own choices (BagBuddyDB.items for one item, BagBuddyDB.groups for a whole group).
+own choice for one item (BagBuddyDB.loadout[mode].items).
 The item and spell ids below were checked on Wowhead's Forever data (see docs/design.md).
 ]]
 
@@ -373,16 +373,8 @@ end
 
 -- the amount of a group in a loadout (stacks, pieces for camping; -1 = all)
 function ns.Amount(group, mode)
-    mode = mode or ns.LoadoutMode()
-    local saved = ns.db.loadout[mode].amounts[group]
-    if saved ~= nil then return saved end
     local g = ns.GROUP[group]
-    return g and g[mode] or 0
-end
-
-function ns.SetAmount(group, value, mode)
-    ns.db.loadout[mode or ns.LoadoutMode()].amounts[group] = value
-    ns.Fire("rulesChanged")
+    return g and g[mode or ns.LoadoutMode()] or 0
 end
 
 function ns.FreePercent(mode)
@@ -426,7 +418,6 @@ function ns.Context(mode)
         role = ns.db.gearRole or "both",
         mode = mode,
         items = ns.db.loadout[mode].items,
-        groups = ns.db.loadout[mode].groups,
         mats = ns.db.profMats[ns.CharKey()],
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
@@ -687,13 +678,11 @@ function ns.Decide(entries, ctx)
             place, reason = "bank", "Not needed for crafting."
         end
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
-        -- your choice for the item, else for its group, else the rules (all per loadout)
-        local whole = ctx.groups[group]
-        local own = ctx.items[e.itemID]
-        local choice = own or whole
+        -- your choice for this item (per loadout), else the rules
+        local choice = ctx.items[e.itemID]
         if choice then
             e.place, e.yours = choice, true
-            e.reason = own and "Your choice." or ("Your choice for " .. ns.GROUP[group].label:lower() .. ".")
+            e.reason = "Your choice."
             if choice == "vendor" or choice == "auction" then
                 e.place, e.forceSellTo = "sell", choice == "auction" and "ah" or "vendor"
             end
@@ -926,11 +915,6 @@ function ns.SetItemPlace(itemID, place, group, mode)
     ns.Fire("rulesChanged")
 end
 
-function ns.SetGroupPlace(group, place, mode)
-    EachLoadout(mode, function(l) l.groups[group] = place end)
-    ns.Fire("rulesChanged")
-end
-
 -- have you asked to keep it in your bags, in any loadout?
 function ns.IsKept(itemID)
     local kept = false
@@ -941,8 +925,6 @@ end
 function ns.ForgetChoices()
     EachLoadout(nil, function(l)
         wipe(l.items)
-        wipe(l.groups)
-        wipe(l.amounts)
     end)
     ns.Fire("rulesChanged")
 end
@@ -1088,10 +1070,8 @@ ns.On("loaded", function()
     db.loadout = db.loadout or {}
     for _, l in ipairs(ns.LOADOUTS) do
         db.loadout[l.key] = db.loadout[l.key] or {}
-        db.loadout[l.key].amounts = db.loadout[l.key].amounts or {}
-        -- [itemID] / [group] = "bags" | "bank" | "vendor" | "auction"; nil = Automatic
+        -- [itemID] = "bags" | "bank" | "vendor" | "auction"; nil = Automatic
         db.loadout[l.key].items = db.loadout[l.key].items or {}
-        db.loadout[l.key].groups = db.loadout[l.key].groups or {}
         if db.loadout[l.key].free == nil then db.loadout[l.key].free = FREE[l.key] end
     end
 end)

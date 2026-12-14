@@ -1,10 +1,10 @@
 --[[
 Bag Buddy - the Packing tab: one line per group of everything in your bags and bank, with its items as
-small icons and one column per loadout (Questing, Dungeons & Raids, Crafting) for the whole group.
-Groups start closed: open one (or search) to choose for single items. An item you chose for yourself
-shows even while its group is closed. A cell says "auto" while Bag Buddy decides; your own choice has
-a gold frame or a gold number. Right-click a group to move it up or down (the sort follows). Free bag
-space is under each column; the loadout in use is marked.
+small icons and what each loadout (Questing, Dungeons & Raids, Crafting) does with the group. Groups
+are Bag Buddy's to decide and can't be changed; open one (or search) to force a single item, in one
+loadout at a time: "auto" while Bag Buddy decides, a gold frame for your own choice. What you forced
+shows even while its group is closed. Right-click a group to move it up or down (the sort follows).
+Free bag space is under each column; the loadout in use is marked.
 ]]
 
 local ADDON, ns = ...
@@ -18,7 +18,6 @@ local ICON_SIZE = 20
 local CELL = 22
 local CHOICES = { "bags", "bank", "vendor", "auction" }
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
-local AMOUNTS = { best = { 0, 1, 2, 3, 4, 6, -1 }, each = { 0, 1, 2, 3, -1 } }
 local SHORT = { quest = "Questing", raid = "Raid", craft = "Crafting" }
 local ICON = {
     bags = "Interface\\Icons\\INV_Misc_Bag_08",
@@ -204,46 +203,20 @@ local function Header(i)
     return h
 end
 
+-- a group only shows what Bag Buddy does with it (owner: whole groups can't be changed, so the
+-- automatic sorting can't be undone wholesale); a different choice is made item by item
 local function FillHeader(h, group)
     local g = ns.GROUP[group]
     for n, l in ipairs(ns.LOADOUTS) do
-        local mode, c = l.key, h.cells[n]
-        local place = ns.db.loadout[mode].groups[group]
-        local amount = g.amount and ns.Amount(group, mode)
-        local set = ns.db.loadout[mode].amounts[group] ~= nil
-        local number = amount and (amount < 0 and "all" or tostring(amount))
-        SetCell(c, place, true, not number and AUTO or set and ("|cffffd100" .. number .. "|r") or number,
-            number and not set and not place)
+        local c = h.cells[n]
+        local amount = g.amount and ns.Amount(group, l.key)
+        SetCell(c, nil, false, amount and (amount < 0 and "all" or tostring(amount)) or AUTO)
         c.tip = function(tip)
             tip:SetText(l.label .. ": " .. g.label)
-            if place then
-                tip:AddLine("Your choice for the whole group: " .. ns.PLACE_TEXT[place], 1, 0.82, 0, true)
-            else
-                if amount then tip:AddLine(AmountText(group, amount), 1, 1, 1) end
-                tip:AddLine(set and "Your amount." or "Automatic.", 1, 1, 1)
-            end
-            tip:AddLine("Click to change.", 0.6, 0.6, 0.6)
+            if amount then tip:AddLine(AmountText(group, amount), 1, 1, 1) end
+            tip:AddLine("Automatic. Open the group to change a single item.", 0.6, 0.6, 0.6, true)
         end
-        c.click = function(owner)
-            Menu(owner, l.label .. ": " .. g.label, function(root)
-                if g.amount then
-                    for _, num in ipairs(AMOUNTS[g.amount]) do
-                        root:CreateRadio(AmountText(group, num), function() return ns.Amount(group, mode) == num end,
-                            function() ns.SetAmount(group, num, mode) end)
-                    end
-                    root:CreateDivider()
-                end
-                -- "Automatic" also forgets your amount
-                Places(root, function()
-                        local l = ns.db.loadout[mode]
-                        return l.groups[group] or (l.amounts[group] ~= nil and "amount") or nil
-                    end,
-                    function(p)
-                        if not p then ns.db.loadout[mode].amounts[group] = nil end
-                        ns.SetGroupPlace(group, p, mode)
-                    end, "Automatic")
-            end)
-        end
+        c.click = function() ns.ToggleGroup(group) end
     end
 end
 
@@ -390,7 +363,7 @@ end
 
 local function Summary(bankOpen, remembered)
     local free, total = ns.FreeSlots()
-    local text = string.format("Bags: %d of %d slots used.", total - free, total)
+    local text = string.format("Bags: %d of %d slots used.  Click an item's icon to change it.", total - free, total)
     if not bankOpen then
         text = text .. "  |cff808080" .. (remembered and "Bank as you last saw it." or
             "Visit your bank once to see it here too.") .. "|r"

@@ -84,8 +84,8 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   left: what you would have (bags, and with the bank), and a banker button that shows your bank.
 - **Bag Buddy window** (portrait frame, the game's side tabs):
   - **Packing**: bags and bank (closed: as last seen, `ns.RememberBank`), one line per group (the
-    game's list header) with its items as small icons and one column per loadout: amount or place for
-    the whole group. Closed by default; open (or search) for one row per item, where a cell is the
+    game's list header) with its items as small icons and one column per loadout: what Bag Buddy
+    does with the group (read only: only single items can be forced). Closed by default; open (or search) for one row per item, where a cell is the
     place icon ("auto", or a gold frame for your choice; tooltip says why, click opens the menu).
     Your own choices show even while closed. Right-click a group: Move up / down (sort order).
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
@@ -113,9 +113,9 @@ learn a skill.
 
 ## Data
 
-`BagBuddyDB.loadout[quest|raid|craft]` = { amounts per group, free = percent,
-items = { [itemID] = place }, groups = { [group] = place } } (place: "bags" | "bank" | "vendor" |
-"auction"; nil = Automatic; an item's choice wins over its group's);
+`BagBuddyDB.loadout[quest|raid|craft]` = { free = percent,
+items = { [itemID] = place } } (place: "bags" | "bank" | "vendor" |
+"auction"; nil = Automatic);
 `groupOrder` = your order of the groups; `level` = "lists" | "prices" | "advice" | "full";
 `auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
 `bank[Name-Realm]`, `warband` = what the bank held when last open; `profMats`, `recipes` = what your
