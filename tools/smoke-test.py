@@ -943,7 +943,7 @@ def main():
     assert not ns.IsScanningAuctions()
     assert ns.AHPrice(9001) == 100, ns.AHPrice(9001)
     assert any("4 auctions, 1 items" in m for m in g.PRINTED.values()), list(g.PRINTED.values())[-2:]
-    assert ns.ScanWait() > 0 and ns.ScanText() == "Next scan: 15 min", ns.ScanText()
+    assert ns.ScanWait() > 0 and ns.ScanText() == "Server limit: 15 min", ns.ScanText()
     # what a vendor sells is never worth more at the auction house (limited stock does not count)
     lua.execute("""
         GetMerchantNumItems = function() return 2 end

@@ -377,7 +377,7 @@ end
 function ns.ScanText()
     if not scan then
         local left = ns.ScanWait()
-        return left > 0 and ("Next scan: " .. math.ceil(left / 60) .. " min") or "Scan Prices"
+        return left > 0 and ("Server limit: " .. math.ceil(left / 60) .. " min") or "Scan Prices"
     end
     local pct = ns.ScanProgress()
     if pct then return "Scanning: " .. pct .. "%" end
@@ -432,6 +432,9 @@ local function Setup()
         GameTooltip:AddLine("Reads every auction, so Bag Buddy knows what your items sell for here.", 1, 1, 1, true)
         local last = ns.LastAuctionScan()
         GameTooltip:AddLine(last and ("Last scan: " .. Ago(last) .. ".") or "Not scanned yet.", 0.7, 0.7, 0.7, true)
+        if ns.ScanWait() > 0 then
+            GameTooltip:AddLine("The server allows a full scan only every 15 minutes.", 1, 0.82, 0, true)
+        end
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
