@@ -41,7 +41,7 @@ ns.SORT_GROUPS = {
     { key = "other", label = "Everything else" },
 }
 
--- the groups (headers of the Items tab), in Bag Buddy's order. amount = "best": the best items of
+-- the groups (headers of the Packing tab), in Bag Buddy's order. amount = "best": the best items of
 -- the group in N bag slots (stacks of one item count as merged); "each": N slots of every item
 -- (camping: N pieces). quest / raid / craft = N for the loadouts (-1 = all).
 ns.GROUPS = {

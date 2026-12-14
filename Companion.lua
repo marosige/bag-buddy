@@ -3,7 +3,7 @@ Bag Buddy - how much of it you want (db.level), each level adding to the one bef
   "lists"  only the Bag Buddy window: quest items to throw away and making room
   "prices" + the auction house scan and "AH Price" in item tooltips
   "advice" + where every item should go: the marks on your bags and the tooltip line
-  "full"   + Bag Buddy packs: its button on the bags and the bank, the vendor's Sell, the Items tab
+  "full"   + Bag Buddy packs: its button on the bags and the bank, the vendor's Sell, the Packing tab
 Full works best on its own, so next to another bag addon it offers to turn that one off.
 ]]
 
@@ -54,7 +54,7 @@ function ns.AtLeast(level)
     return RANK[ns.Level()] >= RANK[level]
 end
 
--- does Bag Buddy run the bags (its buttons, sorting, the Items tab)?
+-- does Bag Buddy run the bags (its buttons, sorting, the Packing tab)?
 function ns.Full()
     return ns.AtLeast("full")
 end

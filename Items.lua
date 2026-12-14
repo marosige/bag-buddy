@@ -1,5 +1,5 @@
 --[[
-Bag Buddy - the Items tab: one line per group of everything in your bags and bank, with its items as
+Bag Buddy - the Packing tab: one line per group of everything in your bags and bank, with its items as
 small icons and one column per loadout (Questing, Dungeons & Raids, Crafting) for the whole group.
 Groups start closed: open one (or search) to choose for single items. An item you chose for yourself
 shows even while its group is closed. A cell says "auto" while Bag Buddy decides; your own choice has

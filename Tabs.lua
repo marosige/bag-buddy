@@ -7,7 +7,7 @@ opens the other one in the same place; the minimap button opens Items, the bag b
 local ADDON, ns = ...
 
 local TABS = {
-    { key = "items", text = "Items", window = "BagBuddyItemsWindow" },
+    { key = "items", text = "Packing", window = "BagBuddyItemsWindow" },
     { key = "room", text = "Make Room", window = "BagBuddyRoomWindow" },
     { key = "quest", text = "Quest Items", window = "BagBuddyCleanupWindow" },
     { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
@@ -104,7 +104,7 @@ end
 function ns.AddTabs(f, active)
     local previous
     for _, t in ipairs(TABS) do
-        -- the Items tab only where Bag Buddy runs the bags
+        -- the Packing tab only where Bag Buddy runs the bags
         if t.key ~= "items" or ns.Full() then
             local tab = TabButton(f, t, active)
             if previous then

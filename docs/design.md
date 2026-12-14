@@ -65,7 +65,7 @@ The price used (`ns.AHPrice`) is a weighted median of the days (a day 3 days old
 days within half / double of it averaged with the same weights, and a steady trend followed halfway
 to tomorrow (kept within the days' range). Fewer than 3 auctions seen: no price, so no decision on
 it. Tooltips show it as "AH Price" (the whole stack, like the game's Sell Price) under Sell Price;
-the Items tab's cell tooltips show both prices.
+the Packing tab's cell tooltips show both prices.
 
 ## Three loadouts
 
@@ -83,7 +83,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   picker (Questing, Dungeons & Raids, Crafting, Selling) sits left of the bank's search box. Bottom
   left: what you would have (bags, and with the bank), and a banker button that shows your bank.
 - **Bag Buddy window** (portrait frame, the game's side tabs):
-  - **Items**: bags and bank (closed: as last seen, `ns.RememberBank`), one line per group (the
+  - **Packing**: bags and bank (closed: as last seen, `ns.RememberBank`), one line per group (the
     game's list header) with its items as small icons and one column per loadout: amount or place for
     the whole group. Closed by default; open (or search) for one row per item, where a cell is the
     place icon ("auto", or a gold frame for your choice; tooltip says why, click opens the menu).
@@ -97,7 +97,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   Quest Items tab lists (throw away / maybe not needed), with the reason.
 - **Levels** (`db.level`, big icons on the Settings tab, each includes the one before): lists (Quest
   Items, Make Room), prices (+ scan, AH Price), advice (+ marks, tooltip line), full (+ packing, the
-  Items tab; the default). Below full, a setting locks slots on the game's bags: its cleanup button
+  Packing tab; the default). Below full, a setting locks slots on the game's bags: its cleanup button
   runs Bag Buddy's copy of the game's order only where something is locked. Next to another bag addon: asked whether to turn it off or step down.
 
 ## Sorting
