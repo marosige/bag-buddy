@@ -192,6 +192,10 @@ local function Mark(button)
     holder.ah:SetSize(15, 15)
     -- our own (tools/make-gavel.py): the game's auctioneer icon is coins, too much like the junk coin
     holder.ah:SetTexture("Interface\\AddOns\\BagBuddy\\gavel.tga")
+    holder.craft = holder:CreateTexture(nil, "OVERLAY")
+    holder.craft:SetPoint("TOPLEFT", 1, -1)
+    holder.craft:SetSize(15, 15)
+    holder.craft:SetTexture("Interface\\AddOns\\BagBuddy\\anvil.tga")   -- tools/make-gavel.py
     holder.bang = holder:CreateTexture(nil, "OVERLAY")
     holder.bang:SetPoint("TOPLEFT", 0, 0)
     holder.bang:SetSize(15, 15)
@@ -213,13 +217,15 @@ local function RefreshCoin(button, bag, slot)
     local coin, ah = sell == "vendor", sell == "ah"
     local active = e and e.active or false
     if active then coin, ah = false, false end
-    if not (coin or ah or active or discard or button.bagBuddyMark) then return end
+    local craft = e and e.craft and not (coin or ah or active or discard) or false
+    if not (coin or ah or active or discard or craft or button.bagBuddyMark) then return end
     local mark = Mark(button)
     mark.coin:SetShown(coin)
     mark.ah:SetShown(ah)
     mark.x:SetShown(discard)
     mark.bang:SetShown(active)
-    mark:SetShown(coin or ah or active or discard)
+    mark.craft:SetShown(craft)
+    mark:SetShown(coin or ah or active or discard or craft)
 end
 
 local function RefreshButton(button)

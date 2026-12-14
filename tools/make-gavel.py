@@ -1,4 +1,4 @@
-"""Draws gavel.tga, the mark on items to sell at the auction house (32x32, no dependencies).
+"""Draws gavel.tga (the mark on items to sell at the auction house) and anvil.tga (craft materials) (32x32, no dependencies).
 
     python3 tools/make-gavel.py [preview.png]
 """
@@ -37,7 +37,27 @@ def sample(x, y):
     if d <= OUTLINE: return DARK + (255,)
     return (0, 0, 0, 0)
 
-def render():
+# the anvil: the mark on craft materials
+ANVIL = [(2, 8), (10, 8), (28, 8), (28, 14), (21, 15), (20, 20), (26, 24), (26, 28), (8, 28), (8, 24),
+         (14, 20), (13, 15), (8, 14)]
+
+def polygon(points, x, y):
+    d, inside = 1e9, False
+    for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+        t = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+        d = min(d, math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t))
+        if (ay > y) != (by > y) and x < ax + (bx - ax) * (y - ay) / (by - ay):
+            inside = not inside
+    return -d if inside else d
+
+def anvil(x, y):
+    d = polygon(ANVIL, x, y)
+    light = max(0.0, min(1.0, 1.1 - (y - 7) / 18))
+    if d <= 0: return tuple(int(a + (b - a) * light) for a, b in zip((86, 100, 124), (228, 238, 255))) + (255,)
+    if d <= OUTLINE: return DARK + (255,)
+    return (0, 0, 0, 0)
+
+def render(sample=sample):
     rows = []
     for j in range(SIZE):
         row = []
@@ -76,6 +96,8 @@ def png(path, rows, scale=8):
                            + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
 
 rows = render()
-tga(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gavel.tga"), rows)
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+tga(os.path.join(ROOT, "gavel.tga"), rows)
+tga(os.path.join(ROOT, "anvil.tga"), render(anvil))
 if len(sys.argv) > 1:
-    png(sys.argv[1], rows)
+    png(sys.argv[1], render(anvil))

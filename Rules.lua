@@ -57,6 +57,7 @@ ns.GROUPS = {
     { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1, craft = 0 },
     { key = "classitem", label = "Class reagents and ammo", sort = "class" },
     { key = "crafting", label = "Crafting tools", sort = "class" },
+    { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", quest = 2, raid = 1, craft = -1 },
     { key = "quest", label = "Quest items", sort = "quest" },
     { key = "open", label = "Crates, writs and lockboxes", sort = "quest" },
     { key = "weapon", label = "Weapons", sort = "gear" },
@@ -426,6 +427,7 @@ function ns.Context()
         items = ns.db.items,
         groups = ns.db.groups,
         mats = ns.db.profMats[ns.CharKey()],
+        campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
         Equipped = function(loc)
             if cache[loc] == nil then cache[loc] = ns.EquippedIlvl(loc) or false end
@@ -496,6 +498,30 @@ local function Gear(e, ctx)
     return group, "stay", "About as good as what you wear."
 end
 
+-- what your camp recipes (camp chair, first aid kit ...) need, however grey they are: their
+-- reagents, and what you make those from with your own recipes. recipes = { [id] = { out, reagents,
+-- camp, prof } }; have(prof) = do you still have it
+function ns.CampMats(recipes, have)
+    local made, queue, set = {}, {}, {}
+    for _, rec in pairs(recipes or {}) do
+        if not rec.prof or not have or have(rec.prof) then
+            if rec.out then made[rec.out] = rec end
+            if rec.camp then table.insert(queue, rec) end
+        end
+    end
+    local i = 1
+    while queue[i] do
+        for _, id in ipairs(queue[i].reagents) do
+            if not set[id] then
+                set[id] = true
+                if made[id] then table.insert(queue, made[id]) end
+            end
+        end
+        i = i + 1
+    end
+    return set
+end
+
 local function Mats(e, ctx, group, users)
     local mine = {}
     for _, id in ipairs(users) do
@@ -562,6 +588,9 @@ function ns.Judge(e, ctx)
         local names = {}
         for token in classes:gmatch("%S+") do table.insert(names, ClassName(token)) end
         return "classitem", "sell", "Only for " .. table.concat(names, " and ") .. "."
+    end
+    if (class == 7 or class == 3 or class == 15) and ctx.campMats and ctx.campMats[id] then
+        return "campmats", "amount"
     end
     if class == 2 or class == 4 then return Gear(e, ctx) end
     if class == 0 then
@@ -639,8 +668,12 @@ local function SellTo(e, ctx)
 end
 
 -- the groups the Crafting loadout keeps in the bags
-local CRAFT_GROUPS = { crafting = true, recipe = true, cloth = true, leather = true, metal = true, herb = true,
+local CRAFT_GROUPS = { campmats = true, crafting = true, recipe = true, cloth = true, leather = true, metal = true, herb = true,
     meat = true, elemental = true, enchanting = true, parts = true, gem = true, mats = true }
+
+-- groups marked as craft material in the bags (the ones you keep)
+local CRAFT_MARK = { campmats = true, gem = true, mats = true }
+for _, group in pairs(MAT_GROUP) do CRAFT_MARK[group] = true end
 
 function ns.Decide(entries, ctx)
     local pools, totals = {}, {}
@@ -706,8 +739,9 @@ function ns.Decide(entries, ctx)
                 used = used + extra
                 kept[e.itemID] = (kept[e.itemID] or 0) + count
                 e.place = "bags"
-                e.reason = want < 0 and "You carry all of these." or (group == "camping" and "You carry this many." or "One of your best.")
-            elseif group ~= "camping" and (e.f.reqLevel or 0) + OUTDATED <= ctx.level then
+                e.reason = want < 0 and "You carry all of these." or (group == "camping" and "You carry this many."
+                    or group == "campmats" and "For your camp recipes." or "One of your best.")
+            elseif group ~= "camping" and group ~= "campmats" and (e.f.reqLevel or 0) + OUTDATED <= ctx.level then
                 e.place, e.reason = "sell", "Far below your level, and you have better."
             else
                 e.place = "bank"
@@ -719,6 +753,7 @@ function ns.Decide(entries, ctx)
         local why
         if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
         if why and not e.yours then e.reason = e.reason .. " " .. why end
+        e.craft = (CRAFT_MARK[e.group] and e.place ~= "sell") or nil
     end
     return entries
 end
@@ -905,6 +940,40 @@ end
 -- still give skill points (and of the ones not learned yet)
 ---------------------------------------------------------------------------
 
+-- is this recipe one for your camp: it makes a camp item, or sits in a camp category
+local function CampRecipe(api, recipe, out)
+    if out and (CAMP_KEEP[out] or (out >= CAMP_FIRST and out <= CAMP_LAST)) then return true end
+    local category, depth = recipe and recipe.categoryID, 0
+    while category and api.GetCategoryInfo and depth < 4 do
+        local info = api.GetCategoryInfo(category)
+        if not info then break end
+        if info.name and info.name:lower():find("camp", 1, true) then return true end
+        category, depth = info.parentCategoryID, depth + 1
+    end
+    return false
+end
+
+local function Remember(api, id, recipe, schematic, prof)
+    local reagents = {}
+    for _, s in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
+        for _, r in ipairs(s.reagents or {}) do
+            if r.itemID then table.insert(reagents, r.itemID) end
+        end
+    end
+    local out = schematic and schematic.outputItemID
+    ns.db.recipes = ns.db.recipes or {}
+    local key = ns.CharKey()
+    ns.db.recipes[key] = ns.db.recipes[key] or {}
+    ns.db.recipes[key][id] = { out = out, reagents = reagents, camp = CampRecipe(api, recipe, out) or nil, prof = prof }
+end
+
+-- a recipe just learned counts at once, the profession window closed or not
+local function LearnedRecipe(id)
+    local api = C_TradeSkillUI
+    if not (id and api and api.GetRecipeSchematic) then return end
+    Remember(api, id, api.GetRecipeInfo and api.GetRecipeInfo(id), api.GetRecipeSchematic(id, false))
+end
+
 local function ScanProfession()
     local api = C_TradeSkillUI
     if not (api and api.GetRecipeInfo and api.GetRecipeSchematic and api.GetBaseProfessionInfo) then return end
@@ -920,6 +989,7 @@ local function ScanProfession()
     local set, count = {}, 0
     for _, id in ipairs(ids) do
         local recipe = api.GetRecipeInfo(id)
+        if recipe and recipe.learned then Remember(api, id, recipe, api.GetRecipeSchematic(id, false), name) end
         if recipe and (not recipe.learned or recipe.relativeDifficulty ~= trivial) then
             count = count + 1
             local schematic = api.GetRecipeSchematic(id, false)
@@ -960,7 +1030,7 @@ for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", 
     pcall(events.RegisterEvent, events, event)
 end
 local scanQueued, refreshQueued = false, false
-events:SetScript("OnEvent", function(self, event)
+events:SetScript("OnEvent", function(self, event, arg1)
     if event == "BAG_UPDATE" then
         dirty = true   -- the game redraws its buttons now; the refresh follows the delayed event
         return
@@ -974,6 +1044,7 @@ events:SetScript("OnEvent", function(self, event)
         end)
         return
     end
+    if event == "NEW_RECIPE_LEARNED" then pcall(LearnedRecipe, arg1) end
     if event == "PLAYER_MONEY" then
         -- the auction house's bar moves with your money: only a change of a tenth counts
         local now = GetMoney and GetMoney() or 0

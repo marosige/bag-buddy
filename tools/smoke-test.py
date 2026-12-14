@@ -553,6 +553,20 @@ def main():
     assert e.sellTo == "vendor" and "Only" in e.reason and "more at the auction house" in e.reason, e.reason
     assert ns.AHMinGain(0, 2) == 100, "at least 1 silver"
     print("ok: auction house prices")
+    # camp recipes: their materials, and what you make those from, are kept however grey they are
+    recipes = lua.eval("""{ [1] = { out = 279979, reagents = { 2318 }, camp = true, prof = "Leatherworking" },
+        [2] = { out = 279960, reagents = { 1251 }, camp = true, prof = "First Aid" },
+        [3] = { out = 1251, reagents = { 2589 }, prof = "First Aid" } }""")
+    both = ns.CampMats(recipes, lambda p: True)
+    assert both[2318] and both[1251] and both[2589]
+    assert not ns.CampMats(recipes, lambda p: p == "Leatherworking")[2589], "no First Aid: linen is not camp material"
+    c = ctx(profs=())
+    c.campMats = both
+    stacks = [item(itemID=2318, cls=7, sub=6, stack=20, count=20) for _ in range(3)]
+    decide(c, *stacks)
+    assert [(e.group, e.place) for e in stacks] == [("campmats", "bags"), ("campmats", "bags"), ("campmats", "bank")]
+    assert all(e.craft for e in stacks)
+    print("ok: camp materials")
 
     # Make Room: junk, then what you'd sell, auction items, the bank; never what you keep
     tier = lambda **kw: ns.RoomTier(lua.table(**dict(dict(quality=1), **kw)))

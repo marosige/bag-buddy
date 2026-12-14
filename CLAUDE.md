@@ -56,6 +56,9 @@ Forever's bank is the modern tabbed bank (`BankFrame` + `BankPanel`, `Enum.BankT
 ## Remembered bank (0.1.77)
 Owner: set rules anywhere, at the bank only Pack Bags. `ns.RememberBank` (on BAG_UPDATE_DELAYED / PLAYERBANKSLOTS_CHANGED / the delayed refresh while the bank is open) saves `db.bank[charKey]` and `db.warband`; a bank type with no readable slots keeps the old list. The Items tab with the bank closed decides `ns.RememberedBank()` together with the bags. Not verified in game: that all tabs are readable as soon as the bank opens.
 
+## Camp materials (0.1.80)
+Owner: camp recipes (camp chair = light leather, first aid kit = linen bandages) rarely give skill points but matter. The profession scan also stores every learned recipe (`db.recipes[charKey][recipeID]` = out, reagents, camp, prof; `NEW_RECIPE_LEARNED` adds one). Camp = output in the camp item ids or a category named "camp". `ns.CampMats` (pure) = their reagents + recursively what your recipes make them from; trade goods / gems / misc in it go to group `campmats` (amount per item: quest 2, raid 1, craft all). Kept crafting materials carry an anvil (`anvil.tga`, `tools/make-gavel.py`) top left (`e.craft`). Not verified in game: that the camp recipes show in the profession window's `GetAllRecipeIDs`, `outputItemID`, the category name.
+
 ## Reagent bag (0.1.43)
 Bag id 5. **Never open / close bags from addon code** (`OpenBag`, `CloseBag`, ...): 0.1.43 opened the reagent bag with the backpack and using an item from the bags was then blocked ("only available to the Blizzard UI"); removed in 0.1.50. The game's Open All Bags binding opens it.
 `Sort.lua`: bag 5 sorts with the ordinary bags, takes only items with `isCraftingReagent` (17th return of `C_Item.GetItemInfo`), filled first. Not verified in game: that flag on Forever's items, that `OpenBag` from addon code causes no "action blocked" taint.
