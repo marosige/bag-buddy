@@ -143,6 +143,13 @@ def main():
         assert err is None, err
     print("ok: %d files compile" % len(TOC_FILES))
 
+    # never assign a global of the game, not even "X = X or {}": it taints it ("blocked from an
+    # action only available to the Blizzard UI")
+    for f in TOC_FILES:
+        for n, line in enumerate(open(os.path.join(ROOT, f)), 1):
+            assert not re.match(r"\s*(StaticPopupDialogs|UISpecialFrames|SlashCmdList|UIParent|C_\w+)\s*=[^=]", line), \
+                "%s:%d assigns a global of the game" % (f, n)
+
     # item database for the random bags
     pool = []
     for i in range(1, 26):

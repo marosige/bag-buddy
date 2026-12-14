@@ -31,6 +31,7 @@ Owner's brief: for **casual players**, takes bag management off their hands; Bli
 - `GetCoinTextureString` throws "attempt to call a nil value" in game: use `ns.Money(copper)`.
 - Forever detection: `WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT`.
 - The combined bag frame is `ContainerFrameCombinedBags` (verify in game; Forever may differ). Item buttons come from the container frames: hook their update, don't replace them.
+- **Never assign a global of the game** (not even `StaticPopupDialogs = StaticPopupDialogs or {}`: 0.1.90-0.1.108 had that line, and using the Hearthstone was blocked as "only available to the Blizzard UI"). Only add keys to their tables. To find taint: `/console taintLog 1`, reproduce, read `_forever_/Logs/taint.log`.
 - Moving items needs a round trip to the server per move: wait for `ITEM_LOCK_CHANGED` / `BAG_UPDATE_DELAYED` before assuming a slot changed. Not allowed in combat-restricted situations: check `InCombatLockdown` where in doubt.
 
 ## Sorter - open questions (verify in game)

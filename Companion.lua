@@ -92,7 +92,8 @@ function ns.SetLevel(level)
     ReloadUI()
 end
 
-StaticPopupDialogs = StaticPopupDialogs or {}
+-- (only add our entry: assigning a global of the game, even to itself, taints it, and the game then
+-- blocks things like using an item from the bags)
 StaticPopupDialogs["BAGBUDDY_WHICH_BAGS"] = {
     text = "Full Bag Buddy works best on its own.\n\nTurn %s off? Or step down: keep it, and let Bag Buddy only advise (change this any time in Bag Buddy's settings).",
     button1 = "Turn it off",
