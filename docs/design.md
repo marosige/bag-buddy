@@ -82,7 +82,8 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   away, else Make Room. Bank open: left click packs (what belongs in the bank goes in, what the
   loadout wants comes out, both sorted); right click has Pack Bags, Sell Run, loadout and locks. A mode
   picker (Questing, Dungeons & Raids, Crafting, Selling) sits between the bank's search box and Pack Bags. Bottom
-  left: what you would have (bags, and with the bank), and a banker button that shows your bank.
+  left: what you would have (bags, and with the bank). The banker button that shows your bank is in the
+  combined bag's top row, left of the search box (separate bags: in the bag menu).
 - **Bag Buddy window** (portrait frame, the game's side tabs):
   - **Packing** (read only): bags and bank (closed: as last seen, `ns.RememberBank`), one line per
     group with your items as example icons, and per loadout the amount and the icons of the places

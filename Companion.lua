@@ -87,7 +87,7 @@ end
 
 -- takes a reload: the parts of each level are put on the game's windows when it loads
 function ns.SetLevel(level)
-    ns.db.level = level
+    ns.db.level, ns.db.nextLevel = level, nil
     local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
     if level == "full" and disable then
         local player = UnitGUID and UnitGUID("player") or UnitName("player")
@@ -96,7 +96,22 @@ function ns.SetLevel(level)
     ReloadUI()
 end
 
--- a click on a card: false when nothing changes, so no reload is needed
+-- picked in the settings: it waits for a reload (the button there, or any later one)
+function ns.PickLevel(level)
+    if level == ns.Level() then
+        ns.db.level, ns.db.nextLevel = level, nil
+    else
+        ns.db.nextLevel = level
+    end
+end
+
+-- before the parts of each level go on the game's windows (this file's listener is the first)
+ns.On("loaded", function()
+    if RANK[ns.db.nextLevel] then ns.db.level = ns.db.nextLevel end
+    ns.db.nextLevel = nil
+end)
+
+-- a click in the welcome window: false when nothing changes, so no reload is needed
 function ns.ChooseLevel(level)
     if level == ns.Level() and not (level == "full" and ns.OtherBagAddon()) then
         ns.db.level = level

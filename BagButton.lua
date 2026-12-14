@@ -2,9 +2,9 @@
 Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button, on the bags and
 on the bank. Click: Pack Bags (with the bank open) or sort the bags (what goes to the bank ends up at
 the bottom). Right-click: the Bag Buddy window, or the bank's menu.
-On the combined bag the row reads: search box, loadout picker, Pack Bags. The search box starts a bit
-earlier, in the gap the game leaves after the portrait (separate bags have no room for the picker: there
-it is in the bag menu).
+On the combined bag the row reads: your bank, search box, loadout picker, Pack Bags. The row starts a
+bit earlier, in the gap the game leaves after the portrait (separate bags have no room for the banker
+button and the picker: there both are in the bag menu).
 ]]
 
 local ADDON, ns = ...
@@ -69,17 +69,47 @@ local function Picker(frame)
     return dd
 end
 
+-- is the banker button on the combined bag? (then the bag menu leaves it out)
+function ns.BankButtonShown()
+    return banker ~= nil and banker:IsVisible()
+end
+
 -- is the loadout picker on the combined bag? (then the bag menu leaves it out)
 function ns.BagPickerShown()
     return picker ~= nil and picker:IsVisible()
 end
 
--- after the game has placed its search box: the search box, in less gap on the left, then the picker
+local banker
+
+-- "your bank": what it held when you last saw it (BankView.lua)
+local function Banker(frame)
+    if banker then return banker end
+    local b = CreateFrame("Button", "BagBuddyBankViewButton", frame)
+    b:SetSize(SIZE, SIZE)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture("Interface\\Minimap\\Tracking\\Banker")
+    icon:SetPoint("TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b:SetScript("OnClick", ns.ToggleBankView)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Your bank")
+        GameTooltip:AddLine("What it held when you last saw it.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    banker = b
+    return b
+end
+
+-- after the game has placed its search box: the banker button, the search box, then the picker
 local function WidenSearch(frame)
     local box = _G.BagItemSearchBox
     if not (box and box.anchorBag == frame and box:IsShown()) then return end
     if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then
         if picker then picker:Hide() end
+        if banker then banker:Hide() end
         return
     end
     local width = box:GetWidth()
@@ -88,6 +118,17 @@ local function WidenSearch(frame)
     if not (point and width and x > 50) then return end
     -- the game sets the point again before every call, so the shift never adds up
     local start, stop = x - LEFT, x + width
+    local b = stop - start >= SIZE + GAP + MIN_SEARCH and ns.ToggleBankView and Banker(frame) or nil
+    if b then
+        b:SetParent(frame)
+        b:ClearAllPoints()
+        -- (the search box's art reaches a little left of the box)
+        b:SetPoint("LEFT", box, "LEFT", -SIZE - GAP - 2, 0)
+        b:Show()
+        start = start + SIZE + GAP
+    elseif banker then
+        banker:Hide()
+    end
     local dd = stop - start >= PICKER_W + GAP + MIN_SEARCH and Picker(frame) or nil
     if dd then
         box:SetPoint(point, relativeTo, relativePoint, start, y)

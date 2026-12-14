@@ -922,6 +922,13 @@ def main():
     ns.SetItemPlace(2589, None)
     ns.OpenSettings()
     ns.ShowWelcome()
+    # a level picked in the settings waits for a reload
+    saved, was = db.level, ns.Level()
+    ns.PickLevel("lists")
+    assert db.nextLevel == "lists" and ns.Level() == was
+    ns.PickLevel(was)
+    assert db.nextLevel is None
+    db.level = saved
     ns.NOTES[7001] = lua.table(verdict="junk", note="Worthless: test")
     ns.OpenCleanup()
     ns.NOTES[7001] = None

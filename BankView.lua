@@ -1,5 +1,5 @@
 --[[
-Bag Buddy - your bank, from anywhere: a small banker button on the bags opens a window with what the
+Bag Buddy - your bank, from anywhere: a banker button on the bags (BagButton.lua) opens a window with what the
 bank held when you last saw it (or holds now, when it is open). Look only.
 ]]
 

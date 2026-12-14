@@ -26,6 +26,9 @@ local function Fill(dropdown, root)
         function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
     -- the loadouts: on the combined bag they have their own picker between the search box and Pack Bags
     local picker = combined and ns.BagPickerShown and ns.BagPickerShown()
+    if ns.Full() and not (combined and ns.BankButtonShown and ns.BankButtonShown()) then
+        root:CreateButton("Your bank", ns.ToggleBankView)
+    end
     for _, l in ipairs(ns.Full() and not picker and ns.LOADOUTS or {}) do
         root:CreateRadio(ns.LoadoutText(l),
             function() return ns.LoadoutMode() == l.key end,
