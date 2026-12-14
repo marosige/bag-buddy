@@ -67,6 +67,16 @@ function ns.CharKey()
     return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
 end
 
+-- your name as the game shows it: on Forever a first name and a surname (UnitName's second return
+-- is the surname there, not the realm), joined by the game's own NameUtil
+function ns.FullName()
+    if NameUtil and NameUtil.FormatUnitNameForDisplay then
+        local ok, name = pcall(NameUtil.FormatUnitNameForDisplay, "player")
+        if ok and type(name) == "string" and name ~= "" then return name end
+    end
+    return UnitName("player") or "?"
+end
+
 ---------------------------------------------------------------------------
 -- Tiny event bus: ns.On("settings", fn) / ns.Fire("settings")
 ---------------------------------------------------------------------------

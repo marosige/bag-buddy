@@ -1006,7 +1006,7 @@ function ns.RememberBags()
     db.bags[key] = list
     db.bagTabs[key] = { tabs = tabs, max = (NUM_BAG_SLOTS or 4) + 1 }
     local _, class = UnitClass("player")
-    db.chars[key] = { name = UnitName("player"), realm = GetRealmName(), class = class }
+    db.chars[key] = { name = ns.FullName(), realm = GetRealmName(), class = class }
 end
 
 -- your other characters whose items were ever seen: { key, name, realm, class }, by name

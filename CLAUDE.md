@@ -35,6 +35,7 @@ With `db.showTooltip`, only when Bag Buddy runs the bags (owner, 0.1.152): **eve
 
 ## Forever / Midnight API notes
 - `_G.GetSpellInfo`, `GetActionText`, `MAX_*_MACROS` are missing in this engine; assume other old globals may be too: prefer `C_Container`, `C_Item`, `C_Spell` namespaces and verify in game.
+- `UnitName(unit)` returns name, **surname** on Forever (not the realm): show names with `ns.FullName()` (the game's `NameUtil.FormatUnitNameForDisplay`); `ns.CharKey()` stays first name + realm.
 - `GetCoinTextureString` throws "attempt to call a nil value" in game: use `ns.Money(copper)`.
 - Forever detection: `WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT`.
 - The combined bag frame is `ContainerFrameCombinedBags` (verify in game; Forever may differ). Item buttons come from the container frames: hook their update, don't replace them.

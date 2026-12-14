@@ -103,7 +103,7 @@ end
 function ns.ItemsMenu(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.ToggleBankView() end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(UnitName("player") or "")
+        root:CreateTitle(ns.FullName())
         root:CreateButton(_G.BANK or "Bank", function() ns.ShowItems(nil, "char") end)
         if ns.BankLayout("warband") then
             root:CreateButton(_G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank", function() ns.ShowItems(nil, "warband") end)
