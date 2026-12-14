@@ -15,7 +15,10 @@ works). Since 0.1.96 the class order is back in `Sort.lua`, for the plain bags w
 6. Grey items at the very end of the bags, backwards from the last slot.
 7. The reagent bag takes crafting reagents only; a bag with "Assign to" gets those items first.
 
-Known difference: two level 1 scrolls the game ordered the other way round.
+Corrected in 0.1.148 (the game's sort and ours compared on the same 74 items): consumables go by
+vendor price, not item level (that was the "two level 1 scrolls" difference); in class 15 the low
+subclass comes first; a fishing pole comes after the other weapons. Still unexplained: Heavy Leather
+(4234, 1s 50c) before Raptor Hide (4461, 2s 8c), both item level 30 (we go by item id, high first).
 
 ## Observed order (bag|slot|itemID|class|subclass|equipLoc|quality|ilvl|reqLevel|count|sellPrice|reagent|name)
 

@@ -670,6 +670,34 @@ def main():
     assert [e.itemID for e in camp.values()][:2] == [211527, 279981], [e.itemID for e in camp.values()]
     print("ok: list in bag order")
 
+    # plain bags with locked slots: the game's own order (as seen on real bags)
+    lua.execute("""
+        for b = 0, 6 do BAGS[b] = {} end
+        local list = {   -- id, name, class, sub, quality, ilvl, price, loc, in the game's order
+            { 6948, "Hearthstone", 15, 0, 1, 1, 0 },
+            { 1478, "Scroll of Protection II", 0, 4, 1, 25, 62 }, { 3012, "Scroll of Agility", 0, 4, 1, 20, 50 },
+            { 3013, "Scroll of Protection", 0, 4, 1, 10, 25 }, { 211784, "Scroll: WUBBA WUBBA", 0, 4, 1, 20, 15 },
+            { 3192, "Sword", 2, 8, 2, 12, 495, "INVTYPE_2HWEAPON" }, { 213105, "Shawarmageddon", 2, 4, 2, 40, 900, "INVTYPE_WEAPON" },
+            { 7005, "Skinning Knife", 2, 14, 1, 4, 2, "INVTYPE_WEAPON" }, { 6256, "Fishing Pole", 2, 20, 1, 1, 4, "INVTYPE_2HWEAPON" },
+            { 211527, "Cozy Sleeping Bag", 15, 0, 3, 40, 1717 }, { 271745, "Bloody Map", 15, 0, 1, 1, 0 },
+            { 17056, "Light Feather", 15, 1, 1, 1, 7 },
+        }
+        GAME_ORDER = {}
+        for i, d in ipairs(list) do
+            ITEMS[d[1]] = { name = d[2], class = d[3], sub = d[4], quality = d[5], stack = 1, ilvl = d[6], req = 1,
+                            price = d[7], loc = d[8] }
+            GAME_ORDER[i] = d[1]
+            BAGS[0][#list + 1 - i] = { itemID = d[1], count = 1 }   -- backwards
+        end
+    """)
+    ns.ForgetFacts()
+    ns.StartSort("bags", None, "blizzard")
+    drive()
+    want = list(g.GAME_ORDER.values())
+    got = [g.BAGS[0][i].itemID if g.BAGS[0][i] else None for i in range(1, len(want) + 1)]
+    assert got == want, [g.ITEMS[i].name for i in got if i]
+    print("ok: the game's order around locked slots")
+
     # ------------------------------------------------------------------
     # at the bank: Pack Bags, a sell run, Pack Bags again
     # ------------------------------------------------------------------

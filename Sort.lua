@@ -333,6 +333,20 @@ local function ReadSlot(bag, slot)
     return e
 end
 
+-- where the game's order differs from Bag Buddy's own (compared with the game's sort on real bags,
+-- 0.1.148): consumables go by vendor price, not item level; in "miscellaneous" the low subclass comes
+-- first; a fishing pole comes after the other weapons
+local function AsTheGame(e)
+    local f = e.f
+    if f.classID == 0 then
+        e.ilvl = f.price or 0
+    elseif f.classID == 15 then
+        e.subClassID = -(f.subClassID or 0)
+    elseif f.classID == 2 and f.subClassID == 20 then
+        e.slotRank = 99
+    end
+end
+
 local function SlotSig(s)
     local info = C_Container.GetContainerItemInfo(s.bag, s.slot)
     return info and info.itemID and (info.itemID .. ":" .. (info.stackCount or 1)) or ""
@@ -502,7 +516,15 @@ local function Plan()
         g.cur = {}
         for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot) end
     end
-    if run.layout ~= "blizzard" then ApplyPlaces(groups, run.scope, run.layout) end
+    if run.layout ~= "blizzard" then
+        ApplyPlaces(groups, run.scope, run.layout)
+    else
+        for _, g in ipairs(groups) do
+            for _, e in pairs(g.cur) do
+                if e then AsTheGame(e) end
+            end
+        end
+    end
     local queue, pending = {}, nil
     for _, g in ipairs(groups) do
         local ops, nextRound = ns.PlanSort(g.cur, #g.slots, g.pos)
