@@ -64,9 +64,10 @@ end
 local window
 local startLock   -- lockSlots when the game loaded: changing it needs a reload
 
-local function Shown(key)
+-- is the setting used at `level` (the one picked on the ribbon)
+local function Shown(key, level)
     local c = SETTINGS[key]
-    if not ns.AtLeast(c.level) or (c.below and ns.AtLeast(c.below)) then return false end
+    if not ns.AtLeast(c.level, level) or (c.below and ns.AtLeast(c.below, level)) then return false end
     if c.hybrid then
         local _, class = UnitClass("player")
         return ns.HYBRID[class] == true
@@ -202,7 +203,7 @@ local function Create()
     local f = ns.CreateWindow("BagBuddySettingsWindow", "Bag Buddy", "settings")
     window = f
     startLock = ns.db.lockSlots
-    local frames, boxes = {}, {}
+    local frames, boxes, sections = {}, {}, {}
 
     -- the footer: a change that needs a reload waits for this button
     local reload = ns.UI.Button(f.footer, "Reload to apply", 150, 22)
@@ -210,12 +211,30 @@ local function Create()
     reload:SetScript("OnClick", function()
         if ns.db.nextLevel then ns.SetLevel(ns.db.nextLevel) else ReloadUI() end
     end)
+    -- the rows of the level picked on the ribbon, before a reload too
+    local function Layout(level)
+        local list = { frames[1], frames[2] }   -- the question and the ribbon
+        for _, section in ipairs(sections) do
+            section.header:Hide()
+            local first = true
+            for _, row in ipairs(section.rows) do
+                row:Hide()
+                if Shown(row.key, level) then
+                    if first then table.insert(list, section.header) end
+                    first = false
+                    table.insert(list, row)
+                end
+            end
+        end
+        ns.UI.Stack(f.content, list)
+    end
     local paint
     local function Pending()
         local waiting = ns.db.nextLevel ~= nil or ns.db.lockSlots ~= startLock
         reload:SetShown(waiting)
         f.status:SetText(waiting and "Some changes apply after a reload." or "")
         if paint then paint(ns.db.nextLevel or ns.Level()) end
+        Layout(ns.db.nextLevel or ns.Level())
     end
 
     f.toolbar.text = ns.UI.Text(f.toolbar, "GameFontHighlight")
@@ -241,7 +260,8 @@ local function Create()
     for _, section in ipairs(SECTIONS) do
         local rows = {}
         for _, key in ipairs(section.keys) do
-            if Shown(key) then
+            -- built for every level; Layout shows the ones the picked level uses
+            if not SETTINGS[key].hybrid or Shown(key, "full") then
                 local c = SETTINGS[key]
                 local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
                 if key == "ahShare" then
@@ -261,17 +281,14 @@ local function Create()
                     end)
                     boxes[key] = box
                 end
+                row.key = key
                 table.insert(rows, row)
             end
         end
-        if #rows > 0 then
-            local h = ns.UI.SectionHeader(f.content)
-            h:Set(section.title)
-            table.insert(frames, h)
-            for _, row in ipairs(rows) do table.insert(frames, row) end
-        end
+        local h = ns.UI.SectionHeader(f.content)
+        h:Set(section.title)
+        table.insert(sections, { header = h, rows = rows })
     end
-    ns.UI.Stack(f.content, frames)
     if f.empty then f.empty:Hide() end
 
     f:SetScript("OnShow", function()

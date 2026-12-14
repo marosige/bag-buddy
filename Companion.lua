@@ -71,8 +71,9 @@ function ns.Level()
     return ns.OtherBagAddon() and "lists" or "full"
 end
 
-function ns.AtLeast(level)
-    return RANK[ns.Level()] >= RANK[level]
+-- at: another level than yours to ask about (the Settings tab shows the picked one before a reload)
+function ns.AtLeast(level, at)
+    return RANK[at or ns.Level()] >= RANK[level]
 end
 
 -- does Bag Buddy run the bags (its buttons, sorting, the Rules tab)?
