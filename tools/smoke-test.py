@@ -401,7 +401,7 @@ def main():
     assert one(ctx(mode="craft"), itemID=2589, cls=7, sub=5) == ("cloth", "sell")
     # ... and nothing else: no Hearthstone, camp, food or gathering tools
     crafting = lambda **kw: one(ctx(profs=["Mining", "Cooking"], mode="craft"), **kw)[1]
-    assert crafting(itemID=6948, cls=15) == "bank" and crafting(itemID=211527, cls=15) == "bank"
+    assert crafting(itemID=6948, cls=15) == "bags" and crafting(itemID=211527, cls=15) == "bank", "the Hearthstone stays"
     assert crafting(itemID=279981, cls=0, sub=8) == "bank" and crafting(itemID=2901, cls=2, sub=14) == "bank"
     assert crafting(cls=0, sub=5, req=25) == "bank"
     # armor type by class and level; cloaks are for everyone

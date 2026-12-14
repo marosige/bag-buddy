@@ -669,7 +669,7 @@ local function SellTo(e, ctx)
 end
 
 -- the groups the Crafting loadout keeps in the bags
-local CRAFT_GROUPS = { campmats = true, crafting = true, recipe = true, cloth = true, leather = true, metal = true, herb = true,
+local CRAFT_GROUPS = { hearthstone = true, campmats = true, crafting = true, recipe = true, cloth = true, leather = true, metal = true, herb = true,
     meat = true, elemental = true, enchanting = true, parts = true, gem = true, mats = true }
 
 -- groups marked as craft material in the bags (the ones you keep)
