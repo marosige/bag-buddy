@@ -52,9 +52,17 @@ C_Timer = { After = function(_, f) end }
 C_Texture = { GetAtlasInfo = function() return nil end }
 ALL_FRAMES = {}
 EVENT_FRAMES = {}
-function CreateFrame()
+function CreateFrame(kind, name, parent)
     local f = { scripts = {}, events = {} }
     ALL_FRAMES[#ALL_FRAMES + 1] = f
+    -- (a bag's item button: its bag from the parent's ID, its slot from its own, as the game's)
+    if kind == "ItemButton" then
+        f.id = 0
+        f.SetID = function(self, id) self.id = id end
+        f.GetID = function(self) return self.id end
+        f.GetBagID = function() return REAGENT_BAG end
+        f.GetBankTabID, f.GetContainerSlotID = false, false
+    end
     setmetatable(f, { __index = function(t, k)
         if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
         if k == "RegisterEvent" then return function(self, e) self.events[e] = true; EVENT_FRAMES[#EVENT_FRAMES + 1] = self end end
@@ -127,7 +135,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Exceptions.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "Options.lua", "Debug.lua")
+          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "Debug.lua")
 
 
 def main():
@@ -1157,6 +1165,19 @@ def main():
     ns.SetLockMode(True)
     assert ns.lockMode
     ns.SetLockMode(False)
+    # the reagent bag's slots in the combined bag: the frame is that much higher
+    before = g.SIZES[5]
+    g.SIZES[5] = 14
+    assert ns.ReagentHeight() == 2 * 37 + 5 + 8, ns.ReagentHeight()
+    g.SIZES[5] = 0
+    assert ns.ReagentHeight() == 0
+    g.SIZES[5] = 14
+    g.REAGENT_BAG = 5
+    ns.SetupReagentBag(g.ContainerFrameCombinedBags)
+    marks, ns.RefreshOneButton = ns.RefreshOneButton, None   # (the mock's frames have no marks of their own)
+    ns.Fire("placesChanged")
+    ns.RefreshOneButton = marks
+    g.SIZES[5] = before
     lua.execute("ContainerFrameCombinedBags, TITLE_ROUTER = nil, nil")
     db.level = None
     print("ok: the combined bag's title bar")

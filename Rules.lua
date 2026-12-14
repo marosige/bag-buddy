@@ -552,10 +552,10 @@ local function Gear(e, ctx)
     local worn = ctx.Equipped(f.equipLoc)
     local ilvl = f.ilvl or 0
     if worn and ilvl > 0 and ilvl < worn - SLACK then
-        return group, "sell", string.format("Weaker than what you wear (item level %d, you wear %d).", ilvl, worn)
+        return group, "sell", string.format("Weaker than what you wear. Item level %d, you wear %d.", ilvl, worn)
     end
     if not worn then return group, "bags", "For a slot you have nothing in." end
-    if ilvl > worn then return group, "bags", string.format("An upgrade (item level %d, you wear %d).", ilvl, worn) end
+    if ilvl > worn then return group, "bags", string.format("An upgrade. Item level %d, you wear %d.", ilvl, worn) end
     return group, "stay", "About as good as what you wear."
 end
 
