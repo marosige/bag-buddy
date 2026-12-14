@@ -25,9 +25,27 @@ ns.LEVELS = {
 local RANK = {}
 for i, l in ipairs(ns.LEVELS) do RANK[l.key] = i end
 
+-- loaded, or on and about to load: Bagnon and Baganator load after Bag Buddy (alphabetical), so
+-- when ours sets itself up they are not loaded yet
 local function Loaded(name)
-    local is = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-    return is ~= nil and is(name) and true or false
+    local api = C_AddOns or {}
+    local is = api.IsAddOnLoaded or IsAddOnLoaded
+    if is and is(name) then return true end
+    local player = UnitName("player")
+    local ok, state
+    if api.GetAddOnEnableState then
+        ok, state = pcall(api.GetAddOnEnableState, name, player)
+    elseif GetAddOnEnableState then
+        ok, state = pcall(GetAddOnEnableState, player, name)   -- (the old global: character first)
+    end
+    if not (ok and type(state) == "number" and state > 0) then return false end
+    local onDemand = api.IsAddOnLoadOnDemand or IsAddOnLoadOnDemand
+    if onDemand and onDemand(name) then return false end
+    if api.IsAddOnLoadable then
+        local fine, loadable = pcall(api.IsAddOnLoadable, name, player)
+        if fine and loadable == false then return false end
+    end
+    return true
 end
 
 local function Others()

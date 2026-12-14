@@ -2,14 +2,16 @@
 Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button, on the bags and
 on the bank. Click: Pack Bags (with the bank open) or sort the bags (what goes to the bank ends up at
 the bottom). Right-click: the Bag Buddy window, or the bank's menu.
-The game's search box starts further left (the game leaves a wide gap after the portrait).
+On the combined bag the loadout picker sits left of the search box, in the gap the game leaves after
+the portrait (separate bags have no room: there it is in the bag menu).
 ]]
 
 local ADDON, ns = ...
 
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
 local SIZE = 28
-local LEFT = 18   -- how much of the gap after the portrait the search box takes back (combined bag)
+local LEFT = 18   -- how much of the gap after the portrait the search row takes back (combined bag)
+local PICKER_W, GAP, MIN_SEARCH = 130, 6, 110
 
 local function Tooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -48,18 +50,56 @@ local function Replace(sortButton, name)
     return b
 end
 
--- after the game has placed its search box: less gap on the left
+local picker
+
+local function Picker(frame)
+    if picker then return picker end
+    local ok, dd = pcall(CreateFrame, "DropdownButton", "BagBuddyBagLoadout", frame, "WowStyle1DropdownTemplate")
+    if not ok then return nil end
+    dd:SetWidth(PICKER_W)
+    dd:SetupMenu(function(_, root)
+        for _, l in ipairs(ns.LOADOUTS) do
+            root:CreateRadio(l.label, function() return ns.LoadoutMode() == l.key end,
+                function() ns.SetLoadoutMode(l.key) end)
+        end
+    end)
+    ns.On("rulesChanged", function() dd:GenerateMenu() end)
+    picker = dd
+    return dd
+end
+
+-- is the loadout picker on the combined bag? (then the bag menu leaves it out)
+function ns.BagPickerShown()
+    return picker ~= nil and picker:IsVisible()
+end
+
+-- after the game has placed its search box: the picker, then the search box, in less gap on the left
 local function WidenSearch(frame)
     local box = _G.BagItemSearchBox
     if not (box and box.anchorBag == frame and box:IsShown()) then return end
-    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return end
+    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then
+        if picker then picker:Hide() end
+        return
+    end
     local width = box:GetWidth()
     local point, relativeTo, relativePoint, x, y = box:GetPoint(1)
     -- only the combined bag has room on the left; the backpack's box already starts under the portrait
     if not (point and width and x > 50) then return end
     -- the game sets the point again before every call, so the shift never adds up
-    box:SetPoint(point, relativeTo, relativePoint, x - LEFT, y)
-    box:SetWidth(width + LEFT)
+    local start, stop = x - LEFT, x + width
+    local dd = stop - start >= PICKER_W + GAP + MIN_SEARCH and Picker(frame) or nil
+    if dd then
+        box:SetPoint(point, relativeTo, relativePoint, start + PICKER_W + GAP, y)
+        box:SetWidth(stop - start - PICKER_W - GAP)
+        dd:SetParent(frame)
+        dd:ClearAllPoints()
+        dd:SetPoint("RIGHT", box, "LEFT", -GAP, 0)
+        dd:Show()
+    else
+        box:SetPoint(point, relativeTo, relativePoint, start, y)
+        box:SetWidth(stop - start)
+        if picker then picker:Hide() end
+    end
 end
 
 local function Watch(frame)

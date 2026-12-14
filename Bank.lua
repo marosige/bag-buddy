@@ -30,8 +30,9 @@ local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" } }
 function ns.PlanPack(phase, items, room, mode)
     local raid = mode == "raid"
     local function Rubbish(e) return e.discard or (e.place == "sell" and e.sellTo ~= "ah") end
-    -- a quest item you still need: "Leave where it is", except for a sell run or a Crafting pack
-    local function ActiveQuest(e) return e.group == "quest" and e.place == "stay" and not e.discard end
+    -- a quest item of a quest in your log: "Leave where it is", except that a sell run and a Crafting
+    -- pack bank it, and the next other pack takes it back out
+    local function ActiveQuest(e) return e.group == "quest" and e.place == "stay" and e.active and not e.discard end
     local list = {}
     for _, e in ipairs(items) do
         local go
@@ -39,7 +40,8 @@ function ns.PlanPack(phase, items, room, mode)
             go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e))
                 or (mode == "craft" and ActiveQuest(e)))
         elseif phase == "take" then
-            go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (not raid and Rubbish(e)))
+            go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (not raid and Rubbish(e))
+                or (mode ~= "craft" and ActiveQuest(e)))
         elseif phase == "clear" then
             go = not e.inBank and (e.place == "bags" or e.place == "bank" or ActiveQuest(e))
         elseif phase == "fetch" then
@@ -93,7 +95,11 @@ local function Read(bankType)
     end
     ns.Decide(entries, ns.Context())
     local discard = ns.DiscardSet()
-    for _, e in ipairs(entries) do e.discard = discard[e.itemID] end
+    for _, e in ipairs(entries) do
+        e.discard = discard[e.itemID]
+        e.active = (e.quest and not e.discard and ns.QuestInUse
+            and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
+    end
     -- the warband bank takes only items that are not bound to you
     if C_Bank and C_Bank.IsItemAllowedInBankType and ItemLocation then
         for _, e in ipairs(entries) do

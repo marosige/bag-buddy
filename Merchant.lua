@@ -159,6 +159,7 @@ local function Setup()
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
     if type(_G.MerchantFrame_Update) == "function" then hooksecurefunc("MerchantFrame_Update", Update) end
     frame:HookScript("OnShow", Update)
+    frame:HookScript("OnHide", function() if window then window:Hide() end end)
 end
 
 ns.On("loaded", function()

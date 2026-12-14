@@ -24,7 +24,9 @@ local function Fill(dropdown, root)
     root:CreateCheckbox("Lock slots",
         function() return ns.lockMode end,
         function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
-    for _, l in ipairs(ns.Full() and ns.LOADOUTS or {}) do
+    -- the loadouts: on the combined bag they have their own picker left of the search box
+    local picker = combined and ns.BagPickerShown and ns.BagPickerShown()
+    for _, l in ipairs(ns.Full() and not picker and ns.LOADOUTS or {}) do
         root:CreateRadio(l.label,
             function() return ns.LoadoutMode() == l.key end,
             function() ns.SetLoadoutMode(l.key) end)

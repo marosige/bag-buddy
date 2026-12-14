@@ -644,6 +644,17 @@ def main():
     assert plan_pack("take", "quest") == ["food", "junk"] and plan_pack("take", "craft") == ["food", "junk"]
     print("ok: junk by loadout")
 
+    # an active quest item: banked by a sell run and a Crafting pack, taken back by the other packs
+    def quest_item(inBank, active):
+        return lua.table_from([lua.table(inBank=inBank, place="stay", group="quest", active=active, order=1)])
+    room5 = lua.table(bags=5, bank=5, keepFree=0)
+    count = lambda phase, items, mode=None: len(list(ns.PlanPack(phase, items, room5, mode).values()))
+    assert count("clear", quest_item(False, True)) == 1 and count("stash", quest_item(False, True), "craft") == 1
+    assert count("take", quest_item(True, True), "quest") == 1 and count("take", quest_item(True, True), "raid") == 1
+    assert count("take", quest_item(True, True), "craft") == 0
+    assert count("clear", quest_item(False, None)) == 0 and count("take", quest_item(True, None), "quest") == 0
+    print("ok: active quest items come back")
+
     # the bank is remembered: its items are listed (and get places) with the bank closed
     ns.RememberBank()
     held = ids(6)
@@ -887,6 +898,13 @@ def main():
     db.level = "advice"
     assert ns.AtLeast("prices") and ns.AtLeast("advice") and not ns.Full()
     db.level = None
+    # Bagnon loads after Bag Buddy: on and loadable counts, load on demand does not
+    lua.execute("""C_AddOns = { IsAddOnLoaded = function() return false end,
+        GetAddOnEnableState = function(n, who) assert(who == "Tester") return n == "Bagnon" and 2 or 0 end,
+        IsAddOnLoadOnDemand = function() return false end }""")
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "lists"
+    lua.execute("C_AddOns.IsAddOnLoadOnDemand = function() return true end")
+    assert ns.OtherBagAddon() is None
     lua.execute("C_AddOns = nil")
     print("ok: levels")
 

@@ -72,7 +72,7 @@ the Packing tab's cell tooltips show both prices.
 **Questing** and **Dungeons & Raids** differ only in amounts and in how much bag space to keep free:
 more potions, food, elixirs and scrolls for a raid, fewer camp objects. **Crafting** carries only
 what you craft with: your crafting tools, the materials your professions use and recipes. Everything
-else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in the bank; Pack Bags swaps it. Switch in the bag menu or at the bank. Your choices for items and groups are per loadout.
+else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in the bank; Pack Bags swaps it. Switch left of the search box on the combined bag (separate bags have no room: the bag menu) or at the bank.
 
 ## Screens
 
