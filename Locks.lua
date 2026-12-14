@@ -288,9 +288,12 @@ end
 function ns.SetLockMode(on)
     ns.lockMode = on and true or false
     if on then
-        ns.Print("lock mode on: click a slot to lock or unlock it. Turn it off in the bag menu or with /bab lock.")
+        local off = ns.LockButtonShown and ns.LockButtonShown() and "Click the lock in the bag's title bar again to finish."
+            or "Turn it off in the bag menu or with /bab lock."
+        ns.Print("lock mode on: click a slot to lock or unlock it. " .. off)
     end
     ns.RefreshLocks()
+    ns.Fire("lockMode")
 end
 
 function ns.UnlockAll()

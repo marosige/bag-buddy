@@ -127,7 +127,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Exceptions.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "Options.lua", "Debug.lua")
+          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "Options.lua", "Debug.lua")
 
 
 def main():
@@ -1130,6 +1130,36 @@ def main():
     assert g.BAGS[0][slot].itemID == held, "the locked slot stays"
     db.pins["Tester-Realm"] = lua.table()
     print("ok: locked plain bags")
+
+    # the combined bag with Bag Buddy running it: portrait, lock and gear in its title bar; its icon
+    # and title open no game menu; the lock turns lock mode on and off
+    lua.execute("""
+        local function Level(n) return function() return n end end
+        local function Mouse(self, on) self.mouse = on end
+        local router = CreateFrame()
+        router.routeToSibling, router.EnableMouse = "PortraitButton", Mouse
+        local combined = CreateFrame()
+        combined.GetFrameLevel = Level(1)
+        combined.CloseButton = CreateFrame()
+        combined.CloseButton.GetFrameLevel = Level(510)
+        combined.TitleContainer = CreateFrame()
+        combined.TitleContainer.GetFrameLevel = Level(510)
+        combined.PortraitButton = CreateFrame()
+        combined.PortraitButton.EnableMouse = Mouse
+        combined.GetChildren = function() return router end
+        combined.UpdateItems = nil   -- (not one for the lock marks here)
+        ContainerFrameCombinedBags, TITLE_ROUTER = combined, router
+    """)
+    db.level = "full"
+    ns.SetupCombinedBag(g.ContainerFrameCombinedBags)
+    combined = g.ContainerFrameCombinedBags
+    assert combined.PortraitButton.mouse is False and g.TITLE_ROUTER.mouse is False, "no game bag menu"
+    ns.SetLockMode(True)
+    assert ns.lockMode
+    ns.SetLockMode(False)
+    lua.execute("ContainerFrameCombinedBags, TITLE_ROUTER = nil, nil")
+    db.level = None
+    print("ok: the combined bag's title bar")
 
     for m in g.PRINTED.values():
         print("  chat:", m)

@@ -4,9 +4,11 @@ on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: wha
 ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
 On the combined bag the row reads: search box, loadout picker, Pack Bags. The row starts a bit
 earlier, in the gap the game leaves after the portrait (separate bags have no room for the picker:
-there it is in the bag menu). Its title bar gets two buttons left of the close X (owner, like
-Bagnon's): your character (a menu: your bank, the warband bank, your other characters' items) and a
-gear (Bag Buddy's settings).
+there it is in the bag menu). Its title bar gets three buttons left of the close X (owner, like
+Bagnon's): your character (a menu: your bank, the warband bank, your other characters' items), a
+lock (lock mode) and a gear (Bag Buddy's settings). Owner: with Bag Buddy running the bags the
+game's bag menu has nothing left that makes sense (which bag takes what, what the cleanup skips), so
+the combined bag's icon and title open no menu; and Bag Buddy wants the combined bag.
 ]]
 
 local ADDON, ns = ...
@@ -84,6 +86,11 @@ function ns.BankButtonShown()
     return titleBar ~= nil and titleBar:IsVisible()
 end
 
+-- (and the lock mode's chat line says to click the lock again)
+function ns.LockButtonShown()
+    return ns.BankButtonShown()
+end
+
 local function HideTooltip() GameTooltip:Hide() end
 
 -- a character's name in its class colour, with its class icon (and its realm when not yours)
@@ -131,6 +138,16 @@ local function TitleButton(parent, size, close)
     return b
 end
 
+-- the combined bag's icon and its title (a button that passes its clicks to the icon) open the game's
+-- bag menu: with Bag Buddy running the bags they take no clicks (only EnableMouse: nothing of the
+-- game's is written, so nothing is tainted)
+local function NoBagMenu(frame)
+    if frame.PortraitButton then frame.PortraitButton:EnableMouse(false) end
+    for _, child in ipairs({ frame:GetChildren() }) do
+        if child.routeToSibling == "PortraitButton" then child:EnableMouse(false) end
+    end
+end
+
 local function TitleBar(frame)
     local close = frame and frame.CloseButton
     if titleBar or not close then return end
@@ -159,9 +176,31 @@ local function TitleBar(frame)
         GameTooltip:Show()
     end)
 
+    -- the lock: lock mode on and off (while on, it stays lit)
+    local lock = TitleButton(frame, 18, close)
+    lock:SetPoint("RIGHT", gear, "LEFT", -3, 0)
+    local padlock = lock:CreateTexture(nil, "ARTWORK")
+    padlock:SetAllPoints()
+    if ns.SetLockLook then ns.SetLockLook(padlock) end
+    lock:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    local function Lit()
+        if ns.lockMode then lock:LockHighlight() else lock:UnlockHighlight() end
+        padlock:SetDesaturated(not ns.lockMode)
+    end
+    Lit()
+    ns.On("lockMode", Lit)
+    lock:SetScript("OnClick", function() ns.SetLockMode(not ns.lockMode) end)
+    lock:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Lock slots")
+        GameTooltip:AddLine(ns.lockMode and "Click slots to lock or unlock them. Click here to finish."
+            or "Locked slots keep their items when you sort.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+
     -- your character: the menu of your bank and your other characters' items
     local who = TitleButton(frame, 18, close)
-    who:SetPoint("RIGHT", gear, "LEFT", -4, 0)
+    who:SetPoint("RIGHT", lock, "LEFT", -3, 0)
     local face = who:CreateTexture(nil, "ARTWORK")
     face:SetAllPoints()
     local ok, mask = pcall(who.CreateMaskTexture, who)
@@ -229,10 +268,28 @@ local function SetupBank()
     bankButton = Replace(panel.AutoSortButton, "BagBuddyBankButton")
 end
 
+-- the combined bag when Bag Buddy runs it: the title bar's buttons, no game menu
+function ns.SetupCombinedBag(frame)
+    TitleBar(frame)
+    NoBagMenu(frame)
+end
+
 ns.On("loaded", function()
     if not ns.Full() then return end
     local sort = _G.BagItemAutoSortButton
-    TitleBar(_G.ContainerFrameCombinedBags)
+    if _G.ContainerFrameCombinedBags then ns.SetupCombinedBag(_G.ContainerFrameCombinedBags) end
+    -- separate bags: one line, the first time the backpack opens, how to combine them (the game's own
+    -- menu entry: setting its "combinedBags" from here would run the game's bag code tainted)
+    local backpack, told = _G.ContainerFrame1, false
+    if backpack then
+        backpack:HookScript("OnShow", function()
+            local manager = _G.ContainerFrameSettingsManager
+            if told or not (manager and manager.IsUsingCombinedBags) or manager:IsUsingCombinedBags() then return end
+            told = true
+            ns.Print("Bag Buddy runs the combined bag. Click the backpack's icon (top left) and choose "
+                .. (_G.BAG_COMMAND_CONVERT_TO_COMBINED or "Convert to combined bag") .. ".")
+        end)
+    end
     if sort then
         bagButton = Replace(sort, "BagBuddyBagButton")
         Watch(_G.ContainerFrameCombinedBags)
