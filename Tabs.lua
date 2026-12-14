@@ -1,7 +1,7 @@
 --[[
 Bag Buddy - the Bag Buddy window is three windows of the same size joined by tabs along the bottom,
 the way the game's own windows have them: Items, Make Room, Quest Items. A tab hides this window and
-opens the other one in the same place; the bag and minimap buttons open the tab you used last.
+opens the other one in the same place; the minimap button opens Items, the bag button Quest Items or Make Room.
 ]]
 
 local ADDON, ns = ...
@@ -39,6 +39,12 @@ function ns.OpenWindow(key)
         end
     end
     Open(key or last)
+end
+
+-- the bag button: Quest Items when there is something to throw away, else Make Room
+function ns.OpenBest()
+    local ok, list = pcall(ns.FindUnneeded)
+    ns.OpenWindow(ok and #list > 0 and "quest" or "room")
 end
 
 function ns.SwitchTab(from, key)

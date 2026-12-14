@@ -1,5 +1,5 @@
 --[[
-Bag Buddy - minimap button: left-click opens the Bag Buddy window, right-click the settings, drag to
+Bag Buddy - minimap button: left-click opens the Items tab, right-click the settings, drag to
 move it around the minimap. Handy with another bag addon (Bagnon ...): the window does not depend on
 the game's bag windows. Hide it in the settings (Settings > AddOns > Bag Buddy).
 ]]
@@ -61,7 +61,7 @@ local function Create()
         if mouse == "RightButton" then
             ns.OpenSettings()
         else
-            ns.OpenWindow()
+            ns.OpenWindow("items")
         end
     end)
     b:SetScript("OnDragStart", function(self)
@@ -72,7 +72,7 @@ local function Create()
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Bag Buddy")
-        GameTooltip:AddLine("Left-click: open Bag Buddy", 1, 1, 1)
+        GameTooltip:AddLine("Left-click: your items", 1, 1, 1)
         GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
         GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
         GameTooltip:Show()

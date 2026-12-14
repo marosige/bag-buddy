@@ -53,7 +53,8 @@ out. Switch in the bag menu, the bank button's menu or the Bag Buddy window.
 
 ## Screens
 
-- **Bags**: the Bag Buddy button left of the game's cleanup button opens the Bag Buddy window. The
+- **Bags**: the Bag Buddy button left of the game's cleanup button opens Quest Items when there is
+  something to throw away, else Make Room; the minimap button opens Items. The
   game's cleanup button sorts. The game's bag menu has Lock slots and the loadout.
 - **Bag Buddy window** (portrait frame, tabs at the bottom like the Character window):
   - **Items**: everything in your bags and bank, under group headers (the game's own list header).
