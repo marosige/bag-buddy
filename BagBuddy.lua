@@ -31,6 +31,11 @@ end
 -- client's GetCoinTextureString throws ("attempt to call a nil value") in Forever.
 local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t"
 
+-- an item's Wowhead page, opened at its comments (what players say it is good for)
+function ns.WowheadURL(itemID)
+    return "https://www.wowhead.com/classic/item=" .. itemID .. "#comments"
+end
+
 -- an atlas when the client has it; false lets the caller fall back to a plain texture
 function ns.SetAtlas(tex, name, useAtlasSize)
     if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) then

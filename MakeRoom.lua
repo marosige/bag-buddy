@@ -116,7 +116,7 @@ end
 local function ShowLink(e)
     local box = window and window.link
     if not (box and e) then return end
-    box.url = "https://www.wowhead.com/classic/item=" .. e.itemID
+    box.url = ns.WowheadURL(e.itemID)
     box:SetText(box.url)
     box:SetCursorPosition(0)
     box:SetFocus()

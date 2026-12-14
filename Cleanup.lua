@@ -610,7 +610,7 @@ end
 -- The Wowhead page to copy: always the item's (its comments say whether you can throw it away;
 -- a quest page's comments are about how to do the quest)
 local function Link(e)
-    return "https://www.wowhead.com/classic/item=" .. e.itemID
+    return ns.WowheadURL(e.itemID)
 end
 
 local function LevelText(q)
