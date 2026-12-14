@@ -16,7 +16,7 @@ When all are ticked, delete this file and the auto-continue cron job.
       bottom). In Selling mode the button still says / is "Pack Bags" (no "Sell Run" label). Sell and
       Crafting runs put Hearthstone, camp(fire) things, active quest items etc. into the bank, top left.
       (Keep: auction items at the top, vendor items at the bottom.)
-- [ ] 4. Vendor: the Sell button opens a confirmation window listing everything that will be sold (item
+- [x] 4. Vendor: the Sell button opens a confirmation window listing everything that will be sold (item
       tooltips, the money you get). Option to turn that window off (on by default).
 - [ ] 5. Money at the bottom left of the bags and the bank (the game shows yours bottom right): "what you
       would have", always two values: bags only, and bags + (remembered) bank. Vendor prices 100%,

@@ -1,13 +1,14 @@
 --[[
 Bag Buddy - at a vendor: a "Sell" button next to the vendor's filter, for everything Bag Buddy marked
 with a coin (grey junk, and what you would sell to a vendor). One item every 0.12 s, only what is still
-in its slot; asks first when it is more than the vendor can buy back (12).
+in its slot; first it shows the list with what you get (db.confirmSell).
 ]]
 
 local ADDON, ns = ...
 
 local BUYBACK_SLOTS = 12
-local button
+local ROW_H = 24
+local button, window
 
 -- what in the carried bags goes to the vendor
 local function ToSell()
@@ -15,7 +16,8 @@ local function ToSell()
     for _, e in ipairs(ns.Evaluate(ns.CarriedBags())) do
         if e.sellTo == "vendor" and not ns.IsLocked(e.bag, e.slot) and (e.f.price or 0) > 0 then
             local value = e.f.price * e.count
-            table.insert(list, { bag = e.bag, slot = e.slot, itemID = e.itemID, value = value })
+            table.insert(list, { bag = e.bag, slot = e.slot, itemID = e.itemID, value = value,
+                link = e.link, icon = e.icon, count = e.count, name = e.f.name })
             worth = worth + value
         end
     end
@@ -27,31 +29,113 @@ local function Update()
     local frame = _G.MerchantFrame
     local buying = frame and frame:IsShown() and (frame.selectedTab or 1) == 1
     button:SetShown(buying and true or false)
-    if not buying then return end
+    if not buying then
+        if window then window:Hide() end
+        return
+    end
     local list = ToSell()
     button:SetText(#list > 0 and ("Sell (" .. #list .. ")") or "Sell")
     button:SetEnabled(#list > 0 and not ns.IsDeleting())
 end
 
-local function Sell()
-    local list = ToSell()
-    if #list == 0 then return end
-    if #list > BUYBACK_SLOTS then
-        StaticPopup_Show("BAGBUDDY_SELL_MARKED", #list)
-    else
-        ns.DeleteEntries(list, "sell")
-    end
+---------------------------------------------------------------------------
+-- The list you agree to before anything is sold (selling is our rule, not the game's)
+---------------------------------------------------------------------------
+
+local function Row(i)
+    local row = window.rows[i]
+    if row then return row end
+    row = CreateFrame("Frame", nil, window.content)
+    row:SetSize(300, ROW_H)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    row:EnableMouse(true)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(20, 20)
+    row.icon:SetPoint("LEFT", 2, 0)
+    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+    row.name:SetWidth(170)
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+    row.value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.value:SetPoint("RIGHT", -2, 0)
+    row:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    window.rows[i] = row
+    return row
 end
 
-StaticPopupDialogs["BAGBUDDY_SELL_MARKED"] = {
-    text = "Sell %d items? The vendor can only buy back the last 12.",
-    button1 = "Sell",
-    button2 = CANCEL or "Cancel",
-    timeout = 0,
-    whileDead = false,
-    hideOnEscape = true,
-    OnAccept = function() ns.DeleteEntries(ToSell(), "sell") end,
-}
+local function CreateSellWindow()
+    local ok, f = pcall(CreateFrame, "Frame", "BagBuddySellWindow", UIParent, "BasicFrameTemplateWithInset")
+    if not ok then f = CreateFrame("Frame", "BagBuddySellWindow", UIParent) end
+    f:SetSize(350, 420)
+    f:SetPoint("LEFT", _G.MerchantFrame, "RIGHT", 10, 0)
+    f:SetFrameStrata("DIALOG")
+    f:EnableMouse(true)
+    if f.TitleText then f.TitleText:SetText("Sell these?") end
+    table.insert(UISpecialFrames, "BagBuddySellWindow")
+    local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 10, -30)
+    scroll:SetPoint("BOTTOMRIGHT", -30, 92)
+    f.content = CreateFrame("Frame", nil, scroll)
+    f.content:SetSize(300, 1)
+    scroll:SetScrollChild(f.content)
+    f.rows = {}
+
+    f.total = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.total:SetPoint("BOTTOMLEFT", 14, 70)
+
+    f.ask = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    f.ask:SetSize(24, 24)
+    f.ask:SetPoint("BOTTOMLEFT", 10, 38)
+    local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", f.ask, "RIGHT", 2, 0)
+    label:SetText("Show this list before selling")
+    f.ask:SetScript("OnClick", function(self) ns.db.confirmSell = self:GetChecked() and true or false end)
+
+    local sell = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    sell:SetSize(110, 22)
+    sell:SetPoint("BOTTOMRIGHT", -12, 12)
+    sell:SetText("Sell")
+    sell:SetScript("OnClick", function()
+        f:Hide()
+        ns.DeleteEntries(ToSell(), "sell")
+    end)
+    local cancel = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    cancel:SetSize(110, 22)
+    cancel:SetPoint("RIGHT", sell, "LEFT", -6, 0)
+    cancel:SetText(CANCEL or "Cancel")
+    cancel:SetScript("OnClick", function() f:Hide() end)
+    return f
+end
+
+local function ShowList(list, worth)
+    window = window or CreateSellWindow()
+    for i, item in ipairs(list) do
+        local row = Row(i)
+        row.link, row.itemID = item.link, item.itemID
+        row.icon:SetTexture(item.icon)
+        row.name:SetText((item.link or item.name or "") .. (item.count > 1 and (" x" .. item.count) or ""))
+        row.value:SetText(ns.Money(item.value))
+        row:Show()
+    end
+    for i = #list + 1, #window.rows do window.rows[i]:Hide() end
+    window.content:SetHeight(math.max(1, #list * ROW_H))
+    window.total:SetText(#list .. " items, you get " .. ns.Money(worth)
+        .. (#list > BUYBACK_SLOTS and "  |cffff8040(only 12 can be bought back)|r" or ""))
+    window.ask:SetChecked(ns.db.confirmSell)
+    window:Show()
+end
+
+local function Sell()
+    local list, worth = ToSell()
+    if #list == 0 then return end
+    if ns.db.confirmSell then ShowList(list, worth) else ns.DeleteEntries(list, "sell") end
+end
 
 local function Setup()
     local frame = _G.MerchantFrame
