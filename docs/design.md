@@ -73,7 +73,7 @@ the Packing tab's cell tooltips show both prices.
 more potions, food, elixirs and scrolls for a raid, fewer camp objects. **Crafting** carries only
 what you craft with: your crafting tools, the materials of learned recipes that are not grey, camp
 materials and recipes (materials only unlearned recipes use stay in the bank). It keeps no free space. Everything
-else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in the bank; Pack Bags swaps it. Switch left of the search box on the combined bag (separate bags have no room: the bag menu) or at the bank.
+else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in the bank; Pack Bags swaps it. Switch between the search box and Pack Bags on the combined bag (separate bags have no room: the bag menu) or at the bank.
 
 ## Screens
 
@@ -81,7 +81,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   closed: left click sorts the bags, right click opens Quest Items to Throw Away when there is something to throw
   away, else Make Room. Bank open: left click packs (what belongs in the bank goes in, what the
   loadout wants comes out, both sorted); right click has Pack Bags, Sell Run, loadout and locks. A mode
-  picker (Questing, Dungeons & Raids, Crafting, Selling) sits left of the bank's search box. Bottom
+  picker (Questing, Dungeons & Raids, Crafting, Selling) sits between the bank's search box and Pack Bags. Bottom
   left: what you would have (bags, and with the bank), and a banker button that shows your bank.
 - **Bag Buddy window** (portrait frame, the game's side tabs):
   - **Packing** (read only): bags and bank (closed: as last seen, `ns.RememberBank`), one line per

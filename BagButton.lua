@@ -2,8 +2,9 @@
 Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button, on the bags and
 on the bank. Click: Pack Bags (with the bank open) or sort the bags (what goes to the bank ends up at
 the bottom). Right-click: the Bag Buddy window, or the bank's menu.
-On the combined bag the loadout picker sits left of the search box, in the gap the game leaves after
-the portrait (separate bags have no room: there it is in the bag menu).
+On the combined bag the row reads: search box, loadout picker, Pack Bags. The search box starts a bit
+earlier, in the gap the game leaves after the portrait (separate bags have no room for the picker: there
+it is in the bag menu).
 ]]
 
 local ADDON, ns = ...
@@ -73,7 +74,7 @@ function ns.BagPickerShown()
     return picker ~= nil and picker:IsVisible()
 end
 
--- after the game has placed its search box: the picker, then the search box, in less gap on the left
+-- after the game has placed its search box: the search box, in less gap on the left, then the picker
 local function WidenSearch(frame)
     local box = _G.BagItemSearchBox
     if not (box and box.anchorBag == frame and box:IsShown()) then return end
@@ -89,11 +90,11 @@ local function WidenSearch(frame)
     local start, stop = x - LEFT, x + width
     local dd = stop - start >= PICKER_W + GAP + MIN_SEARCH and Picker(frame) or nil
     if dd then
-        box:SetPoint(point, relativeTo, relativePoint, start + PICKER_W + GAP, y)
+        box:SetPoint(point, relativeTo, relativePoint, start, y)
         box:SetWidth(stop - start - PICKER_W - GAP)
         dd:SetParent(frame)
         dd:ClearAllPoints()
-        dd:SetPoint("RIGHT", box, "LEFT", -GAP, 0)
+        dd:SetPoint("LEFT", box, "RIGHT", GAP, 0)
         dd:Show()
     else
         box:SetPoint(point, relativeTo, relativePoint, start, y)

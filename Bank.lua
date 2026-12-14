@@ -271,9 +271,19 @@ end
 local function CreatePicker(bank)
     local ok, dd = pcall(CreateFrame, "DropdownButton", nil, bank, "WowStyle1DropdownTemplate")
     if not ok then return end
-    dd:SetWidth(140)
+    local width = 150
+    dd:SetWidth(width)
+    -- the row, like on the bags: search box, this picker, Pack Bags (which sits on the cleanup button)
     local search = _G.BankItemSearchBox
-    if search then
+    local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
+    local point, relativeTo, relativePoint, x, y
+    if search then point, relativeTo, relativePoint, x, y = search:GetPoint(1) end
+    if sort and type(x) == "number" then
+        search:SetPoint(point, relativeTo, relativePoint, x - width - 8, y)
+        dd:SetPoint("LEFT", search, "RIGHT", 8, 0)
+        sort:ClearAllPoints()
+        sort:SetPoint("LEFT", dd, "RIGHT", 8, -1)
+    elseif search then
         dd:SetPoint("RIGHT", search, "LEFT", -12, 0)
     else
         dd:SetPoint("TOPRIGHT", bank, "TOPRIGHT", -260, -30)
