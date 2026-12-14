@@ -8,7 +8,7 @@ When all are ticked, delete this file and the auto-continue cron job.
       Sort order settings subpage. First write it down in `docs/blizzard-sort.md` (the logic, and the order
       observed in the Forever client, dated, from `tools/fixtures/blizzard-order.txt`). Keep the in-group
       ordering Bag Buddy itself needs.
-- [ ] 2. Marks: own delete icon (big, readable, clearly "delete"; replaces the small red X); active quest
+- [x] 2. Marks: own delete icon (big, readable, clearly "delete"; replaces the small red X); active quest
       items get a yellow "?" (the game puts "!" on "This item begins a quest"); items that will go to the
       bank get a bank / money bag mark (like the minimap's Banker tracking icon).
 - [ ] 3. Pack Bags: one button with the Bag Buddy icon replaces the game's cleanup button on the bags and

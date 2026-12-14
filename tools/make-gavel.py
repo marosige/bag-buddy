@@ -1,4 +1,4 @@
-"""Draws gavel.tga (the mark on items to sell at the auction house) and anvil.tga (craft materials) (32x32, no dependencies).
+"""Draws gavel.tga (the mark on items to sell at the auction house) anvil.tga (craft materials) and delete.tga (throw away) (32x32, no dependencies).
 
     python3 tools/make-gavel.py [preview.png]
 """
@@ -57,6 +57,18 @@ def anvil(x, y):
     if d <= OUTLINE: return DARK + (255,)
     return (0, 0, 0, 0)
 
+# the big red cross: throw this away
+def cross(x, y):
+    d = 1e9
+    for ax, ay, bx, by in ((7, 7, 25, 25), (25, 7, 7, 25)):
+        t = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+        d = min(d, math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t) - 4.2)
+    light = max(0.0, min(1.0, 1.2 - y / 26))
+    if d <= 0: return tuple(int(a + (b - a) * light) for a, b in zip((190, 0, 0), (255, 84, 60))) + (255,)
+    if d <= 1.2: return (255, 255, 255, 255)          # a white rim, then dark: reads on any icon
+    if d <= 2.8: return DARK + (255,)
+    return (0, 0, 0, 0)
+
 def render(sample=sample):
     rows = []
     for j in range(SIZE):
@@ -99,5 +111,6 @@ rows = render()
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 tga(os.path.join(ROOT, "gavel.tga"), rows)
 tga(os.path.join(ROOT, "anvil.tga"), render(anvil))
+tga(os.path.join(ROOT, "delete.tga"), render(cross))
 if len(sys.argv) > 1:
-    png(sys.argv[1], render(anvil))
+    png(sys.argv[1], render(cross))

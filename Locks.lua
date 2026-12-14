@@ -196,16 +196,19 @@ local function Mark(button)
     holder.craft:SetPoint("TOPLEFT", 1, -1)
     holder.craft:SetSize(15, 15)
     holder.craft:SetTexture("Interface\\AddOns\\BagBuddy\\anvil.tga")   -- tools/make-gavel.py
-    holder.bang = holder:CreateTexture(nil, "OVERLAY")
-    holder.bang:SetPoint("TOPLEFT", 0, 0)
-    holder.bang:SetSize(15, 15)
-    holder.bang:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
+    -- an active quest item: the "?" (the game puts its own "!" on an item that begins a quest)
+    holder.quest = holder:CreateTexture(nil, "OVERLAY")
+    holder.quest:SetPoint("TOPLEFT", 0, 0)
+    holder.quest:SetSize(16, 16)
+    holder.quest:SetTexture("Interface\\GossipFrame\\ActiveQuestIcon")
+    holder.bank = holder:CreateTexture(nil, "OVERLAY")   -- goes to the bank: the game's banker icon
+    holder.bank:SetPoint("TOPLEFT", 0, 0)
+    holder.bank:SetSize(17, 17)
+    holder.bank:SetTexture("Interface\\Minimap\\Tracking\\Banker")
     holder.x = holder:CreateTexture(nil, "OVERLAY")
-    holder.x:SetPoint("TOPLEFT", 1, -1)
-    holder.x:SetSize(13, 13)
-    if not ns.SetAtlas(holder.x, "auctionhouse-ui-filter-redx") then
-        holder.x:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-    end
+    holder.x:SetPoint("TOPLEFT", 0, 0)
+    holder.x:SetSize(19, 19)
+    holder.x:SetTexture("Interface\\AddOns\\BagBuddy\\delete.tga")
     button.bagBuddyMark = holder
     return holder
 end
@@ -217,15 +220,19 @@ local function RefreshCoin(button, bag, slot)
     local coin, ah = sell == "vendor", sell == "ah"
     local active = e and e.active or false
     if active then coin, ah = false, false end
-    local craft = e and e.craft and not (coin or ah or active or discard) or false
-    if not (coin or ah or active or discard or craft or button.bagBuddyMark) then return end
+    -- (in the bags only: in the bank's own window it is there already)
+    local bank = e and e.place == "bank" and not (active or discard or button.GetBankTabID) or false
+    local craft = e and e.craft and not (coin or ah or active or discard or bank) or false
+    local any = coin or ah or active or discard or bank or craft
+    if not (any or button.bagBuddyMark) then return end
     local mark = Mark(button)
     mark.coin:SetShown(coin)
     mark.ah:SetShown(ah)
     mark.x:SetShown(discard)
-    mark.bang:SetShown(active)
+    mark.quest:SetShown(active)
+    mark.bank:SetShown(bank)
     mark.craft:SetShown(craft)
-    mark:SetShown(coin or ah or active or discard or craft)
+    mark:SetShown(any)
 end
 
 local function RefreshButton(button)
