@@ -358,13 +358,13 @@ local function Column(f, n, l)
     local col = {}
     col.mark = f:CreateTexture(nil, "ARTWORK")
     col.mark:SetSize(68, 40)
-    col.mark:SetPoint("TOP", f, "TOPLEFT", x, -30)
+    col.mark:SetPoint("TOP", f, "TOPLEFT", x, -40)
     col.mark:SetColorTexture(1, 0.82, 0, 0.12)
     col.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    col.title:SetPoint("TOP", f, "TOPLEFT", x, -34)
+    col.title:SetPoint("TOP", f, "TOPLEFT", x, -44)
     col.free = CreateFrame("Button", nil, f)
     col.free:SetSize(68, 16)
-    col.free:SetPoint("TOP", f, "TOPLEFT", x, -52)
+    col.free:SetPoint("TOP", f, "TOPLEFT", x, -62)
     col.free.text = col.free:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     col.free.text:SetPoint("CENTER")
     col.free:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
@@ -392,7 +392,7 @@ local function CreateItemsWindow()
 
     local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
     search:SetSize(160, 20)
-    search:SetPoint("TOPLEFT", 76, -40)
+    search:SetPoint("TOPLEFT", 76, -50)
     search:SetScript("OnTextChanged", function(self)
         if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
         ns.RefreshItems()
@@ -405,7 +405,7 @@ local function CreateItemsWindow()
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -74)
+        inset:SetPoint("TOPLEFT", 8, -84)
         inset:SetPoint("BOTTOMRIGHT", -6, 40)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -413,7 +413,7 @@ local function CreateItemsWindow()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
     else
-        scroll:SetPoint("TOPLEFT", 12, -78)
+        scroll:SetPoint("TOPLEFT", 12, -88)
         scroll:SetPoint("BOTTOMRIGHT", -34, 44)
     end
     local content = CreateFrame("Frame", nil, scroll)

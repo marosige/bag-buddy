@@ -509,6 +509,9 @@ def main():
     assert tier(place="bank", group="cloth") == 4
     assert tier(place="bags", group="food") is None and tier(place="stay", group="other") is None
     assert tier(place="stay", group="quest", quest=True) is None
+    # your exception to keep it: not suggested, even grey
+    assert tier(place="bank", group="cloth", yours=True) is None and tier(quality=0, place="bags", group="junk", yours=True) is None
+    assert tier(place="sell", sellTo="vendor", group="armor", yours=True) == 2
     entry = lambda t, value, slot: lua.table(tier=t, value=value, bag=0, slot=slot)
     order = sorted([entry(2, 60, 2), entry(4, 1, 4), entry(2, 5, 1), entry(1, 900, 3)],
                    key=functools.cmp_to_key(lambda a, b: -1 if ns.RoomLess(a, b) else (1 if ns.RoomLess(b, a) else 0)))

@@ -392,12 +392,13 @@ local RANK = { high = 1, medium = 2, low = 3 }
 function ns.FindUnneeded()
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids = {}, {}
-    local keep = setmetatable({}, { __index = function(_, id) return ns.IsKept(id) and "bags" or nil end })
+    -- an item you made an exception for (Keep, or the Exceptions tab) is yours to decide
+    local own = ns.db and ns.db.exceptions or {}
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
-            if info and info.itemID and not ns.IsLocked(bag, slot) and keep[info.itemID] ~= "bags"
+            if info and info.itemID and not ns.IsLocked(bag, slot) and own[info.itemID] == nil
                 and not (note and note.verdict == "keep") then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))
@@ -752,6 +753,14 @@ local function Row(i)
         local e = row.entry
         if e then ns.SetItemPlace(e.itemID, "bags") end
     end)
+    keepBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Keep")
+        GameTooltip:AddLine("It stays in your bags and isn't listed again.", 1, 1, 1, true)
+        GameTooltip:AddLine("Undo it on the Exceptions tab.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    keepBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row.keepBtn = keepBtn
 
     -- hovering the row (or anything on it) puts its Wowhead link in the box at the bottom
@@ -834,7 +843,7 @@ local function CreateWindow()
 
     -- the intro sits to the right of the portrait ring, above the list
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    intro:SetPoint("TOPLEFT", 74, -30)
+    intro:SetPoint("TOPLEFT", 74, -40)
     intro:SetPoint("RIGHT", f, "RIGHT", -16, 0)
     intro:SetJustifyH("LEFT")
     intro:SetText(INTRO)
@@ -844,7 +853,7 @@ local function CreateWindow()
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -66)
+        inset:SetPoint("TOPLEFT", 8, -76)
         inset:SetPoint("BOTTOMRIGHT", -6, 100)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -852,7 +861,7 @@ local function CreateWindow()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 2, -3)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -24, 3)
     else
-        scroll:SetPoint("TOPLEFT", 14, -70)
+        scroll:SetPoint("TOPLEFT", 14, -80)
         scroll:SetPoint("BOTTOMRIGHT", -34, 104)
     end
     local content = CreateFrame("Frame", nil, scroll)

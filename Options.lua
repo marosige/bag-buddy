@@ -35,14 +35,14 @@ end
 -- the big icons at the top: how much of Bag Buddy you want
 local function Levels(f)
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOP", 0, -42)
+    title:SetPoint("TOP", 0, -52)
     title:SetText("What is Bag Buddy to you?")
     local current
     for i, l in ipairs(ns.LEVELS) do
         local x = (i - 2.5) * LEVEL_W
         local b = CreateFrame("Button", nil, f)
         b:SetSize(56, 56)
-        b:SetPoint("TOP", x, -72)
+        b:SetPoint("TOP", x, -82)
         b:SetNormalTexture(l.icon)
         b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -73,7 +73,7 @@ local function Levels(f)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     local text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    text:SetPoint("TOP", 0, -162)
+    text:SetPoint("TOP", 0, -172)
     text:SetWidth(480)
     text:SetText(current.text)
 end
@@ -81,7 +81,7 @@ end
 local function Create()
     local f = ns.CreateWindow("BagBuddySettingsWindow", "Bag Buddy", "settings")
     Levels(f)
-    local y = -212
+    local y = -222
     local boxes = {}
     for _, c in ipairs(CHECKS) do
         if ns.AtLeast(c.level) and not (c.below and ns.AtLeast(c.below)) then

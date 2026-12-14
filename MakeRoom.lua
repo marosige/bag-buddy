@@ -6,7 +6,9 @@ around (a dungeon run). It follows where Bag Buddy says each item belongs (Rules
   3 Sell at auction      worth more to players: think twice
   4 Store in bank        you keep it, but not in your bags
 inside each, the cheapest bag slot first: a slot counts for the vendor value of the whole stack.
-Never listed: what you keep in your bags, quest items (the Quest Items to Throw Away tab has them), locked slots.
+Never listed: what you keep in your bags, quest items (the Quest Items to Throw Away tab has them), locked slots,
+and what you made an exception to keep (bags or bank). Keep makes one: a bank item stays a bank item
+(it is only no longer suggested), anything else is kept in the bags.
 Nothing is ticked: you choose; deleting is for good, after a confirmation. At a vendor it sells instead.
 ]]
 
@@ -22,6 +24,8 @@ local TIER_TEXT = {
 -- the group of an entry decided by ns.Decide, or nil when it is not listed (pure)
 function ns.RoomTier(e)
     if e.quest or e.group == "quest" or e.group == "hearthstone" then return nil end
+    -- your exception to keep it (even a grey item)
+    if e.yours and (e.place == "bags" or e.place == "bank") then return nil end
     if e.quality == 0 then return 1 end
     if e.place == "sell" then return e.sellTo == "ah" and 3 or 2 end
     if e.place == "bank" then return 4 end
@@ -213,10 +217,21 @@ local function Row(i)
     keepBtn:SetSize(52, 20)
     keepBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     keepBtn:SetText("Keep")
+    -- Keep: an exception, so it is not suggested again; a bank item stays in the bank
     keepBtn:SetScript("OnClick", function()
         local e = row.entry
-        if e then ns.SetItemPlace(e.itemID, "bags") end
+        if e then ns.SetItemPlace(e.itemID, ns.RoomTier(e) == 4 and "bank" or "bags") end
     end)
+    keepBtn:SetScript("OnEnter", function(self)
+        local e = row.entry
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Keep")
+        GameTooltip:AddLine((e and ns.RoomTier(e) == 4) and "It stays in the bank and isn't suggested again."
+            or "It stays in your bags and isn't suggested again.", 1, 1, 1, true)
+        GameTooltip:AddLine("Undo it on the Exceptions tab.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    keepBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row.keepBtn = keepBtn
 
     local function Enter()
@@ -273,7 +288,7 @@ local function CreateWindow()
     local f = ns.CreateWindow("BagBuddyRoomWindow", "Bag Buddy", "room")
 
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    intro:SetPoint("TOPLEFT", 74, -28)
+    intro:SetPoint("TOPLEFT", 74, -38)
     intro:SetPoint("RIGHT", f, "RIGHT", -16, 0)
     intro:SetJustifyH("LEFT")
     intro:SetText(INTRO)
@@ -281,7 +296,7 @@ local function CreateWindow()
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -70)
+        inset:SetPoint("TOPLEFT", 8, -80)
         inset:SetPoint("BOTTOMRIGHT", -6, 124)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -289,7 +304,7 @@ local function CreateWindow()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 2, -3)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -24, 3)
     else
-        scroll:SetPoint("TOPLEFT", 14, -74)
+        scroll:SetPoint("TOPLEFT", 14, -84)
         scroll:SetPoint("BOTTOMRIGHT", -34, 128)
     end
     local content = CreateFrame("Frame", nil, scroll)

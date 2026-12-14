@@ -52,7 +52,7 @@ end
 local function DropSlot(f)
     local slot = CreateFrame("Button", nil, f)
     slot:SetSize(44, 44)
-    slot:SetPoint("TOPLEFT", 80, -34)
+    slot:SetPoint("TOPLEFT", 80, -44)
     local bg = slot:CreateTexture(nil, "BACKGROUND")
     bg:SetPoint("CENTER")
     if ns.SetAtlas(bg, "bags-item-slot64") then
@@ -215,7 +215,7 @@ local function Create()
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -88)
+        inset:SetPoint("TOPLEFT", 8, -98)
         inset:SetPoint("BOTTOMRIGHT", -6, 26)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -223,7 +223,7 @@ local function Create()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
     else
-        scroll:SetPoint("TOPLEFT", 12, -92)
+        scroll:SetPoint("TOPLEFT", 12, -102)
         scroll:SetPoint("BOTTOMRIGHT", -34, 30)
     end
     f.content = CreateFrame("Frame", nil, scroll)
