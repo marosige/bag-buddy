@@ -43,7 +43,23 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 | Everything else | Bags |
 | Grey items | Sell |
 
-Sell means a vendor for soulbound or cheap things, the auction house for tradable uncommon and better.
+Sell means a vendor or the auction house. Soulbound and grey items always go to a vendor. With
+scanned prices (below) the auction house only when, after its 5% cut, it pays at least 20% more than
+a vendor and at least 5 silver more for all you have of it; without prices yet, materials, recipes,
+gems and tradable uncommon+ gear go to the auction house, the rest to a vendor.
+
+### Auction house prices
+
+A **Scan Prices** button on the game's auction house (right of your money) reads every auction at
+once (`C_AuctionHouse.ReplicateItems`, about once per 15 minutes), a thousand per frame. Per item and
+day one price: auctions under a quarter of the median are dropped (1c trolls, typos); of the rest the
+cheapest 15% of the quantity (up to 30% while the price does not jump 20%), averaged by quantity,
+without those 1.5 standard deviations off. 14 days are kept, per faction (Forever has one realm).
+The price used (`ns.AHPrice`) is a weighted median of the days (a day 3 days old counts half), the
+days within half / double of it averaged with the same weights, and a steady trend followed halfway
+to tomorrow (kept within the days' range). Fewer than 3 auctions seen: no price, so no decision on
+it. Tooltips show it as "AH Price" (the whole stack, like the game's Sell Price) under Sell Price;
+the Items rows of items to sell show both prices.
 
 ## Three loadouts
 
@@ -61,7 +77,7 @@ else (the Hearthstone, camp, food, potions, gathering tools) belongs in the bank
   - **Items**: everything in your bags and bank, under group headers (the game's own list header).
     Every header has a dropdown: **Automatic** (the rows show the rules' choice, dimmed, and can't
     be changed), **Custom** (every row gets its own dropdown, Automatic by default), or Keep in
-    bags / Store in bank / Sell for the whole group (rows can still differ). A choice made in Make
+    bags / Store in bank / Sell to vendor / Sell at auction for the whole group (rows can still differ). A choice made in Make
     Room turns its group to Custom. The headers of consumables also set the amount. One grey line
     says why.
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
@@ -88,8 +104,9 @@ learn a skill.
 
 ## Data
 
-`BagBuddyDB.groups[group]` = nil (Automatic) | "custom" | "bags" | "bank" | "sell";
-`BagBuddyDB.items[itemID]` = "bags" | "bank" | "sell" (used unless its group is on Automatic);
+`BagBuddyDB.groups[group]` = nil (Automatic) | "custom" | "bags" | "bank" | "vendor" | "auction";
+`BagBuddyDB.items[itemID]` = "bags" | "bank" | "vendor" | "auction" (used unless its group is on Automatic);
+`BagBuddyDB.auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
 `BagBuddyDB.loadout[quest|raid|craft]` = { amounts per group, free = percent }; `pins` = locked slots.
 
 ## Verified game data (Wowhead, Forever data set, December 2026)

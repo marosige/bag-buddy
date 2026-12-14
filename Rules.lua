@@ -12,7 +12,12 @@ local HEARTHSTONE = 6948
 local OUTDATED = 15   -- a consumable needing a level this far below yours is outdated
 local SLACK = 5       -- gear this many item levels below what you wear still counts as yours
 
-ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Store in bank", sell = "Sell", stay = "Leave where it is" }
+ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Store in bank", sell = "Sell", stay = "Leave where it is",
+    vendor = "Sell to vendor", auction = "Sell at auction" }
+
+-- the auction house: what you get after its cut; worth it when that is this much more than a vendor
+-- pays and at least this much more for all you have (the deposit of an unsold auction is lost)
+local AH_CUT, AH_MARGIN, AH_MIN_GAIN = 0.95, 1.2, 500
 
 -- the rows of the custom sort order, in Bag Buddy's order
 ns.SORT_GROUPS = {
@@ -397,6 +402,7 @@ function ns.Context()
             return cache[loc] or nil
         end,
         Amount = function(group) return ns.Amount(group) end,
+        AHPrice = function(itemID) return ns.AHPrice and ns.AHPrice(itemID) end,
     }
 end
 
@@ -578,13 +584,23 @@ end
 -- quality, bound, quest, slots } ; sets e.group, e.place, e.reason, e.sellTo, e.yours
 ---------------------------------------------------------------------------
 
-local function SellTo(e)
+local function SellTo(e, ctx)
     local f = e.f
-    if e.quality == 0 then return f.price > 0 and "vendor" or nil end
-    local tradable = not e.bound
-    if tradable and (f.classID == 7 or f.classID == 3 or f.classID == 9) then return "ah" end
-    if tradable and e.quality >= 2 and (f.classID == 2 or f.classID == 4) then return "ah" end
-    return f.price > 0 and "vendor" or nil
+    local vendor = f.price or 0
+    if e.bound then return vendor > 0 and "vendor" or nil end
+    if e.forceSellTo then return e.forceSellTo end
+    if e.quality == 0 then return vendor > 0 and "vendor" or nil end
+    -- scanned prices decide
+    local ah = ctx.AHPrice and ctx.AHPrice(e.itemID)
+    if ah then
+        local net = ah * AH_CUT
+        if net >= vendor * AH_MARGIN and (net - vendor) * (e.total or e.count or 1) >= AH_MIN_GAIN then return "ah" end
+        return vendor > 0 and "vendor" or "ah"
+    end
+    -- no prices yet: by kind
+    if f.classID == 7 or f.classID == 3 or f.classID == 9 then return "ah" end
+    if e.quality >= 2 and (f.classID == 2 or f.classID == 4) then return "ah" end
+    return vendor > 0 and "vendor" or nil
 end
 
 -- the groups the Crafting loadout keeps in the bags
@@ -592,8 +608,10 @@ local CRAFT_GROUPS = { crafting = true, recipe = true, cloth = true, leather = t
     meat = true, elemental = true, enchanting = true, parts = true, gem = true, mats = true }
 
 function ns.Decide(entries, ctx)
-    local pools = {}
+    local pools, totals = {}, {}
+    for _, e in ipairs(entries) do totals[e.itemID] = (totals[e.itemID] or 0) + (e.count or 1) end
     for i, e in ipairs(entries) do
+        e.total, e.forceSellTo = totals[e.itemID], nil
         e.order = i
         local group, place, reason = ns.Judge(e, ctx)
         if ctx.mode == "craft" and place == "bags" and not CRAFT_GROUPS[group] then
@@ -605,10 +623,13 @@ function ns.Decide(entries, ctx)
         local whole = ctx.groups[group]
         local own = whole and ctx.items[e.itemID] or nil
         if whole == "custom" then whole = nil end
-        if own then
-            e.place, e.reason, e.yours = own, "Your choice.", true
-        elseif whole then
-            e.place, e.reason, e.yours = whole, "Your choice for " .. ns.GROUP[group].label:lower() .. ".", true
+        local choice = own or whole
+        if choice then
+            e.place, e.yours = choice, true
+            e.reason = own and "Your choice." or ("Your choice for " .. ns.GROUP[group].label:lower() .. ".")
+            if choice == "vendor" or choice == "auction" then
+                e.place, e.forceSellTo = "sell", choice == "auction" and "ah" or "vendor"
+            end
         elseif place == "amount" then
             if (e.f.reqLevel or 0) > ctx.level then
                 e.place, e.reason = "bank", "Usable from level " .. e.f.reqLevel .. "."
@@ -660,7 +681,7 @@ function ns.Decide(entries, ctx)
         end
     end
     for _, e in ipairs(entries) do
-        e.sellTo = e.place == "sell" and SellTo(e) or nil
+        e.sellTo = e.place == "sell" and SellTo(e, ctx) or nil
     end
     return entries
 end
@@ -885,8 +906,8 @@ end)
 
 ns.On("loaded", function()
     local db = ns.db
-    db.items = db.items or {}       -- [itemID] = "bags" | "bank" | "sell" (not on Automatic groups)
-    db.groups = db.groups or {}     -- [group] = "custom" | "bags" | "bank" | "sell"; nil = Automatic
+    db.items = db.items or {}       -- [itemID] = "bags" | "bank" | "vendor" | "auction" (not on Automatic groups)
+    db.groups = db.groups or {}     -- [group] = "custom" | "bags" | "bank" | "vendor" | "auction"; nil = Automatic
     db.profMats = db.profMats or {} -- [Name-Realm][profession name] = { [itemID] = true }
     db.loadout = db.loadout or {}
     for _, l in ipairs(ns.LOADOUTS) do
@@ -910,17 +931,37 @@ local function QuestWhy(u)
     return u.reason or ""
 end
 
-local function OnItemTooltip(tooltip)
-    if not ns.db or not ns.db.showTooltip or tooltip ~= GameTooltip then return end
+-- "AH Price: 3s 95c", the way the game writes its "Sell Price" line (for the whole stack, as it does)
+local function AddAHPrice(tooltip, itemID, count)
+    local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
+    if not unit then return end
+    local money = math.floor(unit * (count or 1) + 0.5)
+    if MoneyFormatterUtil and MoneyFormatterUtil.FormatMoney and _G.GameTooltipMoneyFormat and GameTooltip_AddHighlightLine then
+        local ok, text = pcall(MoneyFormatterUtil.FormatMoney, money, _G.GameTooltipMoneyFormat)
+        if ok and text then
+            GameTooltip_AddHighlightLine(tooltip, string.format("%s: %s", "AH Price", text))
+            return
+        end
+    end
+    tooltip:AddLine("AH Price: " .. ns.Money(money), 1, 1, 1)
+end
+
+local function OnItemTooltip(tooltip, data)
+    if not ns.db or tooltip ~= GameTooltip then return end
     local owner = tooltip:GetOwner()
-    if not owner then return end
     local bag, slot
-    if owner.GetBankTabID and owner.GetContainerSlotID then
+    if owner and owner.GetBankTabID and owner.GetContainerSlotID then
         bag, slot = owner:GetBankTabID(), owner:GetContainerSlotID()
-    elseif owner.GetBagID and owner.GetID then
+    elseif owner and owner.GetBagID and owner.GetID then
         bag, slot = owner:GetBagID(), owner:GetID()
     end
-    if not (bag and slot) then return end
+    local count = 1
+    if bag and slot then
+        local info = C_Container.GetContainerItemInfo(bag, slot)
+        count = info and info.stackCount or 1
+    end
+    AddAHPrice(tooltip, data and data.id, count)
+    if not (ns.db.showTooltip and bag and slot) then return end
     local e = ns.PlaceOf(bag, slot)
     if not e then return end
     if e.verdict then
@@ -929,7 +970,7 @@ local function OnItemTooltip(tooltip)
         return
     end
     if not PLACE_COLOR[e.place] then return end
-    local where = e.place == "sell" and (e.sellTo == "ah" and "Sell (auction house)" or "Sell") or ns.PLACE_TEXT[e.place]
+    local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor) or ns.PLACE_TEXT[e.place]
     tooltip:AddLine("|cff66ccffBag Buddy:|r |c" .. PLACE_COLOR[e.place] .. where .. "|r - " .. e.reason, 1, 1, 1, true)
 end
 

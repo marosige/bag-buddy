@@ -20,6 +20,7 @@ SIZES = { [0] = 16, [1] = 12, [2] = 8, [3] = 0, [4] = 0 }
 local cursor = nil   -- { itemID, count, bag, slot }
 local now = 0
 function GetTime() return now end
+function time() return 1765000000 + math.floor(now) end
 function AdvanceTime(dt) now = now + dt end
 NUM_BAG_SLOTS = 4
 Enum = { BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8,
@@ -126,7 +127,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua")
+          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua")
 
 
 def main():
@@ -365,7 +366,7 @@ def main():
     PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171,
              "Enchanting": 333, "Skinning": 393}
     def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, items=None, groups=None, amounts=None, role="both",
-            mode="quest"):
+            mode="quest", ah=None):
         c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10, mode=mode,
                       profs=lua.table_from({PROFS[p]: lua.table(name=p, rank=100, max=150) for p in profs}),
                       profByName=lua.table_from({p: PROFS[p] for p in profs}),
@@ -374,6 +375,7 @@ def main():
         c.Equipped = lambda loc: worn
         amt = amounts or {}
         c.Amount = lambda grp: amt.get(grp, ns.GROUP[grp][mode] or 0)
+        c.AHPrice = lambda i: (ah or {}).get(i)
         return c
     def item(itemID=1, cls=0, sub=0, quality=1, count=1, ilvl=1, req=0, loc="", spell=None, price=10, stack=1,
              red=None, stats=(), bound=False, quest=False, reagent=False):
@@ -516,6 +518,34 @@ def main():
     db.items = lua.table()
     assert one(ctx(groups={"healing": "bank"}), cls=0, sub=1, spell=441)[1] == "bank"
     print("ok: rules for classes, professions and levels")
+
+    # auction house prices: the cheap end of a scan, without a troll's 1c auction
+    sp = lambda lst: ns.ScanPrice(lua.table_from([lua.table_from(x) for x in lst]))
+    assert sp([[1, 1], [100, 20], [105, 20], [500, 5]]) == (100, 4), sp([[1, 1], [100, 20], [105, 20], [500, 5]])
+    assert sp([[50, 1]]) == (50, 1)
+    assert sp([[1, 1], [100000, 1], [110000, 1]]) == (100000, 3), "gear: one piece at 1c is a troll"
+    assert sp([[100, 5], [110, 5], [300, 5], [310, 5]])[0] in (100, 105), sp([[100, 5], [110, 5], [300, 5], [310, 5]])
+    est = lambda d, today=100: ns.EstimatePrice(lua.table_from({k: lua.table_from(v) for k, v in d.items()}), today)
+    assert est({100: [200, 1]}) is None, "one auction seen: no price"
+    assert est({100: [200, 5]}) == 200
+    assert est({100: [200, 5], 99: [210, 5], 98: [190, 5], 97: [900, 5]}) in range(195, 206), "an odd day is ignored"
+    up = est({100: [300, 5], 99: [270, 5], 98: [240, 5], 97: [210, 5], 96: [180, 5]})
+    assert 270 <= up <= 300, ("a rising price is followed, within what was seen", up)
+    assert est({80: [200, 5]}) is None, "older than two weeks: forgotten"
+    # vendor or auction house
+    sold = lambda c, **kw: (lambda e: (decide(c, e), e.sellTo)[1])(item(**kw))
+    armor = dict(itemID=900, cls=4, sub=1, loc="INVTYPE_CHEST", quality=2, price=100, req=1)
+    assert sold(ctx("WARRIOR", ah={900: 1000}), **armor) == "ah"
+    assert sold(ctx("WARRIOR", ah={900: 110}), **armor) == "vendor", "not worth the auction house"
+    assert sold(ctx("WARRIOR", ah={900: 1000}), bound=True, **armor) == "vendor", "soulbound"
+    assert sold(ctx("WARRIOR"), **armor) == "ah", "no prices yet: by kind"
+    cloth = dict(itemID=2589, cls=7, sub=5, price=13, stack=20)
+    assert sold(ctx(ah={2589: 20}), count=1, **cloth) == "vendor", "a few copper more is not worth it"
+    assert sold(ctx(ah={2589: 60}), count=20, **cloth) == "ah"
+    assert sold(ctx(items={2589: "vendor"}, groups={"cloth": "custom"}, ah={2589: 60}), count=20, **cloth) == "vendor"
+    assert sold(ctx(items={2589: "auction"}, groups={"cloth": "custom"}), count=1, **cloth) == "ah"
+    assert sold(ctx(groups={"cloth": "auction"}), count=1, **cloth) == "ah"
+    print("ok: auction house prices")
 
     # Make Room: junk, then what you'd sell, auction items, the bank; never what you keep
     tier = lambda **kw: ns.RoomTier(lua.table(**dict(dict(quality=1), **kw)))
@@ -824,6 +854,33 @@ def main():
     ns.RefreshLocks()
     g.TEST_RESTORE()
     print("ok: bank buttons")
+
+    # a full auction house scan, as the game answers it (indexes from 0)
+    lua.execute("""
+        ITEMS[9001] = { name = "Silk", class = 7, sub = 5, quality = 1, stack = 20, price = 38 }
+        AUCTIONS = { [0] = { 9001, 20, 2000 }, { 9001, 20, 2100 }, { 9001, 5, 5000 }, { 9001, 1, 1 } }
+        AuctionHouseFrame = { IsShown = function() return true end }
+        C_AuctionHouse = {
+            ReplicateItems = function() REPLICATE_ASKED = true end,
+            GetNumReplicateItems = function() return 4 end,
+            GetReplicateItemInfo = function(i)
+                local a = AUCTIONS[i]
+                if not a then return nil end
+                return "x", 1, a[2], 1, true, 1, nil, 0, 0, a[3], 0, nil, nil, "Seller", nil, 0, a[1], true
+            end,
+        }
+    """)
+    ns.ScanAuctions()
+    assert g.REPLICATE_ASKED and ns.IsScanningAuctions()
+    for fr in g.EVENT_FRAMES.values():
+        if fr.events["REPLICATE_ITEM_LIST_UPDATE"] and fr.scripts["OnEvent"] is not None:
+            fr.scripts["OnEvent"](fr, "REPLICATE_ITEM_LIST_UPDATE")
+    drive()
+    assert not ns.IsScanningAuctions()
+    assert ns.AHPrice(9001) == 100, ns.AHPrice(9001)
+    assert any("4 auctions, 1 items" in m for m in g.PRINTED.values()), list(g.PRINTED.values())[-2:]
+    g.AuctionHouseFrame, g.C_AuctionHouse = None, None
+    print("ok: auction house scan")
 
     # Make Room rows carry their group (Keep needs it); both list windows build and fill
     lua.execute("""

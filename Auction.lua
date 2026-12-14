@@ -1,0 +1,340 @@
+--[[
+Bag Buddy - auction house prices. A Scan button on the game's auction house reads every auction at
+once (C_AuctionHouse.ReplicateItems), boils each item down to one price for the day (the cheap end of
+what is listed, without outliers) and keeps 14 days of them. ns.AHPrice(itemID) is the price to
+expect when you sell: recent days count more, one odd day is ignored, a steady trend is followed
+halfway to tomorrow. Rules.lua uses it to choose between a vendor and the auction house; item
+tooltips show it as "AH Price" under the game's "Sell Price". Buying and selling stay the game's.
+]]
+
+local ADDON, ns = ...
+
+local KEEP_DAYS = 14
+local HALF_LIFE = 3       -- days: a day this old counts half
+local MIN_LISTINGS = 3    -- fewer auctions seen in all: no price
+local READ_BATCH = 1000   -- auctions read per frame
+local SUM_BATCH = 300     -- items priced per frame
+local TIMEOUT = 60        -- seconds to wait for the auction house's answer
+
+local function Today()
+    return math.floor((GetServerTime and GetServerTime() or time()) / 86400)
+end
+
+---------------------------------------------------------------------------
+-- The math (pure)
+---------------------------------------------------------------------------
+
+-- One scan, one item: list = { { unit, count }, ... } -> the day's price, and how many auctions.
+-- Auctions under a quarter of the median are left out (a 1c troll, a typo); of the rest the cheapest
+-- 15% of what is listed (up to 30% while prices don't jump 20%), weighted by count, without those
+-- 1.5 standard deviations off.
+function ns.ScanPrice(list)
+    local seen = #list
+    if seen == 0 then return nil end
+    table.sort(list, function(a, b) return a[1] < b[1] end)
+    local total = 0
+    for _, l in ipairs(list) do total = total + l[2] end
+    if total <= 0 then return nil end
+    local median, cum = list[#list][1], 0
+    for _, l in ipairs(list) do
+        cum = cum + l[2]
+        if cum > total / 2 then
+            median = l[1]
+            break
+        end
+    end
+    local sane = {}
+    total = 0
+    for _, l in ipairs(list) do
+        if l[1] >= median / 4 then
+            table.insert(sane, l)
+            total = total + l[2]
+        end
+    end
+    local taken, prev = {}, nil
+    cum = 0
+    for i, l in ipairs(sane) do
+        if i > 1 then
+            if cum >= total * 0.30 then break end
+            if cum >= total * 0.15 and l[1] > prev * 1.2 then break end
+        end
+        table.insert(taken, l)
+        cum, prev = cum + l[2], l[1]
+    end
+    local function Mean(set)
+        local s, n = 0, 0
+        for _, l in ipairs(set) do s, n = s + l[1] * l[2], n + l[2] end
+        return s / n
+    end
+    local mean = Mean(taken)
+    local var, n = 0, 0
+    for _, l in ipairs(taken) do var, n = var + l[2] * (l[1] - mean) ^ 2, n + l[2] end
+    local std = math.sqrt(var / n)
+    if std > 0 then
+        local kept = {}
+        for _, l in ipairs(taken) do
+            if math.abs(l[1] - mean) <= 1.5 * std then table.insert(kept, l) end
+        end
+        if #kept > 0 then mean = Mean(kept) end
+    end
+    return math.floor(mean + 0.5), seen
+end
+
+-- The price to expect, from the days kept: days = { [day] = { price, auctions } }.
+function ns.EstimatePrice(days, today)
+    local pts, seen = {}, 0
+    for day, rec in pairs(days) do
+        local age = today - day
+        if age >= 0 and age < KEEP_DAYS and (rec[1] or 0) > 0 then
+            table.insert(pts, { t = -age, p = rec[1], w = 0.5 ^ (age / HALF_LIFE) })
+            seen = seen + (rec[2] or 1)
+        end
+    end
+    if #pts == 0 or seen < MIN_LISTINGS then return nil end
+    -- the weighted median: a level one odd day can't move
+    table.sort(pts, function(a, b) return a.p < b.p end)
+    local sum = 0
+    for _, q in ipairs(pts) do sum = sum + q.w end
+    local acc, median = 0, pts[#pts].p
+    for _, q in ipairs(pts) do
+        acc = acc + q.w
+        if acc >= sum / 2 then
+            median = q.p
+            break
+        end
+    end
+    -- days far from it are left out; the rest, recent ones counting more
+    local kept, sw, sp = {}, 0, 0
+    for _, q in ipairs(pts) do
+        if q.p >= median / 2 and q.p <= median * 2 then
+            table.insert(kept, q)
+            sw, sp = sw + q.w, sp + q.w * q.p
+        end
+    end
+    local level = sp / sw
+    if #kept < 3 then return math.floor(level + 0.5) end
+    -- a steady trend (weighted least squares over the days), followed halfway to tomorrow
+    local mt = 0
+    for _, q in ipairs(kept) do mt = mt + q.w * q.t end
+    mt = mt / sw
+    local cov, var = 0, 0
+    for _, q in ipairs(kept) do
+        cov = cov + q.w * (q.t - mt) * (q.p - level)
+        var = var + q.w * (q.t - mt) ^ 2
+    end
+    if var <= 0 then return math.floor(level + 0.5) end
+    local tomorrow = level + cov / var * (1 - mt)
+    local forecast = math.max(kept[1].p, math.min(kept[#kept].p, (level + tomorrow) / 2))
+    return math.floor(forecast + 0.5)
+end
+
+---------------------------------------------------------------------------
+-- What is kept: BagBuddyDB.auction[faction] = { last = time, items = { [itemID] = days } }
+---------------------------------------------------------------------------
+
+local function Store()
+    local db = ns.db
+    if not db then return nil end
+    db.auction = db.auction or {}
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or "Neutral"
+    db.auction[faction] = db.auction[faction] or { items = {} }
+    return db.auction[faction]
+end
+
+local cache = {}
+
+-- the price to expect for one of this item at the auction house, or nil
+function ns.AHPrice(itemID)
+    if not itemID then return nil end
+    local v = cache[itemID]
+    if v == nil then
+        local store = Store()
+        local days = store and store.items[itemID]
+        v = days and ns.EstimatePrice(days, Today()) or false
+        cache[itemID] = v
+    end
+    return v or nil
+end
+
+function ns.LastAuctionScan()
+    local store = Store()
+    return store and store.last
+end
+
+local function Save(prices, counts)
+    local store = Store()
+    local today = Today()
+    for itemID, price in pairs(prices) do
+        local days = store.items[itemID] or {}
+        local old = days[today]
+        if old then
+            -- a second scan the same day: both count
+            days[today] = { math.floor((old[1] + price) / 2 + 0.5), math.max(old[2], counts[itemID]) }
+        else
+            days[today] = { price, counts[itemID] }
+        end
+        store.items[itemID] = days
+    end
+    -- forget what is older than two weeks
+    for itemID, days in pairs(store.items) do
+        local any = false
+        for day in pairs(days) do
+            if today - day >= KEEP_DAYS then days[day] = nil else any = true end
+        end
+        if not any then store.items[itemID] = nil end
+    end
+    store.last = time()
+    wipe(cache)
+end
+
+---------------------------------------------------------------------------
+-- The scan
+---------------------------------------------------------------------------
+
+local scan
+local driver = CreateFrame("Frame")
+local events = CreateFrame("Frame")
+local UpdateButton
+
+local function Finish(message)
+    driver:SetScript("OnUpdate", nil)
+    events:UnregisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+    scan = nil
+    if message then ns.Print(message) end
+    if UpdateButton then UpdateButton() end
+end
+
+-- prices per frame, then save
+local function Summarize()
+    local n = 0
+    while n < SUM_BATCH do
+        local itemID, list = next(scan.byItem)
+        if not itemID then
+            Save(scan.prices, scan.counts)
+            local items = 0
+            for _ in pairs(scan.prices) do items = items + 1 end
+            Finish(string.format("auction house scanned: %d auctions, %d items.", scan.auctions, items))
+            ns.Fire("rulesChanged")
+            return
+        end
+        scan.byItem[itemID] = nil
+        local price, count = ns.ScanPrice(list)
+        if price then
+            scan.prices[itemID], scan.counts[itemID] = price, count
+        end
+        n = n + 1
+    end
+end
+
+-- the auctions, a batch per frame (the index may start at 0 or 1: both ends are read, gaps skipped)
+local function Read()
+    local api = C_AuctionHouse
+    local last = math.min(scan.index + READ_BATCH - 1, scan.total)
+    for i = scan.index, last do
+        local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(api.GetReplicateItemInfo, i)
+        if ok and itemID and (count or 0) > 0 and (buyout or 0) > 0 then
+            local list = scan.byItem[itemID]
+            if not list then
+                list = {}
+                scan.byItem[itemID] = list
+            end
+            table.insert(list, { buyout / count, count })
+            scan.auctions = scan.auctions + 1
+        end
+    end
+    scan.index = last + 1
+    if scan.index > scan.total then scan.state = "sum" end
+end
+
+local function OnUpdate(_, elapsed)
+    if not scan then return end
+    if scan.state == "wait" then
+        scan.waited = scan.waited + elapsed
+        if scan.waited > TIMEOUT then
+            Finish("the auction house did not answer. A full scan works only every 15 minutes or so; try again later.")
+        end
+    elseif scan.state == "read" then
+        Read()
+    else
+        Summarize()
+    end
+end
+
+events:SetScript("OnEvent", function(_, event)
+    if event == "REPLICATE_ITEM_LIST_UPDATE" and scan and scan.state == "wait" then
+        events:UnregisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+        scan.state, scan.index = "read", 0
+        scan.total = C_AuctionHouse.GetNumReplicateItems() or 0
+    elseif event == "AUCTION_HOUSE_CLOSED" and scan and scan.state ~= "sum" then
+        Finish("auction house scan stopped: the auction house was closed.")
+    end
+end)
+pcall(events.RegisterEvent, events, "AUCTION_HOUSE_CLOSED")
+
+function ns.ScanAuctions()
+    if scan then return end
+    if not (C_AuctionHouse and C_AuctionHouse.ReplicateItems) then
+        ns.Print("this client can't read the whole auction house.")
+        return
+    end
+    if not (_G.AuctionHouseFrame and _G.AuctionHouseFrame:IsShown()) then
+        ns.Print("open the auction house first.")
+        return
+    end
+    scan = { state = "wait", waited = 0, auctions = 0, byItem = {}, prices = {}, counts = {} }
+    events:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+    driver:SetScript("OnUpdate", OnUpdate)
+    C_AuctionHouse.ReplicateItems()
+    if UpdateButton then UpdateButton() end
+end
+
+function ns.IsScanningAuctions() return scan ~= nil end
+
+---------------------------------------------------------------------------
+-- The button: the auction house's bottom bar, right of your money
+---------------------------------------------------------------------------
+
+local button
+
+local function Ago(t)
+    local s = time() - t
+    if s < 3600 then return math.max(1, math.floor(s / 60)) .. " min ago" end
+    if s < 86400 then return math.floor(s / 3600) .. " h ago" end
+    return math.floor(s / 86400) .. " days ago"
+end
+
+UpdateButton = function()
+    if not button then return end
+    button:SetText(scan and "Scanning..." or "Scan Prices")
+    button:SetEnabled(not scan)
+end
+
+local function Setup()
+    local ah = _G.AuctionHouseFrame
+    if button or not ah then return end
+    button = CreateFrame("Button", "BagBuddyScanButton", ah, "UIPanelButtonTemplate")
+    button:SetSize(110, 22)
+    if ah.MoneyFrameBorder then
+        button:SetPoint("LEFT", ah.MoneyFrameBorder, "RIGHT", 12, 0)
+    else
+        button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 180, 4)
+    end
+    button:SetScript("OnClick", ns.ScanAuctions)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Scan Prices")
+        GameTooltip:AddLine("Reads every auction, so Bag Buddy knows what your items sell for here.", 1, 1, 1, true)
+        local last = ns.LastAuctionScan()
+        GameTooltip:AddLine(last and ("Last scan: " .. Ago(last) .. ".") or "Not scanned yet.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    UpdateButton()
+end
+
+local setup = CreateFrame("Frame")
+setup:RegisterEvent("ADDON_LOADED")
+pcall(setup.RegisterEvent, setup, "AUCTION_HOUSE_SHOW")
+setup:SetScript("OnEvent", function(_, event, name)
+    if event == "AUCTION_HOUSE_SHOW" or name == "Blizzard_AuctionHouseUI" then Setup() end
+end)

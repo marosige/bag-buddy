@@ -10,7 +10,7 @@ local ADDON, ns = ...
 
 local HEADER_H, ROW_H = 30, 40
 local CONTENT_W = 512
-local CHOICES = { "bags", "bank", "sell" }
+local CHOICES = { "bags", "bank", "vendor", "auction" }
 local PLACE_COLOR = { bags = "ffffffff", stay = "ffc8c8c8", bank = "ffffd100", sell = "ffff8040" }
 -- the same, dimmed, in a row you can't change (its group is on Automatic)
 local PLACE_DIM = { bags = "ff9d9d9d", stay = "ff9d9d9d", bank = "ffa38a2a", sell = "ffa3603a" }
@@ -24,7 +24,8 @@ local collapsed = {}
 
 local function PlaceText(place, e, dim)
     local text = ns.PLACE_TEXT[place] or place
-    if place == "sell" and e and e.sellTo == "ah" then text = "Sell (auction)" end
+    if place == "sell" and e and e.sellTo then text = ns.PLACE_TEXT[e.sellTo == "ah" and "auction" or "vendor"] end
+    if place == "vendor" or place == "auction" then place = "sell" end
     return "|c" .. ((dim and PLACE_DIM or PLACE_COLOR)[place] or "ffffffff") .. text .. "|r"
 end
 
@@ -66,7 +67,7 @@ local function Collect()
             row = { itemID = e.itemID, link = e.link, icon = e.icon, count = e.count, place = e.place,
                 reason = e.reason, yours = e.yours, group = e.group, sellTo = e.sellTo, inBank = where == "bank",
                 bag = e.bag, slot = e.slot, name = e.f.name or "", quality = e.quality,
-                value = e.f.price or 0, entry = e }
+                value = e.f.price or 0, ah = ns.AHPrice and ns.AHPrice(e.itemID), entry = e }
             byKey[key] = row
             groups[e.group] = groups[e.group] or {}
             table.insert(groups[e.group], row)
@@ -220,6 +221,11 @@ local function FillRow(row, r, odd)
     row.icon.count:SetText(r.count > 1 and r.count or "")
     row.name:SetText(r.link or r.name)
     local reason = r.reason or ""
+    -- what it fetches, both ways, when the auction house was scanned
+    if r.place == "sell" and r.ah then
+        reason = "AH " .. ns.Money(math.floor(r.ah * r.count + 0.5)) .. "   Vendor " .. ns.Money(r.value * r.count)
+            .. (r.yours and ("   " .. reason) or "")
+    end
     if r.inBank then reason = reason .. "  |cff808080(in the bank)|r" end
     row.reason:SetText(reason)
     if row.place then
