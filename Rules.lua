@@ -1308,8 +1308,8 @@ local function QuestWhy(u)
     return u.reason or ""
 end
 
--- "AH: buy 44s, sell 41s 80c": what you'd pay for it and what you'd get (after the 5% cut), for the
--- whole stack, like the game's "Sell Price"
+-- "AH Price: 41s 80c", the way the game writes its "Sell Price" line, to compare the two: what you'd
+-- get at the auction house (after its 5% cut), for the whole stack as the game's
 local function MoneyText(money)
     if MoneyFormatterUtil and MoneyFormatterUtil.FormatMoney and _G.GameTooltipMoneyFormat then
         local ok, text = pcall(MoneyFormatterUtil.FormatMoney, money, _G.GameTooltipMoneyFormat)
@@ -1321,9 +1321,8 @@ end
 local function AddAHPrice(tooltip, itemID, count)
     local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
     if not unit then return end
-    local money = math.floor(unit * (count or 1) + 0.5)
-    local net = math.floor(money * AH_CUT + 0.5)
-    local text = string.format("AH: buy %s, sell %s", MoneyText(money), MoneyText(net))
+    local money = math.floor(unit * (count or 1) * AH_CUT + 0.5)
+    local text = "AH Price: " .. MoneyText(money)
     if GameTooltip_AddHighlightLine then
         GameTooltip_AddHighlightLine(tooltip, text)
     else
