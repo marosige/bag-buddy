@@ -739,15 +739,17 @@ local CRAFT_GROUPS = { hearthstone = true, campmats = true, crafting = true, rec
 local CRAFT_MARK = { campmats = true, gem = true, mats = true }
 for _, group in pairs(MAT_GROUP) do CRAFT_MARK[group] = true end
 
--- far behind: needs a level 15 below yours; with no level but a skill (bandages), needs 75 skill
--- points less than the best one you carry
-local function Outdated(e, best, ctx)
+-- far below you (needs a level 15 below yours): sold, whether or not you have better
+local function FarBelow(e, ctx)
+    local level = e.f.reqLevel or 0
+    return level > 0 and level + OUTDATED <= ctx.level
+end
+
+-- with no level but a skill (bandages): 75 skill points under the best one you carry
+local function FarWeaker(e, best)
     local f = e.f
-    if (f.reqLevel or 0) == 0 and f.skillReq then
-        return best and best.f.skillReq and f.skillReq + OUTDATED_SKILL <= best.f.skillReq or false,
-            "You have better ones."
-    end
-    return (f.reqLevel or 0) + OUTDATED <= ctx.level, "You have better ones."
+    return (f.reqLevel or 0) == 0 and f.skillReq ~= nil and best.f.skillReq ~= nil
+        and f.skillReq + OUTDATED_SKILL <= best.f.skillReq
 end
 
 function ns.Decide(entries, ctx)
@@ -808,14 +810,17 @@ function ns.Decide(entries, ctx)
                 local before = kept[e.itemID] or 0
                 extra = math.ceil((before + count) / size) - math.ceil(before / size)
             end
-            if want < 0 or used + extra <= want then
+            local supply = group ~= "camping" and group ~= "campmats"
+            if supply and FarBelow(e, ctx) then
+                e.place, e.reason = "sell", "Far below your level."
+            elseif want < 0 or used + extra <= want then
                 used = used + extra
                 kept[e.itemID] = (kept[e.itemID] or 0) + count
                 e.place = "bags"
                 e.reason = want < 0 and "You carry all of these." or (group == "camping" and "You carry this many."
                     or group == "campmats" and "For your camp recipes." or "One of your best.")
-            elseif group ~= "camping" and group ~= "campmats" and Outdated(e, pool[1], ctx) then
-                e.place, e.reason = "sell", select(2, Outdated(e, pool[1], ctx))
+            elseif supply and FarWeaker(e, pool[1]) then
+                e.place, e.reason = "sell", "You have better ones."
             else
                 e.place = "bank"
                 e.reason = want == 0 and "Not carried in this loadout." or "Spare: your bag limit is reached."

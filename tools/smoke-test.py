@@ -406,7 +406,10 @@ def main():
     r = decide(ctx(amounts={"healing": 1}), weak, mid, strong, mid2, high, near)
     assert [p for _, p in r] == ["sell", "sell", "bags", "sell", "bank", "bank"], (r, [e.reason for e in (weak, mid, strong, mid2, high, near)])
     # 2 slots (the default): the best, then the next best
-    assert [p for _, p in decide(ctx(), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "sell"]
+    assert [p for _, p in decide(ctx(level=25), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "bank"]
+    # far below you: sold even with room for it and nothing better
+    old_food = item(itemID=117, cls=0, sub=5, ilvl=5, req=1, count=4, stack=20)
+    assert decide(ctx(level=35), old_food)[0][1] == "sell" and old_food.reason.startswith("Far below your level."), old_food.reason
     # stacks of one item count as merged: 3 + 2 of the same potion fit one slot of 5
     a3 = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=3, stack=5)
     a2 = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=2, stack=5)
@@ -419,9 +422,9 @@ def main():
     mp = item(itemID=3827, cls=0, sub=1, spell=437, ilvl=22, req=14, count=5, stack=5)
     rp = item(itemID=5631, cls=0, sub=1, spell=6612, ilvl=25, req=15, count=5, stack=5)
     mp2 = item(itemID=2455, cls=0, sub=1, spell=437, ilvl=14, req=5, count=5, stack=5)
-    assert [p for _, p in decide(ctx("DRUID", level=25), rp, mp, mp2)] == ["bank", "bags", "bags"]
-    assert [p for _, p in decide(ctx(amounts={"healing": 3}), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "bags"]
-    assert [p for _, p in decide(ctx(amounts={"healing": -1}), weak, mid)] == ["bags", "bags"]
+    assert [p for _, p in decide(ctx("DRUID", level=19), rp, mp, mp2)] == ["bank", "bags", "bags"]
+    assert [p for _, p in decide(ctx(level=25, amounts={"healing": 3}), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "bags"]
+    assert [p for _, p in decide(ctx(level=25, amounts={"healing": -1}), weak, mid)] == ["sell", "bags"]
     # elixirs: not carried while questing
     assert one(ctx(), cls=0, sub=2, req=20)[1] == "bank" and one(ctx(amounts={"buff": 1}), cls=0, sub=2, req=20)[1] == "bags"
     assert one(ctx(), cls=0, sub=2, req=1)[1] == "sell", "an outdated elixir"
@@ -612,15 +615,15 @@ def main():
             { 4775, "Cracked Bill", 15, 0, 0, 5 },
             { 118, "Minor Healing Potion", 0, 1, 1, 5, 5, 1, nil, 439 },
             { 2589, "Linen Cloth", 7, 5, 1, 20 },
-            { 929, "Healing Potion", 0, 1, 1, 5, 22, 12, nil, 440 },
+            { 929, "Healing Potion", 0, 1, 1, 5, 22, 16, nil, 440 },
             { 2459, "Swiftness Potion", 0, 1, 1, 5, 15, 20 },
             { 3192, "Sword", 2, 8, 2, 1, 12, 7, "INVTYPE_2HWEAPON" },
             { 1710, "Greater Healing Potion", 0, 1, 1, 5, 31, 21, nil, 441 },
             { 5838, "Kodo Skin Scroll", 12, 0, 1, 1 },
-            { 3827, "Mana Potion", 0, 1, 1, 5, 22, 12, nil, 437 },
-            { 159, "Refreshing Spring Water", 0, 5, 1, 20, 5, 1, nil, 430 },
+            { 3827, "Mana Potion", 0, 1, 1, 5, 22, 16, nil, 437 },
+            { 159, "Refreshing Spring Water", 0, 5, 1, 20, 5, 16, nil, 430 },
             { 279981, "Basic Campfire Kit", 0, 8, 1, 1 },
-            { 117, "Tough Jerky", 0, 5, 1, 20, 5, 1, nil, 433 },
+            { 117, "Tough Jerky", 0, 5, 1, 20, 5, 16, nil, 433 },
             { 211527, "Cozy Sleeping Bag", 15, 0, 3, 1 },
             { 6948, "Hearthstone", 15, 0, 1, 1 },
             { 2901, "Mining Pick", 2, 14, 1, 1, 4, 1, "INVTYPE_WEAPONMAINHAND" },
