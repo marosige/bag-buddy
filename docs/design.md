@@ -64,7 +64,7 @@ without those 1.5 standard deviations off. 14 days are kept, per faction (Foreve
 The price used (`ns.AHPrice`) is a weighted median of the days (a day 3 days old counts half), the
 days within half / double of it averaged with the same weights, and a steady trend followed halfway
 to tomorrow (kept within the days' range). Fewer than 3 auctions seen: no price, so no decision on
-it. Tooltips show it as "AH Price" (what you get after the cut, the whole stack like the game's) under Sell Price;
+it. Tooltips show it as "Sell at AH" (what you get after the cut, the whole stack like the game's) under the game's price (renamed "Sell to vendor");
 the Rules tab's item tooltips show both.
 
 ## Three loadouts
@@ -103,7 +103,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   Quest Items to Throw Away tab lists (throw away / maybe not needed), with the reason.
 - **Look**: every page follows `docs/ui.md` (built from `UI.lua`).
 - **Levels** (`db.level`, a ribbon on the Settings tab, each includes the one before): lists (Quest
-  Items, Make Room), prices (+ scan, AH Price), advice (+ marks, tooltip line), full (+ packing, the
+  Items, Make Room), prices (+ scan, AH price), advice (+ marks, tooltip line), full (+ packing, the
   Rules tab; the default). Below full, a setting locks slots on the game's bags: its cleanup button
   runs Bag Buddy's copy of the game's order only where something is locked. Next to another bag addon: asked whether to turn it off or step down.
 
