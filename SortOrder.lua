@@ -63,6 +63,10 @@ local CAMPING_RANK = {
 }
 local CAMPING_REST = 6
 
+-- inside consumables, by subclass: bandages, food and drink, potions, elixirs, flasks, scrolls, the rest
+local CONSUMABLE_RANK = { [7] = 1, [5] = 2, [1] = 3, [2] = 4, [3] = 5, [4] = 6 }
+local CONSUMABLE_REST = 7
+
 function ns.ItemCategory(itemID, classID, name, subClassID)
     if itemID == HEARTHSTONE then return "hearthstone" end
     if CAMPING_ITEMS[itemID] or (classID == 0 and CAMPING_NAMES[name]) then return "camping" end
@@ -96,6 +100,7 @@ function ns.SortRank(itemID, classID, name, subClassID)
     if not ns.db.sortOrder then return base end
     local category = ns.ItemCategory(itemID, classID, name, subClassID)
     if category == "camping" then base = CAMPING_RANK[itemID] or CAMPING_REST end
+    if category == "consumables" then base = CONSUMABLE_RANK[subClassID] or CONSUMABLE_REST end
     for i, key in ipairs(ns.SortOrderList()) do
         if key == category then return i * 100 + base end
     end
