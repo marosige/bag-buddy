@@ -542,7 +542,7 @@ def main():
     assert sold(ctx(ah={2318: 38}, money=100000), **leather) == "ah", "0.1% of 10 gold is 1s"
     e = item(**leather)
     decide(ctx(ah={2318: 38}, money=100000, share=1), e)
-    assert e.sellTo == "vendor" and "Only" in e.reason and "more at the auction house" in e.reason, e.reason
+    assert e.sellTo == "vendor" and "Only" in e.reason and "more at AH" in e.reason, e.reason
     assert ns.AHMinGain(0, 2) == 100, "at least 1 silver"
     print("ok: auction house prices")
     # camp recipes: their materials, and what you make those from, are kept however grey they are

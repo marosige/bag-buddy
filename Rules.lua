@@ -721,7 +721,7 @@ local function SellTo(e, ctx)
         if net <= vendor and ah > vendor then return "vendor", "A vendor pays more than you'd get at the AH." end
         if net <= vendor then return "vendor", "A vendor pays more." end
         local gain = math.floor((net - vendor) * (e.total or e.count or 1))
-        local more = ns.Money(gain) .. " more at the auction house."
+        local more = ns.Money(gain) .. " more at AH."
         if net >= vendor * AH_MARGIN and gain >= ns.AHMinGain(ctx.money, ctx.ahShare) then return "ah", more end
         return "vendor", "Only " .. more
     end
