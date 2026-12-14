@@ -127,7 +127,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua")
+          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua")
 
 
 def main():
@@ -660,6 +660,13 @@ def main():
     assert len([e for e in every.values() if e.bag == 6 and e.place]) == len(held)
     lua.execute("BankFrame = SAVED_BANKFRAME")
     print("ok: remembered bank")
+    # what you would have: vendor prices in full, auction prices 20% less
+    v = lambda to, ah: ns.SaleValue(lua.table(sellTo=to, count=10, f=lua.table(price=5)), ah)
+    assert v("vendor", 100) == 50 and v("ah", 100) == 800 and v("ah", None) == 50 and v(None, 100) == 0
+    lua.execute("GetMoney = GetMoney or function() return 1000 end")
+    bags, every = ns.Worth()[0:2]
+    assert every >= bags >= g.GetMoney()
+    print("ok: what you would have")
 
     # ------------------------------------------------------------------
     # the quest item review (Cleanup.lua)

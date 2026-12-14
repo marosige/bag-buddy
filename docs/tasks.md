@@ -18,7 +18,7 @@ When all are ticked, delete this file and the auto-continue cron job.
       (Keep: auction items at the top, vendor items at the bottom.)
 - [x] 4. Vendor: the Sell button opens a confirmation window listing everything that will be sold (item
       tooltips, the money you get). Option to turn that window off (on by default).
-- [ ] 5. Money at the bottom left of the bags and the bank (the game shows yours bottom right): "what you
+- [x] 5. Money at the bottom left of the bags and the bank (the game shows yours bottom right): "what you
       would have", always two values: bags only, and bags + (remembered) bank. Vendor prices 100%,
       auction prices -20% for safety.
 - [ ] 6. Items tab: a table, item on the left, one column per loadout (Questing, Dungeons & Raids,
