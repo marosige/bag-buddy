@@ -298,6 +298,7 @@ local function Setup()
 end
 
 ns.On("loaded", function()
+    if not ns.Full() then return end
     Setup()
     local events = CreateFrame("Frame")
     events:RegisterEvent("BANKFRAME_OPENED")

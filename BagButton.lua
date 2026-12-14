@@ -76,6 +76,7 @@ local function SetupBank()
 end
 
 ns.On("loaded", function()
+    if not ns.Full() then return end
     local sort = _G.BagItemAutoSortButton
     if sort then
         bagButton = Replace(sort, "BagBuddyBagButton")

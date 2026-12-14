@@ -337,6 +337,7 @@ local function WatchBank()
 end
 
 ns.On("loaded", function()
+    if not ns.Full() then return end
     Watch(_G.ContainerFrameCombinedBags)
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do
         Watch(_G["ContainerFrame" .. i])

@@ -36,6 +36,7 @@ local function Fill(dropdown, root)
 end
 
 ns.On("loaded", function()
+    if not ns.Full() then return end
     if Menu and Menu.ModifyMenu then
         Menu.ModifyMenu("MENU_CONTAINER_FRAME", Fill)            -- separate bags
         Menu.ModifyMenu("MENU_CONTAINER_FRAME_COMBINED", Fill)   -- combined bag

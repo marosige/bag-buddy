@@ -26,9 +26,9 @@ When all are ticked, delete this file and the auto-continue cron job.
       is automatic and what it does, or manual and what it is set to. So choices are per loadout. Group
       order can be changed here too (replaces the sort-order settings). All settings live in the Bag Buddy
       window; no Blizzard settings page; drop stale settings.
-- [ ] 7. Windows: forever-style icon side tabs (like the professions / spellbook tabs) instead of the text
+- [x] 7. Windows: forever-style icon side tabs (like the professions / spellbook tabs) instead of the text
       tabs at the bottom. A "Bank" view on the bags that shows the remembered bank.
-- [ ] 8. Another bag addon installed (e.g. Bagnon): on first load ask which to use: full Bag Buddy (disable
+- [x] 8. Another bag addon installed (e.g. Bagnon): on first load ask which to use: full Bag Buddy (disable
       the other one, reload) or the other addon + only Bag Buddy's Quest Items / throw-away list (Make
       Room) window. The Items tab only shows in full mode, where Bag Buddy is the only bag addon.
 - [ ] 9. README / design.md / CLAUDE.md up to date.

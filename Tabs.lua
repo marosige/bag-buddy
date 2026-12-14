@@ -1,6 +1,6 @@
 --[[
-Bag Buddy - the Bag Buddy window is four windows of the same size joined by tabs along the bottom,
-the way the game's own windows have them: Items, Make Room, Quest Items. A tab hides this window and
+Bag Buddy - the Bag Buddy window is four windows of the same size joined by icon tabs down the right
+side, like the game's own side tabs: Items, Make Room, Quest Items. A tab hides this window and
 opens the other one in the same place; the minimap button opens Items, the bag button Quest Items or Make Room.
 ]]
 
@@ -16,6 +16,7 @@ local TABS = {
 local last = "items"
 
 local function Open(key)
+    if key == "items" and not ns.Full() then key = "room" end
     last = key
     if key == "room" then
         ns.OpenRoom()
@@ -65,37 +66,54 @@ function ns.SwitchTab(from, key)
     end
 end
 
--- adds the tab row to a window; `active` is the key of the tab this window is
-function ns.AddTabs(f, active)
-    local previous, classic
-    for i, t in ipairs(TABS) do
-        local tab
-        for _, template in ipairs({ "PanelTabButtonTemplate", "CharacterFrameTabButtonTemplate" }) do
-            local ok, button = pcall(CreateFrame, "Button", nil, f, template)
-            if ok and button then
-                tab = button
-                classic = template ~= "PanelTabButtonTemplate"
-                break
-            end
-        end
-        if not tab then return end
-        tab:SetID(i)
-        tab:SetText(t.text)
-        if previous then
-            tab:SetPoint("LEFT", previous, "RIGHT", classic and -16 or 3, 0)
-        else
-            tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12, 2)
-        end
-        pcall(PanelTemplates_TabResize, tab, 0)
-        if t.key == active then
-            pcall(PanelTemplates_SelectTab, tab)
-        else
-            pcall(PanelTemplates_DeselectTab, tab)
-        end
-        tab:SetScript("OnClick", function()
-            if t.key ~= active then ns.SwitchTab(f, t.key) end
+local ICONS = { items = "Interface\\Icons\\INV_Misc_Bag_08", room = "Interface\\Icons\\INV_Crate_01",
+    quest = "Interface\\Icons\\INV_Misc_Book_09", settings = "Interface\\Icons\\Trade_Engineering" }
+
+local function TabButton(f, entry, active)
+    local ok, tab = pcall(CreateFrame, "Frame", nil, f, "LargeSideTabButtonTemplate")
+    if ok and tab and tab.Icon then
+        tab.tooltipText = entry.text
+        tab.Icon:SetTexture(ICONS[entry.key])
+        tab.Icon:SetSize(30, 30)
+        tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        if tab.SetChecked then tab:SetChecked(entry.key == active) end
+        tab:SetCustomOnMouseUpHandler(function(_, button)
+            if button == "LeftButton" and entry.key ~= active then ns.SwitchTab(f, entry.key) end
         end)
-        previous = tab
+        return tab
+    end
+    -- (a client without the game's side tab: a plain icon button)
+    tab = CreateFrame("Button", nil, f)
+    tab:SetSize(34, 34)
+    tab:SetNormalTexture(ICONS[entry.key])
+    tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    tab:SetAlpha(entry.key == active and 1 or 0.6)
+    tab:SetScript("OnClick", function()
+        if entry.key ~= active then ns.SwitchTab(f, entry.key) end
+    end)
+    tab:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(entry.text)
+        GameTooltip:Show()
+    end)
+    tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return tab
+end
+
+-- adds the icon tabs down the right side of a window; `active` is the key of this window's tab
+function ns.AddTabs(f, active)
+    local previous
+    for _, t in ipairs(TABS) do
+        -- the Items tab only where Bag Buddy runs the bags
+        if t.key ~= "items" or ns.Full() then
+            local tab = TabButton(f, t, active)
+            if previous then
+                tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -2)
+            else
+                tab:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -50)
+            end
+            previous = tab
+        end
     end
 end
 

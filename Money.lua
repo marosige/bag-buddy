@@ -70,6 +70,20 @@ local function Widget(parent)
     w:EnableMouse(true)
     w.text = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     w.text:SetPoint("LEFT")
+    if parent ~= _G.BankPanel and ns.ToggleBankView then
+        local b = CreateFrame("Button", nil, w)
+        b:SetSize(18, 18)
+        b:SetPoint("LEFT", w.text, "RIGHT", 4, 0)
+        b:SetNormalTexture("Interface\\Minimap\\Tracking\\Banker")
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        b:SetScript("OnClick", ns.ToggleBankView)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Your bank")
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
     w:SetScript("OnEnter", Tooltip)
     w:SetScript("OnLeave", function() GameTooltip:Hide() end)
     table.insert(shown, w)
@@ -116,6 +130,7 @@ local function Refresh()
 end
 
 ns.On("loaded", function()
+    if not ns.Full() then return end
     local function Watch(frame)
         if frame and frame.HookScript then frame:HookScript("OnShow", OnBagWindow) end
     end

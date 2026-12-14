@@ -126,7 +126,7 @@ end
 
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
-LOADED = ("BagBuddy.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
+LOADED = ("BagBuddy.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
           "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "Options.lua")
 
 
@@ -879,6 +879,16 @@ def main():
     g.TEST_RESTORE()
     assert not [m for m in g.PRINTED.values() if "could not build" in m], list(g.PRINTED.values())
     print("ok: list windows")
+
+    # next to another bag addon: not asked = hands off the bags; the choice decides
+    assert ns.Full()
+    lua.execute('C_AddOns = { IsAddOnLoaded = function(n) return n == "Bagnon" end }')
+    assert ns.OtherBagAddon() == "Bagnon" and not ns.Full()
+    db.bagMode = "full"
+    assert ns.Full()
+    db.bagMode = None
+    lua.execute("C_AddOns = nil")
+    print("ok: other bag addon")
 
     for m in g.PRINTED.values():
         print("  chat:", m)

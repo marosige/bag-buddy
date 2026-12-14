@@ -74,6 +74,16 @@ local function Create()
         end)
     end
 
+    local other = ns.OtherBagAddon()
+    if other then
+        Dropdown(f, y - 124, "Who runs your bags (" .. other .. " is installed)", function(_, root)
+            root:CreateRadio("All of Bag Buddy", function() return ns.Full() end,
+                function() ns.SetBagMode("full", other) end)
+            root:CreateRadio("Keep " .. other, function() return not ns.Full() end,
+                function() ns.SetBagMode("companion", other) end)
+        end, function() return ns.Full() and "All of Bag Buddy" or ("Keep " .. other) end)
+    end
+
     f:SetScript("OnShow", function()
         for key, box in pairs(boxes) do box:SetChecked(ns.db[key]) end
     end)
