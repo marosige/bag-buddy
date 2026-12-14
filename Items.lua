@@ -28,6 +28,8 @@ local ICON = {
     stay = "Interface\\Buttons\\LockButton-Locked-Up",
 }
 
+local AUTO = "|cff808080auto|r"
+
 local window
 local headers, rows = {}, {}
 local expanded = {}                -- the groups you opened
@@ -130,7 +132,6 @@ local function Cell(parent)
     c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     c.text:SetPoint("CENTER")
     c.auto = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    c.auto:SetPoint("LEFT", c.icon, "RIGHT", 4, 0)
     c.auto:SetText(AUTO)
     c:SetScript("OnEnter", function(self)
         if not self.tip then return end
@@ -143,13 +144,12 @@ local function Cell(parent)
     return c
 end
 
--- what Bag Buddy decides says "auto"; your own choice has a gold frame (or a gold number)
-local AUTO = "|cff808080auto|r"
-
-local function SetCell(c, kind, own, text)
-    c.icon:ClearAllPoints()
-    c.icon:SetPoint("CENTER", (kind and not own) and -13 or 0, 0)
-    c.auto:SetShown(kind and not own and true or false)
+-- the icon or number stays in the middle of its column either way; what Bag Buddy decides has a
+-- small "auto" after it, your own choice a gold frame (or a gold number)
+local function SetCell(c, kind, own, text, auto)
+    c.auto:SetShown(auto or (kind and not own) or false)
+    c.auto:ClearAllPoints()
+    c.auto:SetPoint("LEFT", kind and c.icon or c.text, "RIGHT", 3, 0)
     if kind then
         c.icon:SetTexture(ICON[kind])
         c.icon:SetShown(true)
@@ -212,8 +212,8 @@ local function FillHeader(h, group)
         local amount = g.amount and ns.Amount(group, mode)
         local set = ns.db.loadout[mode].amounts[group] ~= nil
         local number = amount and (amount < 0 and "all" or tostring(amount))
-        SetCell(c, place, true, not number and AUTO
-            or set and ("|cffffd100" .. number .. "|r") or (number .. " " .. AUTO))
+        SetCell(c, place, true, not number and AUTO or set and ("|cffffd100" .. number .. "|r") or number,
+            number and not set and not place)
         c.tip = function(tip)
             tip:SetText(l.label .. ": " .. g.label)
             if place then
