@@ -8,7 +8,7 @@ set -euo pipefail
 
 ADDON=BagBuddy
 # everything that goes into the zip; add new textures / Lua files here
-FILES=(BagBuddy.toc icon.tga portrait.tga gavel.tga anvil.tga delete.tga BagBuddy.lua UI.lua Companion.lua BankView.lua Rules.lua SortOrder.lua Options.lua Locks.lua BagMenu.lua Sort.lua Notes.lua Tabs.lua Items.lua Exceptions.lua Cleanup.lua MakeRoom.lua Bank.lua Merchant.lua Auction.lua Money.lua BagButton.lua Minimap.lua Debug.lua)
+FILES=(BagBuddy.toc icon.tga portrait.tga anvil.tga BagBuddy.lua UI.lua Companion.lua BankView.lua Rules.lua SortOrder.lua Options.lua Locks.lua BagMenu.lua Sort.lua Notes.lua Tabs.lua Items.lua Exceptions.lua Cleanup.lua MakeRoom.lua Bank.lua Merchant.lua Auction.lua Money.lua BagButton.lua Minimap.lua Debug.lua)
 
 cd "$(dirname "$0")"
 

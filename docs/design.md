@@ -14,7 +14,7 @@ you press a button, and it never sells or deletes anything on its own.
 
 Grey junk is always last; after it, in the bottom right corner, the quest items the Quest Items to Throw Away tab
 is sure you can throw away (with a small red X where the coin would be). Items for
-the auction house carry the auctioneer's gavel there, items for a vendor the coin. Food, drink, potions, bandages and the like also have an **amount**: the
+the auction house carry the auctioneer's coins there, items for a vendor the coin. Food, drink, potions, bandages and the like also have an **amount**: the
 number of bag slots they get. The best ones fill them (stacks of one item count as merged); the rest
 is Bank, or Sell when it is far below your level. A druid's potion slots go to mana potions first.
 Defaults, Questing / Dungeons & Raids: food 1 / 1, drink 1 / 2, bandages 2 / 2, healing potions

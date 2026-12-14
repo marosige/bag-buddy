@@ -3,7 +3,8 @@ Bag Buddy - locked slots, and the marks on the game's item buttons.
 A locked slot keeps what is in it: no sort, Pack Bags or sell run touches it.
 Lock mode (bag menu > Lock slots, or /bab lock): click a slot to lock or unlock it.
 Locks are saved per character: BagBuddyDB.pins[Name-Realm]["bag:slot"] = itemID (0 = empty slot).
-Items to sell get a mark in the corner (setting): the junk coin (vendor) or the gavel (auction house).
+Items to sell get a mark in the corner (setting): the junk coin (vendor) or the auctioneer's coins
+(auction house).
 The marks and click catchers sit on the game's own item buttons; nothing of the game is replaced.
 ]]
 
@@ -173,7 +174,7 @@ local function Decorate(button)
 end
 
 -- the top left corner: the game's junk coin on what you would sell to a vendor (the game itself
--- shows it on grey items only, and only while a vendor window is open); the auctioneer's gavel on
+-- shows it on grey items only, and only while a vendor window is open); the auctioneer's coin stack on
 -- what you would sell at the auction house; a yellow "!" on items a quest in your log uses; a red X on quest items
 -- the Quest Items to Throw Away tab is sure you can throw away
 local function Mark(button)
@@ -189,10 +190,9 @@ local function Mark(button)
         holder.coin:SetSize(14, 14)
     end
     holder.ah = holder:CreateTexture(nil, "OVERLAY")
-    holder.ah:SetPoint("TOPLEFT", 1, -1)
-    holder.ah:SetSize(15, 15)
-    -- our own (tools/make-gavel.py): the game's auctioneer icon is coins, too much like the junk coin
-    holder.ah:SetTexture("Interface\\AddOns\\BagBuddy\\gavel.tga")
+    holder.ah:SetPoint("TOPLEFT", 0, 0)
+    holder.ah:SetSize(17, 17)
+    holder.ah:SetTexture("Interface\\Minimap\\Tracking\\Auctioneer")   -- the game's own auction mark
     holder.craft = holder:CreateTexture(nil, "OVERLAY")
     holder.craft:SetPoint("TOPLEFT", 1, -1)
     holder.craft:SetSize(15, 15)
@@ -209,7 +209,7 @@ local function Mark(button)
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(15, 15)
-    holder.x:SetTexture("Interface\\AddOns\\BagBuddy\\delete.tga")
+    holder.x:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")   -- the game's red cross
     button.bagBuddyMark = holder
     return holder
 end

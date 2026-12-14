@@ -1,4 +1,4 @@
-"""Draws gavel.tga (the mark on items to sell at the auction house) anvil.tga (craft materials) and delete.tga (throw away) (32x32, no dependencies).
+"""Draws anvil.tga, the mark on craft materials (32x32, no dependencies). The other marks are the game's.
 
     python3 tools/make-gavel.py [preview.png]
 """
@@ -6,36 +6,6 @@ import math, os, struct, sys, zlib
 
 SIZE, SS = 32, 6
 OUTLINE, DARK = 2.0, (28, 16, 8)
-R = math.sqrt(0.5)
-
-def head(x, y):
-    """the hammer head: a rounded bar from bottom left to top right; (distance, colour)"""
-    dx, dy = x - 12, y - 12
-    u, v = (dx - dy) * R, (dx + dy) * R            # along the head, across it
-    qx, qy = abs(u) - (10 - 2), abs(v) - (5.2 - 2)
-    d = math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - 2
-    light = max(0.0, min(1.0, 0.5 - v / 9))        # lit from the top left
-    steel = tuple(int(a + (b - a) * light) for a, b in zip((112, 118, 132), (245, 248, 255)))
-    band = 5.2 < abs(u) < 7.2
-    gold = tuple(int(a + (b - a) * light) for a, b in zip((150, 96, 20), (255, 222, 110)))
-    return d, gold if band else steel
-
-def handle(x, y):
-    ax, ay, bx, by = 14, 14, 27, 27
-    t = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
-    px, py = x - (ax + (bx - ax) * t), y - (ay + (by - ay) * t)
-    d = math.hypot(px, py) - 2.4
-    light = max(0.0, min(1.0, 0.5 + (px - py) / 5))
-    return d, tuple(int(a + (b - a) * light) for a, b in zip((104, 56, 20), (214, 146, 72)))
-
-def sample(x, y):
-    hd, hc = head(x, y)
-    if hd <= 0: return hc + (255,)
-    if hd <= OUTLINE: return DARK + (255,)
-    d, c = handle(x, y)
-    if d <= 0: return c + (255,)
-    if d <= OUTLINE: return DARK + (255,)
-    return (0, 0, 0, 0)
 
 # the anvil: the mark on craft materials
 ANVIL = [(2, 8), (10, 8), (28, 8), (28, 14), (21, 15), (20, 20), (26, 24), (26, 28), (8, 28), (8, 24),
@@ -57,19 +27,7 @@ def anvil(x, y):
     if d <= OUTLINE: return DARK + (255,)
     return (0, 0, 0, 0)
 
-# the big red cross: throw this away
-def cross(x, y):
-    d = 1e9
-    for ax, ay, bx, by in ((7, 7, 25, 25), (25, 7, 7, 25)):
-        t = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
-        d = min(d, math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t) - 4.2)
-    light = max(0.0, min(1.0, 1.2 - y / 26))
-    if d <= 0: return tuple(int(a + (b - a) * light) for a, b in zip((190, 0, 0), (255, 84, 60))) + (255,)
-    if d <= 1.2: return (255, 255, 255, 255)          # a white rim, then dark: reads on any icon
-    if d <= 2.8: return DARK + (255,)
-    return (0, 0, 0, 0)
-
-def render(sample=sample):
+def render(sample):
     rows = []
     for j in range(SIZE):
         row = []
@@ -107,10 +65,8 @@ def png(path, rows, scale=8):
     open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, w, 8, 2, 0, 0, 0))
                            + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
 
-rows = render()
+rows = render(anvil)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-tga(os.path.join(ROOT, "gavel.tga"), rows)
-tga(os.path.join(ROOT, "anvil.tga"), render(anvil))
-tga(os.path.join(ROOT, "delete.tga"), render(cross))
+tga(os.path.join(ROOT, "anvil.tga"), rows)
 if len(sys.argv) > 1:
-    png(sys.argv[1], render(cross))
+    png(sys.argv[1], rows)
