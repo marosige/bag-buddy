@@ -128,7 +128,7 @@ local HELP = {
     { "/bab sellrun", "at the bank: a sell run (everything to sell into your bags, the rest into the bank)" },
     { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
     { "/bab why <item>", "what Bag Buddy knows about a quest item" },
-    { "/bab debug [what is wrong]", "save a snapshot of your items for finding a bug (then /reload)" },
+    { "/bab debug", "save a snapshot of your items for finding a bug (then /reload)" },
 }
 
 SLASH_BAGBUDDY1 = "/bab"
@@ -159,7 +159,7 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.SetLoadoutMode(ns.NextLoadout())
         ns.Print("loadout: " .. ns.LoadoutLabel() .. ".")
     elseif cmd == "debug" then
-        ns.DebugDump(rest)
+        ns.DebugDump()
     elseif cmd == "why" then
         ns.ExplainItem(rest)
     elseif cmd == "" then

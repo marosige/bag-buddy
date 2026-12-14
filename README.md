@@ -39,7 +39,7 @@ Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/des
 | `/bab lock` | lock mode: click a bag slot to lock or unlock it |
 | `/bab sort [bank]` | sort the bags (or the open bank) |
 | `/bab pack` | at the bank: Pack Bags |
-| `/bab debug [what is wrong]` | save a snapshot of your items for a bug report; `/reload` writes it into the saved variables file |
+| `/bab debug` | save a snapshot of your items for a bug report; `/reload` writes it into the saved variables file |
 | `/bab sellrun` | at the bank: a sell run |
 | `/bab mode` | switch to the next loadout |
 | `/bab why <item>` | what Bag Buddy knows about a quest item |

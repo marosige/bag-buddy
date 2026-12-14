@@ -1,5 +1,5 @@
 --[[
-Bag Buddy - "/bab debug [what is wrong]": a snapshot for finding a bug, kept in BagBuddyDB.debug
+Bag Buddy - "/bab debug": a snapshot for finding a bug, kept in BagBuddyDB.debug
 and written to disk at the next /reload (WTF/Account/<account>/SavedVariables/BagBuddy.lua, next to
 the settings, rules, recipes and scanned prices). It holds your character, every item you carry,
 wear and keep in the bank with what Bag Buddy knows about it, the verdict in every loadout, and
@@ -98,9 +98,9 @@ local function Items()
     return { bankOpen = bankOpen, bankRemembered = remembered ~= nil, slots = order, facts = facts }
 end
 
-function ns.DebugDump(note)
+function ns.DebugDump()
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
-    local dump = { note = note or "", when = date and date("%Y-%m-%d %H:%M:%S") or "", version = version,
+    local dump = { when = date and date("%Y-%m-%d %H:%M:%S") or "", version = version,
         build = GetBuildInfo and table.concat({ GetBuildInfo() }, " ") or nil, errors = {}, log = Copy(ns.printLog) }
     -- each part on its own: what fails is noted, the rest is still saved
     for name, part in pairs({ character = Character, worn = Worn, items = Items }) do

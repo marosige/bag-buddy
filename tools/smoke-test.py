@@ -725,12 +725,12 @@ def main():
     assert ns.BankLayout("warband") is None
 
     # /bab debug: every item with its facts and each loadout's verdict, plain values only
-    dump = ns.DebugDump("test note")
-    assert dump.note == "test note" and not list(dump.errors.values()), list(dump.errors.values())
+    dump = ns.DebugDump()
+    assert not list(dump.errors.values()), list(dump.errors.values())
     slots = list(dump["items"].slots.values())
     assert slots and all(s.verdict.quest.place and s.verdict.craft.group for s in slots)
     assert all(dump["items"].facts[s.itemID] for s in slots), [s.itemID for s in slots]
-    assert ns.db.debug.note == "test note"
+    assert ns.db.debug.when is not None
 
     # the Rules tab: a sentence for every group in every loadout; rules and amounts you set, and reset
     for grp in ns.GROUPS.values():
