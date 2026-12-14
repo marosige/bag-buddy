@@ -342,10 +342,10 @@ def main():
         c.AHPrice = lambda i: (ah or {}).get(i)
         return c
     def item(itemID=1, cls=0, sub=0, quality=1, count=1, ilvl=1, req=0, loc="", spell=None, price=10, stack=1,
-             red=None, stats=(), bound=False, quest=False, reagent=False):
+             red=None, stats=(), bound=False, quest=False, reagent=False, skill=None):
         f = lua.table(itemID=itemID, name="i%d" % itemID, quality=quality, classID=cls, subClassID=sub, equipLoc=loc,
                       ilvl=ilvl, reqLevel=req, price=price, maxStack=stack, spellID=spell, isReagent=reagent,
-                      red=lua.table_from(red or {}), stats=lua.table_from({s: True for s in stats}))
+                      red=lua.table_from(red or {}), stats=lua.table_from({s: True for s in stats}), skillReq=skill)
         f.kind = ns.ConsumableKind(cls, sub, spell, None)
         return lua.table(itemID=itemID, f=f, count=count, quality=quality, bound=bound, quest=quest)
     def decide(c, *entries):
@@ -368,6 +368,14 @@ def main():
     # bandages need First Aid; food is for everyone
     assert one(ctx(), cls=0, sub=7) == ("bandage", "sell") and one(ctx(profs=["First Aid"]), cls=0, sub=7) == ("bandage", "bags")
     assert one(ctx("WARRIOR"), cls=0, sub=5) == ("food", "bags")
+    # bandages (all item level 1, no level on Forever): the First Aid they need ranks them; one far
+    # behind the best is sold, one close to it banked
+    wool = item(itemID=3531, cls=0, sub=7, count=20, stack=20, skill=75)
+    silk = item(itemID=6451, cls=0, sub=7, count=15, stack=20, skill=125)
+    silk2 = item(itemID=6450, cls=0, sub=7, count=12, stack=20, skill=100)
+    mage = item(itemID=8544, cls=0, sub=7, count=11, stack=20, skill=150)
+    r = decide(ctx(level=35, profs=["First Aid"]), wool, silk, silk2, mage)
+    assert [p for _, p in r] == ["sell", "bags", "bank", "bags"], (r, [e.reason for e in (wool, silk, silk2, mage)])
     # the best first; weaker ones fill in while the best are few; the rest to the bank, or sold when far below you
     strong = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=3, stack=5)
     mid = item(itemID=929, cls=0, sub=1, spell=440, ilvl=22, req=12, count=5, stack=5)

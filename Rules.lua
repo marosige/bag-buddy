@@ -10,6 +10,7 @@ local ADDON, ns = ...
 
 local HEARTHSTONE = 6948
 local OUTDATED = 15   -- a consumable needing a level this far below yours is outdated
+local OUTDATED_SKILL = 75   -- one with no level but a skill (bandages): this far below your best one
 local SLACK = 5       -- gear this many item levels below what you wear still counts as yours
 
 ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Store in bank", sell = "Sell", stay = "Leave where it is",
@@ -243,6 +244,10 @@ local function ScanTooltip(itemID, f)
         local text, color = line.leftText, line.leftColor
         local slots = f.classID == 1 and type(text) == "string" and slotsPattern and text:match(slotsPattern)
         if slots then f.slots = tonumber(slots) end
+        -- the skill it needs, red or not: on Forever bandages have no level and all have item level 1,
+        -- so this is what tells a better one from a worse one
+        local _, points = i > 1 and type(text) == "string" and skill and text:match(skill)
+        if points then f.skillReq = tonumber(points) end
         if i > 1 and type(text) == "string" and color and color.r and color.r > 0.9 and color.g < 0.3 and color.b < 0.3 then
             local name = skill and text:match(skill)
             if text == known then
@@ -262,7 +267,7 @@ local STAT_KEYS = { STR = "ITEM_MOD_STRENGTH_SHORT", AGI = "ITEM_MOD_AGILITY_SHO
     INT = "ITEM_MOD_INTELLECT_SHORT", SPI = "ITEM_MOD_SPIRIT_SHORT" }
 
 -- f = { itemID, name, quality, classID, subClassID, equipLoc, ilvl, reqLevel, price, maxStack,
---       isReagent, spellID, kind, red, stats, slots (bag size) }
+--       isReagent, spellID, kind, red, stats, slots (bag size), skillReq ("Requires First Aid (150)") }
 function ns.Facts(itemID, link)
     local f = facts[itemID]
     if f then return f end
@@ -687,6 +692,7 @@ local function SellTo(e, ctx)
     if ah then
         if vendor <= 0 then return "ah" end
         local net = ah * AH_CUT
+        if net <= vendor and ah > vendor then return "vendor", "A vendor pays more, after the auction house's 5% cut." end
         if net <= vendor then return "vendor", "A vendor pays more." end
         local gain = math.floor((net - vendor) * (e.total or e.count or 1))
         local more = ns.Money(gain) .. " more at the auction house."
@@ -706,6 +712,17 @@ local CRAFT_GROUPS = { hearthstone = true, campmats = true, crafting = true, rec
 -- groups marked as craft material in the bags (the ones you keep)
 local CRAFT_MARK = { campmats = true, gem = true, mats = true }
 for _, group in pairs(MAT_GROUP) do CRAFT_MARK[group] = true end
+
+-- far behind: needs a level 15 below yours; with no level but a skill (bandages), needs 75 skill
+-- points less than the best one you carry
+local function Outdated(e, best, ctx)
+    local f = e.f
+    if (f.reqLevel or 0) == 0 and f.skillReq then
+        return best and best.f.skillReq and f.skillReq + OUTDATED_SKILL <= best.f.skillReq or false,
+            "Far weaker than your best, and you have better."
+    end
+    return (f.reqLevel or 0) + OUTDATED <= ctx.level, "Far below your level, and you have better."
+end
 
 function ns.Decide(entries, ctx)
     local pools, totals = {}, {}
@@ -747,6 +764,7 @@ function ns.Decide(entries, ctx)
             if Preferred(a) ~= Preferred(b) then return Preferred(a) < Preferred(b) end
             if (a.f.ilvl or 0) ~= (b.f.ilvl or 0) then return (a.f.ilvl or 0) > (b.f.ilvl or 0) end
             if (a.f.reqLevel or 0) ~= (b.f.reqLevel or 0) then return (a.f.reqLevel or 0) > (b.f.reqLevel or 0) end
+            if (a.f.skillReq or 0) ~= (b.f.skillReq or 0) then return (a.f.skillReq or 0) > (b.f.skillReq or 0) end
             if (a.count or 1) ~= (b.count or 1) then return (a.count or 1) > (b.count or 1) end
             return a.order < b.order
         end)
@@ -769,8 +787,8 @@ function ns.Decide(entries, ctx)
                 e.place = "bags"
                 e.reason = want < 0 and "You carry all of these." or (group == "camping" and "You carry this many."
                     or group == "campmats" and "For your camp recipes." or "One of your best.")
-            elseif group ~= "camping" and group ~= "campmats" and (e.f.reqLevel or 0) + OUTDATED <= ctx.level then
-                e.place, e.reason = "sell", "Far below your level, and you have better."
+            elseif group ~= "camping" and group ~= "campmats" and Outdated(e, pool[1], ctx) then
+                e.place, e.reason = "sell", select(2, Outdated(e, pool[1], ctx))
             else
                 e.place = "bank"
                 e.reason = want == 0 and "Not carried in this loadout." or "You have enough of these with you."
@@ -1190,19 +1208,27 @@ local function QuestWhy(u)
     return u.reason or ""
 end
 
--- "AH Price: 3s 95c", the way the game writes its "Sell Price" line (for the whole stack, as it does)
+-- "AH Price: 44s (41s 80c after the 5% cut)", the way the game writes its "Sell Price" line: for the
+-- whole stack, as it does; in brackets what you get, to compare with the vendor
+local function MoneyText(money)
+    if MoneyFormatterUtil and MoneyFormatterUtil.FormatMoney and _G.GameTooltipMoneyFormat then
+        local ok, text = pcall(MoneyFormatterUtil.FormatMoney, money, _G.GameTooltipMoneyFormat)
+        if ok and text then return text end
+    end
+    return ns.Money(money)
+end
+
 local function AddAHPrice(tooltip, itemID, count)
     local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
     if not unit then return end
     local money = math.floor(unit * (count or 1) + 0.5)
-    if MoneyFormatterUtil and MoneyFormatterUtil.FormatMoney and _G.GameTooltipMoneyFormat and GameTooltip_AddHighlightLine then
-        local ok, text = pcall(MoneyFormatterUtil.FormatMoney, money, _G.GameTooltipMoneyFormat)
-        if ok and text then
-            GameTooltip_AddHighlightLine(tooltip, string.format("%s: %s", "AH Price", text))
-            return
-        end
+    local net = math.floor(money * AH_CUT + 0.5)
+    local text = string.format("AH Price: %s |cff9d9d9d(%s after the 5%% cut)|r", MoneyText(money), MoneyText(net))
+    if GameTooltip_AddHighlightLine then
+        GameTooltip_AddHighlightLine(tooltip, text)
+    else
+        tooltip:AddLine(text, 1, 1, 1)
     end
-    tooltip:AddLine("AH Price: " .. ns.Money(money), 1, 1, 1)
 end
 
 -- "Bag Buddy: Sell to vendor - why": one reason stays on that line; several go under it, one
