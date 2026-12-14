@@ -3,7 +3,7 @@ Bag Buddy - locked slots, and the marks on the game's item buttons.
 A locked slot keeps what is in it: no sort, Pack Bags or sell run touches it.
 Lock mode (bag menu > Lock slots, or /bab lock): click a slot to lock or unlock it.
 Locks are saved per character: BagBuddyDB.pins[Name-Realm]["bag:slot"] = itemID (0 = empty slot).
-Items to sell to a vendor get the game's junk coin in the corner (setting).
+Items to sell get a mark in the corner (setting): the junk coin (vendor) or the gavel (auction house).
 The marks and click catchers sit on the game's own item buttons; nothing of the game is replaced.
 ]]
 
@@ -172,7 +172,8 @@ local function Decorate(button)
 end
 
 -- the top left corner: the game's junk coin on what you would sell to a vendor (the game itself
--- shows it on grey items only, and only while a vendor window is open); a red X on quest items
+-- shows it on grey items only, and only while a vendor window is open); the auctioneer's gavel on
+-- what you would sell at the auction house; a red X on quest items
 -- the Quest Items tab is sure you can throw away
 local function Mark(button)
     if button.bagBuddyMark then return button.bagBuddyMark end
@@ -185,6 +186,12 @@ local function Mark(button)
     if not ns.SetAtlas(holder.coin, "bags-junkcoin", true) then
         holder.coin:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
         holder.coin:SetSize(14, 14)
+    end
+    holder.ah = holder:CreateTexture(nil, "OVERLAY")
+    holder.ah:SetPoint("TOPLEFT", 1, -1)
+    holder.ah:SetSize(15, 15)
+    if not ns.SetAtlas(holder.ah, "Auctioneer") then
+        holder.ah:SetTexture("Interface\\Minimap\\Tracking\\Auctioneer")
     end
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
@@ -199,12 +206,14 @@ end
 local function RefreshCoin(button, bag, slot)
     local e = ns.db.showCoin and ns.PlaceOf(bag, slot)
     local discard = e and e.discard or false
-    local coin = not discard and e and e.place == "sell" and e.sellTo == "vendor" or false
-    if not (coin or discard or button.bagBuddyMark) then return end
+    local sell = not discard and e and e.place == "sell" and e.sellTo or nil
+    local coin, ah = sell == "vendor", sell == "ah"
+    if not (coin or ah or discard or button.bagBuddyMark) then return end
     local mark = Mark(button)
     mark.coin:SetShown(coin)
+    mark.ah:SetShown(ah)
     mark.x:SetShown(discard)
-    mark:SetShown(coin or discard)
+    mark:SetShown(coin or ah or discard)
 end
 
 local function RefreshButton(button)
