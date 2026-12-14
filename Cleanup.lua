@@ -277,7 +277,7 @@ local function LogSnapshot()
                     if o.text then table.insert(texts, o.text:lower()) end
                 end
                 table.insert(list, {
-                    title = info.title or ("quest " .. info.questID), texts = texts,
+                    id = info.questID, title = info.title or ("quest " .. info.questID), texts = texts,
                     items = QuestieItemSet(info.questID),
                 })
             end
@@ -287,14 +287,15 @@ local function LogSnapshot()
     return list
 end
 
--- title of a quest in your log that names this item in an objective or needs it (Questie), or nil
+-- title (and id) of a quest in your log that names this item in an objective or needs it (Questie),
+-- or nil
 function ns.QuestLogMention(itemName, itemID)
     local needle = itemName and itemName ~= "" and itemName:lower() or nil
     for _, quest in ipairs(LogSnapshot()) do
-        if itemID and quest.items and quest.items[itemID] then return quest.title end
+        if itemID and quest.items and quest.items[itemID] then return quest.title, quest.id end
         if needle then
             for _, text in ipairs(quest.texts) do
-                if text:find(needle, 1, true) then return quest.title end
+                if text:find(needle, 1, true) then return quest.title, quest.id end
             end
         end
     end
@@ -318,21 +319,50 @@ local function Sure(env)
 end
 
 -- Returns { confidence = "high" | "medium" | "low", reason = text }, or nil plus the reason it is kept.
+-- a quest whose objectives are done: only waiting to be handed in
+local function Ready(q)
+    local log = C_QuestLog
+    local check = log and (log.IsComplete or log.ReadyForTurnIn)
+    return check and check(q) and true or false
+end
+
+-- the finished quests in your log, as one string: it changes when a mark must (Rules.lua)
+function ns.ReadyQuests()
+    local ids = {}
+    for _, quest in ipairs(LogSnapshot()) do
+        if Ready(quest.id) then table.insert(ids, quest.id) end
+    end
+    return table.concat(ids, " ")
+end
+
 -- does a quest in your log use this item right now? (the game's mark, the log's text, Questie)
+-- "turnin" when such quests only wait to be handed in, "progress" when one is still being done
 function ns.QuestInUse(bag, slot, itemID, name)
-    local ok, used = pcall(function()
+    local ok, state = pcall(function()
         local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
-        if q.isActive then return true end
         local env = ns.env
-        if env.logMention(name, itemID) then return true end
-        local quests = { q.questID, env.startQuest(itemID) }
-        for _, id in ipairs(env.relatedQuests(itemID) or {}) do table.insert(quests, id) end
-        for _, id in pairs(quests) do
-            if type(id) == "number" and id > 0 and env.isOnQuest(id) then return true end
+        local used, ids = q.isActive and true or false, {}
+        local mention, mentioned = env.logMention(name, itemID)
+        if mention then
+            used = true
+            if mentioned then table.insert(ids, mentioned) end
         end
-        return false
+        local function Add(id)
+            if type(id) == "number" and id > 0 and env.isOnQuest(id) then
+                used = true
+                table.insert(ids, id)
+            end
+        end
+        Add(q.questID)
+        Add(env.startQuest(itemID))
+        for _, id in ipairs(env.relatedQuests(itemID) or {}) do Add(id) end
+        if not used then return false end
+        for _, id in ipairs(ids) do
+            if not Ready(id) then return "progress" end
+        end
+        return #ids > 0 and "turnin" or "progress"
     end)
-    return ok and used or false
+    return ok and state or false
 end
 
 function ns.JudgeItem(it, env)

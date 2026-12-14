@@ -197,7 +197,7 @@ local function Mark(button)
     holder.craft:SetPoint("TOPLEFT", 1, -1)
     holder.craft:SetSize(15, 15)
     holder.craft:SetTexture("Interface\\AddOns\\BagBuddy\\anvil.tga")   -- tools/make-gavel.py
-    -- an active quest item: the "?" (the game puts its own "!" on an item that begins a quest)
+    -- an item a quest in your log uses: the yellow "!", the "?" once the quest only waits to be handed in
     holder.quest = holder:CreateTexture(nil, "OVERLAY")
     holder.quest:SetPoint("TOPLEFT", 0, 0)
     holder.quest:SetSize(16, 16)
@@ -231,7 +231,11 @@ function ns.ShowMarks(button, e, inBank)
     mark.coin:SetShown(coin)
     mark.ah:SetShown(ah)
     mark.x:SetShown(discard)
-    mark.quest:SetShown(active)
+    if active then
+        mark.quest:SetTexture(active == "turnin" and "Interface\\GossipFrame\\ActiveQuestIcon"
+            or "Interface\\GossipFrame\\AvailableQuestIcon")
+    end
+    mark.quest:SetShown(active and true or false)
     mark.bank:SetShown(bank)
     mark.craft:SetShown(craft)
     mark:SetShown(any)

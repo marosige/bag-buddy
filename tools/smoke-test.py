@@ -894,7 +894,17 @@ def main():
         TEST_RESTORE = function() C_Container.GetContainerItemQuestInfo = old end
     """)
     ns.MarkDirty()
-    assert ns.PlaceOf(0, 1).active and not ns.PlaceOf(0, 1).discard
+    assert ns.PlaceOf(0, 1).active == "progress" and not ns.PlaceOf(0, 1).discard
+    # ... the "?" once its quest only waits to be handed in
+    lua.execute("""
+        C_Container.GetContainerItemQuestInfo = function() return { isQuestItem = true, questID = 55 } end
+        local old = C_QuestLog
+        C_QuestLog = { IsOnQuest = function(q) return q == 55 end, IsComplete = function(q) return q == 55 end }
+        TEST_QUEST = function() C_QuestLog = old end
+    """)
+    ns.MarkDirty()
+    assert ns.PlaceOf(0, 1).active == "turnin", ns.PlaceOf(0, 1).active
+    g.TEST_QUEST()
     g.TEST_RESTORE()
     ns.MarkDirty()
     assert not ns.PlaceOf(0, 1).active

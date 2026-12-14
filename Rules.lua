@@ -1246,10 +1246,11 @@ end
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED",
     "LEARNED_SPELL_IN_TAB", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-    "PLAYERBANKSLOTS_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED", "PLAYER_MONEY" }) do
+    "PLAYERBANKSLOTS_CHANGED", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED", "PLAYER_MONEY" }) do
     pcall(events.RegisterEvent, events, event)
 end
 local scanQueued, refreshQueued = false, false
+local readySeen = ""   -- the quests that wait to be handed in
 events:SetScript("OnEvent", function(self, event, arg1)
     if event == "BAG_UPDATE" then
         dirty = true   -- the game redraws its buttons now; the refresh follows the delayed event
@@ -1263,6 +1264,12 @@ events:SetScript("OnEvent", function(self, event, arg1)
             pcall(ScanProfession)
         end)
         return
+    end
+    if event == "QUEST_LOG_UPDATE" then
+        -- fires all the time: only a quest getting finished (or not) changes a mark
+        local ok, ready = pcall(function() return ns.ReadyQuests() end)
+        if not ok or ready == readySeen then return end
+        readySeen = ready
     end
     if event == "NEW_RECIPE_LEARNED" then pcall(LearnedRecipe, arg1) end
     if event == "PLAYER_MONEY" then
