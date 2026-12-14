@@ -753,6 +753,11 @@ local function FarWeaker(e, best)
         and f.skillReq + OUTDATED_SKILL <= best.f.skillReq
 end
 
+-- is it in the reagent bag, with no choice of yours about it?
+function ns.InReagentBag(e)
+    return not e.yours and e.bag == ((Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5)
+end
+
 function ns.Decide(entries, ctx)
     local pools, totals = {}, {}
     for _, e in ipairs(entries) do totals[e.itemID] = (totals[e.itemID] or 0) + (e.count or 1) end
@@ -833,6 +838,11 @@ function ns.Decide(entries, ctx)
         if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
         if why and not e.yours then e.reason = e.reason .. " " .. why end
         e.craft = (CRAFT_MARK[e.group] and e.place ~= "sell") or nil
+        -- the reagent bag is where you gather and takes no room from your bags: what is in it stays
+        -- there, unless you say otherwise (owner)
+        if ns.InReagentBag(e) and e.place == "bank" then
+            e.place, e.reason = "bags", "Gathered in your reagent bag."
+        end
     end
     return entries
 end

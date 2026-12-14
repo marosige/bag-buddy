@@ -762,6 +762,10 @@ def main():
     assert count("take", quest_item(True, True), "craft") == 0
     assert count("clear", quest_item(False, None)) == 0 and count("take", quest_item(True, None), "quest") == 0
     print("ok: active quest items come back")
+    # what you gather in the reagent bag stays there through a pack and a sell run, unless you chose
+    mat = lambda **more: lua.table_from([lua.table(inBank=False, bag=5, place="sell", sellTo="ah", group="cloth", order=1, **more)])
+    assert count("stash", mat(), "quest") == 0 and count("clear", mat()) == 0
+    assert count("stash", mat(yours=True), "quest") == 1
 
     # the bank is remembered: its items are listed (and get places) with the bank closed
     ns.RememberBank()
