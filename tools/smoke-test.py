@@ -590,7 +590,7 @@ def main():
     room = lua.table(bags=10, bank=10, keepFree=0)
     moved = lambda phase, r=room: [(e.place, e.group) for e in ns.PlanPack(phase, lua.table_from(things), r).values()]
     assert moved("stash") == [("sell", "cloth"), ("bank", "cloth")] or set(moved("stash")) == {("bank", "cloth"), ("sell", "cloth")}
-    assert moved("take") == [("bags", "food"), ("bags", "healing")], moved("take")
+    assert moved("take") == [("bags", "food"), ("bags", "healing"), ("sell", "armor")], moved("take")
     assert moved("take", lua.table(bags=3, bank=0, keepFree=2)) == [("bags", "food")], "keeps free space"
     assert set(moved("clear")) == {("bank", "cloth")}, "a sell run never moves the Hearthstone or what you sell"
     assert moved("fetch") == [("sell", "armor")]
@@ -724,6 +724,17 @@ def main():
     assert g.BAGS[6][cloth] and g.BAGS[6][cloth].itemID == 2589, "locked slot moved"
     db.pins["Tester-Realm"] = lua.table()
     print("ok: pack bags and sell run")
+
+    # what you'd sell to a vendor: left in the bank for a raid, taken along questing and crafting
+    def plan_pack(phase, mode):
+        items = lua.table_from([lua.table(inBank=phase == "take", place="sell", sellTo="vendor", group="junk", order=1),
+                                lua.table(inBank=phase == "take", place="bags", group="food", order=2)])
+        moved = ns.PlanPack(phase, items, lua.table(bags=5, bank=5, keepFree=0), mode)
+        return [e.group for e in moved.values()]
+    assert plan_pack("stash", "raid") == ["junk"] and plan_pack("stash", "quest") == []
+    assert plan_pack("take", "raid") == ["food"]
+    assert plan_pack("take", "quest") == ["food", "junk"] and plan_pack("take", "craft") == ["food", "junk"]
+    print("ok: junk by loadout")
 
     # the bank is remembered: its items are listed (and get places) with the bank closed
     ns.RememberBank()

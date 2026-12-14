@@ -20,15 +20,20 @@ local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" } }
 -- The plan of one phase (pure). items: entries decided together (ns.Decide) with inBank set;
 -- room = { bags = empty bag slots, bank = empty bank slots, keepFree = bag slots to leave empty }.
 -- Returns the entries to move, each to the other side.
+-- What you'd sell to a vendor or throw away goes by the loadout (owner): Dungeons & Raids takes none
+-- of it (into the bank, the more room the better); Questing and Crafting take it along, as far as it
+-- fits, because you can get rid of it on the way.
 ---------------------------------------------------------------------------
-function ns.PlanPack(phase, items, room)
+function ns.PlanPack(phase, items, room, mode)
+    local raid = mode == "raid"
+    local function Rubbish(e) return e.discard or (e.place == "sell" and e.sellTo ~= "ah") end
     local list = {}
     for _, e in ipairs(items) do
         local go
         if phase == "stash" then
-            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah")
+            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e)))
         elseif phase == "take" then
-            go = e.inBank and e.place == "bags"
+            go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (not raid and Rubbish(e)))
         elseif phase == "clear" then
             go = not e.inBank and (e.place == "bags" or e.place == "bank") and e.group ~= "hearthstone"
         elseif phase == "fetch" then
@@ -39,6 +44,8 @@ function ns.PlanPack(phase, items, room)
     -- what matters most first: the loadout's groups in order; for a sell run, auction items first
     table.sort(list, function(a, b)
         if phase == "fetch" and (a.sellTo == "ah") ~= (b.sellTo == "ah") then return a.sellTo == "ah" end
+        -- what the loadout carries comes out before what you only take along to get rid of
+        if phase == "take" and Rubbish(a) ~= Rubbish(b) then return Rubbish(b) end
         local x, y = ns.GROUP[a.group].index, ns.GROUP[b.group].index
         if x ~= y then return x < y end
         return (a.order or 0) < (b.order or 0)
@@ -79,6 +86,8 @@ local function Read(bankType)
         end
     end
     ns.Decide(entries, ns.Context())
+    local discard = ns.DiscardSet()
+    for _, e in ipairs(entries) do e.discard = discard[e.itemID] end
     -- the warband bank takes only items that are not bound to you
     if C_Bank and C_Bank.IsItemAllowedInBankType and ItemLocation then
         for _, e in ipairs(entries) do
@@ -125,7 +134,7 @@ local function Plan()
     local moves = ns.PlanPack(phase, entries, {
         bags = #empty[false], bank = #empty[true],
         keepFree = math.ceil(total * ns.FreePercent() / 100),
-    })
+    }, ns.LoadoutMode())
     run.queue = {}
     for _, e in ipairs(moves) do
         local to = table.remove(empty[not e.inBank], 1)
