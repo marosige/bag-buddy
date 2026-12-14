@@ -1,7 +1,7 @@
 --[[
-Bag Buddy - sort that respects locked slots.
-No locked slots: the game's own sort runs, untouched. With locked slots Blizzard's sort cannot
-help (it has no way to skip a slot), so Bag Buddy sorts the carried bags itself: locked slots
+Bag Buddy - sort that respects locked slots and your sort order (SortOrder.lua).
+No locked slots and Blizzard's order: the game's own sort runs, untouched. Blizzard's sort cannot
+skip a slot or take another order, so otherwise Bag Buddy sorts the carried bags itself: locked slots
 (and bags the game's "Ignore this bag > Cleanup" skips) are left alone, the rest is merged and ordered,
 and a bag you assigned an item type to (bag menu > "Assign to": Equipment, Consumables, Profession
 Goods, Junk, Quest Items, Reagents) gets those items first, like the game's own sort does.
@@ -19,13 +19,6 @@ local THROTTLE = 0.05      -- seconds between steps
 local PASS_TIMEOUT = 3     -- seconds to wait for the server after a pass
 local MAX_PASSES = 300
 
--- The order imitates the game's own sort (learned from what it did with real bags): the Hearthstone,
--- consumables, weapons, armor, gems, trade goods, recipes, containers, reagents, quest items,
--- the rest; junk at the very end of the bags.
-local CLASS_ORDER = { [0] = 1, [2] = 2, [4] = 3, [3] = 4, [7] = 5, [6] = 6, [11] = 7, [9] = 8, [1] = 9,
-    [5] = 10, [12] = 11, [13] = 12, [15] = 13 }
-local HEARTHSTONE = 6948
-
 -- gear goes by the slot it is worn in (two-handers before one-handers)
 local SLOT_ORDER = {}
 for i, loc in ipairs({ "HEAD", "NECK", "SHOULDER", "BODY", "CHEST", "ROBE", "WAIST", "LEGS", "FEET", "WRIST",
@@ -42,7 +35,7 @@ local function Sig(e)
     return e and (e.itemID .. ":" .. e.count) or ""
 end
 
--- junk last; then class. Gear: worn slot, item level, quality. Everything else: subclass (high
+-- junk last; then category (SortOrder.lua). Gear: worn slot, item level, quality. Everything else: subclass (high
 -- first), rare and better first, item level. Ties: higher item id, bigger stack.
 local function Less(x, y)
     local xj, yj = x.quality == 0 and 1 or 0, y.quality == 0 and 1 or 0
@@ -236,7 +229,6 @@ local function Meta(itemID, link)
     end
     m = {
         classID = classID,
-        classRank = itemID == HEARTHSTONE and 0 or CLASS_ORDER[classID] or 50,
         subClassID = subClassID,
         name = name or "",
         maxStack = maxStack or 1,
@@ -293,7 +285,7 @@ local function ReadSlot(bag, slot)
         itemID = info.itemID,
         count = info.stackCount or 1,
         quality = info.quality or 1,
-        classRank = m.classRank,
+        classRank = ns.SortRank(info.itemID, m.classID, m.name),
         subClassID = m.subClassID,
         name = m.name,
         maxStack = m.maxStack,
@@ -484,7 +476,8 @@ end
 
 ---------------------------------------------------------------------------
 -- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
--- SortAccountBankBags, whichever this client has): with locked slots in that place it is ours
+-- SortAccountBankBags, whichever this client has): with your own sort order, or locked slots in
+-- that place, it is ours
 ---------------------------------------------------------------------------
 
 ns.On("loaded", function()
@@ -492,7 +485,7 @@ ns.On("loaded", function()
     if C_Container.SortBags then
         local original = C_Container.SortBags
         C_Container.SortBags = function(...)
-            if ns.LockedIn(ScopeBags("bags")) > 0 then
+            if ns.db.sortOrder or ns.LockedIn(ScopeBags("bags")) > 0 then
                 ns.StartSort("bags")
             else
                 return original(...)
@@ -504,7 +497,7 @@ ns.On("loaded", function()
         if type(original) ~= "function" then return end
         C_Container[name] = function(...)
             local bankType = typeOf(...)
-            if bankType ~= nil and ns.LockedIn(ns.BankBags(bankType)) > 0 then
+            if bankType ~= nil and (ns.db.sortOrder or ns.LockedIn(ns.BankBags(bankType)) > 0) then
                 ns.StartSort("bank", bankType)
             else
                 return original(...)

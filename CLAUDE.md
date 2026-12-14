@@ -48,3 +48,6 @@ Bag id 5. `BagButton.lua` hooks `ContainerFrameCombinedBags` OnShow / OnHide and
 
 ## Sort order imitates the game's (0.1.48)
 Owner wants the Blizzard order everywhere. `Less` in `Sort.lua` was derived from what the game's sort did with the owner's bags (`tools/fixtures/blizzard-order.txt`, checked by the smoke test): Hearthstone, classes 0 2 4 3 7 6 11 9 1 5 12 13 15, gear by worn slot then item level, others by subclass DESC, rare+ first, item level, then item id DESC; junk at the very end. Without locks the game's own sort runs (it also fills the reagent bag).
+
+## Sort order setting (0.1.49)
+`SortOrder.lua`: categories + canvas settings subpage (up / down arrows, "Blizzard order" button). `db.sortOrder` nil = Blizzard's (game's sort when nothing is locked; ours imitates it around locks, camping gear is not a group there); a list of keys = own order, always our sort. Camping gear = item ids (campfire kits, chair, tent, flint, woods, sleeping bag, banner) + camp object names (guides give no item ids for most). Not verified in game: the page's look, those names / ids.

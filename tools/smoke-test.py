@@ -141,7 +141,7 @@ def main():
     # shared addon table, like the game passes it
     ns = lua.table()
     loader = lua.eval("function(path, ns) local fn = assert(loadfile(path)); return fn('BagBuddy', ns) end")
-    for f in ("BagBuddy.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Cleanup.lua", "MakeRoom.lua", "BankDeposit.lua"):
+    for f in ("BagBuddy.lua", "Locks.lua", "SortOrder.lua", "Sort.lua", "Notes.lua", "Cleanup.lua", "MakeRoom.lua", "BankDeposit.lua"):
         loader(os.path.join(ROOT, f), ns)
 
     # fire ADDON_LOADED on the frame BagBuddy.lua made
@@ -529,6 +529,48 @@ def main():
     junk = sum(1 for _, e in real if e["quality"] == 0)
     assert all(e and e["quality"] == 0 for e in cur[-junk:]), "junk ends the bags"
     print("ok: same order as the game's sort")
+
+    # --- your own sort order: the settings page and what the sort does with it
+    lua.execute("""
+        local oldCreateFrame = CreateFrame
+        local function widget()
+            local w = { scripts = {} }
+            return setmetatable(w, { __index = function(_, k)
+                if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+                if k:match("^Create") then return function() return widget() end end
+                if k:match("^Set") then return function() end end
+            end })
+        end
+        CreateFrame = widget
+        Settings = { RegisterCanvasLayoutSubcategory = function(cat, panel, name) SORT_PAGE = panel end }
+        TEST_RESTORE = function() CreateFrame = oldCreateFrame; Settings = nil end
+    """)
+    ns.BuildSortOrderPage(lua.table())
+    g.SORT_PAGE.scripts["OnShow"](g.SORT_PAGE)
+    g.TEST_RESTORE()
+    keys = lambda: list(ns.SortOrderList().values())
+    default = keys()
+    assert ns.SortRank(279981, 0, "Basic Campfire Kit") == ns.SortRank(1710, 0, "Greater Healing Potion"), \
+        "Blizzard's order has no camping group"
+    ns.MoveSortCategory(3, -1)   # camping gear above consumables
+    assert keys()[1:3] == ["camping", "consumables"] and sorted(keys()) == sorted(default), keys()
+    assert ns.SortRank(6948, 15, "Hearthstone") < ns.SortRank(4470, 7, "Simple Wood") \
+        < ns.SortRank(1710, 0, "Greater Healing Potion") < ns.SortRank(3192, 2, "Sword")
+    assert ns.ItemCategory(1, 0, "Fish Bowl") == "camping" and ns.ItemCategory(1, 12, "Anvil") == "quest"
+    # no locks, own order: still ours
+    saved_pins, db.pins["Tester-Realm"] = db.pins["Tester-Realm"], lua.table()
+    g.ORIGINAL_SORT_CALLED = False
+    ns.IsSorting()
+    g.C_Container.SortBags()
+    assert not g.ORIGINAL_SORT_CALLED and ns.IsSorting(), "own order: SortBags must be ours"
+    drv = [f for f in g.EVENT_FRAMES.values() if f.events["BAG_UPDATE_DELAYED"]][0]
+    drv.scripts["OnEvent"](drv, "PLAYER_REGEN_DISABLED")
+    ns.BlizzardSortOrder()
+    assert keys() == default
+    g.C_Container.SortBags()
+    assert g.ORIGINAL_SORT_CALLED, "Blizzard's order without locks: the game's sort"
+    db.pins["Tester-Realm"] = saved_pins
+    print("ok: own sort order")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)

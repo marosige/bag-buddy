@@ -56,6 +56,7 @@ local function Build()
                 ns.OpenCleanup()
             end, nil, true))
     end
+    ns.BuildSortOrderPage(cat)
     Settings.RegisterAddOnCategory(cat)
     return cat
 end
