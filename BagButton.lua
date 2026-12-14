@@ -11,7 +11,7 @@ local ADDON, ns = ...
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
 local SIZE = 28
 local LEFT = 18   -- how much of the gap after the portrait the search row takes back (combined bag)
-local PICKER_W, GAP, MIN_SEARCH = 130, 6, 110
+local PICKER_W, GAP, MIN_SEARCH = 150, 6, 110
 
 local function Tooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -59,7 +59,7 @@ local function Picker(frame)
     dd:SetWidth(PICKER_W)
     dd:SetupMenu(function(_, root)
         for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(l.label, function() return ns.LoadoutMode() == l.key end,
+            root:CreateRadio(ns.LoadoutText(l), function() return ns.LoadoutMode() == l.key end,
                 function() ns.SetLoadoutMode(l.key) end)
         end
     end)

@@ -71,7 +71,8 @@ the Packing tab's cell tooltips show both prices.
 
 **Questing** and **Dungeons & Raids** differ only in amounts and in how much bag space to keep free:
 more potions, food, elixirs and scrolls for a raid, fewer camp objects. **Crafting** carries only
-what you craft with: your crafting tools, the materials your professions use and recipes. Everything
+what you craft with: your crafting tools, the materials of learned recipes that are not grey, camp
+materials and recipes (materials only unlearned recipes use stay in the bank). It keeps no free space. Everything
 else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in the bank; Pack Bags swaps it. Switch left of the search box on the combined bag (separate bags have no room: the bag menu) or at the bank.
 
 ## Screens
@@ -116,7 +117,7 @@ learn a skill.
 ## Data
 
 `BagBuddyDB.exceptions[itemID]` = "bags" | "bank" | "vendor" | "auction" (every loadout; nil =
-automatic); `loadout[quest|raid|craft]` = { free = percent };
+automatic); `loadout[quest|raid|craft]` = { free = percent } (quest and raid only);
 `groupOrder` = your order of the groups; `level` = "lists" | "prices" | "advice" | "full";
 `auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
 `bank[Name-Realm]`, `warband` = what the bank held when last open; `profMats`, `recipes` = what your

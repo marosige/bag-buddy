@@ -5,7 +5,9 @@ button). Everything is in our window; there is no page in the game's own setting
 
 local ADDON, ns = ...
 
-local ROLES = { { "both", "Melee and caster" }, { "melee", "Melee" }, { "caster", "Caster" } }
+local SWORD, STAFF = "|TInterface\\Icons\\INV_Sword_04:14|t ", "|TInterface\\Icons\\INV_Staff_13:14|t "
+local ROLES = { { "both", SWORD .. STAFF .. "Melee and caster" }, { "melee", SWORD .. "Melee" },
+    { "caster", STAFF .. "Caster" } }
 -- each setting from the level that uses it (Companion.lua)
 local CHECKS = {
     { key = "showCoin", level = "advice", label = "Mark items in the bags by where they go" },

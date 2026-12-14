@@ -509,6 +509,10 @@ def main():
     assert all(e.craft for e in stacks)
     print("ok: camp materials")
 
+    # Crafting fills the bags; only Questing and Raid keep free space
+    assert ns.FreePercent("craft") == 0 and ns.FreePercent("quest") == 20
+    assert not ns.HasFreeSpace("craft") and ns.HasFreeSpace("raid")
+
     # tooltip reasons: one line per sentence (numbers like 1.5 stay whole)
     lines = lambda s: list(ns.ReasonLines(s).values())
     assert lines("Your recipes don't need it. Only 1.5 more at the auction house.") == ["Your recipes don't need it.", "Only 1.5 more at the auction house."]

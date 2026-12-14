@@ -85,9 +85,17 @@ for i, g in ipairs(ns.GROUPS) do
 end
 
 -- Crafting: only what you craft with: your crafting tools, the materials your professions use, recipes
-ns.LOADOUTS = { { key = "quest", label = "Questing" }, { key = "raid", label = "Dungeons & Raids" },
-    { key = "craft", label = "Crafting" } }
-local FREE = { quest = 20, raid = 10, craft = 10 }   -- percent of the bags Pack Bags leaves empty
+ns.LOADOUTS = {
+    { key = "quest", label = "Questing", icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
+    { key = "raid", label = "Dungeons & Raids", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01" },
+    { key = "craft", label = "Crafting", icon = "Interface\\Icons\\Trade_BlackSmithing" } }
+-- percent of the bags Pack Bags leaves empty; Crafting has none (it fills up)
+local FREE = { quest = 20, raid = 10 }
+
+-- a loadout's name with its picture, for menus and titles
+function ns.LoadoutText(l, label)
+    return "|T" .. l.icon .. ":14|t " .. (label or l.label)
+end
 
 ---------------------------------------------------------------------------
 -- Game data (checked on Wowhead's Forever data set)
@@ -377,9 +385,29 @@ function ns.Amount(group, mode)
     return g and g[mode or ns.LoadoutMode()] or 0
 end
 
+-- does this loadout keep free space?
+function ns.HasFreeSpace(mode) return FREE[mode] ~= nil end
+
 function ns.FreePercent(mode)
     mode = mode or ns.LoadoutMode()
+    if not FREE[mode] then return 0 end
     return ns.db.loadout[mode].free or FREE[mode]
+end
+
+-- the slots of your carried bags that hold anything (no quivers, herb bags or the reagent bag)
+function ns.BagSlots()
+    local total = 0
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local _, family = C_Container.GetContainerNumFreeSlots(bag)
+        if (family or 0) == 0 then total = total + (C_Container.GetContainerNumSlots(bag) or 0) end
+    end
+    return total
+end
+
+-- that percent in slots: how many stay empty, of how many
+function ns.FreeSlots(percent)
+    local total = ns.BagSlots()
+    return math.ceil(total * percent / 100), total
 end
 
 function ns.SetFreePercent(value, mode)
@@ -522,16 +550,18 @@ local function Mats(e, ctx, group, users)
     if #mine == 0 then return group, "sell", "None of your professions use it." end
     -- crafting: in the bags, else in the bank
     local place = ctx.mode == "craft" and "bags" or "bank"
-    local unknown, scanned = false, false
+    local unknown, scanned, later = false, false, nil
     for _, id in ipairs(mine) do
         local set = ctx.mats and ctx.mats[ProfName(ctx, id)]
         if set then
             scanned = true
-            if set[e.itemID] then return group, place, "Your " .. ProfName(ctx, id) .. " recipes still use it." end
+            if set[e.itemID] == true then return group, place, "Your " .. ProfName(ctx, id) .. " recipes still use it." end
+            if set[e.itemID] then later = id end
         else
             unknown = true
         end
     end
+    if later then return group, "bank", "For a " .. ProfName(ctx, later) .. " recipe you haven't learned yet." end
     if scanned and not unknown then return group, "sell", "Your recipes don't give skill points with it any more." end
     return group, place, ProfName(ctx, mine[1]) .. " uses it."
 end
@@ -971,16 +1001,17 @@ local function ScanProfession()
     if not name or name == "" then return end
     local ids = (api.GetAllRecipeIDs and api.GetAllRecipeIDs()) or (api.GetFilteredRecipeIDs and api.GetFilteredRecipeIDs()) or {}
     local trivial = Enum and Enum.TradeskillRelativeDifficulty and Enum.TradeskillRelativeDifficulty.Trivial
-    local set, count = {}, 0
+    local set = {}
     for _, id in ipairs(ids) do
         local recipe = api.GetRecipeInfo(id)
         if recipe and recipe.learned then Remember(api, id, recipe, api.GetRecipeSchematic(id, false), name) end
-        if recipe and (not recipe.learned or recipe.relativeDifficulty ~= trivial) then
-            count = count + 1
+        -- true = you can craft with it for skill (not grey); "later" = a recipe not learned yet
+        local use = recipe and (not recipe.learned and "later" or recipe.relativeDifficulty ~= trivial)
+        if use then
             local schematic = api.GetRecipeSchematic(id, false)
             for _, s in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
                 for _, r in ipairs(s.reagents or {}) do
-                    if r.itemID then set[r.itemID] = true end
+                    if r.itemID and set[r.itemID] ~= true then set[r.itemID] = use end
                 end
             end
         end

@@ -27,7 +27,7 @@ local function Fill(dropdown, root)
     -- the loadouts: on the combined bag they have their own picker left of the search box
     local picker = combined and ns.BagPickerShown and ns.BagPickerShown()
     for _, l in ipairs(ns.Full() and not picker and ns.LOADOUTS or {}) do
-        root:CreateRadio(l.label,
+        root:CreateRadio(ns.LoadoutText(l),
             function() return ns.LoadoutMode() == l.key end,
             function() ns.SetLoadoutMode(l.key) end)
     end

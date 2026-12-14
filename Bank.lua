@@ -230,7 +230,7 @@ local function ShowMenu(owner)
         root:CreateButton("Sell Run", function() ns.Pack("sell") end)
         root:CreateDivider()
         for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(l.label,
+            root:CreateRadio(ns.LoadoutText(l),
                 function() return ns.LoadoutMode() == l.key end,
                 function() ns.SetLoadoutMode(l.key) end)
         end
@@ -280,7 +280,7 @@ local function CreatePicker(bank)
     end
     dd:SetupMenu(function(_, root)
         for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(l.label,
+            root:CreateRadio(ns.LoadoutText(l),
                 function() return not selling and ns.LoadoutMode() == l.key end,
                 function()
                     selling = false
@@ -293,7 +293,11 @@ local function CreatePicker(bank)
             ShowMode()
         end)
     end)
-    dd:SetSelectionText(function() return selling and "Selling" or ns.LoadoutLabel() end)
+    dd:SetSelectionText(function() if selling then return "Selling" end
+        for _, l in ipairs(ns.LOADOUTS) do
+            if l.key == ns.LoadoutMode() then return ns.LoadoutText(l) end
+        end
+    end)
     return dd
 end
 
