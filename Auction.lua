@@ -25,7 +25,9 @@ end
 ---------------------------------------------------------------------------
 
 -- One scan, one item: list = { { unit, count }, ... } -> the day's price, and how many auctions.
--- Auctions under a quarter of the median are left out (a 1c troll, a typo); of the rest the cheapest
+-- A few auctions under a quarter of the median are left out (a 1c troll, a typo); a whole crowd of
+-- them (3 or more, a tenth of what is listed) is the real market and the high ones are the joke: then
+-- the quarter is of their median. Of what is left the cheapest
 -- 15% of what is listed (up to 30% while prices don't jump 20%), weighted by count, without those
 -- 1.5 standard deviations off.
 function ns.ScanPrice(list)
@@ -35,18 +37,29 @@ function ns.ScanPrice(list)
     local total = 0
     for _, l in ipairs(list) do total = total + l[2] end
     if total <= 0 then return nil end
-    local median, cum = list[#list][1], 0
+    -- the price half of what is in the set is listed at or under
+    local function Median(set, quantity)
+        local sum = 0
+        for _, l in ipairs(set) do
+            sum = sum + l[2]
+            if sum > quantity / 2 then return l[1] end
+        end
+        return set[#set][1]
+    end
+    local floor = Median(list, total) / 4
+    local below, belowTotal = {}, 0
     for _, l in ipairs(list) do
-        cum = cum + l[2]
-        if cum > total / 2 then
-            median = l[1]
-            break
+        if l[1] < floor then
+            table.insert(below, l)
+            belowTotal = belowTotal + l[2]
         end
     end
+    if #below >= 3 and belowTotal >= total / 10 then floor = Median(below, belowTotal) / 4 end
     local sane = {}
     total = 0
+    local cum
     for _, l in ipairs(list) do
-        if l[1] >= median / 4 then
+        if l[1] >= floor then
             table.insert(sane, l)
             total = total + l[2]
         end
@@ -153,6 +166,9 @@ function ns.AHPrice(itemID)
         v = days and ns.EstimatePrice(days, Today()) or false
         cache[itemID] = v
     end
+    -- never more than a vendor sells it for: nobody pays more, whatever is asked at the auction house
+    local sold = v and ns.db.vendorSold and ns.db.vendorSold[itemID]
+    if sold and v > sold then return sold end
     return v or nil
 end
 
@@ -166,13 +182,7 @@ local function Save(prices, counts)
     local today = Today()
     for itemID, price in pairs(prices) do
         local days = store.items[itemID] or {}
-        local old = days[today]
-        if old then
-            -- a second scan the same day: both count
-            days[today] = { math.floor((old[1] + price) / 2 + 0.5), math.max(old[2], counts[itemID]) }
-        else
-            days[today] = { price, counts[itemID] }
-        end
+        days[today] = { price, counts[itemID] }   -- a later scan the same day replaces it
         store.items[itemID] = days
     end
     -- forget what is older than two weeks
@@ -186,6 +196,42 @@ local function Save(prices, counts)
     store.last = time()
     wipe(cache)
 end
+
+---------------------------------------------------------------------------
+-- What vendors sell (learned at each vendor you open): the most an auction of it is worth
+---------------------------------------------------------------------------
+
+-- one of the vendor's items: price of one, when it is sold for money and never runs out
+local function VendorItem(i)
+    local price, stack, available, extended
+    if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+        local info = C_MerchantFrame.GetItemInfo(i)
+        if info then price, stack, available, extended = info.price, info.stackCount, info.numAvailable, info.hasExtendedCost end
+    elseif GetMerchantItemInfo then
+        local _
+        _, _, price, stack, available, _, _, extended = GetMerchantItemInfo(i)
+    end
+    if (price or 0) <= 0 or available ~= -1 or extended then return nil end
+    return math.floor(price / math.max(stack or 1, 1) + 0.5)
+end
+
+function ns.LearnVendor()
+    if not (ns.db and GetMerchantNumItems and GetMerchantItemID) then return end
+    ns.db.vendorSold = ns.db.vendorSold or {}
+    local changed = false
+    for i = 1, GetMerchantNumItems() do
+        local itemID, price = GetMerchantItemID(i), VendorItem(i)
+        if itemID and price and ns.db.vendorSold[itemID] ~= price then
+            ns.db.vendorSold[itemID] = price
+            changed = true
+        end
+    end
+    if changed then ns.Fire("rulesChanged") end
+end
+
+local vendor = CreateFrame("Frame")
+pcall(vendor.RegisterEvent, vendor, "MERCHANT_SHOW")
+vendor:SetScript("OnEvent", function() ns.LearnVendor() end)
 
 ---------------------------------------------------------------------------
 -- The scan

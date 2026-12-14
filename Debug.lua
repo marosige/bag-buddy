@@ -89,6 +89,7 @@ local function Items()
                 for _, k in ipairs(FACTS) do f[k] = e.f[k] end
                 f.red, f.stats = Copy(e.f.red), Copy(e.f.stats)
                 f.ahPrice = ns.AHPrice and ns.AHPrice(e.itemID) or nil
+                f.vendorSells = ns.db.vendorSold and ns.db.vendorSold[e.itemID] or nil
                 local ok, lines = pcall(TooltipLines, e.itemID)
                 f.tooltip = ok and lines or nil
                 facts[e.itemID] = f

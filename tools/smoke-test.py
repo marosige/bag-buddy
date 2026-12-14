@@ -506,6 +506,7 @@ def main():
     assert sp([[50, 1]]) == (50, 1)
     assert sp([[1, 1], [100000, 1], [110000, 1]]) == (100000, 3), "gear: one piece at 1c is a troll"
     assert sp([[100, 5], [110, 5], [300, 5], [310, 5]])[0] in (100, 105), sp([[100, 5], [110, 5], [300, 5], [310, 5]])
+    assert sp([[2000, 1]] * 4 + [[15000, 1]] * 20)[0] == 2000, "a crowd of cheap ones is the market, not the jokes"
     est = lambda d, today=100: ns.EstimatePrice(lua.table_from({k: lua.table_from(v) for k, v in d.items()}), today)
     assert est({100: [200, 1]}) is None, "one auction seen: no price"
     assert est({100: [200, 5]}) == 200
@@ -942,6 +943,16 @@ def main():
     assert not ns.IsScanningAuctions()
     assert ns.AHPrice(9001) == 100, ns.AHPrice(9001)
     assert any("4 auctions, 1 items" in m for m in g.PRINTED.values()), list(g.PRINTED.values())[-2:]
+    # what a vendor sells is never worth more at the auction house (limited stock does not count)
+    lua.execute("""
+        GetMerchantNumItems = function() return 2 end
+        GetMerchantItemID = function(i) return i == 1 and 9001 or 9002 end
+        C_MerchantFrame = { GetItemInfo = function(i)
+            return { price = 300, stackCount = 5, numAvailable = i == 1 and -1 or 1 } end }
+    """)
+    ns.LearnVendor()
+    assert ns.AHPrice(9001) == 60 and ns.db.vendorSold[9002] is None, ns.AHPrice(9001)
+    lua.execute("GetMerchantNumItems, GetMerchantItemID, C_MerchantFrame = nil, nil, nil")
     g.AuctionHouseFrame, g.C_AuctionHouse = None, None
     print("ok: auction house scan")
 
