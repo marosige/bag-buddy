@@ -2,9 +2,11 @@
 Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button, on the bags and
 on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: what goes to the bank
 ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
-On the combined bag the row reads: your bank, search box, loadout picker, Pack Bags. The row starts a
-bit earlier, in the gap the game leaves after the portrait (separate bags have no room for the banker
-button and the picker: there both are in the bag menu).
+On the combined bag the row reads: search box, loadout picker, Pack Bags. The row starts a bit
+earlier, in the gap the game leaves after the portrait (separate bags have no room for the picker:
+there it is in the bag menu). Its title bar gets two buttons left of the close X (owner, like
+Bagnon's): your character (a menu: your bank, the warband bank, your other characters' items) and a
+gear (Bag Buddy's settings).
 ]]
 
 local ADDON, ns = ...
@@ -70,47 +72,124 @@ local function Picker(frame)
     return dd
 end
 
--- is the banker button on the combined bag? (then the bag menu leaves it out)
-function ns.BankButtonShown()
-    return banker ~= nil and banker:IsVisible()
-end
-
 -- is the loadout picker on the combined bag? (then the bag menu leaves it out)
 function ns.BagPickerShown()
     return picker ~= nil and picker:IsVisible()
 end
 
-local banker
+local titleBar
 
--- "your bank": what it held when you last saw it (BankView.lua)
-local function Banker(frame)
-    if banker then return banker end
-    local b = CreateFrame("Button", "BagBuddyBankViewButton", frame)
-    b:SetSize(SIZE, SIZE)
-    local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\Minimap\\Tracking\\Banker")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b:SetScript("OnClick", ns.ToggleBankView)
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Your bank")
-        GameTooltip:AddLine("What it held when you last saw it.", 1, 1, 1, true)
-        GameTooltip:Show()
+-- are the title bar's buttons on the combined bag? (then the bag menu leaves "Your bank" out)
+function ns.BankButtonShown()
+    return titleBar ~= nil and titleBar:IsVisible()
+end
+
+local function HideTooltip() GameTooltip:Hide() end
+
+-- a character's name in its class colour, with its class icon (and its realm when not yours)
+local function CharText(c)
+    local name = c.name
+    if c.realm and c.realm ~= GetRealmName() then name = name .. " - " .. c.realm end
+    local color = c.class and C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(c.class)
+    if color then name = color:WrapTextInColorCode(name) end
+    local atlas = c.class and ("classicon-" .. c.class:lower())
+    if atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
+        name = "|A:" .. atlas .. ":16:16|a " .. name
+    end
+    return name
+end
+
+-- the character button's menu: your bank, the warband bank, your other characters
+function ns.ItemsMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.ToggleBankView() end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(UnitName("player") or "")
+        root:CreateButton(_G.BANK or "Bank", function() ns.ShowItems(nil, "char") end)
+        if ns.BankLayout("warband") then
+            root:CreateButton(_G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank", function() ns.ShowItems(nil, "warband") end)
+        end
+        local others = ns.OtherCharacters()
+        if #others > 0 then
+            root:CreateDivider()
+            root:CreateTitle("Other characters")
+            for _, c in ipairs(others) do
+                root:CreateButton(CharText(c), function() ns.ShowItems(c.key) end)
+            end
+        end
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    banker = b
+end
+
+-- a small button in the title bar, above its click area (that one opens the bag menu)
+local function TitleButton(parent, size)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size, size)
+    b:SetFrameLevel(parent:GetFrameLevel() + 10)
+    b:SetScript("OnLeave", HideTooltip)
     return b
 end
 
--- after the game has placed its search box: the banker button, the search box, then the picker
+local function TitleBar(frame)
+    local close = frame and frame.CloseButton
+    if titleBar or not close then return end
+    titleBar = CreateFrame("Frame", nil, frame)
+    titleBar:SetSize(1, 1)
+    titleBar:SetPoint("RIGHT", close, "LEFT")
+
+    -- the gear: Bag Buddy's settings (the game's own gear, as on the raid frame manager)
+    local gear = TitleButton(frame, 18)
+    gear:SetPoint("RIGHT", close, "LEFT", -1, 0)
+    local icon = gear:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints()
+    if not ns.SetAtlas(icon, "GM-icon-settings") then icon:SetTexture("Interface\\Buttons\\UI-OptionsButton") end
+    local glow = gear:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints()
+    if not ns.SetAtlas(glow, "GM-icon-settings-hover") then
+        glow:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
+        glow:SetBlendMode("ADD")
+    end
+    gear:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 1, -1) icon:SetPoint("BOTTOMRIGHT", 1, -1) end)
+    gear:SetScript("OnMouseUp", function() icon:SetPoint("TOPLEFT", 0, 0) icon:SetPoint("BOTTOMRIGHT", 0, 0) end)
+    gear:SetScript("OnClick", function() ns.OpenWindow("settings") end)
+    gear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Bag Buddy settings")
+        GameTooltip:Show()
+    end)
+
+    -- your character: the menu of your bank and your other characters' items
+    local who = TitleButton(frame, 18)
+    who:SetPoint("RIGHT", gear, "LEFT", -4, 0)
+    local face = who:CreateTexture(nil, "ARTWORK")
+    face:SetAllPoints()
+    local ok, mask = pcall(who.CreateMaskTexture, who)
+    if ok and mask then
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(face)
+        face:AddMaskTexture(mask)
+    end
+    local function Portrait()
+        if SetPortraitTexture then SetPortraitTexture(face, "player") end
+    end
+    Portrait()
+    who:SetScript("OnShow", Portrait)
+    who:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "player")
+    who:SetScript("OnEvent", Portrait)
+    who:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+    who:SetScript("OnClick", function(self) ns.ItemsMenu(self) end)
+    who:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Your bank and characters")
+        GameTooltip:AddLine("As you last saw them.", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+end
+
+-- after the game has placed its search box: the search box, then the picker
 local function WidenSearch(frame)
     local box = _G.BagItemSearchBox
     if not (box and box.anchorBag == frame and box:IsShown()) then return end
     if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then
         if picker then picker:Hide() end
-        if banker then banker:Hide() end
         return
     end
     local width = box:GetWidth()
@@ -119,17 +198,6 @@ local function WidenSearch(frame)
     if not (point and width and x > 50) then return end
     -- the game sets the point again before every call, so the shift never adds up
     local start, stop = x - LEFT, x + width
-    local b = stop - start >= SIZE + GAP + MIN_SEARCH and ns.ToggleBankView and Banker(frame) or nil
-    if b then
-        b:SetParent(frame)
-        b:ClearAllPoints()
-        -- (the search box's art reaches a little left of the box)
-        b:SetPoint("LEFT", box, "LEFT", -SIZE - GAP - 2, 0)
-        b:Show()
-        start = start + SIZE + GAP
-    elseif banker then
-        banker:Hide()
-    end
     local dd = stop - start >= PICKER_W + GAP + MIN_SEARCH and Picker(frame) or nil
     if dd then
         box:SetPoint(point, relativeTo, relativePoint, start, y)
@@ -161,6 +229,7 @@ end
 ns.On("loaded", function()
     if not ns.Full() then return end
     local sort = _G.BagItemAutoSortButton
+    TitleBar(_G.ContainerFrameCombinedBags)
     if sort then
         bagButton = Replace(sort, "BagBuddyBagButton")
         Watch(_G.ContainerFrameCombinedBags)

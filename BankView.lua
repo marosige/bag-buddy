@@ -1,10 +1,11 @@
 --[[
-Bag Buddy - your bank, from anywhere: a banker button on the bags (BagButton.lua) opens a copy of the
-game's bank window (Blizzard_UIPanels_Game/Camelot/BankFrame.xml and the BankPanel it uses) with what
-the bank held when you last saw it (or holds now, when it is open). Every item sits in its own slot as
-in the bank: eight to a row, 88 to a page, the pages as side tabs (your bank, then the warband bank),
-the bank's bags along the bottom, Bag Buddy's marks on the items. Look only: no search, no sort
-button, nothing can be moved.
+Bag Buddy - your bank, and your other characters' items, from anywhere: the character button in the
+combined bag's title bar (BagButton.lua) or the bag menu opens a copy of the game's bank window
+(Blizzard_UIPanels_Game/Camelot/BankFrame.xml and the BankPanel it uses) with what the bank held when
+you last saw it (or holds now, when it is open). Every item sits in its own slot as in the bank: eight
+to a row, 88 to a page, the pages as side tabs (another character's bags, then the bank, then the
+warband bank), the bags along the bottom, Bag Buddy's marks on your own items. Look only: no search,
+no sort button, nothing can be moved.
 ]]
 
 local ADDON, ns = ...
@@ -17,8 +18,10 @@ local PAGE_ICONS = {
     char = { "Interface\\Icons\\INV_SideTab_Bank_c60", "Interface\\Icons\\ACHIEVEMENT_GUILDPERK_MOBILEBANKING",
         "Interface\\Icons\\TRADE_ARCHAEOLOGY_CHESTOFTINYGLASSANIMALS", "Interface\\Icons\\Ability_Racial_PackHobgoblin" },
     warband = { "Interface\\Icons\\UI_Warbands" },
+    bags = { "Interface\\Icons\\INV_Misc_Bag_08" },
 }
 local window
+-- whose items (a character key, nil = you), which place, which page
 local view = { which = "char", page = 1 }
 local Fill
 
@@ -83,6 +86,8 @@ local function BagSlot(i)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if self.link then
             GameTooltip:SetHyperlink(self.link)
+        elseif self.carried then
+            GameTooltip:SetText(_G.EMPTY or "Empty")
         else
             GameTooltip:SetText(self.bought and (_G.BANK_BAG or "Bank Bag")
                 or (_G.BANK_BAG_PURCHASE or "Purchasable Bank Slot"))
@@ -153,13 +158,37 @@ local function Pages(layout)
     return math.max(1, math.ceil(slots / PER_PAGE))
 end
 
+-- the side tabs: another character's bags, the bank, then the warband bank (when ever seen)
+local function PageList(key, other)
+    local list = {}
+    for _, which in ipairs({ "bags", "char", "warband" }) do
+        local l = ns.BankLayout(which, key)
+        if (l and (which ~= "bags" or other)) or which == "char" then
+            for page = 1, Pages(l) do table.insert(list, { which = which, page = page }) end
+        end
+    end
+    return list
+end
+
+local TITLES = {
+    bags = function() return "Bags" end,
+    char = function() return _G.BANK or "Bank" end,
+    warband = function() return _G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank" end,
+}
+
 function Fill()
     ns.RememberBank()
-    local layout = ns.BankLayout(view.which)
-    if not layout and view.which ~= "char" then
-        view.which, view.page = "char", 1
-        layout = ns.BankLayout("char")
+    local me = ns.CharKey()
+    local key = view.key or me
+    local other = key ~= me
+    local who = other and (ns.db.chars and ns.db.chars[key] and ns.db.chars[key].name or key:match("^(.-)%-") or key)
+    local layout = ns.BankLayout(view.which, key)
+    local list = PageList(key, other)
+    if not layout or (view.which == "bags" and not other) then
+        view.which, view.page = list[1].which, 1
+        layout = ns.BankLayout(view.which, key)
     end
+    local carried = view.which == "bags"
 
     -- the slots in the bank's order: bag after bag, slot after slot
     local slots = {}
@@ -169,7 +198,8 @@ function Fill()
     view.page = math.min(math.max(1, view.page), Pages(layout))
     local first = (view.page - 1) * PER_PAGE
     local shown = math.max(0, math.min(PER_PAGE, #slots - first))
-    local verdicts = Verdicts()
+    -- (Bag Buddy's marks: only on your own items, decided for you)
+    local verdicts = other and {} or Verdicts()
     for i = 1, shown do
         local s = slots[first + i]
         local e = layout.items[s.bag] and layout.items[s.bag][s.slot]
@@ -186,45 +216,45 @@ function Fill()
     local rows = math.ceil(shown / COLUMNS)
     window:SetHeight(HEIGHT + math.max(0, rows - MIN_ROWS) * ROW_H)
 
-    -- the bank's bags: the first of its "bags" is the bank itself, the rest are bag slots
+    -- the bags: the first is the bank (or the backpack) itself, the rest are bag slots
     local tabs = layout and layout.tabs or {}
     local bagSlots = math.max(0, (layout and layout.max or #tabs) - 1)
     for i = 1, bagSlots do
         local tab = tabs[i + 1]
         local b = BagSlot(i)
+        b.carried = carried
         b.bought, b.link = tab ~= nil, tab and tab.link
         b.icon:SetTexture(tab and tab.icon)
-        b.lock:SetShown(tab == nil)
+        b.lock:SetShown(tab == nil and not carried)
         b:Show()
     end
     for i = bagSlots + 1, #window.bags do window.bags[i]:Hide() end
     window.bagText:SetShown(bagSlots > 0)
 
-    -- the pages: your bank's, then the warband bank's (when it was ever seen)
-    local list = {}
-    for _, which in ipairs({ "char", "warband" }) do
-        local l = ns.BankLayout(which)
-        if l or which == "char" then
-            for page = 1, Pages(l) do table.insert(list, { which = which, page = page }) end
-        end
-    end
     for i, p in ipairs(list) do
         local tab = PageTab(i)
         tab.which, tab.page = p.which, p.page
         local icons = PAGE_ICONS[p.which]
         tab.Icon:SetTexture(icons[p.page] or icons[1])
-        tab.tooltipText = p.which == "warband"
-            and string.format(_G.ACCOUNT_BANK_PAGE_NUMBER or "Warband Bank Page %d", p.page)
-            or string.format(_G.PAGE_NUMBER or "Page %d", p.page)
+        if p.which == "warband" then
+            tab.tooltipText = string.format(_G.ACCOUNT_BANK_PAGE_NUMBER or "Warband Bank Page %d", p.page)
+        elseif p.which == "bags" then
+            tab.tooltipText = p.page > 1 and ("Bags " .. p.page) or "Bags"
+        else
+            tab.tooltipText = string.format(_G.PAGE_NUMBER or "Page %d", p.page)
+        end
         if tab.SetChecked then tab:SetChecked(p.which == view.which and p.page == view.page) end
         tab:Show()
     end
     for i = #list + 1, #window.tabs do window.tabs[i]:Hide() end
 
-    local title = view.which == "warband" and (_G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank") or (_G.BANK or "Bank")
+    local title = TITLES[view.which]()
+    if other and view.which ~= "warband" then title = who .. " - " .. title end
     if window.SetTitle then window:SetTitle(title) elseif window.TitleText then window.TitleText:SetText(title) end
+    window.empty:SetText(other and ("Visit the bank with " .. who .. " once to see it here.")
+        or "Visit your bank once to see it here.")
     window.empty:SetShown(layout == nil)
-    window.note:SetText(not ns.BankOpen() and layout and "As you last saw it" or "")
+    window.note:SetText(layout and (other or not ns.BankOpen()) and "As you last saw it" or "")
 end
 
 local function Create()
@@ -284,22 +314,36 @@ local function Create()
     return f
 end
 
-function ns.ToggleBankView()
+local function Open()
     if not window then
         local ok, result = pcall(Create)
         if not ok then
             ns.Print("could not build the window: " .. tostring(result))
-            return
+            return false
         end
         window = result
     end
-    if window:IsShown() then
+    window:Show()
+    local ok, err = pcall(Fill)
+    if not ok then ns.Print("could not fill the window: " .. tostring(err)) end
+    return true
+end
+
+-- a character's items (key: nil = yours) at a place ("bags", "char" = the bank, "warband")
+function ns.ShowItems(key, which)
+    view.key = key ~= ns.CharKey() and key or nil
+    view.which = which or (view.key and "bags" or "char")
+    view.page = 1
+    Open()
+end
+
+-- your bank: open, or closed again
+function ns.ToggleBankView()
+    if window and window:IsShown() and not view.key then
         window:Hide()
-    else
-        window:Show()
-        local ok, err = pcall(Fill)
-        if not ok then ns.Print("could not fill the window: " .. tostring(err)) end
+        return
     end
+    ns.ShowItems(nil, "char")
 end
 
 ns.On("placesChanged", function()

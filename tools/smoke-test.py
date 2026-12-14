@@ -766,6 +766,16 @@ def main():
     assert shape.tabs[1].bag == 6 and shape.tabs[1].size == 6, shape.tabs[1]
     assert sorted(e.itemID for slots in shape["items"].values() for e in slots.values()) == held
     assert ns.BankLayout("warband") is None
+    # your bags are remembered too, per character: the view of your other characters' items
+    ns.RememberBags()
+    bags = ns.BankLayout("bags")
+    assert bags.tabs[1].bag == 0 and list(bags["items"].values()), bags.tabs[1]
+    assert len(list(ns.OtherCharacters().values())) == 0
+    ns.db.bags["Alt-Realm"] = ns.db.bags[ns.CharKey()]
+    ns.db.chars["Alt-Realm"] = lua.table(name="Alt", realm="Realm", **{"class": "MAGE"})
+    alts = list(ns.OtherCharacters().values())
+    assert len(alts) == 1 and alts[0].name == "Alt" and ns.BankLayout("bags", "Alt-Realm")
+    assert ns.BankLayout("char", "Alt-Realm") is None
 
     # /bab debug: every item with its facts and each loadout's verdict, plain values only
     dump = ns.DebugDump()
@@ -1040,6 +1050,8 @@ def main():
     ns.ShowWelcome()
     ns.ToggleBankView()
     ns.Fire("placesChanged")   # (the mock's windows are always shown: this fills the bank view)
+    ns.ShowItems("Alt-Realm")          # another character: its bags, no marks
+    ns.ShowItems(None, "warband")
     # a level picked in the settings waits for a reload
     saved, was = db.level, ns.Mode()
     ns.PickLevel("game")

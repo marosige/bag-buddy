@@ -972,32 +972,93 @@ function ns.RememberBank()
     end
 end
 
--- the remembered bank as the bank window shows it: "char" or "warband" -> { tabs = { {bag, size,
--- icon, link} }, max = bag slots, items = { [bag] = { [slot] = entry } } }, nil if never seen. Seen
--- before its shape was kept: the bags it had items in, each as big as its last item
-function ns.BankLayout(which)
-    if not ns.db then return end
-    for _, store in ipairs(BankStores()) do
-        local list = store.name == which and store.table[store.key]
-        if list then
-            local shape = ns.db.bankTabs[store.key]
-            local items, tabs = {}, shape and shape.tabs
-            for _, rec in ipairs(list) do
-                items[rec.bag] = items[rec.bag] or {}
-                items[rec.bag][rec.slot] = rec
+-- the bag in one of your bag slots (bags 1-4 and the reagent bag)
+local function EquippedBag(bag)
+    local ok, icon, link = pcall(function()
+        local inv = C_Container.ContainerIDToInventoryID(bag)
+        return GetInventoryItemTexture("player", inv), GetInventoryItemLink("player", inv)
+    end)
+    if ok then return icon, link end
+end
+
+-- your bags too, per character: the other characters' items in the bank view (BankView.lua), and
+-- who you are (name, realm, class) for the list of characters
+function ns.RememberBags()
+    local db = ns.db
+    if not db then return end
+    local key, list, tabs = ns.CharKey(), {}, {}
+    for _, bag in ipairs(ns.CarriedBags()) do
+        local n = C_Container.GetContainerNumSlots(bag) or 0
+        local tab = { bag = bag, size = n }
+        if bag > 0 then tab.icon, tab.link = EquippedBag(bag) end
+        table.insert(tabs, tab)
+        for slot = 1, n do
+            local e = ns.ReadEntry(bag, slot)
+            if e then
+                local rec = {}
+                for _, k in ipairs(KEPT) do rec[k] = e[k] end
+                table.insert(list, rec)
             end
-            if not tabs then
-                tabs = {}
-                for bag, slots in pairs(items) do
-                    local size = 0
-                    for slot in pairs(slots) do size = math.max(size, slot) end
-                    table.insert(tabs, { bag = bag, size = size })
-                end
-                table.sort(tabs, function(a, b) return a.bag < b.bag end)
-            end
-            return { tabs = tabs, max = shape and shape.max, items = items }
         end
     end
+    if #tabs == 0 or (tabs[1].size or 0) == 0 then return end
+    db.bags, db.bagTabs, db.chars = db.bags or {}, db.bagTabs or {}, db.chars or {}
+    db.bags[key] = list
+    db.bagTabs[key] = { tabs = tabs, max = (NUM_BAG_SLOTS or 4) + 1 }
+    local _, class = UnitClass("player")
+    db.chars[key] = { name = UnitName("player"), realm = GetRealmName(), class = class }
+end
+
+-- your other characters whose items were ever seen: { key, name, realm, class }, by name
+function ns.OtherCharacters()
+    local db, me, list, seen = ns.db, ns.CharKey(), {}, {}
+    if not db then return list end
+    for _, store in ipairs({ db.bags or {}, db.bank or {} }) do
+        for key in pairs(store) do
+            if key ~= me and not seen[key] then
+                seen[key] = true
+                local c = db.chars and db.chars[key] or {}
+                local name, realm = key:match("^(.-)%-(.*)$")
+                table.insert(list, { key = key, name = c.name or name or key, realm = c.realm or realm, class = c.class })
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+-- a remembered place as the bank window shows it: "bags" (a character's bags), "char" (their bank)
+-- or "warband" -> { tabs = { {bag, size, icon, link} }, max = bag slots, items = { [bag] = { [slot]
+-- = entry } } }, nil if never seen. key: the character (default: you). Seen before its shape was
+-- kept: the bags it had items in, each as big as its last item
+function ns.BankLayout(which, key)
+    local db = ns.db
+    if not db then return end
+    key = key or ns.CharKey()
+    local list, shape
+    if which == "bags" then
+        list, shape = db.bags and db.bags[key], db.bagTabs and db.bagTabs[key]
+    elseif which == "warband" then
+        list, shape = db.warband, db.bankTabs and db.bankTabs.warband
+    else
+        list, shape = db.bank and db.bank[key], db.bankTabs and db.bankTabs[key]
+    end
+    if not list then return end
+    local items, tabs = {}, shape and shape.tabs
+    for _, rec in ipairs(list) do
+        items[rec.bag] = items[rec.bag] or {}
+        items[rec.bag][rec.slot] = rec
+    end
+    if not tabs then
+        tabs = {}
+        for bag, slots in pairs(items) do
+            local size = 0
+            for slot in pairs(slots) do size = math.max(size, slot) end
+            table.insert(tabs, { bag = bag, size = size })
+        end
+        table.sort(tabs, function(a, b) return a.bag < b.bag end)
+    end
+    return { tabs = tabs, max = shape and shape.max, items = items }
 end
 
 -- the remembered bank as entries, or nil when it was never seen
@@ -1249,7 +1310,7 @@ for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", 
     "PLAYERBANKSLOTS_CHANGED", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED", "PLAYER_MONEY" }) do
     pcall(events.RegisterEvent, events, event)
 end
-local scanQueued, refreshQueued = false, false
+local scanQueued, refreshQueued, bagsChanged = false, false, true
 local readySeen = ""   -- the quests that wait to be handed in
 events:SetScript("OnEvent", function(self, event, arg1)
     if event == "BAG_UPDATE" then
@@ -1282,12 +1343,17 @@ events:SetScript("OnEvent", function(self, event, arg1)
         ns.ForgetFacts()
     end
     if event == "BAG_UPDATE_DELAYED" or event == "PLAYERBANKSLOTS_CHANGED" then ns.RememberBank() end
+    if event == "BAG_UPDATE_DELAYED" then bagsChanged = true end
     dirty = true
     if refreshQueued then return end
     refreshQueued = true
     C_Timer.After(0.2, function()
         refreshQueued = false
         ns.RememberBank()   -- (just opened: the bank can be read a moment later)
+        if bagsChanged then
+            bagsChanged = false
+            ns.RememberBags()
+        end
         ns.Fire("placesChanged")
     end)
 end)
