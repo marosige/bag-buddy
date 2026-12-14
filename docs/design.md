@@ -83,10 +83,11 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   picker (Questing, Dungeons & Raids, Crafting, Selling) sits left of the bank's search box. Bottom
   left: what you would have (bags, and with the bank), and a banker button that shows your bank.
 - **Bag Buddy window** (portrait frame, the game's side tabs):
-  - **Items**: a table of bags and bank (closed: as last seen, `ns.RememberBank`) under group headers,
-    one column per loadout. A cell's icon is the place, a gold frame marks your choice, the tooltip
-    says why, a click opens a menu (Automatic or a place). Group cells set the amount or the whole
-    group; arrows on the header move the group in the sort order; free bag space under each column.
+  - **Items**: bags and bank (closed: as last seen, `ns.RememberBank`), one line per group (the
+    game's list header) with its items as small icons and one column per loadout: amount or place for
+    the whole group. Closed by default; open (or search) for one row per item, where a cell is the
+    place icon ("auto", or a gold frame for your choice; tooltip says why, click opens the menu).
+    Your own choices show even while closed. Right-click a group: Move up / down (sort order).
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
   - **Quest Items**: quest items you no longer need.
   - **Settings**: all of them; there is no page in the game's settings.

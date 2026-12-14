@@ -872,6 +872,9 @@ def main():
     assert [e.group for e in ns.FindRoom().values()] == ["junk"], "Make Room entries need their group"
     ns.OpenRoom()
     ns.OpenItems()
+    ns.ToggleGroup("food")
+    ns.ToggleGroup("food")
+    ns.ToggleGroup("cloth")
     ns.OpenSettings()
     ns.NOTES[7001] = lua.table(verdict="junk", note="Worthless: test")
     ns.OpenCleanup()

@@ -1,18 +1,20 @@
 --[[
-Bag Buddy - the Items tab: a table of everything in your bags and bank under its group, the item on
-the left, one column per loadout (Questing, Dungeons & Raids, Crafting). A cell's icon is where the
-item goes in that loadout; a gold frame means your own choice, none means Bag Buddy decides (hover to
-see why, click to change). The group rows do the same for a whole group, show how many stacks you
-carry of it, and move the group up or down (the sort follows). Free bag space is under each column.
-The loadout in use is marked.
+Bag Buddy - the Items tab: one line per group of everything in your bags and bank, with its items as
+small icons and one column per loadout (Questing, Dungeons & Raids, Crafting) for the whole group.
+Groups start closed: open one (or search) to choose for single items. An item you chose for yourself
+shows even while its group is closed. A cell says "auto" while Bag Buddy decides; your own choice has
+a gold frame or a gold number. Right-click a group to move it up or down (the sort follows). Free bag
+space is under each column; the loadout in use is marked.
 ]]
 
 local ADDON, ns = ...
 
 local HEADER_H, ROW_H = 30, 34
 local CONTENT_W = 512
-local NAME_W = 200
-local COL = { 288, 372, 456 }      -- the centres of the loadout columns, in the list
+local NAME_W = 220
+local COL = { 332, 402, 472 }      -- the centres of the loadout columns, in the list
+local ICONS_END = 296              -- the group's item icons stop here
+local ICON_SIZE = 20
 local CELL = 22
 local CHOICES = { "bags", "bank", "vendor", "auction" }
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
@@ -28,7 +30,7 @@ local ICON = {
 
 local window
 local headers, rows = {}, {}
-local collapsed = {}
+local expanded = {}                -- the groups you opened
 
 -- "bags" | "bank" | "vendor" | "auction" | "stay" of a decided entry
 local function Kind(e)
@@ -173,30 +175,26 @@ local function Header(i)
         h.SetHeaderText = function(_, t) text:SetText(t) end
     end
     h:SetSize(CONTENT_W, HEADER_H - 2)
-    h:SetScript("OnClick", function(self)
-        collapsed[self.group] = not collapsed[self.group]
-        ns.RefreshItems()
+    if h.RegisterForClicks then h:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    h:SetScript("OnClick", function(self, button)
+        if button ~= "RightButton" then
+            ns.ToggleGroup(self.group)
+        elseif self.group ~= "junk" then
+            Menu(self, ns.GROUP[self.group].label, function(root)
+                for _, move in ipairs({ { -1, "Move up" }, { 1, "Move down" } }) do
+                    local other = self.neighbour and self.neighbour[move[1]]
+                    if other then
+                        root:CreateButton(move[2], function()
+                            ns.MoveGroup(self.group, other)
+                            ns.Fire("rulesChanged")
+                        end)
+                    end
+                end
+            end)
+        end
     end)
-    local function Arrow(direction, x, step)
-        local b = CreateFrame("Button", nil, h)
-        b:SetSize(20, 20)
-        b:SetPoint("LEFT", x, 0)
-        local art = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. direction .. "Button-"
-        b:SetNormalTexture(art .. "Up")
-        b:SetPushedTexture(art .. "Down")
-        b:SetDisabledTexture(art .. "Disabled")
-        b:SetHighlightTexture(art .. "Highlight", "ADD")
-        b:SetScript("OnClick", function()
-            local other = h.neighbour and h.neighbour[step]
-            if other then
-                ns.MoveGroup(h.group, other)
-                ns.Fire("rulesChanged")
-            end
-        end)
-        return b
-    end
-    h.up = Arrow("Up", 186, -1)
-    h.down = Arrow("Down", 208, 1)
+    h.icons = {}
+    h.more = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     h.cells = {}
     for n = 1, #ns.LOADOUTS do
         h.cells[n] = Cell(h)
@@ -247,6 +245,67 @@ local function FillHeader(h, group)
             end)
         end
     end
+end
+
+-- the small item icons on a group's line: what is in it, and on hover where each goes
+local function HeaderIcon(h, i)
+    if h.icons[i] then return h.icons[i] end
+    local b = CreateFrame("Button", nil, h)
+    b:SetSize(ICON_SIZE - 2, ICON_SIZE - 2)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetAllPoints()
+    b:SetScript("OnEnter", function(self)
+        local r = self.data
+        if not r then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if r.link then GameTooltip:SetHyperlink(r.link) else GameTooltip:SetItemByID(r.itemID) end
+        for _, l in ipairs(ns.LOADOUTS) do
+            local m = r.modes[l.key]
+            if m then
+                local kind = Kind(m.entry)
+                GameTooltip:AddDoubleLine(l.label, (ns.PLACE_TEXT[kind] or kind) .. (m.entry.yours and " (yours)" or ""),
+                    1, 0.82, 0, 1, 1, 1)
+            end
+        end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function() ns.ToggleGroup(h.group) end)
+    h.icons[i] = b
+    return b
+end
+
+-- `group` = its rows, `from` = where the header's text ends; an open group needs no icons
+local function FillIcons(h, group, from, open)
+    local fit = open and 0 or math.max(0, math.floor((ICONS_END - from) / ICON_SIZE))
+    local shown = math.min(fit, #group)
+    if not open and shown < #group then shown = math.max(0, shown - 1) end   -- room for "+N"
+    for i = 1, shown do
+        local b = HeaderIcon(h, i)
+        b.data = group[i]
+        b.tex:SetTexture(group[i].icon)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", h, "LEFT", from + (i - 1) * ICON_SIZE, 0)
+        b:Show()
+    end
+    for i = shown + 1, #h.icons do h.icons[i]:Hide() end
+    h.more:ClearAllPoints()
+    h.more:SetPoint("LEFT", h, "LEFT", from + shown * ICON_SIZE + 2, 0)
+    h.more:SetText("+" .. (#group - shown))
+    h.more:SetShown(not open and shown < #group)
+end
+
+-- have you chosen something for this item yourself, in any loadout?
+local function Chosen(itemID)
+    for _, l in ipairs(ns.LOADOUTS) do
+        if ns.db.loadout[l.key].items[itemID] then return true end
+    end
+    return false
+end
+
+function ns.ToggleGroup(key)
+    expanded[key] = not expanded[key] or nil
+    ns.RefreshItems()
 end
 
 local function Row(i)
@@ -366,25 +425,27 @@ function ns.RefreshItems()
         header.group = key
         header.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
         header:SetPoint("TOPLEFT", 0, -y)
-        header:SetHeaderText(ns.GROUP[key].label .. "  |cff808080" .. #group .. "|r")
-        if header.CollapseButton then header.CollapseButton:UpdateCollapsedState(collapsed[key]) end
-        header.up:SetShown(key ~= "junk")
-        header.down:SetShown(key ~= "junk")
-        header.up:SetEnabled(header.neighbour[-1] ~= nil)
-        header.down:SetEnabled(header.neighbour[1] ~= nil)
+        local open = expanded[key] or search ~= ""
+        local title = ns.GROUP[key].label .. "  |cff808080" .. #group .. "|r"
+        header:SetHeaderText(title)
+        if header.CollapseButton then header.CollapseButton:UpdateCollapsedState(not open) end
+        window.measure:SetText(title)
+        FillIcons(header, group, (tonumber(window.measure:GetStringWidth()) or 100) + 22, open)
         FillHeader(header, key)
         header:Show()
         y = y + HEADER_H
-        if not collapsed[key] then
-            for k, data in ipairs(group) do
-                r = r + 1
+        local k = 0
+        for _, data in ipairs(group) do
+            -- closed: only what you chose for yourself stays in sight
+            if open or Chosen(data.itemID) then
+                k, r = k + 1, r + 1
                 local row = Row(r)
                 row:SetPoint("TOPLEFT", 0, -y)
                 FillRow(row, data, k % 2 == 0)
                 y = y + ROW_H
             end
         end
-        y = y + 4
+        if k > 0 then y = y + 4 end
     end
     for i = h + 1, #headers do headers[i]:Hide() end
     for i = r + 1, #rows do rows[i]:Hide() end
@@ -406,13 +467,13 @@ local function Column(f, n, l)
     local x = 12 + COL[n]
     local col = {}
     col.mark = f:CreateTexture(nil, "ARTWORK")
-    col.mark:SetSize(76, 40)
+    col.mark:SetSize(68, 40)
     col.mark:SetPoint("TOP", f, "TOPLEFT", x, -30)
     col.mark:SetColorTexture(1, 0.82, 0, 0.12)
     col.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     col.title:SetPoint("TOP", f, "TOPLEFT", x, -34)
     col.free = CreateFrame("Button", nil, f)
-    col.free:SetSize(76, 16)
+    col.free:SetSize(68, 16)
     col.free:SetPoint("TOP", f, "TOPLEFT", x, -52)
     col.free.text = col.free:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     col.free.text:SetPoint("CENTER")
@@ -440,6 +501,10 @@ local function CreateItemsWindow()
         ns.RefreshItems()
     end)
     f.search = search
+
+    f.measure = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    f.measure:SetAlpha(0)
+    f.measure:SetPoint("BOTTOMRIGHT")
 
     f.columns = {}
     for n, l in ipairs(ns.LOADOUTS) do f.columns[n] = Column(f, n, l) end

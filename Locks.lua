@@ -206,8 +206,8 @@ local function Mark(button)
     holder.bank:SetSize(17, 17)
     holder.bank:SetTexture("Interface\\Minimap\\Tracking\\Banker")
     holder.x = holder:CreateTexture(nil, "OVERLAY")
-    holder.x:SetPoint("TOPLEFT", 0, 0)
-    holder.x:SetSize(19, 19)
+    holder.x:SetPoint("TOPLEFT", 1, -1)
+    holder.x:SetSize(15, 15)
     holder.x:SetTexture("Interface\\AddOns\\BagBuddy\\delete.tga")
     button.bagBuddyMark = holder
     return holder
