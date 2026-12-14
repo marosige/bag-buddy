@@ -14,7 +14,6 @@ local CHOICES = { "bags", "bank", "sell" }
 local PLACE_COLOR = { bags = "ffffffff", stay = "ffc8c8c8", bank = "ffffd100", sell = "ffff8040" }
 -- the same, dimmed, in a row you can't change (its group is on Automatic)
 local PLACE_DIM = { bags = "ff9d9d9d", stay = "ff9d9d9d", bank = "ffa38a2a", sell = "ffa3603a" }
-local ORDER = { bags = 1, stay = 2, bank = 3, sell = 4 }
 
 -- how many stacks a group's dropdown offers (-1 = all)
 local AMOUNTS = { best = { 0, 1, 2, 3, 4, 6, -1 }, each = { 0, 1, 2, 3, -1 } }
@@ -67,7 +66,7 @@ local function Collect()
             row = { itemID = e.itemID, link = e.link, icon = e.icon, count = e.count, place = e.place,
                 reason = e.reason, yours = e.yours, group = e.group, sellTo = e.sellTo, inBank = where == "bank",
                 bag = e.bag, slot = e.slot, name = e.f.name or "", quality = e.quality,
-                value = e.f.price or 0 }
+                value = e.f.price or 0, entry = e }
             byKey[key] = row
             groups[e.group] = groups[e.group] or {}
             table.insert(groups[e.group], row)
@@ -260,17 +259,22 @@ function ns.RefreshItems()
     local groups, entries, bankOpen, inBank = Collect()
     local search = (window.search:GetText() or ""):lower()
     local y, h, r = 0, 0, 0
-    for _, g in ipairs(ns.GROUPS) do
+    -- the groups and their rows in the order your bags are sorted
+    local order = {}
+    for _, g in ipairs(ns.GROUPS) do table.insert(order, g) end
+    table.sort(order, function(a, b)
+        local x = a.key == "junk" and math.huge or ns.GroupRank(a.key)
+        local y = b.key == "junk" and math.huge or ns.GroupRank(b.key)
+        return x < y
+    end)
+    local discard = ns.DiscardSet()
+    for _, g in ipairs(order) do
         local list = {}
         for _, row in ipairs(groups[g.key] or {}) do
             if Matches(row, search) then table.insert(list, row) end
         end
         if #list > 0 then
-            table.sort(list, function(a, b)
-                if a.place ~= b.place then return ORDER[a.place] < ORDER[b.place] end
-                if a.name ~= b.name then return a.name < b.name end
-                return (a.inBank and 1 or 0) < (b.inBank and 1 or 0)
-            end)
+            ns.SortAsBags(list, function(row) return row.entry end, discard)
             h = h + 1
             local header = Header(h)
             header.group = g.key

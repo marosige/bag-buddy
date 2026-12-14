@@ -606,6 +606,13 @@ def main():
     ns.SetSortPreset("bagbuddy")
     print("ok: custom order")
 
+    # the Items tab lists a group the way the bags lie: the sleeping bag before the campfire kit
+    lst = ns.Evaluate(lua.table(0))
+    camp = lua.table_from([e for e in lst.values() if e.group == "camping"])
+    ns.SortAsBags(camp, lua.eval("function(e) return e end"))
+    assert [e.itemID for e in camp.values()][:2] == [211527, 279981], [e.itemID for e in camp.values()]
+    print("ok: list in bag order")
+
     # the settings page shows every preset
     lua.execute("""
         local oldCreateFrame = CreateFrame

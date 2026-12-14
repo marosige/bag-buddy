@@ -384,6 +384,40 @@ end
 
 -- Bag Buddy's and your own order: the place decides top or bottom, the group the rank
 local TIER = { bags = 0, stay = 0, bank = 1 }
+
+-- a decided entry's rank and tier in Bag Buddy's order
+local function Rank(e, discard)
+    local tier = TIER[e.place] or (e.sellTo == "ah" and 2 or 3)
+    if e.quality == 0 then tier = 4 end
+    -- quest items you can throw away: the very end, after the junk
+    if discard[e.itemID] then tier = 5 end
+    local rank = ns.GroupRank(e.group) * 10
+    if e.group == "camping" then
+        rank = rank + (CAMP_RANK[e.itemID] or 6)
+    elseif e.group == "gathering" then
+        rank = ns.GroupRank("camping") * 10 + 2
+    end
+    return rank, tier
+end
+
+-- sorts decided entries (ns.Evaluate) the way they lie in your bags, for lists
+-- (discard = ns.DiscardSet(), read once for the whole window)
+function ns.SortAsBags(list, entryOf, discard)
+    discard = discard or ns.DiscardSet()
+    for _, row in ipairs(list) do
+        local e = entryOf(row)
+        local f = e.f
+        e.classRank, e.tier = Rank(e, discard)
+        e.ilvl, e.subClassID = f.ilvl, f.subClassID
+        e.slotRank = (f.classID == 2 or f.classID == 4) and SLOT_ORDER[f.equipLoc] or 0
+    end
+    table.sort(list, function(a, b)
+        local x, y = entryOf(a), entryOf(b)
+        if x.tier ~= y.tier then return x.tier < y.tier end
+        return Less(x, y)
+    end)
+end
+
 local function ApplyPlaces(groups, scope, layout)
     local all = {}
     for _, g in ipairs(groups) do
@@ -394,17 +428,8 @@ local function ApplyPlaces(groups, scope, layout)
     ns.Decide(all, ns.Context())
     local discard = scope == "bags" and ns.DiscardSet() or {}
     for _, e in ipairs(all) do
-        local tier = TIER[e.place] or (e.sellTo == "ah" and 2 or 3)
-        if e.quality == 0 then tier = 4 end
-        -- quest items you can throw away: the very end, after the junk
-        if discard[e.itemID] then tier = 5 end
+        local rank, tier = Rank(e, discard)
         if scope == "bank" and tier == 1 then tier = 0 end
-        local rank = ns.GroupRank(e.group) * 10
-        if e.group == "camping" then
-            rank = rank + (CAMP_RANK[e.itemID] or 6)
-        elseif e.group == "gathering" then
-            rank = ns.GroupRank("camping") * 10 + 2
-        end
         if layout == "sell" and tier == 2 then
             -- a sell run: auction items from the top (after the Hearthstone), vendor items from the bottom
             rank, tier = ns.GroupRank("hearthstone") * 10 + 9, 0
