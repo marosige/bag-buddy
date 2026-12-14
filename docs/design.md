@@ -51,7 +51,8 @@ gems and tradable uncommon+ gear go to the auction house, the rest to a vendor.
 ### Auction house prices
 
 A **Scan Prices** button on the game's auction house (right of your money) reads every auction at
-once (`C_AuctionHouse.ReplicateItems`, about once per 15 minutes), a thousand per frame. Per item and
+once (`C_AuctionHouse.ReplicateItems`, about once per 15 minutes), a thousand per frame; next to the
+button the percent done and "Keep the auction house open." (closing it stops the scan). Per item and
 day one price: auctions under a quarter of the median are dropped (1c trolls, typos); of the rest the
 cheapest 15% of the quantity (up to 30% while the price does not jump 20%), averaged by quantity,
 without those 1.5 standard deviations off. 14 days are kept, per faction (Forever has one realm).

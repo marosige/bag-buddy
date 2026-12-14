@@ -218,6 +218,7 @@ local function Summarize()
             return
         end
         scan.byItem[itemID] = nil
+        scan.done = scan.done + 1
         local price, count = ns.ScanPrice(list)
         if price then
             scan.prices[itemID], scan.counts[itemID] = price, count
@@ -243,7 +244,18 @@ local function Read()
         end
     end
     scan.index = last + 1
-    if scan.index > scan.total then scan.state = "sum" end
+    if scan.index > scan.total then
+        scan.state, scan.items, scan.done = "sum", 0, 0
+        for _ in pairs(scan.byItem) do scan.items = scan.items + 1 end
+    end
+end
+
+-- how far the scan is, in percent (reading the auctions 90, pricing the items 10); nil while
+-- waiting for the auction house or not scanning
+function ns.ScanProgress()
+    if not scan or scan.state == "wait" then return nil end
+    if scan.state == "read" then return math.floor(90 * scan.index / (scan.total + 1)) end
+    return 90 + math.floor(10 * scan.done / math.max(1, scan.items))
 end
 
 local function OnUpdate(_, elapsed)
@@ -258,6 +270,7 @@ local function OnUpdate(_, elapsed)
     else
         Summarize()
     end
+    if UpdateButton then UpdateButton() end
 end
 
 events:SetScript("OnEvent", function(_, event)
@@ -307,6 +320,9 @@ UpdateButton = function()
     if not button then return end
     button:SetText(scan and "Scanning..." or "Scan Prices")
     button:SetEnabled(not scan)
+    -- closing the auction house stops the scan
+    local pct = ns.ScanProgress()
+    button.note:SetText(scan and ((pct and (pct .. "%   ") or "") .. "Keep the auction house open.") or "")
 end
 
 local function Setup()
@@ -319,6 +335,8 @@ local function Setup()
     else
         button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 180, 4)
     end
+    button.note = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    button.note:SetPoint("LEFT", button, "RIGHT", 10, 0)
     button:SetScript("OnClick", ns.ScanAuctions)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
