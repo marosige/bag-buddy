@@ -368,6 +368,17 @@ def main():
     # bandages need First Aid; food is for everyone
     assert one(ctx(), cls=0, sub=7) == ("bandage", "sell") and one(ctx(profs=["First Aid"]), cls=0, sub=7) == ("bandage", "bags")
     assert one(ctx("WARRIOR"), cls=0, sub=5) == ("food", "bags")
+    # the skill an item needs is read from its tooltip (that ranks bandages)
+    lua.execute("""
+        ITEMS[998544] = { name = "Mageweave Bandage", class = 0, sub = 7, quality = 1, stack = 20 }
+        ITEM_MIN_SKILL = "Requires %s (%d)"
+        C_TooltipInfo = { GetItemByID = function() return { lines = {
+            { leftText = "Mageweave Bandage" }, { leftText = "Requires First Aid (150)" } } } end }
+    """)
+    assert ns.Facts(998544).skillReq == 150, ns.Facts(998544).skillReq
+    lua.execute("ITEMS[998544], ITEM_MIN_SKILL, C_TooltipInfo = nil, nil, nil")
+    ns.ForgetFacts()
+
     # your rule for a group (the Rules tab) beats Bag Buddy's; an item exception beats your rule
     meat = dict(itemID=2672, cls=7, sub=8, price=4)
     assert one(ctx(profs=["Cooking"]), **meat) == ("meat", "bank")

@@ -13,7 +13,7 @@ local OUTDATED = 15   -- a consumable needing a level this far below yours is ou
 local OUTDATED_SKILL = 75   -- one with no level but a skill (bandages): this far below your best one
 local SLACK = 5       -- gear this many item levels below what you wear still counts as yours
 
-ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Store in bank", sell = "Sell", stay = "Leave where it is",
+ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Keep in bank", sell = "Sell", stay = "Leave where it is",
     vendor = "Sell to vendor", auction = "Sell at auction" }
 
 -- the auction house: what you get after its cut; worth it when that is 20% more than a vendor pays
@@ -219,7 +219,7 @@ ns.ConsumableKind = Kind
 local function Pattern(format)
     if type(format) ~= "string" then return nil end
     local p = format:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-    p = p:gsub("%%%%s", "(.+)"):gsub("%%%%d", "(%%d+)")
+    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
     return "^" .. p .. "$"
 end
 
@@ -246,8 +246,11 @@ local function ScanTooltip(itemID, f)
         if slots then f.slots = tonumber(slots) end
         -- the skill it needs, red or not: on Forever bandages have no level and all have item level 1,
         -- so this is what tells a better one from a worse one
-        local _, points = i > 1 and type(text) == "string" and skill and text:match(skill)
-        if points then f.skillReq = tonumber(points) end
+        -- (an if, not "a and text:match()": that would keep the first capture only)
+        if i > 1 and type(text) == "string" and skill then
+            local _, points = text:match(skill)
+            if points then f.skillReq = tonumber(points) end
+        end
         if i > 1 and type(text) == "string" and color and color.r and color.r > 0.9 and color.g < 0.3 and color.b < 0.3 then
             local name = skill and text:match(skill)
             if text == known then
@@ -815,7 +818,7 @@ function ns.Decide(entries, ctx)
                 e.place, e.reason = "sell", select(2, Outdated(e, pool[1], ctx))
             else
                 e.place = "bank"
-                e.reason = want == 0 and "Not carried in this loadout." or "You have enough of these with you."
+                e.reason = want == 0 and "Not carried in this loadout." or "Spare: your bag limit is reached."
             end
         end
     end

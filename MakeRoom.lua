@@ -4,7 +4,7 @@ around (a dungeon run). It follows where Bag Buddy says each item belongs (Rules
   1 Junk                 grey items
   2 Sell to a vendor     what you would sell anyway
   3 Sell at auction      worth more to players: think twice
-  4 Store in bank        you keep it, but not in your bags
+  4 Keep in bank         you keep it, but not in your bags
 inside each, the cheapest bag slot first: a slot counts for the vendor value of the whole stack.
 Never listed: what you keep in your bags, quest items (the Quest Items to Throw Away tab has them), locked slots,
 and what you made an exception to keep (bags or bank). Keep makes one: a bank item stays a bank item
