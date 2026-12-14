@@ -47,7 +47,7 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 Sell means a vendor or the auction house. Soulbound and grey items always go to a vendor. With
 scanned prices (below) the auction house only when, after its 5% cut, it pays at least 20% more than
 a vendor and, for all you have of it, more by a share of your money (0.1% by default; 0.05, 0.2, 0.5, 1
-or 2% in the Items tab; at least 1 silver): the bar grows with your money, not your level. The reason
+or 2% in the Settings tab; at least 1 silver): the bar grows with your money, not your level. The reason
 says it: "4s 22c more at the auction house." / "Only 4s 22c more at the auction house." / "A vendor
 pays more." Your money is read with the places; a change of more than a tenth works them out again.
 Without prices yet, materials, recipes, gems and tradable uncommon+ gear go to the auction house,
@@ -65,39 +65,37 @@ The price used (`ns.AHPrice`) is a weighted median of the days (a day 3 days old
 days within half / double of it averaged with the same weights, and a steady trend followed halfway
 to tomorrow (kept within the days' range). Fewer than 3 auctions seen: no price, so no decision on
 it. Tooltips show it as "AH Price" (the whole stack, like the game's Sell Price) under Sell Price;
-the Items rows of items to sell show both prices.
+the Items tab's cell tooltips show both prices.
 
 ## Three loadouts
 
 **Questing** and **Dungeons & Raids** differ only in amounts and in how much bag space to keep free:
 more potions, food, elixirs and scrolls for a raid, fewer camp objects. **Crafting** carries only
 what you craft with: your crafting tools, the materials your professions use and recipes. Everything
-else (the Hearthstone, camp, food, potions, gathering tools) belongs in the bank; Pack Bags swaps it. Switch in the bag menu, the bank button's menu or the Bag Buddy window.
+else (the Hearthstone, camp, food, potions, gathering tools) belongs in the bank; Pack Bags swaps it. Switch in the bag menu or at the bank. Your choices for items and groups are per loadout.
 
 ## Screens
 
-- **Bags**: the Bag Buddy button left of the game's cleanup button opens Quest Items when there is
-  something to throw away, else Make Room; the minimap button opens Items. The
-  game's cleanup button sorts. The game's bag menu has Lock slots and the loadout.
-- **Bag Buddy window** (portrait frame, tabs at the bottom like the Character window):
-  - **Items**: everything in your bags and bank (closed: as last seen, `ns.RememberBank`), under group headers (the game's own list header).
-    Every header has a dropdown: **Automatic** (the rows show the rules' choice, dimmed, and can't
-    be changed), **Custom** (every row gets its own dropdown, Automatic by default), or Keep in
-    bags / Store in bank / Sell to vendor / Sell at auction for the whole group (rows can still differ). A choice made in Make
-    Room turns its group to Custom. The headers of consumables also set the amount. One grey line
-    says why.
+- **Bags and bank**: one Bag Buddy button in the place of the game's cleanup button (Pack Bags). Bank
+  closed: left click sorts the bags, right click opens Quest Items when there is something to throw
+  away, else Make Room. Bank open: left click packs (what belongs in the bank goes in, what the
+  loadout wants comes out, both sorted); right click has Pack Bags, Sell Run, loadout and locks. A mode
+  picker (Questing, Dungeons & Raids, Crafting, Selling) sits left of the bank's search box. Bottom
+  left: what you would have (bags, and with the bank), and a banker button that shows your bank.
+- **Bag Buddy window** (portrait frame, the game's side tabs):
+  - **Items**: a table of bags and bank (closed: as last seen, `ns.RememberBank`) under group headers,
+    one column per loadout. A cell's icon is the place, a gold frame marks your choice, the tooltip
+    says why, a click opens a menu (Automatic or a place). Group cells set the amount or the whole
+    group; arrows on the header move the group in the sort order; free bag space under each column.
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
   - **Quest Items**: quest items you no longer need.
-- **Bank**: a mode picker (Questing, Dungeons & Raids, Crafting, Selling) and, next to it, **Pack Bags** left of the bank's search box; with Selling the button is **Sell Run**. Pack Bags: what belongs in the bank goes in, what the
-  loadout wants comes out, both are sorted. Right-click: **Sell Run** (what you keep goes into the
-  bank, everything to sell comes out: auction items from the top, vendor items from the bottom).
-- **Vendor**: a button next to the game's Sell All Junk button sells everything marked Sell that a
-  vendor buys (asks first when more than 12, the buyback limit).
+  - **Settings**: all of them; there is no page in the game's settings.
+- **Vendor**: a button next to the game's filter sells everything marked with a coin, after a list of
+  what is sold and for how much (can be turned off).
 - **Item tooltips**: one line for items Bag Buddy would bank or sell, and for the quest items the
   Quest Items tab lists (throw away / maybe not needed), with the reason.
-- **Settings** (Settings > AddOns > Bag Buddy): how Bag Buddy shows itself (marks, tooltip line, locks,
-  minimap button); Sort order on its own page. How Pack Bags packs is all in the Items tab (owner: one
-  place, next to the items).
+- **Another bag addon**: asked once who runs the bags. Keeping the other one (`db.bagMode =
+  "companion"`) leaves Make Room, Quest Items and Settings, and nothing on the bags.
 
 ## Sorting
 
@@ -112,11 +110,14 @@ learn a skill.
 
 ## Data
 
-`BagBuddyDB.groups[group]` = nil (Automatic) | "custom" | "bags" | "bank" | "vendor" | "auction";
-`BagBuddyDB.items[itemID]` = "bags" | "bank" | "vendor" | "auction" (used unless its group is on Automatic);
-`BagBuddyDB.auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
-`BagBuddyDB.bank[Name-Realm]`, `BagBuddyDB.warband` = what the bank held when last open (itemID, bag, slot, count ...);
-`BagBuddyDB.loadout[quest|raid|craft]` = { amounts per group, free = percent }; `pins` = locked slots.
+`BagBuddyDB.loadout[quest|raid|craft]` = { amounts per group, free = percent,
+items = { [itemID] = place }, groups = { [group] = place } } (place: "bags" | "bank" | "vendor" |
+"auction"; nil = Automatic; an item's choice wins over its group's);
+`groupOrder` = your order of the groups; `bagMode` = "full" | "companion";
+`auction[faction]` = { last = time, items = { [itemID] = { [day] = { price, auctions } } } };
+`bank[Name-Realm]`, `warband` = what the bank held when last open; `profMats`, `recipes` = what your
+professions use; `pins` = locked slots. When `schema` changes the settings and choices start over
+and the learned data stays (no migrations before release).
 
 ## Verified game data (Wowhead, Forever data set, December 2026)
 
