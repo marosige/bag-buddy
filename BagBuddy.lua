@@ -25,7 +25,13 @@ ns.DEFAULTS = {
 -- Forever detection (Blizzard's "Camelot" client)
 ns.isForever = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
 
+-- the last lines printed this session, for /bab debug (window build errors end up here)
+ns.printLog = {}
+local LOG_SIZE = 40
+
 function ns.Print(msg)
+    table.insert(ns.printLog, tostring(msg))
+    if #ns.printLog > LOG_SIZE then table.remove(ns.printLog, 1) end
     DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
 end
 
@@ -122,6 +128,7 @@ local HELP = {
     { "/bab sellrun", "at the bank: a sell run (everything to sell into your bags, the rest into the bank)" },
     { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
     { "/bab why <item>", "what Bag Buddy knows about a quest item" },
+    { "/bab debug [what is wrong]", "save a snapshot of your items for finding a bug (then /reload)" },
 }
 
 SLASH_BAGBUDDY1 = "/bab"
@@ -151,6 +158,8 @@ SlashCmdList["BAGBUDDY"] = function(msg)
     elseif cmd == "mode" then
         ns.SetLoadoutMode(ns.NextLoadout())
         ns.Print("loadout: " .. ns.LoadoutLabel() .. ".")
+    elseif cmd == "debug" then
+        ns.DebugDump(rest)
     elseif cmd == "why" then
         ns.ExplainItem(rest)
     elseif cmd == "" then

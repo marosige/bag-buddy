@@ -127,7 +127,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Exceptions.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "Options.lua")
+          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "Options.lua", "Debug.lua")
 
 
 def main():
@@ -723,6 +723,14 @@ def main():
     assert shape.tabs[1].bag == 6 and shape.tabs[1].size == 6, shape.tabs[1]
     assert sorted(e.itemID for slots in shape["items"].values() for e in slots.values()) == held
     assert ns.BankLayout("warband") is None
+
+    # /bab debug: every item with its facts and each loadout's verdict, plain values only
+    dump = ns.DebugDump("test note")
+    assert dump.note == "test note" and not list(dump.errors.values()), list(dump.errors.values())
+    slots = list(dump["items"].slots.values())
+    assert slots and all(s.verdict.quest.place and s.verdict.craft.group for s in slots)
+    assert all(dump["items"].facts[s.itemID] for s in slots), [s.itemID for s in slots]
+    assert ns.db.debug.note == "test note"
 
     # the Rules tab: a sentence for every group in every loadout; rules and amounts you set, and reset
     for grp in ns.GROUPS.values():
