@@ -1,55 +1,39 @@
 --[[
-Bag Buddy - the Items tab: everything in your bags (and the bank, while it is open) under its group,
-with where it belongs and why. Every group header has the game's own dropdown: Automatic (the rows
-show the rules' choice and can't be changed), Custom (choose for each row, automatic by default),
-or Keep in bags / Store in bank / Sell to vendor / Sell at auction for the whole group (rows can still
-differ). Groups you carry an amount of (food, potions ...) also say how many stacks, for the loadout
-chosen at the top. Under it the rest of how Pack Bags packs: free bag space, when the auction house is
-worth it, and (hybrids) which gear is yours. One place for all of it, none in the settings.
+Bag Buddy - the Items tab: a table of everything in your bags and bank under its group, the item on
+the left, one column per loadout (Questing, Dungeons & Raids, Crafting). A cell's icon is where the
+item goes in that loadout; a gold frame means your own choice, none means Bag Buddy decides (hover to
+see why, click to change). The group rows do the same for a whole group, show how many stacks you
+carry of it, and move the group up or down (the sort follows). Free bag space is under each column.
+The loadout in use is marked.
 ]]
 
 local ADDON, ns = ...
 
-local HEADER_H, ROW_H = 30, 40
+local HEADER_H, ROW_H = 30, 34
 local CONTENT_W = 512
+local NAME_W = 200
+local COL = { 288, 372, 456 }      -- the centres of the loadout columns, in the list
+local CELL = 22
 local CHOICES = { "bags", "bank", "vendor", "auction" }
-local PLACE_COLOR = { bags = "ffffffff", stay = "ffc8c8c8", bank = "ffffd100", sell = "ffff8040" }
--- the same, dimmed, in a row you can't change (its group is on Automatic)
-local PLACE_DIM = { bags = "ff9d9d9d", stay = "ff9d9d9d", bank = "ffa38a2a", sell = "ffa3603a" }
-
--- how many stacks a group's dropdown offers (-1 = all)
-local AMOUNTS = { best = { 0, 1, 2, 3, 4, 6, -1 }, each = { 0, 1, 2, 3, -1 } }
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
-local ROLES = { { "both", "Melee and caster" }, { "melee", "Melee" }, { "caster", "Caster" } }
--- the game's own icons for the settings
-local ICONS = "Interface\\Icons\\"
-local LOADOUT_ICON = { quest = "Interface\\GossipFrame\\AvailableQuestIcon", raid = ICONS .. "INV_Misc_Head_Dragon_01",
-    craft = ICONS .. "Trade_BlackSmithing" }
-local function Inline(icon) return "|T" .. icon .. ":14:14|t " end
-
--- an icon in a thin gold frame
-local function Icon(parent, size, texture)
-    local tex = parent:CreateTexture(nil, "ARTWORK")
-    tex:SetSize(size, size)
-    tex:SetTexture(texture)
-    if texture:find("Icons", 1, true) then tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
-    local border = parent:CreateTexture(nil, "OVERLAY")
-    border:SetPoint("TOPLEFT", tex, "TOPLEFT", -1, 1)
-    border:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", 1, -1)
-    border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    border:SetVertexColor(0.82, 0.66, 0.22)
-    return tex
-end
+local AMOUNTS = { best = { 0, 1, 2, 3, 4, 6, -1 }, each = { 0, 1, 2, 3, -1 } }
+local SHORT = { quest = "Questing", raid = "Raid", craft = "Crafting" }
+local ICON = {
+    bags = "Interface\\Icons\\INV_Misc_Bag_08",
+    bank = "Interface\\Minimap\\Tracking\\Banker",
+    vendor = "Interface\\MoneyFrame\\UI-GoldIcon",
+    auction = "Interface\\AddOns\\BagBuddy\\gavel.tga",
+    stay = "Interface\\Buttons\\LockButton-Locked-Up",
+}
 
 local window
 local headers, rows = {}, {}
 local collapsed = {}
 
-local function PlaceText(place, e, dim)
-    local text = ns.PLACE_TEXT[place] or place
-    if place == "sell" and e and e.sellTo then text = ns.PLACE_TEXT[e.sellTo == "ah" and "auction" or "vendor"] end
-    if place == "vendor" or place == "auction" then place = "sell" end
-    return "|c" .. ((dim and PLACE_DIM or PLACE_COLOR)[place] or "ffffffff") .. text .. "|r"
+-- "bags" | "bank" | "vendor" | "auction" | "stay" of a decided entry
+local function Kind(e)
+    if e.place == "sell" then return e.sellTo == "ah" and "auction" or "vendor" end
+    return e.place
 end
 
 local function AmountText(group, n)
@@ -62,11 +46,13 @@ local function AmountText(group, n)
 end
 
 ---------------------------------------------------------------------------
--- The list: one row per item and place, under its group
+-- The data: one row per item, with what each loadout does with it
 ---------------------------------------------------------------------------
 
 local function Collect()
     local bags = ns.CarriedBags()
+    local carried = {}
+    for _, b in ipairs(bags) do carried[b] = true end
     local bankOpen = ns.BankOpen()
     if bankOpen then
         local types = Enum and Enum.BankType or {}
@@ -74,63 +60,94 @@ local function Collect()
             for _, b in ipairs(ns.BankBags(t)) do table.insert(bags, b) end
         end
     end
-    local inBank, carried = {}, #ns.CarriedBags()
-    for i, b in ipairs(bags) do
-        if i > carried then inBank[b] = true end
-    end
     -- bank closed: what it held when you last saw it
     local remembered = not bankOpen and ns.RememberedBank() or nil
-    for _, e in ipairs(remembered or {}) do inBank[e.bag] = true end
-    local entries = ns.Evaluate(bags, nil, remembered)
-    local byKey, groups = {}, {}
-    for _, e in ipairs(entries) do
-        local where = inBank[e.bag] and "bank" or "bags"
-        local key = e.itemID .. ":" .. e.place .. ":" .. where
-        local row = byKey[key]
-        if row then
-            row.count = row.count + e.count
-        else
-            row = { itemID = e.itemID, link = e.link, icon = e.icon, count = e.count, place = e.place,
-                reason = e.reason, yours = e.yours, group = e.group, sellTo = e.sellTo, inBank = where == "bank",
-                bag = e.bag, slot = e.slot, name = e.f.name or "", quality = e.quality,
-                value = e.f.price or 0, ah = ns.AHPrice and ns.AHPrice(e.itemID), entry = e }
-            byKey[key] = row
-            groups[e.group] = groups[e.group] or {}
-            table.insert(groups[e.group], row)
+    local byID, order = {}, {}
+    local active = ns.LoadoutMode()
+    for _, l in ipairs(ns.LOADOUTS) do
+        for _, e in ipairs(ns.Evaluate(bags, ns.Context(l.key), remembered)) do
+            local row = byID[e.itemID]
+            if not row then
+                row = { itemID = e.itemID, link = e.link, icon = e.icon, name = e.f.name or "",
+                    modes = {}, count = 0, banked = 0 }
+                byID[e.itemID] = row
+                table.insert(order, row)
+            end
+            local m = row.modes[l.key]
+            if not m then
+                m = { slots = {}, entry = e }
+                row.modes[l.key] = m
+            end
+            local kind = Kind(e)
+            m.slots[kind] = (m.slots[kind] or 0) + 1
+            if kind == "bags" then m.entry = e end
+            if l.key == active then
+                row.count = row.count + e.count
+                if not carried[e.bag] then row.banked = row.banked + e.count end
+            end
         end
     end
-    return groups, entries, bankOpen, inBank, remembered ~= nil
-end
-
-local function Matches(row, search)
-    return search == "" or row.name:lower():find(search, 1, true) ~= nil
+    for _, row in ipairs(order) do
+        row.entry = (row.modes[active] or row.modes.quest).entry
+        row.group = row.entry.group
+    end
+    return order, bankOpen, remembered ~= nil
 end
 
 ---------------------------------------------------------------------------
 -- Frames
 ---------------------------------------------------------------------------
 
-local function Dropdown(parent, width)
-    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
-    if not ok then return nil end
-    dd:SetWidth(width)
-    return dd
+local function Menu(owner, title, fill)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(title)
+        fill(root)
+    end)
 end
 
--- the place dropdown of a row or a header: get() = your choice or nil, set(place or nil),
--- shown() = the text to show; first = the label of "no choice", custom = offer Custom (headers)
-local function SetupPlaceMenu(dd, get, set, shown, first, custom)
-    dd:SetupMenu(function(_, root)
-        root:CreateRadio(first(), function() return get() == nil end, function() set(nil) end)
-        if custom then
-            root:CreateRadio("Custom", function() return get() == "custom" end, function() set("custom") end)
-            if root.CreateDivider then root:CreateDivider() end
-        end
-        for _, place in ipairs(CHOICES) do
-            root:CreateRadio(ns.PLACE_TEXT[place], function() return get() == place end, function() set(place) end)
-        end
+local function Places(root, get, set, first)
+    root:CreateRadio(first, function() return get() == nil end, function() set(nil) end)
+    for _, place in ipairs(CHOICES) do
+        root:CreateRadio(ns.PLACE_TEXT[place], function() return get() == place end, function() set(place) end)
+    end
+end
+
+-- a cell: an icon or a short text, with a gold frame when it is your own choice
+local function Cell(parent)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetSize(64, CELL + 4)
+    c.icon = c:CreateTexture(nil, "ARTWORK")
+    c.icon:SetSize(CELL - 4, CELL - 4)
+    c.icon:SetPoint("CENTER")
+    c.frame = c:CreateTexture(nil, "OVERLAY")
+    c.frame:SetPoint("TOPLEFT", c.icon, "TOPLEFT", -3, 3)
+    c.frame:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 3, -3)
+    c.frame:SetTexture("Interface\\Common\\WhiteIconFrame")
+    c.frame:SetVertexColor(1, 0.82, 0)
+    c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    c.text:SetPoint("CENTER")
+    c:SetScript("OnEnter", function(self)
+        if not self.tip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        self.tip(GameTooltip)
+        GameTooltip:Show()
     end)
-    dd:SetSelectionText(function() return shown() end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    c:SetScript("OnClick", function(self) if self.click then self.click(self) end end)
+    return c
+end
+
+local function SetCell(c, kind, own, text)
+    if kind then
+        c.icon:SetTexture(ICON[kind])
+        c.icon:SetShown(true)
+        c.text:SetText("")
+    else
+        c.icon:SetShown(false)
+        c.text:SetText(text or "")
+    end
+    c.frame:SetShown(own and kind ~= nil or false)
 end
 
 local function Header(i)
@@ -144,49 +161,73 @@ local function Header(i)
         bg:SetColorTexture(1, 1, 1, 0.08)
         local text = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         text:SetPoint("LEFT", 8, 0)
-        h.SetHeaderText = function(self, t) text:SetText(t) end
+        h.SetHeaderText = function(_, t) text:SetText(t) end
     end
     h:SetSize(CONTENT_W, HEADER_H - 2)
-    if h.SetTitleColor and NORMAL_FONT_COLOR and HIGHLIGHT_FONT_COLOR then
-        h:SetTitleColor(false, NORMAL_FONT_COLOR)
-        h:SetTitleColor(true, HIGHLIGHT_FONT_COLOR)
-    end
     h:SetScript("OnClick", function(self)
         collapsed[self.group] = not collapsed[self.group]
         ns.RefreshItems()
     end)
-    h:SetScript("OnEnter", function(self) if self.CheckHighlightTitle then self:CheckHighlightTitle(true) end end)
-    h:SetScript("OnLeave", function(self) if self.CheckHighlightTitle then self:CheckHighlightTitle(false) end end)
-
-    h.place = Dropdown(h, 136)
-    if h.place then
-        h.place:SetPoint("RIGHT", h, "RIGHT", -32, -1)
-        SetupPlaceMenu(h.place,
-            function() return ns.db.groups[h.group] end,
-            function(place) ns.SetGroupPlace(h.group, place) end,
-            function()
-                local own = ns.db.groups[h.group]
-                if own == "custom" then return "Custom" end
-                return own and PlaceText(own) or "Automatic"
-            end,
-            function() return "Automatic" end, true)
-    end
-    h.amount = Dropdown(h, 120)
-    if h.amount then
-        h.amount:SetPoint("RIGHT", h.place or h, h.place and "LEFT" or "RIGHT", -8, 0)
-        h.amount:SetupMenu(function(_, root)
-            local g = ns.GROUP[h.group]
-            if not (g and g.amount) then return end
-            root:CreateTitle(ns.LoadoutLabel())
-            for _, n in ipairs(AMOUNTS[g.amount]) do
-                root:CreateRadio(AmountText(h.group, n), function() return ns.Amount(h.group) == n end,
-                    function() ns.SetAmount(h.group, n) end)
+    local function Arrow(direction, x, step)
+        local b = CreateFrame("Button", nil, h)
+        b:SetSize(20, 20)
+        b:SetPoint("LEFT", x, 0)
+        local art = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. direction .. "Button-"
+        b:SetNormalTexture(art .. "Up")
+        b:SetPushedTexture(art .. "Down")
+        b:SetDisabledTexture(art .. "Disabled")
+        b:SetHighlightTexture(art .. "Highlight", "ADD")
+        b:SetScript("OnClick", function()
+            local other = h.neighbour and h.neighbour[step]
+            if other then
+                ns.MoveGroup(h.group, other)
+                ns.Fire("rulesChanged")
             end
         end)
-        h.amount:SetSelectionText(function() return AmountText(h.group, ns.Amount(h.group)) end)
+        return b
+    end
+    h.up = Arrow("Up", 186, -1)
+    h.down = Arrow("Down", 208, 1)
+    h.cells = {}
+    for n = 1, #ns.LOADOUTS do
+        h.cells[n] = Cell(h)
+        h.cells[n]:SetPoint("CENTER", h, "LEFT", COL[n], 0)
     end
     headers[i] = h
     return h
+end
+
+local function FillHeader(h, group)
+    local g = ns.GROUP[group]
+    for n, l in ipairs(ns.LOADOUTS) do
+        local mode, c = l.key, h.cells[n]
+        local place = ns.db.loadout[mode].groups[group]
+        local amount = g.amount and ns.Amount(group, mode)
+        SetCell(c, place, true, amount and (amount < 0 and "all" or tostring(amount)) or "|cff808080auto|r")
+        c.tip = function(tip)
+            tip:SetText(l.label .. ": " .. g.label)
+            if place then
+                tip:AddLine("Your choice for the whole group: " .. ns.PLACE_TEXT[place], 1, 0.82, 0, true)
+            else
+                if amount then tip:AddLine(AmountText(group, amount), 1, 1, 1) end
+                tip:AddLine("Automatic.", 1, 1, 1)
+            end
+            tip:AddLine("Click to change.", 0.6, 0.6, 0.6)
+        end
+        c.click = function(owner)
+            Menu(owner, l.label .. ": " .. g.label, function(root)
+                if g.amount then
+                    for _, num in ipairs(AMOUNTS[g.amount]) do
+                        root:CreateRadio(AmountText(group, num), function() return ns.Amount(group, mode) == num end,
+                            function() ns.SetAmount(group, num, mode) end)
+                    end
+                    root:CreateDivider()
+                end
+                Places(root, function() return ns.db.loadout[mode].groups[group] end,
+                    function(p) ns.SetGroupPlace(group, p, mode) end, "Automatic")
+            end)
+        end
+    end
 end
 
 local function Row(i)
@@ -197,8 +238,8 @@ local function Row(i)
     row.bg:SetAllPoints()
 
     local icon = CreateFrame("Button", nil, row)
-    icon:SetSize(30, 30)
-    icon:SetPoint("LEFT", 10, 0)
+    icon:SetSize(28, 28)
+    icon:SetPoint("LEFT", 8, 0)
     icon.tex = icon:CreateTexture(nil, "ARTWORK")
     icon.tex:SetAllPoints()
     icon.count = icon:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
@@ -208,56 +249,59 @@ local function Row(i)
         if not r then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if r.link then GameTooltip:SetHyperlink(r.link) else GameTooltip:SetItemByID(r.itemID) end
+        if r.banked > 0 then GameTooltip:AddLine(r.banked .. " in the bank.", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
     end)
     icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row.icon = icon
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -1)
-    row.name:SetWidth(300)
+    row.name:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    row.name:SetWidth(NAME_W)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
-    row.reason = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.reason:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-    row.reason:SetWidth(300)
-    row.reason:SetJustifyH("LEFT")
-    row.reason:SetWordWrap(false)
 
-    row.place = Dropdown(row, 150)
-    if row.place then
-        row.place:SetPoint("RIGHT", row, "RIGHT", -8, 0)
-        SetupPlaceMenu(row.place,
-            function() return row.data and ns.db.items[row.data.itemID] end,
-            function(place) if row.data then ns.SetItemPlace(row.data.itemID, place, row.data.group) end end,
-            function() return row.data and PlaceText(row.data.place, row.data, not row.place:IsEnabled()) or "" end,
-            function()
-                local whole = row.data and ns.db.groups[row.data.group]
-                return (whole == nil or whole == "custom") and "Automatic" or "Same as the group"
-            end)
+    row.cells = {}
+    for n = 1, #ns.LOADOUTS do
+        row.cells[n] = Cell(row)
+        row.cells[n]:SetPoint("CENTER", row, "LEFT", COL[n], 0)
     end
     rows[i] = row
     return row
 end
 
-local function FillRow(row, r, odd)
-    row.data = r
+local function FillRow(row, data, odd)
+    row.data = data
     row.bg:SetColorTexture(1, 1, 1, odd and 0.04 or 0)
-    row.icon.tex:SetTexture(r.icon)
-    row.icon.count:SetText(r.count > 1 and r.count or "")
-    row.name:SetText(r.link or r.name)
-    local reason = r.reason or ""
-    -- what it fetches, both ways, when the auction house was scanned
-    if r.place == "sell" and r.ah then
-        reason = "AH " .. ns.Money(math.floor(r.ah * r.count + 0.5)) .. "   Vendor " .. ns.Money(r.value * r.count)
-            .. (r.yours and ("   " .. reason) or "")
-    end
-    if r.inBank then reason = reason .. "  |cff808080(in the bank)|r" end
-    row.reason:SetText(reason)
-    if row.place then
-        -- a group on Automatic: the rows show the rules' choice, unchangeable
-        row.place:SetEnabled(ns.db.groups[r.group] ~= nil)
-        row.place:GenerateMenu()
+    row.icon.tex:SetTexture(data.icon)
+    row.icon.count:SetText(data.count > 1 and data.count or "")
+    row.name:SetText(data.link or data.name)
+    for n, l in ipairs(ns.LOADOUTS) do
+        local mode, c = l.key, row.cells[n]
+        local m = data.modes[mode]
+        local e = m and m.entry
+        local kind = e and Kind(e)
+        SetCell(c, kind, e and e.yours)
+        c.tip = e and function(tip)
+            tip:SetText(l.label .. ": " .. (ns.PLACE_TEXT[kind] or kind))
+            tip:AddLine(e.yours and "Your choice." or ("Automatic. " .. (e.reason or "")), 1, 1, 1, true)
+            local split = {}
+            for _, k in ipairs({ "bags", "bank", "vendor", "auction", "stay" }) do
+                if m.slots[k] then table.insert(split, m.slots[k] .. " " .. (ns.PLACE_TEXT[k] or k):lower()) end
+            end
+            if #split > 1 then tip:AddLine("Stacks: " .. table.concat(split, ", ") .. ".", 0.8, 0.8, 0.8, true) end
+            local ah = ns.AHPrice and ns.AHPrice(data.itemID)
+            if ah then
+                tip:AddLine("AH " .. ns.Money(ah) .. "   Vendor " .. ns.Money(e.f.price or 0) .. " each", 0.8, 0.8, 0.8)
+            end
+            tip:AddLine("Click to change.", 0.6, 0.6, 0.6)
+        end
+        c.click = function(owner)
+            Menu(owner, l.label .. ": " .. data.name, function(root)
+                Places(root, function() return ns.db.loadout[mode].items[data.itemID] end,
+                    function(p) ns.SetItemPlace(data.itemID, p, data.group, mode) end, "Automatic")
+            end)
+        end
     end
     row:Show()
 end
@@ -266,188 +310,125 @@ end
 -- Refresh
 ---------------------------------------------------------------------------
 
-local function Summary(entries, bankOpen, inBank, remembered)
-    local toBank, toBags, sell, worth = 0, 0, 0, 0
-    for _, e in ipairs(entries) do
-        local banked = inBank[e.bag]
-        if not banked and (e.place == "bank" or e.sellTo == "ah") then toBank = toBank + 1 end
-        if banked and e.place == "bags" then toBags = toBags + 1 end
-        if not banked and e.sellTo == "vendor" then
-            sell = sell + 1
-            worth = worth + (e.f.price or 0) * e.count
-        end
-    end
+local function Summary(bankOpen, remembered)
     local free, total = ns.FreeSlots()
-    local parts = { string.format("Bags: %d of %d slots used.", total - free, total) }
-    if toBank > 0 then table.insert(parts, string.format("%d for the bank.", toBank)) end
-    if (bankOpen or remembered) and toBags > 0 then table.insert(parts, string.format("%d to take out.", toBags)) end
-    if sell > 0 then table.insert(parts, string.format("%d to sell (%s).", sell, ns.Money(worth))) end
+    local text = string.format("Bags: %d of %d slots used.", total - free, total)
     if not bankOpen then
-        table.insert(parts, remembered and "|cff808080Bank as you last saw it.|r"
-            or "|cff808080Visit your bank once to see it here too.|r")
+        text = text .. "  |cff808080" .. (remembered and "Bank as you last saw it." or
+            "Visit your bank once to see it here too.") .. "|r"
     end
-    return table.concat(parts, "  ")
+    return text
 end
 
 function ns.RefreshItems()
     if not (window and window:IsShown()) then return end
-    local groups, entries, bankOpen, inBank, remembered = Collect()
+    local list, bankOpen, remembered = Collect()
     local search = (window.search:GetText() or ""):lower()
-    local y, h, r = 0, 0, 0
+    local byGroup = {}
+    for _, row in ipairs(list) do
+        if search == "" or row.name:lower():find(search, 1, true) then
+            byGroup[row.group] = byGroup[row.group] or {}
+            table.insert(byGroup[row.group], row)
+        end
+    end
     -- the groups and their rows in the order your bags are sorted
     local order = {}
-    for _, g in ipairs(ns.GROUPS) do table.insert(order, g) end
-    table.sort(order, function(a, b)
-        local x = a.key == "junk" and math.huge or ns.GroupRank(a.key)
-        local y = b.key == "junk" and math.huge or ns.GroupRank(b.key)
-        return x < y
-    end)
+    for _, key in ipairs(ns.GroupList()) do
+        if byGroup[key] and key ~= "junk" then table.insert(order, key) end
+    end
+    if byGroup.junk then table.insert(order, "junk") end
     local discard = ns.DiscardSet()
-    for _, g in ipairs(order) do
-        local list = {}
-        for _, row in ipairs(groups[g.key] or {}) do
-            if Matches(row, search) then table.insert(list, row) end
-        end
-        if #list > 0 then
-            ns.SortAsBags(list, function(row) return row.entry end, discard)
-            h = h + 1
-            local header = Header(h)
-            header.group = g.key
-            header:SetPoint("TOPLEFT", 0, -y)
-            header:SetHeaderText(g.label .. "  |cff808080" .. #list .. "|r")
-            if header.CollapseButton then header.CollapseButton:UpdateCollapsedState(collapsed[g.key]) end
-            if header.place then header.place:GenerateMenu() end
-            if header.amount then
-                header.amount:SetShown(g.amount ~= nil)
-                header.amount:GenerateMenu()
+    local y, h, r = 0, 0, 0
+    for i, key in ipairs(order) do
+        local group = byGroup[key]
+        ns.SortAsBags(group, function(row) return row.entry end, discard)
+        h = h + 1
+        local header = Header(h)
+        header.group = key
+        header.neighbour = { [-1] = order[i - 1], [1] = order[i + 1] ~= "junk" and order[i + 1] or nil }
+        header:SetPoint("TOPLEFT", 0, -y)
+        header:SetHeaderText(ns.GROUP[key].label .. "  |cff808080" .. #group .. "|r")
+        if header.CollapseButton then header.CollapseButton:UpdateCollapsedState(collapsed[key]) end
+        header.up:SetShown(key ~= "junk")
+        header.down:SetShown(key ~= "junk")
+        header.up:SetEnabled(header.neighbour[-1] ~= nil)
+        header.down:SetEnabled(header.neighbour[1] ~= nil)
+        FillHeader(header, key)
+        header:Show()
+        y = y + HEADER_H
+        if not collapsed[key] then
+            for k, data in ipairs(group) do
+                r = r + 1
+                local row = Row(r)
+                row:SetPoint("TOPLEFT", 0, -y)
+                FillRow(row, data, k % 2 == 0)
+                y = y + ROW_H
             end
-            header:Show()
-            y = y + HEADER_H
-            if not collapsed[g.key] then
-                for k, data in ipairs(list) do
-                    r = r + 1
-                    local row = Row(r)
-                    row:SetPoint("TOPLEFT", 0, -y)
-                    FillRow(row, data, k % 2 == 0)
-                    y = y + ROW_H
-                end
-            end
-            y = y + 4
         end
+        y = y + 4
     end
     for i = h + 1, #headers do headers[i]:Hide() end
     for i = r + 1, #rows do rows[i]:Hide() end
+    for n, l in ipairs(ns.LOADOUTS) do
+        local col = window.columns[n]
+        local on = ns.LoadoutMode() == l.key
+        col.title:SetText((on and "|cffffd100" or "|cff9d9d9d") .. SHORT[l.key] .. "|r")
+        col.mark:SetShown(on)
+        col.free.text:SetText("Free " .. ns.FreePercent(l.key) .. "%")
+    end
     window.content:SetHeight(math.max(1, y))
     window.empty:SetShown(h == 0)
     window.empty:SetText(search ~= "" and "No item matches your search." or "Your bags are empty.")
-    window.summary:SetText(Summary(entries, bankOpen, inBank, remembered))
-    for _, dd in ipairs(window.dropdowns) do dd:GenerateMenu() end
+    window.summary:SetText(Summary(bankOpen, remembered))
 end
 
-local function Percent(n) return tostring(n) .. "%" end
+-- the title of a loadout column: its name (the one in use marked) and its free bag space
+local function Column(f, n, l)
+    local x = 12 + COL[n]
+    local col = {}
+    col.mark = f:CreateTexture(nil, "ARTWORK")
+    col.mark:SetSize(76, 40)
+    col.mark:SetPoint("TOP", f, "TOPLEFT", x, -30)
+    col.mark:SetColorTexture(1, 0.82, 0, 0.12)
+    col.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    col.title:SetPoint("TOP", f, "TOPLEFT", x, -34)
+    col.free = CreateFrame("Button", nil, f)
+    col.free:SetSize(76, 16)
+    col.free:SetPoint("TOP", f, "TOPLEFT", x, -52)
+    col.free.text = col.free:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    col.free.text:SetPoint("CENTER")
+    col.free:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    col.free:SetScript("OnClick", function(self)
+        Menu(self, "Free bag space: " .. l.label, function(root)
+            for _, p in ipairs(FREE_STEPS) do
+                root:CreateRadio(p .. "%", function() return ns.FreePercent(l.key) == p end,
+                    function() ns.SetFreePercent(p, l.key) end)
+            end
+        end)
+    end)
+    return col
+end
 
 local function CreateItemsWindow()
     local f = ns.CreateWindow("BagBuddyItemsWindow", "Bag Buddy", "items")
     window = f
 
-    f.dropdowns = {}
-    -- the settings of Pack Bags, in a box of their own: a label over each dropdown, two to a row
-    local box = CreateFrame("Frame", nil, f)
-    box:SetPoint("TOPLEFT", 70, -28)
-    box:SetSize(478, 118)
-    local ok, border = pcall(CreateFrame, "Frame", nil, box, "InsetFrameTemplate")
-    if ok and border then
-        border:SetAllPoints()
-        border:SetFrameLevel(box:GetFrameLevel())
-    else
-        local bg = box:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0, 0, 0, 0.25)
-    end
-    local logo = Icon(box, 18, ICONS .. "INV_Misc_Bag_08")
-    logo:SetPoint("TOPLEFT", 12, -8)
-    local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("LEFT", logo, "RIGHT", 7, 0)
-    title:SetText("Pack Bags")
-    local line = box:CreateTexture(nil, "ARTWORK")
-    line:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    line:SetPoint("RIGHT", box, "RIGHT", -12, 0)
-    line:SetHeight(1)
-    line:SetColorTexture(0.82, 0.66, 0.22, 0.5)
-
-    local function Add(col, row, icon, label, menu, text)
-        local x, y = 14 + col * 232, -32 - row * 42
-        local tex = Icon(box, 30, icon)
-        tex:SetPoint("TOPLEFT", x, y - 4)
-        local caption = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        caption:SetPoint("TOPLEFT", x + 38, y)
-        caption:SetText(label)
-        local dd = Dropdown(box, 180)
-        if not dd then return nil end
-        dd:SetPoint("TOPLEFT", x + 37, y - 12)
-        dd:SetupMenu(menu)
-        dd:SetSelectionText(text)
-        table.insert(f.dropdowns, dd)
-        return dd
-    end
-
-    Add(0, 0, ICONS .. "INV_Misc_Map_01", "Loadout", function(_, root)
-        for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(Inline(LOADOUT_ICON[l.key]) .. l.label, function() return ns.LoadoutMode() == l.key end,
-                function() ns.SetLoadoutMode(l.key) end)
-        end
-    end, function() return Inline(LOADOUT_ICON[ns.LoadoutMode()]) .. ns.LoadoutLabel() end)
-
-    Add(1, 0, ICONS .. "INV_Misc_Bag_10", "Keep this much of your bags free", function(_, root)
-        for _, n in ipairs(FREE_STEPS) do
-            root:CreateRadio(n .. "%", function() return ns.FreePercent() == n end, function() ns.SetFreePercent(n) end)
-        end
-    end, function() return ns.FreePercent() .. "%" end)
-
-    Add(0, 1, ICONS .. "INV_Misc_Coin_01", "Sell at auction if it pays more by", function(_, root)
-        local money = GetMoney and GetMoney() or 0
-        for _, n in ipairs(ns.AH_SHARES) do
-            root:CreateRadio(Percent(n) .. " of your money |cff808080(" .. ns.Money(ns.AHMinGain(money, n)) .. ")|r",
-                function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
-        end
-    end, function()
-        local money = GetMoney and GetMoney() or 0
-        return Percent(ns.AHShare()) .. "  |cffffffff(" .. ns.Money(ns.AHMinGain(money, ns.AHShare())) .. ")|r"
-    end)
-
-    local _, class = UnitClass("player")
-    if ns.HYBRID[class] then
-        Add(1, 1, ICONS .. "INV_Chest_Chain", "Gear for", function(_, root)
-            for _, r in ipairs(ROLES) do
-                root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
-                    function() ns.SetGearRole(r[1]) end)
-            end
-        end, function()
-            for _, r in ipairs(ROLES) do
-                if r[1] == (ns.db.gearRole or "both") then return r[2] end
-            end
-        end)
-    end
-
     local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
-    search:SetSize(200, 20)
-    search:SetPoint("TOPLEFT", 18, -152)
+    search:SetSize(160, 20)
+    search:SetPoint("TOPLEFT", 76, -40)
     search:SetScript("OnTextChanged", function(self)
         if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
         ns.RefreshItems()
     end)
     f.search = search
 
-    local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    intro:SetPoint("LEFT", search, "RIGHT", 12, 0)
-    intro:SetPoint("RIGHT", f, "RIGHT", -14, 0)
-    intro:SetJustifyH("LEFT")
-    intro:SetText("Where each item belongs, and why. Set a group to Custom to choose for each item.")
+    f.columns = {}
+    for n, l in ipairs(ns.LOADOUTS) do f.columns[n] = Column(f, n, l) end
 
     local inset = f.Inset
     if inset then
         inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", 8, -180)
+        inset:SetPoint("TOPLEFT", 8, -74)
         inset:SetPoint("BOTTOMRIGHT", -6, 40)
     end
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -455,7 +436,7 @@ local function CreateItemsWindow()
         scroll:SetPoint("TOPLEFT", inset, "TOPLEFT", 4, -4)
         scroll:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -26, 4)
     else
-        scroll:SetPoint("TOPLEFT", 14, -184)
+        scroll:SetPoint("TOPLEFT", 12, -78)
         scroll:SetPoint("BOTTOMRIGHT", -34, 44)
     end
     local content = CreateFrame("Frame", nil, scroll)

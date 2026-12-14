@@ -1,49 +1,56 @@
 --[[
-Bag Buddy - the order of the sort: what you keep from the top, by group (Rules.lua); from the bottom
-what goes to the bank, what you sell, the junk last. db.sortOrder is your own order of the groups
-(a list of ns.SORT_GROUPS keys), when you changed it.
+Bag Buddy - the order of the groups: what you keep from the top, by group (Rules.lua); from the
+bottom what goes to the bank, what you sell, the junk last. db.groupOrder is your own order (a list of
+ns.GROUPS keys), when you moved a group on the Items tab.
 ]]
 
 local ADDON, ns = ...
 
-local BY_KEY = {}
-for i, g in ipairs(ns.SORT_GROUPS) do
-    g.index = i
-    BY_KEY[g.key] = g
-end
+local POSITION = {}
+for i, g in ipairs(ns.SORT_GROUPS) do POSITION[g.key] = i end
 
--- the sort group keys in the order in use; a key missing from a saved list goes to its default place
-function ns.SortOrderList()
+local default = {}
+for _, g in ipairs(ns.GROUPS) do table.insert(default, g.key) end
+table.sort(default, function(a, b)
+    local x, y = ns.GROUP[a], ns.GROUP[b]
+    local p, q = POSITION[x.sort], POSITION[y.sort]
+    if p ~= q then return p < q end
+    return x.index < y.index
+end)
+
+-- the group keys in the order in use; a key missing from a saved list goes to its default place
+function ns.GroupList()
     local list, seen = {}, {}
-    for _, key in ipairs(ns.db.sortOrder or {}) do
-        if BY_KEY[key] and not seen[key] then
+    for _, key in ipairs(ns.db and ns.db.groupOrder or {}) do
+        if ns.GROUP[key] and not seen[key] then
             table.insert(list, key)
             seen[key] = true
         end
     end
-    for _, g in ipairs(ns.SORT_GROUPS) do
-        if not seen[g.key] then table.insert(list, math.min(g.index, #list + 1), g.key) end
+    for i, key in ipairs(default) do
+        if not seen[key] then table.insert(list, math.min(i, #list + 1), key) end
     end
     return list
 end
 
--- rank of an item group (Rules.lua's ns.GROUPS) in the order in use: smaller sorts first
+-- rank of a group: smaller sorts first
 function ns.GroupRank(group)
-    local g = ns.GROUP[group] or ns.GROUP.other
-    local position = BY_KEY[g.sort].index
-    if ns.db.sortOrder then
-        for i, key in ipairs(ns.SortOrderList()) do
-            if key == g.sort then position = i end
-        end
+    local key = ns.GROUP[group] and group or "other"
+    for i, k in ipairs(ns.GroupList()) do
+        if k == key then return i end
     end
-    return position * 100 + g.index
+    return 99
 end
 
--- dir: -1 up, 1 down
-function ns.MoveSortGroup(index, dir)
-    local list = ns.SortOrderList()
-    local other = index + dir
-    if not list[index] or not list[other] then return end
-    list[index], list[other] = list[other], list[index]
-    ns.db.sortOrder = list
+-- swaps two groups' places
+function ns.MoveGroup(key, other)
+    local list = ns.GroupList()
+    local a, b
+    for i, k in ipairs(list) do
+        if k == key then a = i end
+        if k == other then b = i end
+    end
+    if not (a and b) then return end
+    list[a], list[b] = list[b], list[a]
+    ns.db.groupOrder = list
 end

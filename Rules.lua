@@ -410,7 +410,8 @@ end
 
 local moneySeen = 0   -- your money when the places were last worked out
 
-function ns.Context()
+function ns.Context(mode)
+    mode = mode or ns.LoadoutMode()
     local _, class = UnitClass("player")
     local profs, byName = ns.Professions()
     local cache = {}
@@ -423,9 +424,9 @@ function ns.Context()
         profs = profs,
         profByName = byName,
         role = ns.db.gearRole or "both",
-        mode = ns.LoadoutMode(),
-        items = ns.db.items,
-        groups = ns.db.groups,
+        mode = mode,
+        items = ns.db.loadout[mode].items,
+        groups = ns.db.loadout[mode].groups,
         mats = ns.db.profMats[ns.CharKey()],
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
@@ -433,7 +434,7 @@ function ns.Context()
             if cache[loc] == nil then cache[loc] = ns.EquippedIlvl(loc) or false end
             return cache[loc] or nil
         end,
-        Amount = function(group) return ns.Amount(group) end,
+        Amount = function(group) return ns.Amount(group, mode) end,
         AHPrice = function(itemID) return ns.AHPrice and ns.AHPrice(itemID) end,
     }
 end
@@ -686,11 +687,9 @@ function ns.Decide(entries, ctx)
             place, reason = "bank", "Not needed for crafting."
         end
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
-        -- a group on Automatic follows the rules only; Custom or a place for the whole group lets
-        -- you choose for each item (Custom: automatic by default)
+        -- your choice for the item, else for its group, else the rules (all per loadout)
         local whole = ctx.groups[group]
-        local own = whole and ctx.items[e.itemID] or nil
-        if whole == "custom" then whole = nil end
+        local own = ctx.items[e.itemID]
         local choice = own or whole
         if choice then
             e.place, e.yours = choice, true
@@ -915,23 +914,36 @@ end
 -- Your choices
 ---------------------------------------------------------------------------
 
--- a choice for one item; when its group is on Automatic, the group becomes Custom (the other
--- items stay automatic)
-function ns.SetItemPlace(itemID, place, group)
-    ns.db.items[itemID] = place
-    if place and group and ns.db.groups[group] == nil then ns.db.groups[group] = "custom" end
+-- your choice for an item or a group, in one loadout or (no mode) in all of them
+local function EachLoadout(mode, fn)
+    for _, l in ipairs(ns.LOADOUTS) do
+        if not mode or mode == l.key then fn(ns.db.loadout[l.key]) end
+    end
+end
+
+function ns.SetItemPlace(itemID, place, group, mode)
+    EachLoadout(mode, function(l) l.items[itemID] = place end)
     ns.Fire("rulesChanged")
 end
 
-function ns.SetGroupPlace(group, place)
-    ns.db.groups[group] = place
+function ns.SetGroupPlace(group, place, mode)
+    EachLoadout(mode, function(l) l.groups[group] = place end)
     ns.Fire("rulesChanged")
+end
+
+-- have you asked to keep it in your bags, in any loadout?
+function ns.IsKept(itemID)
+    local kept = false
+    EachLoadout(nil, function(l) kept = kept or l.items[itemID] == "bags" end)
+    return kept
 end
 
 function ns.ForgetChoices()
-    wipe(ns.db.items)
-    wipe(ns.db.groups)
-    for _, l in ipairs(ns.LOADOUTS) do wipe(ns.db.loadout[l.key].amounts) end
+    EachLoadout(nil, function(l)
+        wipe(l.items)
+        wipe(l.groups)
+        wipe(l.amounts)
+    end)
     ns.Fire("rulesChanged")
 end
 
@@ -1072,13 +1084,14 @@ end)
 
 ns.On("loaded", function()
     local db = ns.db
-    db.items = db.items or {}       -- [itemID] = "bags" | "bank" | "vendor" | "auction" (not on Automatic groups)
-    db.groups = db.groups or {}     -- [group] = "custom" | "bags" | "bank" | "vendor" | "auction"; nil = Automatic
     db.profMats = db.profMats or {} -- [Name-Realm][profession name] = { [itemID] = true }
     db.loadout = db.loadout or {}
     for _, l in ipairs(ns.LOADOUTS) do
         db.loadout[l.key] = db.loadout[l.key] or {}
         db.loadout[l.key].amounts = db.loadout[l.key].amounts or {}
+        -- [itemID] / [group] = "bags" | "bank" | "vendor" | "auction"; nil = Automatic
+        db.loadout[l.key].items = db.loadout[l.key].items or {}
+        db.loadout[l.key].groups = db.loadout[l.key].groups or {}
         if db.loadout[l.key].free == nil then db.loadout[l.key].free = FREE[l.key] end
     end
 end)

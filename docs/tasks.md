@@ -21,7 +21,7 @@ When all are ticked, delete this file and the auto-continue cron job.
 - [x] 5. Money at the bottom left of the bags and the bank (the game shows yours bottom right): "what you
       would have", always two values: bags only, and bags + (remembered) bank. Vendor prices 100%,
       auction prices -20% for safety.
-- [ ] 6. Items tab: a table, item on the left, one column per loadout (Questing, Dungeons & Raids,
+- [x] 6. Items tab: a table, item on the left, one column per loadout (Questing, Dungeons & Raids,
       Crafting); no loadout switcher at the top. Each cell shows with an icon (hover tooltip) whether it
       is automatic and what it does, or manual and what it is set to. So choices are per loadout. Group
       order can be changed here too (replaces the sort-order settings). All settings live in the Bag Buddy

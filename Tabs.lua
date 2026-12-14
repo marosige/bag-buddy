@@ -1,5 +1,5 @@
 --[[
-Bag Buddy - the Bag Buddy window is three windows of the same size joined by tabs along the bottom,
+Bag Buddy - the Bag Buddy window is four windows of the same size joined by tabs along the bottom,
 the way the game's own windows have them: Items, Make Room, Quest Items. A tab hides this window and
 opens the other one in the same place; the minimap button opens Items, the bag button Quest Items or Make Room.
 ]]
@@ -10,6 +10,7 @@ local TABS = {
     { key = "items", text = "Items", window = "BagBuddyItemsWindow" },
     { key = "room", text = "Make Room", window = "BagBuddyRoomWindow" },
     { key = "quest", text = "Quest Items", window = "BagBuddyCleanupWindow" },
+    { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
 }
 
 local last = "items"
@@ -20,6 +21,8 @@ local function Open(key)
         ns.OpenRoom()
     elseif key == "quest" then
         ns.OpenCleanup()
+    elseif key == "settings" then
+        ns.OpenSettings()
     else
         ns.OpenItems()
     end

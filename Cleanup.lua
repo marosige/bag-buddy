@@ -392,7 +392,7 @@ local RANK = { high = 1, medium = 2, low = 3 }
 function ns.FindUnneeded()
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids = {}, {}
-    local keep = ns.db and ns.db.items or {}
+    local keep = setmetatable({}, { __index = function(_, id) return ns.IsKept(id) and "bags" or nil end })
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)

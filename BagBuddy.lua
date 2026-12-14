@@ -79,8 +79,18 @@ end
 -- Saved variables
 ---------------------------------------------------------------------------
 
+-- what was learned or remembered, not chosen: kept when the settings start over
+local SCHEMA = 2
+local DATA = { "auction", "bank", "warband", "profMats", "recipes", "pins" }
+
 local function InitDB()
     BagBuddyDB = BagBuddyDB or {}
+    if BagBuddyDB.schema ~= SCHEMA then
+        -- (not released: no migrations, old settings and choices are dropped)
+        local fresh = { schema = SCHEMA }
+        for _, key in ipairs(DATA) do fresh[key] = BagBuddyDB[key] end
+        BagBuddyDB = fresh
+    end
     for key, value in pairs(ns.DEFAULTS) do
         if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
     end

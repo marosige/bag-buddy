@@ -127,7 +127,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua")
+          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "Options.lua")
 
 
 def main():
@@ -441,24 +441,20 @@ def main():
     assert one(ctx(), itemID=211527, cls=15) == ("camping", "bags")
     # your own choices beat the rules: one item in a Custom group (or a group with a place of its own)
     e = item(itemID=2589, cls=7, sub=5)
-    decide(ctx(items={2589: "bags"}, groups={"cloth": "custom"}), e)
+    decide(ctx(items={2589: "bags"}), e)
     assert e.place == "bags" and e.yours
     e = item(itemID=2592, cls=7, sub=5)
-    decide(ctx(items={2589: "bags"}, groups={"cloth": "custom"}), e)
+    decide(ctx(items={2589: "bags"}), e)
     assert e.place == "sell" and not e.yours, "Custom: automatic by default"
-    assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "sell", "Automatic: only the rules"
+    assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "bags", "your choice for the item"
     assert one(ctx(items={2589: "bags"}, groups={"cloth": "bank"}), itemID=2589, cls=7, sub=5)[1] == "bags"
     assert one(ctx(groups={"cloth": "bank"}), itemID=2589, cls=7, sub=5)[1] == "bank"
     # a choice for one item turns its Automatic group to Custom
-    db.groups = lua.table()
-    db.items = lua.table()
-    ns.SetItemPlace(2589, "bags", "cloth")
-    assert db.groups["cloth"] == "custom"
-    db.groups["cloth"] = "bank"
-    ns.SetItemPlace(2589, "sell", "cloth")
-    assert db.groups["cloth"] == "bank", "a group's own place stays"
-    db.groups = lua.table()
-    db.items = lua.table()
+    ns.SetItemPlace(2589, "bags", "cloth", "raid")
+    assert db.loadout.raid["items"][2589] == "bags" and db.loadout.quest["items"][2589] is None
+    ns.SetItemPlace(2589, "bank")
+    assert db.loadout.quest["items"][2589] == "bank" and db.loadout.craft["items"][2589] == "bank"
+    ns.SetItemPlace(2589, None)
     assert one(ctx(groups={"healing": "bank"}), cls=0, sub=1, spell=441)[1] == "bank"
     print("ok: rules for classes, professions and levels")
 
@@ -485,8 +481,8 @@ def main():
     cloth = dict(itemID=2589, cls=7, sub=5, price=13, stack=20)
     assert sold(ctx(ah={2589: 20}), count=1, **cloth) == "vendor", "a few copper more is not worth it"
     assert sold(ctx(ah={2589: 60}), count=20, **cloth) == "ah"
-    assert sold(ctx(items={2589: "vendor"}, groups={"cloth": "custom"}, ah={2589: 60}), count=20, **cloth) == "vendor"
-    assert sold(ctx(items={2589: "auction"}, groups={"cloth": "custom"}), count=1, **cloth) == "ah"
+    assert sold(ctx(items={2589: "vendor"}, ah={2589: 60}), count=20, **cloth) == "vendor"
+    assert sold(ctx(items={2589: "auction"}), count=1, **cloth) == "ah"
     assert sold(ctx(groups={"cloth": "auction"}), count=1, **cloth) == "ah"
     # the bar grows with your money: 20 Light Leather, 4s 22c more at auction
     leather = dict(itemID=2318, cls=7, sub=6, price=15, stack=20, count=20)
@@ -586,15 +582,16 @@ def main():
     print("ok: Bag Buddy's order (%d moves)" % moves)
 
     # your own order: quest items right after the camping things
-    for _ in range(5):
-        lst = list(ns.SortOrderList().values())
-        if lst.index("quest") > 2:
-            ns.MoveSortGroup(lst.index("quest") + 1, -1)
-    assert list(ns.SortOrderList().values())[:3] == ["hearthstone", "camping", "quest"], list(ns.SortOrderList().values())
+    for _ in range(40):
+        lst = list(ns.GroupList().values())
+        i = lst.index("quest")
+        if i > lst.index("gathering") + 1:
+            ns.MoveGroup("quest", lst[i - 1])
+    assert ns.GroupRank("quest") == ns.GroupRank("gathering") + 1
     ns.StartSort("bags")
     drive()
     assert names(0)[:5] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Kodo Skin Scroll"], names(0)
-    db.sortOrder = None
+    db.groupOrder = None
     print("ok: custom order")
 
     # the Items tab lists a group the way the bags lie: the sleeping bag before the campfire kit
@@ -875,6 +872,7 @@ def main():
     assert [e.group for e in ns.FindRoom().values()] == ["junk"], "Make Room entries need their group"
     ns.OpenRoom()
     ns.OpenItems()
+    ns.OpenSettings()
     ns.NOTES[7001] = lua.table(verdict="junk", note="Worthless: test")
     ns.OpenCleanup()
     ns.NOTES[7001] = None
