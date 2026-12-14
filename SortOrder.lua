@@ -55,6 +55,14 @@ for _, name in ipairs({ "Mana Well", "Sharpening Wheel", "Enchanted Lute", "Firs
     CAMPING_NAMES[name] = true
 end
 
+-- inside the camping group: the sleeping bag, then the fire (best kit first, then what it needs), the rest
+local CAMPING_RANK = {
+    [211527] = 1,
+    [279974] = 2, [279961] = 3, [279981] = 4,
+    [4471] = 5, [272941] = 5, [11291] = 5, [4470] = 5,
+}
+local CAMPING_REST = 6
+
 function ns.ItemCategory(itemID, classID, name)
     if itemID == HEARTHSTONE then return "hearthstone" end
     if CAMPING_ITEMS[itemID] or (classID == 0 and CAMPING_NAMES[name]) then return "camping" end
@@ -85,6 +93,7 @@ function ns.SortRank(itemID, classID, name)
     local base = itemID == HEARTHSTONE and 0 or CLASS_ORDER[classID] or 50
     if not ns.db.sortOrder then return base end
     local category = ns.ItemCategory(itemID, classID, name)
+    if category == "camping" then base = CAMPING_RANK[itemID] or CAMPING_REST end
     for i, key in ipairs(ns.SortOrderList()) do
         if key == category then return i * 100 + base end
     end

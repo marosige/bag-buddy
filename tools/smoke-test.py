@@ -556,6 +556,9 @@ def main():
     assert keys()[1:3] == ["camping", "consumables"] and sorted(keys()) == sorted(default), keys()
     assert ns.SortRank(6948, 15, "Hearthstone") < ns.SortRank(4470, 7, "Simple Wood") \
         < ns.SortRank(1710, 0, "Greater Healing Potion") < ns.SortRank(3192, 2, "Sword")
+    camp = [ns.SortRank(i, c, n) for i, c, n in ((211527, 15, "Cozy Sleeping Bag"), (279981, 0, "Basic Campfire Kit"),
+        (4470, 7, "Simple Wood"), (279979, 0, "Camp Chair"))]
+    assert camp == sorted(camp) and len(set(camp)) == 4, camp
     assert ns.ItemCategory(1, 0, "Fish Bowl") == "camping" and ns.ItemCategory(1, 12, "Anvil") == "quest"
     # no locks, own order: still ours
     saved_pins, db.pins["Tester-Realm"] = db.pins["Tester-Realm"], lua.table()
