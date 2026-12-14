@@ -63,8 +63,23 @@ function ns.Money(copper)
     return table.concat(parts, " ")
 end
 
+-- what your own things are saved under: the whole name, so characters sharing a first name stay apart
 function ns.CharKey()
-    return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
+    return ns.FullName() .. "-" .. (GetRealmName() or "?")
+end
+
+-- what was saved under the first name alone (up to 0.1.162) is yours: taken over once
+local PER_CHARACTER = { "pins", "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes" }
+function ns.AdoptOldKey()
+    local old, new = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?"), ns.CharKey()
+    if old == new or not ns.db then return end
+    for _, name in ipairs(PER_CHARACTER) do
+        local t = ns.db[name]
+        if type(t) == "table" and t[old] ~= nil then
+            if t[new] == nil then t[new] = t[old] end
+            t[old] = nil
+        end
+    end
 end
 
 -- your name as the game shows it: on Forever a first name and a surname (UnitName's second return
@@ -119,7 +134,9 @@ end
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
+frame:RegisterEvent("PLAYER_LOGIN")   -- (your whole name is known)
 frame:SetScript("OnEvent", function(self, event, name)
+    if event == "PLAYER_LOGIN" then return ns.AdoptOldKey() end
     if name ~= ADDON then return end
     self:UnregisterEvent("ADDON_LOADED")
     InitDB()

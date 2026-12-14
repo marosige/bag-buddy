@@ -1171,10 +1171,32 @@ def main():
     ns.SetLockMode(True)
     assert ns.lockMode
     ns.SetLockMode(False)
+    # the menu under the bag's icon: settings, lock slots, you, then others with their bags and bank
+    lua.execute("""
+        MENU = {}
+        local root = {}
+        function root:CreateButton(text) MENU[#MENU + 1] = text end
+        function root:CreateTitle(text) MENU[#MENU + 1] = text end
+        function root:CreateCheckbox(text) MENU[#MENU + 1] = text; return { SetResponse = function() end } end
+        function root:CreateDivider() end
+        MenuUtil = { CreateContextMenu = function(owner, fill) fill(owner, root) end }
+        MenuResponse = { Close = 1 }
+    """)
+    ns.BagMenuOpen(None)
+    menu = list(g.MENU.values())
+    assert menu[0] == "Bag Buddy settings" and menu[1] == "Lock slots" and any("Alt" in m for m in menu), menu
+    lua.execute("MenuUtil, MENU = nil, nil")
+    # things saved under the first name alone move to the whole name
+    lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")
+    db.pins["Tester-Realm"] = lua.table(x=1)
+    ns.AdoptOldKey()
+    assert db.pins["Tester Smith-Realm"].x == 1 and db.pins["Tester-Realm"] is None
+    db.pins["Tester Smith-Realm"] = None
+    lua.execute("NameUtil = nil")
     # the reagent bag's slots in the combined bag: the frame is that much higher
     before = g.SIZES[5]
     g.SIZES[5] = 14
-    assert ns.ReagentHeight() == 2 * 37 + 5 + 8, ns.ReagentHeight()
+    assert ns.ReagentHeight() == 2 * 37 + 5 + 20, ns.ReagentHeight()
     g.SIZES[5] = 0
     assert ns.ReagentHeight() == 0
     g.SIZES[5] = 14

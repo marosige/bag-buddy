@@ -1,6 +1,6 @@
 --[[
-Bag Buddy - your bank, and your other characters' items, from anywhere: the character button in the
-combined bag's title bar (BagButton.lua) or the bag menu opens a copy of the game's bank window
+Bag Buddy - your bank, and your other characters' items, from anywhere: the menu under the combined bag's icon (BagButton.lua) or the bag menu
+opens a copy of the game's bank window
 (Blizzard_UIPanels_Game/Camelot/BankFrame.xml and the BankPanel it uses) with what the bank held when
 you last saw it (or holds now, when it is open). Every item sits in its own slot as in the bank: eight
 to a row, 88 to a page, the pages as side tabs (another character's bags, then the bank, then the

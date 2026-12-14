@@ -4,11 +4,10 @@ on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: wha
 ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
 On the combined bag the row reads: search box, loadout picker, Pack Bags. The row starts a bit
 earlier, in the gap the game leaves after the portrait (separate bags have no room for the picker:
-there it is in the bag menu). Its title bar gets three buttons on the left, after the bag's round
-icon (owner, like Bagnon's): your character (a menu: your bank, the warband bank, your other characters' items), a
-lock (lock mode) and a gear (Bag Buddy's settings). Owner: with Bag Buddy running the bags the
-game's bag menu has nothing left that makes sense (which bag takes what, what the cleanup skips), so
-the combined bag's icon and title open no menu; and Bag Buddy wants the combined bag.
+there it is in the bag menu). Owner: with Bag Buddy running the bags the game's bag menu has nothing
+left that makes sense (which bag takes what, what the cleanup skips), so the combined bag's icon and
+title open our menu instead: settings, lock slots, then you and your other characters with their
+bags and banks. And Bag Buddy wants the combined bag.
 ]]
 
 local ADDON, ns = ...
@@ -79,18 +78,6 @@ function ns.BagPickerShown()
     return picker ~= nil and picker:IsVisible()
 end
 
-local titleBar
-
--- are the title bar's buttons on the combined bag? (then the bag menu leaves "Your bank" out)
-function ns.BankButtonShown()
-    return titleBar ~= nil and titleBar:IsVisible()
-end
-
--- (and the lock mode's chat line says to click the lock again)
-function ns.LockButtonShown()
-    return ns.BankButtonShown()
-end
-
 local function HideTooltip() GameTooltip:Hide() end
 
 -- a character's name in its class colour, with its class icon (and its realm when not yours)
@@ -106,139 +93,72 @@ local function CharText(c)
     return name
 end
 
--- the character button's menu: your bank, the warband bank, your other characters
-function ns.ItemsMenu(owner)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.ToggleBankView() end
+local BAGS_TEXT = "|TInterface\\Icons\\INV_Misc_Bag_08:14|t Bags"
+local BANK_TEXT = "|TInterface\\Minimap\\Tracking\\Banker:16|t Bank"
+
+-- the menu under the combined bag's icon: settings, lock slots, then every character with what you
+-- can look into (no submenus: owner)
+function ns.BagMenuOpen(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.OpenWindow("settings") end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(ns.FullName())
-        root:CreateButton(_G.BANK or "Bank", function() ns.ShowItems(nil, "char") end)
+        if root.SetScrollMode then root:SetScrollMode(500) end
+        root:CreateButton("Bag Buddy settings", function() ns.OpenWindow("settings") end)
+        root:CreateCheckbox("Lock slots",
+            function() return ns.lockMode end,
+            function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
+        local locked = ns.LockCount()
+        if locked > 0 then root:CreateButton("Unlock all slots (" .. locked .. ")", ns.UnlockAll) end
+        root:CreateDivider()
+        local _, class = UnitClass("player")
+        root:CreateTitle(CharText({ name = ns.FullName(), class = class }))
+        root:CreateButton(BANK_TEXT, function() ns.ShowItems(nil, "char") end)
         if ns.BankLayout("warband") then
             root:CreateButton(_G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank", function() ns.ShowItems(nil, "warband") end)
         end
-        local others = ns.OtherCharacters()
-        if #others > 0 then
+        for _, c in ipairs(ns.OtherCharacters()) do
             root:CreateDivider()
-            root:CreateTitle("Other characters")
-            for _, c in ipairs(others) do
-                root:CreateButton(CharText(c), function() ns.ShowItems(c.key) end)
+            root:CreateTitle(CharText(c))
+            if ns.BankLayout("bags", c.key) then
+                root:CreateButton(BAGS_TEXT, function() ns.ShowItems(c.key, "bags") end)
+            end
+            if ns.BankLayout("char", c.key) then
+                root:CreateButton(BANK_TEXT, function() ns.ShowItems(c.key, "char") end)
             end
         end
     end)
 end
 
--- a small button in the title bar, as high as the close X: the frame's border (with the title bar's
--- art) is drawn at level 500 and the title at 510 (PortraitFrameBaseTemplate), and the title's click
--- area opens the bag menu
-local function TitleButton(parent, size, close)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(size, size)
-    local title = parent.TitleContainer
-    b:SetFrameLevel(math.max(close:GetFrameLevel(), title and title:GetFrameLevel() or 0) + 2)
-    b:SetScript("OnLeave", HideTooltip)
-    return b
-end
+local menuButtons
 
--- the combined bag's icon and its title (a button that passes its clicks to the icon) open the game's
--- bag menu: with Bag Buddy running the bags they take no clicks (only EnableMouse: nothing of the
--- game's is written, so nothing is tainted)
-local function NoBagMenu(frame)
-    if frame.PortraitButton then frame.PortraitButton:EnableMouse(false) end
+-- the combined bag's icon and title (a button that passes its clicks to the icon) open the game's
+-- bag menu: they take no clicks (only EnableMouse: nothing of the game's is written, so nothing is
+-- tainted), and buttons of ours in their place open our menu
+local function TakeBagMenu(frame)
+    if menuButtons or not frame.PortraitButton then return end
+    frame.PortraitButton:EnableMouse(false)
     for _, child in ipairs({ frame:GetChildren() }) do
         if child.routeToSibling == "PortraitButton" then child:EnableMouse(false) end
     end
-end
-
--- the title bar's buttons sit on the left, after the bag's round icon (owner), this far apart
-local TITLE_X, TITLE_GAP = 64, 8
-
-local function TitleBar(frame)
-    local close = frame and frame.CloseButton
-    if titleBar or not close then return end
-    -- a row from the bag's icon onwards, its bottom at the height of the close X's middle (the title's)
-    titleBar = CreateFrame("Frame", nil, frame)
-    titleBar:SetPoint("TOPLEFT", frame, "TOPLEFT", TITLE_X, 0)
-    titleBar:SetPoint("BOTTOM", close, "CENTER")
-
-    -- your character: the menu of your bank and your other characters' items
-    local who = TitleButton(frame, 18, close)
-    who:SetPoint("LEFT", titleBar, "BOTTOMLEFT", 0, 0)
-    local face = who:CreateTexture(nil, "ARTWORK")
-    face:SetAllPoints()
-    local ok, mask = pcall(who.CreateMaskTexture, who)
-    if ok and mask then
-        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        mask:SetAllPoints(face)
-        face:AddMaskTexture(mask)
+    menuButtons = {}
+    local function Over(region, lit)
+        if not region then return end
+        local b = CreateFrame("Button", nil, frame)
+        b:SetAllPoints(region)
+        local title = frame.TitleContainer
+        b:SetFrameLevel((title and title:GetFrameLevel() or frame:GetFrameLevel()) + 2)
+        if lit then b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD") end
+        b:SetScript("OnClick", function(self) ns.BagMenuOpen(self) end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Bag Buddy")
+            GameTooltip:AddLine("Settings, lock slots, your characters.", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", HideTooltip)
+        table.insert(menuButtons, b)
     end
-    local function Portrait()
-        if SetPortraitTexture then SetPortraitTexture(face, "player") end
-    end
-    Portrait()
-    who:SetScript("OnShow", Portrait)
-    who:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "player")
-    who:SetScript("OnEvent", Portrait)
-    who:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
-    who:SetScript("OnClick", function(self) ns.ItemsMenu(self) end)
-    who:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Your bank and characters")
-        GameTooltip:AddLine("As you last saw them.", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-
-    -- the lock: lock mode on and off; while on, a gold frame like the slots' in lock mode
-    local lock = TitleButton(frame, 18, close)
-    lock:SetPoint("LEFT", who, "RIGHT", TITLE_GAP, 0)
-    local padlock = lock:CreateTexture(nil, "ARTWORK")
-    padlock:SetAllPoints()
-    if ns.SetLockLook then ns.SetLockLook(padlock) end
-    lock:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    local edges = {}
-    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
-        { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-        local edge = lock:CreateTexture(nil, "OVERLAY")
-        edge:SetColorTexture(1, 0.82, 0, 1)
-        for _, point in ipairs(side) do
-            edge:SetPoint(point, lock, point, point:find("LEFT") and -3 or 3, point:find("TOP") and 3 or -3)
-        end
-        if i <= 2 then edge:SetHeight(2) else edge:SetWidth(2) end
-        edges[i] = edge
-    end
-    local function Lit()
-        for _, edge in ipairs(edges) do edge:SetShown(ns.lockMode) end
-        padlock:SetDesaturated(not ns.lockMode)
-    end
-    Lit()
-    ns.On("lockMode", Lit)
-    lock:SetScript("OnClick", function() ns.SetLockMode(not ns.lockMode) end)
-    lock:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Lock slots")
-        GameTooltip:AddLine(ns.lockMode and "Click slots to lock or unlock them. Click here to finish."
-            or "Locked slots keep their items when you sort.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-
-    -- the gear: Bag Buddy's settings (the game's own gear, as on the raid frame manager)
-    local gear = TitleButton(frame, 18, close)
-    gear:SetPoint("LEFT", lock, "RIGHT", TITLE_GAP, 0)
-    local icon = gear:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
-    if not ns.SetAtlas(icon, "GM-icon-settings") then icon:SetTexture("Interface\\Buttons\\UI-OptionsButton") end
-    local glow = gear:CreateTexture(nil, "HIGHLIGHT")
-    glow:SetAllPoints()
-    if not ns.SetAtlas(glow, "GM-icon-settings-hover") then
-        glow:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
-        glow:SetBlendMode("ADD")
-    end
-    gear:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 1, -1) icon:SetPoint("BOTTOMRIGHT", 1, -1) end)
-    gear:SetScript("OnMouseUp", function() icon:SetPoint("TOPLEFT", 0, 0) icon:SetPoint("BOTTOMRIGHT", 0, 0) end)
-    gear:SetScript("OnClick", function() ns.OpenWindow("settings") end)
-    gear:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Bag Buddy settings")
-        GameTooltip:Show()
-    end)
+    Over(frame.PortraitButton, true)
+    Over(frame.TitleContainer)
 end
 
 -- after the game has placed its search box: the search box, then the picker
@@ -283,10 +203,9 @@ local function SetupBank()
     bankButton = Replace(panel.AutoSortButton, "BagBuddyBankButton")
 end
 
--- the combined bag when Bag Buddy runs it: the title bar's buttons, no game menu
+-- the combined bag when Bag Buddy runs it: our menu under its icon and title
 function ns.SetupCombinedBag(frame)
-    TitleBar(frame)
-    NoBagMenu(frame)
+    TakeBagMenu(frame)
 end
 
 ns.On("loaded", function()

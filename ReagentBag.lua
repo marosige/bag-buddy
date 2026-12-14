@@ -1,6 +1,6 @@
 --[[
 Bag Buddy - the reagent bag inside the combined bag (owner): its slots under the other bags' rows,
-with a little gap, and the game's own window for it (with its menu) kept out of sight. Only while Bag
+half a row apart, and the game's own window for it (with its menu) kept out of sight. Only while Bag
 Buddy runs the bags.
 
 The slots are the game's own item buttons (ContainerFrameItemButtonTemplate). They get their bag from
@@ -11,7 +11,7 @@ never open or close a bag from here.
 
 local ADDON, ns = ...
 
-local SIZE, SPACING, GAP, COLUMNS = 37, 5, 8, 10
+local SIZE, SPACING, GAP, COLUMNS = 37, 5, 20, 10   -- GAP: about half a row (owner)
 
 local combined, holder
 local buttons = {}
@@ -140,7 +140,6 @@ function ns.SetupReagentBag(frame)
     holder:SetScript("OnEvent", function() Refresh() end)
     ns.On("placesChanged", Refresh)
     ns.On("settings", Refresh)
-    ns.On("lockMode", Refresh)
 end
 
 ns.On("loaded", function()
