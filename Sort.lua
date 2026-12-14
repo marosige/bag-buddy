@@ -412,6 +412,8 @@ function ns.SortAsBags(list, entryOf, discard)
     end)
 end
 
+local BANK_FIRST = { hearthstone = -40, camping = -30, gathering = -30, quest = -20 }
+
 local function ApplyPlaces(groups, scope, layout)
     local all = {}
     for _, g in ipairs(groups) do
@@ -423,7 +425,12 @@ local function ApplyPlaces(groups, scope, layout)
     local discard = scope == "bags" and ns.DiscardSet() or {}
     for _, e in ipairs(all) do
         local rank, tier = Rank(e, discard)
-        if scope == "bank" and tier == 1 then tier = 0 end
+        if scope == "bank" then
+            if tier == 1 then tier = 0 end
+            -- top left of the bank: what you come back for
+            local first = BANK_FIRST[e.group]
+            if first and not discard[e.itemID] then rank, tier = first + (CAMP_RANK[e.itemID] or 6) / 10, 0 end
+        end
         if layout == "sell" and tier == 2 then
             -- a sell run: auction items from the top (after the Hearthstone), vendor items from the bottom
             rank, tier = ns.GroupRank("hearthstone") * 10 + 9, 0
@@ -599,26 +606,3 @@ function ns.StartSort(scope, bankType, layout, onDone, quiet)
         scope = scope, bankType = bankType, layout = layout, onDone = onDone, quiet = quiet }
     driver:SetScript("OnUpdate", OnUpdate)
 end
-
----------------------------------------------------------------------------
--- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
--- SortAccountBankBags, whichever this client has): ours instead
----------------------------------------------------------------------------
-
-ns.On("loaded", function()
-    if not C_Container then return end
-    if C_Container.SortBags then
-        C_Container.SortBags = function() ns.StartSort("bags") end
-    end
-    local function WrapBank(name, typeOf)
-        local original = C_Container[name]
-        if type(original) ~= "function" then return end
-        C_Container[name] = function(...)
-            local bankType = typeOf(...)
-            if bankType ~= nil then ns.StartSort("bank", bankType) else return original(...) end
-        end
-    end
-    WrapBank("SortBank", function(bankType) return bankType end)
-    WrapBank("SortBankBags", function() return Enum and Enum.BankType and Enum.BankType.Character end)
-    WrapBank("SortAccountBankBags", function() return Enum and Enum.BankType and Enum.BankType.Account end)
-end)

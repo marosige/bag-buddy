@@ -219,9 +219,7 @@ def main():
     before = snap()
     locked_before = {k: slot_of(k) for k in locks}
 
-    g.ORIGINAL_SORT_CALLED = False
-    g.C_Container.SortBags()
-    assert not g.ORIGINAL_SORT_CALLED, "SortBags should be ours when slots are locked"
+    ns.StartSort("bags")
     steps = drive()
     after = snap()
     assert total(before) == total(after), "items were lost or created"
@@ -537,7 +535,7 @@ def main():
     assert moved("stash") == [("sell", "cloth"), ("bank", "cloth")] or set(moved("stash")) == {("bank", "cloth"), ("sell", "cloth")}
     assert moved("take") == [("bags", "food"), ("bags", "healing"), ("sell", "armor")], moved("take")
     assert moved("take", lua.table(bags=3, bank=0, keepFree=2)) == [("bags", "food")], "keeps free space"
-    assert set(moved("clear")) == {("bank", "cloth")}, "a sell run never moves the Hearthstone or what you sell"
+    assert set(moved("clear")) == {("bank", "cloth"), ("bags", "hearthstone")}, "a sell run banks what you keep"
     assert moved("fetch") == [("sell", "armor")]
     print("ok: pack bags plan")
 
@@ -575,9 +573,7 @@ def main():
     """)
     db.pins["Tester-Realm"] = lua.table()
     ns.ForgetFacts()
-    g.ORIGINAL_SORT_CALLED = False
-    g.C_Container.SortBags()
-    assert not g.ORIGINAL_SORT_CALLED, "SortBags is ours"
+    ns.StartSort("bags")
     drive()
     names = lambda bag: [g.ITEMS[g.BAGS[bag][s].itemID].name if g.BAGS[bag][s] else None for s in range(1, g.SIZES[bag] + 1)]
     got = names(0)
@@ -595,7 +591,7 @@ def main():
         if lst.index("quest") > 2:
             ns.MoveSortGroup(lst.index("quest") + 1, -1)
     assert list(ns.SortOrderList().values())[:3] == ["hearthstone", "camping", "quest"], list(ns.SortOrderList().values())
-    g.C_Container.SortBags()
+    ns.StartSort("bags")
     drive()
     assert names(0)[:5] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Kodo Skin Scroll"], names(0)
     db.sortOrder = None
@@ -628,8 +624,9 @@ def main():
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
     ns.Pack("sell")
     drive()
-    assert ids(0) == [2589, 4775, 6948] and ids(6) == [929], (ids(0), ids(6))
-    assert g.BAGS[0][1].itemID == 6948 and g.BAGS[0][2].itemID == 2589, "sell run: auction items from the top"
+    assert ids(0) == [2589, 4775] and ids(6) == [929, 6948], (ids(0), ids(6))
+    assert g.BAGS[6][1].itemID == 6948, "the Hearthstone at the top left of the bank"
+    assert g.BAGS[0][1].itemID == 2589, "sell run: auction items from the top"
     ns.Pack("pack")
     drive()
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
@@ -769,7 +766,7 @@ def main():
     assert ns.DiscardSet()[victim] and ns.PlaceOf(0, 1).discard, "marked"
     assert not ns.PlaceOf(0, 2).discard
     assert "Worthless" in ns.PlaceOf(0, 1).verdict.reason, "the tooltip's reason"
-    g.C_Container.SortBags()
+    ns.StartSort("bags")
     drive()
     assert [g.BAGS[0][i].itemID if g.BAGS[0][i] else None for i in range(1, 5)] == [6948, None, 4775, victim], \
         [g.BAGS[0][i].itemID if g.BAGS[0][i] else None for i in range(1, 5)]

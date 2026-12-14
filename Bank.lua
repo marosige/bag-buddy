@@ -1,9 +1,12 @@
 --[[
-Bag Buddy - at the bank: the "Pack Bags" button, left of the bank's search box.
+Bag Buddy - at the bank: Pack Bags (the Bag Buddy button, BagButton.lua) and the mode picker left of
+the bank's search box.
   Pack Bags  what belongs in the bank (and what you'd sell at the auction house) goes in, what your
              loadout wants comes out, as much as the free space you keep allows; then both are sorted.
-  Sell Run   (right-click) everything to sell comes out, what you carry goes in; the bags are sorted
-             with auction items from the top and vendor items from the bottom. Pack Bags afterwards.
+  Selling    (the picker) everything to sell comes out, what you carry goes in; the bags are sorted
+             with auction items from the top and vendor items from the bottom.
+  After a sell run or a Crafting pack your Hearthstone, camp things, tools and active quest items lie
+  at the top left of the bank.
 Items are only moved into empty slots, never sold or deleted. Locked slots are left alone; what
 Bag Buddy has no rule for ("Leave where it is") is never moved.
 ]]
@@ -27,15 +30,18 @@ local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" } }
 function ns.PlanPack(phase, items, room, mode)
     local raid = mode == "raid"
     local function Rubbish(e) return e.discard or (e.place == "sell" and e.sellTo ~= "ah") end
+    -- a quest item you still need: "Leave where it is", except for a sell run or a Crafting pack
+    local function ActiveQuest(e) return e.group == "quest" and e.place == "stay" and not e.discard end
     local list = {}
     for _, e in ipairs(items) do
         local go
         if phase == "stash" then
-            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e)))
+            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e))
+                or (mode == "craft" and ActiveQuest(e)))
         elseif phase == "take" then
             go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (not raid and Rubbish(e)))
         elseif phase == "clear" then
-            go = not e.inBank and (e.place == "bags" or e.place == "bank") and e.group ~= "hearthstone"
+            go = not e.inBank and (e.place == "bags" or e.place == "bank" or ActiveQuest(e))
         elseif phase == "fetch" then
             go = e.inBank and e.place == "sell"
         end
@@ -122,7 +128,7 @@ local function Done()
     if action == "pack" then
         ns.StartSort("bags", nil, nil, function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
     else
-        ns.StartSort("bags", nil, "sell", nil, true)
+        ns.StartSort("bags", nil, "sell", function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
         ns.Print("sell run: auction items are at the top of your bags, vendor items at the bottom. Pack Bags when you come back.")
     end
 end
@@ -230,21 +236,42 @@ local function ShowMenu(owner)
     end)
 end
 
--- the mode picker next to the button: the three loadouts (Pack Bags) or Selling (a sell run).
--- Selling is for this visit only; the loadout is the saved one.
+-- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
+-- visit only; the loadout is the saved one.
 local selling = false
-local button, picker
+local picker
 
 local function ShowMode()
-    if button then button:SetText(selling and "Sell Run" or "Pack Bags") end
     if picker then picker:GenerateMenu() end
+end
+
+-- the Pack Bags button (on the bags and on the bank)
+function ns.PackClick(owner, mouse)
+    if not ns.BankOpen() then
+        if mouse == "RightButton" then ns.OpenBest() else ns.StartSort("bags") end
+    elseif mouse == "RightButton" then
+        ShowMenu(owner)
+    else
+        ns.Pack(selling and "sell" or "pack")
+    end
+end
+
+function ns.PackTooltip()
+    if selling then return "Takes out everything to sell and puts what you keep into the bank." end
+    return string.format("Puts away what belongs in the bank, takes out what you carry for %s, then sorts both.",
+        ns.LoadoutLabel())
 end
 
 local function CreatePicker(bank)
     local ok, dd = pcall(CreateFrame, "DropdownButton", nil, bank, "WowStyle1DropdownTemplate")
     if not ok then return end
     dd:SetWidth(140)
-    dd:SetPoint("RIGHT", button, "LEFT", -6, 0)
+    local search = _G.BankItemSearchBox
+    if search then
+        dd:SetPoint("RIGHT", search, "LEFT", -12, 0)
+    else
+        dd:SetPoint("TOPRIGHT", bank, "TOPRIGHT", -260, -30)
+    end
     dd:SetupMenu(function(_, root)
         for _, l in ipairs(ns.LOADOUTS) do
             root:CreateRadio(l.label,
@@ -264,40 +291,10 @@ local function CreatePicker(bank)
     return dd
 end
 
-local made = false
 local function Setup()
     local bank = _G.BankFrame
-    if made or not bank then return end
-    made = true
-    local b = CreateFrame("Button", "BagBuddyPackButton", bank, "UIPanelButtonTemplate")
-    button = b
-    b:SetSize(100, 22)
-    b:SetText("Pack Bags")
-    local search = _G.BankItemSearchBox
-    if search then
-        b:SetPoint("RIGHT", search, "LEFT", -12, 0)
-    else
-        b:SetPoint("TOPRIGHT", bank, "TOPRIGHT", -260, -30)
-    end
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnClick", function(self, mouse)
-        if mouse == "RightButton" then ShowMenu(self) else ns.Pack(selling and "sell" or "pack") end
-    end)
+    if picker or not bank then return end
     picker = CreatePicker(bank)
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        if selling then
-            GameTooltip:SetText("Sell Run")
-            GameTooltip:AddLine("Takes out everything to sell and puts what you keep into the bank.", 1, 1, 1, true)
-        else
-            GameTooltip:SetText("Pack Bags")
-            GameTooltip:AddLine(string.format("Puts away what belongs in the bank, takes out what you carry for %s, then sorts both.",
-                ns.LoadoutLabel()), 1, 1, 1, true)
-        end
-        GameTooltip:AddLine("Right-click: lock slots and more.", 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 ns.On("loaded", function()

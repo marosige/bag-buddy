@@ -11,7 +11,7 @@ When all are ticked, delete this file and the auto-continue cron job.
 - [x] 2. Marks: own delete icon (big, readable, clearly "delete"; replaces the small red X); active quest
       items get a yellow "?" (the game puts "!" on "This item begins a quest"); items that will go to the
       bank get a bank / money bag mark (like the minimap's Banker tracking icon).
-- [ ] 3. Pack Bags: one button with the Bag Buddy icon replaces the game's cleanup button on the bags and
+- [x] 3. Pack Bags: one button with the Bag Buddy icon replaces the game's cleanup button on the bags and
       on the bank. Bank open: full pack of bags and bank; closed: sorts the bags (bank items at the
       bottom). In Selling mode the button still says / is "Pack Bags" (no "Sell Run" label). Sell and
       Crafting runs put Hearthstone, camp(fire) things, active quest items etc. into the bank, top left.

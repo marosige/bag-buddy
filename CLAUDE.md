@@ -62,6 +62,9 @@ Owner: camp recipes (camp chair = light leather, first aid kit = linen bandages)
 ## Vendor and throw-away items by loadout (0.1.83)
 Owner: Dungeons & Raids carries none of them by default (into the bank, however much free space is set); Questing and Crafting take them along if they fit (`ns.PlanPack(phase, items, room, mode)`).
 
+## Pack Bags button (0.1.86)
+Owner: one button with our icon in the place of the game's cleanup button on bags and bank (`BagButton.lua`: the game's button stays, alpha 0 and no mouse; ours is its child with `SetIgnoreParentAlpha`). No `C_Container.SortBags` wrapping any more. `ns.PackClick`. Sell runs and Crafting packs bank the Hearthstone, camp things, active quest items, top left. Not verified in game: the button on `BankPanel.AutoSortButton`, the look.
+
 ## Reagent bag (0.1.43)
 Bag id 5. **Never open / close bags from addon code** (`OpenBag`, `CloseBag`, ...): 0.1.43 opened the reagent bag with the backpack and using an item from the bags was then blocked ("only available to the Blizzard UI"); removed in 0.1.50. The game's Open All Bags binding opens it.
 `Sort.lua`: bag 5 sorts with the ordinary bags, takes only items with `isCraftingReagent` (17th return of `C_Item.GetItemInfo`), filled first. Not verified in game: that flag on Forever's items, that `OpenBag` from addon code causes no "action blocked" taint.
