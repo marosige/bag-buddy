@@ -376,7 +376,7 @@ UpdateButton = function()
     button:SetText(ns.ScanText())
     button:SetEnabled(not scan)
     -- closing the auction house stops the scan
-    button.note:SetText(scan and "Keep the auction house open." or "")
+    button.note:SetText(scan and "Scan in progress: keep the auction house open." or "")
 end
 
 local function Setup()
