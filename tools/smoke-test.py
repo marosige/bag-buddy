@@ -1042,8 +1042,8 @@ def main():
     ns.Fire("placesChanged")   # (the mock's windows are always shown: this fills the bank view)
     # a level picked in the settings waits for a reload
     saved, was = db.level, ns.Level()
-    ns.PickLevel("lists")
-    assert db.nextLevel == "lists" and ns.Level() == was
+    ns.PickLevel("advice")
+    assert db.nextLevel == "advice" and ns.Level() == was
     ns.PickLevel(was)
     assert db.nextLevel is None
     db.level = saved
@@ -1054,19 +1054,19 @@ def main():
     assert not [m for m in g.PRINTED.values() if "could not build" in m], list(g.PRINTED.values())
     print("ok: list windows")
 
-    # the levels: everything by default, only the lists next to another bag addon until you choose
+    # Bag Buddy runs the bags by default, not next to another bag addon until you say so
     assert ns.Level() == "full" and ns.Full()
     lua.execute('C_AddOns = { IsAddOnLoaded = function(n) return n == "Bagnon" end }')
-    assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "lists" and not ns.AtLeast("prices")
-    db.level = "advice"
-    assert ns.AtLeast("prices") and ns.AtLeast("advice") and not ns.Full()
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "advice" and not ns.Full()
+    db.level = "full"
+    assert ns.Full()
     db.level = None
     # Bagnon loads after Bag Buddy: on and loadable counts, load on demand does not
     lua.execute("""UnitGUID = function() return "Player-1-0001" end
         C_AddOns = { IsAddOnLoaded = function() return false end,
         GetAddOnEnableState = function(n, who) assert(who == "Player-1-0001") return n == "Bagnon" and 2 or 0 end,
         IsAddOnLoadOnDemand = function() return false end }""")
-    assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "lists"
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Level() == "advice"
     # on for another character only ("Some"): not here
     lua.execute("C_AddOns.GetAddOnEnableState = function(n) return n == 'Bagnon' and 1 or 0 end")
     assert ns.OtherBagAddon() is None
@@ -1074,6 +1074,15 @@ def main():
     lua.execute("C_AddOns.IsAddOnLoadOnDemand = function() return true end")
     assert ns.OtherBagAddon() is None
     lua.execute("C_AddOns = nil")
+    # with Auctionator its prices are used, and our tooltip line is off unless asked for
+    assert ns.ShowAHPrice()
+    lua.execute("Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424242 then return 777 end end } } }")
+    assert ns.AHPrice(424242) == 777 and not ns.ShowAHPrice()
+    db.showAHPrice = True
+    assert ns.ShowAHPrice()
+    db.showAHPrice = None
+    lua.execute("Auctionator = nil")
+    assert ns.AHPrice(424242) is None
     print("ok: levels")
 
     # plain bags with a locked slot: the game's cleanup button runs our sort in the game's order

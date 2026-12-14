@@ -1362,7 +1362,7 @@ local function AddVerdict(tooltip, what, reason)
 end
 
 local function OnItemTooltip(tooltip, data)
-    if not ns.db or tooltip ~= GameTooltip or not ns.AtLeast("prices") then return end
+    if not ns.db or tooltip ~= GameTooltip then return end
     local owner = tooltip:GetOwner()
     local bag, slot
     if owner and owner.GetBankTabID and owner.GetContainerSlotID then
@@ -1375,8 +1375,8 @@ local function OnItemTooltip(tooltip, data)
         local info = C_Container.GetContainerItemInfo(bag, slot)
         count = info and info.stackCount or 1
     end
-    AddAHPrice(tooltip, data and data.id, count)
-    if not (ns.db.showTooltip and ns.AtLeast("advice")) then return end
+    if ns.ShowAHPrice() then AddAHPrice(tooltip, data and data.id, count) end
+    if not ns.db.showTooltip then return end
     -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)
     local e = owner and owner.bagBuddyVerdict
     if not e and bag and slot then e = ns.PlaceOf(bag, slot) end

@@ -137,7 +137,6 @@ end
 -- Bag Buddy's verdict on every remembered bank item, by "bag:slot" (decided with the bags)
 local function Verdicts()
     local by = {}
-    if not ns.AtLeast("advice") then return by end
     local remembered = ns.RememberedBank()
     if not remembered then return by end
     local mine = {}

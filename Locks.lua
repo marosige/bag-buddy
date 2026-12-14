@@ -242,7 +242,7 @@ function ns.ShowMarks(button, e, inBank)
 end
 
 local function RefreshCoin(button, bag, slot)
-    local e = ns.db.showCoin and ns.AtLeast("advice") and ns.PlaceOf(bag, slot)
+    local e = ns.db.showCoin and ns.PlaceOf(bag, slot)
     ns.ShowMarks(button, e or nil, button.GetBankTabID ~= nil)
 end
 
@@ -348,7 +348,6 @@ local function WatchBank()
 end
 
 ns.On("loaded", function()
-    if not (ns.AtLeast("advice") or ns.CanLock()) then return end
     Watch(_G.ContainerFrameCombinedBags)
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do
         Watch(_G["ContainerFrame" .. i])

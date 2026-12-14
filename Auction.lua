@@ -160,6 +160,13 @@ local cache = {}
 -- the price to expect for one of this item at the auction house, or nil
 function ns.AHPrice(itemID)
     if not itemID then return nil end
+    -- Auctionator's price first (not cached: its scans are its own), else ours
+    local theirs
+    local api = ns.Auctionator()
+    if api then
+        local ok, price = pcall(api.GetAuctionPriceByItemID, ADDON, itemID)
+        theirs = ok and price or nil
+    end
     local v = cache[itemID]
     if v == nil then
         local store = Store()
@@ -167,6 +174,7 @@ function ns.AHPrice(itemID)
         v = days and ns.EstimatePrice(days, Today()) or false
         cache[itemID] = v
     end
+    if theirs then v = theirs end
     -- never more than a vendor sells it for: nobody pays more, whatever is asked at the auction house
     local sold = v and ns.db.vendorSold and ns.db.vendorSold[itemID]
     if sold and v > sold then return sold end
@@ -394,7 +402,8 @@ end
 
 local function Setup()
     local ah = _G.AuctionHouseFrame
-    if button or not ah or not ns.AtLeast("prices") then return end
+    -- (with Auctionator its scan is the one: no second button)
+    if button or not ah or ns.Auctionator() then return end
     button = CreateFrame("Button", "BagBuddyScanButton", ah, "UIPanelButtonTemplate")
     button:SetSize(140, 22)
     button:SetFrameLevel(ah:GetFrameLevel() + 20)   -- the bottom bar's art must not cover it or its note

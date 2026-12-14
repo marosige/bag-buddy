@@ -139,7 +139,7 @@ SlashCmdList["BAGBUDDY"] = function(msg)
     local packing = cmd == "lock" or cmd == "sort" or cmd == "pack" or cmd == "sellrun"
     if cmd == "lock" then packing = not ns.CanLock() end
     if packing and not ns.Full() then
-        ns.Print("that is part of Auto packing. Turn it on in /bab options.")
+        ns.Print("for that, let Bag Buddy run your bags (/bab options).")
     elseif cmd == "help" or cmd == "?" then
         ns.Print("commands:")
         for _, row in ipairs(HELP) do

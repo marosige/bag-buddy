@@ -636,7 +636,7 @@ function ns.StartSort(scope, bankType, layout, onDone, quiet)
 end
 
 ---------------------------------------------------------------------------
--- Plain bags with lockable slots (below the full level, a setting): the game's cleanup buttons
+-- Plain bags with lockable slots (Bag Buddy not running the bags, a setting): the game's cleanup buttons
 -- stay the game's, except where you locked a slot - its sort can't skip one, so ours runs there,
 -- in the game's order
 ---------------------------------------------------------------------------
@@ -663,5 +663,5 @@ function ns.WrapGameSort()
 end
 
 ns.On("loaded", function()
-    if not ns.Full() and ns.db.lockSlots then ns.WrapGameSort() end
+    if not ns.Full() and ns.CanLock() then ns.WrapGameSort() end
 end)

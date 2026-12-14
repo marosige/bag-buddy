@@ -1,33 +1,16 @@
 --[[
-Bag Buddy - how much of it you want (db.level), each level adding to the one before:
-  "lists"  only the Bag Buddy window: quest items to throw away and making room
-  "prices" + the auction house scan and "AH Sell Price" in item tooltips
-  "advice" + where every item should go: the marks on your bags and the tooltip line
-  "full"   + Bag Buddy packs: its button on the bags and the bank, the vendor's Sell, the Rules tab
-Full ("Auto packing") works best on its own, so next to another bag addon it offers to turn that one
-off or to step back. The choice is made on the cards (Options.lua): on the Settings tab, and in a
-window of its own the first time.
+Bag Buddy - one big choice, "does Bag Buddy run your bags?" (db.level):
+  "full"    its Pack Bags button on the bags and the bank, sorting, the vendor's Sell, the Rules tab
+  "advice"  your bags stay as they are (another bag addon, or just the way you like them)
+Everything else works either way and has its own switch on the Settings tab (Options.lua): the
+tooltip advice, the marks, the auction house prices; the clean-up lists are always there. Running
+your bags works on its own only, so next to another bag addon it turns that one off.
+Auctionator, when you have it, is where the auction prices come from: no second scan.
 ]]
 
 local ADDON, ns = ...
 
 local OTHERS = { "Bagnon", "Baganator", "ArkInventory", "AdiBags", "Combuctor", "OneBag3", "BetterBags", "LiteBag" }
-
--- name and text: always shown under each card (Options.lua)
-ns.LEVELS = {
-    { key = "lists", label = "Clean-up", icon = "Interface\\Icons\\INV_Crate_01",
-      text = "No vendor near? Throw out your least valuable things. At a vendor, sell them."
-          .. "\n\nWatches for quest items that are now junk." },
-    { key = "prices", label = "AH prices", icon = "Interface\\Icons\\INV_Misc_Coin_02",
-      text = "Scans the auction house.\n\nShows the prices in item tooltips." },
-    { key = "advice", label = "Advice", icon = "Interface\\Icons\\INV_Misc_Note_01",
-      text = "Marks the items in your bags.\n\nTooltips say what to do with them." },
-    { key = "full", label = "Auto packing", icon = "Interface\\Icons\\INV_Misc_Bag_08",
-      text = "The bags' clean-up button becomes Pack Bags.\n\nPacks bags and bank, sells with one button." },
-}
-
-local RANK = {}
-for i, l in ipairs(ns.LEVELS) do RANK[l.key] = i end
 
 -- loaded, or on and about to load: Bagnon and Baganator load after Bag Buddy (alphabetical), so
 -- when ours sets itself up they are not loaded yet
@@ -65,28 +48,36 @@ function ns.OtherBagAddon()
     if #list > 0 then return table.concat(list, ", ") end
 end
 
--- not chosen yet: everything, or only the lists next to another bag addon
+-- not chosen yet: everything, unless another bag addon is there
 function ns.Level()
-    if RANK[ns.db.level] then return ns.db.level end
-    return ns.OtherBagAddon() and "lists" or "full"
-end
-
--- at: another level than yours to ask about (the Settings tab shows the picked one before a reload)
-function ns.AtLeast(level, at)
-    return RANK[at or ns.Level()] >= RANK[level]
+    local level = ns.db.level
+    if level == "full" or level == "advice" then return level end
+    return ns.OtherBagAddon() and "advice" or "full"
 end
 
 -- does Bag Buddy run the bags (its buttons, sorting, the Rules tab)?
 function ns.Full()
-    return ns.AtLeast("full")
+    return ns.Level() == "full"
 end
 
--- can you lock bag slots? (full always; below it, a setting)
+-- can you lock bag slots? (when Bag Buddy runs the bags; else a setting, on the game's own bags)
 function ns.CanLock()
-    return ns.Full() or ns.db.lockSlots == true
+    return ns.Full() or (ns.db.lockSlots == true and not ns.OtherBagAddon())
 end
 
--- takes a reload: the parts of each level are put on the game's windows when it loads
+-- Auctionator's public prices, when you have it
+function ns.Auctionator()
+    local api = _G.Auctionator and _G.Auctionator.API and _G.Auctionator.API.v1
+    return api and api.GetAuctionPriceByItemID and api or nil
+end
+
+-- our price line in tooltips: your choice; unasked, on unless Auctionator already shows prices
+function ns.ShowAHPrice()
+    if ns.db.showAHPrice == nil then return not ns.Auctionator() end
+    return ns.db.showAHPrice
+end
+
+-- takes a reload: the buttons are put on the game's windows when they load
 function ns.SetLevel(level)
     ns.db.level, ns.db.nextLevel = level, nil
     local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
@@ -106,9 +97,11 @@ function ns.PickLevel(level)
     end
 end
 
--- before the parts of each level go on the game's windows (this file's listener is the first)
+local CHOICES = { full = true, advice = true }
+
+-- before the buttons go on the game's windows (this file's listener is the first)
 ns.On("loaded", function()
-    if RANK[ns.db.nextLevel] then ns.db.level = ns.db.nextLevel end
+    if CHOICES[ns.db.nextLevel] then ns.db.level = ns.db.nextLevel end
     ns.db.nextLevel = nil
 end)
 
@@ -125,10 +118,10 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function()
-    -- the first time, and whenever another bag addon runs next to auto packing
+    -- the first time, and whenever another bag addon runs while Bag Buddy runs the bags
     local db = ns.db
     if not (db and ns.ShowWelcome) then return end
-    local chosen = RANK[db.level]
+    local chosen = CHOICES[db.level]
     if (not chosen and not db.welcomed) or (ns.OtherBagAddon() and (not chosen or db.level == "full")) then
         db.welcomed = true
         ns.ShowWelcome()
