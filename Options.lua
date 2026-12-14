@@ -9,6 +9,9 @@ local category
 
 -- section title, then { label, settings key } (all booleans in BagBuddyDB)
 local SECTIONS = {
+    { "Bags", {
+        { "Show a coin on junk items", "showJunkCoin" },
+    } },
     { "Locked slots", {
         { "Show a lock mark on locked slots", "showLocks" },
     } },

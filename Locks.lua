@@ -204,6 +204,29 @@ local function Decorate(button)
     button.bagBuddyCatcher = catcher
 end
 
+-- the game's junk coin in the top left corner of grey items worth selling (the game itself only
+-- shows it while a vendor window is open)
+local function RefreshCoin(button, bag, slot)
+    local info = ns.db.showJunkCoin and C_Container.GetContainerItemInfo(bag, slot)
+    local junk = info and info.quality == 0 and not info.hasNoValue or false
+    if junk and not button.bagBuddyCoin then
+        local holder = CreateFrame("Frame", nil, button)
+        holder:SetAllPoints(button)
+        holder:SetFrameLevel(button:GetFrameLevel() + 4)
+        holder:EnableMouse(false)
+        local coin = holder:CreateTexture(nil, "OVERLAY")
+        coin:SetPoint("TOPLEFT", 1, 0)
+        if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("bags-junkcoin") then
+            coin:SetAtlas("bags-junkcoin", true)
+        else
+            coin:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
+            coin:SetSize(14, 14)
+        end
+        button.bagBuddyCoin = holder
+    end
+    if button.bagBuddyCoin then button.bagBuddyCoin:SetShown(junk) end
+end
+
 local function RefreshButton(button)
     local bag, slot = BagSlot(button)
     if not bag then return end
@@ -213,6 +236,7 @@ local function RefreshButton(button)
         button.bagBuddyHooked = true
         hooksecurefunc(button, "Refresh", function(self) ns.RefreshOneButton(self) end)
     end
+    RefreshCoin(button, bag, slot)
     local locked = ns.IsLocked(bag, slot)
     button.bagBuddyLock:SetShown(locked and ns.db.showLocks)
     for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end

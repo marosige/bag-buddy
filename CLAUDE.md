@@ -52,3 +52,6 @@ Owner wants the Blizzard order everywhere. `Less` in `Sort.lua` was derived from
 
 ## Sort order setting (0.1.49)
 `SortOrder.lua`: categories + canvas settings subpage (up / down arrows, "Blizzard order" button). `db.sortOrder` nil = Blizzard's (game's sort when nothing is locked; ours imitates it around locks, camping gear is not a group there); a list of keys = own order, always our sort. In an own order the consumable subclass 8 (crates, writs) counts as Everything else. Own order only: "Health and mana" (healing potions / healthstones, mana potions, bandages, food, drink by the item spell "Drink", not verified) is its own row; other consumables go elixirs, flasks, scrolls, rest. Inside camping (own order only): sleeping bag, campfire kits, fire materials, the rest. Camping gear = item ids (campfire kits, chair, tent, flint, woods, sleeping bag, banner) + camp object names (guides give no item ids for most). Not verified in game: the page's look, those names / ids.
+
+## Junk coin (0.1.55)
+Setting `showJunkCoin`: atlas `bags-junkcoin` on grey items with a vendor value, drawn by `Locks.lua`'s button refresh (bags and bank). Not verified in game.
