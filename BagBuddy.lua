@@ -10,6 +10,7 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 
 -- account-wide saved variables; every key a setting or data table has a default here
 ns.DEFAULTS = {
+    sortPreset = "blizzard",   -- or "bagbuddy", "custom" (SortOrder.lua)
     showLocks = true,   -- draw the lock mark on locked slots
     showJunkCoin = true,   -- a coin on grey items that a vendor buys (Locks.lua)
     showMinimapButton = true,   -- the minimap button (Minimap.lua)

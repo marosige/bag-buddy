@@ -538,7 +538,7 @@ def main():
             return setmetatable(w, { __index = function(_, k)
                 if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
                 if k:match("^Create") then return function() return widget() end end
-                if k:match("^Set") then return function() end end
+                if k:match("^Set") or k == "Hide" then return function() end end
             end })
         end
         CreateFrame = widget
@@ -552,6 +552,7 @@ def main():
     default = keys()
     assert ns.SortRank(279981, 0, "Basic Campfire Kit") == ns.SortRank(1710, 0, "Greater Healing Potion"), \
         "Blizzard's order has no camping group"
+    ns.SetSortPreset("custom")
     ns.MoveSortCategory(4, -1)   # camping gear above the other consumables
     assert keys()[1:4] == ["health", "camping", "consumables"] and sorted(keys()) == sorted(default), keys()
     assert ns.SortRank(6948, 15, "Hearthstone") < ns.SortRank(1710, 0, "Greater Healing Potion", 1) \
@@ -581,12 +582,55 @@ def main():
     assert not g.ORIGINAL_SORT_CALLED and ns.IsSorting(), "own order: SortBags must be ours"
     drv = [f for f in g.EVENT_FRAMES.values() if f.events["BAG_UPDATE_DELAYED"]][0]
     drv.scripts["OnEvent"](drv, "PLAYER_REGEN_DISABLED")
-    ns.BlizzardSortOrder()
-    assert keys() == default
+    # the page shows every preset
+    for preset in ("bagbuddy", "custom", "blizzard"):
+        ns.SetSortPreset(preset)
+        g.SORT_PAGE.scripts["OnShow"](g.SORT_PAGE)
     g.C_Container.SortBags()
     assert g.ORIGINAL_SORT_CALLED, "Blizzard's order without locks: the game's sort"
     db.pins["Tester-Realm"] = saved_pins
+    db.sortOrder = None
     print("ok: own sort order")
+
+    # --- the Bag Buddy preset
+    ns.SetSortPreset("bagbuddy")
+    lua.execute('GetItemSpell = function(id) return id == 159 and "Drink" or "Food" end')
+    def entry(iid, cls, sub, name, ilvl, req, count, quality=1):
+        return lua.table(itemID=iid, count=count, maxStack=20, quality=quality, subClassID=sub, name=name,
+                         ilvl=ilvl, reqLevel=req, classRank=ns.SortRank(iid, cls, name, sub),
+                         kind=ns.StockKind(iid, cls, name, sub))
+    bag = [entry(4775, 15, 0, "Cracked Bill", 1, 0, 3, 0),
+           entry(118, 0, 1, "Minor Healing Potion", 5, 1, 1),
+           entry(929, 0, 1, "Healing Potion", 22, 12, 20),
+           entry(1710, 0, 1, "Greater Healing Potion", 31, 21, 3),
+           entry(2459, 0, 1, "Swiftness Potion", 15, 5, 2),
+           entry(3827, 0, 1, "Mana Potion", 22, 12, 2),
+           entry(1710 + 100000, 0, 1, "Major Healing Potion", 55, 45, 5),
+           entry(3192, 2, 8, "Sword", 12, 7, 1, 2),
+           entry(5838, 12, 0, "Kodo Skin Scroll", 1, 0, 1),
+           entry(117, 0, 5, "Tough Jerky", 5, 1, 5),
+           entry(279981, 0, 8, "Basic Campfire Kit", 4, 0, 1),
+           entry(211527, 15, 0, "Cozy Sleeping Bag", 40, 1, 1, 3),
+           entry(6948, 15, 0, "Hearthstone", 1, 0, 1)]
+    n = 20
+    cur = bag + [False] * (n - len(bag))
+    ns.MarkStock(lua.table_from(cur), n, 30)
+    lpos = lua.table_from([lua.table_from(dict(bag=0)) for i in range(n)])
+    for step in range(40):
+        ops = ns.PlanSort(lua.table_from(cur), n, lpos)
+        if len(ops) == 0:
+            break
+        for op in ops.values():
+            a, b = op.a - 1, op.b - 1
+            cur[a], cur[b] = cur[b], cur[a]
+    top = [e["name"] for e in cur[:9] if e]
+    assert top == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Tough Jerky", "Greater Healing Potion",
+                   "Healing Potion", "Mana Potion", "Kodo Skin Scroll", "Sword"], top
+    end = [e["name"] for e in cur[-4:]]
+    assert end[-1] == "Cracked Bill" and set(end[:3]) == {"Minor Healing Potion", "Swiftness Potion",
+                                                         "Major Healing Potion"}, end
+    ns.SetSortPreset("blizzard")
+    print("ok: Bag Buddy preset")
     print("ok: %d items, %d locked slots untouched, sorted in %d steps" % (len(items), len(locks), steps))
     for m in g.PRINTED.values():
         print("  chat:", m)

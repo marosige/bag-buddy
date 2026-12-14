@@ -1,9 +1,11 @@
 --[[
 Bag Buddy - the order the sort puts things in, and its settings page (Settings > AddOns >
-Bag Buddy > Sort order).
-db.sortOrder = nil is Blizzard's order: the game's own sort runs when nothing is locked, and
-Bag Buddy's sort imitates it around locked slots. A list of category keys is your own order:
-then it is always Bag Buddy that sorts.
+Bag Buddy > Sort order). Three presets, db.sortPreset:
+  "blizzard"  the game's own sort runs when nothing is locked; Bag Buddy's imitates it around locks
+  "bagbuddy"  hearthstone, camping, what restores health and mana (the strongest you can use),
+              quest items, gear, the rest; weak consumables and other potions down by the junk
+  "custom"    your own order of the groups (db.sortOrder, a list of category keys)
+Junk always goes to the very end of the bags.
 ]]
 
 local ADDON, ns = ...
@@ -64,16 +66,30 @@ local CAMPING_RANK = {
 }
 local CAMPING_REST = 6
 
--- inside health and mana: healing potions and healthstones, mana potions, bandages, food, drink
-local function HealthRank(itemID, name, subClassID)
-    if subClassID == 7 then return 3 end
+-- what an item restores: "food", "drink", "bandage", "health", "mana" (rage and energy too), or
+-- "potion" for a potion that restores nothing
+function ns.StockKind(itemID, classID, name, subClassID)
+    if classID ~= 0 then return nil end
+    if subClassID == 7 then return "bandage" end
     if subClassID == 5 then
         local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
-        return getSpell and getSpell(itemID) == "Drink" and 5 or 4
+        return getSpell and getSpell(itemID) == "Drink" and "drink" or "food"
     end
     name = name or ""
-    if name:find("Healing Potion") or name:find("Healthstone") or name:find("Rejuvenation Potion") then return 1 end
-    if name:find("Mana Potion") then return 2 end
+    if name:find("Healthstone") then return "health" end
+    local potion = name:find("Potion") or name:find("Draught")
+    if not (potion or subClassID == 1) then return nil end
+    if name:find("Healing") or name:find("Health") or name:find("Rejuvenation") or name:find("Dreamless") then
+        return "health"
+    end
+    if name:find("Mana") or name:find("Rage") or name:find("Energy") then return "mana" end
+    return potion and "potion" or nil
+end
+
+-- inside the "Health and mana" group of your own order
+local HEALTH_RANK = { health = 1, mana = 2, bandage = 3, food = 4, drink = 5 }
+local function HealthRank(itemID, name, subClassID)
+    return HEALTH_RANK[ns.StockKind(itemID, 0, name, subClassID) or ""]
 end
 
 -- inside the other consumables, by subclass: elixirs, flasks, scrolls, the rest
@@ -118,16 +134,69 @@ function ns.CategoryLabel(key)
     return BY_KEY[key].label
 end
 
+-- the Bag Buddy preset: camping is 1-6, what restores 10-14, weak potions 90
+local KIND_RANK = { food = 10, drink = 11, bandage = 12, health = 13, mana = 14, potion = 90 }
+local BAGBUDDY_RANK = { quest = 20, weapons = 21, armor = 22, consumables = 23, gems = 24, trade = 25,
+    reagents = 26, recipes = 27, ammo = 28, bags = 29, other = 30 }
+local ENOUGH = 10   -- weaker ones stay up front while you carry fewer than this of the better ones
+
+function ns.SortPreset()
+    local preset = ns.db.sortPreset
+    return (preset == "bagbuddy" or preset == "custom") and preset or "blizzard"
+end
+
+function ns.SetSortPreset(preset)
+    ns.db.sortPreset = preset
+end
+
 -- smaller comes first
 function ns.SortRank(itemID, classID, name, subClassID)
     local base = itemID == HEARTHSTONE and 0 or CLASS_ORDER[classID] or 50
-    if not ns.db.sortOrder then return base end
+    local preset = ns.SortPreset()
+    if preset == "blizzard" then return base end
     local category = ns.ItemCategory(itemID, classID, name, subClassID)
     if category == "camping" then base = CAMPING_RANK[itemID] or CAMPING_REST end
+    if preset == "bagbuddy" then
+        if category == "hearthstone" then return 0 end
+        if category == "camping" then return base end
+        local kind = ns.StockKind(itemID, classID, name, subClassID)
+        if kind then return KIND_RANK[kind] end
+        return BAGBUDDY_RANK[category] or BAGBUDDY_RANK.other
+    end
     if category == "health" then base = HealthRank(itemID, name, subClassID) end
     if category == "consumables" then base = CONSUMABLE_RANK[subClassID] or CONSUMABLE_REST end
     for i, key in ipairs(ns.SortOrderList()) do
         if key == category then return i * 100 + base end
+    end
+end
+
+-- Bag Buddy preset only: sets e.bottom on the entries that go down by the junk. Of every kind the
+-- strongest you can use stays up front, and weaker ones too while the better ones are few (they
+-- run out). cur[i] = false or an entry with kind, ilvl, reqLevel, count.
+function ns.MarkStock(cur, n, level)
+    if ns.SortPreset() ~= "bagbuddy" then return end
+    local kinds = {}
+    for i = 1, n do
+        local e = cur[i]
+        if e and e.kind then
+            if e.kind == "potion" or (e.reqLevel or 0) > level then
+                e.bottom = true
+            else
+                kinds[e.kind] = kinds[e.kind] or {}
+                table.insert(kinds[e.kind], e)
+            end
+        end
+    end
+    for _, list in pairs(kinds) do
+        table.sort(list, function(a, b) return (a.ilvl or 0) > (b.ilvl or 0) end)
+        local better, here, ilvl = 0, 0, nil   -- how many are stronger than this strength
+        for _, e in ipairs(list) do
+            if e.ilvl ~= ilvl then
+                better, here, ilvl = better + here, 0, e.ilvl
+            end
+            here = here + e.count
+            e.bottom = better >= ENOUGH
+        end
     end
 end
 
@@ -140,25 +209,66 @@ function ns.MoveSortCategory(index, dir)
     ns.db.sortOrder = list
 end
 
-function ns.BlizzardSortOrder()
-    ns.db.sortOrder = nil
-end
-
 ---------------------------------------------------------------------------
--- The settings page: one row per category, top row sorts first
+-- The settings page: pick a preset; the list shows its order, top row sorts first.
+-- Only your own order has arrows.
 ---------------------------------------------------------------------------
 
-local ROW_H = 24
+local ROW_H = 22
+
+local PRESETS = {
+    { key = "blizzard", label = "Blizzard order" },
+    { key = "bagbuddy", label = "Bag Buddy order" },
+    { key = "custom", label = "Custom order" },
+}
+
+local BAGBUDDY_ROWS = {
+    "Hearthstone",
+    "Camping: sleeping bag, campfire, the rest",
+    "Food",
+    "Drink",
+    "Bandages",
+    "Health potions and healthstones",
+    "Mana, rage and energy potions",
+    "Quest items",
+    "Weapons and armor",
+    "Everything else",
+    "|cff808080Weaker food, drink and potions you have plenty of better ones of; other potions|r",
+}
+
+local JUNK_ROW = "|cff9d9d9dJunk: always at the very end of the bags|r"
 
 local function ArrowButton(parent, direction)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(24, 24)
+    b:SetSize(22, 22)
     local art = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. direction .. "Button-"
     b:SetNormalTexture(art .. "Up")
     b:SetPushedTexture(art .. "Down")
     b:SetDisabledTexture(art .. "Disabled")
     b:SetHighlightTexture(art .. "Highlight", "ADD")
     return b
+end
+
+-- the rows of the list as shown: { text = , index = position in your own order or nil }
+local function ShownRows()
+    local rows = {}
+    local preset = ns.SortPreset()
+    if preset == "bagbuddy" then
+        for _, text in ipairs(BAGBUDDY_ROWS) do table.insert(rows, { text = text }) end
+    elseif preset == "custom" then
+        for i, key in ipairs(ns.SortOrderList()) do
+            table.insert(rows, { text = BY_KEY[key].label, index = i })
+        end
+    else
+        -- the game has no camping or health groups
+        for _, c in ipairs(CATEGORIES) do
+            if c.key ~= "camping" and c.key ~= "health" then
+                table.insert(rows, { text = c.key == "consumables" and "Consumables" or c.label })
+            end
+        end
+    end
+    table.insert(rows, { text = JUNK_ROW, junk = true })
+    return rows
 end
 
 function ns.BuildSortOrderPage(category)
@@ -169,52 +279,52 @@ function ns.BuildSortOrderPage(category)
     title:SetPoint("TOPLEFT", 7, -22)
     title:SetText("Sort order")
 
-    local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    hint:SetPoint("TOPLEFT", 10, -60)
-    hint:SetText("The top row is sorted first. Junk always goes to the end of the bags.")
+    local rows, radios = {}, {}
+    local Refresh
 
-    local rows, status, reset = {}, nil, nil
-    local function Refresh()
-        local own = ns.db.sortOrder ~= nil
-        local list = ns.SortOrderList()
-        for i, row in ipairs(rows) do
-            local label = ns.CategoryLabel(list[i])
-            -- in Blizzard's order camping gear and health and mana are not kept together
-            if not own and list[i] == "consumables" then label = "Consumables" end
-            if not own and (list[i] == "camping" or list[i] == "health") then
-                label = "|cff808080" .. label .. " (not a group of its own in Blizzard's order)|r"
-            end
-            row.label:SetText(label)
-            row.up:SetEnabled(i > 1)
-            row.down:SetEnabled(i < #rows)
-        end
-        status:SetText(own and "Your own order" or "Blizzard's order")
-        reset:SetEnabled(own)
+    for i, p in ipairs(PRESETS) do
+        local radio = CreateFrame("CheckButton", nil, panel, "UIRadioButtonTemplate")
+        radio:SetPoint("TOPLEFT", 10 + (i - 1) * 170, -56)
+        local label = radio:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        label:SetPoint("LEFT", radio, "RIGHT", 4, 0)
+        label:SetText(p.label)
+        radio:SetScript("OnClick", function() ns.SetSortPreset(p.key); Refresh() end)
+        radios[i] = radio
     end
 
-    for i = 1, #CATEGORIES do
+    function Refresh()
+        for i, p in ipairs(PRESETS) do radios[i]:SetChecked(ns.SortPreset() == p.key) end
+        local shown = ShownRows()
+        local own = ns.SortPreset() == "custom"
+        for i, row in ipairs(rows) do
+            local data = shown[i]
+            row:SetShown(data ~= nil)
+            if data then
+                row.label:SetText(data.text)
+                row.up:SetShown(own and not data.junk)
+                row.down:SetShown(own and not data.junk)
+                row.up:SetEnabled(data.index ~= nil and data.index > 1)
+                row.down:SetEnabled(data.index ~= nil and data.index < #CATEGORIES)
+                -- a gap before the junk: it is not part of the order
+                row:SetPoint("TOPLEFT", 10, -88 - (i - 1) * ROW_H - (data.junk and 10 or 0))
+            end
+        end
+    end
+
+    for i = 1, #CATEGORIES + 1 do
         local row = CreateFrame("Frame", nil, panel)
-        row:SetSize(520, ROW_H)
-        row:SetPoint("TOPLEFT", 10, -84 - (i - 1) * ROW_H)
+        row:SetSize(560, ROW_H)
+        row:SetPoint("TOPLEFT", 10, -88 - (i - 1) * ROW_H)
         row.up = ArrowButton(row, "Up")
         row.up:SetPoint("LEFT", 0, 0)
         row.up:SetScript("OnClick", function() ns.MoveSortCategory(i, -1); Refresh() end)
         row.down = ArrowButton(row, "Down")
         row.down:SetPoint("LEFT", row.up, "RIGHT", 2, 0)
         row.down:SetScript("OnClick", function() ns.MoveSortCategory(i, 1); Refresh() end)
-        row.label = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        row.label:SetPoint("LEFT", row.down, "RIGHT", 10, 0)
+        row.label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        row.label:SetPoint("LEFT", row, "LEFT", 56, 0)
         rows[i] = row
     end
-
-    reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    reset:SetSize(140, 24)
-    reset:SetPoint("TOPLEFT", 10, -92 - #CATEGORIES * ROW_H)
-    reset:SetText("Blizzard order")
-    reset:SetScript("OnClick", function() ns.BlizzardSortOrder(); Refresh() end)
-
-    status = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    status:SetPoint("LEFT", reset, "RIGHT", 12, 0)
 
     panel:SetScript("OnShow", Refresh)
     Refresh()

@@ -1,6 +1,6 @@
 --[[
 Bag Buddy - sort that respects locked slots and your sort order (SortOrder.lua).
-No locked slots and Blizzard's order: the game's own sort runs, untouched. Blizzard's sort cannot
+No locked slots and the Blizzard preset: the game's own sort runs, untouched. Blizzard's sort cannot
 skip a slot or take another order, so otherwise Bag Buddy sorts the carried bags itself: locked slots
 (and bags the game's "Ignore this bag > Cleanup" skips) are left alone, the rest is merged and ordered,
 and a bag you assigned an item type to (bag menu > "Assign to": Equipment, Consumables, Profession
@@ -151,10 +151,12 @@ function ns.PlanSort(cur, n, pos)
         end
     end
     -- the rest: ordinary bags first, then what is left of the assigned bags
-    local rest, junk = {}, {}
+    local rest, junk, bottom = {}, {}, {}
     for k, e in ipairs(items) do
-        if not taken[k] then table.insert(e.quality == 0 and junk or rest, e) end
+        if not taken[k] then table.insert(e.quality == 0 and junk or e.bottom and bottom or rest, e) end
     end
+    -- what goes down by the junk (ns.MarkStock) lies just before it, in reading order
+    for k = #bottom, 1, -1 do table.insert(junk, bottom[k]) end
     local ri = 1
     for pass = 1, 2 do
         for _, b in ipairs(order) do
@@ -221,11 +223,12 @@ local function Meta(itemID, link)
         local _, _, _, _, _, c, sc = C_Item.GetItemInfoInstant(itemID)
         classID, subClassID = c or 99, sc or 0
     end
-    local name, maxStack, isReagent, ilvl, equipLoc
+    local name, maxStack, isReagent, ilvl, equipLoc, reqLevel
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if getInfo then
-        local n, _, _, level, _, _, _, stack, loc, _, _, _, _, _, _, _, reagent = getInfo(link or itemID)
+        local n, _, _, level, minLevel, _, _, stack, loc, _, _, _, _, _, _, _, reagent = getInfo(link or itemID)
         name, maxStack, isReagent, ilvl, equipLoc = n, stack, reagent, level, loc
+        reqLevel = minLevel
     end
     m = {
         classID = classID,
@@ -234,6 +237,7 @@ local function Meta(itemID, link)
         maxStack = maxStack or 1,
         isReagent = isReagent and true or false,
         ilvl = ilvl or 0,
+        reqLevel = reqLevel or 0,
         slotRank = (classID == 2 or classID == 4) and SLOT_ORDER[equipLoc] or 0,
     }
     if name then metaCache[itemID] = m end   -- not cached by the game yet: ask again next pass
@@ -291,6 +295,8 @@ local function ReadSlot(bag, slot)
         maxStack = m.maxStack,
         isReagent = m.isReagent,
         ilvl = m.ilvl,
+        reqLevel = m.reqLevel,
+        kind = ns.StockKind(info.itemID, m.classID, m.name, m.subClassID),
         slotRank = m.slotRank,
     }
 end
@@ -396,6 +402,7 @@ local function Step()
         for _, g in ipairs(groups) do
             g.cur = {}
             for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot) end
+            ns.MarkStock(g.cur, #g.slots, UnitLevel and UnitLevel("player") or 60)
             g.ops = ns.PlanSort(g.cur, #g.slots, g.pos)
             total = total + #g.ops
         end
@@ -476,7 +483,7 @@ end
 
 ---------------------------------------------------------------------------
 -- The game's cleanup buttons call C_Container.SortBags (and, for the bank, SortBank / SortBankBags /
--- SortAccountBankBags, whichever this client has): with your own sort order, or locked slots in
+-- SortAccountBankBags, whichever this client has): with another sort preset, or locked slots in
 -- that place, it is ours
 ---------------------------------------------------------------------------
 
@@ -485,7 +492,7 @@ ns.On("loaded", function()
     if C_Container.SortBags then
         local original = C_Container.SortBags
         C_Container.SortBags = function(...)
-            if ns.db.sortOrder or ns.LockedIn(ScopeBags("bags")) > 0 then
+            if ns.SortPreset() ~= "blizzard" or ns.LockedIn(ScopeBags("bags")) > 0 then
                 ns.StartSort("bags")
             else
                 return original(...)
@@ -497,7 +504,7 @@ ns.On("loaded", function()
         if type(original) ~= "function" then return end
         C_Container[name] = function(...)
             local bankType = typeOf(...)
-            if bankType ~= nil and (ns.db.sortOrder or ns.LockedIn(ns.BankBags(bankType)) > 0) then
+            if bankType ~= nil and (ns.SortPreset() ~= "blizzard" or ns.LockedIn(ns.BankBags(bankType)) > 0) then
                 ns.StartSort("bank", bankType)
             else
                 return original(...)
