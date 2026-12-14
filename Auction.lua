@@ -367,8 +367,8 @@ end
 function ns.ScanText()
     if not scan then return "Scan Prices" end
     local pct = ns.ScanProgress()
-    if pct then return "Scanning " .. pct .. "%" end
-    return "Starting scan " .. math.floor(scan.waited) .. " s"
+    if pct then return "Scanning: " .. pct .. "%" end
+    return "Starting scan: " .. math.floor(scan.waited) .. " s"
 end
 
 UpdateButton = function()
@@ -391,7 +391,12 @@ local function Setup()
         button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 180, 4)
     end
     button.note = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    button.note:SetPoint("LEFT", button, "RIGHT", 10, 0)
+    -- in the title bar, left of the close X (the bottom bar has no room for it)
+    if ah.CloseButton then
+        button.note:SetPoint("RIGHT", ah.CloseButton, "LEFT", -8, 0)
+    else
+        button.note:SetPoint("TOPRIGHT", ah, "TOPRIGHT", -34, -5)
+    end
     button:SetScript("OnClick", ns.ScanAuctions)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
