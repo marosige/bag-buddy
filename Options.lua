@@ -98,10 +98,21 @@ local function Shown(key, level)
     return true
 end
 
--- one of the two cards on top: a radio button, a title and two lines; the picked one has a gold edge
-local function Card(parent, title, text, onClick)
+-- the two ways to use Bag Buddy, as cards: a big icon, the title, one line that says why you'd want
+-- it, the details, and the button that picks it
+local CARDS = {
+    { level = "advice", icon = "Interface\\Icons\\INV_Misc_Spyglass_02", title = "Helper for your bags",
+        pitch = "Know what to keep.",
+        text = "Your bags stay as they are. Get advice, auction prices and clean-up lists." },
+    { level = "full", icon = "Interface\\AddOns\\BagBuddy\\icon.tga", title = "Full Bag Buddy",
+        pitch = "Never sort your bags again.",
+        text = "One click packs your bags and bank and sells what you don't need." },
+}
+local CARD_H = 200
+
+local function Card(parent, spec, onClick)
     local card = CreateFrame("Button", nil, parent)
-    card:SetHeight(72)
+    card:SetHeight(CARD_H)
     local back = card:CreateTexture(nil, "BACKGROUND")
     back:SetAllPoints()
     back:SetColorTexture(1, 1, 1, 0.05)
@@ -111,35 +122,59 @@ local function Card(parent, title, text, onClick)
         local edge = card:CreateTexture(nil, "BORDER")
         edge:SetPoint(side[1])
         edge:SetPoint(side[2])
-        if i <= 2 then edge:SetHeight(1) else edge:SetWidth(1) end
+        if i <= 2 then edge:SetHeight(2) else edge:SetWidth(2) end
         edges[i] = edge
     end
     local hover = card:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetColorTexture(1, 1, 1, 0.05)
-    local radio = card:CreateTexture(nil, "ARTWORK")
-    radio:SetSize(16, 16)
-    radio:SetPoint("TOPLEFT", 8, -8)
-    radio:SetTexture("Interface\\Buttons\\UI-RadioButton")
-    local name = ns.UI.Text(card, "GameFontNormal")
-    name:SetPoint("TOPLEFT", 30, -10)
-    name:SetText(title)
-    local body = ns.UI.Text(card, "GameFontHighlightSmall")
-    body:SetPoint("TOPLEFT", 10, -30)
-    body:SetPoint("BOTTOMRIGHT", -10, 6)
-    body:SetJustifyV("TOP")
-    body:SetWordWrap(true)
+    local icon = card:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(52, 52)
+    icon:SetPoint("TOP", 0, -12)
+    icon:SetTexture(spec.icon)
+    local function Line(style, y, words)
+        local line = ns.UI.Text(card, style)
+        line:SetPoint("TOPLEFT", 10, y)
+        line:SetPoint("TOPRIGHT", -10, y)
+        line:SetJustifyH("CENTER")
+        line:SetWordWrap(true)
+        line:SetText(words)
+        return line
+    end
+    Line("GameFontNormalLarge", -70, spec.title)
+    Line("GameFontHighlight", -92, spec.pitch)
+    local body = Line("GameFontDisableSmall", -112, spec.text)
+    local button = ns.UI.Button(card, "Choose", 130, 24)
+    button:SetPoint("BOTTOM", 0, 10)
+    button:SetScript("OnClick", onClick)
     card:SetScript("OnClick", onClick)
-    -- warn: an orange line under the text (nil = none)
+    -- picked: a gold edge and its button says so; warn: an orange line under the text (nil = none)
     function card:Set(picked, warn)
         for _, edge in ipairs(edges) do
-            if picked then edge:SetColorTexture(1, 0.82, 0, 0.9) else edge:SetColorTexture(1, 1, 1, 0.15) end
+            if picked then edge:SetColorTexture(1, 0.82, 0, 0.95) else edge:SetColorTexture(1, 1, 1, 0.15) end
         end
-        -- the game's radio button art: empty, then filled
-        if picked then radio:SetTexCoord(0.25, 0.5, 0, 1) else radio:SetTexCoord(0, 0.25, 0, 1) end
-        body:SetText(warn and (text .. "\n|cffff9a3c" .. warn .. "|r") or text)
+        button:SetText(picked and "Selected" or "Choose")
+        button:SetEnabled(not picked)
+        body:SetText(warn and (spec.text .. "\n|cffff9a3c" .. warn .. "|r") or spec.text)
     end
     return card
+end
+
+-- both cards side by side across the parent; returns them by level
+local function Cards(parent, y, pick)
+    local cards = {}
+    for i, spec in ipairs(CARDS) do
+        local card = Card(parent, spec, function() pick(spec.level) end)
+        if i == 1 then
+            card:SetPoint("TOPLEFT", 8, y)
+            card:SetPoint("TOPRIGHT", parent, "TOP", -5, y)
+        else
+            card:SetPoint("TOPRIGHT", -8, y)
+            card:SetPoint("TOPLEFT", parent, "TOP", 5, y)
+        end
+        cards[spec.level] = card
+    end
+    return cards
 end
 
 -- the controls of the settings that are not a checkbox
@@ -183,20 +218,13 @@ local function Create()
     end)
     -- the two cards: does Bag Buddy run your bags?
     local top = CreateFrame("Frame", nil, f.content)
-    top.height = 84
+    top.height = CARD_H + 16
     top:SetHeight(top.height)
     local Pending
-    local function Pick(level)
+    local cards = Cards(top, -8, function(level)
         ns.PickLevel(level)
         Pending()
-    end
-    local helper = Card(top, "Helper for your bags", "Keep your bags. Add only what you want.",
-        function() Pick("advice") end)
-    helper:SetPoint("TOPLEFT", 6, -6)
-    helper:SetPoint("TOPRIGHT", top, "TOP", -4, -6)
-    local full = Card(top, "Full Bag Buddy", "Sorts, packs and sells by your rules.", function() Pick("full") end)
-    full:SetPoint("TOPRIGHT", -6, -6)
-    full:SetPoint("TOPLEFT", top, "TOP", 4, -6)
+    end)
 
     -- the rows that apply to what is picked, before a reload too
     local function Layout(level)
@@ -224,14 +252,14 @@ local function Create()
         local waiting = ns.db.nextLevel ~= nil or ns.db.lockSlots ~= startLock
         reload:SetShown(waiting)
         f.status:SetText(waiting and "Some changes apply after a reload." or "")
-        helper:Set(level ~= "full")
-        full:Set(level == "full", other and ("Turns " .. other .. " off."))
+        cards.advice:Set(level ~= "full")
+        cards.full:Set(level == "full", other and ("Turns " .. other .. " off."))
         Layout(level)
     end
 
     f.toolbar.text = ns.UI.Text(f.toolbar, "GameFontHighlight")
     f.toolbar.text:SetPoint("LEFT", 6, 0)
-    f.toolbar.text:SetText("How should Bag Buddy help?")
+    f.toolbar.text:SetText("What do you need?")
 
     -- the game's Settings rows, by what they are about
     for _, section in ipairs(SECTIONS) do
@@ -306,32 +334,21 @@ end
 local welcome
 
 local function CreateWelcome()
-    local f = ns.UI.Window("BagBuddyWelcomeWindow", "Bag Buddy", 460, 230)
+    local f = ns.UI.Window("BagBuddyWelcomeWindow", "Bag Buddy", 540, 330)
     f:SetPoint("CENTER", 0, 80)
     f:SetFrameStrata("DIALOG")
     ns.UI.Page(f, { scroll = false })
 
     local title = ns.UI.Text(f.toolbar, "GameFontNormalLarge")
     title:SetPoint("LEFT", 6, 0)
-    title:SetText("Should Bag Buddy run your bags?")
+    title:SetText("What do you need?")
 
     local other = ns.OtherBagAddon()
-    local note = ns.UI.Text(f.body, "GameFontHighlight")
-    note:SetPoint("TOPLEFT", 16, -14)
-    note:SetPoint("TOPRIGHT", -16, -14)
-    note:SetJustifyH("CENTER")
-    note:SetWordWrap(true)
-    note:SetText("Yes: Pack Bags, sorting by rules, bank and vendor buttons."
-        .. (other and (" This turns " .. other .. " off.") or "")
-        .. "\n\nNo: your bags stay as they are. You still get the advice, prices and clean-up lists.")
-
-    for i, choice in ipairs({ { "full", "Yes, run my bags" }, { "advice", "No, just help" } }) do
-        local button = ns.UI.Button(f.body, choice[2], 160, 24)
-        button:SetPoint("BOTTOM", (i == 1 and -90 or 90), 14)
-        button:SetScript("OnClick", function()
-            if not ns.ChooseLevel(choice[1]) then f:Hide() end
-        end)
-    end
+    local cards = Cards(f.body, -10, function(level)
+        if not ns.ChooseLevel(level) then f:Hide() end
+    end)
+    cards.advice:Set(false)
+    cards.full:Set(false, other and ("Turns " .. other .. " off."))
     f.status:SetText("You can change that in the settings later.")
     f.status:SetFontObject("GameFontDisableSmall")
     return f
