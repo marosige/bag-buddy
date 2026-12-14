@@ -461,6 +461,22 @@ function UI.SettingRow(parent, label, icon)
     local function Leave() if not row:IsMouseOver() then hover:Hide() end end
     row:SetScript("OnEnter", Enter)
     row:SetScript("OnLeave", Leave)
+    -- a grey line under the label (the row gets taller); off = not available, the line says why
+    function row:About(text, off)
+        if not self.about then
+            self.about = UI.Text(self, "GameFontDisableSmall")
+            self.about:SetPoint("TOPLEFT", self, "TOPLEFT", 34, -24)
+            self.about:SetWidth(UI.CONTROL_X - 42)
+            self.label:ClearAllPoints()
+            self.label:SetPoint("TOPLEFT", 34, -8)
+            self.height = 44
+            self:SetHeight(self.height)
+        end
+        self.about:SetText(text)
+        self.label:SetFontObject(off and "GameFontDisable" or "GameFontNormal")
+        self.icon:SetDesaturated(off and true or false)
+        if self.control and self.control.SetEnabled then self.control:SetEnabled(not off) end
+    end
     function row:Control(control, width)
         control:SetParent(self)
         control:ClearAllPoints()

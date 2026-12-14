@@ -11,39 +11,45 @@ local ADDON, ns = ...
 local SWORD, STAFF = "|TInterface\\Icons\\INV_Sword_04:14|t ", "|TInterface\\Icons\\INV_Staff_13:14|t "
 local ROLES = { { "both", SWORD .. STAFF .. "Melee and caster" }, { "melee", SWORD .. "Melee" },
     { "caster", STAFF .. "Caster" } }
--- when a setting is shown: managed = only when Bag Buddy runs the bags, plain = only when it does
--- not, gameBags = only on the game's own bags (no other bag addon)
+-- managed = only when Bag Buddy runs the bags, plain = only when it does not. about(full, other):
+-- the grey line under the label, and true when the setting is not available (other: the other bag
+-- addon's name)
 local SETTINGS = {
-    managed = { label = "Let Bag Buddy run your bags" },
-    showCoin = { gameBags = true, label = "Mark items in the bags by where they go" },
-    showTooltip = { label = "Say in item tooltips what to do with them" },
-    lockSlots = { plain = true, gameBags = true, reload = true, label = "Lock bag slots: the cleanup button skips them" },
-    showLocks = { managed = true, label = "Show a lock on locked slots" },
-    autoSell = { managed = true, label = "Sell what has a coin when a vendor opens" },
-    confirmSell = { managed = true, label = "Show the list before the Sell button sells" },
-    showAHPrice = { label = "Show the AH price in item tooltips" },
-    ahShare = { label = "Sell at the auction house if it pays more by" },
-    gearRole = { hybrid = true, label = "Which gear is yours" },
+    cleanup = { label = "Clean-up lists", fixed = "Always on",
+        about = function() return "Make room, and quest items you can throw away" end },
+    showTooltip = { label = "Advice in tooltips",
+        about = function() return "What to do with each item, and why" end },
+    showCoin = { label = "Marks on your bags",
+        about = function(full, other)
+            if other and not full then return "Needs the game's own bags: you use " .. other, true end
+            return "Where each item goes, in its corner"
+        end },
+    lockSlots = { plain = true, reload = true, label = "Lock bag slots",
+        about = function(_, other)
+            if other then return other .. " has its own locking", true end
+            return "The cleanup button skips locked slots"
+        end },
+    showLocks = { managed = true, label = "Show a lock on locked slots",
+        about = function() return "Locked slots stay where they are when sorting" end },
+    showAHPrice = { label = "AH price in tooltips",
+        about = function()
+            if ns.Auctionator() then return "Prices from Auctionator: no second scan (it shows its own too)" end
+            return "From Scan Prices at the auction house"
+        end },
+    ahShare = { label = "Sell at auction from",
+        about = function() return "How much more than a vendor it has to pay" end },
+    autoSell = { managed = true, label = "Sell on vendor open",
+        about = function() return "Sells what has a coin, without asking" end },
+    confirmSell = { managed = true, label = "Show the list first",
+        about = function() return "Before the Sell button sells" end },
+    gearRole = { hybrid = true, label = "Which gear is yours",
+        about = function() return "Your class can do both" end },
     showMinimapButton = { label = "Show the minimap button" },
 }
--- a note: a grey line under the section's rows (level: the one picked, not yet applied)
 local SECTIONS = {
-    { title = "Your bags", keys = { "managed", "showCoin", "showTooltip", "lockSlots", "showLocks" },
-      note = function(level)
-          local other = ns.OtherBagAddon()
-          if level == "full" then
-              return other and ("Turns " .. other .. " off when applied.")
-                  or "Pack Bags, sorting by your rules, bank and vendor buttons, the Rules tab."
-          end
-          return other and ("Your bags stay with " .. other .. ": marks and slot locks need the game's own bags.")
-              or "Your bags stay as they are. Quest item and make-room lists are always there."
-      end },
+    { title = "What it does", keys = { "cleanup", "showTooltip", "showCoin", "lockSlots", "showLocks",
+        "showAHPrice", "ahShare" } },
     { title = "At the vendor", keys = { "autoSell", "confirmSell" } },
-    { title = "Auction house", keys = { "showAHPrice", "ahShare" },
-      note = function()
-          return ns.Auctionator() and "Prices come from Auctionator: no second scan."
-              or "Prices come from Scan Prices at the auction house."
-      end },
     { title = "Your gear", keys = { "gearRole" } },
     { title = "Other", keys = { "showMinimapButton" } },
 }
@@ -54,7 +60,7 @@ local function Coin(t)
 end
 local function Lock(t) if ns.SetLockLook then ns.SetLockLook(t) end end
 local ICONS = {
-    managed = { "Interface\\Icons\\INV_Misc_Bag_08" },
+    cleanup = { "Interface\\Icons\\INV_Crate_01" },
     showAHPrice = { "Interface\\Icons\\INV_Misc_Coin_02" },
     showCoin = Coin,
     ahShare = { "Interface\\Icons\\INV_Misc_Coin_02" },
@@ -85,12 +91,55 @@ local startLock   -- lockSlots when the game loaded: changing it needs a reload
 local function Shown(key, level)
     local c = SETTINGS[key]
     if (c.managed and level ~= "full") or (c.plain and level == "full") then return false end
-    if c.gameBags and ns.OtherBagAddon() and level ~= "full" then return false end
     if c.hybrid then
         local _, class = UnitClass("player")
         return ns.HYBRID[class] == true
     end
     return true
+end
+
+-- one of the two cards on top: a radio button, a title and two lines; the picked one has a gold edge
+local function Card(parent, title, text, onClick)
+    local card = CreateFrame("Button", nil, parent)
+    card:SetHeight(72)
+    local back = card:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(1, 1, 1, 0.05)
+    local edges = {}
+    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
+        { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local edge = card:CreateTexture(nil, "BORDER")
+        edge:SetPoint(side[1])
+        edge:SetPoint(side[2])
+        if i <= 2 then edge:SetHeight(1) else edge:SetWidth(1) end
+        edges[i] = edge
+    end
+    local hover = card:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetColorTexture(1, 1, 1, 0.05)
+    local radio = card:CreateTexture(nil, "ARTWORK")
+    radio:SetSize(16, 16)
+    radio:SetPoint("TOPLEFT", 8, -8)
+    radio:SetTexture("Interface\\Buttons\\UI-RadioButton")
+    local name = ns.UI.Text(card, "GameFontNormal")
+    name:SetPoint("TOPLEFT", 30, -10)
+    name:SetText(title)
+    local body = ns.UI.Text(card, "GameFontHighlightSmall")
+    body:SetPoint("TOPLEFT", 10, -30)
+    body:SetPoint("BOTTOMRIGHT", -10, 6)
+    body:SetJustifyV("TOP")
+    body:SetWordWrap(true)
+    card:SetScript("OnClick", onClick)
+    -- warn: an orange line under the text (nil = none)
+    function card:Set(picked, warn)
+        for _, edge in ipairs(edges) do
+            if picked then edge:SetColorTexture(1, 0.82, 0, 0.9) else edge:SetColorTexture(1, 1, 1, 0.15) end
+        end
+        -- the game's radio button art: empty, then filled
+        if picked then radio:SetTexCoord(0.25, 0.5, 0, 1) else radio:SetTexCoord(0, 0.25, 0, 1) end
+        body:SetText(warn and (text .. "\n|cffff9a3c" .. warn .. "|r") or text)
+    end
+    return card
 end
 
 -- the controls of the settings that are not a checkbox
@@ -132,49 +181,71 @@ local function Create()
     reload:SetScript("OnClick", function()
         if ns.db.nextLevel then ns.SetLevel(ns.db.nextLevel) else ReloadUI() end
     end)
+    -- the two cards: does Bag Buddy run your bags?
+    local top = CreateFrame("Frame", nil, f.content)
+    top.height = 84
+    top:SetHeight(top.height)
+    local Pending
+    local function Pick(level)
+        ns.PickLevel(level)
+        Pending()
+    end
+    local helper = Card(top, "Helper for your bags", "Keep your bags. Add only what you want.",
+        function() Pick("advice") end)
+    helper:SetPoint("TOPLEFT", 6, -6)
+    helper:SetPoint("TOPRIGHT", top, "TOP", -4, -6)
+    local full = Card(top, "Full Bag Buddy", "Sorts, packs and sells by your rules.", function() Pick("full") end)
+    full:SetPoint("TOPRIGHT", -6, -6)
+    full:SetPoint("TOPLEFT", top, "TOP", 4, -6)
+
     -- the rows that apply to what is picked, before a reload too
     local function Layout(level)
-        local list = {}
+        local other = ns.OtherBagAddon()
+        local list = { top }
         for _, section in ipairs(sections) do
             section.header:Hide()
-            section.note:Hide()
             local first = true
             for _, row in ipairs(section.rows) do
                 row:Hide()
                 if Shown(row.key, level) then
                     if first then table.insert(list, section.header) end
                     first = false
+                    local about = SETTINGS[row.key].about
+                    if about then row:About(about(level == "full", other)) end
                     table.insert(list, row)
                 end
-            end
-            if not first and section.words then
-                section.note.text:SetText(section.words(level))
-                table.insert(list, section.note)
             end
         end
         ns.UI.Stack(f.content, list)
     end
-    local function Pending()
+    Pending = function()
+        local level = ns.db.nextLevel or ns.Level()
+        local other = ns.OtherBagAddon()
         local waiting = ns.db.nextLevel ~= nil or ns.db.lockSlots ~= startLock
         reload:SetShown(waiting)
         f.status:SetText(waiting and "Some changes apply after a reload." or "")
-        if boxes.managed then boxes.managed:SetChecked((ns.db.nextLevel or ns.Level()) == "full") end
-        Layout(ns.db.nextLevel or ns.Level())
+        helper:Set(level ~= "full")
+        full:Set(level == "full", other and ("Turns " .. other .. " off."))
+        Layout(level)
     end
 
     f.toolbar.text = ns.UI.Text(f.toolbar, "GameFontHighlight")
     f.toolbar.text:SetPoint("LEFT", 6, 0)
-    f.toolbar.text:SetText("Use as much of Bag Buddy as you like.")
+    f.toolbar.text:SetText("How should Bag Buddy help?")
 
-    -- a section per place, the game's Settings rows
+    -- the game's Settings rows, by what they are about
     for _, section in ipairs(SECTIONS) do
         local rows = {}
         for _, key in ipairs(section.keys) do
-            -- built for every level; Layout shows the ones the picked level uses
+            -- built for either card; Layout shows the ones the picked one uses
             if not SETTINGS[key].hybrid or Shown(key, "full") then
                 local c = SETTINGS[key]
                 local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
-                if key == "ahShare" then
+                if c.fixed then
+                    local words = ns.UI.Text(row, "GameFontDisable")
+                    words:SetPoint("LEFT", row, "LEFT", ns.UI.CONTROL_X, 0)
+                    words:SetText(c.fixed)
+                elseif key == "ahShare" then
                     local dd = AHShareDropdown(row)
                     if dd then row:Control(dd) end
                 elseif key == "gearRole" then
@@ -188,10 +259,6 @@ local function Create()
                         box:SetChecked(ns.db[key])
                     end
                     box:SetScript("OnClick", function(self)
-                        if key == "managed" then
-                            ns.PickLevel(self:GetChecked() and "full" or "advice")
-                            return Pending()
-                        end
                         ns.db[key] = self:GetChecked() and true or false
                         if c.reload then return Pending() end
                         ns.Fire("settings")
@@ -205,14 +272,7 @@ local function Create()
         end
         local h = ns.UI.SectionHeader(f.content)
         h:Set(section.title)
-        local note = CreateFrame("Frame", nil, f.content)
-        note.height = 34
-        note:SetHeight(note.height)
-        note.text = ns.UI.Text(note, "GameFontDisableSmall")
-        note.text:SetPoint("LEFT", 34, 0)
-        note.text:SetPoint("RIGHT", -8, 0)
-        note.text:SetWordWrap(true)
-        table.insert(sections, { header = h, rows = rows, note = note, words = section.note })
+        table.insert(sections, { header = h, rows = rows })
     end
     if f.empty then f.empty:Hide() end
 
