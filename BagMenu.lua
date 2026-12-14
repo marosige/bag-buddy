@@ -32,6 +32,15 @@ local function Fill(dropdown, root)
             ns.Fire("settings")
         end):SetResponse(MenuResponse.Close)
 
+    for _, l in ipairs(ns.LOADOUTS) do
+        root:CreateRadio(l.label .. " loadout",
+            function() return ns.LoadoutMode() == l.key end,
+            function() ns.SetLoadoutMode(l.key) end)
+    end
+    root:CreateCheckbox("Item rules (click an item: yours / not yours)",
+        function() return ns.ruleMode end,
+        function() ns.SetRuleMode(not ns.ruleMode) end):SetResponse(MenuResponse.Close)
+
     root:CreateButton("Make room...", ns.OpenRoom)
     root:CreateButton("Review unneeded items...", ns.OpenCleanup)
 

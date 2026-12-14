@@ -52,8 +52,13 @@ Owner wants the Blizzard order everywhere. `Less` in `Sort.lua` was derived from
 
 ## Sort order presets (0.1.56)
 `SortOrder.lua` + canvas settings subpage (radios; arrows only for custom; fixed Junk row). `db.sortPreset`: "blizzard" (game's sort when nothing is locked, ours imitates it around locks) / "bagbuddy" / "custom" (`db.sortOrder`, list of category keys); the last two always use our sort.
-Bag Buddy preset = the owner's own rules: hearthstone; sleeping bag, campfire, camping rest; food, drink, bandages, health potions, mana / rage / energy potions; quest, weapons, armor, rest. `ns.MarkStock`: per kind the strongest usable (item level) stays up front, weaker ones too while there are fewer than 10 better; others, not-yet-usable ones and potions restoring nothing go down just before the junk (`e.bottom`).
+Bag Buddy preset = the owner's own rules: hearthstone; sleeping bag, campfire, camping rest; food, drink, bandages, health potions, mana / rage / energy potions; quest, weapons, armor, rest. What is not mine (`ns.MarkMine`, `e.notMine`) goes down just before the junk.
 Camping gear = item ids + camp object names (guides give no ids for most). Kinds are by subclass and English names; food / drink by the item spell "Drink" (not verified in game, nor is the page's look).
 
 ## Junk coin (0.1.55)
 Setting `showJunkCoin`: atlas `bags-junkcoin` on grey items with a vendor value, drawn by `Locks.lua`'s button refresh (bags and bank). Not verified in game.
+
+## Loadouts and packing (0.1.57)
+Spec: `docs/loadouts.md`. `Loadout.lua`: pure `ns.JudgeMine` / `ns.MarkMine` (verdict mine / notmine / quota group), loadouts `db.loadout.quest|raid`, `db.itemRule[itemID]`, profession reagents learned from `C_TradeSkillUI` when a profession window opens (`db.profMats`; none yet = materials are mine), settings subpage. `Haul.lua`: bank button "Pack" (pure `ns.PlanHaul`; phases drop / fill / stash / take; moves with PickupContainerItem into empty slots only). `ns.layout` ("bagbuddy" / "sell") overrides the preset for one sort.
+Not verified in game at all: the profession scan API in Forever, item stat keys, red-line "unusable" on recipes, warband bank rules, the settings sliders / dropdowns, the Pack button's place.
+

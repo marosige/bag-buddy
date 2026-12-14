@@ -57,6 +57,7 @@ local function Build()
             end, nil, true))
     end
     ns.BuildSortOrderPage(cat)
+    ns.BuildLoadoutPage(cat)
     Settings.RegisterAddOnCategory(cat)
     return cat
 end

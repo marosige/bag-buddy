@@ -135,12 +135,13 @@ function ns.CategoryLabel(key)
 end
 
 -- the Bag Buddy preset: camping is 1-6, what restores 10-14, weak potions 90
-local KIND_RANK = { food = 10, drink = 11, bandage = 12, health = 13, mana = 14, potion = 90 }
+local KIND_RANK = { food = 10, drink = 11, bandage = 12, health = 13, mana = 14, potion = 23 }
 local BAGBUDDY_RANK = { quest = 20, weapons = 21, armor = 22, consumables = 23, gems = 24, trade = 25,
     reagents = 26, recipes = 27, ammo = 28, bags = 29, other = 30 }
-local ENOUGH = 10   -- weaker ones stay up front while you carry fewer than this of the better ones
 
+-- ns.layout: a layout the sort that is running asks for ("bagbuddy", "sell"), whatever the preset
 function ns.SortPreset()
+    if ns.layout then return "bagbuddy" end
     local preset = ns.db.sortPreset
     return (preset == "bagbuddy" or preset == "custom") and preset or "blizzard"
 end
@@ -167,36 +168,6 @@ function ns.SortRank(itemID, classID, name, subClassID)
     if category == "consumables" then base = CONSUMABLE_RANK[subClassID] or CONSUMABLE_REST end
     for i, key in ipairs(ns.SortOrderList()) do
         if key == category then return i * 100 + base end
-    end
-end
-
--- Bag Buddy preset only: sets e.bottom on the entries that go down by the junk. Of every kind the
--- strongest you can use stays up front, and weaker ones too while the better ones are few (they
--- run out). cur[i] = false or an entry with kind, ilvl, reqLevel, count.
-function ns.MarkStock(cur, n, level)
-    if ns.SortPreset() ~= "bagbuddy" then return end
-    local kinds = {}
-    for i = 1, n do
-        local e = cur[i]
-        if e and e.kind then
-            if e.kind == "potion" or (e.reqLevel or 0) > level then
-                e.bottom = true
-            else
-                kinds[e.kind] = kinds[e.kind] or {}
-                table.insert(kinds[e.kind], e)
-            end
-        end
-    end
-    for _, list in pairs(kinds) do
-        table.sort(list, function(a, b) return (a.ilvl or 0) > (b.ilvl or 0) end)
-        local better, here, ilvl = 0, 0, nil   -- how many are stronger than this strength
-        for _, e in ipairs(list) do
-            if e.ilvl ~= ilvl then
-                better, here, ilvl = better + here, 0, e.ilvl
-            end
-            here = here + e.count
-            e.bottom = better >= ENOUGH
-        end
     end
 end
 
@@ -233,7 +204,7 @@ local BAGBUDDY_ROWS = {
     "Quest items",
     "Weapons and armor",
     "Everything else",
-    "|cff808080Weaker food, drink and potions you have plenty of better ones of; other potions|r",
+    "|cff808080From the bottom: what is not yours (see the Loadouts page)|r",
 }
 
 local JUNK_ROW = "|cff9d9d9dJunk: always at the very end of the bags|r"

@@ -10,6 +10,8 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 
 -- account-wide saved variables; every key a setting or data table has a default here
 ns.DEFAULTS = {
+    loadoutMode = "quest",   -- or "raid" (Loadout.lua)
+    statRole = "any",   -- or "physical", "caster": which gear stats are yours
     sortPreset = "blizzard",   -- or "bagbuddy", "custom" (SortOrder.lua)
     showLocks = true,   -- draw the lock mark on locked slots
     showJunkCoin = true,   -- a coin on grey items that a vendor buys (Locks.lua)
@@ -105,6 +107,9 @@ local HELP = {
     { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
     { "/bab room", "make room: what to drop first when the bags are full, with the vendor value" },
     { "/bab bank", "bank open: store crafting materials (the Deposit button of the bank window does the same)" },
+    { "/bab mode", "switch between the Questing and Raid night loadouts" },
+    { "/bab rules", "item rules: click an item to say it is yours / not yours" },
+    { "/bab pack [drop|topup|sell]", "bank open: pack your bags for the loadout, drop off, top up, or set up a sell run" },
     { "/bab pick", "pick mode: click an item to cycle it: always deposit / never deposit / default" },
     { "/bab clean", "review the items you most likely don't need any more, and delete them" },
     { "/bab forget", "show the items you told \"Keep\" in the review again" },
@@ -129,6 +134,12 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.ExplainItem(rest)
     elseif cmd == "bank" then
         ns.DepositNow()
+    elseif cmd == "mode" then
+        ns.SetLoadoutMode(ns.LoadoutMode() == "raid" and "quest" or "raid")
+    elseif cmd == "rules" then
+        ns.SetRuleMode(not ns.ruleMode)
+    elseif cmd == "pack" then
+        ns.Haul((rest or ""):lower():match("^(%a+)") or "pack")
     elseif cmd == "pick" then
         ns.SetPickMode(not ns.pickMode)
     elseif cmd == "room" then

@@ -130,6 +130,8 @@ local function UnusableText(bag, slot)
     return nil
 end
 
+ns.UnusableText, ns.EquippedIlvl = UnusableText, EquippedIlvl
+
 -- free and total slots in the carried bags
 function ns.FreeSlots()
     local free, total = 0, 0

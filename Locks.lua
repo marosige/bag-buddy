@@ -10,6 +10,7 @@ local ADDON, ns = ...
 
 ns.lockMode = false   -- click a slot to lock / unlock it
 ns.pickMode = false   -- click an item to put it on the bank's always / never lists (BankDeposit.lua)
+ns.ruleMode = false   -- click an item to say it is yours / not yours (Loadout.lua)
 
 local frames = {}   -- the game's container frames we watch
 
@@ -127,6 +128,29 @@ local function Pick(bag, slot)
     ns.RefreshLocks()
 end
 
+-- rule mode: automatic -> mine -> not mine -> automatic
+local function Rule(bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if not (info and info.itemID) then return end
+    local id, link, rules = info.itemID, info.hyperlink or ("item " .. info.itemID), ns.db.itemRule
+    if rules[id] == "mine" then
+        rules[id] = "notmine"
+        ns.Print(link .. ": never yours.")
+    elseif rules[id] then
+        rules[id] = nil
+        ns.Print(link .. ": automatic again.")
+    else
+        rules[id] = "mine"
+        ns.Print(link .. ": always yours.")
+    end
+    ns.RefreshLocks()
+end
+
+local RULE_MARK = {
+    mine = "|TInterface\\RaidFrame\\ReadyCheck-Ready:16|t",
+    notmine = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:16|t",
+}
+
 local GOLD = { 1, 0.82, 0 }
 
 local function Decorate(button)
@@ -198,7 +222,7 @@ local function Decorate(button)
     catcher:SetScript("OnClick", function(self)
         local bag, slot = BagSlot(self:GetParent())
         if not bag then return end
-        if ns.pickMode then Pick(bag, slot) else Toggle(bag, slot) end
+        if ns.ruleMode then Rule(bag, slot) elseif ns.pickMode then Pick(bag, slot) else Toggle(bag, slot) end
     end)
     catcher:Hide()
     button.bagBuddyCatcher = catcher
@@ -241,11 +265,11 @@ local function RefreshButton(button)
     button.bagBuddyLock:SetShown(locked and ns.db.showLocks)
     for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
     -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
-    button.bagBuddyCatcher:SetShown(ns.lockMode or ns.pickMode)
+    button.bagBuddyCatcher:SetShown(ns.lockMode or ns.pickMode or ns.ruleMode)
     button.bagBuddyCatcher.yellow:SetShown(ns.lockMode and not locked)
-    local info = ns.pickMode and C_Container.GetContainerItemInfo(bag, slot)
+    local info = (ns.pickMode or ns.ruleMode) and C_Container.GetContainerItemInfo(bag, slot)
     local id = info and info.itemID
-    local text = id and (ns.db.bankAlways[id] and "|cff40ff40+|r" or ns.db.bankNever[id] and "|cffff5050x|r") or nil
+    local text = ns.ruleMode and RULE_MARK[id and ns.db.itemRule[id] or ""] or ns.pickMode and id and (ns.db.bankAlways[id] and "|cff40ff40+|r" or ns.db.bankNever[id] and "|cffff5050x|r") or nil
     button.bagBuddyList.text:SetText(text or "")
     button.bagBuddyList:SetShown(text ~= nil)
 end
@@ -273,7 +297,7 @@ end
 
 function ns.SetLockMode(on)
     ns.lockMode = on and true or false
-    if on then ns.pickMode = false end
+    if on then ns.pickMode, ns.ruleMode = false, false end
     if on then
         ns.Print("lock mode on: click a slot to lock or unlock it. Turn it off in the bag menu or with /bab lock.")
     end
@@ -283,8 +307,17 @@ end
 function ns.SetPickMode(on)
     ns.pickMode = on and true or false
     if on then
-        ns.lockMode = false
+        ns.lockMode, ns.ruleMode = false, false
         ns.Print("pick mode on: click an item to cycle it: always deposit (+), never deposit (x), default. Turn it off the same way, or with /bab pick.")
+    end
+    ns.RefreshLocks()
+end
+
+function ns.SetRuleMode(on)
+    ns.ruleMode = on and true or false
+    if on then
+        ns.lockMode, ns.pickMode = false, false
+        ns.Print("item rules on: click an item to cycle it: always yours / never yours / automatic. Turn it off the same way, or with /bab rules.")
     end
     ns.RefreshLocks()
 end
@@ -308,9 +341,10 @@ end
 -- lock / pick mode end with the last bag or bank window
 local function EndModesWhenClosed()
     C_Timer.After(0, function()
-        if not (ns.lockMode or ns.pickMode) or AnyWindowShown() then return end
+        if not (ns.lockMode or ns.pickMode or ns.ruleMode) or AnyWindowShown() then return end
         ns.SetLockMode(false)
         ns.SetPickMode(false)
+        ns.SetRuleMode(false)
     end)
 end
 

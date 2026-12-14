@@ -153,9 +153,15 @@ function ns.PlanSort(cur, n, pos)
     -- the rest: ordinary bags first, then what is left of the assigned bags
     local rest, junk, bottom = {}, {}, {}
     for k, e in ipairs(items) do
-        if not taken[k] then table.insert(e.quality == 0 and junk or e.bottom and bottom or rest, e) end
+        if not taken[k] then table.insert(e.quality == 0 and junk or e.notMine and bottom or rest, e) end
     end
-    -- what goes down by the junk (ns.MarkStock) lies just before it, in reading order
+    -- what is not yours (ns.MarkMine) lies just before it, in reading order
+    -- in reading order: what could be auctioned, then what a vendor takes, then the grey junk
+    table.sort(bottom, function(a, b)
+        local x, y = a.sell == "vendor" and 2 or 1, b.sell == "vendor" and 2 or 1
+        if x ~= y then return x < y end
+        return Less(a, b)
+    end)
     for k = #bottom, 1, -1 do table.insert(junk, bottom[k]) end
     local ri = 1
     for pass = 1, 2 do
@@ -223,12 +229,12 @@ local function Meta(itemID, link)
         local _, _, _, _, _, c, sc = C_Item.GetItemInfoInstant(itemID)
         classID, subClassID = c or 99, sc or 0
     end
-    local name, maxStack, isReagent, ilvl, equipLoc, reqLevel
+    local name, maxStack, isReagent, ilvl, equipLoc, reqLevel, price
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if getInfo then
-        local n, _, _, level, minLevel, _, _, stack, loc, _, _, _, _, _, _, _, reagent = getInfo(link or itemID)
+        local n, _, _, level, minLevel, _, _, stack, loc, _, sell, _, _, _, _, _, reagent = getInfo(link or itemID)
         name, maxStack, isReagent, ilvl, equipLoc = n, stack, reagent, level, loc
-        reqLevel = minLevel
+        reqLevel, price = minLevel, sell
     end
     m = {
         classID = classID,
@@ -238,6 +244,8 @@ local function Meta(itemID, link)
         isReagent = isReagent and true or false,
         ilvl = ilvl or 0,
         reqLevel = reqLevel or 0,
+        price = price or 0,
+        equipLoc = equipLoc,
         slotRank = (classID == 2 or classID == 4) and SLOT_ORDER[equipLoc] or 0,
     }
     if name then metaCache[itemID] = m end   -- not cached by the game yet: ask again next pass
@@ -280,11 +288,11 @@ local function BagCategories(bag)
     return cats
 end
 
-local function ReadSlot(bag, slot)
+local function ReadSlot(bag, slot, facts)
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if not info or not info.itemID then return false end
     local m = Meta(info.itemID, info.hyperlink)
-    return {
+    local e = {
         cats = Categories(m, info.quality or 1, bag, slot),
         itemID = info.itemID,
         count = info.stackCount or 1,
@@ -297,9 +305,19 @@ local function ReadSlot(bag, slot)
         ilvl = m.ilvl,
         reqLevel = m.reqLevel,
         kind = ns.StockKind(info.itemID, m.classID, m.name, m.subClassID),
+        classID = m.classID,
+        equipLoc = m.equipLoc,
+        price = m.price,
+        bound = info.isBound and true or false,
+        camping = ns.ItemCategory(info.itemID, m.classID, m.name, m.subClassID) == "camping",
+        isQuest = m.classID == 12,
         slotRank = m.slotRank,
     }
+    if e.cats.quest then e.isQuest = true end
+    if facts then ns.AddFacts(e, bag, slot, info.hyperlink) end
+    return e
 end
+ns.ReadSlot = ReadSlot
 
 local function AutoSortDisabled(bag)
     if bag == 0 then
@@ -377,12 +395,14 @@ local function Abort(why)
 end
 
 local function Finish()
+    local done = run.onDone
     if run.moves == 0 then
         ns.Print(run.scope == "bank" and "your bank is already in order." or "your bags are already in order.")
     else
         ns.Print(string.format("sorted: %d moves in %.1f seconds.", run.moves, GetTime() - run.start))
     end
     Stop()
+    if done then done() end
 end
 
 local function Exec(slots, op)
@@ -401,9 +421,24 @@ local function Step()
         local total = 0
         for _, g in ipairs(groups) do
             g.cur = {}
-            for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot) end
-            ns.MarkStock(g.cur, #g.slots, UnitLevel and UnitLevel("player") or 60)
+            ns.layout = run.layout
+            local two = ns.SortPreset() == "bagbuddy"
+            for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot, two) end
+            if two then
+                ns.MarkMine(g.cur, #g.slots, ns.MineContext())
+                for _, e in pairs(g.cur) do
+                    if e then
+                        e.sell = ns.SellKind(e)
+                        -- sell run: auction items from the top, the rest of what is not yours from the bottom
+                        if run.layout == "sell" then
+                            e.classRank = e.sell == "ah" and 0 or e.classRank + 1
+                            e.notMine = e.sell == "vendor" and e.notMine
+                        end
+                    end
+                end
+            end
             g.ops = ns.PlanSort(g.cur, #g.slots, g.pos)
+            ns.layout = nil
             total = total + #g.ops
         end
         if total == 0 then return Finish() end
@@ -458,7 +493,7 @@ function ns.IsSorting()
 end
 
 -- scope "bags" (default): the carried bags; "bank": the open bank (its character or warband tabs)
-function ns.StartSort(scope, bankType)
+function ns.StartSort(scope, bankType, layout, onDone)
     if run then return end
     scope = scope == "bank" and "bank" or "bags"
     if InCombatLockdown() then
@@ -477,7 +512,7 @@ function ns.StartSort(scope, bankType)
         bankType = bankType or ns.ActiveBankType()
     end
     run = { start = GetTime(), moves = 0, passes = 0, timeouts = 0, state = "plan", acc = THROTTLE,
-        scope = scope, bankType = bankType }
+        scope = scope, bankType = bankType, layout = layout, onDone = onDone }
     driver:SetScript("OnUpdate", OnUpdate)
 end
 
