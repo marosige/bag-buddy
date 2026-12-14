@@ -1095,6 +1095,26 @@ local function AddAHPrice(tooltip, itemID, count)
     tooltip:AddLine("AH Price: " .. ns.Money(money), 1, 1, 1)
 end
 
+-- "Bag Buddy: Sell to vendor - why": one reason stays on that line; several go under it, one
+-- bullet each (the reasons are sentences: Decide adds the price one to the rule's)
+function ns.ReasonLines(reason)
+    local lines = {}
+    for line in ((reason or ""):gsub("([%.!%?])%s+", "%1\n")):gmatch("[^\n]+") do
+        table.insert(lines, line)
+    end
+    return lines
+end
+
+local function AddVerdict(tooltip, what, reason)
+    local lines = ns.ReasonLines(reason)
+    if #lines <= 1 then
+        tooltip:AddLine("|cff66ccffBag Buddy:|r " .. what .. (lines[1] and (" - " .. lines[1]) or ""), 1, 1, 1, true)
+        return
+    end
+    tooltip:AddLine("|cff66ccffBag Buddy:|r " .. what, 1, 1, 1, true)
+    for _, line in ipairs(lines) do tooltip:AddLine("  \226\128\162 " .. line, 1, 1, 1, true) end
+end
+
 local function OnItemTooltip(tooltip, data)
     if not ns.db or tooltip ~= GameTooltip or not ns.AtLeast("prices") then return end
     local owner = tooltip:GetOwner()
@@ -1115,12 +1135,12 @@ local function OnItemTooltip(tooltip, data)
     if not e then return end
     if e.verdict then
         local what = e.discard and "|cffff4040Throw away|r" or "|cffff9a3cMaybe not needed|r"
-        tooltip:AddLine("|cff66ccffBag Buddy:|r " .. what .. " - " .. QuestWhy(e.verdict), 1, 1, 1, true)
+        AddVerdict(tooltip, what, QuestWhy(e.verdict))
         return
     end
     if not PLACE_COLOR[e.place] then return end
     local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor) or ns.PLACE_TEXT[e.place]
-    tooltip:AddLine("|cff66ccffBag Buddy:|r |c" .. PLACE_COLOR[e.place] .. where .. "|r - " .. e.reason, 1, 1, 1, true)
+    AddVerdict(tooltip, "|c" .. PLACE_COLOR[e.place] .. where .. "|r", e.reason)
 end
 
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

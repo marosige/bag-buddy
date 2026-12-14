@@ -502,6 +502,11 @@ def main():
     assert all(e.craft for e in stacks)
     print("ok: camp materials")
 
+    # tooltip reasons: one line per sentence (numbers like 1.5 stay whole)
+    lines = lambda s: list(ns.ReasonLines(s).values())
+    assert lines("Your recipes don't need it. Only 1.5 more at the auction house.") == ["Your recipes don't need it.", "Only 1.5 more at the auction house."]
+    assert lines("One of your best.") == ["One of your best."] and lines(None) == []
+
     # Make Room: junk, then what you'd sell, auction items, the bank; never what you keep
     tier = lambda **kw: ns.RoomTier(lua.table(**dict(dict(quality=1), **kw)))
     assert tier(quality=0, place="sell", group="junk") == 1

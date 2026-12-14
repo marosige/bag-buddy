@@ -70,6 +70,15 @@ local function Row(i)
     return row
 end
 
+-- the first three times you sell with the button: say that Bag Buddy can do it by itself
+local TIPS = 3
+local function Tip()
+    if ns.db.autoSell or (ns.db.autoSellTips or 0) >= TIPS then return end
+    ns.db.autoSellTips = (ns.db.autoSellTips or 0) + 1
+    ns.Print("tip: I can sell these by myself as soon as you talk to a vendor."
+        .. " Turn it on on the Settings tab (/bab options).")
+end
+
 local function CreateSellWindow()
     local ok, f = pcall(CreateFrame, "Frame", "BagBuddySellWindow", UIParent, "BasicFrameTemplateWithInset")
     if not ok then f = CreateFrame("Frame", "BagBuddySellWindow", UIParent) end
@@ -105,6 +114,7 @@ local function CreateSellWindow()
     sell:SetScript("OnClick", function()
         f:Hide()
         ns.DeleteEntries(ToSell(), "sell")
+        Tip()
     end)
     local cancel = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     cancel:SetSize(110, 22)
@@ -135,7 +145,12 @@ end
 local function Sell()
     local list, worth = ToSell()
     if #list == 0 then return end
-    if ns.db.confirmSell then ShowList(list, worth) else ns.DeleteEntries(list, "sell") end
+    if ns.db.confirmSell then
+        ShowList(list, worth)
+    else
+        ns.DeleteEntries(list, "sell")
+        Tip()
+    end
 end
 
 -- the vendor window just opened: sell without asking (the Settings tab turns this on)
