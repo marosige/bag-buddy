@@ -76,14 +76,14 @@ local NAV_SELECTED = { 0.00195313, 0.25195313, 0.37500000, 0.64062500 }
 local function Art(parent, sub, file, coords, lit)
     local t = parent:CreateTexture(nil, "ARTWORK", nil, sub)
     t:SetTexture(file)
-    t:SetTexCoord(unpack(coords))
+    t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
     if lit == false then
         t:SetDesaturated(true)
         t:SetVertexColor(0.55, 0.55, 0.55)
     elseif lit then
         local glow = parent:CreateTexture(nil, "ARTWORK", nil, sub + 1)
         glow:SetTexture(file)
-        glow:SetTexCoord(unpack(coords))
+        glow:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
         glow:SetBlendMode("ADD")
         glow:SetVertexColor(1, 0.72, 0.2)
         glow:SetAlpha(0.35)
@@ -102,7 +102,7 @@ local function Ribbon(parent, y, pick)
     local left = -(#ns.LEVELS * STEP_W + TIP) / 2
     local bar = parent:CreateTexture(nil, "BACKGROUND")
     bar:SetTexture(NAV_TILE)
-    bar:SetTexCoord(unpack(NAV_BAR))
+    bar:SetTexCoord(NAV_BAR[1], NAV_BAR[2], NAV_BAR[3], NAV_BAR[4])
     bar:SetPoint("TOPLEFT", parent, "TOP", left - 4, y + 2)
     bar:SetSize(#ns.LEVELS * STEP_W + TIP + 8, BAR_H + 4)
     for i, l in ipairs(ns.LEVELS) do
@@ -121,7 +121,7 @@ local function Ribbon(parent, y, pick)
         if i == rank then
             local selected = b:CreateTexture(nil, "ARTWORK", nil, 4)
             selected:SetTexture(NAV)
-            selected:SetTexCoord(unpack(NAV_SELECTED))
+            selected:SetTexCoord(NAV_SELECTED[1], NAV_SELECTED[2], NAV_SELECTED[3], NAV_SELECTED[4])
             selected:SetAllPoints(step)
         end
         local hover = b:CreateTexture(nil, "HIGHLIGHT")

@@ -895,6 +895,7 @@ def main():
             if tostring(k):find("^bagBuddy") or k == "Inset" or k == "touched" or k == "url" then return nil end
             if k == "IsShown" or k == "IsMouseOver" then return function() return true end end
             if k == "GetText" then return function() return "" end end
+            if k == "GetFrameLevel" then return function() return 1 end end
             if k:match("^%u") then return widget() end
         end, __call = function() return widget() end }) end
         local oldCreateFrame = CreateFrame
