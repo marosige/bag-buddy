@@ -26,7 +26,7 @@ Made for **World of Warcraft: Forever**. Where it is going: [docs/vision.md](doc
 - **What selling would bring**: one amount at the bottom left of the bags and the bank: the money you would have after selling everything Bag Buddy would sell from your bags and your bank, to the vendor or the auction house as planned (auction prices counted 20% less). Hover it to see how much is where.
 - **Two modes**, and only what applies is shown in the Settings tab:
   - *Bag Buddy runs your bags* (the default): marks, advice in tooltips, Pack Bags, sorting, the vendor's Sell button, auction prices.
-  - *The game's bags or another bag addon* (Bagnon and the like, found by itself): only the clean-up lists on the minimap button. A button in the settings lets Bag Buddy take over.
+  - *Sidekick*, next to the game's bags or another bag addon (Bagnon and the like, found by itself): only the clean-up lists on the minimap button. A button in the settings lets Bag Buddy take over.
   - Bag Buddy uses its own auction scan only; an auction addon (Auctionator ...) needs its own scan.
 - **Item tooltips** of everything in your bags and bank say what to do with it (*Bag Buddy: Keep in bags*, *Keep in bank*, ...) with the reasons as bullets (can be turned off).
 

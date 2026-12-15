@@ -1046,8 +1046,8 @@ def main():
     assert ns.Purse("Nobody-Realm") is None
     # a level picked in the settings waits for a reload
     saved, was = db.level, ns.Mode()
-    ns.PickLevel("enchanter")
-    assert db.nextLevel == "enchanter" and ns.Mode() == was
+    ns.PickLevel("sidekick")
+    assert db.nextLevel == "sidekick" and ns.Mode() == was
     ns.PickLevel(was)
     assert db.nextLevel is None
     db.level = saved
@@ -1058,22 +1058,22 @@ def main():
     assert not [m for m in g.PRINTED.values() if "could not build" in m], list(g.PRINTED.values())
     print("ok: list windows")
 
-    # Bag Buddy runs the bags by default; the enchanter mode by choice or next to another bag addon
+    # Bag Buddy runs the bags by default; the sidekick mode by choice or next to another bag addon
     assert ns.Mode() == "full" and ns.Full()
-    db.level = "enchanter"
-    assert ns.Mode() == "enchanter" and not ns.Full()
+    db.level = "sidekick"
+    assert ns.Mode() == "sidekick" and not ns.Full()
     db.level = None
     lua.execute('C_AddOns = { IsAddOnLoaded = function(n) return n == "Bagnon" end }')
-    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "enchanter" and not ns.Full()
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "sidekick" and not ns.Full()
     db.level = "full"
-    assert ns.Mode() == "enchanter", "next to Bagnon until it is turned off"
+    assert ns.Mode() == "sidekick", "next to Bagnon until it is turned off"
     db.level = None
     # Bagnon loads after Bag Buddy: on and loadable counts, load on demand does not
     lua.execute("""UnitGUID = function() return "Player-1-0001" end
         C_AddOns = { IsAddOnLoaded = function() return false end,
         GetAddOnEnableState = function(n, who) assert(who == "Player-1-0001") return n == "Bagnon" and 2 or 0 end,
         IsAddOnLoadOnDemand = function() return false end }""")
-    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "enchanter"
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "sidekick"
     # on for another character only ("Some"): not here
     lua.execute("C_AddOns.GetAddOnEnableState = function(n) return n == 'Bagnon' and 1 or 0 end")
     assert ns.OtherBagAddon() is None
@@ -1103,8 +1103,8 @@ def main():
     lua.execute("ITEMS[424242] = nil")
     db.showAHPrice = False
     assert not ns.ShowAHPrice() and ns.ScanWanted(), "Bag Buddy runs the bags: selling needs the prices"
-    db.level = "enchanter"
-    assert not ns.ScanWanted() and not ns.ShowAHPrice(), "the enchanter mode: no prices, no scan"
+    db.level = "sidekick"
+    assert not ns.ScanWanted() and not ns.ShowAHPrice(), "the sidekick mode: no prices, no scan"
     db.level, db.showAHPrice = None, True
     assert ns.ScanWanted()
     print("ok: levels")

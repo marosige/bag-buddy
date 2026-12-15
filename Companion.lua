@@ -2,8 +2,8 @@
 Bag Buddy - two modes, ns.Mode() (docs/vision.md):
   "full"       Bag Buddy runs your bags and the bank: marks, tooltip advice, Pack Bags, sorting, the
                vendor's Sell, auction prices (db.level = "full", the default)
-  "enchanter"  the game's bags or another bag addon (Bagnon and the like, found by itself): only the
-               clean-up lists (the minimap button); no selling, sorting or marks (db.level = "enchanter")
+  "sidekick"   the game's bags or another bag addon (Bagnon and the like, found by itself): only the
+               clean-up lists (the minimap button); no selling, sorting or marks (db.level = "sidekick")
 ]]
 
 local ADDON, ns = ...
@@ -47,7 +47,7 @@ function ns.OtherBagAddon()
 end
 
 function ns.Mode()
-    if ns.OtherBagAddon() or ns.db.level == "enchanter" then return "enchanter" end
+    if ns.OtherBagAddon() or ns.db.level == "sidekick" then return "sidekick" end
     return "full"
 end
 
@@ -73,7 +73,7 @@ function ns.SetLevel(level)
     ReloadUI()
 end
 
--- picked in the settings ("full" or "enchanter"): it waits for a reload (the button there, or any later one)
+-- picked in the settings ("full" or "sidekick"): it waits for a reload (the button there, or any later one)
 function ns.PickLevel(level)
     if level == ns.Mode() then
         ns.db.level, ns.db.nextLevel = level, nil
@@ -82,7 +82,7 @@ function ns.PickLevel(level)
     end
 end
 
-local CHOICES = { full = true, enchanter = true }
+local CHOICES = { full = true, sidekick = true }
 
 -- before the buttons go on the game's windows (this file's listener is the first)
 ns.On("loaded", function()

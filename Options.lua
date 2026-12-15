@@ -73,7 +73,7 @@ local SECTIONS = {
     { title = "Your gear", keys = { "gearRole" } },
     { title = "Other", keys = { "showMinimapButton" } },
 }
-local MODES = { { "full", "Bag Buddy" }, { "enchanter", "The game's or another addon's" } }
+local MODES = { { "full", "Bag Buddy" }, { "sidekick", "Sidekick (the game's or another addon's)" } }
 
 -- left of each setting's text: the mark or button it turns on (a game file, else the next one)
 local function Coin(t)
@@ -505,7 +505,7 @@ local function CreateWelcome()
     note:SetText("Yes: it packs, sorts and sells, made for your class, level and professions."
         .. "\n\nNo: your bags stay the game's, and Bag Buddy only tells you what you can throw away.")
 
-    for i, choice in ipairs({ { "full", "Yes, run my bags" }, { "enchanter", "No, just the clean-up" } }) do
+    for i, choice in ipairs({ { "full", "Yes, run my bags" }, { "sidekick", "No, just the clean-up" } }) do
         local button = ns.UI.Button(f.body, choice[2], 170, 24)
         button:SetPoint("BOTTOM", (i == 1 and -95 or 95), 14)
         button:SetScript("OnClick", function()

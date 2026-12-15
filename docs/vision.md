@@ -19,7 +19,7 @@ Not a second Bagnon: no lockable slots (in no mode: they are not part of this lo
 copies the game's. Who wants that uses Bagnon.
 
 ## Two modes
-- **Enchanter mode** (with the game's bags or any bag addon): only the clean-up window (minimap
+- **Sidekick mode** (owner, 0.1.222; with the game's bags or any bag addon): only the clean-up window (minimap
   button) and the loot swap. No selling, no sorting, no locks; you set your bags up yourself. A small
   "Try the full experience" button opens the setup wizard: which bag addons to turn off, and that an
   AH addon (Auctionator...) and Bag Buddy each need their own scan (we suggest the game's auction
