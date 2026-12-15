@@ -338,6 +338,11 @@ end
 local tipShown = false
 
 -- action "pack" (default) or "sell"
+-- packing or the sort after it still going (owner, 0.1.327: Pack Bags is greyed out meanwhile)
+function ns.PackBusy()
+    return run ~= nil or ns.IsSorting()
+end
+
 function ns.Pack(action)
     action = PHASES[action] and action or "pack"
     if run or ns.IsSorting() then return end

@@ -278,6 +278,14 @@ local function Picker()
         GameTooltip:Show()
     end)
     pack:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- (owner, 0.1.327) greyed out until the packing and its sort are done
+    pack:SetScript("OnUpdate", function(self)
+        local busy = ns.PackBusy and ns.PackBusy() or false
+        if busy ~= self.busy then
+            self.busy = busy
+            self:SetEnabled(not busy)
+        end
+    end)
     frame.pack = pack
     frame.LayoutPack = LayoutPack
     packArea:SetScript("OnSizeChanged", LayoutPack)
