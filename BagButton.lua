@@ -3,8 +3,8 @@ Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup bu
 on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: what goes to the bank
 ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
 On the combined bag the row reads: search box, Pack Bags; the search box starts a bit earlier, in
-the gap the game leaves after the portrait. The loadout is picked in the menu under the bag's icon
-(owner: inside the bags it matters little; the bank has its own picker for Pack Bags).
+the gap the game leaves after the portrait. The loadout is picked in the button's right-click menu
+(owner: it is what the sorting is for).
 Owner: with Bag Buddy running the bags the game's bag menu has nothing
 left that makes sense (which bag takes what, what the cleanup skips), so the combined bag's icon and
 title open our menu instead: settings, lock slots, then you and your other characters with their
@@ -26,7 +26,7 @@ local function Tooltip(self)
         GameTooltip:AddLine("Right-click: Sell Run and loadout.", 0.7, 0.7, 0.7, true)
     else
         GameTooltip:AddLine("Sorts your bags. What belongs in the bank goes to the bottom.", 1, 1, 1, true)
-        GameTooltip:AddLine("Right-click: throw away or make room.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Right-click: loadout, make room.", 0.7, 0.7, 0.7, true)
     end
     GameTooltip:Show()
 end
@@ -73,8 +73,8 @@ end
 local BAGS_TEXT = "|TInterface\\Icons\\INV_Misc_Bag_08:14|t Bags"
 local BANK_TEXT = "|TInterface\\Minimap\\Tracking\\Banker:16|t Bank"
 
--- the menu under the combined bag's icon: settings, lock slots, the loadout, then every character
--- with what you can look into (no submenus: owner)
+-- the menu under the combined bag's icon: settings, lock slots, then every character with what you
+-- can look into (no submenus: owner)
 function ns.BagMenuOpen(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.OpenWindow("settings") end
     MenuUtil.CreateContextMenu(owner, function(_, root)
@@ -85,12 +85,6 @@ function ns.BagMenuOpen(owner)
             function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
         local locked = ns.LockCount()
         if locked > 0 then root:CreateButton("Unlock all slots (" .. locked .. ")", ns.UnlockAll) end
-        root:CreateDivider()
-        for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(ns.LoadoutText(l),
-                function() return ns.LoadoutMode() == l.key end,
-                function() ns.SetLoadoutMode(l.key) end)
-        end
         root:CreateDivider()
         local _, class = UnitClass("player")
         root:CreateTitle(CharText({ name = ns.FullName(), class = class }))
@@ -134,7 +128,7 @@ local function TakeBagMenu(frame)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText("Bag Buddy")
-            GameTooltip:AddLine("Settings, lock slots, loadout, your characters.", 1, 1, 1)
+            GameTooltip:AddLine("Settings, lock slots, your characters.", 1, 1, 1)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", HideTooltip)

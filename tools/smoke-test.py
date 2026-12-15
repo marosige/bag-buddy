@@ -1188,7 +1188,14 @@ def main():
     ns.BagMenuOpen(None)
     menu = list(g.MENU.values())
     assert menu[0] == "Bag Buddy settings" and menu[1] == "Lock slots" and any("Alt" in m for m in menu), menu
-    assert all(any(l.label in m for m in menu) for l in ns.LOADOUTS.values()), menu
+    assert not any(l.label in m for m in menu for l in ns.LOADOUTS.values()), menu
+    # the button's right-click, bank closed: make room, then what to sort for
+    lua.execute("MENU = {}")
+    opened, ns.BankOpen = ns.BankOpen, lambda: False
+    ns.PackClick(None, "RightButton")
+    ns.BankOpen = opened
+    menu = list(g.MENU.values())
+    assert "Make room" in menu and all(any(l.label in m for m in menu) for l in ns.LOADOUTS.values()), menu
     lua.execute("MenuUtil, MENU = nil, nil")
     # things saved under the first name alone move to the whole name
     lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")

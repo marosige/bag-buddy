@@ -25,11 +25,6 @@ local function Fill(dropdown, root)
         function() return ns.lockMode end,
         function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
     root:CreateButton("Your bank", ns.ToggleBankView)
-    for _, l in ipairs(ns.Full() and ns.LOADOUTS or {}) do
-        root:CreateRadio(ns.LoadoutText(l),
-            function() return ns.LoadoutMode() == l.key end,
-            function() ns.SetLoadoutMode(l.key) end)
-    end
     local count = ns.LockCount()
     if count > 0 then
         root:CreateButton("Unlock all slots (" .. count .. ")", ns.UnlockAll)

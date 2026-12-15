@@ -226,8 +226,12 @@ local function ShowMenu(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("Bag Buddy")
-        root:CreateButton("Pack Bags", function() ns.Pack("pack") end)
-        root:CreateButton("Sell Run", function() ns.Pack("sell") end)
+        if ns.BankOpen() then
+            root:CreateButton("Pack Bags", function() ns.Pack("pack") end)
+            root:CreateButton("Sell Run", function() ns.Pack("sell") end)
+        else
+            root:CreateButton("Make room", ns.OpenBest)
+        end
         root:CreateDivider()
         for _, l in ipairs(ns.LOADOUTS) do
             root:CreateRadio(ns.LoadoutText(l),
@@ -249,7 +253,7 @@ end
 -- the Pack Bags button (on the bags and on the bank)
 function ns.PackClick(owner, mouse)
     if not ns.BankOpen() then
-        if mouse == "RightButton" then ns.OpenBest() else ns.StartSort("bags") end
+        if mouse == "RightButton" then ShowMenu(owner) else ns.StartSort("bags") end
     elseif mouse == "RightButton" then
         ShowMenu(owner)
     else
