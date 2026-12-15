@@ -37,9 +37,10 @@ ns.POCKET_KINDS = {
     { key = "hoard", label = "Send", plural = "Send", color = { 1, 0.45, 0.7 },               -- rose
       badges = { "Interface\\Icons\\INV_Letter_15", "Interface\\Minimap\\Tracking\\Mailbox" }, picks = true,
       about = "Sent to whom you pick: one of your characters or a friend. A letter marks it in your bags." },
-    { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 },        -- silver
+    -- (owner, 0.1.275: kept in every loadout, where you put it, bags or bank: no loadout icons)
+    { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 }, always = true,        -- silver
       badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
-      about = "Never sold, never thrown away: it stays where it is." },
+      about = "Never sold, never thrown away: it stays where you put it, in your bags or the bank." },
     -- (owner, 0.1.274: what you sell is needed in no loadout: always on, no loadout icons)
     { key = "trade", label = "Sell", plural = "Sell", color = { 1, 0.82, 0.2 }, always = true,      -- gold
       badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },

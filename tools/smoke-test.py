@@ -537,6 +537,7 @@ def main():
         return e.place
     cloth = lambda: item(itemID=2589, cls=7, sub=5)
     assert placed(cloth(), pockets=[pocket("coffer", [2589])]) == "stay"
+    assert placed(cloth(), pockets=[pocket("coffer", [2589], live=[])]) == "stay", "Keep counts in every loadout"
     e = item(itemID=2592, cls=7, sub=5)
     assert placed(e, pockets=[pocket("coffer", [2589])]) == "sell" and not e.yours, "not in it: automatic"
     # a Pouch takes it out in its loadouts, and sends it to the bank in the others
