@@ -465,6 +465,7 @@ end
 
 -- The home screen (owner, 0.1.252: when no kind is open): what pockets are, each kind with a line
 -- and how much it holds (a click opens it), and the two things Bank Buddy can show
+local HOME_ICON = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave"
 local HOME_ABOUT = "Tell Bag Buddy what you want, item by item or a whole category. Without a pocket, Bag Buddy decides by itself."
 
 local function KindRow(window, entry)
@@ -526,7 +527,7 @@ local function Settings(window)
 end
 
 local function Home(window)
-    SetIntro(window, "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave", "|cffffd100Pockets|r", HOME_ABOUT)
+    SetIntro(window, HOME_ICON, "|cffffd100Pockets|r", HOME_ABOUT)
     window.intro.eye:Hide()
     local frames = { window.intro }
     window.kindRows = window.kindRows or {}
@@ -632,41 +633,48 @@ function ns.ShowPocketKind(kind)
     end
 end
 
+-- the home screen's tab, above the kinds (owner, 0.1.253): the pockets' own picture
+local HOME_TAB = { key = "home", plural = "Pockets", icon = HOME_ICON,
+    about = "What each kind of pocket is for, and what Bank Buddy shows." }
+
 -- a kind's tab down the window's right edge (the game's side tab, as the bank's own pages; its checked
 -- look says which is open: owner, 0.1.247, no colour bar)
 local function SideTab(f, parent, entry)
+    local kind = entry ~= HOME_TAB and entry.key or nil   -- (the home tab: no kind)
+    local icon = entry.icon or ns.PocketIcon(entry.key)
+    local title = kind and ns.PocketKindText(kind, entry.plural) or ("|cffffd100" .. entry.plural .. "|r")
     local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
     if ok and tab and tab.Icon then
-        tab.Icon:SetTexture(ns.PocketIcon(entry.key))
+        tab.Icon:SetTexture(icon)
         tab.Icon:SetSize(30, 30)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         tab:SetCustomOnMouseUpHandler(function(_, button)
             if button == "LeftButton" then
-                -- (the open one again: back to the home screen)
-                f.kind = f.kind ~= entry.key and entry.key or nil
+                -- (the open one again, or the home tab: the home screen)
+                f.kind = f.kind ~= kind and kind or nil
                 Refresh(f)
             end
         end)
     else
         tab = CreateFrame("Button", nil, parent)
         tab:SetSize(34, 34)
-        tab:SetNormalTexture(ns.PocketIcon(entry.key))
+        tab:SetNormalTexture(icon)
         tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         tab:SetScript("OnClick", function()
-            f.kind = f.kind ~= entry.key and entry.key or nil
+            f.kind = f.kind ~= kind and kind or nil
             Refresh(f)
         end)
     end
     tab.tooltipText = nil
     tab:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(ns.PocketKindText(entry.key, entry.plural))
+        GameTooltip:SetText(title)
         GameTooltip:AddLine(entry.about, 1, 1, 1, true)
         GameTooltip:Show()
     end)
     tab:HookScript("OnLeave", function() GameTooltip:Hide() end)
     function tab:Paint()
-        local on = f.kind == entry.key
+        local on = f.kind == kind
         if self.SetChecked then self:SetChecked(on) else self:SetAlpha(on and 1 or 0.7) end
     end
     return tab
@@ -679,7 +687,10 @@ function ns.PocketPanel(f, narrow, tabsOn)
     f.kind, f.narrow, f.tabsOn = nil, narrow, tabsOn   -- (nil: the home screen)
     f.tabs = {}
     local above
-    for i, entry in ipairs(ns.POCKET_KINDS) do
+    -- the home screen's tab first (owner, 0.1.253), then the kinds
+    local list = { HOME_TAB }
+    for _, entry in ipairs(ns.POCKET_KINDS) do table.insert(list, entry) end
+    for i, entry in ipairs(list) do
         local tab = SideTab(f, tabsOn, entry)
         if above then
             tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
