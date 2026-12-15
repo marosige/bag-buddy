@@ -556,6 +556,13 @@ def main():
     # a Coffer only protects: with a Trade Bag it stays, with a Stash it goes to the bank
     assert placed(cloth(), pockets=[pocket("trade", [2589]), pocket("coffer", [2589])]) == "stay"
     assert placed(cloth(), pockets=[pocket("stash", [2589]), pocket("coffer", [2589])]) == "bank"
+    # how an item looks while you arrange pockets: the deciding pocket's colour, the others as marks
+    pk = lua.table_from([pocket("stash", [2589]), pocket("coffer", [2589]), pocket("trade", groups=[grp])])
+    kind, live, others = ns.PocketLook(pk, 2589, grp, "quest")
+    assert kind == "stash" and live and sorted(others.values()) == ["coffer", "trade"], (kind, list(others.values()))
+    kind, live, others = ns.PocketLook(lua.table_from([pocket("pouch", [2589], live=["raid"])]), 2589, grp, "quest")
+    assert kind == "pouch" and not live
+    assert ns.PocketLook(pk, 7, "food", "quest") is None
     # Keep = a Coffer named Kept; the store is this character's
     ns.SetKept(2589, True)
     assert ns.IsKept(2589) and len(ns.PocketsOf("coffer")) == 1
@@ -1070,6 +1077,9 @@ def main():
     p = ns.NewPocket("hoard")
     ns.PocketAdd(p, 2589)
     ns.OpenPockets()
+    ns.pocketView = True
+    ns.Fire("placesChanged")   # (the bags and the bank view in pocket colours)
+    ns.pocketView = None
     ns.DeletePocket(p)
     ns.OpenOrder()
     ns.SetKept(2589, False)

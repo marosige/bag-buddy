@@ -122,6 +122,29 @@ function ns.ApplyPockets(e, ctx, names)
     return true
 end
 
+-- How an item looks while you arrange pockets (owner, 0.1.241): the colour of the pocket that decides
+-- it (else of its Coffer), and the other kinds naming it as small marks. Returns main kind or nil,
+-- whether that pocket lives in the loadout, { other kinds } (pure)
+function ns.PocketLook(pockets, itemID, group, mode)
+    local p, live, coffer = ns.PocketVerdict(pockets, itemID, group, mode)
+    local main = p or coffer
+    if not main then
+        -- named only by pockets living elsewhere: the first one, faint
+        for _, q in ipairs(pockets or {}) do
+            if q.items[itemID] or (group and q.groups[group]) then return q.kind, false, {} end
+        end
+        return nil
+    end
+    local others, seen = {}, { [main.kind] = true }
+    for _, q in ipairs(pockets or {}) do
+        if not seen[q.kind] and (q.items[itemID] or (group and q.groups[group])) then
+            seen[q.kind] = true
+            table.insert(others, q.kind)
+        end
+    end
+    return main.kind, p == nil or live, others
+end
+
 ---------------------------------------------------------------------------
 -- This character's pockets
 ---------------------------------------------------------------------------

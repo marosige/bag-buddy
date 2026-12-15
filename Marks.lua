@@ -76,13 +76,68 @@ local function Mark(button)
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(15, 15)
     holder.x:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")   -- the game's red cross
+    -- while you arrange pockets: a frame and a glow in the pocket's colour, the other pockets naming
+    -- it as small squares in the bottom left corner
+    holder.frame = holder:CreateTexture(nil, "OVERLAY", nil, 2)
+    holder.frame:SetAllPoints()
+    holder.frame:SetTexture("Interface\\Common\\WhiteIconFrame")
+    holder.glow = holder:CreateTexture(nil, "OVERLAY", nil, 1)
+    holder.glow:SetPoint("CENTER")
+    local size = tonumber(button:GetWidth()) or 37
+    holder.glow:SetSize(size * 1.7, size * 1.7)
+    holder.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    holder.glow:SetBlendMode("ADD")
+    holder.dots = {}
+    for i = 1, 3 do
+        local d = holder:CreateTexture(nil, "OVERLAY", nil, 3)
+        d:SetSize(7, 7)
+        d:SetPoint("BOTTOMLEFT", 3 + (i - 1) * 9, 3)
+        holder.dots[i] = d
+    end
     button.bagBuddyMark = holder
     return holder
 end
 
 -- the marks of one verdict (e: an entry Decide has seen, or nil) on any item button; inBank: no
 -- banker mark (the bank view uses this too); carried: a view of someone's bags (no backpack mark)
+local function HidePocket(mark)
+    mark.frame:Hide()
+    mark.glow:Hide()
+    for _, d in ipairs(mark.dots) do d:Hide() end
+end
+
+-- the Pockets tab is open: only the pocket colours (the other marks wait)
+local function ShowPocket(button, e)
+    local kind, live, others
+    if e then kind, live, others = ns.PocketLook(ns.Pockets(), e.itemID, e.group, ns.LoadoutMode()) end
+    if not (kind or button.bagBuddyMark) then return end
+    local mark = Mark(button)
+    for _, t in ipairs({ mark.coin, mark.ah, mark.x, mark.quest, mark.bank, mark.back }) do t:Hide() end
+    if not kind then
+        HidePocket(mark)
+        return mark:Hide()
+    end
+    local c = ns.POCKET_KIND[kind].color
+    mark.frame:SetVertexColor(c[1], c[2], c[3])
+    mark.frame:SetAlpha(live and 1 or 0.5)
+    mark.frame:Show()
+    mark.glow:SetVertexColor(c[1], c[2], c[3])
+    mark.glow:SetAlpha(live and 0.8 or 0.3)
+    mark.glow:Show()
+    for i, d in ipairs(mark.dots) do
+        local other = others and others[i]
+        if other then
+            local oc = ns.POCKET_KIND[other].color
+            d:SetColorTexture(oc[1], oc[2], oc[3], 1)
+        end
+        d:SetShown(other ~= nil)
+    end
+    mark:Show()
+end
+
 function ns.ShowMarks(button, e, inBank, carried)
+    if ns.pocketView then return ShowPocket(button, e) end
+    if button.bagBuddyMark then HidePocket(button.bagBuddyMark) end
     local discard = e and e.discard or false
     local sell = not discard and e and e.place == "sell" and e.sellTo or nil
     local coin, ah = sell == "vendor", sell == "ah"
@@ -125,7 +180,7 @@ local function RefreshButton(button)
         button.bagBuddyHooked = true
         hooksecurefunc(button, "Refresh", function(self) ns.RefreshOneButton(self) end)
     end
-    local e = ns.Full() and ns.db.showCoin and ns.PlaceOf(bag, slot)
+    local e = ns.Full() and (ns.db.showCoin or ns.pocketView) and ns.PlaceOf(bag, slot)
     ns.ShowMarks(button, e or nil, button.GetBankTabID ~= nil)
     if not button.bagBuddyDimHooked and button.SetMatchesSearch then
         button.bagBuddyDimHooked = true

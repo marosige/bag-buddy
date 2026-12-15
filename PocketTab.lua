@@ -119,6 +119,7 @@ local function Row(parent)
         if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
     end)
     ns.UI.Tooltip(row.remove, { "Take it out of the pocket" })
+    row.grid = Grid(row.item, 24)
     ns.UI.Tooltip(row.item, function(tip)
         local c = row.content
         if not c then return end
@@ -132,52 +133,59 @@ local function Row(parent)
     return row
 end
 
--- a slot to drop an item on (asGroup: its category). Owner (0.1.240): the two must look different and
--- read well: a framed empty slot in the pocket's colour with a plus; the category one is a stack of
--- slots (many items); beside it a white title and a grey line of what it does
+-- a category's picture (owner, 0.1.241: pictures, not words, say which is which): four small items
+-- in a square, where an item shows one
+local GRID = { "Interface\\Icons\\INV_Potion_51", "Interface\\Icons\\INV_Fabric_Linen_01",
+    "Interface\\Icons\\INV_Misc_LeatherScrap_03", "Interface\\Icons\\INV_Misc_Herb_10" }
+
+local function Grid(parent, size, alpha)
+    local half = size / 2 - 1
+    local t = {}
+    for i, icon in ipairs(GRID) do
+        local tex = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+        tex:SetSize(half, half)
+        tex:SetPoint("TOPLEFT", ((i - 1) % 2) * (half + 2), -math.floor((i - 1) / 2) * (half + 2))
+        tex:SetTexture(icon)
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        tex:SetAlpha(alpha or 1)
+        t[i] = tex
+    end
+    return t
+end
+ns.PocketGrid = Grid
+
+-- a slot to drop an item on (asGroup: its category): a frame in the pocket's colour around one faint
+-- item, or around four small ones; beside it a white title and a grey line of what it does
 local function Slot(parent, title, sub, asGroup)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(34, 34)
-    if asGroup then
-        -- the slots behind it: a stack
-        for i = 2, 1, -1 do
-            local back = b:CreateTexture(nil, "BACKGROUND", nil, -i)
-            back:SetSize(34, 34)
-            back:SetPoint("TOPLEFT", 4 * i, 4 * i)
-            back:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-            back:SetTexCoord(0.15, 0.85, 0.15, 0.85)
-            back:SetAlpha(1 - 0.3 * i)
-            local edge = b:CreateTexture(nil, "BACKGROUND", nil, 1 - i)
-            edge:SetAllPoints(back)
-            edge:SetTexture("Interface\\Common\\WhiteIconFrame")
-            edge:SetAlpha(0.5 - 0.15 * i)
-            b.edges = b.edges or {}
-            table.insert(b.edges, edge)
-        end
-    end
-    b.bg = b:CreateTexture(nil, "BORDER")
+    b:SetSize(36, 36)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
-    b.bg:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-    b.bg:SetTexCoord(0.15, 0.85, 0.15, 0.85)
-    b.border = b:CreateTexture(nil, "ARTWORK")
-    b.border:SetAllPoints()
+    b.bg:SetColorTexture(0, 0, 0, 0.5)
+    if asGroup then
+        Grid(b, 36, 0.55)
+    else
+        local one = b:CreateTexture(nil, "ARTWORK", nil, 1)
+        one:SetPoint("TOPLEFT", 4, -4)
+        one:SetPoint("BOTTOMRIGHT", -4, 4)
+        one:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+        one:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        one:SetAlpha(0.55)
+    end
+    b.border = b:CreateTexture(nil, "OVERLAY")
+    b.border:SetPoint("TOPLEFT", -2, 2)
+    b.border:SetPoint("BOTTOMRIGHT", 2, -2)
     b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    b.plus = b:CreateTexture(nil, "OVERLAY")
-    b.plus:SetSize(16, 16)
-    b.plus:SetPoint("CENTER")
-    b.plus:SetTexture("Interface\\Buttons\\UI-PlusButton-Up")
-    b.plus:SetAlpha(0.8)
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     b.title = ns.UI.Text(parent, "GameFontHighlight")
-    b.title:SetPoint("TOPLEFT", b, "TOPRIGHT", asGroup and 18 or 10, -2)
+    b.title:SetPoint("TOPLEFT", b, "TOPRIGHT", 10, -2)
     b.title:SetText(title)
     b.sub = ns.UI.Text(parent, "GameFontDisableSmall")
     b.sub:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -3)
     b.sub:SetText(sub)
-    -- the pocket's colour on the frames
+    -- the pocket's colour on the frame
     function b:Tint(c)
         self.border:SetVertexColor(c[1], c[2], c[3], 1)
-        for _, e in ipairs(self.edges or {}) do e:SetVertexColor(c[1], c[2], c[3]) end
     end
     local function Take()
         local itemID = CursorItem()
@@ -198,7 +206,7 @@ local function Drop(parent)
     f.item = Slot(f, "Drop an item", "Just this item", false)
     f.item:SetPoint("LEFT", 28, 0)
     f.group = Slot(f, "Drop for its category", "Every item like it", true)
-    f.group:SetPoint("LEFT", f, "CENTER", -4, -4)
+    f.group:SetPoint("LEFT", f, "CENTER", -4, 0)
     return f
 end
 
@@ -398,21 +406,23 @@ function ns.RefreshPockets()
             b.tex:SetAlpha(on and 1 or 0.35)
         end
         table.insert(frames, h)
-        for _, c in ipairs(Contents(p)) do
-            nr = nr + 1
-            local row = window.rows:Get(nr)
-            row.pocket, row.content = p, c
-            ns.UI.SetItem(row.item, c.icon, c.quality, nil)
-            row.name:SetText(c.link or c.label)
-            row.have:SetText(c.itemID and ("You have " .. HaveCount(c.itemID)) or "")
-            table.insert(frames, row)
-        end
+        -- the drop slots first (owner, 0.1.241: under the contents they moved down with every drop)
         nd = nd + 1
         local d = window.drops:Get(nd)
         d.pocket = p
         d.item:Tint(k.color)
         d.group:Tint(k.color)
         table.insert(frames, d)
+        for _, c in ipairs(Contents(p)) do
+            nr = nr + 1
+            local row = window.rows:Get(nr)
+            row.pocket, row.content = p, c
+            ns.UI.SetItem(row.item, c.itemID and c.icon or nil, c.quality, nil)
+            for _, t in ipairs(row.grid) do t:SetShown(c.group ~= nil) end
+            row.name:SetText(c.link or c.label)
+            row.have:SetText(c.itemID and ("You have " .. HaveCount(c.itemID)) or "")
+            table.insert(frames, row)
+        end
     end
     window.headers:HideFrom(nh + 1)
     window.rows:HideFrom(nr + 1)
@@ -488,7 +498,16 @@ local function CreatePocketsWindow()
     end)
     ns.UI.Tooltip(f.worn, { "What you wear now", "A new pouch with the gear you are wearing: tick a loadout and Pack Bags takes it out for it." })
 
-    f:SetScript("OnShow", function() ns.RefreshPockets() end)
+    -- while it is open the bags show the pockets' colours instead of their marks
+    f:SetScript("OnShow", function()
+        ns.pocketView = true
+        ns.RefreshMarks()
+        ns.RefreshPockets()
+    end)
+    f:SetScript("OnHide", function()
+        ns.pocketView = nil
+        ns.RefreshMarks()
+    end)
     ns.On("rulesChanged", function() ns.RefreshPockets() end)
     ns.On("itemsChanged", function() ns.RefreshPockets() end)
     return f
