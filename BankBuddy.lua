@@ -267,7 +267,7 @@ function ns.RefreshBankBuddyTop()
     local now = Current()
     for _, b in ipairs(loadouts) do b:Paint(b.key == now) end
     frame.mode:SetText((now == "sell" and SELL.label or ns.LoadoutLabel(now)) or "")
-    frame.pack:SetText(now == "sell" and "Sell Run" or "Pack Bags")
+    frame.pack:SetText("Pack Bags")   -- (owner, 0.1.263: also for the sell run; the name above says which)
 end
 
 local function Picker()
