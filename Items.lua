@@ -23,7 +23,7 @@ ns.PLACE_ICON = {
     bags = "Interface\\Icons\\INV_Misc_Bag_08",
     bank = "Interface\\Minimap\\Tracking\\Banker",
     vendor = "Interface\\MoneyFrame\\UI-GoldIcon",
-    auction = "Interface\\Minimap\\Tracking\\Auctioneer",
+    auction = "Interface\\Icons\\INV_Misc_Bag_10",
 }
 local PLACE_COLOR = ns.UI.PLACE_COLOR
 
