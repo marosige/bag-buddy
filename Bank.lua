@@ -20,7 +20,8 @@ local STEP = 0.12      -- seconds between moves
 local TIMEOUT = 4      -- seconds to wait for a locked item
 local SETTLE = 0.8     -- seconds for the server between two phases
 
-local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" } }
+-- (owner, 0.1.276) what you send waits in the bank; the mail run takes it out
+local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" } }
 -- (0.1.264: a sell run with a full bank banked only a few things, then took the items to sell out
 -- and left bank slots empty) first what can swap places directly (a full side does not matter),
 -- then each way into empty slots; the round again while anything moved
@@ -40,7 +41,7 @@ local selling = false
 ---------------------------------------------------------------------------
 function ns.PlanPack(phase, items, room, mode)
     local raid = mode == "raid"
-    local function Rubbish(e) return e.discard or e.place == "send" or (e.place == "sell" and e.sellTo ~= "ah") end
+    local function Rubbish(e) return e.discard or (e.place == "sell" and e.sellTo ~= "ah") end
     -- a quest item of a quest in your log: "Leave where it is", except that a sell run and a Crafting
     -- pack bank it, and the next other pack takes it back out
     local function ActiveQuest(e) return e.group == "quest" and e.place == "stay" and e.active and not e.discard end
@@ -48,15 +49,20 @@ function ns.PlanPack(phase, items, room, mode)
     for _, e in ipairs(items) do
         local go
         if phase == "stash" then
-            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e))
+            go = not e.inBank and (e.place == "bank" or e.place == "send" or e.sellTo == "ah" or (raid and Rubbish(e))
                 or (mode == "craft" and ActiveQuest(e)))
+        elseif phase == "keep" then
+            -- (the mail run makes room as Pack Bags does, without banking what is to be sent)
+            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e)))
+        elseif phase == "post" then
+            go = e.inBank and e.place == "send"
         elseif phase == "take" then
             go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (not raid and Rubbish(e))
                 or (mode ~= "craft" and ActiveQuest(e)))
         elseif phase == "clear" then
             go = not e.inBank and (e.place == "bags" or e.place == "bank" or ActiveQuest(e))
         elseif phase == "fetch" then
-            go = e.inBank and (e.place == "sell" or e.place == "send")
+            go = e.inBank and e.place == "sell"
         end
         if go and not e.refused then table.insert(list, e) end
     end
@@ -69,7 +75,7 @@ function ns.PlanPack(phase, items, room, mode)
         if x ~= y then return x < y end
         return (a.order or 0) < (b.order or 0)
     end)
-    local free = (phase == "take" and room.bags - room.keepFree) or (phase == "fetch" and room.bags) or room.bank
+    local free = (phase == "take" and room.bags - room.keepFree) or ((phase == "fetch" or phase == "post") and room.bags) or room.bank
     local moves = {}
     for i = 1, math.max(0, math.min(free, #list)) do moves[i] = list[i] end
     return moves
@@ -95,7 +101,7 @@ function ns.PlanSwaps(action, items, mode)
         local spare, going = {}, {}
         for _, e in ipairs(into) do going[e] = true end
         for _, e in ipairs(items) do
-            local rubbish = e.discard or e.place == "send" or (e.place == "sell" and e.sellTo ~= "ah")
+            local rubbish = e.discard or (e.place == "sell" and e.sellTo ~= "ah")
             if not e.inBank and rubbish and not going[e] and e.plain ~= false and not e.refused then
                 table.insert(spare, e)
             end
@@ -103,7 +109,7 @@ function ns.PlanSwaps(action, items, mode)
         local n = #pairs_
         for i = #into + 1, #out do
             local wanted = out[i]
-            if wanted.discard or wanted.place == "send" or (wanted.place == "sell" and wanted.sellTo ~= "ah") then break end
+            if wanted.discard or (wanted.place == "sell" and wanted.sellTo ~= "ah") then break end
             local give = table.remove(spare)
             if not give then break end
             n = n + 1
@@ -181,8 +187,9 @@ local function Done()
     if out + back > 0 then
         ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
     end
-    if action == "pack" then
+    if action == "pack" or action == "mail" then
         ns.StartSort("bags", nil, nil, function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
+        if action == "mail" then ns.Print("mail run: what you send is in your bags. At a mailbox, Bag Buddy fills the letters.") end
     else
         ns.StartSort("bags", nil, "sell", function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
         ns.Print("sell run: auction items are at the top of your bags, vendor items at the bottom. Pack Bags when you come back.")
@@ -197,7 +204,7 @@ function ns.UpdatePackPreview()
     preview = nil
     if run or not ns.BankOpen() or not (ns.db and ns.db.showMoves) then return end
     local ok, err = pcall(function()
-        local action = selling and "sell" or "pack"
+        local action = selling or "pack"
         local entries, empty, total = Read(ns.ActiveBankType())
         local room = { bags = #empty[false], bank = #empty[true],
             keepFree = math.ceil(total * ns.FreePercent() / 100) }
@@ -347,6 +354,7 @@ end
 -- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
 -- visit only; the loadout is the saved one. (`selling` is declared at the top)
 local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
+local MAIL_RUN = "|TInterface\\Icons\\INV_Letter_15:14|t Mail Run"
 local picker
 
 -- the search box over the bank's items (owner: as wide as their six middle columns, 6 x 37 and 5
@@ -360,7 +368,8 @@ end
 
 function ns.BankSelling() return selling end
 function ns.SetBankSelling(on)
-    selling = on and true or false
+    -- false, "sell" or "mail" (true = "sell")
+    selling = (on == true and "sell") or on or false
     ShowMode()
 end
 
@@ -384,6 +393,7 @@ local function ShowMenu(owner)
         end
         if ns.BankOpen() then
             root:CreateButton(SELL_RUN, function() ns.Pack("sell") end)
+            root:CreateButton(MAIL_RUN, function() ns.Pack("mail") end)
         else
             root:CreateDivider()
             root:CreateButton("Clean up", ns.OpenBest)
@@ -398,12 +408,13 @@ function ns.PackClick(owner, mouse)
     elseif mouse == "RightButton" then
         ShowMenu(owner)
     else
-        ns.Pack(selling and "sell" or "pack")
+        ns.Pack(selling or "pack")
     end
 end
 
 function ns.PackTooltip()
-    if selling then return "Takes out everything to sell and puts what you keep into the bank." end
+    if selling == "sell" then return "Takes out everything to sell and puts what you keep into the bank." end
+    if selling == "mail" then return "Takes out what you send, for the mailbox." end
     return string.format("Puts away what belongs in the bank, takes out what you carry for %s, then sorts both.",
         ns.LoadoutLabel())
 end

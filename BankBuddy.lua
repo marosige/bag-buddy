@@ -213,10 +213,13 @@ end
 ---------------------------------------------------------------------------
 
 local SELL = { key = "sell", label = "Sell Run", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
+-- (owner, 0.1.276) what you send waits in the bank; this takes it out
+local MAIL = { key = "mail", label = "Mail Run", icon = "Interface\\Icons\\INV_Letter_15" }
+local RUNS = { sell = SELL, mail = MAIL }
 local STANCE, STANCE_GAP = 28, 4
 
 local function Current()
-    return ns.BankSelling and ns.BankSelling() and "sell" or ns.LoadoutMode()
+    return ns.BankSelling and ns.BankSelling() or ns.LoadoutMode()
 end
 
 local function Loadout(i, l)
@@ -241,8 +244,8 @@ local function Loadout(i, l)
     if checked then checked:SetBlendMode("ADD") end
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     b:SetScript("OnClick", function()
-        if l.key == "sell" then
-            ns.SetBankSelling(true)
+        if RUNS[l.key] then
+            ns.SetBankSelling(l.key)
         else
             ns.SetBankSelling(false)
             ns.SetLoadoutMode(l.key)
@@ -252,7 +255,8 @@ local function Loadout(i, l)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(l.label)
-        GameTooltip:AddLine(l.key == "sell" and "Pack Bags becomes a sell run: everything to sell comes out, what you keep goes in."
+        GameTooltip:AddLine((l.key == "sell" and "Pack Bags becomes a sell run: everything to sell comes out, what you keep goes in.")
+            or (l.key == "mail" and "Pack Bags takes out what you send, for the mailbox.")
             or ("Pack Bags packs for " .. l.label .. "."), 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -266,13 +270,14 @@ function ns.RefreshBankBuddyTop()
     if not frame then return end
     local now = Current()
     for _, b in ipairs(loadouts) do b:Paint(b.key == now) end
-    frame.mode:SetText((now == "sell" and SELL.label or ns.LoadoutLabel(now)) or "")
+    frame.mode:SetText((RUNS[now] and RUNS[now].label or ns.LoadoutLabel(now)) or "")
     frame.pack:SetText("Pack Bags")   -- (owner, 0.1.263: also for the sell run; the name above says which)
 end
 
 local function Picker()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Loadout(i, l) end
     table.insert(loadouts, Loadout(#loadouts + 1, SELL))
+    table.insert(loadouts, Loadout(#loadouts + 1, MAIL))
     -- the one in use, by name, above the row (changes with a click)
     -- (owner, 0.1.262: larger, white)
     frame.mode = packArea:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")

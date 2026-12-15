@@ -810,6 +810,14 @@ def main():
     assert plan_pack("stash", "raid") == ["junk"] and plan_pack("stash", "quest") == []
     assert plan_pack("take", "raid") == ["food"]
     assert plan_pack("take", "quest") == ["food", "junk"] and plan_pack("take", "craft") == ["food", "junk"]
+    # what you send waits in the bank; the mail run takes it out (owner, 0.1.276)
+    def post(phase, inBank, mode="quest"):
+        items = lua.table_from([lua.table(inBank=inBank, place="send", group="cloth", order=1),
+                                lua.table(inBank=inBank, place="bank", group="metal", order=2)])
+        moved = ns.PlanPack(phase, items, lua.table(bags=5, bank=5, keepFree=0), mode)
+        return [e.group for e in moved.values()]
+    assert post("stash", False) == ["cloth", "metal"] and post("take", True) == []
+    assert post("keep", False) == ["metal"] and post("post", True) == ["cloth"] and post("fetch", True) == []
     print("ok: junk by loadout")
 
     # Send to: what you'd sell, when another of your characters uses it
