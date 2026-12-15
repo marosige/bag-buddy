@@ -969,21 +969,24 @@ Refresh = function(window)
     table.insert(frames, window.intro)
 
     local nh, nr, nd, nt = 0, 0, 0, 0
-    local pockets = ns.PocketsOf(kind)
-    for _, p in ipairs(pockets) do
+    -- one list's header, drop slots and contents. mirror: a Carry list shown on the Bank page (owner,
+    -- 0.1.324: its unlit loadouts bank it), lit where it is banked; renamed, deleted and filled on
+    -- its own page
+    local function List(p, mirror)
+        local own = mirror and "pouch" or kind
         nh = nh + 1
         local h = window.headers:Get(nh)
         h.pocket = p
-        ns.SetPocketIcon(h.icon, kind)
-        h.name:SetText(ns.PocketKindText(kind, p.name))
-        -- (a Send list: whom, when its name does not say it)
-        h.owner:SetText("")
-        h.edit:SetShown(not p.fixed)
-        h.rename:EnableMouse(not p.fixed)
+        ns.SetPocketIcon(h.icon, own)
+        h.name:SetText(ns.PocketKindText(own, p.name))
+        h.owner:SetText(mirror and "Carry list: banked while unlit there" or "")
+        h.edit:SetShown(not p.fixed and not mirror)
+        h.rename:EnableMouse(not p.fixed and not mirror)
         local always = ns.PocketAlways(p)
         for _, b in ipairs(h.loadouts) do
             b:SetShown(not always)
             local on = p.live[b.key] == true
+            if mirror then on = not on end
             b.tex:SetDesaturated(not on)
             b.tex:SetAlpha(on and 1 or 0.35)
         end
@@ -995,12 +998,14 @@ Refresh = function(window)
             table.insert(frames, r)
         end
         -- the drop slots first (owner, 0.1.241: under the contents they moved down with every drop)
-        nd = nd + 1
-        local d = window.drops:Get(nd)
-        d.pocket = p
-        d.item:Tint(k.color)
-        d.group:Tint(k.color)
-        table.insert(frames, d)
+        if not mirror then
+            nd = nd + 1
+            local d = window.drops:Get(nd)
+            d.pocket = p
+            d.item:Tint(k.color)
+            d.group:Tint(k.color)
+            table.insert(frames, d)
+        end
         for _, c in ipairs(Contents(p)) do
             nr = nr + 1
             local row = window.rows:Get(nr)
@@ -1011,6 +1016,18 @@ Refresh = function(window)
             local have = c.itemID and HaveCount(c.itemID)
             row.have:SetText(have and (row.narrow and ("x" .. have) or ("You have " .. have)) or "")
             table.insert(frames, row)
+        end
+    end
+    for _, p in ipairs(ns.PocketsOf(kind)) do List(p) end
+    -- (owner, 0.1.324) the Carry lists that bank something somewhere: only those with an unlit
+    -- loadout and something in them
+    if kind == "stash" then
+        for _, p in ipairs(ns.PocketsOf("pouch")) do
+            local off = false
+            for _, l in ipairs(ns.LOADOUTS) do
+                if not p.live[l.key] then off = true end
+            end
+            if off and #Contents(p) > 0 then List(p, true) end
         end
     end
     window.headers:HideFrom(nh + 1)
