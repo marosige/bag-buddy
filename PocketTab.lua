@@ -963,12 +963,18 @@ do
     Refresh = function(window)
         Layout(window)
         local scroll, content = window.scroll, window.content
-        if not (scroll and content and window.listWidth and scroll.SetPoint) then return end
-        local fits = (tonumber(content:GetHeight()) or 0) <= (tonumber(scroll:GetHeight()) or 0)
-        if window.fullWidth == fits then return end
+        if not (scroll and content and scroll.SetPoint) then return end
+        local viewH = tonumber(scroll:GetHeight()) or 0
+        local bodyW = tonumber(scroll:GetParent():GetWidth()) or 0
+        if viewH < 20 or bodyW < 100 then return end
+        local fits = (tonumber(content:GetHeight()) or 0) <= viewH
+        -- (0.1.289: the width came from the page's usual inset, not this body's: still a gap)
+        local right = fits and 8 or 22
+        local w = math.floor(bodyW - 8 - right)
+        if window.fullWidth == fits and math.abs((tonumber(content:GetWidth()) or 0) - w) < 1 then return end
         window.fullWidth = fits
-        scroll:SetPoint("BOTTOMRIGHT", fits and -8 or -22, 6)
-        content:SetWidth(window.listWidth + (fits and 14 or 0))
+        scroll:SetPoint("BOTTOMRIGHT", -right, 6)
+        content:SetWidth(w)
         Layout(window)
     end
 end
@@ -1101,6 +1107,10 @@ function ns.PocketPanel(f, narrow, tabsOn)
     f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)
     f.drops = ns.UI.Pool(function() return Drop(f.content, narrow) end)
     f.recips = ns.UI.Pool(function() return Recipients(f.content) end)
+    -- (the first layout may come before the list has a size: again once it has one)
+    if f.scroll and f.scroll.HookScript then
+        f.scroll:HookScript("OnSizeChanged", function() if f:IsVisible() then Refresh(f) end end)
+    end
 
     f.new = ns.UI.Button(f.footer, "New list", narrow and 120 or 140, 22)
     f.new:SetPoint("RIGHT", 0, 0)

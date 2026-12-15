@@ -225,7 +225,6 @@ end
 local function Loadout(i, l)
     local b = CreateFrame("CheckButton", nil, packArea)
     b:SetSize(STANCE, STANCE)
-    b:SetPoint("LEFT", packArea, "TOPLEFT", 14 + (i - 1) * (STANCE + STANCE_GAP), -48)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexture(l.icon)
@@ -272,6 +271,31 @@ function ns.RefreshBankBuddyTop()
     for _, b in ipairs(loadouts) do b:Paint(b.key == now) end
     frame.mode:SetText((RUNS[now] and RUNS[now].label or ns.LoadoutLabel(now)) or "")
     frame.pack:SetText("Pack Bags")   -- (owner, 0.1.263: also for the sell run; the name above says which)
+    if frame.LayoutPack then frame.LayoutPack() end
+end
+
+-- (owner, 0.1.289: it always looked off) laid out from the box's own size: the same margin on every
+-- side and between the buttons and Pack Bags; the name and the row as one block, centred top to
+-- bottom; Pack Bags on the row, as tall as the buttons, filling the rest of the width
+local MARGIN, NAME_GAP = 12, 5
+local function LayoutPack()
+    local w, h = tonumber(packArea:GetWidth()) or 0, tonumber(packArea:GetHeight()) or 0
+    if w < 100 or h < 40 then return end
+    local nameH = math.floor((tonumber(frame.mode:GetStringHeight()) or 16) + 0.5)
+    local top = math.floor((h - (nameH + NAME_GAP + STANCE)) / 2 + 0.5)
+    local rowY = -(top + nameH + NAME_GAP)
+    frame.mode:ClearAllPoints()
+    frame.mode:SetPoint("TOPLEFT", packArea, "TOPLEFT", MARGIN + 1, -top)
+    local x = MARGIN
+    for _, b in ipairs(loadouts) do
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", x, rowY)
+        x = x + STANCE + STANCE_GAP
+    end
+    x = x - STANCE_GAP + MARGIN
+    frame.pack:ClearAllPoints()
+    frame.pack:SetPoint("TOPLEFT", packArea, "TOPLEFT", x, rowY + 1)
+    frame.pack:SetPoint("BOTTOMRIGHT", packArea, "TOPRIGHT", -MARGIN, rowY - STANCE - 1)
 end
 
 local function Picker()
@@ -281,17 +305,10 @@ local function Picker()
     -- the one in use, by name, above the row (changes with a click)
     -- (owner, 0.1.262: larger, white)
     frame.mode = packArea:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    -- (owner, 0.1.270: it looked off) centred over the row of buttons
-    local row = CreateFrame("Frame", nil, packArea)
-    row:SetPoint("TOPLEFT", loadouts[1], "TOPLEFT")
-    row:SetPoint("BOTTOMRIGHT", loadouts[#loadouts], "BOTTOMRIGHT")
-    -- (owner, 0.1.288: centred, a long name stuck out to the left) from the first button's edge
-    frame.mode:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 1, 6)
     frame.mode:SetJustifyH("LEFT")
     local ok, pack = pcall(CreateFrame, "Button", nil, packArea, "UIPanelGoldButtonTemplate")
     if not ok or not pack then pack = CreateFrame("Button", nil, packArea, "UIPanelButtonTemplate") end
-    pack:SetSize(110, 30)
-    pack:SetPoint("RIGHT", packArea, "TOPRIGHT", -12, -48)
+    pack:SetSize(110, STANCE + 2)
     pack:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     pack:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
     pack:SetScript("OnEnter", function(self)
@@ -303,6 +320,9 @@ local function Picker()
     end)
     pack:SetScript("OnLeave", function() GameTooltip:Hide() end)
     frame.pack = pack
+    frame.LayoutPack = LayoutPack
+    packArea:SetScript("OnSizeChanged", LayoutPack)
+    LayoutPack()
 end
 
 ---------------------------------------------------------------------------
