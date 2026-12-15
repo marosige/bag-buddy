@@ -95,7 +95,8 @@ In the bag view the pockets are discreet: a window beside the bags with tabs, a 
 default).
 
 **Pockets are the only rule system** (owner, 0.1.216): they replace the Rules tab, group rules, item
-exceptions and the rule popup. Without a pocket Bag Buddy decides by itself.
+exceptions and the rule popup. Without a pocket Bag Buddy decides by itself. The consumable slot
+counts and your category order stay settings: they tune Bag Buddy's own choice, they are not rules.
 
 ## Clean-up (the hook for every player, both modes)
 One window, a short list (not a long one):
