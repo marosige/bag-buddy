@@ -68,17 +68,18 @@ local function MoodText(mood)
     return mood == "high" and " (prices up)" or mood == "low" and " (prices down)" or ""
 end
 
--- (owner, 0.1.328: what it brings, small and grey, to make it worth the walk) "(+1g 20s)": the two
--- largest coins
+-- (owner, 0.1.328-329: what it brings, to make it worth the walk) the two largest coins at the end,
+-- white numbers with the coin icons
+local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t"
 local function Coins(copper)
     copper = math.floor(copper or 0)
     if copper <= 0 then return "" end
     local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
     local parts = {}
-    if g > 0 then table.insert(parts, g .. "g") end
-    if s > 0 and #parts < 2 then table.insert(parts, s .. "s") end
-    if c > 0 and #parts < 2 and g == 0 then table.insert(parts, c .. "c") end
-    return " |cff808080(+" .. table.concat(parts, " ") .. ")|r"
+    if g > 0 then table.insert(parts, g .. COIN:format("Gold")) end
+    if s > 0 and #parts < 2 then table.insert(parts, s .. COIN:format("Silver")) end
+    if c > 0 and #parts < 2 and g == 0 then table.insert(parts, c .. COIN:format("Copper")) end
+    return "  |cffffffff" .. table.concat(parts, " ") .. "|r"
 end
 ns.WidgetCoins = Coins
 

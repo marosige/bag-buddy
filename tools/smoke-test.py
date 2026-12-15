@@ -1454,8 +1454,9 @@ def main():
         tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
     assert tasks(here=town, scanAge=3600) == []
-    assert ns.WidgetCoins(12345) == " |cff808080(+1g 23s)|r", ns.WidgetCoins(12345)
-    assert ns.WidgetCoins(250) == " |cff808080(+2s 50c)|r" and ns.WidgetCoins(0) == ""
+    coin = lambda n, kind: "%d|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t" % (n, kind)
+    assert ns.WidgetCoins(12345) == "  |cffffffff" + coin(1, "Gold") + " " + coin(23, "Silver") + "|r", ns.WidgetCoins(12345)
+    assert ns.WidgetCoins(250) == "  |cffffffff" + coin(2, "Silver") + " " + coin(50, "Copper") + "|r" and ns.WidgetCoins(0) == ""
     # (owner, 0.1.326) left town packed for town work
     assert tasks(packedFor="craft", scanAge=3600) == [("packed", "red")]
     assert tasks(packedFor="sell", here=town, scanAge=3600) == [("repack", "orange")]
