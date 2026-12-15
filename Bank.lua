@@ -229,8 +229,9 @@ local SELLING = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Selling"
 local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
 local picker
 
--- the row at the bank (owner): search box, "Pack for: <loadout>", and a button that says what it does
-local PACK_W, PICKER_W, ROW_GAP, EDGE, PORTRAIT = 108, 178, 8, 12, 72
+-- the top of the bank in two rows (owner): "Pack for: <loadout>" on the left and a button that says
+-- what it does on the right; under them the search box, then the items
+local PACK_W, PICKER_W, EDGE, PORTRAIT, SEARCH_LEFT, ROW = 130, 220, 12, 72, 24, 30
 
 local function ShowMode()
     if picker then picker:GenerateMenu() end
@@ -286,23 +287,26 @@ local function CreatePicker(bank)
     local ok, dd = pcall(CreateFrame, "DropdownButton", nil, bank, "WowStyle1DropdownTemplate")
     if not ok then return end
     dd:SetWidth(PICKER_W)
-    -- from the right: our button (it lies on the game's cleanup button, its right edge there), the
-    -- picker, and the search box in what is left beside the portrait (the frame's width varies)
     local search = _G.BankItemSearchBox
-    local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
+    local panel = _G.BankPanel
+    local sort = panel and panel.AutoSortButton
     local y
     if search then y = select(5, search:GetPoint(1)) end
-    if sort and type(y) == "number" then
+    local height = bank.GetHeight and bank:GetHeight()
+    if sort and type(y) == "number" and type(height) == "number" then
+        -- the window grows by a row and the items' panel (anchored by its middle) moves down with it
+        bank:SetHeight(height + ROW)
+        panel:ClearAllPoints()
+        panel:SetPoint("LEFT", bank, "LEFT", 0, -ROW / 2)
+        -- our button lies on the game's cleanup button, its right edge there
         sort:ClearAllPoints()
         sort:SetPoint("RIGHT", bank, "TOPRIGHT", -EDGE, y - 10)
-        dd:SetPoint("RIGHT", sort, "RIGHT", -(PACK_W + ROW_GAP), 0)
+        dd:SetPoint("LEFT", bank, "TOPLEFT", PORTRAIT, y - 10)
         search:ClearAllPoints()
-        search:SetPoint("LEFT", bank, "TOPLEFT", PORTRAIT, y - 10)
-        search:SetPoint("RIGHT", dd, "LEFT", -ROW_GAP, 0)
-    elseif search then
-        dd:SetPoint("RIGHT", search, "LEFT", -12, 0)
+        search:SetPoint("LEFT", bank, "TOPLEFT", SEARCH_LEFT, y - 10 - ROW)
+        search:SetPoint("RIGHT", bank, "TOPRIGHT", -EDGE, y - 10 - ROW)
     else
-        dd:SetPoint("TOPRIGHT", bank, "TOPRIGHT", -260, -30)
+        dd:SetPoint("TOPLEFT", bank, "TOPLEFT", PORTRAIT, -30)
     end
     ns.PACK_WIDTH = PACK_W
     dd:SetupMenu(function(_, root)
@@ -322,7 +326,7 @@ local function CreatePicker(bank)
     end)
     dd:SetSelectionText(function() if selling then return SELLING end
         for _, l in ipairs(ns.LOADOUTS) do
-            if l.key == ns.LoadoutMode() then return "Pack for: " .. ns.LoadoutText(l, l.key == "raid" and "Raids" or nil) end
+            if l.key == ns.LoadoutMode() then return "Pack for: " .. ns.LoadoutText(l) end
         end
     end)
     return dd
