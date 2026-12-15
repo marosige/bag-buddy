@@ -1133,8 +1133,8 @@ def main():
     assert not ns.HideSellPrice(g.GameTooltip), "a price addon on: we show no lines, the game's stays"
     shows, ns.ShowAHPrice = ns.ShowAHPrice, lambda: True
     assert ns.HideSellPrice(g.GameTooltip)
-    lua.execute("GameTooltip.GetPrimaryTooltipData = function() return { id = 1 } end")
-    assert not ns.HideSellPrice(g.GameTooltip), "no auction price: the game's line stays"
+    lua.execute("GameTooltip.GetPrimaryTooltipData = function() return {} end")
+    assert not ns.HideSellPrice(g.GameTooltip), "no price of any kind: the game's line stays"
     ns.ShowAHPrice = shows
     lua.execute("GameTooltip.GetPrimaryTooltipData = nil")
     # joke listings: a quest item no vendor buys, under a silver, has no auction price
@@ -1143,8 +1143,11 @@ def main():
         ITEMS[424244] = { name = "Old Coin", class = 12, sub = 0, quality = 1, stack = 20, price = 0 }""")
     assert ns.AHPrice(424243) is None and ns.AHPrice(424244) == 500
     lua.execute("ITEMS[424243], ITEMS[424244] = nil, nil")
-    lua.execute("ITEMS[424242], Auctionator = nil, nil")
-    assert len(ns.PriceLines(424242, 5)) == 0, "no auction price: no lines"
+    lua.execute("Auctionator = nil")
+    assert [tuple(l.values()) for l in ns.PriceLines(424242, 1).values()] == [("Vendor:", 20)], "no auction price: the vendor's line"
+    lua.execute("ITEMS[424242].price = 0")
+    assert len(ns.PriceLines(424242, 5)) == 0, "no price at all: no lines"
+    lua.execute("ITEMS[424242] = nil")
     db.showAHPrice = False
     assert not ns.ShowAHPrice() and ns.ScanWanted(), "Bag Buddy runs the bags: selling needs the prices"
     db.level = "game"

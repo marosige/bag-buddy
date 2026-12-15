@@ -1435,17 +1435,17 @@ end
 
 -- owner: our own two lines in place of the game's "Sell Price:", the name on the left and the money on
 -- the right: "Vendor" (what a vendor pays) and "Auction" (what you get after the auction
--- house's 5% cut), for the whole stack like the game's line ("x5"; with Shift for one item). Only
--- for items with an auction price. Returns { { label, money } }
+-- house's 5% cut, when there is an auction price), for the whole stack like the game's line ("x5";
+-- with Shift for one item). Returns { { label, money } }
 function ns.PriceLines(itemID, count)
-    local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
-    if not unit then return {} end
+    if not itemID then return {} end
+    local unit = ns.AHPrice and ns.AHPrice(itemID)
     local n = (count and count > 1) and count or 1
     local suffix = (n > 1 and (" |cff66ccffx" .. n .. "|r") or "") .. ":"
     local lines = {}
     local vendor = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
     if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
-    table.insert(lines, { "Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) })
+    if unit then table.insert(lines, { "Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) }) end
     return lines
 end
 
@@ -1461,7 +1461,7 @@ function ns.HideSellPrice(tooltip)
     if not (ns.db and tooltip == GameTooltip and ns.ShowAHPrice()) then return false end
     local data = tooltip.GetPrimaryTooltipData and tooltip:GetPrimaryTooltipData()
     local lines = data and ns.PriceLines(data.id)
-    return lines ~= nil and #lines > 1   -- (ours has the vendor's line too)
+    return lines ~= nil and lines[1] ~= nil and lines[1][1]:find("^Vendor") ~= nil   -- (ours says it)
 end
 
 -- "Bag Buddy: Sell to vendor - why": one reason stays on that line; several go under it, one
