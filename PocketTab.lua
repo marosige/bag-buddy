@@ -46,6 +46,7 @@ local function Intro(parent)
 end
 
 local OpenMenu   -- (below)
+local Badge      -- (below)
 
 local function Header(parent)
     local h = CreateFrame("Button", nil, parent)
@@ -119,7 +120,9 @@ local function Row(parent)
         if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
     end)
     ns.UI.Tooltip(row.remove, { "Take it out of the pocket" })
-    row.grid = Grid(row.item, 24)
+    -- a category row (owner, 0.1.242): the picture of an item of it, the rule's note small in the corner
+    -- (like a form's icon on a spell)
+    row.badge = Badge(row.item, 13)
     ns.UI.Tooltip(row.item, function(tip)
         local c = row.content
         if not c then return end
@@ -154,6 +157,23 @@ local function Grid(parent, size, alpha)
 end
 ns.PocketGrid = Grid
 
+-- "a whole category": the rule's note, small in the bottom right corner of a picture
+Badge = function(parent, size)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(size, size)
+    f:SetPoint("BOTTOMRIGHT", 3, -3)
+    f:SetFrameLevel(parent:GetFrameLevel() + 3)
+    local edge = f:CreateTexture(nil, "ARTWORK")
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0, 0, 0, 1)
+    local icon = f:CreateTexture(nil, "OVERLAY")
+    icon:SetAllPoints()
+    icon:SetTexture("Interface\\Icons\\INV_Misc_Note_01")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    return f
+end
+
 -- a slot to drop an item on (asGroup: its category): a frame in the pocket's colour around one faint
 -- item, or around four small ones; beside it a white title and a grey line of what it does
 local function Slot(parent, title, sub, asGroup)
@@ -164,6 +184,7 @@ local function Slot(parent, title, sub, asGroup)
     b.bg:SetColorTexture(0, 0, 0, 0.5)
     if asGroup then
         Grid(b, 36, 0.55)
+        Badge(b, 14)
     else
         local one = b:CreateTexture(nil, "ARTWORK", nil, 1)
         one:SetPoint("TOPLEFT", 4, -4)
@@ -320,7 +341,9 @@ OpenMenu = function(owner, p)
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle(p.name)
-        root:CreateButton("Rename", function() StaticPopup_Show("BAGBUDDY_RENAME_POCKET") end)
+        if not p.fixed then
+            root:CreateButton("Rename", function() StaticPopup_Show("BAGBUDDY_RENAME_POCKET") end)
+        end
         if p.kind == "hoard" then
             root:CreateDivider()
             root:CreateTitle("Collect for")
@@ -331,8 +354,10 @@ OpenMenu = function(owner, p)
                     function() ns.SetPocketOwner(p, c.key) end)
             end
         end
-        root:CreateDivider()
-        root:CreateButton("Dissolve", function() StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name) end)
+        if not p.fixed then
+            root:CreateDivider()
+            root:CreateButton("Dissolve", function() StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name) end)
+        end
     end)
 end
 
@@ -360,6 +385,40 @@ end
 -- The page
 ---------------------------------------------------------------------------
 
+-- a category's picture: an item of it you carry (or have in the pocket), else one the game has
+local GROUP_ICON = {
+    hearthstone = "INV_Misc_Rune_01", camping = "INV_Misc_Bag_09", gathering = "INV_Pick_02",
+    food = "INV_Misc_Food_15", drink = "INV_Drink_07", bandage = "INV_Misc_Bandage_15",
+    healing = "INV_Potion_51", power = "INV_Potion_76", buff = "INV_Potion_32", scroll = "INV_Scroll_01",
+    classitem = "INV_Ammo_Arrow_02", crafting = "INV_Hammer_20", campmats = "INV_Fabric_Linen_01",
+    quest = "INV_Misc_Note_02", open = "INV_Box_01", weapon = "INV_Sword_04", armor = "INV_Chest_Chain",
+    recipe = "INV_Scroll_03", cloth = "INV_Fabric_Linen_01", leather = "INV_Misc_LeatherScrap_03",
+    metal = "INV_Ore_Copper_01", herb = "INV_Misc_Herb_10", meat = "INV_Misc_Food_14",
+    elemental = "INV_Elemental_Primal_Fire", enchanting = "INV_Enchant_DustStrange", parts = "INV_Gizmo_01",
+    gem = "INV_Misc_Gem_01", mats = "INV_Misc_Gear_01", container = "INV_Misc_Bag_07",
+    mount = "Ability_Mount_RidingHorse", other = "INV_Misc_QuestionMark", junk = "INV_Misc_Bone_01",
+}
+
+local function GroupIcon(group, p)
+    for itemID in pairs(p.items) do
+        if ns.GroupOf(itemID) == group then return C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID) end
+    end
+    if C_Container and C_Container.GetContainerNumSlots then
+        for bag = 0, 5 do
+            for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+                local itemID = C_Container.GetContainerItemID(bag, slot)
+                if itemID and ns.GroupOf(itemID) == group then
+                    local icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)
+                    if icon then return icon end
+                end
+            end
+        end
+    end
+    local path = "Interface\\Icons\\" .. (GROUP_ICON[group] or "INV_Misc_QuestionMark")
+    if GetFileIDFromPath and not GetFileIDFromPath(path) then return "Interface\\Icons\\INV_Misc_QuestionMark" end
+    return path
+end
+
 local function Contents(p)
     local out = {}
     for itemID in pairs(p.items) do
@@ -372,7 +431,7 @@ local function Contents(p)
     for group in pairs(p.groups) do
         local g = ns.GROUP[group]
         table.insert(groups, { group = group, label = "All " .. (g and g.label or group):lower(),
-            icon = "Interface\\Icons\\INV_Misc_Note_01" })
+            icon = GroupIcon(group, p) })
     end
     table.sort(groups, function(a, b) return a.label < b.label end)
     for _, g in ipairs(groups) do table.insert(out, g) end
@@ -417,8 +476,8 @@ function ns.RefreshPockets()
             nr = nr + 1
             local row = window.rows:Get(nr)
             row.pocket, row.content = p, c
-            ns.UI.SetItem(row.item, c.itemID and c.icon or nil, c.quality, nil)
-            for _, t in ipairs(row.grid) do t:SetShown(c.group ~= nil) end
+            ns.UI.SetItem(row.item, c.icon, c.quality, nil)
+            row.badge:SetShown(c.group ~= nil)
             row.name:SetText(c.link or c.label)
             row.have:SetText(c.itemID and ("You have " .. HaveCount(c.itemID)) or "")
             table.insert(frames, row)

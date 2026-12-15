@@ -149,6 +149,18 @@ end
 -- This character's pockets
 ---------------------------------------------------------------------------
 
+-- every kind has its "Other" pocket (owner, 0.1.242): always there, even empty, never dissolved: a
+-- place to drop anything. A Pouch's lives nowhere until you tick a loadout, the others everywhere
+local OTHER = "Other"
+
+local function Live(kind)
+    local live = {}
+    if kind ~= "pouch" then
+        for _, l in ipairs(ns.LOADOUTS) do live[l.key] = true end
+    end
+    return live
+end
+
 local function Store()
     local key = ns.CharKey()
     ns.db.pockets = ns.db.pockets or {}
@@ -157,6 +169,17 @@ local function Store()
         s = { next = 1, list = {} }
         ns.db.pockets[key] = s
     end
+    for _, k in ipairs(ns.POCKET_KINDS) do
+        local found
+        for _, p in ipairs(s.list) do
+            if p.kind == k.key and p.fixed then found = true break end
+        end
+        if not found then
+            table.insert(s.list, { id = s.next, kind = k.key, name = OTHER, fixed = true,
+                items = {}, groups = {}, live = Live(k.key) })
+            s.next = s.next + 1
+        end
+    end
     return s
 end
 
@@ -164,12 +187,22 @@ function ns.Pockets()
     return Store().list
 end
 
+-- the kind's pockets, its Other last
 function ns.PocketsOf(kind)
-    local out = {}
+    local out, other = {}, nil
     for _, p in ipairs(ns.Pockets()) do
-        if p.kind == kind then table.insert(out, p) end
+        if p.kind == kind then
+            if p.fixed then other = p else table.insert(out, p) end
+        end
     end
+    table.insert(out, other)
     return out
+end
+
+function ns.OtherPocket(kind)
+    for _, p in ipairs(ns.Pockets()) do
+        if p.kind == kind and p.fixed then return p end
+    end
 end
 
 local function Changed() ns.Fire("rulesChanged") end
@@ -177,11 +210,8 @@ local function Changed() ns.Fire("rulesChanged") end
 -- a new pocket: a Pouch lives in no loadout until you tick one, the put-away kinds in all
 function ns.NewPocket(kind, name)
     local s = Store()
-    local live = {}
-    if kind ~= "pouch" then
-        for _, l in ipairs(ns.LOADOUTS) do live[l.key] = true end
-    end
-    local n = #ns.PocketsOf(kind) + 1
+    local live = Live(kind)
+    local n = #ns.PocketsOf(kind)
     local p = { id = s.next, kind = kind, name = name or (ns.POCKET_KIND[kind].label .. " " .. n),
         items = {}, groups = {}, live = live }
     s.next = s.next + 1
@@ -191,6 +221,7 @@ function ns.NewPocket(kind, name)
 end
 
 function ns.DeletePocket(p)
+    if p.fixed then return end
     local list = Store().list
     for i, q in ipairs(list) do
         if q == p then table.remove(list, i) break end
@@ -263,10 +294,8 @@ function ns.PocketFromWorn(name)
 end
 
 ---------------------------------------------------------------------------
--- Keep (the Clean Up window and the loot swap): a Coffer named "Kept"
+-- Keep (the Clean Up window and the loot swap): the Coffer's Other pocket
 ---------------------------------------------------------------------------
-
-local KEPT = "Kept"
 
 -- is the item in a Coffer (any loadout)
 function ns.IsKept(itemID)
@@ -279,12 +308,7 @@ end
 
 function ns.SetKept(itemID, keep)
     if keep then
-        local coffer
-        for _, p in ipairs(ns.PocketsOf("coffer")) do
-            if p.name == KEPT then coffer = p break end
-        end
-        coffer = coffer or ns.NewPocket("coffer", KEPT)
-        coffer.items[itemID] = true
+        ns.OtherPocket("coffer").items[itemID] = true
     else
         for _, p in ipairs(ns.PocketsOf("coffer")) do p.items[itemID] = nil end
     end

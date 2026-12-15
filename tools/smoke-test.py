@@ -563,16 +563,20 @@ def main():
     kind, live, others = ns.PocketLook(lua.table_from([pocket("pouch", [2589], live=["raid"])]), 2589, grp, "quest")
     assert kind == "pouch" and not live
     assert ns.PocketLook(pk, 7, "food", "quest") is None
-    # Keep = a Coffer named Kept; the store is this character's
+    # every kind has its Other pocket, never dissolved; Keep = the Coffer's Other
+    assert len(ns.Pockets()) == 5 and ns.PocketsOf("trade")[1].fixed
+    ns.DeletePocket(ns.OtherPocket("stash"))
+    assert ns.OtherPocket("stash")
     ns.SetKept(2589, True)
-    assert ns.IsKept(2589) and len(ns.PocketsOf("coffer")) == 1
+    assert ns.IsKept(2589) and len(ns.PocketsOf("coffer")) == 1 and ns.OtherPocket("coffer")["items"][2589]
     ns.SetKept(2589, False)
     assert not ns.IsKept(2589)
     p = ns.NewPocket("pouch")
     assert not p.live["quest"] and ns.NewPocket("stash").live["raid"], "a Pouch lives nowhere at first"
+    assert ns.PocketsOf("stash")[2]["fixed"] and not ns.PocketsOf("stash")[1]["fixed"], "the Other pocket comes last"
     for q in list(ns.Pockets().values()):
         ns.DeletePocket(q)
-    assert len(ns.Pockets()) == 0
+    assert len(ns.Pockets()) == 5
     print("ok: pockets")
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction
