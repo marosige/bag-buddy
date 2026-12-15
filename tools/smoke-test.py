@@ -1181,12 +1181,14 @@ def main():
         function root:CreateTitle(text) MENU[#MENU + 1] = text end
         function root:CreateCheckbox(text) MENU[#MENU + 1] = text; return { SetResponse = function() end } end
         function root:CreateDivider() end
+        function root:CreateRadio(text) MENU[#MENU + 1] = text end
         MenuUtil = { CreateContextMenu = function(owner, fill) fill(owner, root) end }
         MenuResponse = { Close = 1 }
     """)
     ns.BagMenuOpen(None)
     menu = list(g.MENU.values())
     assert menu[0] == "Bag Buddy settings" and menu[1] == "Lock slots" and any("Alt" in m for m in menu), menu
+    assert all(any(l.label in m for m in menu) for l in ns.LOADOUTS.values()), menu
     lua.execute("MenuUtil, MENU = nil, nil")
     # things saved under the first name alone move to the whole name
     lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")

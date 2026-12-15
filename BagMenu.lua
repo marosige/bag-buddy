@@ -24,10 +24,8 @@ local function Fill(dropdown, root)
     root:CreateCheckbox("Lock slots",
         function() return ns.lockMode end,
         function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
-    -- the loadouts: on the combined bag they have their own picker between the search box and Pack Bags
-    local picker = combined and ns.BagPickerShown and ns.BagPickerShown()
     root:CreateButton("Your bank", ns.ToggleBankView)
-    for _, l in ipairs(ns.Full() and not picker and ns.LOADOUTS or {}) do
+    for _, l in ipairs(ns.Full() and ns.LOADOUTS or {}) do
         root:CreateRadio(ns.LoadoutText(l),
             function() return ns.LoadoutMode() == l.key end,
             function() ns.SetLoadoutMode(l.key) end)

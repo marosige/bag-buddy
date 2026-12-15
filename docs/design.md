@@ -73,7 +73,7 @@ the Rules tab's item tooltips show both.
 more potions, food, elixirs and scrolls for a raid, fewer camp objects. **Crafting** carries only
 what you craft with: your crafting tools, the materials of learned recipes that are not grey, camp
 materials and recipes (materials only unlearned recipes use stay in the bank). It keeps no free space. Everything
-else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in the bank; Pack Bags swaps it. Switch between the search box and Pack Bags on the combined bag (separate bags have no room: the bag menu) or at the bank.
+else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in the bank; Pack Bags swaps it. Switch in the menu under the combined bag's icon (separate bags: the game's bag menu) or at the bank.
 
 ## Screens
 
@@ -82,8 +82,8 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   away, else Make Room. Bank open: left click packs (what belongs in the bank goes in, what the
   loadout wants comes out, both sorted); right click has Pack Bags, Sell Run, loadout and locks. A mode
   picker (Questing, Dungeons & Raids, Crafting, Selling) sits between the bank's search box and Pack Bags. Bottom
-  left: what selling everything (bags and bank) would bring. The banker button that shows your bank is in the
-  combined bag's top row, left of the search box (separate bags: in the bag menu).
+  left: what selling everything (bags and bank) would bring. The menu under the combined bag's icon has the settings, lock slots, the
+  loadout and your characters' bags and banks.
 - **Bag Buddy window** (portrait frame, the game's side tabs):
   - **Rules**: one loadout at a time; one row per group with what Bag Buddy does with it in one
     sentence, and your choice for it on the right (Automatic, a place for every loadout or only this

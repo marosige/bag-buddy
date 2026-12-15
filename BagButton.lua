@@ -2,9 +2,10 @@
 Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button, on the bags and
 on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: what goes to the bank
 ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
-On the combined bag the row reads: search box, loadout picker, Pack Bags. The row starts a bit
-earlier, in the gap the game leaves after the portrait (separate bags have no room for the picker:
-there it is in the bag menu). Owner: with Bag Buddy running the bags the game's bag menu has nothing
+On the combined bag the row reads: search box, Pack Bags; the search box starts a bit earlier, in
+the gap the game leaves after the portrait. The loadout is picked in the menu under the bag's icon
+(owner: inside the bags it matters little; the bank has its own picker for Pack Bags).
+Owner: with Bag Buddy running the bags the game's bag menu has nothing
 left that makes sense (which bag takes what, what the cleanup skips), so the combined bag's icon and
 title open our menu instead: settings, lock slots, then you and your other characters with their
 bags and banks. And Bag Buddy wants the combined bag.
@@ -15,7 +16,6 @@ local ADDON, ns = ...
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
 local SIZE = 28
 local LEFT = 18   -- how much of the gap after the portrait the search row takes back (combined bag)
-local PICKER_W, GAP, MIN_SEARCH = 150, 6, 110
 
 local function Tooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -55,29 +55,6 @@ local function Replace(sortButton, name)
     return b
 end
 
-local picker
-
-local function Picker(frame)
-    if picker then return picker end
-    local ok, dd = pcall(CreateFrame, "DropdownButton", "BagBuddyBagLoadout", frame, "WowStyle1DropdownTemplate")
-    if not ok then return nil end
-    dd:SetWidth(PICKER_W)
-    dd:SetupMenu(function(_, root)
-        for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(ns.LoadoutText(l), function() return ns.LoadoutMode() == l.key end,
-                function() ns.SetLoadoutMode(l.key) end)
-        end
-    end)
-    ns.On("rulesChanged", function() dd:GenerateMenu() end)
-    picker = dd
-    return dd
-end
-
--- is the loadout picker on the combined bag? (then the bag menu leaves it out)
-function ns.BagPickerShown()
-    return picker ~= nil and picker:IsVisible()
-end
-
 local function HideTooltip() GameTooltip:Hide() end
 
 -- a character's name in its class colour, with its class icon (and its realm when not yours)
@@ -96,8 +73,8 @@ end
 local BAGS_TEXT = "|TInterface\\Icons\\INV_Misc_Bag_08:14|t Bags"
 local BANK_TEXT = "|TInterface\\Minimap\\Tracking\\Banker:16|t Bank"
 
--- the menu under the combined bag's icon: settings, lock slots, then every character with what you
--- can look into (no submenus: owner)
+-- the menu under the combined bag's icon: settings, lock slots, the loadout, then every character
+-- with what you can look into (no submenus: owner)
 function ns.BagMenuOpen(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.OpenWindow("settings") end
     MenuUtil.CreateContextMenu(owner, function(_, root)
@@ -108,6 +85,12 @@ function ns.BagMenuOpen(owner)
             function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
         local locked = ns.LockCount()
         if locked > 0 then root:CreateButton("Unlock all slots (" .. locked .. ")", ns.UnlockAll) end
+        root:CreateDivider()
+        for _, l in ipairs(ns.LOADOUTS) do
+            root:CreateRadio(ns.LoadoutText(l),
+                function() return ns.LoadoutMode() == l.key end,
+                function() ns.SetLoadoutMode(l.key) end)
+        end
         root:CreateDivider()
         local _, class = UnitClass("player")
         root:CreateTitle(CharText({ name = ns.FullName(), class = class }))
@@ -151,7 +134,7 @@ local function TakeBagMenu(frame)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText("Bag Buddy")
-            GameTooltip:AddLine("Settings, lock slots, your characters.", 1, 1, 1)
+            GameTooltip:AddLine("Settings, lock slots, loadout, your characters.", 1, 1, 1)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", HideTooltip)
@@ -161,33 +144,18 @@ local function TakeBagMenu(frame)
     Over(frame.TitleContainer)
 end
 
--- after the game has placed its search box: the search box, then the picker
+-- after the game has placed its search box: wider, into the gap after the portrait
 local function WidenSearch(frame)
     local box = _G.BagItemSearchBox
     if not (box and box.anchorBag == frame and box:IsShown()) then return end
-    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then
-        if picker then picker:Hide() end
-        return
-    end
+    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return end
     local width = box:GetWidth()
     local point, relativeTo, relativePoint, x, y = box:GetPoint(1)
     -- only the combined bag has room on the left; the backpack's box already starts under the portrait
     if not (point and width and x > 50) then return end
     -- the game sets the point again before every call, so the shift never adds up
-    local start, stop = x - LEFT, x + width
-    local dd = stop - start >= PICKER_W + GAP + MIN_SEARCH and Picker(frame) or nil
-    if dd then
-        box:SetPoint(point, relativeTo, relativePoint, start, y)
-        box:SetWidth(stop - start - PICKER_W - GAP)
-        dd:SetParent(frame)
-        dd:ClearAllPoints()
-        dd:SetPoint("LEFT", box, "RIGHT", GAP, 0)
-        dd:Show()
-    else
-        box:SetPoint(point, relativeTo, relativePoint, start, y)
-        box:SetWidth(stop - start)
-        if picker then picker:Hide() end
-    end
+    box:SetPoint(point, relativeTo, relativePoint, x - LEFT, y)
+    box:SetWidth(width + LEFT)
 end
 
 local function Watch(frame)
