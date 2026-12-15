@@ -246,6 +246,13 @@ local function RefreshCoin(button, bag, slot)
     ns.ShowMarks(button, e or nil, button.GetBankTabID ~= nil)
 end
 
+-- a slot the search greys out: our marks grey with it (owner)
+local function Dim(button)
+    local alpha = button.matchesSearch == false and 0.2 or 1
+    if button.bagBuddyMark then button.bagBuddyMark:SetAlpha(alpha) end
+    if button.bagBuddyLock then button.bagBuddyLock:SetAlpha(alpha) end
+end
+
 local function RefreshButton(button)
     local bag, slot = BagSlot(button)
     if not bag then return end
@@ -256,6 +263,11 @@ local function RefreshButton(button)
         hooksecurefunc(button, "Refresh", function(self) ns.RefreshOneButton(self) end)
     end
     RefreshCoin(button, bag, slot)
+    if not button.bagBuddyDimHooked and button.SetMatchesSearch then
+        button.bagBuddyDimHooked = true
+        hooksecurefunc(button, "SetMatchesSearch", Dim)
+    end
+    Dim(button)
     local locked = ns.IsLocked(bag, slot)
     button.bagBuddyLock:SetShown(locked and ns.CanLock())
     for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
