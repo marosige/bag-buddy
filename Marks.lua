@@ -158,16 +158,22 @@ function ns.ShowPocketBorder(button, e)
         f:SetAllPoints(button)
         f:SetFrameLevel(button:GetFrameLevel() + 3)
         f:EnableMouse(false)
-        -- (owner, 0.1.255: stronger) the frame twice (a thicker line), a wash of the colour over the
-        -- icon and a glow around it, all in the kind's colour
-        f.tex = f:CreateTexture(nil, "OVERLAY", nil, 2)
-        f.tex:SetPoint("TOPLEFT", -1, 1)
-        f.tex:SetPoint("BOTTOMRIGHT", 1, -1)
-        f.tex:SetTexture("Interface\\Common\\WhiteIconFrame")
-        f.tex2 = f:CreateTexture(nil, "OVERLAY", nil, 3)
-        f.tex2:SetPoint("TOPLEFT", 1, -1)
-        f.tex2:SetPoint("BOTTOMRIGHT", -1, 1)
-        f.tex2:SetTexture("Interface\\Common\\WhiteIconFrame")
+        -- (owner, 0.1.256: the frame of 0.1.255 looked like a green / blue quality border) a solid
+        -- ring outside the slot, where no quality border goes, a glow around it, a light wash over the
+        -- icon and the kind's own picture small in the top right corner
+        f.ring = {}
+        local T = 2
+        for i, side in ipairs({
+            { "TOPLEFT", -T, T, "TOPRIGHT", T, 0 },          -- top
+            { "BOTTOMLEFT", -T, 0, "BOTTOMRIGHT", T, -T },   -- bottom
+            { "TOPLEFT", -T, 0, "BOTTOMLEFT", 0, 0 },        -- left
+            { "TOPRIGHT", 0, 0, "BOTTOMRIGHT", T, 0 },       -- right
+        }) do
+            local t = f:CreateTexture(nil, "OVERLAY", nil, 3)
+            t:SetPoint(side[1], button, side[1], side[2], side[3])
+            t:SetPoint(side[4], button, side[4], side[5], side[6])
+            f.ring[i] = t
+        end
         f.wash = f:CreateTexture(nil, "OVERLAY", nil, 1)
         f.wash:SetAllPoints()
         f.wash:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
@@ -175,18 +181,27 @@ function ns.ShowPocketBorder(button, e)
         local size = tonumber(button:GetWidth()) or 37
         f.glow = f:CreateTexture(nil, "OVERLAY", nil, 0)
         f.glow:SetPoint("CENTER")
-        f.glow:SetSize(size * 1.55, size * 1.55)
+        f.glow:SetSize(size * 1.65, size * 1.65)
         f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
         f.glow:SetBlendMode("ADD")
+        f.back = f:CreateTexture(nil, "OVERLAY", nil, 4)
+        f.back:SetPoint("TOPRIGHT", 1, 1)
+        f.back:SetSize(15, 15)
+        f.icon = f:CreateTexture(nil, "OVERLAY", nil, 5)
+        f.icon:SetPoint("TOPLEFT", f.back, "TOPLEFT", 1, -1)
+        f.icon:SetPoint("BOTTOMRIGHT", f.back, "BOTTOMRIGHT", -1, 1)
+        f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         button.bagBuddyPocket = f
     end
     if found then
         local c = ns.POCKET_KIND[kind].color
-        local a = live and 1 or 0.5
-        f.tex:SetVertexColor(c[1], c[2], c[3], a)
-        f.tex2:SetVertexColor(c[1], c[2], c[3], a)
-        f.wash:SetVertexColor(c[1], c[2], c[3], live and 0.35 or 0.15)
-        f.glow:SetVertexColor(c[1], c[2], c[3], live and 0.9 or 0.35)
+        local a = live and 1 or 0.55
+        for _, t in ipairs(f.ring) do t:SetColorTexture(c[1], c[2], c[3], a) end
+        f.wash:SetVertexColor(c[1], c[2], c[3], live and 0.3 or 0.12)
+        f.glow:SetVertexColor(c[1], c[2], c[3], live and 1 or 0.4)
+        f.back:SetColorTexture(c[1], c[2], c[3], a)
+        f.icon:SetTexture(ns.PocketIcon(kind))
+        f.icon:SetDesaturated(not live)
     end
     f:SetShown(found and true or false)
 end
