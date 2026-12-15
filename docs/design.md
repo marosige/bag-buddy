@@ -35,7 +35,7 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 | Class reagents (runes, candles, shards, seeds, poisons ...) and ammo | Bags for your class, Sell for others |
 | Crafting tools (blacksmith hammer, spanners, runed rods, Philosopher's Stone, Flint and Tinder for the campfire kits) | Bank, Bags in the Crafting loadout, if it is your profession; else Sell |
 | Quest items | Bags (the Quest Items to Throw Away tab finds the ones you no longer need) |
-| Weapons and armor | Bags if you can use it, it is your armor type, its stats suit you and it is not much weaker than what you wear; Bank if your level is too low yet; else Sell |
+| Weapons and armor | Sell only when clearly not for you (see below); Bank if your level is too low or the skill not learned yet; else Bags (to check, top left) |
 | Recipes | Bags if you can learn it now, Bank if your skill is too low, else Sell |
 | Materials (cloth, leather, ore, herbs ...) | Bank (Bags in the Crafting loadout) if one of your professions uses it (and, once you opened its window, still gets skill points from it), else Sell |
 | Reagents of your camp recipes (and what you make those from) | Camp materials: needed for crafting only, so in the bank (all in the bags in the Crafting loadout; you can set an amount to carry) |
@@ -68,6 +68,8 @@ it. Tooltips show it as two lines of their own in place of the game's "Sell Pric
 the Rules tab's item tooltips show both.
 
 A weapon type you have not learned but your class can (a druid and polearms) waits in the bank while it is no worse than what you wear; learn the skill and it is judged like any other weapon.
+
+Gear is sold only when it is clearly not for you (you cannot use or learn it, wrong stats, or ten item levels below what you wear with no effect of its own). Anything you could argue about stays in your bags, top left, with "Check if it's better."
 
 ## Three loadouts
 

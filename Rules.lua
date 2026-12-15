@@ -11,7 +11,7 @@ local ADDON, ns = ...
 local HEARTHSTONE = 6948
 local OUTDATED = 15   -- a consumable needing a level this far below yours is outdated
 local OUTDATED_SKILL = 75   -- one with no level but a skill (bandages): this far below your best one
-local SLACK = 5       -- gear this many item levels below what you wear still counts as yours
+local CLEAR = 10      -- gear this many item levels below what you wear is clearly not needed (owner: sell only then)
 
 ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Keep in bank", sell = "Sell", stay = "Leave where it is",
     vendor = "Sell to vendor", auction = "Sell at auction" }
@@ -254,6 +254,13 @@ local function ScanTooltip(itemID, f)
         local text, color = line.leftText, line.leftColor
         local slots = f.classID == 1 and type(text) == "string" and slotsPattern and text:match(slotsPattern)
         if slots then f.slots = tonumber(slots) end
+        -- gear that does something is never "clearly" worse
+        if type(text) == "string" then
+            for _, trigger in ipairs({ ITEM_SPELL_TRIGGER_ONUSE or "Use:", ITEM_SPELL_TRIGGER_ONEQUIP or "Equip:",
+                ITEM_SPELL_TRIGGER_ONPROC or "Chance on hit:" }) do
+                if text:find(trigger, 1, true) == 1 then f.effect = true end
+            end
+        end
         -- the skill it needs, red or not: on Forever bandages have no level and all have item level 1,
         -- so this is what tells a better one from a worse one
         -- (an if, not "a and text:match()": that would keep the first capture only)
@@ -567,10 +574,15 @@ local function Gear(e, ctx)
     if not learn and (red.level or (f.reqLevel or 0) > ctx.level) then
         return group, "bank", "You can wear it from level " .. (f.reqLevel or 0) .. "."
     end
+    -- owner: play it safe. Sold only when it is clearly not for you; when it is a question which is
+    -- better, it stays in your bags, top left, for you (or a gear addon) to look at
+    local worn = ctx.Equipped(f.equipLoc)
+    local ilvl = f.ilvl or 0
+    local compare = worn and ilvl > 0 and string.format(" Item level %d, you wear %d.", ilvl, worn) or ""
     local armor = ARMOR[ctx.class]
     if f.classID == 4 and armor and f.subClassID >= 1 and f.subClassID <= 4 and f.equipLoc ~= "INVTYPE_CLOAK" then
         local best = armor[ctx.level >= 40 and 2 or 1]
-        if f.subClassID < best then return group, "sell", "Not your armor type." end
+        if f.subClassID < best and worn and ilvl <= worn then return group, "sell", "Not your armor type." end
     end
     local kind = CLASS_STATS[ctx.class] or (ctx.role == "melee" and "physical") or (ctx.role == "caster" and "caster")
     local rule = kind and STATS[kind]
@@ -580,18 +592,15 @@ local function Gear(e, ctx)
         for _, s in ipairs(rule.wrong) do if f.stats[s] then wrong = true end end
         if wrong and not right then return group, "sell", "Its stats are not for you." end
     end
-    local worn = ctx.Equipped(f.equipLoc)
-    local ilvl = f.ilvl or 0
-    if worn and ilvl > 0 and ilvl < worn - SLACK then
-        return group, "sell", string.format("Weaker than what you wear. Item level %d, you wear %d.", ilvl, worn)
+    if worn and ilvl > 0 and ilvl <= worn - CLEAR and not f.effect then
+        return group, "sell", "Much weaker than what you wear." .. compare
     end
     if learn then
         if f.subClassID == 6 and ctx.level < 20 then return group, "bank", "You can learn polearms at level 20." end
         return group, "bank", "Learn it at a weapon master."
     end
-    if not worn then return group, "bags", "For a slot you have nothing in." end
-    if ilvl > worn then return group, "bags", string.format("An upgrade. Item level %d, you wear %d.", ilvl, worn) end
-    return group, "stay", "About as good as what you wear."
+    if not worn then return group, "bags", "For a slot you have nothing in.", true end
+    return group, "bags", "Check if it's better." .. compare, true
 end
 
 -- what your camp recipes (camp chair, first aid kit ...) need, however grey they are: their
@@ -793,16 +802,17 @@ function ns.Decide(entries, ctx)
     for i, e in ipairs(entries) do
         e.total, e.forceSellTo = totals[e.itemID], nil
         e.order = i
-        local group, place, reason = ns.Judge(e, ctx)
+        local group, place, reason, check = ns.Judge(e, ctx)
         if ctx.mode == "craft" and place == "bags" and not CRAFT_GROUPS[group] then
             place, reason = "bank", "Not needed for crafting."
         end
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
+        e.check = (check and place == "bags") or nil
         -- your exception for this item, else your rule for its group, else Bag Buddy's rules
         local item = ctx.items[e.itemID]
         local choice = item or (ctx.groups and ctx.groups[group])
         if choice then
-            e.place, e.yours = choice, true
+            e.place, e.yours, e.check = choice, true, nil
             e.reason = item and "Your choice." or ("Your rule for " .. ns.GROUP[group].label .. ".")
             if choice == "vendor" or choice == "auction" then
                 e.place, e.forceSellTo = "sell", choice == "auction" and "ah" or "vendor"
@@ -879,8 +889,8 @@ local KEEP_THE_REST = {
     classitem = "In your bags when your class uses them, else sold.",
     quest = "Left where they are. The Quest Items tab finds the ones you can throw away.",
     open = "Left where they are: open them or turn them in.",
-    weapon = "Upgrades in your bags, ones you can still learn in the bank; unusable or weaker ones are sold.",
-    armor = "Upgrades in your bags; what you can't use or is weaker is sold.",
+    weapon = "Sold only when clearly not for you, the rest top left to check; ones to learn in the bank.",
+    armor = "Sold only when clearly not for you; the rest stays top left for you to check.",
     recipe = "In your bags when you can learn them, in the bank when not yet, else sold.",
     container = "In your bags when bigger than your smallest bag, else sold.",
     mount = "In your bags; sold when you already know it.",

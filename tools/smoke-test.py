@@ -466,9 +466,10 @@ def main():
     assert crafting(cls=0, sub=5, req=25) == "bank"
     # armor type by class and level; cloaks are for everyone
     chest = dict(cls=4, loc="INVTYPE_CHEST", ilvl=30)
-    assert one(ctx("WARRIOR"), sub=1, **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=3, **chest)[1] == "bags"
-    assert one(ctx("WARRIOR", level=45), sub=3, **chest)[1] == "sell", "plate from 40"
-    assert one(ctx("HUNTER"), sub=2, **chest)[1] == "bags" and one(ctx("HUNTER", level=40), sub=2, **chest)[1] == "sell"
+    assert one(ctx("WARRIOR", worn=30), sub=1, **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=3, **chest)[1] == "bags"
+    assert one(ctx("WARRIOR", level=45, worn=30), sub=3, **chest)[1] == "sell", "plate from 40"
+    assert one(ctx("WARRIOR", worn=20), sub=1, **chest)[1] == "bags", "higher item level: for you to check"
+    assert one(ctx("HUNTER"), sub=2, **chest)[1] == "bags" and one(ctx("HUNTER", level=40, worn=30), sub=2, **chest)[1] == "sell"
     assert one(ctx("MAGE"), sub=1, cls=4, loc="INVTYPE_CLOAK", ilvl=30)[1] == "bags"
     # stats; hybrids by the role setting
     assert one(ctx("WARRIOR"), sub=4, stats=["INT"], **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=4, stats=["STR", "INT"], **chest)[1] == "bags"
@@ -476,7 +477,13 @@ def main():
     assert one(ctx("DRUID", role="melee"), sub=2, stats=["INT"], **chest)[1] == "sell"
     # against what you wear
     assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=20)[1] == "sell"
-    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=27)[1] == "stay"
+    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=27)[1] == "bags"
+    # sold only when clearly worse: 10 levels below, and with no effect of its own
+    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=21)[1] == "bags"
+    doubt = item(cls=4, sub=2, loc="INVTYPE_CHEST", ilvl=20)
+    doubt.f.effect = True
+    decide(ctx(worn=30), doubt)
+    assert doubt.place == "bags" and doubt.check and "Check if it's better." in doubt.reason, doubt.reason
     assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=35)[1] == "bags"
     assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=35, req=40)[1] == "bank"
     assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", red={"other": "Plate"})[1] == "sell"
@@ -540,10 +547,10 @@ def main():
     # vendor or auction house
     sold = lambda c, **kw: (lambda e: (decide(c, e), e.sellTo)[1])(item(**kw))
     armor = dict(itemID=900, cls=4, sub=1, loc="INVTYPE_CHEST", quality=2, price=100, req=1)
-    assert sold(ctx("WARRIOR", ah={900: 1000}), **armor) == "ah"
-    assert sold(ctx("WARRIOR", ah={900: 110}), **armor) == "vendor", "not worth the auction house"
-    assert sold(ctx("WARRIOR", ah={900: 1000}), bound=True, **armor) == "vendor", "soulbound"
-    assert sold(ctx("WARRIOR"), **armor) == "ah", "no prices yet: by kind"
+    assert sold(ctx("WARRIOR", worn=30, ah={900: 1000}), **armor) == "ah"
+    assert sold(ctx("WARRIOR", worn=30, ah={900: 110}), **armor) == "vendor", "not worth the auction house"
+    assert sold(ctx("WARRIOR", worn=30, ah={900: 1000}), bound=True, **armor) == "vendor", "soulbound"
+    assert sold(ctx("WARRIOR", worn=30), **armor) == "ah", "no prices yet: by kind"
     cloth = dict(itemID=2589, cls=7, sub=5, price=13, stack=20)
     assert sold(ctx(ah={2589: 20}), count=1, **cloth) == "vendor", "a few copper more is not worth it"
     assert sold(ctx(ah={2589: 60}), count=20, **cloth) == "ah"
@@ -667,9 +674,10 @@ def main():
     drive()
     names = lambda bag: [g.ITEMS[g.BAGS[bag][s].itemID].name if g.BAGS[bag][s] else None for s in range(1, g.SIZES[bag] + 1)]
     got = names(0)
-    assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Tough Jerky",
-                        "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion", "Mana Potion",
-                        "Kodo Skin Scroll", "Sword"], got
+    # (the sword: gear to check, top left right after what never moves)
+    assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Sword",
+                        "Tough Jerky", "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion",
+                        "Mana Potion", "Kodo Skin Scroll"], got
     assert got[-4:] == ["Swiftness Potion", "Linen Cloth", "Minor Healing Potion", "Cracked Bill"], got
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
@@ -684,7 +692,7 @@ def main():
     assert ns.GroupRank("quest") == ns.GroupRank("gathering") + 1
     ns.StartSort("bags")
     drive()
-    assert names(0)[:5] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Kodo Skin Scroll"], names(0)
+    assert names(0)[:6] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Sword", "Kodo Skin Scroll"], names(0)
     db.groupOrder = None
     print("ok: custom order")
 
@@ -1242,7 +1250,7 @@ def main():
     # the reagent bag's slots in the combined bag: the frame is that much higher
     before = g.SIZES[5]
     g.SIZES[5] = 14
-    assert ns.ReagentHeight() == 2 * 37 + 5 + 20, ns.ReagentHeight()
+    assert ns.ReagentHeight() == 2 * 37 + 5 + 20 + 6, ns.ReagentHeight()
     g.SIZES[5] = 0
     assert ns.ReagentHeight() == 0
     g.SIZES[5] = 14

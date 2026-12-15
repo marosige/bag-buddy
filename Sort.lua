@@ -417,6 +417,9 @@ local function Rank(e, discard)
         rank = rank + (CAMP_RANK[e.itemID] or 6)
     elseif e.group == "gathering" then
         rank = ns.GroupRank("camping") * 10 + 2
+    elseif e.check then
+        -- gear to look at (owner): top left, right after what never moves
+        rank = ns.GroupRank("camping") * 10 + 8
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)
     end

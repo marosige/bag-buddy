@@ -13,6 +13,7 @@ never open or close a bag from here.
 local ADDON, ns = ...
 
 local SIZE, SPACING, GAP, COLUMNS = 37, 5, 20, 10   -- GAP: about half a row (owner)
+local BELOW = 6   -- room between the reagent slots and the coin box (owner)
 
 local combined, holder
 local buttons = {}
@@ -29,7 +30,7 @@ end
 function ns.ReagentHeight()
     local rows = math.ceil(Slots() / COLUMNS)
     if rows == 0 then return 0 end
-    return rows * SIZE + (rows - 1) * SPACING + GAP
+    return rows * SIZE + (rows - 1) * SPACING + GAP + BELOW
 end
 
 local function Button(slot)
@@ -157,7 +158,7 @@ function ns.SetupReagentBag(frame)
     holder = CreateFrame("Frame", nil, frame)
     holder:SetID(Bag())
     holder:SetSize(COLUMNS * SIZE + (COLUMNS - 1) * SPACING, 1)
-    holder:SetPoint("BOTTOMRIGHT", frame.MoneyFrame, "TOPRIGHT", 0, 4)
+    holder:SetPoint("BOTTOMRIGHT", frame.MoneyFrame, "TOPRIGHT", 0, 4 + BELOW)
 
     if frame.UpdateItemLayout then hooksecurefunc(frame, "UpdateItemLayout", Layout) end
     if frame.UpdateFrameSize then hooksecurefunc(frame, "UpdateFrameSize", Resize) end
