@@ -231,7 +231,10 @@ local picker
 
 -- the top of the bank in two rows (owner): "Pack for: <loadout>" on the left and a button that says
 -- what it does on the right; under them the search box, then the items
-local PACK_W, PICKER_W, EDGE, PORTRAIT, SEARCH_LEFT, ROW = 120, 180, 12, 74, 24, 30
+local PACK_W, PICKER_W, EDGE, PORTRAIT, ROW = 120, 180, 12, 74, 30
+-- the search box is as wide as the six middle columns of items (owner): 6 x 37 and 5 gaps of 13,
+-- centred; its left border is drawn 5 outside the box
+local SEARCH_W, BORDER = 6 * 37 + 5 * 13, 5
 
 local function ShowMode()
     if picker then picker:GenerateMenu() end
@@ -315,8 +318,8 @@ local function CreatePicker(bank)
         label:SetText("Pack for:")
         dd:SetPoint("LEFT", label, "RIGHT", 8, 0)
         search:ClearAllPoints()
-        search:SetPoint("LEFT", bank, "TOPLEFT", SEARCH_LEFT, y - 10 - ROW)
-        search:SetPoint("RIGHT", bank, "TOPRIGHT", -EDGE, y - 10 - ROW)
+        search:SetWidth(SEARCH_W - BORDER)
+        search:SetPoint("CENTER", bank, "TOP", BORDER / 2, y - 10 - ROW)
     else
         dd:SetPoint("TOPLEFT", bank, "TOPLEFT", PORTRAIT, -30)
     end
