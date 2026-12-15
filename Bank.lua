@@ -20,7 +20,7 @@ local STEP = 0.12      -- seconds between moves
 local TIMEOUT = 4      -- seconds to wait for a locked item
 local SETTLE = 0.8     -- seconds for the server between two phases
 
--- (owner, 0.1.276) what you send waits in the bank; the mail run takes it out
+-- (owner, 0.1.276) what you send waits in the bank; the send run takes it out
 local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" } }
 -- (0.1.264: a sell run with a full bank banked only a few things, then took the items to sell out
 -- and left bank slots empty) first what can swap places directly (a full side does not matter),
@@ -52,7 +52,7 @@ function ns.PlanPack(phase, items, room, mode)
             go = not e.inBank and (e.place == "bank" or e.place == "send" or e.sellTo == "ah" or (raid and Rubbish(e))
                 or (mode == "craft" and ActiveQuest(e)))
         elseif phase == "keep" then
-            -- (the mail run makes room as Pack Bags does, without banking what is to be sent)
+            -- (the send run makes room as Pack Bags does, without banking what is to be sent)
             go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e)))
         elseif phase == "post" then
             go = e.inBank and e.place == "send"
@@ -189,7 +189,7 @@ local function Done()
     end
     if action == "pack" or action == "mail" then
         ns.StartSort("bags", nil, nil, function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
-        if action == "mail" then ns.Print("mail run: what you send is in your bags. At a mailbox, Bag Buddy fills the letters.") end
+        if action == "mail" then ns.Print("send run: what you send is in your bags. At a mailbox, Bag Buddy fills the letters.") end
     else
         ns.StartSort("bags", nil, "sell", function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
         ns.Print("sell run: auction items are at the top of your bags, vendor items at the bottom. Pack Bags when you come back.")
@@ -354,7 +354,7 @@ end
 -- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
 -- visit only; the loadout is the saved one. (`selling` is declared at the top)
 local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
-local MAIL_RUN = "|TInterface\\Icons\\INV_Letter_15:14|t Mail Run"
+local MAIL_RUN = "|TInterface\\Icons\\INV_Letter_15:14|t Send Run"
 local picker
 
 -- the search box over the bank's items (owner: as wide as their six middle columns, 6 x 37 and 5

@@ -214,7 +214,7 @@ end
 
 local SELL = { key = "sell", label = "Sell Run", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
 -- (owner, 0.1.276) what you send waits in the bank; this takes it out
-local MAIL = { key = "mail", label = "Mail Run", icon = "Interface\\Icons\\INV_Letter_15" }
+local MAIL = { key = "mail", label = "Send Run", icon = "Interface\\Icons\\INV_Letter_15" }
 local RUNS = { sell = SELL, mail = MAIL }
 local STANCE, STANCE_GAP = 28, 4
 
