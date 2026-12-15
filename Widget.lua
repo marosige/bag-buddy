@@ -188,6 +188,11 @@ function ns.WidgetTasks(s)
             tip = s.scanAge and "Prices change: a new scan keeps selling right."
                 or "Bag Buddy knows no prices here yet. Scan Prices is beside the auction house's money." })
     end
+    -- (owner, 0.1.332; docs/vision.md "The player's UI is theirs") Bag Buddy's own requests: a game
+    -- setting in its way, or in farewell one to put back
+    for _, a in ipairs(s.asks or {}) do
+        Add({ key = a.key, colour = "yellow", text = a.text, tip = a.tip, act = a.act, decline = a.decline })
+    end
     -- what you can do here first, else as they came (the most urgent first)
     local now, later = {}, {}
     for _, t in ipairs(list) do
@@ -286,10 +291,160 @@ local function Sale(e)
     return ns.SaleValue(e, e.sellTo == "ah" and ns.AHPrice and ns.AHPrice(e.itemID) or nil) or 0
 end
 
+---------------------------------------------------------------------------
+-- The game's settings (owner, 0.1.332; docs/vision.md "The player's UI is theirs"): Bag Buddy never
+-- changes one by itself. It asks in the to-do; a click changes it and keeps the old value; right-click
+-- leaves it as it is. Settings > Other > Farewell lists the changes again, to put back one by one.
+-- Only the game's C_Container calls: nothing of the game's UI code runs from here
+---------------------------------------------------------------------------
+
+local function Mine(name)
+    local db = ns.db
+    db[name] = db[name] or {}
+    local key = ns.CharKey()
+    db[name][key] = db[name][key] or {}
+    return db[name][key]
+end
+
+local function BagName(bag)
+    if bag == 0 then return _G.BACKPACK_TOOLTIP or "Backpack" end
+    local name = C_Container.GetBagName and C_Container.GetBagName(bag)
+    return name or ("bag " .. bag)
+end
+
+local function IgnoreGet(bag)
+    if bag == 0 then
+        return C_Container.GetBackpackAutosortDisabled and C_Container.GetBackpackAutosortDisabled() or false
+    end
+    local flag = Enum.BagSlotFlags and Enum.BagSlotFlags.DisableAutoSort
+    return flag and C_Container.GetBagSlotFlag and C_Container.GetBagSlotFlag(bag, flag) or false
+end
+
+local function IgnoreSet(bag, on)
+    if bag == 0 then
+        if C_Container.SetBackpackAutosortDisabled then C_Container.SetBackpackAutosortDisabled(on) end
+    elseif Enum.BagSlotFlags and C_Container.SetBagSlotFlag then
+        C_Container.SetBagSlotFlag(bag, Enum.BagSlotFlags.DisableAutoSort, on)
+    end
+end
+
+-- the bag's "Assign to" ticks: { {flag, label} }
+local ASSIGN = { "ClassEquipment", "ClassConsumables", "ClassProfessionGoods", "ClassJunk", "ClassQuestItems", "ClassReagents" }
+local ASSIGN_LABEL = { ClassEquipment = "Equipment", ClassConsumables = "Consumables",
+    ClassProfessionGoods = "Trade Goods", ClassJunk = "Junk", ClassQuestItems = "Quest Items", ClassReagents = "Reagents" }
+
+local function Assigned(bag)
+    local list = {}
+    if bag == 0 or not (Enum.BagSlotFlags and C_Container.GetBagSlotFlag) then return list end
+    for _, name in ipairs(ASSIGN) do
+        local flag = Enum.BagSlotFlags[name]
+        if flag and C_Container.GetBagSlotFlag(bag, flag) then
+            local label = _G.BAG_FILTER_LABELS and _G.BAG_FILTER_LABELS[flag] or ASSIGN_LABEL[name]
+            table.insert(list, { name = name, label = label })
+        end
+    end
+    return list
+end
+
+local function AssignSet(bag, names, on)
+    if not (Enum.BagSlotFlags and C_Container.SetBagSlotFlag) then return end
+    for _, name in ipairs(names) do
+        local flag = Enum.BagSlotFlags[name]
+        if flag then C_Container.SetBagSlotFlag(bag, flag, on) end
+    end
+end
+
+local function Changed(key, change)
+    Mine("gameChanges")[key] = change
+    ns.Print("changed: " .. change.what .. ". Settings > Other > Farewell puts it back.")
+end
+
+-- put one change back
+local function PutBack(key)
+    local changes = Mine("gameChanges")
+    local c = changes[key]
+    if not c then return end
+    if c.kind == "ignore" then IgnoreSet(c.bag, true)
+    elseif c.kind == "assign" then AssignSet(c.bag, c.flags, true) end
+    changes[key] = nil
+    ns.Print("put back: " .. c.what .. ".")
+    if not next(changes) and ns.db.farewell then
+        ns.db.farewell = false
+        ns.Print("farewell: the game's settings are as they were before Bag Buddy.")
+        ns.Fire("settings")
+    end
+end
+
+function ns.GameChanges()
+    return Mine("gameChanges")
+end
+
+-- what Bag Buddy asks for now: { key, text, tip, act, decline }
+function ns.GameAsks()
+    local list = {}
+    if not (ns.db and ns.Full and ns.Full()) then return list end
+    if ns.db.farewell then
+        for key, c in pairs(Mine("gameChanges")) do
+            table.insert(list, { key = "back:" .. key, text = "Put back: " .. c.what,
+                tip = "Farewell: as it was before Bag Buddy changed it. Click to put it back.",
+                act = function() PutBack(key) end })
+        end
+        table.sort(list, function(a, b) return a.key < b.key end)
+        return list
+    end
+    local declined = Mine("gameDeclined")
+    local function Decline(key) return function()
+        declined[key] = true
+        ns.Print("left as it is. (Settings > Other > Farewell forgets it too.)")
+    end end
+    for _, bag in ipairs(ns.CarriedBags()) do
+        local name = BagName(bag)
+        local ignoreKey = "ignore:" .. bag
+        if not declined[ignoreKey] and IgnoreGet(bag) then
+            table.insert(list, { key = ignoreKey, text = "Let Bag Buddy sort your " .. name,
+                tip = "The game's bag menu says to ignore it when cleaning up, so Bag Buddy leaves it alone. "
+                    .. "Click: Bag Buddy sorts and packs it too. Right-click: leave it as it is.",
+                act = function()
+                    IgnoreSet(bag, false)
+                    Changed(ignoreKey, { kind = "ignore", bag = bag, what = "\"Ignore\" on your " .. name })
+                end, decline = Decline(ignoreKey) })
+        end
+        local key = "assign:" .. bag
+        local assigned = Assigned(bag)
+        if not declined[key] and #assigned > 0 then
+            local labels, names = {}, {}
+            for _, a in ipairs(assigned) do table.insert(labels, a.label) table.insert(names, a.name) end
+            table.insert(list, { key = key, text = "Let Bag Buddy fill your " .. name,
+                tip = "It is assigned to " .. table.concat(labels, ", ") .. " in the game's bag menu: the game puts "
+                    .. "only that into it. Click: Bag Buddy places everything. Right-click: leave it as it is.",
+                act = function()
+                    AssignSet(bag, names, false)
+                    Changed(key, { kind = "assign", bag = bag, flags = names,
+                        what = "\"Assign to " .. table.concat(labels, ", ") .. "\" on your " .. name })
+                end, decline = Decline(key) })
+        end
+    end
+    -- the combined backpack: the game's own handler must set it (from here it would run tainted)
+    local combined = C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool("combinedBags")
+    if combined == false and not declined.combined then
+        table.insert(list, { key = "combined", text = "Use the combined backpack",
+            tip = "Bag Buddy dresses the game's combined backpack. Open a bag, click its picture and pick "
+                .. (_G.BAG_COMMAND_CONVERT_TO_COMBINED or "Convert to combined bag") .. ". Right-click: leave it as it is.",
+            decline = Decline("combined") })
+    end
+    return list
+end
+
+-- (Settings > Other > Farewell switched on: what was declined is forgotten too)
+function ns.StartFarewell(on)
+    if on then wipe(Mine("gameDeclined")) end
+end
+
 local function State()
     local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bank = 0, sendCarried = 0,
         sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, discard = 0, send = {}, at = at,
-        scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor() }
+        scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor(),
+        asks = ns.GameAsks() }
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
     local carried = ns.CarriedBags()
@@ -357,7 +512,7 @@ local function Line(i)
     if b then return b end
     b = CreateFrame("Button", nil, widget)
     b:SetHeight(LINE_H)
-    b:RegisterForClicks("LeftButtonUp")
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.dash = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.dash:SetPoint("LEFT", 4, 0)
     b.dash:SetText("-")
@@ -379,8 +534,21 @@ local function Line(i)
         GameTooltip:Hide()
         if self.task then self.text:SetTextColor(Colour(self.task.colour)) end
     end)
-    b:SetScript("OnClick", function(self)
-        if self.task and self.task.open then ns.OpenWindow(self.task.open) end
+    b:SetScript("OnClick", function(self, mouse)
+        local t = self.task
+        if not t then return end
+        -- (owner, 0.1.332) Bag Buddy's requests: a click does it, right-click leaves it as it is
+        if mouse == "RightButton" then
+            if t.decline then t.decline() ns.RefreshWidget() end
+            return
+        end
+        if t.act then
+            t.act()
+            GameTooltip:Hide()
+            ns.RefreshWidget()
+        elseif t.open then
+            ns.OpenWindow(t.open)
+        end
     end)
     lines[i] = b
     return b
@@ -577,7 +745,7 @@ ns.On("loaded", function()
     if not ns.Full() then return end
     Create()
     local events = CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "BAG_UPDATE_DELAYED",
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "BAG_SLOT_FLAGS_UPDATED", "BAG_UPDATE_DELAYED",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)

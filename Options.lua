@@ -56,6 +56,9 @@ local SETTINGS = {
         about = function() return "A gold glow on it, in Bank Buddy (the eye there too)" end },
     showPocketItems = { full = true, label = "Show what is on a list",
         about = function() return "A ring in its colour, for the rule tab you open" end },
+    farewell = { full = true, label = "Farewell",
+        when = function() return ns.db.farewell or (ns.GameChanges and next(ns.GameChanges()) ~= nil) end,
+        about = function() return "The to-do lists the game settings Bag Buddy changed, to put back" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
 }
@@ -74,7 +77,7 @@ local PAGES = {
         { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
         { title = "Auction house", keys = { "showAHPrice" } },
         { title = "Your gear", keys = { "gearRole" } },
-        { title = "Other", keys = { "showMinimapButton" } },
+        { title = "Other", keys = { "showMinimapButton", "farewell" } },
     } },
     packing = { window = "BagBuddyPackingWindow", top = "What Pack Bags carries for each loadout.", sections = {
         { title = "Loadout", keys = { "packFor", "free" } },
@@ -104,6 +107,7 @@ local ICONS = {
     showMinimapButton = { "Interface\\AddOns\\BagBuddy\\icon.tga" },
     showMoves = { "Interface\\Icons\\Spell_Holy_MindVision" },
     showWidget = { "Interface\\GossipFrame\\AvailableQuestIcon" },
+    farewell = { "Interface\\Icons\\INV_Letter_15" },
     showKeyring = { "Interface\\Icons\\ui-hud-actionbar-keyring", "Interface\\Icons\\INV_Misc_Key_03" },
     showBagSlots = { "Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag", "Interface\\Icons\\INV_Misc_Bag_08" },
     showPocketItems = { "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
@@ -534,6 +538,7 @@ local function Create(page)
                 box:SetChecked(ns.db[key])
                 box:SetScript("OnClick", function(self)
                     ns.db[key] = self:GetChecked() and true or false
+                    if key == "farewell" and ns.StartFarewell then ns.StartFarewell(ns.db[key]) end
                     ns.Fire("settings")
                     ns.Fire("rulesChanged")
                 end)

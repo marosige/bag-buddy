@@ -22,7 +22,8 @@ ns.DEFAULTS = {
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
     bagLocked = true,           -- the bag window stays where the game opens it (unlock: the icon's menu)
-    showWidget = true,          -- the to-do left of the game's bag bar (docs/vision.md, the widget)
+    showWidget = true,
+    farewell = false,           -- the to-do lists the game settings Bag Buddy changed, to put back          -- the to-do left of the game's bag bar (docs/vision.md, the widget)
     showKeyring = false,        -- the key bag under the reagent bag (owner, 0.1.300: rarely needed)
     showBagSlots = false,       -- your bags as on the game's bag bar, under the bag window's last row
     bagStrip = { loadout = true, cleanup = true, bank = true },   -- the icons in the bag window's header
@@ -79,7 +80,7 @@ function ns.CharKey()
 end
 
 -- what was saved under the first name alone (up to 0.1.162) is yours: taken over once
-local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor" }
+local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor", "gameChanges", "gameDeclined" }
 function ns.AdoptOldKey()
     local old, new = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?"), ns.CharKey()
     if old == new or not ns.db then return end
@@ -125,7 +126,7 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined" }
 
 local function InitDB()
     BagBuddyDB = BagBuddyDB or {}

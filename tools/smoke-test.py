@@ -1457,6 +1457,9 @@ def main():
     coin = lambda n, kind: "%d|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t" % (n, kind)
     assert ns.WidgetCoins(12345) == "  |cffffffff" + coin(1, "Gold") + " " + coin(23, "Silver") + "|r", ns.WidgetCoins(12345)
     assert ns.WidgetCoins(250) == "  |cffffffff" + coin(2, "Silver") + " " + coin(50, "Copper") + "|r" and ns.WidgetCoins(0) == ""
+    # (owner, 0.1.332) Bag Buddy's own requests come after the rest, yellow
+    ask = lua.table_from({"key": "ignore:0", "text": "Let Bag Buddy sort your Backpack", "tip": "x"})
+    assert tasks(asks=lua.table_from([ask]), sell=12, scanAge=3600) == [("sell", "green"), ("ignore:0", "yellow")]
     # (owner, 0.1.326) left town packed for town work
     assert tasks(packedFor="craft", scanAge=3600) == [("packed", "red")]
     assert tasks(packedFor="sell", here=town, scanAge=3600) == [("repack", "orange")]
@@ -1465,6 +1468,33 @@ def main():
     assert tasks(packedFor="quest", scanAge=3600) == []
     assert tasks(here=town, scanAge=5 * 86400) == [("scan", "grey")]
     st = ns.WidgetState()   # (from the mock's bags: it runs)
+    # the game's settings in Bag Buddy's way: asked, changed on a click, put back in farewell
+    lua.execute("""
+        BB_FLAGS = { [2] = { [6] = true } }   -- bag 2 assigned to consumables
+        BB_IGNORE0 = true
+        Enum.BagSlotFlags = Enum.BagSlotFlags or {}
+        Enum.BagSlotFlags.DisableAutoSort = 1
+        Enum.BagSlotFlags.ClassConsumables = 6
+        rawset(C_Container, "GetBackpackAutosortDisabled", function() return BB_IGNORE0 end)
+        rawset(C_Container, "SetBackpackAutosortDisabled", function(v) BB_IGNORE0 = v end)
+        rawset(C_Container, "GetBagSlotFlag", function(bag, flag) return BB_FLAGS[bag] and BB_FLAGS[bag][flag] or false end)
+        rawset(C_Container, "SetBagSlotFlag", function(bag, flag, v) BB_FLAGS[bag] = BB_FLAGS[bag] or {} BB_FLAGS[bag][flag] = v end)
+        rawset(C_Container, "GetBagName", function(bag) return "Bag " .. bag end)
+    """)
+    asks = {a.key: a for a in ns.GameAsks().values()}
+    assert "ignore:0" in asks and "assign:2" in asks, list(asks)
+    asks["ignore:0"].act()
+    asks["assign:2"].act()
+    assert lua.eval("BB_IGNORE0") is False and lua.eval("BB_FLAGS[2][6]") is False
+    assert not [k for k in (a.key for a in ns.GameAsks().values()) if k.startswith(("ignore", "assign"))]
+    ns.db.farewell = True
+    back = list(ns.GameAsks().values())
+    assert sorted(a.key for a in back) == ["back:assign:2", "back:ignore:0"], [a.key for a in back]
+    for a in back: a.act()
+    assert lua.eval("BB_IGNORE0") is True and lua.eval("BB_FLAGS[2][6]") is True
+    assert ns.db.farewell is False, "farewell ends when all is back"
+    lua.execute("BB_IGNORE0 = false BB_FLAGS = {}")
+    print("ok game settings: asked, changed, put back")
     assert st.free >= 0 and st.sell >= 0, st
     ns.WidgetTasks(st)
     # a list's row dragged onto another list's slot: items to either slot, categories to the category one
