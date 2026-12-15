@@ -136,7 +136,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "Pockets.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BankBuddy.lua", "Merchant.lua", "Mail.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
+          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BankBuddy.lua", "Merchant.lua", "Mail.lua", "Auction.lua", "Money.lua", "BagButton.lua", "BagWindow.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
 
 
 def main():

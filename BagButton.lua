@@ -80,6 +80,14 @@ function ns.BagMenuOpen(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         if root.SetScrollMode then root:SetScrollMode(500) end
         root:CreateButton("Bag Buddy settings", function() ns.OpenWindow("settings") end)
+        -- (vision: the bag window: locked where the game opens it; unlock to move it by its title)
+        if ns.BagLocked then
+            root:CreateCheckbox("Lock the bag window", function() return ns.BagLocked() end,
+                function() ns.SetBagLocked(not ns.BagLocked()) end)
+            if ns.db.bagPoint then
+                root:CreateButton("Put it back", function() ns.ResetBagPosition() end)
+            end
+        end
         root:CreateDivider()
         local _, class = UnitClass("player")
         root:CreateTitle(CharText({ name = ns.FullName(), class = class }))
@@ -102,13 +110,19 @@ end
 
 local menuButtons
 
--- as the game's tooltip on a bag's icon: the backpack, its key, "<Click for Bag Settings>"
+-- as the game's tooltip on a bag's icon: the name, its key, then what the clicks do (green, as the
+-- game's "<Click for Bag Settings>")
 local function MenuTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(_G.BACKPACK_TOOLTIP or "Backpack", 1, 1, 1)
-    local key = GetBindingKey and GetBindingKey("TOGGLEBACKPACK")
+    GameTooltip:SetText("Bag Buddy", 1, 1, 1)
+    local key = GetBindingKey and GetBindingKey("OPENALLBAGS")
+    key = key or (GetBindingKey and GetBindingKey("TOGGLEBACKPACK"))
     if key then GameTooltip:AppendText(" |cffffd100(" .. key .. ")|r") end
-    GameTooltip:AddLine(_G.CLICK_BAG_SETTINGS or "<Click for Bag Settings>", 0.1, 1, 0.1)
+    GameTooltip:AddLine("<Click for the bag menu>", 0.1, 1, 0.1)
+    GameTooltip:AddLine("<Right-click for Bag Buddy settings>", 0.1, 1, 0.1)
+    if self.drags and ns.BagLocked and not ns.BagLocked() then
+        GameTooltip:AddLine("<Drag to move the window>", 0.1, 1, 0.1)
+    end
     GameTooltip:Show()
 end
 
@@ -129,7 +143,19 @@ local function TakeBagMenu(frame)
         local title = frame.TitleContainer
         b:SetFrameLevel((title and title:GetFrameLevel() or frame:GetFrameLevel()) + 2)
         if lit then b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD") end
-        b:SetScript("OnClick", function(self) ns.BagMenuOpen(self) end)
+        -- (vision: left click the menu, right click always the settings)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b:SetScript("OnClick", function(self, mouse)
+            if mouse == "RightButton" then ns.OpenWindow("settings") else ns.BagMenuOpen(self) end
+        end)
+        if not lit and ns.BagDragStart then
+            -- the title moves the window while it is unlocked
+            b.drags = true
+            b:RegisterForDrag("LeftButton")
+            b:SetScript("OnDragStart", function() GameTooltip:Hide() ns.BagDragStart() end)
+            b:SetScript("OnDragStop", function() ns.BagDragStop() end)
+            b:SetScript("OnHide", function() ns.BagDragStop() end)
+        end
         b:SetScript("OnEnter", MenuTooltip)
         b:SetScript("OnLeave", HideTooltip)
         table.insert(menuButtons, b)
