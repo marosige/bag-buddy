@@ -189,16 +189,11 @@ local function Mark(button)
         holder.coin:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
         holder.coin:SetSize(14, 14)
     end
+    -- the auction house: the game's auctioneer icon, a gavel (owner: a money sack looked like the banker's bag)
     holder.ah = holder:CreateTexture(nil, "OVERLAY")
-    -- a money sack, round (owner: the auctioneer's coins looked like the vendor's coin)
     holder.ah:SetPoint("TOPLEFT", 0, 0)
     holder.ah:SetSize(17, 17)
-    holder.ah:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
-    holder.ah:SetTexCoord(0.08, 0.92, 0.08, 0.92)   -- (without the icon's frame)
-    local round = holder:CreateMaskTexture()
-    round:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    round:SetAllPoints(holder.ah)
-    holder.ah:AddMaskTexture(round)
+    holder.ah:SetTexture("Interface\\Minimap\\Tracking\\Auctioneer")
     -- an item a quest in your log uses: the yellow "!", the "?" once the quest only waits to be handed in
     holder.quest = holder:CreateTexture(nil, "OVERLAY")
     holder.quest:SetPoint("TOPLEFT", 0, 0)
@@ -208,6 +203,10 @@ local function Mark(button)
     holder.bank:SetPoint("TOPLEFT", 0, 0)
     holder.bank:SetSize(17, 17)
     holder.bank:SetTexture("Interface\\Minimap\\Tracking\\Banker")
+    holder.back = holder:CreateTexture(nil, "OVERLAY")   -- in the bank but meant for the bags: the game's backpack
+    holder.back:SetPoint("TOPLEFT", 0, 0)
+    holder.back:SetSize(17, 17)
+    holder.back:SetTexture("Interface\\Buttons\\Button-Backpack-Up")
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(15, 15)
@@ -218,7 +217,7 @@ end
 
 -- the marks of one verdict (e: an entry Decide has seen, or nil) on any item button; inBank: no
 -- banker mark (the bank view uses this too)
-function ns.ShowMarks(button, e, inBank)
+function ns.ShowMarks(button, e, inBank, carried)
     local discard = e and e.discard or false
     local sell = not discard and e and e.place == "sell" and e.sellTo or nil
     local coin, ah = sell == "vendor", sell == "ah"
@@ -226,7 +225,9 @@ function ns.ShowMarks(button, e, inBank)
     if active then coin, ah = false, false end
     -- (in the bags only: in the bank's own window it is there already)
     local bank = e and e.place == "bank" and not (active or discard or inBank) or false
-    local any = coin or ah or active or discard or bank
+    -- (in the bank, not in a view of someone's bags: it would leave the bank with Pack Bags)
+    local back = e and e.place == "bags" and inBank and not (carried or active or discard) or false
+    local any = coin or ah or active or discard or bank or back
     if not (any or button.bagBuddyMark) then return end
     local mark = Mark(button)
     mark.coin:SetShown(coin)
@@ -238,6 +239,7 @@ function ns.ShowMarks(button, e, inBank)
     end
     mark.quest:SetShown(active and true or false)
     mark.bank:SetShown(bank)
+    mark.back:SetShown(back)
     mark:SetShown(any)
 end
 
