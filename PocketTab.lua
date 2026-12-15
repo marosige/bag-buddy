@@ -990,28 +990,26 @@ local function SideTab(f, parent, entry)
     local title = kind and ns.PocketKindText(kind, entry.plural) or ("|cffffd100" .. entry.plural .. "|r")
     local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
     if ok and tab and tab.Icon then
+        -- (owner, 0.1.290: big looked bad) the picture small, on black; only the rim in the kind's
+        -- colour (the game's art, tinted), and the selected glow in it; the home tab keeps the gold
+        tab.Icon:SetSize(30, 30)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         ns.SetPocketIcon(tab.Icon, kind, true)
-        -- (owner, 0.1.278) no frame: the tab's background a little in the kind's colour, and the
-        -- selected glow in it; the home tab keeps the game's gold
         local k = kind and ns.POCKET_KIND[kind]
-        -- (owner, 0.1.283) behind the picture the same as the ribbon beside it: the colour over the
-        -- dark, the rim in it
-        -- (owner, 0.1.287: a flat square looked wrong) the colour fills the tab's own inside (its
-        -- mask), brighter towards the edge like the ribbon's end; the rim keeps its art, tinted
-        local c = k and k.color or GOLD
-        local wash = tab:CreateTexture(nil, "BORDER")
-        if tab.Mask and wash.AddMaskTexture then
-            wash:SetAllPoints(tab.Mask)
-            wash:AddMaskTexture(tab.Mask)
+        local black = tab:CreateTexture(nil, "BORDER")
+        if tab.Mask and black.AddMaskTexture then
+            black:SetAllPoints(tab.Mask)
+            black:AddMaskTexture(tab.Mask)
         else
-            wash:SetPoint("TOPLEFT", 5, -5)
-            wash:SetPoint("BOTTOMRIGHT", -5, 5)
+            black:SetPoint("TOPLEFT", 5, -5)
+            black:SetPoint("BOTTOMRIGHT", -5, 5)
         end
-        Band(wash, c, 0.45, 0.3)
+        black:SetColorTexture(0, 0, 0, 0.9)
         if k then
+            local c = k.color
             if tab.Background then
-                tab.Background:SetVertexColor(0.45 + c[1] * 0.55, 0.45 + c[2] * 0.55, 0.45 + c[3] * 0.55)
+                if tab.Background.SetDesaturated then tab.Background:SetDesaturated(true) end
+                tab.Background:SetVertexColor(math.min(1, c[1] * 1.15), math.min(1, c[2] * 1.15), math.min(1, c[3] * 1.15))
             end
             for _, glow in ipairs({ tab.SelectedTexture, tab.TabGlow }) do
                 if glow.SetDesaturated then glow:SetDesaturated(true) end
