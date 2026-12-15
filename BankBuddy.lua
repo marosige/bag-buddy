@@ -2,8 +2,8 @@
 Bag Buddy - Bank Buddy (docs/vision.md, full mode): at the bank one window (owner, 0.1.245: one thing,
 grown out of the bank). The game's bank frame is made wider; its own part stays on the left (slots,
 bag slots, cost; the search box over its items, Bank.lua) and ours fills the rest: in the middle the
-loadout picker and Pack Bags, your bags (the reagent bag under them) and "Backpack Slots:" like the
-bank's "Bag Slots:"; on the right the pockets, their kinds as side tabs down the window's right edge
+loadout picker and Pack Bags, your bags (the reagent bag under them) and your bag slots in one row
+with the bank's; on the right the pockets, their kinds as side tabs down the window's right edge
 (the bank's own page tabs come from the top, ours from the bottom). The bottom bar lists every way to
 sell; your money sits bottom right.
 While it is open the game's own bag windows are out of sight (their parent is a hidden frame, as the
@@ -124,7 +124,7 @@ local function Update()
 end
 
 ---------------------------------------------------------------------------
--- "Backpack Slots:" under them, as the bank's "Bag Slots:" (to see your bags, and to swap one)
+-- your bag slots under them, in one row with the bank's (to see your bags, and to swap one)
 ---------------------------------------------------------------------------
 
 local function InvSlot(bag)
@@ -191,11 +191,14 @@ local function LayoutBagSlots()
     local list = {}
     for bag = 1, (NUM_BAG_SLOTS or 4) do table.insert(list, bag) end
     table.insert(list, Reagent())
+    -- (owner, 0.1.246: no label; in one row with the bank's bag slots, centred under your bags)
+    local width = (#list - 1) * 40 + SIZE * 0.75
+    local x = (BAGS_W - width) / 2
     for i, bag in ipairs(list) do
         local b = BagSlot(i, bag)
         b:ClearAllPoints()
         -- (offsets in the slot's own, three quarter, units)
-        b:SetPoint("LEFT", mid, "BOTTOMLEFT", (150 + (i - 1) * 40) / 0.75, 87 / 0.75)
+        b:SetPoint("LEFT", mid, "BOTTOMLEFT", (x + (i - 1) * 40) / 0.75, 87 / 0.75)
         b:Show()
     end
 end
@@ -287,37 +290,81 @@ end
 -- The bottom bar: every way to sell (owner, 0.1.245)
 ---------------------------------------------------------------------------
 
+-- (owner, 0.1.246: told apart at a glance) each "only" with the picture the bag items carry for it:
+-- the backpack, the banker, the vendor's coin, the auctioneer's gavel; where and how in two groups
+local ONLY = {
+    bags = { icon = "Interface\\Buttons\\Button-Backpack-Up", line = "Only what is in your bags." },
+    bank = { icon = "Interface\\Minimap\\Tracking\\Banker", line = "Only what is in your bank (as you last saw it)." },
+    vendor = { atlas = "bags-junkcoin", icon = "Interface\\MoneyFrame\\UI-GoldIcon", line = "Only what goes to a vendor (bags and bank)." },
+    ah = { icon = "Interface\\Minimap\\Tracking\\Auctioneer", line = "Only what goes to auction (bags and bank). Auction prices counted 20% less." },
+}
+
+local function Part(bar, o)
+    local f = CreateFrame("Frame", nil, bar)
+    f:SetHeight(18)
+    f:EnableMouse(true)
+    local only = ONLY[o.key]
+    local left = 0
+    if only then
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetSize(16, 16)
+        f.icon:SetPoint("LEFT")
+        if not (only.atlas and ns.SetAtlas(f.icon, only.atlas)) then f.icon:SetTexture(only.icon) end
+        left = 19
+    end
+    f.text = f:CreateFontString(nil, "OVERLAY", o.all and "GameFontHighlight" or "GameFontHighlightSmall")
+    f.text:SetPoint("LEFT", left, 0)
+    f.left = left
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(o.label)
+        GameTooltip:AddLine(only and only.line
+            or "Your money after selling everything Bag Buddy would sell, from your bags and your bank, each at a vendor or at auction as planned. Auction prices counted 20% less.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return f
+end
+
+local function Separator(bar)
+    local t = bar:CreateTexture(nil, "ARTWORK")
+    t:SetSize(1, 14)
+    t:SetColorTexture(1, 0.82, 0, 0.35)
+    return t
+end
+
 local function SellBar()
     local bar = CreateFrame("Frame", nil, frame)
     bar:SetHeight(18)
-    bar:SetPoint("BOTTOMLEFT", bank, "BOTTOMLEFT", 16, 7)
-    bar:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", -200, 7)
-    bar:EnableMouse(true)
-    bar.parts = {}
-    bar:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-        GameTooltip:SetText("Your money after selling")
-        GameTooltip:AddLine("What Bag Buddy would sell, from your bags and your bank (as you last saw it), each at a vendor or at auction as planned.", 1, 1, 1, true)
-        GameTooltip:AddLine("Auction prices counted 20% less.", 0.5, 0.5, 0.5)
-        GameTooltip:Show()
-    end)
-    bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    bar:SetPoint("BOTTOMLEFT", bank, "BOTTOMLEFT", 16, 6)
+    bar:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", -200, 6)
+    bar.parts, bar.lines = {}, {}
     function bar:Update()
         local ok, options = pcall(ns.SellOptions)
         if not ok then return end
-        local previous
+        local previous, nlines = nil, 0
         for i, o in ipairs(options) do
-            local fs = self.parts[i]
-            if not fs then
-                fs = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                self.parts[i] = fs
+            local f = self.parts[i]
+            if not f then
+                f = Part(self, o)
+                self.parts[i] = f
             end
-            fs:ClearAllPoints()
-            if previous then fs:SetPoint("LEFT", previous, "RIGHT", 22, 0) else fs:SetPoint("LEFT") end
-            local label = o.all and ("|cffffd100" .. o.label .. ":|r ") or ("|cff808080" .. o.label .. ":|r ")
-            fs:SetText(label .. ns.Money(o.money))
-            fs:Show()
-            previous = fs
+            f.text:SetText((o.all and "|cffffd100" .. o.label .. ":|r " or "") .. ns.Money(o.money))
+            f:SetWidth(f.left + (tonumber(f.text:GetStringWidth()) or 80))
+            f:ClearAllPoints()
+            -- a line after the total and between where (bags, bank) and how (vendor, auction)
+            local gap = 14
+            if o.key == "bags" or o.key == "vendor" then
+                nlines = nlines + 1
+                local line = self.lines[nlines] or Separator(self)
+                self.lines[nlines] = line
+                line:ClearAllPoints()
+                line:SetPoint("LEFT", previous, "RIGHT", 14, 0)
+                previous, gap = line, 14
+            end
+            if previous then f:SetPoint("LEFT", previous, "RIGHT", gap, 0) else f:SetPoint("LEFT") end
+            f:Show()
+            previous = f
         end
     end
     return bar
@@ -435,7 +482,7 @@ local function Create()
     frame = f
     f:SetFrameLevel(bank:GetFrameLevel() + 2)
 
-    -- the middle: the picker, "Your bags", the slots, "Backpack Slots:"
+    -- the middle: the picker, "Your bags", the slots, your bag slots
     mid = CreateFrame("Frame", nil, f)
     mid:SetPoint("TOPLEFT", 0, 0)
     mid:SetPoint("BOTTOMLEFT", 0, 0)
@@ -460,11 +507,6 @@ local function Create()
         divider:SetScale(0.48)
         divider:SetPoint("BOTTOM", mid, "BOTTOM", 0, 220)
     end
-    local slotsText = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    slotsText:SetSize(130, 40)
-    slotsText:SetPoint("BOTTOMLEFT", mid, "BOTTOMLEFT", 8, 67)
-    slotsText:SetJustifyH("RIGHT")
-    slotsText:SetText("Backpack Slots:")
 
     -- the right: the pockets, their kinds as side tabs on the window's edge
     local p = CreateFrame("Frame", nil, f)

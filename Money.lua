@@ -60,11 +60,11 @@ function ns.SellOptions()
     local p = ns.WorthParts()
     local bv, ba, kv, ka = p.bags.vendor, p.bags.ah, p.bank.vendor, p.bank.ah
     return {
-        { label = "After selling", money = money + bv + ba + kv + ka, all = true },
-        { label = "Only the bags", money = money + bv + ba },
-        { label = "Only the bank", money = money + kv + ka },
-        { label = "Only at a vendor", money = money + bv + kv },
-        { label = "Only at auction", money = money + ba + ka },
+        { key = "all", label = "After selling", money = money + bv + ba + kv + ka, all = true },
+        { key = "bags", label = "Only the bags", money = money + bv + ba },
+        { key = "bank", label = "Only the bank", money = money + kv + ka },
+        { key = "vendor", label = "Only at a vendor", money = money + bv + kv },
+        { key = "ah", label = "Only at auction", money = money + ba + ka },
     }
 end
 
