@@ -162,13 +162,35 @@ local function AtNeutral()
     return false
 end
 
+-- (owner, 0.1.338) every character of a faction on the same ruleset sees the same auction house:
+-- the scans are kept per faction and ruleset ("Horde PvE"), for all your characters there. Forever
+-- gives an empty realm name, so the ruleset is the realm's name when there is one, else the game
+-- mode's record id (not verified in game: /bab debug shows what the game says)
+function ns.Ruleset()
+    local realm = GetRealmName and GetRealmName()
+    if type(realm) == "string" and realm ~= "" then return realm end
+    local id = C_GameRules and C_GameRules.GetCurrentGameModeRecordID and C_GameRules.GetCurrentGameModeRecordID()
+    if type(id) == "number" then return "mode " .. id end
+    return "realm"
+end
+
+function ns.AuctionKey(which)
+    local faction = which or (UnitFactionGroup and UnitFactionGroup("player")) or "Neutral"
+    return faction .. " " .. ns.Ruleset()
+end
+
 local function Store(which)
     local db = ns.db
     if not db then return nil end
     db.auction = db.auction or {}
-    local faction = which or (UnitFactionGroup and UnitFactionGroup("player")) or "Neutral"
-    db.auction[faction] = db.auction[faction] or { items = {} }
-    return db.auction[faction]
+    local key = ns.AuctionKey(which)
+    if not db.auction[key] then
+        -- (the scans kept per faction alone before 0.1.338 belong to this ruleset: taken over once)
+        local faction = which or (UnitFactionGroup and UnitFactionGroup("player")) or "Neutral"
+        db.auction[key] = db.auction[faction] or { items = {} }
+        db.auction[faction] = nil
+    end
+    return db.auction[key]
 end
 
 local cache = {}

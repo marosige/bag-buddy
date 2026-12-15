@@ -44,6 +44,13 @@ local function Character()
         bagSlots = ns.BagSlots(),
         scannedProfessions = ns.db.profMats[ns.CharKey()] ~= nil,
         recipesKnown = recipes ~= nil,
+        -- (which auction house: 0.1.338)
+        auctionKey = ns.AuctionKey and ns.AuctionKey(),
+        realm = GetRealmName and GetRealmName(),
+        normalizedRealm = GetNormalizedRealmName and GetNormalizedRealmName(),
+        gameMode = C_GameRules and C_GameRules.GetActiveGameMode and C_GameRules.GetActiveGameMode(),
+        gameModeRecord = C_GameRules and C_GameRules.GetCurrentGameModeRecordID and C_GameRules.GetCurrentGameModeRecordID(),
+        foreverPreset = C_GameRules and C_GameRules.GetForeverExperiencePreset and C_GameRules.GetForeverExperiencePreset(),
     }
 end
 
