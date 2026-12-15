@@ -88,36 +88,28 @@ def mallet(x, y):
     if front[:3] == RIM: return front
     return tuple(min(255, int(c * 1.12) + 14) for c in front[:3]) + (255,)
 
-# the mark on craft materials, one for every profession: a pick and a hammer crossed, on a dark blue
-# disc (as on the game's Professions button, drawn by us)
-def steel(t): return tuple(int(a + (b - a) * max(0.0, min(1.0, t))) for a, b in zip((104, 116, 140), (236, 242, 255)))
+# the mark on craft materials, one for every profession: a hammer and a pick crossed. It is drawn
+# about 15 px wide, so: no disc behind, two flat colours, thick shapes, a thick dark rim
+SILVER, BROWN = (222, 230, 245), (190, 128, 60)
 
-def handle(a, b):
+def flat(points, colour):
+    def parts(x, y): return [(polygon(points, x, y), colour)]
+    return parts
+
+def bar(a, b):
     def parts(x, y):
         ha = math.atan2(b[1] - a[1], b[0] - a[0])
-        d, u, v = rbox(x, y, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ha, math.hypot(b[0] - a[0], b[1] - a[1]) / 2, 1.7, 1.7)
-        return [(d, cyl(v, 1.7, *WOOD))]
+        d = rbox(x, y, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ha, math.hypot(b[0] - a[0], b[1] - a[1]) / 2, 2.4, 1.5)[0]
+        return [(d, BROWN)]
     return parts
 
-def shape(points):
-    def parts(x, y):
-        return [(polygon(points, x, y), steel(1.3 - ((x - 4) + (y - 4)) / 30))]
-    return parts
-
-# the hammer's head sits top left, the pick's curved head top right; the handles cross in the middle
 def hammer_head(x, y):
-    d, u, v = rbox(x, y, 10, 10, -math.pi / 4, 5.2, 2.8, 0.8)
-    return [(d, steel(0.75 - v / 6))]
+    return [(rbox(x, y, 9, 9, -math.pi / 4, 7, 4, 1)[0], SILVER)]
 
-PICK = [(15.5, 5), (21, 4.5), (25.5, 7), (27.8, 11.5), (27.8, 17), (25, 12.5), (22.5, 10.5), (20, 8)]
+PICK = [(14, 2.5), (22, 2.5), (28, 7), (30, 14), (29.5, 20), (25.5, 14), (22, 11.5), (19, 9)]
 
 def craft(x, y):
-    front = layered([handle((25, 25), (10.5, 10.5)), hammer_head, handle((7, 25), (22.5, 9.5)), shape(PICK)], x, y, 1.1)
-    if front[3]: return front
-    far = math.hypot(x - 16, y - 16)
-    if far > 15.8: return (0, 0, 0, 0)
-    if far > 14.2: return (30, 17, 6, 255)
-    return tuple(int(a + (b - a) * max(0.0, min(1.0, far / 14))) for a, b in zip((58, 62, 132), (20, 20, 52))) + (255,)
+    return layered([bar((27, 27), (10, 10)), hammer_head, bar((5, 27), (22.5, 9.5)), flat(PICK, SILVER)], x, y, 1.9)
 
 def render(sample):
     rows = []
