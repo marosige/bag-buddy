@@ -653,28 +653,50 @@ end
 -- a ribbon on a frame (owner, 0.1.280): clear on the left, the colour towards the right (the tab), a
 -- line above and below; a = how strong at the right end
 local GOLD = { 1, 0.82, 0 }
-local function Band(tex, c, a)
+local function Band(tex, c, a, from)
     if tex.SetGradient and CreateColor then
         tex:SetColorTexture(1, 1, 1, 1)
-        tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
+        tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], from or 0), CreateColor(c[1], c[2], c[3], a))
     else
         tex:SetColorTexture(c[1], c[2], c[3], a / 2)
     end
 end
-local function Ribbon(frame, c)
+-- box (owner, 0.1.287: the open kind's line at the top): framed all round, faint on the left too.
+-- parts:Paint(c) colours it again
+local function Ribbon(frame, c, box)
     local r = frame:CreateTexture(nil, "BACKGROUND")
     r:SetPoint("TOPLEFT", 0, -3)
     r:SetPoint("BOTTOMRIGHT", 0, 3)
-    Band(r, c, 0.3)
     local parts = { r }
+    local lines = {}
     for _, side in ipairs({ "TOP", "BOTTOM" }) do
         local line = frame:CreateTexture(nil, "BORDER")
         line:SetHeight(1)
         line:SetPoint(side .. "LEFT", r, side .. "LEFT")
         line:SetPoint(side .. "RIGHT", r, side .. "RIGHT")
-        Band(line, c, 0.9)
         table.insert(parts, line)
+        table.insert(lines, line)
     end
+    local ends = {}
+    if box then
+        for _, side in ipairs({ "LEFT", "RIGHT" }) do
+            local line = frame:CreateTexture(nil, "BORDER")
+            line:SetWidth(1)
+            line:SetPoint("TOP" .. side, r, "TOP" .. side)
+            line:SetPoint("BOTTOM" .. side, r, "BOTTOM" .. side)
+            table.insert(parts, line)
+            table.insert(ends, line)
+        end
+    end
+    function parts.Paint(c)
+        Band(r, c, 0.3, box and 0.1 or 0)
+        for _, line in ipairs(lines) do Band(line, c, 0.9, box and 0.5 or 0) end
+        if ends[1] then
+            ends[1]:SetColorTexture(c[1], c[2], c[3], 0.5)
+            ends[2]:SetColorTexture(c[1], c[2], c[3], 0.9)
+        end
+    end
+    parts.Paint(c)
     return parts
 end
 
@@ -767,6 +789,7 @@ local function Home(window)
         table.remove(frames, 1)
         intro.ribbon = intro.ribbon or Ribbon(intro, GOLD)
         for _, part in ipairs(intro.ribbon) do part:Show() end
+        for _, part in ipairs(intro.box or {}) do part:Hide() end
         intro:SetParent(window)
         intro:SetFrameLevel(window:GetFrameLevel() + 20)
         local left, tabLeft = tonumber(window.content:GetLeft()), tonumber(home:GetLeft())
@@ -798,6 +821,10 @@ Refresh = function(window)
         window.intro:SetParent(window.content)
         for _, part in ipairs(window.intro.ribbon or {}) do part:Hide() end
     end
+    -- (owner, 0.1.287) at the top, framed like a ribbon in the kind's colour, its line inside
+    window.intro.box = window.intro.box or Ribbon(window.intro, k.color, true)
+    window.intro.box.Paint(k.color)
+    for _, part in ipairs(window.intro.box) do part:Show() end
     table.insert(frames, window.intro)
 
     local nh, nr, nd = 0, 0, 0
@@ -881,15 +908,21 @@ local function SideTab(f, parent, entry)
         local k = kind and ns.POCKET_KIND[kind]
         -- (owner, 0.1.283) behind the picture the same as the ribbon beside it: the colour over the
         -- dark, the rim in it
+        -- (owner, 0.1.287: a flat square looked wrong) the colour fills the tab's own inside (its
+        -- mask), brighter towards the edge like the ribbon's end; the rim keeps its art, tinted
         local c = k and k.color or GOLD
         local wash = tab:CreateTexture(nil, "BORDER")
-        wash:SetPoint("TOPLEFT", 5, -5)
-        wash:SetPoint("BOTTOMRIGHT", -5, 5)
-        wash:SetColorTexture(c[1], c[2], c[3], 0.3)
+        if tab.Mask and wash.AddMaskTexture then
+            wash:SetAllPoints(tab.Mask)
+            wash:AddMaskTexture(tab.Mask)
+        else
+            wash:SetPoint("TOPLEFT", 5, -5)
+            wash:SetPoint("BOTTOMRIGHT", -5, 5)
+        end
+        Band(wash, c, 0.45, 0.3)
         if k then
             if tab.Background then
-                if tab.Background.SetDesaturated then tab.Background:SetDesaturated(true) end
-                tab.Background:SetVertexColor(c[1], c[2], c[3])
+                tab.Background:SetVertexColor(0.45 + c[1] * 0.55, 0.45 + c[2] * 0.55, 0.45 + c[3] * 0.55)
             end
             for _, glow in ipairs({ tab.SelectedTexture, tab.TabGlow }) do
                 if glow.SetDesaturated then glow:SetDesaturated(true) end
