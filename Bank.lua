@@ -222,33 +222,42 @@ end
 -- The button on the bank window, and its menu
 ---------------------------------------------------------------------------
 
-local function ShowMenu(owner)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("Bag Buddy")
-        if ns.BankOpen() then
-            root:CreateButton("Pack Bags", function() ns.Pack("pack") end)
-            root:CreateButton("Sell Run", function() ns.Pack("sell") end)
-        else
-            root:CreateButton("Make room", ns.OpenBest)
-        end
-        root:CreateDivider()
-        for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(ns.LoadoutText(l),
-                function() return ns.LoadoutMode() == l.key end,
-                function() ns.SetLoadoutMode(l.key) end)
-        end
-    end)
-end
-
 -- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
 -- visit only; the loadout is the saved one.
 local selling = false
 local SELLING = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Selling"
+local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
 local picker
 
 local function ShowMode()
     if picker then picker:GenerateMenu() end
+end
+
+-- the button's right-click menu (owner): picking a loadout switches to it and does the work at once:
+-- with the bank open it packs, else it sorts. A sell run needs the bank.
+local function Use(key)
+    selling = false
+    ns.SetLoadoutMode(key)
+    ShowMode()
+    if ns.BankOpen() then ns.Pack("pack") else ns.StartSort("bags") end
+end
+
+local function ShowMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("Bag Buddy")
+        for _, l in ipairs(ns.LOADOUTS) do
+            root:CreateRadio(ns.LoadoutText(l),
+                function() return ns.LoadoutMode() == l.key end,
+                function() Use(l.key) end):SetResponse(MenuResponse.Close)
+        end
+        if ns.BankOpen() then
+            root:CreateButton(SELL_RUN, function() ns.Pack("sell") end)
+        else
+            root:CreateDivider()
+            root:CreateButton("Make room", ns.OpenBest)
+        end
+    end)
 end
 
 -- the Pack Bags button (on the bags and on the bank)

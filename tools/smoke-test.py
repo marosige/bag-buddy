@@ -1216,7 +1216,7 @@ def main():
         function root:CreateTitle(text) MENU[#MENU + 1] = text end
         function root:CreateCheckbox(text) MENU[#MENU + 1] = text; return { SetResponse = function() end } end
         function root:CreateDivider() end
-        function root:CreateRadio(text) MENU[#MENU + 1] = text end
+        function root:CreateRadio(text, on, pick) MENU[#MENU + 1] = text; PICK = PICK or {}; PICK[text] = pick; return { SetResponse = function() end } end
         MenuUtil = { CreateContextMenu = function(owner, fill) fill(owner, root) end }
         MenuResponse = { Close = 1 }
     """)
@@ -1231,6 +1231,16 @@ def main():
     ns.BankOpen = opened
     menu = list(g.MENU.values())
     assert "Make room" in menu and all(any(l.label in m for m in menu) for l in ns.LOADOUTS.values()), menu
+    assert not any("Sell Run" in m for m in menu), "no sell run without the bank"
+    # picking a loadout switches to it and sorts at once
+    started, real_sort = [], ns.StartSort
+    ns.StartSort = lambda *a: started.append(a[0])
+    opened, ns.BankOpen = ns.BankOpen, lambda: False
+    was = ns.LoadoutMode()
+    g.PICK[ns.LoadoutText(ns.LOADOUTS[2])]()
+    assert ns.LoadoutMode() == "raid" and started == ["bags"], (ns.LoadoutMode(), started)
+    ns.SetLoadoutMode(was)
+    ns.BankOpen, ns.StartSort = opened, real_sort
     lua.execute("MenuUtil, MENU = nil, nil")
     # things saved under the first name alone move to the whole name
     lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")
