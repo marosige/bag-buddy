@@ -169,6 +169,65 @@ end
 
 local editing
 
+-- a new pocket asks for its name first (owner, 0.1.239); make(name) makes it. Okay waits for a name
+local making
+
+local function Box(dialog)
+    return dialog.editBox or dialog.EditBox or (dialog.GetEditBox and dialog:GetEditBox())
+end
+
+local function Button1(dialog)
+    return dialog.button1 or (dialog.GetButton1 and dialog:GetButton1()) or (dialog.ButtonContainer and dialog.ButtonContainer.Button1)
+end
+
+local function Make(name)
+    name = name and strtrim and strtrim(name) or name
+    if not (making and name and name ~= "") then return false end
+    local make = making
+    making = nil
+    make(name)
+    return true
+end
+
+StaticPopupDialogs["BAGBUDDY_NEW_POCKET"] = {
+    text = "Name of the new %s:",
+    button1 = OKAY or "Okay",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = 1,
+    maxLetters = 32,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    OnShow = function(self)
+        local box = Box(self)
+        if box then box:SetText("") box:SetFocus() end
+        local b = Button1(self)
+        if b then b:Disable() end
+    end,
+    OnAccept = function(self)
+        local box = Box(self)
+        Make(box and box:GetText())
+    end,
+    OnHide = function() making = nil end,
+    EditBoxOnTextChanged = function(self)
+        -- (the box's dialog: its parent, or one up in newer clients)
+        local parent = self:GetParent()
+        local b = Button1(parent) or (parent and parent.GetParent and Button1(parent:GetParent()))
+        local text = self:GetText() or ""
+        if b then b:SetEnabled((strtrim and strtrim(text) or text) ~= "") end
+    end,
+    EditBoxOnEnterPressed = function(self)
+        if Make(self:GetText()) then self:GetParent():Hide() end
+    end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+}
+
+-- ask for the name, then make(name)
+function ns.AskPocketName(kindKey, make)
+    making = make
+    if not StaticPopup_Show("BAGBUDDY_NEW_POCKET", ns.POCKET_KIND[kindKey].label:lower()) then making = nil end
+end
+
 StaticPopupDialogs["BAGBUDDY_RENAME_POCKET"] = {
     text = "Name of the pocket:",
     button1 = OKAY or "Okay",
@@ -244,7 +303,7 @@ function ns.PocketMenu(owner, itemID)
         root:CreateDivider()
         for _, k in ipairs(ns.POCKET_KINDS) do
             root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key), function()
-                ns.PocketAdd(ns.NewPocket(k.key), itemID)
+                ns.AskPocketName(k.key, function(name) ns.PocketAdd(ns.NewPocket(k.key, name), itemID) end)
             end)
         end
     end)
@@ -377,10 +436,15 @@ local function CreatePocketsWindow()
 
     f.new = ns.UI.Button(f.footer, "New Pouch", 140, 22)
     f.new:SetPoint("RIGHT", 0, 0)
-    f.new:SetScript("OnClick", function() ns.NewPocket(kind) end)
+    f.new:SetScript("OnClick", function()
+        local k = kind
+        ns.AskPocketName(k, function(name) ns.NewPocket(k, name) end)
+    end)
     f.worn = ns.UI.Button(f.footer, "What you wear now", 160, 22)
     f.worn:SetPoint("RIGHT", f.new, "LEFT", -6, 0)
-    f.worn:SetScript("OnClick", function() ns.PocketFromWorn() end)
+    f.worn:SetScript("OnClick", function()
+        ns.AskPocketName("pouch", function(name) ns.PocketFromWorn(name) end)
+    end)
     ns.UI.Tooltip(f.worn, { "What you wear now", "A new pouch with the gear you are wearing: tick a loadout and Pack Bags takes it out for it." })
 
     f:SetScript("OnShow", function() ns.RefreshPockets() end)
