@@ -1,8 +1,10 @@
 --[[
 Bag Buddy - the widget (docs/vision.md, "The widget"; full mode). Like a small quest tracker, not a
 phone widget: a terse to-do in the quest log's colours (red, orange, yellow, green, grey), often empty.
-It sits left of the game's bag bar, lines growing upward. Bag Buddy never moves or hides the game's
-bag bar for it (vision: the player's UI is theirs).
+It sits left of the game's backpack button, where the bag slots were: with the widget on, the game's
+four bag slots, the reagent bag's and the keyring's are out of sight and take no clicks (owner,
+0.1.306: only the backpack; your bags are in the bag window's "Show bag slots"). Always there: "All
+set" when there is nothing to do.
 
 What it says (pure ns.WidgetTasks, from the state of your bags, the remembered bank and the place):
 - bags nearly full: go and sell first (more places to do it), else go to a bank and pack, else throw
@@ -179,22 +181,73 @@ local function Line(i)
     return b
 end
 
--- left of the game's bag bar, bottoms level; where the player put the bar, the widget follows
-local function Anchor()
-    widget:ClearAllPoints()
+-- the game's bag slots beside the backpack (not the backpack): out of sight and not clickable while
+-- the widget is on. Only their alpha and mouse, and the bar's frame art around the backpack alone:
+-- nothing of the game's is replaced, its layout runs as before
+local function SlotButtons()
+    local list = {}
+    for i = 0, 3 do
+        local b = _G["CharacterBag" .. i .. "Slot"]
+        if b then table.insert(list, b) end
+    end
+    for _, name in ipairs({ "CharacterReagentBag0Slot", "KeyRingButton", "BagBarExpandToggle" }) do
+        if _G[name] then table.insert(list, _G[name]) end
+    end
+    return list
+end
+
+local hidden
+
+local function Dividers(alpha)
     local bar = _G.BagsBar
-    if bar and bar.IsShown and bar:IsShown() then
-        widget:SetPoint("BOTTOMRIGHT", bar, "BOTTOMLEFT", -12, 0)
-    else
-        widget:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -12, 100)
+    for _, key in ipairs({ "HorizontalDividersPool", "VerticalDividersPool" }) do
+        local pool = bar and bar[key]
+        if pool and pool.EnumerateActive then
+            for divider in pool:EnumerateActive() do divider:SetAlpha(alpha) end
+        end
     end
 end
 
+local function GameSlots(hide)
+    if hide == hidden then return end
+    hidden = hide
+    for _, b in ipairs(SlotButtons()) do
+        b:SetAlpha(hide and 0 or 1)
+        b:EnableMouse(not hide)
+    end
+    Dividers(hide and 0 or 1)
+    local bar, backpack = _G.BagsBar, _G.MainMenuBarBackpackButton
+    local art = bar and bar.BorderArt
+    if art and backpack then
+        art:ClearAllPoints()
+        local around = hide and backpack or bar
+        art:SetPoint("TOPLEFT", around, "TOPLEFT", -6, 6)
+        art:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 5, -5)
+    end
+end
+
+-- left of the backpack button, bottoms level; where the player put the bar, the widget follows
+local function Anchor()
+    widget:ClearAllPoints()
+    local backpack = _G.MainMenuBarBackpackButton
+    if backpack and backpack:IsVisible() then
+        widget:SetPoint("BOTTOMRIGHT", backpack, "BOTTOMLEFT", -12, 0)
+    else
+        widget:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 12)
+    end
+end
+
+local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do",
+    tip = "Your bags are in order. Bag Buddy says here when they need something." }
+
 function ns.RefreshWidget()
     if not widget then return end
-    local tasks = (ns.db.showWidget ~= false) and ns.WidgetTasks(State()) or {}
-    widget:SetShown(#tasks > 0)
-    if #tasks == 0 then return end
+    local on = ns.db.showWidget ~= false
+    GameSlots(on)
+    widget:SetShown(on)
+    if not on then return end
+    local tasks = ns.WidgetTasks(State())
+    if #tasks == 0 then tasks = { ALL_SET } end
     Anchor()
     -- the header on top, the tasks under it (the first task is the most urgent)
     widget:SetHeight(LINE_H + 4 + #tasks * LINE_H)
@@ -224,7 +277,8 @@ end
 local function Create()
     widget = CreateFrame("Frame", "BagBuddyWidget", UIParent)
     widget:SetSize(WIDTH, LINE_H)
-    widget:SetFrameStrata("LOW")
+    widget:SetFrameStrata("MEDIUM")
+    widget:SetFrameLevel(60)
     widget:Hide()
     local header = CreateFrame("Button", nil, widget)
     header:SetSize(WIDTH, LINE_H)
@@ -239,8 +293,9 @@ local function Create()
     header:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Bag Buddy")
-        GameTooltip:AddLine("What your bags need, most urgent first. Empty when all is well.", 1, 1, 1, true)
-        GameTooltip:AddLine("Settings > Your bags turns it off.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("What your bags need, most urgent first.", 1, 1, 1, true)
+        GameTooltip:AddLine("Your bag slots are in the bag window: Show bag slots in its menu.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Settings > Your bags turns the widget off and brings the game's bag slots back.", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
     header:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -270,4 +325,10 @@ ns.On("loaded", function()
     ns.On("placesChanged", Soon)
     ns.On("rulesChanged", Soon)
     ns.On("settings", Soon)
+    -- the game lays its bar out again (edit mode, a new bag): its dividers come back
+    local bar = _G.BagsBar
+    if bar and bar.UpdateDividers then
+        hooksecurefunc(bar, "UpdateDividers", function() if hidden then Dividers(0) end end)
+    end
+    Soon()
 end)
