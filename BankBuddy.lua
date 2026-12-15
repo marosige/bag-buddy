@@ -1,11 +1,13 @@
 --[[
-Bag Buddy - Bank Buddy (docs/vision.md, full mode): at the bank one big window. Left the game's own
-bank (its slots, tabs and bag slots, with Bag Buddy's Pack for / Pack Bags row, Bank.lua), in the
-middle your bags (the reagent bag under them) with your bag slots below, on the right the pockets.
-The middle and the right are a panel of ours glued to the bank's right edge, drawn as one window
-with it (the bank's right border and ours left one are hidden), so it opens, closes and moves with
-the bank. While it is open the game's own bag windows are out of sight (their parent is a hidden
-frame, as the reagent bag's own window is; ReagentBag.lua), and they come back when the bank closes.
+Bag Buddy - Bank Buddy (docs/vision.md, full mode): at the bank one window (owner, 0.1.245: one thing,
+grown out of the bank). The game's bank frame is made wider; its own part stays on the left (slots,
+bag slots, cost; the search box over its items, Bank.lua) and ours fills the rest: in the middle the
+loadout picker and Pack Bags, your bags (the reagent bag under them) and "Backpack Slots:" like the
+bank's "Bag Slots:"; on the right the pockets, their kinds as side tabs down the window's right edge
+(the bank's own page tabs come from the top, ours from the bottom). The bottom bar lists every way to
+sell; your money sits bottom right.
+While it is open the game's own bag windows are out of sight (their parent is a hidden frame, as the
+reagent bag's own window is; ReagentBag.lua), and they come back when the bank closes.
 
 The bag slots are the game's item buttons (ContainerFrameItemButtonTemplate): bag from the parent's
 ID, slot from their own, so using an item runs the game's code untainted. Never set button.bagID,
@@ -16,13 +18,16 @@ local ADDON, ns = ...
 
 local SIZE, SPACING, COLUMNS = 37, 4, 10
 local REAGENT_GAP = 14           -- the reagent bag's rows sit a little apart (as in the bags)
-local PAD = 14                   -- the bags' side margins
+local PAD = 14                   -- the middle's side margins
 local BAGS_W = PAD * 2 + COLUMNS * SIZE + (COLUMNS - 1) * SPACING
 local POCKETS_W = 300
-local TOP, BOTTOM = 66, 64       -- the bags' area: under the title row, above the bag slots
+local EXTRA = BAGS_W + POCKETS_W
+local TOP, BOTTOM = 92, 116      -- the bags' area: under the picker and the title, above the bag slots
+local BAR = 28                   -- the bottom bar (money)
 
-local frame, area, box
-local holders, buttons, bagSlots = {}, {}, {}
+local bank, frame, mid, area, box
+local base, wide                  -- the bank's own width (as the game sets it), and ours
+local holders, buttons, bagSlots, loadouts = {}, {}, {}, {}
 local away                        -- a hidden parent for the game's bag windows while we show the bags
 local moved = {}                  -- the game's frames we gave that parent, and the parent they had
 
@@ -82,10 +87,10 @@ local function Layout()
     local used = {}
     local reagent = Reagent()
     for _, bag in ipairs(ns.CarriedBags()) do
-        if bag == reagent and col > 0 then
-            row, col = row + 1, 0
+        if bag == reagent then
+            if col > 0 then row, col = row + 1, 0 end
+            y = y + REAGENT_GAP
         end
-        if bag == reagent then y = y + REAGENT_GAP end
         local size = C_Container.GetContainerNumSlots(bag) or 0
         used[bag] = size
         for slot = 1, size do
@@ -119,7 +124,7 @@ local function Update()
 end
 
 ---------------------------------------------------------------------------
--- Your bag slots under them (to see your bags, and to swap one: drag a bag on it)
+-- "Backpack Slots:" under them, as the bank's "Bag Slots:" (to see your bags, and to swap one)
 ---------------------------------------------------------------------------
 
 local function InvSlot(bag)
@@ -132,19 +137,25 @@ end
 local function BagSlot(i, bag)
     local b = bagSlots[i]
     if not b then
-        b = CreateFrame("Button", nil, frame)
-        b:SetSize(30, 30)
+        b = CreateFrame("Button", nil, mid)
+        b:SetSize(SIZE, SIZE)
+        b:SetScale(0.75)   -- (the game draws the bank's at three quarters size)
         b.bg = b:CreateTexture(nil, "BACKGROUND")
         b.bg:SetAllPoints()
-        if not ns.SetAtlas(b.bg, "bags-item-slot64") then b.bg:SetColorTexture(0, 0, 0, 0.4) end
+        if not ns.SetAtlas(b.bg, "bank-frame-bag-slot-bg") then
+            b.bg:SetTexture("Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag")
+        end
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetAllPoints()
-        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
+        b.frame:SetAllPoints()
+        ns.SetAtlas(b.frame, "bank-frame-bag-slotframe")
+        b:SetHighlightTexture("Interface\\Buttons\\CheckButtonHilight", "ADD")
         b:RegisterForDrag("LeftButton")
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if not (self.inv and GameTooltip:SetInventoryItem("player", self.inv)) then
-                GameTooltip:SetText(self.bag == 0 and (_G.BACKPACK_TOOLTIP or "Backpack") or (_G.EQUIP_CONTAINER or "Equip Container"))
+                GameTooltip:SetText(_G.EQUIP_CONTAINER or "Equip Container")
             end
             GameTooltip:Show()
             -- the game's blue light on that bag's slots
@@ -169,25 +180,147 @@ local function BagSlot(i, bag)
         bagSlots[i] = b
     end
     b.bag = bag
-    b.inv = bag ~= 0 and InvSlot(bag) or nil
-    local icon = bag == 0 and "Interface\\Buttons\\Button-Backpack-Up"
-        or (b.inv and GetInventoryItemTexture and GetInventoryItemTexture("player", b.inv))
+    b.inv = InvSlot(bag)
+    local icon = b.inv and GetInventoryItemTexture and GetInventoryItemTexture("player", b.inv)
     b.icon:SetTexture(icon)
     b.icon:SetShown(icon ~= nil)
     return b
 end
 
 local function LayoutBagSlots()
-    local list = { 0 }
+    local list = {}
     for bag = 1, (NUM_BAG_SLOTS or 4) do table.insert(list, bag) end
     table.insert(list, Reagent())
-    local width = #list * 30 + (#list - 1) * 6
     for i, bag in ipairs(list) do
         local b = BagSlot(i, bag)
         b:ClearAllPoints()
-        b:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (BAGS_W - width) / 2 + (i - 1) * 36, 22)
+        -- (offsets in the slot's own, three quarter, units)
+        b:SetPoint("LEFT", mid, "BOTTOMLEFT", (150 + (i - 1) * 40) / 0.75, 87 / 0.75)
         b:Show()
     end
+end
+
+---------------------------------------------------------------------------
+-- The picker and Pack Bags (owner, 0.1.245: a nicer look): the loadouts and the sell run as icons,
+-- the one in use framed in gold and lit; beside them its name; the button on the right
+---------------------------------------------------------------------------
+
+local SELL = { key = "sell", label = "Sell Run", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
+
+local function Current()
+    return ns.BankSelling and ns.BankSelling() and "sell" or ns.LoadoutMode()
+end
+
+local function Loadout(i, l)
+    local b = CreateFrame("Button", nil, mid)
+    b:SetSize(32, 32)
+    b:SetPoint("TOPLEFT", mid, "TOPLEFT", PAD + (i - 1) * 40, -30)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexture(l.icon)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.border = b:CreateTexture(nil, "OVERLAY")
+    b.border:SetPoint("TOPLEFT", -3, 3)
+    b.border:SetPoint("BOTTOMRIGHT", 3, -3)
+    b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
+    b.glow = b:CreateTexture(nil, "OVERLAY", nil, 1)
+    b.glow:SetAllPoints()
+    b.glow:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+    b.glow:SetBlendMode("ADD")
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b:SetScript("OnClick", function()
+        if l.key == "sell" then
+            ns.SetBankSelling(true)
+        else
+            ns.SetBankSelling(false)
+            ns.SetLoadoutMode(l.key)
+        end
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(l.label)
+        GameTooltip:AddLine(l.key == "sell" and "Pack Bags becomes a sell run: everything to sell comes out, what you keep goes in."
+            or ("Pack Bags packs for " .. l.label .. "."), 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    function b:Paint(on)
+        self.border:SetVertexColor(1, 0.82, 0, on and 1 or 0.35)
+        self.glow:SetShown(on)
+        self.icon:SetAlpha(on and 1 or 0.65)
+    end
+    b.key = l.key
+    return b
+end
+
+function ns.RefreshBankBuddyTop()
+    if not frame then return end
+    local now = Current()
+    for _, b in ipairs(loadouts) do b:Paint(b.key == now) end
+    frame.mode:SetText((now == "sell" and SELL.label or ns.LoadoutLabel(now)) or "")
+    frame.pack:SetText(now == "sell" and "Sell Run" or "Pack Bags")
+end
+
+local function Picker()
+    for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Loadout(i, l) end
+    table.insert(loadouts, Loadout(#loadouts + 1, SELL))
+    frame.mode = mid:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    frame.mode:SetPoint("LEFT", loadouts[#loadouts], "RIGHT", 12, 0)
+    local ok, pack = pcall(CreateFrame, "Button", nil, mid, "UIPanelGoldButtonTemplate")
+    if not ok or not pack then pack = CreateFrame("Button", nil, mid, "UIPanelButtonTemplate") end
+    pack:SetSize(130, 30)
+    pack:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -PAD, -31)
+    pack:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    pack:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
+    pack:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(self:GetText())
+        GameTooltip:AddLine(ns.PackTooltip(), 1, 1, 1, true)
+        GameTooltip:AddLine("Right-click: switch loadout and pack, or Sell Run.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    pack:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    frame.pack = pack
+end
+
+---------------------------------------------------------------------------
+-- The bottom bar: every way to sell (owner, 0.1.245)
+---------------------------------------------------------------------------
+
+local function SellBar()
+    local bar = CreateFrame("Frame", nil, frame)
+    bar:SetHeight(18)
+    bar:SetPoint("BOTTOMLEFT", bank, "BOTTOMLEFT", 16, 7)
+    bar:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", -200, 7)
+    bar:EnableMouse(true)
+    bar.parts = {}
+    bar:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:SetText("Your money after selling")
+        GameTooltip:AddLine("What Bag Buddy would sell, from your bags and your bank (as you last saw it), each at a vendor or at auction as planned.", 1, 1, 1, true)
+        GameTooltip:AddLine("Auction prices counted 20% less.", 0.5, 0.5, 0.5)
+        GameTooltip:Show()
+    end)
+    bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    function bar:Update()
+        local ok, options = pcall(ns.SellOptions)
+        if not ok then return end
+        local previous
+        for i, o in ipairs(options) do
+            local fs = self.parts[i]
+            if not fs then
+                fs = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                self.parts[i] = fs
+            end
+            fs:ClearAllPoints()
+            if previous then fs:SetPoint("LEFT", previous, "RIGHT", 22, 0) else fs:SetPoint("LEFT") end
+            local label = o.all and ("|cffffd100" .. o.label .. ":|r ") or ("|cff808080" .. o.label .. ":|r ")
+            fs:SetText(label .. ns.Money(o.money))
+            fs:Show()
+            previous = fs
+        end
+    end
+    return bar
 end
 
 ---------------------------------------------------------------------------
@@ -204,44 +337,43 @@ local function Refresh()
     Layout()
     LayoutBagSlots()
     FreeText()
+    frame.sell:Update()
+    ns.RefreshBankBuddyTop()
 end
+
 ns.RefreshBankBuddy = function()
     if frame and frame:IsVisible() then Update() end
 end
 
--- one window with the bank: its right border and ours left one away, the bank's close button on ours
-local function Join(bank)
-    local slice = bank.NineSlice
-    if slice then
-        for _, key in ipairs({ "TopRightCorner", "RightEdge", "BottomRightCorner" }) do
-            if slice[key] then slice[key]:SetAlpha(0) end
+-- the bank grows by our part; the game sets its width again when you switch between the bank and
+-- the warband bank, so this follows (only the frame's width: the panel layout keeps the game's)
+local function Widen()
+    local w = tonumber(bank:GetWidth()) or 0
+    if w ~= wide then base = w end
+    if not base or base <= 0 then return end
+    wide = base + EXTRA
+    bank:SetWidth(wide)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", bank, "TOPLEFT", base, 0)
+    frame:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", 0, 0)
+    -- the bank's own pieces that sat in its middle or on its right edge: back over its own part
+    for _, region in ipairs({ bank:GetRegions() }) do
+        if region.GetAtlas and region:GetAtlas() == "bank-divider" then
+            local scale = tonumber(region:GetScale()) or 1
+            region:ClearAllPoints()
+            region:SetPoint("BOTTOM", bank, "BOTTOMLEFT", base / 2 / scale, 220)
         end
     end
-    local mine = frame.NineSlice or frame
-    for _, key in ipairs({ "TopLeftCorner", "LeftEdge", "BottomLeftCorner" }) do
-        if mine[key] then mine[key]:SetAlpha(0) end
-    end
-    -- (owner, 0.1.244: the corners left holes in the top and bottom bar) our edges start where the
-    -- bank's end, over the room of the hidden corners
-    if slice and slice.TopEdge and mine.TopEdge then
-        mine.TopEdge:ClearAllPoints()
-        mine.TopEdge:SetPoint("TOPLEFT", slice.TopEdge, "TOPRIGHT", 0, 0)
-        mine.TopEdge:SetPoint("BOTTOMRIGHT", mine.TopRightCorner or frame, mine.TopRightCorner and "BOTTOMLEFT" or "TOPRIGHT", 0, 0)
-    end
-    if slice and slice.BottomEdge and mine.BottomEdge then
-        mine.BottomEdge:ClearAllPoints()
-        mine.BottomEdge:SetPoint("BOTTOMLEFT", slice.BottomEdge, "BOTTOMRIGHT", 0, 0)
-        mine.BottomEdge:SetPoint("TOPRIGHT", mine.BottomRightCorner or frame, mine.BottomRightCorner and "TOPLEFT" or "BOTTOMRIGHT", 0, 0)
-    end
-    local close = bank.CloseButton or _G.BankFrameCloseButton
-    if close then
-        close:ClearAllPoints()
-        close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 1, 0)
+    if ns.PlaceBankSearch then ns.PlaceBankSearch(base) end
+    local money = _G.BankPanel and _G.BankPanel.MoneyFrame
+    if money then
+        money:ClearAllPoints()
+        money:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", -3, 3)
     end
 end
 
 -- the title: Bank Buddy (owner: not changeable); our logo in the portrait ring
-local function Title(bank)
+local function Title()
     local text = bank.GetTitleText and bank:GetTitleText() or bank.TitleText or _G.BankFrameTitleText
     if not text then return end
     local game = text:GetText()
@@ -249,7 +381,7 @@ local function Title(bank)
     text:SetText((not game or game == "" or game == _G.BANK) and "Bank Buddy" or ("Bank Buddy - " .. game))
 end
 
-local function Portrait(bank)
+local function Portrait()
     local tex = (bank.PortraitContainer and bank.PortraitContainer.portrait) or bank.portrait
         or (bank.GetPortrait and bank:GetPortrait())
     if tex and tex.SetTexture then
@@ -283,71 +415,72 @@ local function HideGameBags(on)
     end
 end
 
-local function Create(bank)
-    local ok, f = pcall(CreateFrame, "Frame", "BagBuddyBankBuddy", bank, "PortraitFrameTemplate")
-    if not ok or not f then f = CreateFrame("Frame", "BagBuddyBankBuddy", bank) end
+-- an inset like the bank's own (its border and the shadows along its edges)
+local function Inset(parent)
+    local ok, inset = pcall(CreateFrame, "Frame", nil, parent, "NineSlicePanelTemplate")
+    if not ok or not inset then return CreateFrame("Frame", nil, parent) end
+    if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
+        pcall(NineSliceUtil.ApplyLayoutByName, inset, "InsetFrameTemplate")
+    end
+    local shadowOk, shadows = pcall(CreateFrame, "Frame", nil, inset, "BankPanelEdgeShadowTemplate")
+    if shadowOk and shadows then
+        shadows:ClearAllPoints()
+        shadows:SetAllPoints()
+    end
+    return inset
+end
+
+local function Create()
+    local f = CreateFrame("Frame", "BagBuddyBankBuddy", bank)
     frame = f
-    if f.PortraitContainer then f.PortraitContainer:Hide() end
-    if f.CloseButton then f.CloseButton:Hide() end
-    if f.TitleContainer then f.TitleContainer:Hide() end
-    f:SetPoint("TOPLEFT", bank, "TOPRIGHT", 0, 0)
-    f:SetPoint("BOTTOMLEFT", bank, "BOTTOMRIGHT", 0, 0)
-    f:SetWidth(BAGS_W + POCKETS_W)
-    f:EnableMouse(true)
+    f:SetFrameLevel(bank:GetFrameLevel() + 2)
 
-    -- the bank's own background, so the three parts read as one
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetPoint("TOPLEFT", 0, -20)
-    bg:SetPoint("BOTTOMRIGHT", 0, 4)
-    if ns.SetAtlas(bg, "bank-frame-background") then
-        bg:SetHorizTile(true)
-        bg:SetVertTile(true)
-    else
-        bg:SetColorTexture(0.05, 0.05, 0.05, 0.9)
-    end
-    -- a line between the bank and your bags, and between your bags and the pockets
-    for _, x in ipairs({ 1, BAGS_W }) do
-        local line = f:CreateTexture(nil, "ARTWORK")
-        line:SetWidth(2)
-        line:SetPoint("TOP", f, "TOPLEFT", x, -22)
-        line:SetPoint("BOTTOM", f, "BOTTOMLEFT", x, 6)
-        line:SetColorTexture(0, 0, 0, 0.6)
-    end
-
-    -- the middle: "Your bags", free slots, the slots, your bag slots
-    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    f.label:SetPoint("TOPLEFT", PAD, -36)
-    f.label:SetText("Your bags")
-    f.free = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.free:SetPoint("TOPRIGHT", f, "TOPLEFT", BAGS_W - PAD, -40)
-    box = CreateFrame("Frame", nil, f)
+    -- the middle: the picker, "Your bags", the slots, "Backpack Slots:"
+    mid = CreateFrame("Frame", nil, f)
+    mid:SetPoint("TOPLEFT", 0, 0)
+    mid:SetPoint("BOTTOMLEFT", 0, 0)
+    mid:SetWidth(BAGS_W)
+    local inset = Inset(mid)
+    inset:SetPoint("TOPLEFT", 0, -21)
+    inset:SetPoint("BOTTOMRIGHT", 0, BAR)
+    inset:SetFrameLevel(mid:GetFrameLevel())
+    Picker()
+    local label = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    label:SetPoint("TOPLEFT", PAD, -72)
+    label:SetText("Your bags")
+    f.free = mid:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.free:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -PAD, -75)
+    box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
-    box:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", BAGS_W - PAD, BOTTOM)
+    box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
     area = CreateFrame("Frame", nil, box)
     area:SetPoint("TOP", box, "TOP", 0, 0)
-    local divider = f:CreateTexture(nil, "ARTWORK")
-    divider:SetHeight(2)
-    divider:SetPoint("BOTTOMLEFT", PAD, BOTTOM - 8)
-    divider:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", BAGS_W - PAD, BOTTOM - 8)
-    divider:SetColorTexture(0.6, 0.5, 0.3, 0.4)
+    local divider = mid:CreateTexture(nil, "ARTWORK")
+    if ns.SetAtlas(divider, "bank-divider", true) then
+        divider:SetScale(0.48)
+        divider:SetPoint("BOTTOM", mid, "BOTTOM", 0, 220)
+    end
+    local slotsText = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    slotsText:SetSize(130, 40)
+    slotsText:SetPoint("BOTTOMLEFT", mid, "BOTTOMLEFT", 8, 67)
+    slotsText:SetJustifyH("RIGHT")
+    slotsText:SetText("Backpack Slots:")
 
-    -- the right: the pockets, as on the Pockets tab
+    -- the right: the pockets, their kinds as side tabs on the window's edge
     local p = CreateFrame("Frame", nil, f)
     p:SetPoint("TOPRIGHT", 0, 0)
     p:SetPoint("BOTTOMRIGHT", 0, 0)
     p:SetWidth(POCKETS_W)
     p.width = POCKETS_W
     ns.UI.Page(p, {})
-    p.toolbar:ClearAllPoints()
-    p.toolbar:SetPoint("TOPLEFT", 10, -27)
-    p.toolbar:SetPoint("TOPRIGHT", -14, -27)
+    p.toolbar:Hide()
     p.body:ClearAllPoints()
-    p.body:SetPoint("TOPLEFT", 4, -62)
-    p.body:SetPoint("BOTTOMRIGHT", -6, 40)
+    p.body:SetPoint("TOPLEFT", 0, -21)
+    p.body:SetPoint("BOTTOMRIGHT", -2, BAR + 34)
     p.footer:ClearAllPoints()
-    p.footer:SetPoint("BOTTOMLEFT", 6, 9)
-    p.footer:SetPoint("BOTTOMRIGHT", -10, 9)
-    ns.PocketPanel(p, true)
+    p.footer:SetPoint("BOTTOMLEFT", 6, BAR + 6)
+    p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + 6)
+    ns.PocketPanel(p, true, bank)
     ns.HookPockets()
     f.pockets = p
     -- with the mouse over the pockets, the bags and the bank show the pockets' colours
@@ -356,56 +489,63 @@ local function Create(bank)
         elapsed = elapsed + dt
         if elapsed < 0.2 then return end
         elapsed = 0
-        local tab = _G.BagBuddyPocketsWindow
-        ns.SetPocketView((p.body:IsMouseOver() and not GetCursorInfo()) or (tab and tab:IsShown()))
+        ns.SetPocketView(p.body:IsMouseOver() and not GetCursorInfo())
     end)
-    p:SetScript("OnHide", function()
-        local tab = _G.BagBuddyPocketsWindow
-        ns.SetPocketView(tab and tab:IsShown())
-    end)
+    p:SetScript("OnHide", function() ns.SetPocketView(false) end)
+
+    f.sell = SellBar()
 
     for _, event in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
-        "INVENTORY_SEARCH_UPDATE", "BAG_CONTAINER_UPDATE", "PLAYERBANKSLOTS_CHANGED" }) do
+        "INVENTORY_SEARCH_UPDATE", "BAG_CONTAINER_UPDATE", "PLAYERBANKSLOTS_CHANGED", "PLAYER_MONEY" }) do
         pcall(f.RegisterEvent, f, event)
     end
     f:SetScript("OnEvent", function(_, event)
         if event == "ITEM_LOCK_CHANGED" or event == "BAG_UPDATE_COOLDOWN" or event == "INVENTORY_SEARCH_UPDATE" then
             Update()
+        elseif event == "PLAYER_MONEY" then
+            f.sell:Update()
         else
             Refresh()
         end
     end)
-    f:SetScript("OnShow", function()
-        Join(bank)
-        Refresh()
-        p:RefreshPockets()
+    ns.On("placesChanged", function()
+        if f:IsVisible() then
+            Update()
+            f.sell:Update()
+        end
     end)
-    ns.On("placesChanged", function() if f:IsVisible() then Update() end end)
     ns.On("settings", function() if f:IsVisible() then Update() end end)
+    ns.On("rulesChanged", function() if f:IsVisible() then ns.RefreshBankBuddyTop() end end)
     return f
 end
 
 function ns.OpenBankBuddy()
-    local bank = _G.BankFrame
+    bank = _G.BankFrame
     if not bank then return end
     if not frame then
-        local ok, err = pcall(Create, bank)
+        local ok, err = pcall(Create)
         if not ok then
             frame = nil
             ns.Print("could not build Bank Buddy: " .. tostring(err))
             return
         end
         if bank.SetTitle then hooksecurefunc(bank, "SetTitle", Title) end
-        bank:HookScript("OnShow", function() Portrait(bank) Title(bank) end)
+        if bank.UpdateWidthForSelectedTab then hooksecurefunc(bank, "UpdateWidthForSelectedTab", Widen) end
+        bank:HookScript("OnShow", function() Portrait() Title() end)
     end
-    Portrait(bank)
-    Title(bank)
-    Join(bank)
+    -- the game's sort button: Pack Bags is ours now (it stays in place, invisible and not clickable)
+    local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
+    if sort then
+        sort:SetAlpha(0)
+        sort:EnableMouse(false)
+    end
+    Widen()
+    Portrait()
+    Title()
     HideGameBags(true)
     frame:Show()
     Refresh()
-    -- (owner, 0.1.244: the first time OnShow had run before, the pockets stayed empty until a click)
-    if frame.pockets then frame.pockets:RefreshPockets() end
+    frame.pockets:RefreshPockets()
 end
 
 ns.On("loaded", function()

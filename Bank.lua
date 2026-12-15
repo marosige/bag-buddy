@@ -1,6 +1,6 @@
 --[[
-Bag Buddy - at the bank: Pack Bags (the Bag Buddy button, BagButton.lua) and the mode picker left of
-the bank's search box.
+Bag Buddy - at the bank: Pack Bags and the sell run (Bank Buddy's picker and button, BankBuddy.lua),
+and the bank's search box over its items.
   Pack Bags  what belongs in the bank (and what you'd sell at the auction house) goes in, what your
              loadout wants comes out, as much as the free space you keep allows; then both are sorted.
   Selling    (the picker) everything to sell comes out, what you carry goes in; the bags are sorted
@@ -225,21 +225,23 @@ end
 -- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
 -- visit only; the loadout is the saved one.
 local selling = false
-local SELLING = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Selling"
 local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
 local picker
 
--- the top of the bank in two rows (owner): "Pack for: <loadout>" on the left and a button that says
--- what it does on the right; under them the search box, then the items
-local PACK_W, PICKER_W, EDGE, PORTRAIT, ROW = 120, 180, 12, 74, 30
--- the search box is as wide as the six middle columns of items (owner): 6 x 37 and 5 gaps of 13,
--- centred; its left border is drawn 5 outside the box
+-- the search box over the bank's items (owner: as wide as their six middle columns, 6 x 37 and 5
+-- gaps of 13, centred; its left border is drawn 5 outside the box). The window is wider than the
+-- bank now (Bank Buddy, BankBuddy.lua): centred on the bank's own part
 local SEARCH_W, BORDER = 6 * 37 + 5 * 13, 5
 
 local function ShowMode()
-    if picker then picker:GenerateMenu() end
-    local button = _G.BagBuddyBankButton
-    if button then button:SetText(selling and "Sell Run" or "Pack Bags") end
+    if ns.RefreshBankBuddyTop then ns.RefreshBankBuddyTop() end
+end
+
+-- a sell run instead of Pack Bags (this visit only; Bank Buddy's picker)
+function ns.BankSelling() return selling end
+function ns.SetBankSelling(on)
+    selling = on and true or false
+    ShowMode()
 end
 
 -- the button's right-click menu (owner): picking a loadout switches to it and does the work at once:
@@ -286,71 +288,25 @@ function ns.PackTooltip()
         ns.LoadoutLabel())
 end
 
-local function CreatePicker(bank)
-    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, bank, "WowStyle1DropdownTemplate")
-    if not ok then return end
-    dd:SetWidth(PICKER_W)
-    local search = _G.BankItemSearchBox
-    local panel = _G.BankPanel
-    local sort = panel and panel.AutoSortButton
-    local y
-    if search then y = select(5, search:GetPoint(1)) end
-    local height = bank.GetHeight and bank:GetHeight()
-    if sort and type(y) == "number" and type(height) == "number" then
-        -- the items' panel moves down a row and the window grows by it. The game sizes both again
-        -- every time it draws the slots, so this follows each draw
-        local function MakeRoomForSearch()
-            local panelHeight = panel.GetHeight and panel:GetHeight()
-            if type(panelHeight) ~= "number" then return end
-            panel:ClearAllPoints()
-            panel:SetPoint("TOPLEFT", bank, "TOPLEFT", 0, -ROW)
-            bank:SetHeight(panelHeight + ROW)
-        end
-        MakeRoomForSearch()
-        if panel.GenerateItemSlotsForSelectedTab then
-            hooksecurefunc(panel, "GenerateItemSlotsForSelectedTab", MakeRoomForSearch)
-        end
-        -- our button lies on the game's cleanup button, its right edge there
-        sort:ClearAllPoints()
-        sort:SetPoint("RIGHT", bank, "TOPRIGHT", -EDGE, y - 10)
-        local label = bank:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        label:SetPoint("LEFT", bank, "TOPLEFT", PORTRAIT, y - 10)
-        label:SetText("Pack for:")
-        dd:SetPoint("LEFT", label, "RIGHT", 8, 0)
-        search:ClearAllPoints()
-        search:SetWidth(SEARCH_W - BORDER)
-        search:SetPoint("CENTER", bank, "TOP", BORDER / 2, y - 10 - ROW)
-    else
-        dd:SetPoint("TOPLEFT", bank, "TOPLEFT", PORTRAIT, -30)
+local searchY
+-- width: the bank's own part (Bank Buddy makes the window wider)
+function ns.PlaceBankSearch(width)
+    local bank, search = _G.BankFrame, _G.BankItemSearchBox
+    if not (bank and search) then return end
+    if not searchY then
+        searchY = select(5, search:GetPoint(1))
+        if type(searchY) ~= "number" then searchY = -33 end
     end
-    ns.PACK_WIDTH = PACK_W
-    dd:SetupMenu(function(_, root)
-        for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(ns.LoadoutText(l),
-                function() return not selling and ns.LoadoutMode() == l.key end,
-                function()
-                    selling = false
-                    ns.SetLoadoutMode(l.key)
-                    ShowMode()
-                end)
-        end
-        root:CreateRadio(SELLING, function() return selling end, function()
-            selling = true
-            ShowMode()
-        end)
-    end)
-    dd:SetSelectionText(function() if selling then return SELLING end
-        for _, l in ipairs(ns.LOADOUTS) do
-            if l.key == ns.LoadoutMode() then return ns.LoadoutText(l) end
-        end
-    end)
-    return dd
+    width = width or tonumber(bank:GetWidth()) or 560
+    search:ClearAllPoints()
+    search:SetWidth(SEARCH_W - BORDER)
+    search:SetPoint("CENTER", bank, "TOPLEFT", width / 2 + BORDER / 2, searchY - 10)
 end
 
 local function Setup()
-    local bank = _G.BankFrame
-    if picker or not bank then return end
-    picker = CreatePicker(bank)
+    if picker or not _G.BankFrame then return end
+    picker = true
+    ns.PlaceBankSearch()
 end
 
 ns.On("loaded", function()

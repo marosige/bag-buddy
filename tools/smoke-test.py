@@ -1080,7 +1080,6 @@ def main():
     ns.OpenPacking()
     p = ns.NewPocket("hoard")
     ns.PocketAdd(p, 2589)
-    ns.OpenPockets()
     ns.pocketView = True
     ns.Fire("placesChanged")   # (the bags and the bank view in pocket colours)
     ns.pocketView = None
@@ -1100,6 +1099,8 @@ def main():
     """)
     ns.OpenBankBuddy()
     lua.execute("CreateFrame = BB_CREATE")
+    opts = [(o.label, o.money) for o in ns.SellOptions().values()]
+    assert opts[0][0] == "After selling" and len(opts) == 5 and all(m <= opts[0][1] for _, m in opts), opts
     assert not [m for m in g.PRINTED.values() if "Bank Buddy" in m], list(g.PRINTED.values())[-2:]
     ns.Fire("placesChanged")
     lua.execute("BankFrame = nil")

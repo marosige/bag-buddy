@@ -1,7 +1,7 @@
 --[[
 Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
-like the game's own side tabs: Clean Up, Pockets and Packing (only when Bag Buddy runs the bags),
-Settings. A tab hides this window and opens the other one
+like the game's own side tabs: Clean Up, Packing (only when Bag Buddy runs the bags), Settings. The
+pockets are only at the bank (owner, 0.1.245: Bank Buddy). A tab hides this window and opens the other one
 in the same place.
 ]]
 
@@ -9,7 +9,6 @@ local ADDON, ns = ...
 
 local TABS = {
     { key = "cleanup", text = "Clean Up", window = "BagBuddyCleanupWindow" },
-    { key = "pockets", text = "Pockets", window = "BagBuddyPocketsWindow", full = true },
     { key = "packing", text = "Packing", window = "BagBuddyPackingWindow", full = true },
     { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
 }
@@ -20,8 +19,6 @@ local function Open(key)
     last = key
     if key == "cleanup" then
         ns.OpenCleanup()
-    elseif key == "pockets" and ns.Full() then
-        ns.OpenPockets()
     elseif key == "packing" and ns.Full() then
         ns.OpenPacking()
     else

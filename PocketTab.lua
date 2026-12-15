@@ -1,16 +1,15 @@
 --[[
-Bag Buddy - the Pockets tab (full mode; docs/vision.md: until the Bank Buddy window has them on its
-right side). Bookmarks along the top switch between the kinds (each its own icon and colour); under
-them the kind's line of what it is for, then its pockets. A pocket: its name (right-click or Edit:
-rename, a Hoard's owner, dissolve) and the loadouts it lives in (click an icon to light it), its
-contents (an item, or "All <category>", each with a cross), and two slots to drop an item on: the
-item itself, or its category. The footer makes a new one ("What you wear now" for a Pouch).
+Bag Buddy - the pockets (full mode): the right side of Bank Buddy (owner, 0.1.245: only at the bank).
+Side tabs down the window's right edge switch between the kinds (each its own icon and colour); the
+list starts with the kind's line of what it is for, then its pockets. A pocket: its name (right-click
+or Edit: rename, a Hoard's owner, dissolve) and the loadouts it lives in (click an icon to light it),
+two slots to drop an item on (the item itself, or its category), then its contents (an item, or
+"All <category>", each with a cross). The footer makes a new one ("What you wear" for a Pouch).
 ]]
 
 local ADDON, ns = ...
 
-local window
-local panels = {}   -- every place that shows the pockets: the tab's window, Bank Buddy's right side
+local panels = {}   -- every place that shows the pockets (Bank Buddy's right side)
 local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 34, 30, 56
 
 local function HaveCount(itemID)
@@ -498,54 +497,68 @@ function ns.RefreshPockets()
     for _, panel in ipairs(panels) do Refresh(panel) end
 end
 
-local function Bookmark(f, i, entry)
-    local b = CreateFrame("Button", nil, f.toolbar)
-    b:SetSize(30, 30)
-    b:SetPoint("LEFT", (f.narrow and 0 or 4) + (i - 1) * 38, 0)
-    b.tex = b:CreateTexture(nil, "ARTWORK")
-    b.tex:SetAllPoints()
-    b.tex:SetTexture(ns.PocketIcon(entry.key))
-    b.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    -- the open one: a bar in its colour under it, and the game's checked glow
-    b.mark = b:CreateTexture(nil, "OVERLAY")
-    b.mark:SetHeight(3)
-    b.mark:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
-    b.mark:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -2)
-    b.mark:SetColorTexture(entry.color[1], entry.color[2], entry.color[3], 1)
-    b.glow = b:CreateTexture(nil, "OVERLAY")
-    b.glow:SetAllPoints()
-    b.glow:SetTexture("Interface\\Buttons\\CheckButtonHilight")
-    b.glow:SetBlendMode("ADD")
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    -- (owner, 0.1.238: every one in its colour, or the colours don't help to pick; the open one has
-    -- the full bar and the glow, the others a faint bar)
-    function b:Paint()
-        local on = f.kind == entry.key
-        self.mark:SetAlpha(on and 1 or 0.35)
-        self.mark:SetHeight(on and 3 or 2)
-        self.glow:SetShown(on)
-        self.tex:SetDesaturated(false)
-        self.tex:SetAlpha(on and 1 or 0.8)
+-- a kind's tab down the window's right edge (the game's side tab, as the bank's own pages)
+local function SideTab(f, parent, entry)
+    local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
+    if ok and tab and tab.Icon then
+        tab.Icon:SetTexture(ns.PocketIcon(entry.key))
+        tab.Icon:SetSize(30, 30)
+        tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        tab:SetCustomOnMouseUpHandler(function(_, button)
+            if button == "LeftButton" then
+                f.kind = entry.key
+                Refresh(f)
+            end
+        end)
+    else
+        tab = CreateFrame("Button", nil, parent)
+        tab:SetSize(34, 34)
+        tab:SetNormalTexture(ns.PocketIcon(entry.key))
+        tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        tab:SetScript("OnClick", function()
+            f.kind = entry.key
+            Refresh(f)
+        end)
     end
-    b:SetScript("OnClick", function()
-        f.kind = entry.key
-        Refresh(f)
+    -- its colour: a thin bar along the outer edge
+    local bar = tab:CreateTexture(nil, "OVERLAY")
+    bar:SetWidth(3)
+    bar:SetPoint("TOPRIGHT", -3, -6)
+    bar:SetPoint("BOTTOMRIGHT", -3, 6)
+    bar:SetColorTexture(entry.color[1], entry.color[2], entry.color[3], 1)
+    tab.tooltipText = nil
+    tab:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(ns.PocketKindText(entry.key, entry.plural))
+        GameTooltip:AddLine(entry.about, 1, 1, 1, true)
+        GameTooltip:Show()
     end)
-    ns.UI.Tooltip(b, function(tip)
-        tip:SetText(ns.PocketKindText(entry.key, entry.plural))
-        tip:AddLine(entry.about, 1, 1, 1, true)
-    end)
-    return b
+    tab:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    function tab:Paint()
+        local on = f.kind == entry.key
+        if self.SetChecked then self:SetChecked(on) else self:SetAlpha(on and 1 or 0.7) end
+        bar:SetAlpha(on and 1 or 0.5)
+    end
+    return tab
 end
 
--- the pockets in a page (f: toolbar, content, footer, as ns.UI.Page makes them); narrow: Bank
--- Buddy's right side (shorter words, smaller buttons)
-function ns.PocketPanel(f, narrow)
+-- the pockets in a page (f: content and footer, as ns.UI.Page makes them); narrow: Bank Buddy's
+-- right side (shorter words, smaller buttons); tabsOn: the window whose right edge gets the kinds'
+-- tabs, from the bottom up (the bank's own page tabs come from the top)
+function ns.PocketPanel(f, narrow, tabsOn)
     f.kind, f.narrow = "pouch", narrow
     f.tabs = {}
-    for i, entry in ipairs(ns.POCKET_KINDS) do
-        f.tabs[i] = Bookmark(f, i, entry)
-        f.tabs[i]:Paint()   -- (only the open one lit from the start)
+    local below
+    for i = #ns.POCKET_KINDS, 1, -1 do
+        local tab = SideTab(f, tabsOn, ns.POCKET_KINDS[i])
+        if below then
+            tab:SetPoint("BOTTOMLEFT", below, "TOPLEFT", 0, 2)
+        else
+            tab:SetPoint("BOTTOMLEFT", tabsOn, "BOTTOMRIGHT", 0, 40)
+        end
+        below = tab
+        f.tabs[i] = tab
+        tab:Paint()
     end
     f.intro = Intro(f.content)
     f.headers = ns.UI.Pool(function() return Header(f.content) end)
@@ -579,36 +592,11 @@ local function Hook()
 end
 ns.HookPockets = Hook
 
--- the bags show the pockets' colours instead of their marks (the Pockets tab: while it is open)
+-- the bags show the pockets' colours instead of their marks (Bank Buddy: the mouse over the pockets)
 function ns.SetPocketView(on)
     on = on and true or nil
     if ns.pocketView == on then return end
     ns.pocketView = on
     ns.RefreshMarks()
     if ns.RefreshBankBuddy then ns.RefreshBankBuddy() end
-end
-
-local function CreatePocketsWindow()
-    local f = ns.CreateWindow("BagBuddyPocketsWindow", "Bag Buddy", "pockets")
-    window = f
-    ns.PocketPanel(f)
-    Hook()
-    f:SetScript("OnShow", function()
-        ns.SetPocketView(true)
-        Refresh(f)
-    end)
-    f:SetScript("OnHide", function() ns.SetPocketView(false) end)
-    return f
-end
-
-function ns.OpenPockets()
-    if not window then
-        local ok, result = pcall(CreatePocketsWindow)
-        if not ok then
-            window = nil
-            ns.Print("could not build the window: " .. tostring(result))
-            return
-        end
-    end
-    if window:IsShown() then Refresh(window) else window:Show() end
 end

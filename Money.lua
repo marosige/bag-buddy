@@ -32,13 +32,40 @@ function ns.Worth()
         local mine = {}
         for _, b in ipairs(carried) do mine[b] = true end
         local bags, bank = 0, 0
+        local parts = { bags = { vendor = 0, ah = 0 }, bank = { vendor = 0, ah = 0 } }
         for _, e in ipairs(ns.Evaluate(carried, nil, ns.RememberedBank())) do
             local v = ns.SaleValue(e, ns.AHPrice and ns.AHPrice(e.itemID))
-            if mine[e.bag] then bags = bags + v else bank = bank + v end
+            local where = mine[e.bag] and "bags" or "bank"
+            if where == "bags" then bags = bags + v else bank = bank + v end
+            if v > 0 then
+                local to = e.sellTo == "ah" and "ah" or "vendor"
+                parts[where][to] = parts[where][to] + v
+            end
         end
-        cache = { bags = bags, bank = bank }
+        cache = { bags = bags, bank = bank, parts = parts }
     end
     return cache.bags + cache.bank, cache.bags, cache.bank
+end
+
+-- what selling would bring, split: { bags = { vendor, ah }, bank = { vendor, ah } }
+function ns.WorthParts()
+    ns.Worth()
+    return cache.parts
+end
+
+-- every way to sell (owner, 0.1.245: Bank Buddy's bottom bar has the room): the money you would
+-- have after selling everything, after only the bags, only the bank, only at a vendor, only at auction
+function ns.SellOptions()
+    local money = GetMoney and GetMoney() or 0
+    local p = ns.WorthParts()
+    local bv, ba, kv, ka = p.bags.vendor, p.bags.ah, p.bank.vendor, p.bank.ah
+    return {
+        { label = "After selling", money = money + bv + ba + kv + ka, all = true },
+        { label = "Only the bags", money = money + bv + ba },
+        { label = "Only the bank", money = money + kv + ka },
+        { label = "Only at a vendor", money = money + bv + kv },
+        { label = "Only at auction", money = money + ba + ka },
+    }
 end
 
 -- your money and sales as they are now, saved for your other characters to see
@@ -131,17 +158,7 @@ local function OnBagWindow(frame)
     Fill(w)
 end
 
-local bankWidget
-local function OnBankWindow()
-    local panel = _G.BankPanel
-    if not panel then return end
-    if not bankWidget then
-        bankWidget = Widget(panel)
-        bankWidget:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 10, 8)
-    end
-    Raise(bankWidget, panel.MoneyFrame or panel)
-    Fill(bankWidget)
-end
+-- (the bank: Bank Buddy's bottom bar lists every way to sell, ns.SellOptions; BankBuddy.lua)
 
 local function Refresh()
     for _, w in ipairs(shown) do
@@ -171,7 +188,6 @@ ns.On("loaded", function()
         SaveSoon()
     end)
     local events = CreateFrame("Frame")
-    events:RegisterEvent("BANKFRAME_OPENED")
     events:RegisterEvent("PLAYER_MONEY")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     events:SetScript("OnEvent", function(_, event)
@@ -180,6 +196,5 @@ ns.On("loaded", function()
             SaveSoon()
             return Refresh()
         end
-        C_Timer.After(0.3, OnBankWindow)
     end)
 end)

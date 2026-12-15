@@ -1,6 +1,6 @@
 --[[
-Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button, on the bags and
-on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: what goes to the bank
+Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button on the bags (the
+bank's is Bank Buddy's, BankBuddy.lua). Click: Pack Bags (with the bank open) or Sort Bags (without it: what goes to the bank
 ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
 The search box stays the game's, where and as wide as the game puts it (owner). The loadout is
 picked in the button's right-click menu (owner: it is what the sorting is for).
@@ -47,23 +47,6 @@ local function Replace(sortButton, name)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 2, -2) icon:SetPoint("BOTTOMRIGHT", 0, 0) end)
     b:SetScript("OnMouseUp", function() icon:SetPoint("TOPLEFT", 1, -1) icon:SetPoint("BOTTOMRIGHT", -1, 1) end)
-    b:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
-    b:SetScript("OnEnter", Tooltip)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return b
-end
-
--- at the bank (owner): a plain red button with the words, so it is plain which one to press
-local function Labelled(sortButton, name)
-    local b = CreateFrame("Button", name, sortButton, "UIPanelButtonTemplate")
-    sortButton:SetAlpha(0)
-    sortButton:EnableMouse(false)
-    b:SetIgnoreParentAlpha(true)
-    b:SetSize(ns.PACK_WIDTH or 120, 24)
-    b:SetPoint("RIGHT", sortButton, "RIGHT")
-    b:SetFrameLevel(sortButton:GetFrameLevel() + 2)
-    b:SetText("Pack Bags")
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
     b:SetScript("OnEnter", Tooltip)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -155,13 +138,7 @@ local function TakeBagMenu(frame)
     Over(frame.TitleContainer)
 end
 
-local bagButton, bankButton
-
-local function SetupBank()
-    local panel = _G.BankPanel
-    if bankButton or not (panel and panel.AutoSortButton) then return end
-    bankButton = Labelled(panel.AutoSortButton, "BagBuddyBankButton")
-end
+local bagButton
 
 -- the combined bag when Bag Buddy runs it: our menu under its icon and title
 function ns.SetupCombinedBag(frame)
@@ -187,8 +164,4 @@ ns.On("loaded", function()
     if sort then
         bagButton = Replace(sort, "BagBuddyBagButton")
     end
-    SetupBank()
-    local events = CreateFrame("Frame")
-    events:RegisterEvent("BANKFRAME_OPENED")
-    events:SetScript("OnEvent", function() C_Timer.After(0, SetupBank) end)
 end)
