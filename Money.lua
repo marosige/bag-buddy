@@ -3,7 +3,8 @@ Bag Buddy - what selling would bring (owner): one amount at the bottom left of t
 (the game shows your money bottom right): the money you would have after selling everything, that is
 your money plus everything Bag Buddy would sell from your bags and your bank (as you last saw it),
 each to the vendor or the auction house as planned. Vendor prices in full, auction prices 20% less,
-to be safe. The tooltip says how much is where.
+to be safe. The tooltip says how much is where. Each character's money and sales are saved
+(db.purse), for the remembered view of another character.
 ]]
 
 local ADDON, ns = ...
@@ -40,6 +41,25 @@ function ns.Worth()
     return cache.bags + cache.bank, cache.bags, cache.bank
 end
 
+-- your money and sales as they are now, saved for your other characters to see
+local function Save()
+    if not (ns.db and ns.Full()) then return end
+    local _, bags, bank = ns.Worth()
+    ns.db.purse = ns.db.purse or {}
+    ns.db.purse[ns.CharKey()] = { money = GetMoney and GetMoney() or 0, bags = bags, bank = bank }
+end
+
+-- a character's money, what selling from their bags and from their bank would bring (key: nil =
+-- yours, live). Another one's: as saved when you last played them, nil if never
+function ns.Purse(key)
+    if not key or key == ns.CharKey() then
+        local _, bags, bank = ns.Worth()
+        return GetMoney and GetMoney() or 0, bags, bank
+    end
+    local p = ns.db.purse and ns.db.purse[key]
+    if p then return p.money, p.bags, p.bank end
+end
+
 ---------------------------------------------------------------------------
 -- The amount on the game's windows
 ---------------------------------------------------------------------------
@@ -47,19 +67,21 @@ end
 local shown = {}
 
 local function Fill(w)
-    w.text:SetText("|cff808080Sell all:|r " .. ns.Money((GetMoney() or 0) + ns.Worth()))
-    w:SetWidth(math.max(1, w.text:GetStringWidth() or 200))
+    local money, bags, bank = ns.Purse(w.key)
+    w.text:SetText(money and ("|cff808080Sell all:|r " .. ns.Money(money + bags + bank)) or "")
+    local width = w.text:GetStringWidth()
+    w:SetWidth(type(width) == "number" and math.max(1, width) or 200)
 end
 
 local function Tooltip(self)
-    local sales, bags, bank = ns.Worth()
-    local money = GetMoney() or 0
+    local money, bags, bank = ns.Purse(self.key)
+    if not money then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
     GameTooltip:SetText("After selling everything")
-    GameTooltip:AddDoubleLine("You have now", ns.Money(money), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("From your bags", ns.Money(bags), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("From your bank", ns.Money(bank), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Together", ns.Money(money + sales), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Money now", ns.Money(money), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("From the bags", ns.Money(bags), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("From the bank", ns.Money(bank), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Together", ns.Money(money + bags + bank), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddLine("Auction prices counted 20% less.", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end
@@ -79,6 +101,13 @@ local function Widget(parent)
     w:SetScript("OnEnter", Tooltip)
     w:SetScript("OnLeave", function() GameTooltip:Hide() end)
     table.insert(shown, w)
+    return w
+end
+
+-- the same amount on a window of ours (the remembered view): set .key and call :Update()
+function ns.SellAllWidget(parent)
+    local w = Widget(parent)
+    w.Update = Fill
     return w
 end
 
@@ -122,6 +151,16 @@ local function Refresh()
     end
 end
 
+local waiting
+local function SaveSoon()
+    if waiting then return end
+    waiting = true
+    C_Timer.After(2, function()
+        waiting = false
+        Save()
+    end)
+end
+
 ns.On("loaded", function()
     if not ns.Full() then return end
     local function Watch(frame)
@@ -129,12 +168,20 @@ ns.On("loaded", function()
     end
     Watch(_G.ContainerFrameCombinedBags)
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do Watch(_G["ContainerFrame" .. i]) end
-    ns.On("placesChanged", Refresh)
+    ns.On("placesChanged", function()
+        Refresh()
+        SaveSoon()
+    end)
     local events = CreateFrame("Frame")
     events:RegisterEvent("BANKFRAME_OPENED")
     events:RegisterEvent("PLAYER_MONEY")
+    events:RegisterEvent("PLAYER_ENTERING_WORLD")
     events:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_MONEY" then return Refresh() end
+        if event == "PLAYER_ENTERING_WORLD" then return SaveSoon() end
+        if event == "PLAYER_MONEY" then
+            SaveSoon()
+            return Refresh()
+        end
         C_Timer.After(0.3, OnBankWindow)
     end)
 end)

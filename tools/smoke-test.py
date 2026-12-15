@@ -1084,6 +1084,9 @@ def main():
     ns.Fire("placesChanged")   # (the mock's windows are always shown: this fills the bank view)
     ns.ShowItems("Alt-Realm")          # another character: its bags, no marks
     ns.ShowItems(None, "warband")
+    money, bags, bank = ns.Purse()
+    assert money is not None and bags is not None and bank is not None
+    assert ns.Purse("Nobody-Realm") is None
     # a level picked in the settings waits for a reload
     saved, was = db.level, ns.Mode()
     ns.PickLevel("game")

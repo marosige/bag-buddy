@@ -85,6 +85,8 @@ local function CharText(c)
     return name
 end
 
+ns.CharText = CharText
+
 local BAGS_TEXT = "|TInterface\\Icons\\INV_Misc_Bag_08:14|t Bags"
 local BANK_TEXT = "|TInterface\\Minimap\\Tracking\\Banker:16|t Bank"
 

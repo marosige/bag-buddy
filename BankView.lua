@@ -248,13 +248,29 @@ function Fill()
     end
     for i = #list + 1, #window.tabs do window.tabs[i]:Hide() end
 
+    -- the title: whose (as in the menu it was opened from; the warband bank is everyone's), what,
+    -- and that it is a memory
     local title = TITLES[view.which]()
-    if other and view.which ~= "warband" then title = who .. " - " .. title end
+    if view.which ~= "warband" then
+        local c = other and ns.db.chars and ns.db.chars[key]
+        local _, class = UnitClass("player")
+        if other then class = c and c.class end
+        local name = other and who or ns.FullName()
+        title = (ns.CharText and ns.CharText({ name = name, class = class }) or name) .. " - " .. title
+    end
+    if layout and (other or not ns.BankOpen()) then title = title .. " - As you last saw it" end
     if window.SetTitle then window:SetTitle(title) elseif window.TitleText then window.TitleText:SetText(title) end
     window.empty:SetText(other and ("Visit the bank with " .. who .. " once to see it here.")
         or "Visit your bank once to see it here.")
     window.empty:SetShown(layout == nil)
-    window.note:SetText(layout and (other or not ns.BankOpen()) and "As you last saw it" or "")
+    -- the bottom: what selling would leave you (left), the money (right), of the one you look at
+    local money = ns.Purse and ns.Purse(key)
+    window.money:SetText(money and ns.Money(money) or "")
+    if window.worth then
+        window.worth.key = key
+        window.worth:SetShown(ns.Full())
+        if ns.Full() then window.worth:Update() end
+    end
 end
 
 local function Create()
@@ -305,8 +321,12 @@ local function Create()
         divider:SetPoint("BOTTOM", f, "BOTTOM", 0, 220)
     end
 
-    f.note = f.items:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    f.note:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 10)
+    if ns.SellAllWidget then
+        f.worth = ns.SellAllWidget(f.items)
+        f.worth:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 8)
+    end
+    f.money = f.items:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    f.money:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 10)
     f.empty = f.items:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     f.empty:SetPoint("CENTER", f, "CENTER", 0, 20)
     f.empty:SetText("Visit your bank once to see it here.")

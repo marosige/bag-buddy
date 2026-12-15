@@ -38,7 +38,7 @@ With `db.showTooltip`, only when Bag Buddy runs the bags (owner, 0.1.152): **eve
 ## Debug snapshot (0.1.125)
 `/bab debug` (`Debug.lua`, loaded last; owner: no message, they tell the bugs in chat, maybe several) puts `BagBuddyDB.debug`: character, worn items, every bag / bank slot with its verdict per loadout, item facts + tooltip lines + AH price, this session's chat lines. After the owner types `/reload`, read it from `_forever_/WTF/Account/*/SavedVariables/BagBuddy.lua` (the same file has rules, exceptions, recipes, prices).
 
-- "Sell all:" (`Money.lua`, owner, 0.1.192): the money you would have afterwards (your money + the sales from bags and bank); the tooltip splits it.
+- "Sell all:" (`Money.lua`, owner, 0.1.192): the money you would have afterwards (your money + the sales from bags and bank); the tooltip splits it. Also bottom left of the remembered view, with that character's money bottom right (0.1.193): another character's from `db.purse[charKey]`, saved while playing them (`ns.Purse`). The view's title is "<class icon, coloured name> - Bank - As you last saw it" (no name on the warband bank).
 
 ## Forever / Midnight API notes
 - `_G.GetSpellInfo`, `GetActionText`, `MAX_*_MACROS` are missing in this engine; assume other old globals may be too: prefer `C_Container`, `C_Item`, `C_Spell` namespaces and verify in game.
