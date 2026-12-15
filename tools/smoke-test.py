@@ -817,15 +817,36 @@ def main():
         return lua.table(**base)
     alt = lua.table(key="Alt-Realm", name="Alt", profs=lua.table(Tailoring=50),
                     mats=lua.table(Tailoring=lua.table_from({2589: True, 2592: "later"})))
-    ctx = lua.table(others=lua.table_from([alt]))
-    to, name, why = ns.SendTo(entry(), ctx)
+    sctx = lua.table(others=lua.table_from([alt]))
+    to, name, why = ns.SendTo(entry(), sctx)
     assert to == "Alt-Realm" and name == "Alt" and "Tailoring" in why, (to, why)
-    assert ns.SendTo(entry(itemID=2592), ctx)[2] and "to learn" in ns.SendTo(entry(itemID=2592), ctx)[2]
-    assert ns.SendTo(entry(bound=True), ctx) is None and ns.SendTo(entry(place="bank"), ctx) is None
-    assert ns.SendTo(entry(yours=True), ctx) is None and ns.SendTo(entry(quality=0), ctx) is None
-    assert ns.SendTo(entry(itemID=7), ctx) is None
+    assert ns.SendTo(entry(itemID=2592), sctx)[2] and "to learn" in ns.SendTo(entry(itemID=2592), sctx)[2]
+    assert ns.SendTo(entry(bound=True), sctx) is None and ns.SendTo(entry(place="bank"), sctx) is None
+    assert ns.SendTo(entry(yours=True), sctx) is None and ns.SendTo(entry(quality=0), sctx) is None
+    assert ns.SendTo(entry(itemID=7), sctx) is None
     recipe = entry(itemID=99, f=lua.table(classID=9, red=lua.table(skill="Tailoring")))
-    assert "can learn" in ns.SendTo(recipe, ctx)[2]
+    assert "can learn" in ns.SendTo(recipe, sctx)[2]
+    # only for another class: that class's category, sent to a character of that class; a lockbox
+    # for a rogue (owner, 0.1.272)
+    tome = item(itemID=50, cls=15, sub=0)
+    tome.f.classes = lua.table_from(["MAGE"])
+    assert decide(ctx(cls="WARRIOR"), tome)[0] == ("for_MAGE", "sell")
+    mine = item(itemID=50, cls=15, sub=0)
+    mine.f.classes = lua.table_from(["MAGE"])
+    assert decide(ctx(cls="MAGE"), mine)[0][0] != "for_MAGE"
+    box = item(itemID=51, cls=15, sub=0)
+    box.f.locked = True
+    assert decide(ctx(cls="ROGUE"), box)[0] == ("lockbox", "bags")
+    box = item(itemID=51, cls=15, sub=0)
+    box.f.locked = True
+    assert decide(ctx(cls="WARRIOR"), box)[0] == ("lockbox", "stay")
+    mage = lua.table(key="M-R", name="Mia", **{"class": "MAGE"})
+    rogue = lua.table(key="R-R", name="Rex", **{"class": "ROGUE"})
+    two = lua.table(others=lua.table_from([mage, rogue]))
+    t = entry(itemID=50, f=lua.table(classID=15, red=lua.table(), classes=lua.table_from(["MAGE"])))
+    assert ns.SendTo(t, two)[1] == "Mia"
+    b = entry(itemID=51, place="stay", group="lockbox", f=lua.table(classID=15, red=lua.table()))
+    assert ns.SendTo(b, two)[1] == "Rex"
     print("ok: send to another character")
 
     # at the mailbox: by whom, a character of yours by name only, a friend as typed

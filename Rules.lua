@@ -60,7 +60,9 @@ ns.GROUPS = {
     { key = "crafting", label = "Crafting tools", sort = "class" },
     { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", quest = 0, raid = 0, craft = -1 },
     { key = "quest", label = "Quest items", sort = "quest" },
-    { key = "open", label = "Crates, writs and lockboxes", sort = "quest" },
+    { key = "open", label = "Crates and writs", sort = "quest" },
+    -- (owner, 0.1.272: a category of their own, for a rogue)
+    { key = "lockbox", label = "Lockboxes", sort = "quest" },
     { key = "weapon", label = "Weapons", sort = "gear" },
     { key = "armor", label = "Armor", sort = "gear" },
     { key = "recipe", label = "Recipes", sort = "recipes" },
@@ -79,6 +81,18 @@ ns.GROUPS = {
     { key = "other", label = "Everything else", sort = "other" },
     { key = "junk", label = "Junk", sort = "other" },
 }
+-- (owner, 0.1.272) what only another class can use ("Classes: Mage"): a category per class, so a list
+-- can send a friend's class everything for them
+ns.CLASS_TOKENS = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+do
+    local at
+    for i, g in ipairs(ns.GROUPS) do if g.key == "classitem" then at = i end end
+    for k, token in ipairs(ns.CLASS_TOKENS) do
+        local name = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token])
+            or (token:sub(1, 1) .. token:sub(2):lower())
+        table.insert(ns.GROUPS, at + k, { key = "for_" .. token, label = name .. " items", sort = "class", class = token })
+    end
+end
 ns.GROUP = {}
 for i, g in ipairs(ns.GROUPS) do
     g.index = i
@@ -264,6 +278,23 @@ local function ScanTooltip(itemID, f)
             end
         end
         if type(text) == "string" and text:find(LIBRARY_LINE, 1, true) then f.book = true end
+        -- a lockbox: "Locked" (owner, 0.1.272: a category for a rogue)
+        if i > 1 and text == (LOCKED or "Locked") then f.locked = true end
+        -- "Classes: Mage, Warlock", red or not: who can use it
+        if i > 1 and type(text) == "string" and not f.classes then
+            local prefix = (ITEM_CLASSES_ALLOWED or "Classes: %s"):match("^[^%%]*")
+            if prefix ~= "" and text:find(prefix, 1, true) == 1 then
+                local tokens, byName = {}, {}
+                for _, names in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
+                    for token, name in pairs(names) do byName[name] = token end
+                end
+                for part in text:sub(#prefix + 1):gmatch("[^,]+") do
+                    local name = part:match("^%s*(.-)%s*$")
+                    table.insert(tokens, byName[name] or name:upper())
+                end
+                if #tokens > 0 then f.classes = tokens end
+            end
+        end
         -- an empty supply crate ("Waylaid Crate: ..."): its use line says to fill it
         if type(text) == "string" and text:find("Fill the crate with", 1, true) then f.crate = true end
         -- the skill it needs, red or not: on Forever bandages have no level and all have item level 1,
@@ -758,6 +789,20 @@ function ns.Judge(e, ctx)
     if e.quest then return "quest", "stay", "A quest item." end
     if f.book then return Book() end
     if f.crate then return "other", "bank", "A supply crate: fill it when you have the materials." end
+    if f.locked then
+        if ctx.class == "ROGUE" then return "lockbox", "bags", "Pick the lock." end
+        return "lockbox", "stay", "Locked: a rogue can open it."
+    end
+    -- only for another class: its class's category
+    if f.classes then
+        local mine = false
+        for _, token in ipairs(f.classes) do if token == ctx.class then mine = true end end
+        if not mine and ns.GROUP["for_" .. f.classes[1]] then
+            local names = {}
+            for _, token in ipairs(f.classes) do table.insert(names, ClassName(token)) end
+            return "for_" .. f.classes[1], "sell", "Only for " .. table.concat(names, " and ") .. "."
+        end
+    end
     local tool, toolPlace, toolReason = Tool(e, ctx)
     if tool then return tool, toolPlace, toolReason end
     if CAMP_KEEP[id] or (id >= CAMP_FIRST and id <= CAMP_LAST) then
@@ -971,7 +1016,8 @@ function ns.SendTargets()
     local faction = mine and mine.faction or (UnitFactionGroup and UnitFactionGroup("player"))
     for key, c in pairs(db.chars or {}) do
         if key ~= me and c.realm == realm and c.faction and c.faction == faction then
-            table.insert(list, { key = key, name = c.name or key, profs = c.profs, mats = db.profMats and db.profMats[key] })
+            table.insert(list, { key = key, name = c.name or key, class = c.class, profs = c.profs,
+                mats = db.profMats and db.profMats[key] })
         end
     end
     table.sort(list, function(a, b) return a.name < b.name end)
@@ -980,7 +1026,8 @@ end
 
 -- (pure) the character to send an entry to: key, name, why; nil when none
 function ns.SendTo(e, ctx)
-    if e.place ~= "sell" or e.yours or e.bound or e.quest or e.discard or (e.quality or 1) == 0 then return nil end
+    local lockbox = e.group == "lockbox" and e.place == "stay"
+    if (e.place ~= "sell" and not lockbox) or e.yours or e.bound or e.quest or e.discard or (e.quality or 1) == 0 then return nil end
     local f = e.f
     local best, bestRank, bestWhy
     for _, o in ipairs(ctx.others or {}) do
@@ -998,6 +1045,11 @@ function ns.SendTo(e, ctx)
         if skill and o.profs and o.profs[skill] then
             rank, why = 3, o.name .. " can learn it: " .. skill .. "."
         end
+        -- only for their class (owner, 0.1.272), a lockbox for a rogue
+        for _, token in ipairs(f and f.classes or {}) do
+            if o.class == token then rank, why = 3, o.name .. " can use it." end
+        end
+        if lockbox and o.class == "ROGUE" then rank, why = 3, o.name .. " can pick the lock." end
         if rank and (not bestRank or rank > bestRank) then best, bestRank, bestWhy = o, rank, why end
     end
     if best then return best.key, best.name, bestWhy end
