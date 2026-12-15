@@ -107,7 +107,7 @@ function ns.WidgetTasks(s)
         end
         if vendor > 0 and s.at ~= "vendor" and (here.vendor or vendor >= MANY_TO_SELL) then
             Add({ key = "sell", colour = "green", place = "vendor",
-                text = here.vendor and "Sell here: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
+                text = here.vendor and "Sell to a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
                 tip = items(vendor) .. " things for a vendor." })
         end
         if ah > 0 and here.auction and s.at ~= "auction" then
@@ -116,7 +116,7 @@ function ns.WidgetTasks(s)
             Add({ key = "auction", colour = low and "grey" or "green", place = "auction",
                 text = s.ahMood == "high" and ("Auction prices are up: sell " .. Plural(ah, "item", "items"))
                     or low and "Auction prices are down: maybe wait"
-                    or ("At the auction house: sell " .. Plural(ah, "item", "items")),
+                    or ("Sell at auction: " .. Plural(ah, "item", "items")),
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood) })
         end
     end
