@@ -154,7 +154,7 @@ local function Line(i)
     if b then return b end
     b = CreateFrame("Button", nil, widget)
     b:SetHeight(LINE_H)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForClicks("LeftButtonUp")
     b.dash = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.dash:SetPoint("LEFT", 4, 0)
     b.dash:SetText("-")
@@ -168,7 +168,6 @@ local function Line(i)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(self.task.text, Colour(self.task.colour))
         GameTooltip:AddLine(self.task.tip, 1, 1, 1, true)
-        GameTooltip:AddLine("Right-click: Bag Buddy settings.", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
         self.text:SetTextColor(1, 1, 1)
     end)
@@ -176,8 +175,7 @@ local function Line(i)
         GameTooltip:Hide()
         if self.task then self.text:SetTextColor(Colour(self.task.colour)) end
     end)
-    b:SetScript("OnClick", function(self, mouse)
-        if mouse == "RightButton" then return ns.OpenWindow("settings") end
+    b:SetScript("OnClick", function(self)
         if self.task and self.task.open then ns.OpenWindow(self.task.open) end
     end)
     lines[i] = b
