@@ -1132,7 +1132,7 @@ function ns.RememberBags()
     for _, p in pairs(ns.Professions()) do
         if p.name then profs[p.name] = p.rank or 0 end
     end
-    db.chars[key] = { name = ns.FullName(), realm = GetRealmName(), class = class,
+    db.chars[key] = { name = ns.FullName(), short = (UnitName("player")), realm = GetRealmName(), class = class,
         faction = UnitFactionGroup and UnitFactionGroup("player") or nil, level = UnitLevel("player"), profs = profs }
 end
 

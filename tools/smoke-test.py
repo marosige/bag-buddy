@@ -136,7 +136,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "Pockets.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BankBuddy.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
+          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BankBuddy.lua", "Merchant.lua", "Mail.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
 
 
 def main():
@@ -827,6 +827,19 @@ def main():
     recipe = entry(itemID=99, f=lua.table(classID=9, red=lua.table(skill="Tailoring")))
     assert "can learn" in ns.SendTo(recipe, ctx)[2]
     print("ok: send to another character")
+
+    # at the mailbox: by whom, a character of yours by name only, a friend as typed
+    chars = lua.table_from({"Alt Stone-Realm": lua.table(name="Alt Stone"), "Old-Realm": lua.table(name="Old", short="Old")})
+    assert ns.MailName("Alt Stone-Realm", chars) == "Alt" and ns.MailName("Old-Realm", chars) == "Old"
+    assert ns.MailName("Bob", chars) == "Bob"
+    ents = lua.table_from([lua.table(place="send", sendTo="Bob", sendName="Bob", itemID=1),
+                           lua.table(place="send", sendTo="Alt Stone-Realm", sendName="Alt Stone", itemID=2),
+                           lua.table(place="send", sendTo="Alt Stone-Realm", sendName="Alt Stone", itemID=3),
+                           lua.table(place="send", sendTo="Bob", bound=True, itemID=4),
+                           lua.table(place="sell", itemID=5)])
+    mp = list(ns.MailPlan(ents, chars).values())
+    assert [g.name for g in mp] == ["Alt", "Bob"] and len(list(mp[0]["items"].values())) == 2 and len(list(mp[1]["items"].values())) == 1
+    print("ok: mail plan")
 
     # an active quest item: banked by a sell run and a Crafting pack, taken back by the other packs
     def quest_item(inBank, active):
