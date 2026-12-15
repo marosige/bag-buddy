@@ -143,6 +143,14 @@ the mob has, a line, right what you would throw away for it. The best choice is 
 Cancel, or untick loot and the right side follows (loot one, throw one, skip the rest). No rules: the
 player thinks there. The same logic can be used elsewhere.
 
+## Swapping a bag (later; owner, 0.1.249: not now, noted)
+Changing a bag for another is a chore: empty it, swap it, fill the new one. Bag Buddy does it for
+you: drop the new bag on a bag slot (or pick "Swap this bag"), and it moves the old bag's items into
+your other bags if they fit, else into the bank (with the bank open, a bank bag can be swapped the
+same way), swaps the bag, then puts the items back. **It must work with only the bags** (no bank
+open): when the new bag is dropped on a slot away from the bank, the old bag's items go to the
+other bags as far as they fit, and Bag Buddy says what did not.
+
 ## The widget (full mode)
 Like a small quest tracker, not a phone widget: a terse to-do, priority colours as the quest log (red,
 yellow, green, grey), often empty. "Go to a bank and pack: few free slots", "Go and sell" (selling
