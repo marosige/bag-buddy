@@ -196,7 +196,7 @@ local function Mark(button)
     holder.craft = holder:CreateTexture(nil, "OVERLAY")
     holder.craft:SetPoint("TOPLEFT", 1, -1)
     holder.craft:SetSize(15, 15)
-    holder.craft:SetTexture("Interface\\AddOns\\BagBuddy\\anvil.tga")   -- tools/make-gavel.py
+    holder.craft:SetTexture("Interface\\AddOns\\BagBuddy\\craft.tga")   -- tools/make-gavel.py
     -- an item a quest in your log uses: the yellow "!", the "?" once the quest only waits to be handed in
     holder.quest = holder:CreateTexture(nil, "OVERLAY")
     holder.quest:SetPoint("TOPLEFT", 0, 0)
