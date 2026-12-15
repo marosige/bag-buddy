@@ -142,43 +142,17 @@ local function AHShareDropdown(parent)
     end)
 end
 
--- who runs your bags (owner, 0.1.235: everything depends on it, so not a row of the list but a
--- ribbon over it, the game's breadcrumb bar as on 0.1.147's): two steps, the one that is on lit,
--- under it what that means. Next to another bag addon Sidekick is on by itself, and Bag Buddy's
--- step offers to turn that addon off
-local NAV = "Interface\\HelpFrame\\CS_HelpTextures"
-local NAV_TILE = "Interface\\HelpFrame\\CS_HelpTextures_Tile"
-local NAV_BAR = { 0, 1, 0.18750000, 0.25390625 }
-local NAV_STEP = { 0, 1, 0.06250000, 0.12109375 }
-local NAV_ARROW = { 0.88867188, 0.92968750, 0.29687500, 0.53125000 }
-local NAV_SELECTED = { 0.00195313, 0.25195313, 0.37500000, 0.64062500 }
-local BAR_H, TIP, RIBBON_H = 44, 31, 76
-
--- one piece of the bar, with a warm glow in the same shape for the step that is on
-local function Art(parent, sub, file, coords)
-    local t = parent:CreateTexture(nil, "ARTWORK", nil, sub)
-    t:SetTexture(file)
-    t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-    t.glow = parent:CreateTexture(nil, "ARTWORK", nil, sub + 1)
-    t.glow:SetTexture(file)
-    t.glow:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-    t.glow:SetBlendMode("ADD")
-    t.glow:SetVertexColor(1, 0.72, 0.2)
-    t.glow:SetAlpha(0.35)
-    t.glow:SetAllPoints(t)
-    return t
-end
-
-local function Light(t, on)
-    t:SetDesaturated(not on)
-    local c = on and 1 or 0.55
-    t:SetVertexColor(c, c, c)
-    t.glow:SetShown(on)
-end
+-- who runs your bags (owner, 0.1.235: everything depends on it, so not a row of the list but a header
+-- over it; 0.1.236: Sidekick left, Bag Buddy right, no arrow but something nobler): one box in the
+-- frame of the game's dialogs (the diamond metal nine-slice), split in two; the side that is on has
+-- the quest log's gold glow, a full colour icon and a gold name, the other is grey. Under the box,
+-- what the one that is on means. Next to another bag addon Sidekick is on by itself, and Bag Buddy's
+-- side offers to turn that addon off
+local BOX_H, RIBBON_H = 54, 84
 
 local STEPS = {
-    { key = "full", label = "Bag Buddy", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
     { key = "sidekick", label = "Sidekick", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+    { key = "full", label = "Bag Buddy", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
 }
 
 local function ModeText(mode)
@@ -191,62 +165,72 @@ local function ModeText(mode)
         .. " Bag Buddy adds the Clean Up list and the loot swap."
 end
 
--- the ribbon in `holder` (as wide as it); returns paint(mode)
+-- the header in `holder`; returns paint(mode)
 local function Ribbon(holder, pick)
-    local width = holder:GetWidth()
-    if type(width) ~= "number" or width < 100 then width = 530 end
-    local stepW = math.floor((width - TIP) / #STEPS)
-    local bar = holder:CreateTexture(nil, "BACKGROUND")
-    bar:SetTexture(NAV_TILE)
-    bar:SetTexCoord(NAV_BAR[1], NAV_BAR[2], NAV_BAR[3], NAV_BAR[4])
-    bar:SetPoint("TOPLEFT", -4, 2)
-    bar:SetSize(#STEPS * stepW + TIP + 8, BAR_H + 4)
-    local steps = {}
+    local box = CreateFrame("Frame", nil, holder)
+    box:SetPoint("TOPLEFT", 2, -2)
+    box:SetPoint("TOPRIGHT", -2, -2)
+    box:SetHeight(BOX_H)
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetPoint("TOPLEFT", 4, -4)
+    bg:SetPoint("BOTTOMRIGHT", -4, 4)
+    bg:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background-Dark")
+    if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
+        pcall(NineSliceUtil.ApplyLayoutByName, box, "Dialog")
+    end
+    -- the line between the two sides
+    local line = box:CreateTexture(nil, "ARTWORK")
+    line:SetWidth(1)
+    line:SetPoint("TOP", 0, -10)
+    line:SetPoint("BOTTOM", 0, 10)
+    line:SetColorTexture(1, 0.82, 0, 0.35)
+
+    local sides = {}
     for i, l in ipairs(STEPS) do
-        local b = CreateFrame("Button", nil, holder)
-        b:SetSize(stepW, BAR_H)
-        b:SetPoint("TOPLEFT", (i - 1) * stepW, 0)
-        -- each step's point lies over the start of the next one
-        b:SetFrameLevel(holder:GetFrameLevel() + 2 + #STEPS - i)
-        local step = Art(b, 0, NAV_TILE, NAV_STEP)
-        step:SetAllPoints()
-        local point = Art(b, 2, NAV, NAV_ARROW)
-        point:SetPoint("TOPLEFT", step, "TOPRIGHT")
-        point:SetSize(TIP, BAR_H)
-        local selected = b:CreateTexture(nil, "ARTWORK", nil, 4)
-        selected:SetTexture(NAV)
-        selected:SetTexCoord(NAV_SELECTED[1], NAV_SELECTED[2], NAV_SELECTED[3], NAV_SELECTED[4])
-        selected:SetAllPoints(step)
+        local b = CreateFrame("Button", nil, box)
+        if i == 1 then
+            b:SetPoint("TOPLEFT", 6, -6)
+            b:SetPoint("BOTTOMRIGHT", box, "BOTTOM", -1, 6)
+        else
+            b:SetPoint("TOPLEFT", box, "TOP", 1, -6)
+            b:SetPoint("BOTTOMRIGHT", -6, 6)
+        end
+        local glow = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+        glow:SetAllPoints()
+        glow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        glow:SetBlendMode("ADD")
+        glow:SetVertexColor(1, 0.75, 0.25)
         local hover = b:CreateTexture(nil, "HIGHLIGHT")
-        hover:SetAllPoints(step)
-        hover:SetColorTexture(1, 1, 1, 0.08)
-        -- the content keeps clear of the point coming in from the left
-        local middle = stepW / 2 + (i > 1 and TIP / 3 or 0)
+        hover:SetAllPoints()
+        hover:SetColorTexture(1, 1, 1, 0.06)
         local name = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        name:SetPoint("CENTER", b, "LEFT", middle + 14, 0)
+        name:SetPoint("CENTER", 16, 0)
         name:SetText(l.label)
-        local icon = b:CreateTexture(nil, "ARTWORK", nil, 5)
-        icon:SetSize(26, 26)
-        icon:SetPoint("RIGHT", name, "LEFT", -8, 0)
+        local icon = b:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(30, 30)
+        icon:SetPoint("RIGHT", name, "LEFT", -10, 0)
         icon:SetTexture(l.icon)
+        local tick = b:CreateTexture(nil, "OVERLAY")
+        tick:SetSize(16, 16)
+        tick:SetPoint("LEFT", name, "RIGHT", 8, 0)
+        tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
         b:SetScript("OnClick", function() pick(l.key) end)
-        steps[i] = { key = l.key, step = step, point = point, selected = selected, name = name, icon = icon }
+        sides[i] = { key = l.key, glow = glow, name = name, icon = icon, tick = tick }
     end
     -- what the one that is on means
     local text = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    text:SetPoint("TOPLEFT", 6, -BAR_H - 8)
-    text:SetPoint("RIGHT", -6, 0)
+    text:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 6, -7)
+    text:SetPoint("RIGHT", box, "RIGHT", -6, 0)
     text:SetJustifyH("CENTER")
     text:SetWordWrap(true)
     return function(mode)
-        for _, s in ipairs(steps) do
-            local on = (s.key == "full") == (mode == "full")
-            Light(s.step, on)
-            Light(s.point, on)
-            s.selected:SetShown(on)
-            s.name:SetFontObject(on and "GameFontNormalLarge" or "GameFontDisableLarge")
-            s.icon:SetDesaturated(not on)
-            s.icon:SetAlpha(on and 1 or 0.5)
+        for _, side in ipairs(sides) do
+            local on = (side.key == "full") == (mode == "full")
+            side.glow:SetShown(on)
+            side.tick:SetShown(on)
+            side.name:SetFontObject(on and "GameFontNormalLarge" or "GameFontDisableLarge")
+            side.icon:SetDesaturated(not on)
+            side.icon:SetAlpha(on and 1 or 0.45)
         end
         text:SetText(ModeText(mode))
     end
