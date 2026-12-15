@@ -1,5 +1,6 @@
 --[[
-Bag Buddy - the reagent bag inside the combined bag (owner): its slots under the other bags' rows,
+Bag Buddy - the combined bag's layout (owner): filled from the top left, and the reagent bag inside
+it: its slots under the other bags' rows,
 half a row apart, and the game's own window for it (with its menu) kept out of sight. Only while Bag
 Buddy runs the bags.
 
@@ -36,6 +37,9 @@ local function Button(slot)
     if b then return b end
     b = CreateFrame("ItemButton", "BagBuddyReagentSlot" .. slot, holder, "ContainerFrameItemButtonTemplate")
     b:SetID(slot)
+    -- the template shows its blue shop glow until the game's own update or a hover hides it
+    if b.BattlepayItemTexture then b.BattlepayItemTexture:Hide() end
+    if b.NewItemTexture then b.NewItemTexture:Hide() end
     if b.BagIndicator then b.BagIndicator:Hide() end   -- (the blue of hovering the bag)
     local empty = b:CreateTexture(nil, "BACKGROUND")
     empty:SetAllPoints()
@@ -58,30 +62,66 @@ local function Fill(b, slot)
     if ns.RefreshOneButton then ns.RefreshOneButton(b) end
 end
 
--- the bag's slots as the game lays out a bag: the last one bottom right, the first one top left
+-- the bag's slots from the top left, like the other bags' (below)
 local function Refresh()
     if not (holder and combined:IsShown()) then return end
     local size = Slots()
     holder:SetShown(size > 0)
+    local rows = math.max(1, math.ceil(size / COLUMNS))
+    holder:SetHeight(rows * SIZE + (rows - 1) * SPACING)
     for slot = 1, size do
         local b = Button(slot)
-        local i = size - slot
+        local i = slot - 1
         b:ClearAllPoints()
-        b:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT",
-            -(i % COLUMNS) * (SIZE + SPACING), math.floor(i / COLUMNS) * (SIZE + SPACING))
+        b:SetPoint("TOPLEFT", holder, "TOPLEFT",
+            (i % COLUMNS) * (SIZE + SPACING), -math.floor(i / COLUMNS) * (SIZE + SPACING))
         b:Show()
         Fill(b, slot)
     end
     for slot = size + 1, #buttons do buttons[slot]:Hide() end
 end
 
--- after the game has laid out the bags' slots: they move up, ours go under them
+-- The game fills the combined bag from the bottom right, so its first row is the short one. Ours
+-- fills from the top left (owner: the Hearthstone in the top left corner, the last row ends short),
+-- in the same reading order. From the slots' offsets as the game placed them (x to the left, y up):
+-- how far each one moves
+function ns.TopLeftOffsets(points)
+    local step, maxX, minY = SIZE + SPACING, nil, nil
+    for _, p in ipairs(points) do
+        maxX = math.max(maxX or p.x, p.x)
+        minY = math.min(minY or p.y, p.y)
+    end
+    local count, moves = #points, {}
+    local rows = math.ceil(count / COLUMNS)
+    for i, p in ipairs(points) do
+        local col = math.floor((maxX - p.x) / step + 0.5)   -- from the right
+        local row = math.floor((p.y - minY) / step + 0.5)   -- from the bottom
+        local k = count - 1 - (row * COLUMNS + col)         -- its place in reading order
+        local dx = (k % COLUMNS - (COLUMNS - 1 - col)) * step
+        local dy = -(math.floor(k / COLUMNS) - (rows - 1 - row)) * step
+        moves[i] = { x = dx, y = dy }
+    end
+    return moves
+end
+
+-- after the game has laid out the bags' slots: from the top left, and up to make room for ours
 local function Layout()
+    if not combined.EnumerateValidItems then return Refresh() end
     local extra = ns.ReagentHeight()
-    if extra > 0 and combined.EnumerateValidItems then
-        for _, item in combined:EnumerateValidItems() do
-            if item.AdjustPointsOffset then item:AdjustPointsOffset(0, extra) end
+    local items, points = {}, {}
+    local gamepad = InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+    for _, item in combined:EnumerateValidItems() do
+        local _, _, _, x, y
+        if item.GetPoint then _, _, _, x, y = item:GetPoint(1) end
+        if x and y then
+            table.insert(items, item)
+            table.insert(points, { x = x, y = y })
         end
+    end
+    local moves = gamepad and {} or ns.TopLeftOffsets(points)
+    for i, item in ipairs(items) do
+        local move = moves[i] or { x = 0, y = 0 }
+        if item.AdjustPointsOffset then item:AdjustPointsOffset(move.x, move.y + extra) end
     end
     Refresh()
 end

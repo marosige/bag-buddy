@@ -62,6 +62,7 @@ function CreateFrame(kind, name, parent)
         f.GetID = function(self) return self.id end
         f.GetBagID = function() return REAGENT_BAG end
         f.GetBankTabID, f.GetContainerSlotID, f.BagIndicator = false, false, false
+        f.BattlepayItemTexture, f.NewItemTexture = false, false
     end
     setmetatable(f, { __index = function(t, k)
         if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
@@ -1205,6 +1206,14 @@ def main():
     assert ns.ReagentHeight() == 0
     g.SIZES[5] = 14
     g.REAGENT_BAG = 5
+    # from the top left: 12 slots the game laid bottom right (two on the upper row, right) move so the
+    # first in reading order is top left and the short row is the bottom one
+    pts = lua.table_from([lua.table(x=-(j % 10) * 42, y=(j // 10) * 42) for j in range(12)])
+    moves = list(ns.TopLeftOffsets(pts).values())
+    def at(j):   # column from the left, row from the top
+        x, y = -(j % 10) * 42 + moves[j].x, (j // 10) * 42 + moves[j].y
+        return 9 + x / 42, 1 - y / 42
+    assert at(11) == (0, 0) and at(10) == (1, 0) and at(2) == (9, 0) and at(1) == (0, 1) and at(0) == (1, 1), [at(j) for j in range(12)]
     ns.SetupReagentBag(g.ContainerFrameCombinedBags)
     marks, ns.RefreshOneButton = ns.RefreshOneButton, None   # (the mock's frames have no marks of their own)
     ns.Fire("placesChanged")
