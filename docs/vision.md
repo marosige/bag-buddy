@@ -86,14 +86,34 @@ goes to their bank for them, until you send it.
   too (some only in the bags, some only in the bank, some in both, as is logical).
 
 ## Pockets (the playful ruleset)
-Right side tabs of Bank Buddy (name to find: an old WoW-ish word for a bag pocket). A pocket is
-made from anything you have: drop an item on its item slot, or on its category slot (all leather and
-linen). One click: everything in it into the bank, into the bags, or dissolve the pocket. A pocket is
-a filter that packing follows: a big pocket in the bank, a small one in the bags; loot from questing
-goes into its pocket at the bank, or into a sell pocket. Examples: pets and mounts always with me,
-fireworks and drinks, "Deadmines" quest items, dungeon loot I never sell, cloth I collect for an alt.
-In the bag view the pockets are discreet: a window beside the bags with tabs, a toggle (off by
-default).
+Right side of Bank Buddy. A pocket's **kind** says what it is for (owner, 0.1.219): one kind takes
+things out of the bank, the others put things away. Bookmark tabs switch between the kinds; each kind
+has its own WoW-like icon in its own colour (to remember what it is for) and a short description at
+the top of its tab.
+
+| Kind | Does | Colour |
+|---|---|---|
+| **Pouch** | takes it out of the bank into your bags, for the loadouts you tick | green |
+| **Stash** | puts it into the bank at every bank visit; you keep it but never carry it | blue |
+| **Hoard** | collects it in the bank for later, or for another of your characters | bronze |
+| **Coffer** | never sold, never thrown away; stays where it is | purple |
+| *sell kind* (name to pick) | always sold, even what Bag Buddy would keep | gold |
+
+- **Pouches** are many (the tab is a list you build): kits for a loadout or a purpose, e.g. a
+  leatherworking pouch for Crafting, bear tank gear for Dungeons & Raids, cat gear for Questing, a
+  PvP pouch. Packing takes a pouch out for its loadouts and puts it back for the others. A maker
+  helps in a few clicks: "What you wear now" (gear sets), "From a profession" (its tools and the
+  materials of recipes that still give skill), or empty (custom).
+- **The put-away kinds** are simpler: a list each, as is logical.
+- **Hoards** have an owner (whom you collect for): your other characters fill it with what they loot
+  and do not need, and a mailbox offers to send it (the one brain above).
+- **Contents**: two drop slots, one for the item itself, one for its category (all leather).
+- **Conflicts**: a pocket naming the item beats one naming its category. A Coffer combines with the
+  others (an item can be in a Coffer and a Pouch).
+- One click: everything of a pocket into the bank, into the bags, or dissolve it. No sub-pockets: the
+  loadout ticks do that job.
+- In the bag view the pockets are discreet: a window beside the bags with tabs, a toggle (off by
+  default).
 
 **Pockets are the only rule system** (owner, 0.1.216): they replace the Rules tab, group rules, item
 exceptions and the rule popup. Without a pocket Bag Buddy decides by itself. The consumable slot
