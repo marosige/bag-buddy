@@ -556,7 +556,10 @@ function UI.BagSlot(parent, light)
         if self.inv and PickupBagFromSlot then PickupBagFromSlot(self.inv) end
     end)
     local function Put(self)
-        if self.inv and CursorHasItem() and PutItemInBag then PutItemInBag(self.inv) end
+        if not (self.inv and CursorHasItem()) then return end
+        -- (owner, 0.1.335) a bag dropped on a bag that still holds items: Bag Buddy swaps it
+        if ns.SwapBagOnDrop and ns.SwapBagOnDrop(self.bag, self.inv) then return end
+        if PutItemInBag then PutItemInBag(self.inv) end
     end
     b:SetScript("OnReceiveDrag", Put)
     b:SetScript("OnClick", Put)

@@ -136,7 +136,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "Pockets.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BankBuddy.lua", "Merchant.lua", "Mail.lua", "Widget.lua", "Auction.lua", "Money.lua", "BagButton.lua", "BagWindow.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
+          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BagSwap.lua", "BankBuddy.lua", "Merchant.lua", "Mail.lua", "Widget.lua", "Auction.lua", "Money.lua", "BagButton.lua", "BagWindow.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
 
 
 def main():
@@ -1457,6 +1457,17 @@ def main():
     coin = lambda n, kind: "%d|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t" % (n, kind)
     assert ns.WidgetCoins(12345) == "  |cffffffff" + coin(1, "Gold") + " " + coin(23, "Silver") + "|r", ns.WidgetCoins(12345)
     assert ns.WidgetCoins(250) == "  |cffffffff" + coin(2, "Silver") + " " + coin(50, "Copper") + "|r" and ns.WidgetCoins(0) == ""
+    # (owner, 0.1.335) bag swap: the old bag's items into free slots they fit, special bags and the bank last
+    it = lambda fam=0, reag=False: lua.table_from({"family": fam, "reagent": reag})
+    sl = lambda bag, fam=0, reag=False, bank=False: lua.table_from({"bag": bag, "family": fam, "reagent": reag, "bank": bank})
+    moves, left = ns.PlanBagEmpty(lua.table_from([it(), it(reag=True), it(fam=1)]),
+        lua.table_from([sl(9, bank=True), sl(5, reag=True), sl(3, fam=1), sl(1)]))
+    got = [(m.item.family, m.item.reagent, m.to.bag) for m in moves.values()]
+    assert got == [(0, False, 1), (0, True, 5), (1, False, 3)] and left == 0, (got, left)
+    moves, left = ns.PlanBagEmpty(lua.table_from([it(), it()]), lua.table_from([sl(5, reag=True), sl(3, fam=8)]))
+    assert left == 2, "a plain item fits neither a reagent bag nor a special bag"
+    moves, left = ns.PlanBagEmpty(lua.table_from([it(), it()]), lua.table_from([sl(9, bank=True), sl(1)]))
+    assert [m.to.bag for m in moves.values()] == [1, 9] and left == 0
     # (owner, 0.1.332) Bag Buddy's own requests come after the rest, yellow
     ask = lua.table_from({"key": "ignore:0", "text": "Let Bag Buddy sort your Backpack", "tip": "x"})
     assert tasks(asks=lua.table_from([ask]), sell=12, scanAge=3600) == [("sell", "green"), ("ignore:0", "yellow")]

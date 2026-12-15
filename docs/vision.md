@@ -143,7 +143,7 @@ the mob has, a line, right what you would throw away for it. The best choice is 
 Cancel, or untick loot and the right side follows (loot one, throw one, skip the rest). No rules: the
 player thinks there. The same logic can be used elsewhere.
 
-## Swapping a bag (later; owner, 0.1.249: not now, noted)
+## Swapping a bag (owner, 0.1.249: later; built in 0.1.335, BagSwap.lua)
 Changing a bag for another is a chore: empty it, swap it, fill the new one. Bag Buddy does it for
 you: drop the new bag on a bag slot (or pick "Swap this bag"), and it moves the old bag's items into
 your other bags if they fit, else into the bank (with the bank open, a bank bag can be swapped the
