@@ -173,12 +173,43 @@ local function InCapital()
     return false
 end
 
--- (owner, 0.1.315) where your Hearthstone is bound: an inn, so a vendor (the innkeeper) and a mailbox
-local function AtHearth()
-    local bind = GetBindLocation and GetBindLocation()
-    if not bind or bind == "" then return false end
-    for _, f in ipairs({ GetSubZoneText, GetMinimapZoneText, GetZoneText }) do
-        if f and f() == bind then return true end
+-- (owner, 0.1.317) towns outside the capitals, by the subzone or minimap name the game shows (the
+-- English client's; from memory of Classic, not checked on Forever). A mailbox and a vendor apart:
+-- many small camps have a vendor and no mailbox
+local MAIL_TOWNS = {}
+for _, name in ipairs({
+    -- Alliance
+    "Goldshire", "Kharanos", "Thelsamar", "Menethil Harbor", "Lakeshire", "Darkshire", "Sentinel Hill",
+    "Southshore", "Refuge Pointe", "Aerie Peak", "Dolanaar", "Auberdine", "Astranaar", "Theramore Isle",
+    "Nijel's Point", "Feathermoon Stronghold",
+    -- Horde
+    "Razor Hill", "Bloodhoof Village", "The Crossroads", "Camp Taurajo", "Sun Rock Retreat",
+    "Splintertree Post", "Freewind Post", "Shadowprey Village", "Camp Mojache", "Brackenwall Village",
+    "Brill", "The Sepulcher", "Tarren Mill", "Hammerfall", "Kargath", "Stonard", "Grom'gol Base Camp",
+    -- everyone
+    "Booty Bay", "Ratchet", "Gadgetzan", "Everlook", "Cenarion Hold", "Light's Hope Chapel", "Thorium Point",
+}) do MAIL_TOWNS[name] = true end
+
+local VENDOR_TOWNS = {}
+for name in pairs(MAIL_TOWNS) do VENDOR_TOWNS[name] = true end
+for _, name in ipairs({
+    -- starting areas
+    "Northshire Valley", "Northshire Abbey", "Coldridge Valley", "Anvilmar", "Shadowglen", "Aldrassil",
+    "Valley of Trials", "Camp Narache", "Deathknell",
+    -- Alliance camps
+    "Stonetalon Peak", "Thalanaar", "Talrendis Point", "Forest Song", "Chillwind Camp",
+    "Nethergarde Keep", "Morgan's Vigil", "Rut'theran Village",
+    -- Horde camps
+    "Sen'jin Village", "Zoram'gar Outpost", "Malaka'jin", "Valormok", "Bloodvenom Post",
+    "Revantusk Village", "Flame Crest",
+    -- everyone
+    "Marshal's Refuge", "Talonbranch Glade", "Steamwheedle Port",
+}) do VENDOR_TOWNS[name] = true end
+
+local function TownHas(list)
+    for _, f in ipairs({ GetSubZoneText, GetMinimapZoneText }) do
+        local name = f and f()
+        if name and list[name] then return true end
     end
     return false
 end
@@ -187,8 +218,8 @@ local function Here()
     local here = {}
     if InCapital() then
         here.bank, here.auction, here.mail, here.vendor = true, true, true, true
-    elseif AtHearth() then
-        here.vendor, here.mail = true, true
+    else
+        here.mail, here.vendor = TownHas(MAIL_TOWNS), TownHas(VENDOR_TOWNS)
     end
     if at then here[at] = true end
     return here
@@ -491,7 +522,7 @@ ns.On("loaded", function()
     if not ns.Full() then return end
     Create()
     local events = CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "HEARTHSTONE_BOUND", "BAG_UPDATE_DELAYED",
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "BAG_UPDATE_DELAYED",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
