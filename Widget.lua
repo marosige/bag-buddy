@@ -153,7 +153,8 @@ local function Line(i)
     local b = lines[i]
     if b then return b end
     b = CreateFrame("Button", nil, widget)
-    b:SetSize(WIDTH, LINE_H)
+    b:SetHeight(LINE_H)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.dash = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.dash:SetPoint("LEFT", 4, 0)
     b.dash:SetText("-")
@@ -167,6 +168,7 @@ local function Line(i)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(self.task.text, Colour(self.task.colour))
         GameTooltip:AddLine(self.task.tip, 1, 1, 1, true)
+        GameTooltip:AddLine("Right-click: Bag Buddy settings.", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
         self.text:SetTextColor(1, 1, 1)
     end)
@@ -174,7 +176,8 @@ local function Line(i)
         GameTooltip:Hide()
         if self.task then self.text:SetTextColor(Colour(self.task.colour)) end
     end)
-    b:SetScript("OnClick", function(self)
+    b:SetScript("OnClick", function(self, mouse)
+        if mouse == "RightButton" then return ns.OpenWindow("settings") end
         if self.task and self.task.open then ns.OpenWindow(self.task.open) end
     end)
     lines[i] = b
@@ -216,23 +219,33 @@ local function GameSlots(hide)
         b:EnableMouse(not hide)
     end
     Dividers(hide and 0 or 1)
-    local bar, backpack = _G.BagsBar, _G.MainMenuBarBackpackButton
-    local art = bar and bar.BorderArt
-    if art and backpack then
-        art:ClearAllPoints()
-        local around = hide and backpack or bar
-        art:SetPoint("TOPLEFT", around, "TOPLEFT", -6, 6)
-        art:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 5, -5)
-    end
 end
 
--- left of the backpack button, bottoms level; where the player put the bar, the widget follows
-local function Anchor()
+-- where the hidden slots were: from the leftmost one to the backpack (nil: not known)
+local function SlotsLeft()
+    local left
+    for _, b in ipairs(SlotButtons()) do
+        local x = b:IsShown() and tonumber((b:GetLeft()))
+        if x then left = math.min(left or x, x) end
+    end
+    return left
+end
+
+-- (owner, 0.1.307: a panel of its own, part of the action bar) over the place of the hidden slots,
+-- from the leftmost of them to the backpack, bottoms level, as tall as the backpack or more
+local function Anchor(height)
     widget:ClearAllPoints()
     local backpack = _G.MainMenuBarBackpackButton
+    local width = WIDTH
     if backpack and backpack:IsVisible() then
-        widget:SetPoint("BOTTOMRIGHT", backpack, "BOTTOMLEFT", -12, 0)
+        local right = tonumber((backpack:GetLeft()))
+        local left = SlotsLeft()
+        if left and right and right - left > 120 then width = right - left - 4 end
+        local h = tonumber((backpack:GetHeight())) or 0
+        widget:SetSize(width, math.max(height, h))
+        widget:SetPoint("BOTTOMRIGHT", backpack, "BOTTOMLEFT", -4, 0)
     else
+        widget:SetSize(width, height)
         widget:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 12)
     end
 end
@@ -248,16 +261,17 @@ function ns.RefreshWidget()
     if not on then return end
     local tasks = ns.WidgetTasks(State())
     if #tasks == 0 then tasks = { ALL_SET } end
-    Anchor()
-    -- the header on top, the tasks under it (the first task is the most urgent)
-    widget:SetHeight(LINE_H + 4 + #tasks * LINE_H)
+    -- the tasks, the most urgent on top, in the middle of the panel
+    Anchor(#tasks * LINE_H + 12)
+    local top = math.floor(((tonumber((widget:GetHeight())) or 0) - #tasks * LINE_H) / 2)
     for i, t in ipairs(tasks) do
         local b = Line(i)
         b.task = t
         b.text:SetText(t.text)
         b.text:SetTextColor(Colour(t.colour))
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", widget.header, "BOTTOMLEFT", 0, -4 - (i - 1) * LINE_H)
+        b:SetPoint("TOPLEFT", widget, "TOPLEFT", 4, -top - (i - 1) * LINE_H)
+        b:SetPoint("RIGHT", widget, "RIGHT", -4, 0)
         b:Show()
     end
     for i = #tasks + 1, #lines do lines[i]:Hide() end
@@ -280,27 +294,24 @@ local function Create()
     widget:SetFrameStrata("MEDIUM")
     widget:SetFrameLevel(60)
     widget:Hide()
-    local header = CreateFrame("Button", nil, widget)
-    header:SetSize(WIDTH, LINE_H)
-    header:SetPoint("TOPLEFT")
-    header.icon = header:CreateTexture(nil, "ARTWORK")
-    header.icon:SetSize(14, 14)
-    header.icon:SetPoint("LEFT", 0, 0)
-    header.icon:SetTexture("Interface\\AddOns\\BagBuddy\\icon.tga")
-    header.text = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    header.text:SetPoint("LEFT", header.icon, "RIGHT", 4, 0)
-    header.text:SetText("Bag Buddy")
-    header:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText("Bag Buddy")
-        GameTooltip:AddLine("What your bags need, most urgent first.", 1, 1, 1, true)
-        GameTooltip:AddLine("Your bag slots are in the bag window: Show bag slots in its menu.", 0.7, 0.7, 0.7, true)
-        GameTooltip:AddLine("Settings > Your bags turns the widget off and brings the game's bag slots back.", 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
+    -- the panel (owner, 0.1.307): dark, framed like the game's tooltips and the card on the rule
+    -- tabs, the frame in the bar's bronze; it covers the bar's empty slot frames behind it
+    local ok = pcall(function()
+        widget.panel = CreateFrame("Frame", nil, widget, "TooltipBackdropTemplate")
     end)
-    header:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    header:SetScript("OnClick", function() ns.OpenWindow("settings") end)
-    widget.header = header
+    if ok and widget.panel then
+        widget.panel:SetAllPoints()
+        widget.panel:SetFrameLevel(widget:GetFrameLevel())
+        local nine = widget.panel.NineSlice
+        if type(nine) == "table" and nine.SetCenterColor then
+            nine:SetCenterColor(0.04, 0.03, 0.02, 0.96)
+            nine:SetBorderColor(0.75, 0.6, 0.35, 1)
+        end
+    else
+        local bg = widget:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.04, 0.03, 0.02, 0.96)
+    end
 end
 
 local PLACES = {
