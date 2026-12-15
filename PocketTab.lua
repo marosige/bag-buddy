@@ -447,14 +447,26 @@ local function ListWidth(window)
     return width
 end
 
+local HOME_ICON = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave"
+local HOME_ABOUT = "Tell Bag Buddy what you want, item by item or a whole category. Without a pocket, Bag Buddy decides by itself."
+
 -- the intro at the top: icon, name, the line under it (wrapped, never cut)
 local function SetIntro(window, icon, name, about)
     local intro = window.intro
     intro.icon:SetTexture(icon)
     intro.name:SetText(name)
     intro.about:SetWidth(ListWidth(window) - 58 - 24)
+    -- (owner, 0.1.257: the Coffers' line is shorter, the page jumped) as tall as the longest line of
+    -- any kind and of the home screen, the same height on every tab
+    local aboutH = 0
+    local texts = { HOME_ABOUT }
+    for _, entry in ipairs(ns.POCKET_KINDS) do table.insert(texts, entry.about) end
+    for _, text in ipairs(texts) do
+        intro.about:SetText(text)
+        aboutH = math.max(aboutH, tonumber(intro.about:GetStringHeight()) or 14)
+    end
     intro.about:SetText(about)
-    local textH = (tonumber(intro.name:GetStringHeight()) or 16) + 3 + (tonumber(intro.about:GetStringHeight()) or 14)
+    local textH = (tonumber(intro.name:GetStringHeight()) or 16) + 3 + aboutH
     intro.height = math.max(INTRO_H, textH + 14)
     intro:SetHeight(intro.height)
     intro.icon:ClearAllPoints()
@@ -465,9 +477,6 @@ end
 
 -- The home screen (owner, 0.1.252: when no kind is open): what pockets are, each kind with a line
 -- and how much it holds (a click opens it), and the two things Bank Buddy can show
-local HOME_ICON = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave"
-local HOME_ABOUT = "Tell Bag Buddy what you want, item by item or a whole category. Without a pocket, Bag Buddy decides by itself."
-
 local function KindRow(window, entry)
     local row = ns.UI.Row(window.content, 50)
     row.icon = row:CreateTexture(nil, "ARTWORK")
