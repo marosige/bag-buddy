@@ -208,33 +208,37 @@ end
 
 ---------------------------------------------------------------------------
 -- The picker and Pack Bags (owner, 0.1.245: a nicer look; 0.1.259: bottom right, under the pockets,
--- level with the bag slots): the loadouts and the sell run as icons in a row, the one in use framed
--- in gold and lit; under them its name and the button
+-- level with the bag slots; 0.1.261: like the stance bar): the loadouts and the sell run as a row of
+-- action buttons, one checked; the name of that one above the row; Pack Bags beside it
 ---------------------------------------------------------------------------
 
 local SELL = { key = "sell", label = "Sell Run", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
+local STANCE, STANCE_GAP = 28, 4
 
 local function Current()
     return ns.BankSelling and ns.BankSelling() and "sell" or ns.LoadoutMode()
 end
 
-local function Loadout(i, l, count)
-    local b = CreateFrame("Button", nil, packArea)
-    b:SetSize(32, 32)
-    local width = (count - 1) * 40 + 32
-    b:SetPoint("TOPLEFT", packArea, "TOPLEFT", (POCKETS_W - 2 - width) / 2 + (i - 1) * 40, -14)
+local function Loadout(i, l)
+    local b = CreateFrame("CheckButton", nil, packArea)
+    b:SetSize(STANCE, STANCE)
+    b:SetPoint("LEFT", packArea, "TOPLEFT", 14 + (i - 1) * (STANCE + STANCE_GAP), -60)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexture(l.icon)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    b.border = b:CreateTexture(nil, "OVERLAY")
-    b.border:SetPoint("TOPLEFT", -3, 3)
-    b.border:SetPoint("BOTTOMRIGHT", 3, -3)
-    b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    b.glow = b:CreateTexture(nil, "OVERLAY", nil, 1)
-    b.glow:SetAllPoints()
-    b.glow:SetTexture("Interface\\Buttons\\CheckButtonHilight")
-    b.glow:SetBlendMode("ADD")
+    -- the stance bar's look: the quick slot frame, pushed, the checked light, the hover square
+    b:SetNormalTexture("Interface\\Buttons\\UI-Quickslot2")
+    local normal = b:GetNormalTexture()
+    if normal then
+        normal:ClearAllPoints()
+        normal:SetPoint("CENTER")
+        normal:SetSize(STANCE * 64 / 36, STANCE * 64 / 36)
+    end
+    b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+    b:SetCheckedTexture("Interface\\Buttons\\CheckButtonHilight")
+    local checked = b:GetCheckedTexture()
+    if checked then checked:SetBlendMode("ADD") end
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     b:SetScript("OnClick", function()
         if l.key == "sell" then
@@ -243,6 +247,7 @@ local function Loadout(i, l, count)
             ns.SetBankSelling(false)
             ns.SetLoadoutMode(l.key)
         end
+        ns.RefreshBankBuddyTop()   -- (one is always checked: a click on it again keeps it)
     end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -252,11 +257,7 @@ local function Loadout(i, l, count)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    function b:Paint(on)
-        self.border:SetVertexColor(1, 0.82, 0, on and 1 or 0.35)
-        self.glow:SetShown(on)
-        self.icon:SetAlpha(on and 1 or 0.65)
-    end
+    function b:Paint(on) self:SetChecked(on) end
     b.key = l.key
     return b
 end
@@ -270,17 +271,16 @@ function ns.RefreshBankBuddyTop()
 end
 
 local function Picker()
-    local count = #ns.LOADOUTS + 1
-    for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Loadout(i, l, count) end
-    table.insert(loadouts, Loadout(#loadouts + 1, SELL, count))
+    for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Loadout(i, l) end
+    table.insert(loadouts, Loadout(#loadouts + 1, SELL))
+    -- the one in use, by name, above the row (changes with a click)
+    frame.mode = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    frame.mode:SetPoint("BOTTOMLEFT", loadouts[1], "TOPLEFT", 0, 8)
+    frame.mode:SetJustifyH("LEFT")
     local ok, pack = pcall(CreateFrame, "Button", nil, packArea, "UIPanelGoldButtonTemplate")
     if not ok or not pack then pack = CreateFrame("Button", nil, packArea, "UIPanelButtonTemplate") end
-    pack:SetSize(130, 30)
-    pack:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", -12, 12)
-    frame.mode = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.mode:SetPoint("LEFT", packArea, "BOTTOMLEFT", 14, 27)
-    frame.mode:SetPoint("RIGHT", pack, "LEFT", -8, 0)
-    frame.mode:SetJustifyH("LEFT")
+    pack:SetSize(110, 30)
+    pack:SetPoint("RIGHT", packArea, "TOPRIGHT", -12, -60)
     pack:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     pack:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
     pack:SetScript("OnEnter", function(self)
