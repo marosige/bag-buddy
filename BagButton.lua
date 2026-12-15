@@ -2,9 +2,8 @@
 Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button, on the bags and
 on the bank. Click: Pack Bags (with the bank open) or Sort Bags (without it: what goes to the bank
 ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
-On the combined bag the row reads: search box, Pack Bags; the search box starts a bit earlier, in
-the gap the game leaves after the portrait. The loadout is picked in the button's right-click menu
-(owner: it is what the sorting is for).
+The search box stays the game's, where and as wide as the game puts it (owner). The loadout is
+picked in the button's right-click menu (owner: it is what the sorting is for).
 Owner: with Bag Buddy running the bags the game's bag menu has nothing
 left that makes sense (which bag takes what, what the cleanup skips), so the combined bag's icon and
 title open our menu instead: settings, lock slots, then you and your other characters with their
@@ -15,7 +14,6 @@ local ADDON, ns = ...
 
 local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
 local SIZE = 28
-local LEFT = 18   -- how much of the gap after the portrait the search row takes back (combined bag)
 
 local function Tooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -38,7 +36,7 @@ local function Replace(sortButton, name)
     sortButton:SetAlpha(0)
     sortButton:EnableMouse(false)
     b:SetIgnoreParentAlpha(true)
-    b:SetSize(SIZE, SIZE)
+    b:SetSize(SIZE, SIZE)   -- where the game's button is, only the picture is ours
     b:SetPoint("CENTER", sortButton, "CENTER")
     b:SetFrameLevel(sortButton:GetFrameLevel() + 2)
     local icon = b:CreateTexture(nil, "ARTWORK")
@@ -107,6 +105,16 @@ end
 
 local menuButtons
 
+-- as the game's tooltip on a bag's icon: the backpack, its key, "<Click for Bag Settings>"
+local function MenuTooltip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText(_G.BACKPACK_TOOLTIP or "Backpack", 1, 1, 1)
+    local key = GetBindingKey and GetBindingKey("TOGGLEBACKPACK")
+    if key then GameTooltip:AppendText(" |cffffd100(" .. key .. ")|r") end
+    GameTooltip:AddLine(_G.CLICK_BAG_SETTINGS or "<Click for Bag Settings>", 0.1, 1, 0.1)
+    GameTooltip:Show()
+end
+
 -- the combined bag's icon and title (a button that passes its clicks to the icon) open the game's
 -- bag menu: they take no clicks (only EnableMouse: nothing of the game's is written, so nothing is
 -- tainted), and buttons of ours in their place open our menu
@@ -125,36 +133,12 @@ local function TakeBagMenu(frame)
         b:SetFrameLevel((title and title:GetFrameLevel() or frame:GetFrameLevel()) + 2)
         if lit then b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD") end
         b:SetScript("OnClick", function(self) ns.BagMenuOpen(self) end)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText("Bag Buddy")
-            GameTooltip:AddLine("Settings, lock slots, your characters.", 1, 1, 1)
-            GameTooltip:Show()
-        end)
+        b:SetScript("OnEnter", MenuTooltip)
         b:SetScript("OnLeave", HideTooltip)
         table.insert(menuButtons, b)
     end
     Over(frame.PortraitButton, true)
     Over(frame.TitleContainer)
-end
-
--- after the game has placed its search box: wider, into the gap after the portrait
-local function WidenSearch(frame)
-    local box = _G.BagItemSearchBox
-    if not (box and box.anchorBag == frame and box:IsShown()) then return end
-    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return end
-    local width = box:GetWidth()
-    local point, relativeTo, relativePoint, x, y = box:GetPoint(1)
-    -- only the combined bag has room on the left; the backpack's box already starts under the portrait
-    if not (point and width and x > 50) then return end
-    -- the game sets the point again before every call, so the shift never adds up
-    box:SetPoint(point, relativeTo, relativePoint, x - LEFT, y)
-    box:SetWidth(width + LEFT)
-end
-
-local function Watch(frame)
-    if not frame or type(frame.UpdateSearchBox) ~= "function" then return end
-    hooksecurefunc(frame, "UpdateSearchBox", WidenSearch)
 end
 
 local bagButton, bankButton
@@ -188,10 +172,6 @@ ns.On("loaded", function()
     end
     if sort then
         bagButton = Replace(sort, "BagBuddyBagButton")
-        Watch(_G.ContainerFrameCombinedBags)
-        for i = 1, (NUM_CONTAINER_FRAMES or 13) do
-            Watch(_G["ContainerFrame" .. i])
-        end
     end
     SetupBank()
     local events = CreateFrame("Frame")
