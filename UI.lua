@@ -461,16 +461,66 @@ end
 
 UI.CONTROL_X = 340
 
--- big: the main switch (owner, 0.1.228: who runs your bags must stand out): a larger icon, label and
--- control
-UI.BIG_CONTROL_X, UI.BIG_SCALE = 290, 1.2
+-- a big choice (owner, 0.1.234: the main switch, two side by side): icon, title, a few lines of what
+-- it means, and the mark of the one that is on (the game's ready check tick, a gold frame)
+function UI.ChoiceCard(parent, icon, title)
+    local card = CreateFrame("Button", nil, parent)
+    card:SetHeight(84)
+    local bg = card:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.3)
+    card:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+    card:GetHighlightTexture():SetAlpha(0.15)
+    card.selected = card:CreateTexture(nil, "BACKGROUND", nil, 1)
+    card.selected:SetAllPoints()
+    if ns.SetAtlas(card.selected, "auctionhouse-ui-row-select") then
+        card.selected:SetBlendMode("ADD")
+    else
+        card.selected:SetColorTexture(1, 0.82, 0, 0.08)
+    end
+    -- a thin gold frame around the one that is on
+    card.frame = {}
+    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+        { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+        local t = card:CreateTexture(nil, "BORDER")
+        t:SetColorTexture(1, 0.82, 0, 0.8)
+        t:SetPoint(side[1])
+        t:SetPoint(side[2])
+        if side[3] then t:SetWidth(1) else t:SetHeight(1) end
+        card.frame[i] = t
+    end
+    card.icon = card:CreateTexture(nil, "ARTWORK")
+    card.icon:SetSize(36, 36)
+    card.icon:SetPoint("TOPLEFT", 10, -10)
+    card.icon:SetTexture(icon)
+    card.check = card:CreateTexture(nil, "OVERLAY")
+    card.check:SetSize(20, 20)
+    card.check:SetPoint("TOPRIGHT", -6, -6)
+    card.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    card.title = UI.Text(card, "GameFontNormalLarge")
+    card.title:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 10, -1)
+    card.title:SetPoint("RIGHT", card.check, "LEFT", -4, 0)
+    card.title:SetText(title)
+    card.about = UI.Text(card, "GameFontHighlightSmall")
+    card.about:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -4)
+    card.about:SetPoint("RIGHT", -10, 0)
+    card.about:SetWordWrap(true)
+    card.about:SetJustifyV("TOP")
+    function card:SetActive(on, note)
+        self.selected:SetShown(on)
+        self.check:SetShown(on)
+        for _, t in ipairs(self.frame) do t:SetShown(on) end
+        self.title:SetFontObject(on and "GameFontNormalLarge" or "GameFontDisableLarge")
+        self.icon:SetDesaturated(not on)
+        self.icon:SetAlpha(on and 1 or 0.7)
+    end
+    return card
+end
 
-function UI.SettingRow(parent, label, icon, big)
+function UI.SettingRow(parent, label, icon)
     local row = CreateFrame("Frame", nil, parent)
-    row.big = big
-    local textX = big and 52 or 34
-    local controlX = big and UI.BIG_CONTROL_X or UI.CONTROL_X
-    row.height = big and 52 or 34
+    local textX, controlX = 34, UI.CONTROL_X
+    row.height = 34
     row:SetHeight(row.height)
     row:EnableMouse(true)
     local hover = row:CreateTexture(nil, "BACKGROUND")
@@ -478,10 +528,10 @@ function UI.SettingRow(parent, label, icon, big)
     hover:SetColorTexture(1, 1, 1, 0.06)   -- (the Settings panel's own hover)
     hover:Hide()
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(big and 34 or 18, big and 34 or 18)
+    row.icon:SetSize(18, 18)
     row.icon:SetPoint("LEFT", 8, 0)
     if icon then icon(row.icon) end
-    local labelFont = big and "GameFontNormalLarge" or "GameFontNormal"
+    local labelFont = "GameFontNormal"
     row.label = UI.Text(row, labelFont)
     row.label:SetPoint("LEFT", textX, 0)
     row.label:SetWidth(controlX - textX - 8)
@@ -493,29 +543,23 @@ function UI.SettingRow(parent, label, icon, big)
     -- a grey line under the label (the row gets taller); off = not available, the line says why
     function row:About(text, off)
         if not self.about then
-            self.about = UI.Text(self, big and "GameFontHighlightSmall" or "GameFontDisableSmall")
-            self.about:SetPoint("TOPLEFT", self, "TOPLEFT", textX, big and -32 or -24)
+            self.about = UI.Text(self, "GameFontDisableSmall")
+            self.about:SetPoint("TOPLEFT", self, "TOPLEFT", textX, -24)
             self.about:SetWidth(controlX - textX - 8)
             self.label:ClearAllPoints()
-            self.label:SetPoint("TOPLEFT", textX, big and -10 or -8)
-            self.height = big and 62 or 44
+            self.label:SetPoint("TOPLEFT", textX, -8)
+            self.height = 44
             self:SetHeight(self.height)
         end
         self.about:SetText(text)
-        self.label:SetFontObject(off and (big and "GameFontDisableLarge" or "GameFontDisable") or labelFont)
+        self.label:SetFontObject(off and "GameFontDisable" or labelFont)
         self.icon:SetDesaturated(off and true or false)
         if self.control and self.control.SetEnabled then self.control:SetEnabled(not off) end
     end
     function row:Control(control, width)
         control:SetParent(self)
         control:ClearAllPoints()
-        if big then
-            -- (offsets count in the control's own scale)
-            control:SetScale(UI.BIG_SCALE)
-            control:SetPoint("LEFT", self, "LEFT", controlX / UI.BIG_SCALE, 0)
-        else
-            control:SetPoint("LEFT", self, "LEFT", controlX, 0)
-        end
+        control:SetPoint("LEFT", self, "LEFT", controlX, 0)
         control:HookScript("OnEnter", Enter)
         control:HookScript("OnLeave", Leave)
         self.control = control

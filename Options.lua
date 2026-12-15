@@ -23,13 +23,7 @@ local view   -- the loadout the Packing tab shows
 
 -- full = only when Bag Buddy runs the bags; when(view): shown only then; about(mode): the grey line
 local SETTINGS = {
-    bags = { label = "Your bags",
-        about = function(mode)
-            if mode == "full" then return "Bag Buddy packs, sorts and sells your bags" end
-            local other = ns.OtherBagAddon()
-            if other then return other .. " runs them. Bag Buddy adds the clean-up lists" end
-            return "The game's bags. Bag Buddy adds the clean-up lists"
-        end },
+    bags = { label = "Who runs your bags" },   -- (two cards: ModeCards)
     showCoin = { full = true, label = "Marks on your bags",
         about = function() return "Where each item goes, in its corner" end },
     bagStart = { full = true, label = "Your bags start",
@@ -80,7 +74,6 @@ local PAGES = {
         { title = "Your items", keys = { "order", "kept" } },
     } },
 }
-local MODES = { { "full", "Bag Buddy" }, { "sidekick", "Sidekick (the game's or another addon's)" } }
 
 -- left of each setting's text: the mark or button it turns on (a game file, else the next one)
 local function Coin(t)
@@ -151,18 +144,39 @@ local function AHShareDropdown(parent)
     end)
 end
 
--- who runs your bags: Bag Buddy, or the game / another addon (next to another bag addon, a button instead)
-local function BagsDropdown(parent, pick)
-    return ns.UI.Dropdown(parent, 170, function(_, root)
-        for _, m in ipairs(MODES) do
-            root:CreateRadio(m[2], function() return (ns.db.nextLevel or ns.Mode()) == m[1] end,
-                function() pick(m[1]) end)
-        end
-    end, function()
-        for _, m in ipairs(MODES) do
-            if m[1] == (ns.db.nextLevel or ns.Mode()) then return m[2] end
+-- who runs your bags (owner, 0.1.234): two cards side by side, the one that is on marked. Next to
+-- another bag addon Sidekick is on by itself; the Bag Buddy card offers to turn that addon off
+local function ModeCards(parent, pick)
+    local box = CreateFrame("Frame", nil, parent)
+    box.height = 96
+    box:SetHeight(box.height)
+    local full = ns.UI.ChoiceCard(box, "Interface\\AddOns\\BagBuddy\\icon.tga", "Bag Buddy")
+    full:SetPoint("TOPLEFT", 4, -6)
+    full:SetPoint("RIGHT", box, "CENTER", -5, 0)
+    local side = ns.UI.ChoiceCard(box, "Interface\\Icons\\INV_Misc_Bag_08", "Sidekick")
+    side:SetPoint("TOPLEFT", box, "TOP", 5, -6)
+    side:SetPoint("RIGHT", -4, 0)
+    full:SetScript("OnClick", function()
+        if ns.OtherBagAddon() then
+            StaticPopup_Show("BAGBUDDY_TAKE_OVER", ns.OtherBagAddon())
+        else
+            pick("full")
         end
     end)
+    side:SetScript("OnClick", function()
+        if not ns.OtherBagAddon() then pick("sidekick") end
+    end)
+    -- (the settings' Layout calls this with the mode picked)
+    function box:About(mode)
+        local other = ns.OtherBagAddon()
+        full.about:SetText(other and ("Click to turn " .. other .. " off and let Bag Buddy pack, sort and sell your bags.")
+            or "Packs, sorts and sells your bags, made for your class, level and professions.")
+        side.about:SetText((other and (other .. " runs your bags.") or "The game's bags, or another bag addon.")
+            .. " Bag Buddy adds the Clean Up list and the loot swap.")
+        full:SetActive(mode == "full")
+        side:SetActive(mode ~= "full")
+    end
+    return box
 end
 
 local STARTS = { { "topleft", "Top left (Bag Buddy)" }, { "game", "Bottom right (the game's)" } }
@@ -383,7 +397,11 @@ local function Create(page)
                     if first then table.insert(list, section.header) end
                     first = false
                     local about = SETTINGS[row.key].about
-                    if about then row:About(about(mode)) end
+                    if row.key == "bags" then
+                        row:About(mode)
+                    elseif about then
+                        row:About(about(mode))
+                    end
                     table.insert(list, row)
                 end
             end
@@ -421,19 +439,17 @@ local function Create(page)
         local rows = {}
         for _, key in ipairs(section.keys) do
             local c = SETTINGS[key]
-            local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end,
-                key == "bags")
+            local row
             if key == "bags" then
-                if ns.OtherBagAddon() then
-                    local take = ns.UI.Button(row, "Use Bag Buddy", 150, 22)
-                    take:SetScript("OnClick", function() StaticPopup_Show("BAGBUDDY_TAKE_OVER", ns.OtherBagAddon()) end)
-                    row:Control(take)
-                else
-                    Add(row, BagsDropdown(row, function(mode)
-                        ns.PickLevel(mode)
-                        Pending()
-                    end))
-                end
+                row = ModeCards(f.content, function(mode)
+                    ns.PickLevel(mode)
+                    Pending()
+                end)
+            else
+                row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
+            end
+            if key == "bags" then
+                -- (the cards)
             elseif key == "ahShare" then
                 Add(row, AHShareDropdown(row))
             elseif key == "bagStart" then
