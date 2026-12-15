@@ -57,34 +57,41 @@ function ns.PocketIcon(kind)
     end
 end
 
--- the kind's picture on a texture: the sack in its colour, the badge bottom right (kind nil: the
--- sack as it is, the pockets' own picture)
+-- the kind's picture on a texture (owner, 0.1.273: the picture of what happens, big; the colour
+-- stays as a backing and a frame around it). kind nil: the sack, the pockets' own picture
 function ns.SetPocketIcon(tex, kind)
     local k = kind and ns.POCKET_KIND[kind]
-    tex:SetTexture(ns.POCKET_SACK)
-    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    if tex.SetDesaturated then tex:SetDesaturated(k ~= nil) end
-    if k then
-        local c = k.color
-        tex:SetVertexColor(math.min(1, c[1] * 1.25), math.min(1, c[2] * 1.25), math.min(1, c[3] * 1.25))
-    else
-        tex:SetVertexColor(1, 1, 1)
+    local parent = tex:GetParent()
+    local back, frame = tex.bagBuddyBack, tex.bagBuddyFrame
+    if k and not back then
+        back = parent:CreateTexture(nil, "BACKGROUND", nil, 7)
+        back:SetAllPoints(tex)
+        frame = parent:CreateTexture(nil, "OVERLAY", nil, 6)
+        frame:SetPoint("TOPLEFT", tex, "TOPLEFT", -1, 1)
+        frame:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", 1, -1)
+        frame:SetTexture("Interface\\Common\\WhiteIconFrame")
+        tex.bagBuddyBack, tex.bagBuddyFrame = back, frame
+        -- (the picture above the backing)
+        if tex.GetDrawLayer and tex:GetDrawLayer() == "BACKGROUND" then tex:SetDrawLayer("ARTWORK") end
     end
-    local badge = tex.bagBuddyBadge
-    if not badge then
-        if not k then return end
-        badge = tex:GetParent():CreateTexture(nil, "OVERLAY", nil, 7)
-        tex.bagBuddyBadge = badge
+    if tex.bagBuddyBadge then tex.bagBuddyBadge:Hide() end   -- (0.1.266's small picture)
+    tex:SetVertexColor(1, 1, 1)
+    if tex.SetDesaturated then tex:SetDesaturated(false) end
+    if not k then
+        tex:SetTexture(ns.POCKET_SACK)
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        if back then back:Hide() frame:Hide() end
+        return
     end
-    if not k then return badge:Hide() end
-    local size = tonumber(tex:GetWidth()) or 0
-    if size < 8 then size = 20 end
-    size = math.floor(size * 0.6 + 0.5)
-    badge:ClearAllPoints()
-    badge:SetSize(size, size)
-    badge:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", math.floor(size * 0.2), -math.floor(size * 0.2))
-    badge:SetTexture(ns.PocketIcon(kind))
-    badge:Show()
+    local path = ns.PocketIcon(kind)
+    tex:SetTexture(path)
+    -- (icons have a border to cut; the minimap and button pictures sit on nothing)
+    if path:find("\\Icons\\", 1, true) then tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) else tex:SetTexCoord(0, 1, 0, 1) end
+    local c = k.color
+    back:SetColorTexture(c[1] * 0.45, c[2] * 0.45, c[3] * 0.45, 0.9)
+    frame:SetVertexColor(c[1], c[2], c[3], 1)
+    back:Show()
+    frame:Show()
 end
 
 -- the kind's name in its colour
