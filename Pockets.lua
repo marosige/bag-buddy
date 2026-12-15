@@ -257,6 +257,8 @@ local function Store()
         -- (a Send list always has whom: no Other one)
         local found = k.picks
         for _, p in ipairs(s.list) do
+            -- (one made before: an ordinary list now, to rename or delete)
+            if p.kind == k.key and p.fixed and k.picks then p.fixed = nil end
             if p.kind == k.key and p.fixed then found = true break end
         end
         if not found then

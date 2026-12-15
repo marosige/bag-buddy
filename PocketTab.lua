@@ -396,6 +396,43 @@ function ns.Friends()
             table.insert(list, f)
         end
     end
+    -- (owner, 0.1.286: the friends list alone was empty) Battle.net friends playing WoW, by the
+    -- character they are on; the ones seen before stay listed (db.bnetSeen), offline
+    local listed = {}
+    for _, f in ipairs(list) do listed[f.name] = true end
+    local me = GetRealmName and GetRealmName()
+    ns.db.bnetSeen = ns.db.bnetSeen or {}
+    local count = BNGetNumFriends and BNGetNumFriends() or 0
+    for i = 1, count do
+        local account = C_BattleNet and C_BattleNet.GetFriendAccountInfo and C_BattleNet.GetFriendAccountInfo(i)
+        local game = account and account.gameAccountInfo
+        if game and game.isOnline and game.characterName and game.characterName ~= ""
+            and (not BNET_CLIENT_WOW or game.clientProgram == BNET_CLIENT_WOW)
+            and (not WOW_PROJECT_ID or not game.wowProjectID or game.wowProjectID == WOW_PROJECT_ID) then
+            local name = game.characterName
+            if game.realmName and game.realmName ~= "" and me and game.realmName ~= me then
+                name = name .. "-" .. game.realmName:gsub("%s", "")
+            end
+            ns.db.bnetSeen[name] = { class = byName[game.className or ""], level = game.characterLevel,
+                faction = game.factionName }
+            if not listed[name] then
+                listed[name] = true
+                local seen = ns.db.bnetSeen[name]
+                table.insert(list, { name = name, class = seen.class, level = seen.level, online = true })
+            end
+        end
+    end
+    for name, seen in pairs(ns.db.bnetSeen) do
+        if not listed[name] then
+            listed[name] = true
+            table.insert(list, { name = name, class = seen.class, level = seen.level, online = false })
+        end
+    end
+    for _, f in ipairs(list) do
+        if f.class or (f.level or 0) > 0 then
+            ns.db.friendInfo[f.name] = { class = f.class, level = (f.level or 0) > 0 and f.level or nil }
+        end
+    end
     table.sort(list, function(a, b)
         if (a.online and true or false) ~= (b.online and true or false) then return a.online end
         return a.name < b.name
