@@ -22,7 +22,7 @@ Not a second Bagnon: no lockable slots, no sort that copies the game's. Who want
   button) and the loot swap. No selling, no sorting, no locks; you set your bags up yourself. A small
   "Try the full experience" button opens the setup wizard: which bag addons to turn off, and that an
   AH addon (Auctionator...) and Bag Buddy each need their own scan (we suggest the game's auction
-  house with Bag Buddy's scan).
+  house with Bag Buddy's scan). Nothing else in this mode (owner): the rest is what other addons do.
 - **Full mode** (Bag Buddy runs the bags and the bank). **Things happen on your press.** Full
   automation is a setting: opening the bank packs, opening the bags sorts, a vendor sells, each only
   after you have left the bags alone for a while (default 10 s; 0 to never wait, or never). Even
@@ -62,7 +62,11 @@ goes to their bank for them, until you send it.
 - Setting "Show bag slots" (off by default): under the reagent bag a row with your bags, exactly the
   game's bag bar (the real one if possible), to rearrange your bags.
 - The key bag is always open, under the reagent bag (side by side when they fit).
-- Left of the bag icon (where the other bag buttons were): the **Bag Buddy widget** (see below).
+- Left of the bag icon, where the game's bag bar was: the **Bag Buddy widget** (see below). Forever's
+  bar (wow-ui-source `forever`, `Blizzard_MainMenuBarBagButtons/Camelot`): `MainMenuBarBackpackButton`,
+  `BagSlotCluster` (the four bags), `CharacterReagentBag0Slot`, and `KeyRingButton` left of it (shown
+  when `C_ActionBar.ShouldShowKeyring()`). A hunter has nothing extra there: a quiver or ammo pouch
+  is a bag in one of the four slots, the ammo itself sits in the character window (`CharacterAmmoSlot`).
 - The view of bags you are not carrying (other characters, bank): the header switches tabs (backpack,
   bank, guild bank: shown only, never counted, it changes too fast) and characters (the text right of
   the icon).
