@@ -129,6 +129,25 @@ function UI.CopyBox(parent, width, hint)
     box:SetFontObject("GameFontHighlightSmall")
     box.url = ""
     if box.Instructions then box.Instructions:SetText(hint) end
+    -- inside the box, at its right end: which keys copy the link, then "Copied" once you did
+    local mac = IsMacClient and IsMacClient()
+    local keys = mac and "Cmd+C" or "Ctrl+C"
+    box.copyHint = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    box.copyHint:SetPoint("RIGHT", -6, 0)
+    box.copyHint:Hide()
+    box:SetTextInsets(0, 92, 0, 0)
+    local function Hint(copied)
+        box.copyHint:SetText(copied and "|cff40c040Copied|r" or (keys .. " to copy"))
+        box.copyHint:SetShown(box.url ~= "")
+    end
+    box:HookScript("OnKeyDown", function(_, key)
+        local held = (mac and IsMetaKeyDown and IsMetaKeyDown()) or (IsControlKeyDown and IsControlKeyDown())
+        if key == "C" and held and box.url ~= "" then
+            Hint(true)
+            local url = box.url
+            C_Timer.After(1.5, function() if box.url == url then Hint(false) end end)
+        end
+    end)
     box:SetScript("OnTextChanged", function(self, byUser)
         if byUser and self:GetText() ~= self.url then
             self:SetText(self.url)
@@ -145,7 +164,9 @@ function UI.CopyBox(parent, width, hint)
     end)
     box.rows = {}
     function box:Fill(url)
+        local same = self.url == url
         self.url = url
+        if not same then Hint(false) end
         self:SetText(url)
         self:SetCursorPosition(0)
         self:SetFocus()
