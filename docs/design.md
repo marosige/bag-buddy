@@ -80,7 +80,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
 - **Bags and bank**: one Bag Buddy button in the place of the game's cleanup button (Pack Bags). Bank
   closed: left click sorts the bags, right click opens Quest Items to Throw Away when there is something to throw
   away, else Make Room. Bank open: left click packs (what belongs in the bank goes in, what the
-  loadout wants comes out, both sorted); right click has Pack Bags, Sell Run, loadout and locks. A mode
+  loadout wants comes out, both sorted); right click has Pack Bags, Sell Run and the loadout. A mode
   picker (Questing, Dungeons & Raids, Crafting, Selling) sits between the bank's search box and Pack Bags. Bottom
   left: what selling everything (bags and bank) would bring. The menu under the combined bag's icon has the settings, lock slots, the
   loadout and your characters' bags and banks.

@@ -234,11 +234,6 @@ local function ShowMenu(owner)
                 function() return ns.LoadoutMode() == l.key end,
                 function() ns.SetLoadoutMode(l.key) end)
         end
-        root:CreateDivider()
-        root:CreateCheckbox("Lock slots",
-            function() return ns.lockMode end,
-            function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
-        root:CreateButton("Open Bag Buddy", function() ns.OpenWindow("items") end)
     end)
 end
 
