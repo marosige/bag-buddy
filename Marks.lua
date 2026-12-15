@@ -225,6 +225,18 @@ local function RefreshButton(button)
     local e = ns.Full() and (ns.db.showCoin or ns.pocketKind) and ns.PlaceOf(bag, slot)
     ns.ShowMarks(button, ns.db.showCoin and e or nil, button.GetBankTabID ~= nil)
     if ns.Full() then ns.ShowPocketBorder(button, e or nil) end
+    -- (owner, 0.1.336) a bag that holds items dropped on an empty slot: Bag Buddy takes it off
+    -- (after the game's own handler, which refuses it and leaves it on the cursor)
+    if not button.bagBuddyDropHooked and button.HookScript and not button.GetBankTabID then
+        button.bagBuddyDropHooked = true
+        local function Dropped(self)
+            if not CursorHasItem() or not ns.TakeOffBagOnDrop then return end
+            local b, s = BagSlot(self)
+            if b then ns.TakeOffBagOnDrop(b, s) end
+        end
+        button:HookScript("OnReceiveDrag", Dropped)
+        button:HookScript("OnClick", Dropped)
+    end
     if not button.bagBuddyDimHooked and button.SetMatchesSearch then
         button.bagBuddyDimHooked = true
         hooksecurefunc(button, "SetMatchesSearch", Dim)

@@ -1,5 +1,6 @@
 --[[
-Bag Buddy - swapping a bag (owner, 0.1.335; docs/vision.md "Swapping a bag").
+Bag Buddy - swapping a bag (owner, 0.1.335; docs/vision.md "Swapping a bag"), and taking one off
+(0.1.336: drag a bag that holds items onto an empty slot of your bags).
 
 Drop a new bag on a bag slot whose bag still holds items (Bank Buddy's row, the bag window's "Show
 bag slots"): the game would refuse it. Bag Buddy moves the old bag's items into your other bags (and
@@ -181,7 +182,30 @@ local function Step()
     if run.time > run.limit then return Stop("the game did not answer in time") end
     if run.phase == "empty" then
         if MoveOne(run.queue) and Settled() and Used(run.bag) == 0 then
-            run.phase, run.limit, run.doneAt = "swap", run.time + TIMEOUT, nil
+            run.phase, run.limit, run.doneAt = run.target and "off" or "swap", run.time + TIMEOUT, nil
+        end
+    elseif run.phase == "off" then
+        -- (owner, 0.1.336) the emptied bag into the slot it was dropped on
+        if not run.put then
+            if C_Container.GetContainerItemInfo(run.target.bag, run.target.slot) then
+                return Stop("that slot is taken now")
+            end
+            if PickupBagFromSlot then PickupBagFromSlot(run.inv) end
+            C_Container.PickupContainerItem(run.target.bag, run.target.slot)
+            if CursorHasItem() then
+                ClearCursor()
+                return Stop("the game did not take the bag off")
+            end
+            run.put = true
+        elseif not GetInventoryItemID("player", run.inv) then
+            local banked = 0
+            for _, m in ipairs(run.moved) do
+                if m.to.bank then banked = banked + 1 end
+            end
+            ns.Print("bag taken off: " .. (run.oldName or "the bag") .. "."
+                .. (banked > 0 and (" " .. banked .. (banked == 1 and " item went" or " items went") .. " to the bank.") or ""))
+            Stop()
+            if ns.StartSort then ns.StartSort("bags") end
         end
     elseif run.phase == "swap" then
         if not run.put then
@@ -266,6 +290,48 @@ function ns.SwapBagOnDrop(bag, inv)
     if classID ~= (Enum.ItemClass and Enum.ItemClass.Container or 1) then return false end
     if not GetInventoryItemID("player", inv) or Used(bag) == 0 then return false end
     return Start(bag, inv, fromBag, fromSlot)
+end
+
+-- (owner, 0.1.336) an equipped bag dragged off its slot and dropped on an empty slot of your bags:
+-- the game refuses a bag that holds items. Bag Buddy moves them into your other bags (the open bank
+-- too), not into the slot it was dropped on, then puts the bag there and sorts. Called after the
+-- game's own handler, with the bag still on the cursor
+function ns.TakeOffBagOnDrop(toBag, toSlot)
+    if not (ns.Full and ns.Full()) or run or not toBag then return false end
+    if InCombatLockdown() or (ns.PackBusy and ns.PackBusy()) then return false end
+    if not (CursorHasItem() and C_Cursor and C_Cursor.GetCursorItem) then return false end
+    local loc = C_Cursor.GetCursorItem()
+    if not (loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot()) then return false end
+    local inv = loc:GetEquipmentSlot()
+    local bag
+    for _, b in ipairs(ns.CarriedBags()) do
+        if b ~= 0 and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(b) == inv then bag = b end
+    end
+    if not bag or bag == toBag or Used(bag) == 0 then return false end
+    if C_Container.GetContainerItemInfo(toBag, toSlot) then return false end
+    local items = {}
+    for slot = 1, Slots(bag) do
+        local it = Item(bag, slot)
+        if it then table.insert(items, it) end
+    end
+    local free = {}
+    for _, d in ipairs(FreeSlots(bag, true)) do
+        if not (d.bag == toBag and d.slot == toSlot) then table.insert(free, d) end
+    end
+    local moves, left = ns.PlanBagEmpty(items, free)
+    ClearCursor()
+    if left > 0 then
+        ns.Print("taking the bag off: " .. left .. (left == 1 and " item does not" or " items do not")
+            .. " fit anywhere else" .. ((ns.BankOpen and ns.BankOpen()) and "" or " (at the bank they would go there)")
+            .. ". Make room first.")
+        return true
+    end
+    run = { bag = bag, inv = inv, target = { bag = toBag, slot = toSlot }, phase = "empty", queue = {},
+        moved = moves, time = 0, limit = TIMEOUT + #moves * STEP,
+        oldName = C_Container.GetBagName and C_Container.GetBagName(bag) }
+    for _, m in ipairs(moves) do table.insert(run.queue, m) end
+    driver:SetScript("OnUpdate", OnUpdate)
+    return true
 end
 
 function ns.BagSwapBusy() return run ~= nil end
