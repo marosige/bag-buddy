@@ -544,7 +544,9 @@ def main():
     assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["quest"])], mode="raid") == "bank"
     # the put-away kinds: bank, bank, sold; not living in the loadout: Bag Buddy decides
     assert placed(cloth(), pockets=[pocket("stash", [2589])]) == "bank"
-    assert placed(cloth(), pockets=[pocket("hoard", [2589])]) == "bank"
+    assert placed(cloth(), pockets=[pocket("hoard", [2589])]) == "bank", "a Send list with no one: in the bank"
+    e = cloth()
+    assert placed(e, pockets=[pocket("hoard", [2589], owner="Bob")]) == "send" and e.sendTo == "Bob" and e.sendName, "sent to a friend"
     assert placed(item(itemID=2589, cls=7, sub=5, quality=1), pockets=[pocket("trade", [2589])]) == "sell"
     assert placed(cloth(), pockets=[pocket("stash", [2589], live=["raid"])]) == "sell", "not living here"
     # the item beats its category; a Pouch beats the put-away kinds at the same level
@@ -566,8 +568,8 @@ def main():
     assert tuple(ns.PocketOfKind(pk, "trade", 2589, grp, "quest")) == (True, True)
     assert tuple(ns.PocketOfKind(lua.table_from([pocket("pouch", [2589], live=["raid"])]), "pouch", 2589, grp, "quest")) == (True, False)
     assert tuple(ns.PocketOfKind(pk, "pouch", 2589, grp, "quest")) == (False, False)
-    # every kind has its Other pocket, never dissolved; Keep = the Coffer's Other
-    assert len(ns.Pockets()) == 5 and ns.PocketsOf("trade")[1].fixed
+    # every kind has its Other pocket (a Send list has whom: none), never dissolved; Keep = the Coffer's Other
+    assert len(ns.Pockets()) == 4 and ns.PocketsOf("trade")[1].fixed and len(ns.PocketsOf("hoard")) == 0
     ns.DeletePocket(ns.OtherPocket("stash"))
     assert ns.OtherPocket("stash")
     ns.SetKept(2589, True)
@@ -579,7 +581,7 @@ def main():
     assert ns.PocketsOf("stash")[2]["fixed"] and not ns.PocketsOf("stash")[1]["fixed"], "the Other pocket comes last"
     for q in list(ns.Pockets().values()):
         ns.DeletePocket(q)
-    assert len(ns.Pockets()) == 5
+    assert len(ns.Pockets()) == 4
     print("ok: pockets")
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction

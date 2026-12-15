@@ -945,9 +945,10 @@ function ns.Decide(entries, ctx)
         -- what another of your characters can use goes to them instead of being sold (owner, 0.1.267)
         local to, name, sendWhy = ns.SendTo(e, ctx)
         if to then
-            e.place, e.reason = "send", sendWhy
+            e.place, e.reason, e.sendTo, e.sendName = "send", sendWhy, to, name
+        elseif e.place ~= "send" then
+            e.sendTo, e.sendName = nil, nil
         end
-        e.sendTo, e.sendName = to, name
         local why
         if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
         if why and not e.yours then e.reason = e.reason .. " " .. why end

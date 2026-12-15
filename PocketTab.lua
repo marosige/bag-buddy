@@ -354,18 +354,65 @@ OpenMenu = function(owner, p)
         end
         if p.kind == "hoard" then
             root:CreateDivider()
-            root:CreateTitle("Collect for")
-            root:CreateRadio("Later (yourself)", function() return p.owner == nil end,
-                function() ns.SetPocketOwner(p, nil) end)
+            root:CreateTitle("Send to")
+            local mine = false
             for _, c in ipairs(ns.OtherCharacters()) do
+                if p.owner == c.key then mine = true end
                 root:CreateRadio(c.name, function() return p.owner == c.key end,
                     function() ns.SetPocketOwner(p, c.key) end)
             end
+            local friend = p.owner and not mine and p.owner or nil
+            root:CreateRadio(friend and (friend .. " (a friend)") or "Someone else...",
+                function() return friend ~= nil end,
+                function() ns.AskFriend(function(name) ns.SetPocketOwner(p, name) end) end)
         end
         if not p.fixed then
             root:CreateDivider()
             root:CreateButton("Delete", function() StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name) end)
         end
+    end)
+end
+
+-- whom a Send list goes to (owner, 0.1.269: picked when it is made): your other characters, or a
+-- friend's name typed in. done(key, name): key is the character key, or the friend's name
+StaticPopupDialogs["BAGBUDDY_SEND_TO"] = {}
+for k, v in pairs(StaticPopupDialogs["BAGBUDDY_NEW_POCKET"]) do StaticPopupDialogs["BAGBUDDY_SEND_TO"][k] = v end
+StaticPopupDialogs["BAGBUDDY_SEND_TO"].text = "Send to (a friend's character name):"
+
+function ns.AskFriend(done)
+    making = done
+    if not StaticPopup_Show("BAGBUDDY_SEND_TO") then making = nil end
+end
+
+function ns.AskRecipient(anchor, done)
+    local others = ns.OtherCharacters()
+    if not (MenuUtil and MenuUtil.CreateContextMenu) or #others == 0 then
+        return ns.AskFriend(function(name) done(name, name) end)
+    end
+    MenuUtil.CreateContextMenu(anchor, function(_, root)
+        root:CreateTitle("Send to")
+        for _, c in ipairs(others) do
+            root:CreateButton(c.name, function() done(c.key, c.name) end)
+        end
+        root:CreateDivider()
+        root:CreateButton("Someone else...", function()
+            C_Timer.After(0, function() ns.AskFriend(function(name) done(name, name) end) end)
+        end)
+    end)
+end
+
+-- a new list of a kind; then after(p). A Send list asks whom first, and is named after them
+function ns.NewPocketFor(kind, anchor, after)
+    if ns.POCKET_KIND[kind].picks then
+        return ns.AskRecipient(anchor, function(key, name)
+            local p = ns.NewPocket(kind, name)
+            ns.SetPocketOwner(p, key)
+            if after then after(p) end
+        end)
+    end
+    ns.AskPocketName(kind, function(name)
+        local p = ns.NewPocket(kind, name)
+        if after then after(p) end
     end)
 end
 
@@ -383,7 +430,9 @@ function ns.PocketMenu(owner, itemID)
         root:CreateDivider()
         for _, k in ipairs(ns.POCKET_KINDS) do
             root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. " list", function()
-                ns.AskPocketName(k.key, function(name) ns.PocketAdd(ns.NewPocket(k.key, name), itemID) end)
+                C_Timer.After(0, function()
+                    ns.NewPocketFor(k.key, owner, function(p) ns.PocketAdd(p, itemID) end)
+                end)
             end)
         end
     end)
@@ -562,8 +611,9 @@ Refresh = function(window)
         h.pocket = p
         ns.SetPocketIcon(h.icon, kind)
         h.name:SetText(ns.PocketKindText(kind, p.name))
-        local owner = p.kind == "hoard" and p.owner and ns.Context().Name(p.owner)
-        h.owner:SetText(p.kind == "hoard" and ("for " .. (owner or "later")) or "")
+        -- (a Send list: whom, when its name does not say it)
+        local to = p.kind == "hoard" and (p.owner and ns.Context().Name(p.owner) or "no one yet")
+        h.owner:SetText(to and to ~= p.name and ("to " .. to) or "")
         for _, b in ipairs(h.loadouts) do
             local on = p.live[b.key] == true
             b.tex:SetDesaturated(not on)
@@ -713,10 +763,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
 
     f.new = ns.UI.Button(f.footer, "New list", narrow and 120 or 140, 22)
     f.new:SetPoint("RIGHT", 0, 0)
-    f.new:SetScript("OnClick", function()
-        local k = f.kind
-        ns.AskPocketName(k, function(name) ns.NewPocket(k, name) end)
-    end)
+    f.new:SetScript("OnClick", function(self) ns.NewPocketFor(f.kind, self) end)
     if f.empty then f.empty:Hide() end
     table.insert(panels, f)
     function f:RefreshPockets() Refresh(self) end

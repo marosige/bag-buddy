@@ -32,9 +32,11 @@ ns.POCKET_KINDS = {
     { key = "stash", label = "Bank", plural = "Bank", color = { 0.85, 0.65, 0.4 },          -- sand
       badges = { "Interface\\Minimap\\Tracking\\Banker" },
       about = "Puts it into the bank at every bank visit: yours, but never carried." },
-    { key = "hoard", label = "Collect", plural = "Collect", color = { 1, 0.45, 0.7 },              -- rose
-      badges = { "Interface\\Minimap\\Tracking\\Mailbox" },
-      about = "Collects it in the bank, for later or for another of your characters." },
+    -- (owner, 0.1.269: was "Collect" in the bank; now sent, to one of your characters or a friend,
+    -- picked when the list is made)
+    { key = "hoard", label = "Send", plural = "Send", color = { 1, 0.45, 0.7 },               -- rose
+      badges = { "Interface\\Icons\\INV_Letter_15", "Interface\\Minimap\\Tracking\\Mailbox" }, picks = true,
+      about = "Sent to whom you pick: one of your characters or a friend. A letter marks it in your bags." },
     { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 },        -- silver
       badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
       about = "Never sold, never thrown away: it stays where it is." },
@@ -138,8 +140,13 @@ function ns.ApplyPockets(e, ctx, names)
         elseif p.kind == "stash" then
             e.place, e.reason = "bank", "On your Bank list " .. Quote(p) .. "."
         elseif p.kind == "hoard" then
-            local owner = p.owner and names and names(p.owner)
-            e.place, e.reason = "bank", owner and ("Collected for " .. owner .. ".") or ("On your Collect list " .. Quote(p) .. ".")
+            local to = p.owner and (names and names(p.owner) or p.owner)
+            if to then
+                e.place, e.reason = "send", "On your Send list " .. Quote(p) .. "."
+                e.sendTo, e.sendName = p.owner, to
+            else
+                e.place, e.reason = "bank", "On your Send list " .. Quote(p) .. ": no one picked yet, it waits in the bank."
+            end
         elseif p.kind == "trade" then
             e.place, e.reason = "sell", "On your " .. kind .. " list " .. Quote(p) .. "."
         end
@@ -219,7 +226,8 @@ local function Store()
         ns.db.pockets[key] = s
     end
     for _, k in ipairs(ns.POCKET_KINDS) do
-        local found
+        -- (a Send list always has whom: no Other one)
+        local found = k.picks
         for _, p in ipairs(s.list) do
             if p.kind == k.key and p.fixed then found = true break end
         end
