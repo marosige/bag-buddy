@@ -15,7 +15,8 @@ It is published for other players, so it is not tailored to the owner: each play
 themselves, with few settings. The fun ways to say what you want (pockets, the loot swap, the clean
 up) are better than a deep settings tree.
 
-Not a second Bagnon: no lockable slots, no sort that copies the game's. Who wants that uses Bagnon.
+Not a second Bagnon: no lockable slots (in no mode: they are not part of this logic), no sort that
+copies the game's. Who wants that uses Bagnon.
 
 ## Two modes
 - **Enchanter mode** (with the game's bags or any bag addon): only the clean-up window (minimap
@@ -27,7 +28,8 @@ Not a second Bagnon: no lockable slots, no sort that copies the game's. Who want
   automation is a setting: opening the bank packs, opening the bags sorts, a vendor sells, each only
   after you have left the bags alone for a while (default 10 s; 0 to never wait, or never). Even
   without it Bag Buddy may tidy items stuck in the wrong place and suggests a throw-away when the bags
-  are so full you could not loot.
+  are so full you could not loot. You may always drag items wherever you like; Bag Buddy only puts
+  them in order on your press, or with full automation once you have left the bags alone.
 
 ## One brain for all your characters
 Every character is scanned at login, even a level 1 one: race, class, main talent tree, professions
