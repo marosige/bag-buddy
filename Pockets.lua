@@ -47,7 +47,8 @@ ns.POCKET_KINDS = {
       badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },
       about = "Always sold, at a vendor or at auction, even what Bag Buddy would keep." },
 }
-ns.POCKET_SACK = "Interface\\Icons\\INV_Misc_Bag_10"
+-- (owner, 0.1.339: the home tab wants a picture of home, not a sack) the Hearthstone: home in WoW
+ns.POCKET_SACK = "Interface\\Icons\\INV_Misc_Rune_01"
 ns.POCKET_KIND = {}
 for _, k in ipairs(ns.POCKET_KINDS) do ns.POCKET_KIND[k.key] = k end
 
