@@ -38,7 +38,7 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 | Weapons and armor | Bags if you can use it, it is your armor type, its stats suit you and it is not much weaker than what you wear; Bank if your level is too low yet; else Sell |
 | Recipes | Bags if you can learn it now, Bank if your skill is too low, else Sell |
 | Materials (cloth, leather, ore, herbs ...) | Bank (Bags in the Crafting loadout) if one of your professions uses it (and, once you opened its window, still gets skill points from it), else Sell |
-| Reagents of your camp recipes (and what you make those from) | Camp materials: in the bags up to the amount (2 stacks each questing, 1 raiding, all crafting), the rest in the bank |
+| Reagents of your camp recipes (and what you make those from) | Camp materials: needed for crafting only, so in the bank (all in the bags in the Crafting loadout; you can set an amount to carry) |
 | Crates, writs, lockboxes | Bags |
 | Mounts and pets | Bags, Sell when already known |
 | Everything else | Bags |

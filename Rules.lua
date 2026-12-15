@@ -58,7 +58,7 @@ ns.GROUPS = {
     { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1, craft = 0 },
     { key = "classitem", label = "Class reagents and ammo", sort = "class" },
     { key = "crafting", label = "Crafting tools", sort = "class" },
-    { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", quest = 2, raid = 1, craft = -1 },
+    { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", quest = 0, raid = 0, craft = -1 },
     { key = "quest", label = "Quest items", sort = "quest" },
     { key = "open", label = "Crates, writs and lockboxes", sort = "quest" },
     { key = "weapon", label = "Weapons", sort = "gear" },

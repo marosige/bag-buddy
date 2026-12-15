@@ -568,8 +568,10 @@ def main():
     c.campMats = both
     stacks = [item(itemID=2318, cls=7, sub=6, stack=20, count=20) for _ in range(3)]
     decide(c, *stacks)
-    assert [(e.group, e.place) for e in stacks] == [("campmats", "bags"), ("campmats", "bags"), ("campmats", "bank")]
+    # only for crafting: a questing pack leaves them in the bank, the Crafting one carries them
+    assert [(e.group, e.place) for e in stacks] == [("campmats", "bank")] * 3, [(e.group, e.place) for e in stacks]
     assert all(e.craft for e in stacks)
+    assert ns.GROUP["campmats"].craft == -1
     print("ok: camp materials")
 
     # Crafting fills the bags; only Questing and Raid keep free space
