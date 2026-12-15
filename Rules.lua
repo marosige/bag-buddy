@@ -869,10 +869,6 @@ end
 local CRAFT_GROUPS = { hearthstone = true, campmats = true, crafting = true, recipe = true, cloth = true, leather = true, metal = true, herb = true,
     meat = true, elemental = true, enchanting = true, parts = true, gem = true, mats = true }
 
--- groups marked as craft material in the bags (the ones you keep)
-local CRAFT_MARK = { campmats = true, gem = true, mats = true }
-for _, group in pairs(MAT_GROUP) do CRAFT_MARK[group] = true end
-
 -- far below you (needs a level 15 below yours): sold, whether or not you have better
 local function FarBelow(e, ctx)
     local level = e.f.reqLevel or 0
@@ -966,7 +962,6 @@ function ns.Decide(entries, ctx)
         local why
         if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
         if why and not e.yours then e.reason = e.reason .. " " .. why end
-        e.craft = (CRAFT_MARK[e.group] and e.place ~= "sell") or nil
     end
     return entries
 end

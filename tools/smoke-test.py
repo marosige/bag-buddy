@@ -622,7 +622,6 @@ def main():
     decide(c, *stacks)
     # only for crafting: a questing pack leaves them in the bank, the Crafting one carries them
     assert [(e.group, e.place) for e in stacks] == [("campmats", "bank")] * 3, [(e.group, e.place) for e in stacks]
-    assert all(e.craft for e in stacks)
     assert ns.GROUP["campmats"].craft == -1
     print("ok: camp materials")
 

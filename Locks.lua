@@ -190,13 +190,12 @@ local function Mark(button)
         holder.coin:SetSize(14, 14)
     end
     holder.ah = holder:CreateTexture(nil, "OVERLAY")
+    -- the game's auctioneer coins, turned blue (owner: gold, they looked like the vendor's coin)
     holder.ah:SetPoint("TOPLEFT", 0, 0)
     holder.ah:SetSize(17, 17)
-    holder.ah:SetTexture("Interface\\AddOns\\BagBuddy\\gavel.tga")   -- tools/make-gavel.py
-    holder.craft = holder:CreateTexture(nil, "OVERLAY")
-    holder.craft:SetPoint("TOPLEFT", 1, -1)
-    holder.craft:SetSize(15, 15)
-    holder.craft:SetTexture("Interface\\AddOns\\BagBuddy\\craft.tga")   -- tools/make-gavel.py
+    holder.ah:SetTexture("Interface\\Minimap\\Tracking\\Auctioneer")
+    holder.ah:SetDesaturated(true)
+    holder.ah:SetVertexColor(0.45, 0.8, 1)
     -- an item a quest in your log uses: the yellow "!", the "?" once the quest only waits to be handed in
     holder.quest = holder:CreateTexture(nil, "OVERLAY")
     holder.quest:SetPoint("TOPLEFT", 0, 0)
@@ -224,8 +223,7 @@ function ns.ShowMarks(button, e, inBank)
     if active then coin, ah = false, false end
     -- (in the bags only: in the bank's own window it is there already)
     local bank = e and e.place == "bank" and not (active or discard or inBank) or false
-    local craft = e and e.craft and not (coin or ah or active or discard or bank) or false
-    local any = coin or ah or active or discard or bank or craft
+    local any = coin or ah or active or discard or bank
     if not (any or button.bagBuddyMark) then return end
     local mark = Mark(button)
     mark.coin:SetShown(coin)
@@ -237,7 +235,6 @@ function ns.ShowMarks(button, e, inBank)
     end
     mark.quest:SetShown(active and true or false)
     mark.bank:SetShown(bank)
-    mark.craft:SetShown(craft)
     mark:SetShown(any)
 end
 
