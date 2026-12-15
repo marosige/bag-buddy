@@ -420,6 +420,9 @@ local function Rank(e, discard)
     elseif e.check then
         -- gear to look at (owner): top left, right after what never moves
         rank = ns.GroupRank("camping") * 10 + 8
+    elseif e.f and (e.f.book or e.f.crate) then
+        -- library books and supply crates (owner): together, top left
+        rank = ns.GroupRank("camping") * 10 + 9
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)
     end

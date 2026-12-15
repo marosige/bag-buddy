@@ -409,6 +409,13 @@ def main():
             { leftText = "\\"Theories. A fine addition to any library's collection.\\"" } } } end }
     """)
     assert ns.Facts(998545).book, "a book of the reagent class"
+    lua.execute("""
+        ITEMS[998546] = { name = "Waylaid Crate: Journeyman Ore", class = 0, sub = 8, quality = 1, stack = 1 }
+        C_TooltipInfo = { GetItemByID = function() return { lines = { { leftText = "Waylaid Crate: Journeyman Ore" },
+            { leftText = "Use: Fill the crate with any bundle from the following list:" } } } end }
+    """)
+    assert ns.Facts(998546).crate, "a supply crate"
+    lua.execute("ITEMS[998546] = nil")
     lua.execute("ITEMS[998545], C_TooltipInfo = nil, nil")
     ns.ForgetFacts()
 

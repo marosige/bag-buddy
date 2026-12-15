@@ -264,6 +264,8 @@ local function ScanTooltip(itemID, f)
             end
         end
         if type(text) == "string" and text:find(LIBRARY_LINE, 1, true) then f.book = true end
+        -- an empty supply crate ("Waylaid Crate: ..."): its use line says to fill it
+        if type(text) == "string" and text:find("Fill the crate with", 1, true) then f.crate = true end
         -- the skill it needs, red or not: on Forever bandages have no level and all have item level 1,
         -- so this is what tells a better one from a worse one
         -- (an if, not "a and text:match()": that would keep the first capture only)
@@ -765,6 +767,7 @@ function ns.Judge(e, ctx)
     if e.quality == 0 then return "junk", "sell", "Grey: only good for the vendor." end
     if e.quest then return "quest", "stay", "A quest item." end
     if f.book then return Book() end
+    if f.crate then return "other", "bank", "A supply crate: fill it when you have the materials." end
     local tool, toolPlace, toolReason = Tool(e, ctx)
     if tool then return tool, toolPlace, toolReason end
     if CAMP_KEEP[id] or (id >= CAMP_FIRST and id <= CAMP_LAST) then
