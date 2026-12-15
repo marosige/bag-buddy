@@ -68,7 +68,7 @@ local shown = {}
 
 local function Fill(w)
     local money, bags, bank = ns.Purse(w.key)
-    w.text:SetText(money and ("|cff808080Sell all:|r " .. ns.Money(money + bags + bank)) or "")
+    w.text:SetText(money and ("|cff808080After selling:|r " .. ns.Money(money + bags + bank)) or "")
     local width = w.text:GetStringWidth()
     w:SetWidth(type(width) == "number" and math.max(1, width) or 200)
 end
@@ -78,10 +78,8 @@ local function Tooltip(self)
     if not money then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
     GameTooltip:SetText("After selling everything")
-    GameTooltip:AddDoubleLine("Money now", ns.Money(money), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("From the bags", ns.Money(bags), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("From the bank", ns.Money(bank), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Together", ns.Money(money + bags + bank), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddLine("Auction prices counted 20% less.", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end
