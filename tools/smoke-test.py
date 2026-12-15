@@ -1101,6 +1101,8 @@ def main():
         end
     """)
     ns.OpenBankBuddy()
+    ns.ShowPocketKind("hoard")
+    ns.ShowPocketKind(None)
     lua.execute("CreateFrame = BB_CREATE")
     opts = [(o.label, o.money) for o in ns.SellOptions().values()]
     assert opts[0][0] == "After selling" and len(opts) == 5 and all(m <= opts[0][1] for _, m in opts), opts

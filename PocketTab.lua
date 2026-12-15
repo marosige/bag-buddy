@@ -47,6 +47,7 @@ local function Intro(parent)
 end
 
 local OpenMenu   -- (below)
+local Refresh    -- (below)
 local Badge      -- (below)
 
 local function Header(parent)
@@ -440,22 +441,19 @@ local function Contents(p)
     return out
 end
 
-local function Refresh(window)
-    if not window:IsVisible() then return end
-    local kind = window.kind
-    if window.tabsOn then ns.SetPocketKind(kind) end
-    if window.intro.eye then window.intro.eye:Paint() end
-    local k = ns.POCKET_KIND[kind]
-    for _, tab in ipairs(window.tabs) do tab:Paint() end
+local function ListWidth(window)
+    local width = tonumber(window.content:GetWidth()) or 0
+    if width < 100 then width = window.narrow and 256 or 470 end
+    return width
+end
 
-    local frames = {}
-    window.intro.icon:SetTexture(ns.PocketIcon(kind))
-    window.intro.name:SetText(ns.PocketKindText(kind, k.plural))
+-- the intro at the top: icon, name, the line under it (wrapped, never cut)
+local function SetIntro(window, icon, name, about)
     local intro = window.intro
-    local width = (tonumber(window.content:GetWidth()) or 0) - 58
-    if width < 100 then width = (window.narrow and 256 or 470) - 58 end
-    intro.about:SetWidth(width - 24)
-    intro.about:SetText(k.about)
+    intro.icon:SetTexture(icon)
+    intro.name:SetText(name)
+    intro.about:SetWidth(ListWidth(window) - 58 - 24)
+    intro.about:SetText(about)
     local textH = (tonumber(intro.name:GetStringHeight()) or 16) + 3 + (tonumber(intro.about:GetStringHeight()) or 14)
     intro.height = math.max(INTRO_H, textH + 14)
     intro:SetHeight(intro.height)
@@ -463,6 +461,120 @@ local function Refresh(window)
     intro.icon:SetPoint("TOPLEFT", 6, -6)
     intro.name:ClearAllPoints()
     intro.name:SetPoint("TOPLEFT", intro.icon, "TOPRIGHT", 10, -1)
+end
+
+-- The home screen (owner, 0.1.252: when no kind is open): what pockets are, each kind with a line
+-- and how much it holds (a click opens it), and the two things Bank Buddy can show
+local HOME_ABOUT = "Tell Bag Buddy what you want, item by item or a whole category. Without a pocket, Bag Buddy decides by itself."
+
+local function KindRow(window, entry)
+    local row = ns.UI.Row(window.content, 50)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(28, 28)
+    row.icon:SetPoint("TOPLEFT", 8, -6)
+    row.icon:SetTexture(ns.PocketIcon(entry.key))
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.name = ns.UI.Text(row, "GameFontNormal")
+    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
+    row.name:SetText(ns.PocketKindText(entry.key, entry.plural))
+    row.count = ns.UI.Text(row, "GameFontDisableSmall")
+    row.count:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
+    row.about = ns.UI.Text(row, "GameFontHighlightSmall")
+    row.about:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+    row.about:SetWordWrap(true)
+    if row.about.SetMaxLines then row.about:SetMaxLines(0) end
+    row.about:SetText(entry.about)
+    if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp") end
+    row:SetScript("OnClick", function()
+        window.kind = entry.key
+        Refresh(window)
+    end)
+    row.entry = entry
+    return row
+end
+
+local function Settings(window)
+    local f = CreateFrame("Frame", nil, window.content)
+    f.header = ns.UI.SectionHeader(f)
+    f.header:SetPoint("TOPLEFT", 0, -4)
+    f.header:SetPoint("TOPRIGHT", 0, -4)
+    f.header:Set("Show at the bank")
+    f.boxes = {}
+    local LINES = {
+        { key = "showMoves", text = "What Pack Bags moves", sub = "A gold glow on it" },
+        { key = "showPocketItems", text = "What is in a pocket", sub = "A border in its colour" },
+    }
+    for i, l in ipairs(LINES) do
+        local box = ns.UI.Checkbox(f)
+        box:SetPoint("TOPLEFT", 6, -14 - (tonumber(f.header.height) or 28) - (i - 1) * 36)
+        local text = ns.UI.Text(f, "GameFontHighlight")
+        text:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, -1)
+        text:SetText(l.text)
+        local sub = ns.UI.Text(f, "GameFontDisableSmall")
+        sub:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -2)
+        sub:SetText(l.sub)
+        box:SetScript("OnClick", function(self)
+            ns.db[l.key] = self:GetChecked() and true or false
+            ns.Fire("settings")
+        end)
+        box.key = l.key
+        f.boxes[i] = box
+    end
+    f.height = 14 + (tonumber(f.header.height) or 28) + #LINES * 36 + 6
+    f:SetHeight(f.height)
+    return f
+end
+
+local function Home(window)
+    SetIntro(window, "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave", "|cffffd100Pockets|r", HOME_ABOUT)
+    window.intro.eye:Hide()
+    local frames = { window.intro }
+    window.kindRows = window.kindRows or {}
+    local width = ListWidth(window)
+    for i, entry in ipairs(ns.POCKET_KINDS) do
+        local row = window.kindRows[i] or KindRow(window, entry)
+        window.kindRows[i] = row
+        local pockets, items = 0, 0
+        for _, p in ipairs(ns.PocketsOf(entry.key)) do
+            local n = 0
+            for _ in pairs(p.items) do n = n + 1 end
+            for _ in pairs(p.groups) do n = n + 1 end
+            if n > 0 or not p.fixed then pockets = pockets + 1 end
+            items = items + n
+        end
+        row.count:SetText(items > 0 and string.format("%d in %d", items, pockets) or "empty")
+        row.about:SetWidth(width - 52)
+        row.height = math.max(44, 10 + (tonumber(row.name:GetStringHeight()) or 14) + 3
+            + (tonumber(row.about:GetStringHeight()) or 12) + 8)
+        row:SetHeight(row.height)
+        table.insert(frames, row)
+    end
+    window.home = window.home or Settings(window)
+    for _, box in ipairs(window.home.boxes) do box:SetChecked(ns.db[box.key] and true or false) end
+    table.insert(frames, window.home)
+    window.headers:HideFrom(1)
+    window.rows:HideFrom(1)
+    window.drops:HideFrom(1)
+    ns.UI.Stack(window.content, frames)
+    window.new:Hide()
+    window.worn:Hide()
+end
+
+Refresh = function(window)
+    if not window:IsVisible() then return end
+    local kind = window.kind
+    if window.tabsOn then ns.SetPocketKind(kind) end
+    for _, tab in ipairs(window.tabs) do tab:Paint() end
+    if not kind then return Home(window) end
+    for _, row in ipairs(window.kindRows or {}) do row:Hide() end
+    if window.home then window.home:Hide() end
+    window.new:Show()
+    window.intro.eye:Show()
+    window.intro.eye:Paint()
+    local k = ns.POCKET_KIND[kind]
+
+    local frames = {}
+    SetIntro(window, ns.PocketIcon(kind), ns.PocketKindText(kind, k.plural), k.about)
     table.insert(frames, window.intro)
 
     local nh, nr, nd = 0, 0, 0
@@ -512,6 +624,14 @@ function ns.RefreshPockets()
     for _, panel in ipairs(panels) do Refresh(panel) end
 end
 
+-- open a kind (nil: the home screen) wherever the pockets are shown
+function ns.ShowPocketKind(kind)
+    for _, panel in ipairs(panels) do
+        panel.kind = kind
+        Refresh(panel)
+    end
+end
+
 -- a kind's tab down the window's right edge (the game's side tab, as the bank's own pages; its checked
 -- look says which is open: owner, 0.1.247, no colour bar)
 local function SideTab(f, parent, entry)
@@ -522,7 +642,8 @@ local function SideTab(f, parent, entry)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         tab:SetCustomOnMouseUpHandler(function(_, button)
             if button == "LeftButton" then
-                f.kind = entry.key
+                -- (the open one again: back to the home screen)
+                f.kind = f.kind ~= entry.key and entry.key or nil
                 Refresh(f)
             end
         end)
@@ -532,7 +653,7 @@ local function SideTab(f, parent, entry)
         tab:SetNormalTexture(ns.PocketIcon(entry.key))
         tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         tab:SetScript("OnClick", function()
-            f.kind = entry.key
+            f.kind = f.kind ~= entry.key and entry.key or nil
             Refresh(f)
         end)
     end
@@ -555,7 +676,7 @@ end
 -- right side (shorter words, smaller buttons); tabsOn: the window whose right edge gets the kinds'
 -- tabs, from the top (owner, 0.1.247: ours first, the bank's own page tabs under them; f.lastTab)
 function ns.PocketPanel(f, narrow, tabsOn)
-    f.kind, f.narrow, f.tabsOn = "pouch", narrow, tabsOn
+    f.kind, f.narrow, f.tabsOn = nil, narrow, tabsOn   -- (nil: the home screen)
     f.tabs = {}
     local above
     for i, entry in ipairs(ns.POCKET_KINDS) do
@@ -587,9 +708,8 @@ function ns.PocketPanel(f, narrow, tabsOn)
     end
     eye:SetScript("OnClick", function(self)
         ns.db.showPocketItems = not ns.db.showPocketItems
-        ns.SetPocketKind(ns.db.showPocketItems and f.kind or nil)
         ns.Fire("settings")
-        self:Paint()
+        Refresh(f)
         self:GetScript("OnEnter")(self)
     end)
     eye:SetScript("OnEnter", function(self)
