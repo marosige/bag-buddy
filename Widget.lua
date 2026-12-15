@@ -314,8 +314,10 @@ local function Create()
     border:SetPoint("BOTTOMRIGHT", 8, -8)
     if not ns.SetAtlas(border, "UI-HUD-ActionBar-Frame") then border:Hide() end
     if ns.SetAtlas(back, "UI-HUD-ActionBar-IconFrame-Background") then
-        back:SetPoint("TOPLEFT", border, "TOPLEFT", -13, 0)
-        back:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", 14, 4)
+        -- (owner, 0.1.310: the micro menu's reaches past its frame, over the bag bar's edge here)
+        -- inside our own frame only
+        back:SetPoint("TOPLEFT", border, "TOPLEFT", 4, -4)
+        back:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", -4, 4)
     else
         back:SetAllPoints()
         back:SetColorTexture(0.05, 0.05, 0.05, 1)
