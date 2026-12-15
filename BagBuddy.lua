@@ -22,6 +22,7 @@ ns.DEFAULTS = {
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
     bagLocked = true,           -- the bag window stays where the game opens it (unlock: the icon's menu)
+    showWidget = true,          -- the to-do left of the game's bag bar (docs/vision.md, the widget)
     showKeyring = false,        -- the key bag under the reagent bag (owner, 0.1.300: rarely needed)
     showBagSlots = false,       -- your bags as on the game's bag bar, under the bag window's last row
     bagStrip = { loadout = true, cleanup = true, bank = true },   -- the icons in the bag window's header

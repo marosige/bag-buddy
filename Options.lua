@@ -31,6 +31,8 @@ local SETTINGS = {
         about = function() return "Your bags under the last row, to swap one" end },
     showKeyring = { full = true, label = "Show keyring",
         about = function() return "Your keys under the reagent bag" end },
+    showWidget = { full = true, label = "To-do beside the bag bar",
+        about = function() return "Where to go and what to do, when your bags need it" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
     packFor = { full = true, label = "Settings for",
@@ -67,7 +69,7 @@ for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. 
 -- the two pages: their window, the sentence at the top and their sections
 local PAGES = {
     settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
-        { title = "Your bags", keys = { "bagStart", "showBagSlots", "showKeyring", "showCoin", "showTooltip" } },
+        { title = "Your bags", keys = { "bagStart", "showBagSlots", "showKeyring", "showCoin", "showTooltip", "showWidget" } },
         { title = "At the bank", keys = { "showMoves", "showPocketItems" } },
         { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
         { title = "Auction house", keys = { "showAHPrice" } },
@@ -101,6 +103,7 @@ local ICONS = {
     confirmSell = { "Interface\\Icons\\INV_Misc_Note_01" },
     showMinimapButton = { "Interface\\AddOns\\BagBuddy\\icon.tga" },
     showMoves = { "Interface\\Icons\\Spell_Holy_MindVision" },
+    showWidget = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     showKeyring = { "Interface\\Icons\\ui-hud-actionbar-keyring", "Interface\\Icons\\INV_Misc_Key_03" },
     showBagSlots = { "Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag", "Interface\\Icons\\INV_Misc_Bag_08" },
     showPocketItems = { "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },

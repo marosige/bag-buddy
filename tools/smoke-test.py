@@ -136,7 +136,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "Pockets.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BankBuddy.lua", "Merchant.lua", "Mail.lua", "Auction.lua", "Money.lua", "BagButton.lua", "BagWindow.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
+          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BankBuddy.lua", "Merchant.lua", "Mail.lua", "Widget.lua", "Auction.lua", "Money.lua", "BagButton.lua", "BagWindow.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
 
 
 def main():
@@ -1411,6 +1411,25 @@ def main():
     assert ns.ReagentHeight() == 0
     g.SIZES[5] = 14
     g.REAGENT_BAG = 5
+    # the widget: bags nearly full -> sell first, else the bank, else throw away, else make room
+    def tasks(**kw):
+        st = dict(free=20, sell=0, bank=0, discard=0, send=lua.table(), scanWanted=True, resting=False)
+        st.update(kw)
+        return [(t.key, t.colour) for t in ns.WidgetTasks(lua.table_from(st)).values()]
+    assert tasks() == [], tasks()
+    assert tasks(free=0, sell=3, bank=5) == [("sell", "red")], tasks(free=0, sell=3, bank=5)
+    assert tasks(free=3, bank=5) == [("bank", "orange")]
+    assert tasks(free=3, bank=5, at="bank") == [("room", "orange")]
+    assert tasks(free=2, discard=2) == [("discard", "orange")]
+    assert tasks(sell=12, discard=1) == [("discard", "yellow"), ("sell", "green")]
+    assert tasks(sell=12, at="vendor") == []
+    assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
+    assert tasks(resting=True) == [("scan", "grey")]
+    assert tasks(resting=True, scanAge=3600) == []
+    assert tasks(resting=True, scanAge=5 * 86400) == [("scan", "grey")]
+    st = ns.WidgetState()   # (from the mock's bags: it runs)
+    assert st.free >= 0 and st.sell >= 0, st
+    ns.WidgetTasks(st)
     # under the bags: the reagent bag, the key bag under it (beside it when both fit a row), the bag slots
     def parts(r, k, n):
         lst, h = ns.BagSections(r, k, n)
