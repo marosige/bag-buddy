@@ -5,8 +5,8 @@ bag slots, cost; the search box over its items, Bank.lua) and ours fills the res
 your bags (the reagent bag under them) and your bag slots in one row with the bank's; on the right
 the pockets, their kinds as side tabs down the window's right edge (ours from the top, the bank's
 own page tabs under them after a gap), and under them, level with the bag slots, the loadout picker
-and Pack Bags (owner, 0.1.259). The bottom bar lists every way to
-sell; your money sits bottom right.
+and Pack Bags (owner, 0.1.259). Bottom left the money after selling (as on the bags); your money
+sits bottom right.
 While it is open the game's own bag windows are out of sight (their parent is a hidden frame, as the
 reagent bag's own window is; ReagentBag.lua), and they come back when the bank closes.
 
@@ -296,111 +296,6 @@ local function Picker()
 end
 
 ---------------------------------------------------------------------------
--- The bottom bar: every way to sell (owner, 0.1.245)
----------------------------------------------------------------------------
-
--- (owner, 0.1.246: told apart at a glance) each "only" with the picture the bag items carry for it:
--- the backpack, the banker, the vendor's coin, the auctioneer's gavel; where and how in two groups
-local ONLY = {
-    bags = { icon = "Interface\\Buttons\\Button-Backpack-Up", line = "Only what is in your bags." },
-    bank = { icon = "Interface\\Minimap\\Tracking\\Banker", line = "Only what is in your bank (as you last saw it)." },
-    vendor = { atlas = "bags-junkcoin", icon = "Interface\\MoneyFrame\\UI-GoldIcon", line = "Only what goes to a vendor (bags and bank)." },
-    ah = { icon = "Interface\\Minimap\\Tracking\\Auctioneer", line = "Only what goes to auction (bags and bank). Auction prices counted 20% less." },
-}
-
--- (owner, 0.1.251: the amounts ran into each other) the icon and the text lie on the bar, each
--- anchored after the one before; their sizes come from the text itself; a frame over them takes
--- the mouse for the tooltip
-local function Part(bar, o)
-    local part = {}
-    local only = ONLY[o.key]
-    if only then
-        part.icon = bar.top:CreateTexture(nil, "ARTWORK")
-        part.icon:SetSize(16, 16)
-        if not (only.atlas and ns.SetAtlas(part.icon, only.atlas)) then part.icon:SetTexture(only.icon) end
-    end
-    part.text = bar.top:CreateFontString(nil, "OVERLAY", o.all and "GameFontHighlight" or "GameFontHighlightSmall")
-    if part.icon then part.text:SetPoint("LEFT", part.icon, "RIGHT", 3, 0) end
-    part.first = part.icon or part.text
-    local hover = CreateFrame("Frame", nil, bar.top)
-    hover:SetPoint("TOPLEFT", part.first, "TOPLEFT", -2, 3)
-    hover:SetPoint("BOTTOMRIGHT", part.text, "BOTTOMRIGHT", 2, -3)
-    hover:EnableMouse(true)
-    hover:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(o.label)
-        GameTooltip:AddLine(only and only.line
-            or "Your money after selling everything Bag Buddy would sell, from your bags and your bank, each at a vendor or at auction as planned. Auction prices counted 20% less.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return part
-end
-
--- (owner, 0.1.254: like ones together, so the eye takes it in) a box around each group: the total,
--- where (bags, bank), how (vendor, auction); the game's thin gold box, as the money's at the bank
-local GROUP_OF = { all = 1, bags = 2, bank = 2, vendor = 3, ah = 3 }
-local BOX_PAD, BOX_GAP = 6, 10
-
-local function Box(bar)
-    local ok, box = pcall(CreateFrame, "Frame", nil, bar, "ThinGoldEdgeTemplate")
-    if not ok or not box then
-        box = CreateFrame("Frame", nil, bar)
-        box.bg = box:CreateTexture(nil, "BACKGROUND")
-        box.bg:SetAllPoints()
-        box.bg:SetColorTexture(0, 0, 0, 0.35)
-    end
-    box:SetFrameLevel(bar:GetFrameLevel())
-    return box
-end
-
-local function SellBar()
-    local bar = CreateFrame("Frame", nil, frame)
-    bar:SetHeight(18)
-    bar:SetPoint("BOTTOMLEFT", bank, "BOTTOMLEFT", 16, 6)
-    bar:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", -200, 6)
-    bar.parts, bar.boxes = {}, {}
-    -- (the boxes fill their inside: the text lies on a layer above them)
-    bar.top = CreateFrame("Frame", nil, bar)
-    bar.top:SetAllPoints()
-    bar.top:SetFrameLevel(bar:GetFrameLevel() + 5)
-    function bar:Update()
-        local ok, options = pcall(ns.SellOptions)
-        if not ok then return end
-        local previous, group, first = nil, nil, nil
-        local function Close(last)
-            local box = self.boxes[group] or Box(self)
-            self.boxes[group] = box
-            box:ClearAllPoints()
-            box:SetPoint("LEFT", first, "LEFT", -BOX_PAD, 0)
-            box:SetPoint("RIGHT", last, "RIGHT", BOX_PAD, 0)
-            box:SetHeight(20)
-            box:Show()
-        end
-        for i, o in ipairs(options) do
-            local f = self.parts[i]
-            if not f then
-                f = Part(self, o)
-                self.parts[i] = f
-            end
-            f.text:SetText((o.all and "|cffffd100" .. o.label .. ":|r " or "") .. ns.Money(o.money))
-            f.first:ClearAllPoints()
-            local g = GROUP_OF[o.key] or 3
-            local gap = 12
-            if g ~= group then
-                if group then Close(previous) end
-                group, first = g, f.first
-                gap = BOX_PAD * 2 + BOX_GAP
-            end
-            if previous then f.first:SetPoint("LEFT", previous, "RIGHT", gap, 0) else f.first:SetPoint("LEFT", BOX_PAD, 0) end
-            previous = f.text
-        end
-        if group then Close(previous) end
-    end
-    return bar
-end
-
----------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
 
@@ -626,7 +521,12 @@ local function Create()
     -- (the open kind's items get a border, PocketTab.lua; none once the bank closes)
     p:SetScript("OnHide", function() ns.SetPocketKind(nil) end)
 
-    f.sell = SellBar()
+    -- bottom left: the money after selling, as on the bags (owner, 0.1.266: no boxes, the rest in
+    -- its tooltip)
+    f.sell = ns.SellAllWidget(f)
+    f.sell:SetPoint("BOTTOMLEFT", bank, "BOTTOMLEFT", 18, 9)
+    f.sell:SetFrameLevel(f:GetFrameLevel() + 10)
+    f.sell:Update()
 
     for _, event in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
         "INVENTORY_SEARCH_UPDATE", "BAG_CONTAINER_UPDATE", "PLAYERBANKSLOTS_CHANGED", "PLAYER_MONEY" }) do

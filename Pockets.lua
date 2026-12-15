@@ -21,32 +21,68 @@ local ADDON, ns = ...
 
 -- the kinds, in the order of their tabs; colour: the name and the tab's mark; icons: the first one the
 -- client has (each in its own colour)
+-- (owner, 0.1.266: bags of different looks misled; green and blue read as item quality) every kind is
+-- the same sack in a colour of its own, none an item quality's, with what happens to its items on it:
+-- the backpack (carried), the banker (banked), the mailbox (for another character), a lock (kept),
+-- the coin (sold); the same pictures the items carry in the bags
 ns.POCKET_KINDS = {
-    { key = "pouch", label = "Pouch", plural = "Pouches", color = { 0.35, 0.9, 0.35 },
-      icons = { "Interface\\Icons\\INV_Misc_Bag_10_Green", "Interface\\Icons\\INV_Misc_Bag_CenarionHerbBag" },
+    { key = "pouch", label = "Pouch", plural = "Pouches", color = { 0.2, 0.85, 0.8 },           -- teal
+      badges = { "Interface\\Buttons\\Button-Backpack-Up" },
       about = "Takes it out of the bank into your bags, for the loadouts you tick." },
-    { key = "stash", label = "Stash", plural = "Stashes", color = { 0.4, 0.65, 1 },
-      icons = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", "Interface\\Icons\\INV_Misc_Bag_07" },
+    { key = "stash", label = "Stash", plural = "Stashes", color = { 0.85, 0.65, 0.4 },          -- sand
+      badges = { "Interface\\Minimap\\Tracking\\Banker" },
       about = "Puts it into the bank at every bank visit: yours, but never carried." },
-    { key = "hoard", label = "Hoard", plural = "Hoards", color = { 0.85, 0.55, 0.3 },
-      icons = { "Interface\\Icons\\INV_Misc_Bag_10_Red", "Interface\\Icons\\INV_Misc_Bag_09" },
+    { key = "hoard", label = "Hoard", plural = "Hoards", color = { 1, 0.45, 0.7 },              -- rose
+      badges = { "Interface\\Minimap\\Tracking\\Mailbox" },
       about = "Collects it in the bank, for later or for another of your characters." },
-    { key = "coffer", label = "Coffer", plural = "Coffers", color = { 0.75, 0.45, 1 },
-      icons = { "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave", "Interface\\Icons\\INV_Box_02" },
+    { key = "coffer", label = "Coffer", plural = "Coffers", color = { 0.8, 0.85, 0.95 },        -- silver
+      badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
       about = "Never sold, never thrown away: it stays where it is." },
-    { key = "trade", label = "Trade Bag", plural = "Trade Bags", color = { 1, 0.82, 0.2 },
-      icons = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Coin_02" },
+    { key = "trade", label = "Trade Bag", plural = "Trade Bags", color = { 1, 0.82, 0.2 },      -- gold
+      badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },
       about = "Always sold, at a vendor or at auction, even what Bag Buddy would keep." },
 }
+ns.POCKET_SACK = "Interface\\Icons\\INV_Misc_Bag_10"
 ns.POCKET_KIND = {}
 for _, k in ipairs(ns.POCKET_KINDS) do ns.POCKET_KIND[k.key] = k end
 
--- the kind's icon: the first file the client has
+-- what happens to the kind's items, as a picture: the first file the client has (also alone, where
+-- there is no room for the sack: menus, the corner of an item)
 function ns.PocketIcon(kind)
-    local icons = ns.POCKET_KIND[kind].icons
+    local icons = ns.POCKET_KIND[kind].badges
     for i, path in ipairs(icons) do
         if i == #icons or not GetFileIDFromPath or GetFileIDFromPath(path) then return path end
     end
+end
+
+-- the kind's picture on a texture: the sack in its colour, the badge bottom right (kind nil: the
+-- sack as it is, the pockets' own picture)
+function ns.SetPocketIcon(tex, kind)
+    local k = kind and ns.POCKET_KIND[kind]
+    tex:SetTexture(ns.POCKET_SACK)
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    if tex.SetDesaturated then tex:SetDesaturated(k ~= nil) end
+    if k then
+        local c = k.color
+        tex:SetVertexColor(math.min(1, c[1] * 1.25), math.min(1, c[2] * 1.25), math.min(1, c[3] * 1.25))
+    else
+        tex:SetVertexColor(1, 1, 1)
+    end
+    local badge = tex.bagBuddyBadge
+    if not badge then
+        if not k then return end
+        badge = tex:GetParent():CreateTexture(nil, "OVERLAY", nil, 7)
+        tex.bagBuddyBadge = badge
+    end
+    if not k then return badge:Hide() end
+    local size = tonumber(tex:GetWidth()) or 0
+    if size < 8 then size = 20 end
+    size = math.floor(size * 0.6 + 0.5)
+    badge:ClearAllPoints()
+    badge:SetSize(size, size)
+    badge:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", math.floor(size * 0.2), -math.floor(size * 0.2))
+    badge:SetTexture(ns.PocketIcon(kind))
+    badge:Show()
 end
 
 -- the kind's name in its colour

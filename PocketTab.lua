@@ -452,13 +452,12 @@ local function ListWidth(window)
     return width
 end
 
-local HOME_ICON = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave"
 local HOME_ABOUT = "Tell Bag Buddy what you want, item by item or a whole category. Without a pocket, Bag Buddy decides by itself."
 
 -- the intro at the top: icon, name, the line under it (wrapped, never cut)
-local function SetIntro(window, icon, name, about)
+local function SetIntro(window, kind, name, about)
     local intro = window.intro
-    intro.icon:SetTexture(icon)
+    ns.SetPocketIcon(intro.icon, kind)
     intro.name:SetText(name)
     intro.about:SetWidth(ListWidth(window) - 58 - 24)
     -- (owner, 0.1.257: the Coffers' line is shorter, the page jumped) as tall as the longest line of
@@ -481,14 +480,14 @@ local function SetIntro(window, icon, name, about)
 end
 
 -- The home screen (owner, 0.1.252: when no kind is open): what pockets are, each kind with a line
--- and how much it holds (a click opens it), and the two things Bank Buddy can show
+-- and how much it holds (a click opens it). (0.1.266: no settings here, the eyes do it)
 local function KindRow(window, entry)
     local row = ns.UI.Row(window.content, 50)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(28, 28)
     row.icon:SetPoint("TOPLEFT", 8, -6)
-    row.icon:SetTexture(ns.PocketIcon(entry.key))
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    ns.SetPocketIcon(row.icon, entry.key)
     row.name = ns.UI.Text(row, "GameFontNormal")
     row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     row.name:SetText(ns.PocketKindText(entry.key, entry.plural))
@@ -508,40 +507,8 @@ local function KindRow(window, entry)
     return row
 end
 
-local function Settings(window)
-    local f = CreateFrame("Frame", nil, window.content)
-    f.header = ns.UI.SectionHeader(f)
-    f.header:SetPoint("TOPLEFT", 0, -4)
-    f.header:SetPoint("TOPRIGHT", 0, -4)
-    f.header:Set("Show at the bank")
-    f.boxes = {}
-    local LINES = {
-        { key = "showMoves", text = "What Pack Bags moves", sub = "A gold glow on it" },
-        { key = "showPocketItems", text = "What is in a pocket", sub = "A border in its colour" },
-    }
-    for i, l in ipairs(LINES) do
-        local box = ns.UI.Checkbox(f)
-        box:SetPoint("TOPLEFT", 6, -14 - (tonumber(f.header.height) or 28) - (i - 1) * 36)
-        local text = ns.UI.Text(f, "GameFontHighlight")
-        text:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, -1)
-        text:SetText(l.text)
-        local sub = ns.UI.Text(f, "GameFontDisableSmall")
-        sub:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -2)
-        sub:SetText(l.sub)
-        box:SetScript("OnClick", function(self)
-            ns.db[l.key] = self:GetChecked() and true or false
-            ns.Fire("settings")
-        end)
-        box.key = l.key
-        f.boxes[i] = box
-    end
-    f.height = 14 + (tonumber(f.header.height) or 28) + #LINES * 36 + 6
-    f:SetHeight(f.height)
-    return f
-end
-
 local function Home(window)
-    SetIntro(window, HOME_ICON, "|cffffd100Pockets|r", HOME_ABOUT)
+    SetIntro(window, nil, "|cffffd100Pockets|r", HOME_ABOUT)
     window.intro.eye:Hide()
     local frames = { window.intro }
     window.kindRows = window.kindRows or {}
@@ -564,9 +531,6 @@ local function Home(window)
         row:SetHeight(row.height)
         table.insert(frames, row)
     end
-    window.home = window.home or Settings(window)
-    for _, box in ipairs(window.home.boxes) do box:SetChecked(ns.db[box.key] and true or false) end
-    table.insert(frames, window.home)
     window.headers:HideFrom(1)
     window.rows:HideFrom(1)
     window.drops:HideFrom(1)
@@ -581,14 +545,13 @@ Refresh = function(window)
     for _, tab in ipairs(window.tabs) do tab:Paint() end
     if not kind then return Home(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
-    if window.home then window.home:Hide() end
     window.new:Show()
     window.intro.eye:Show()
     window.intro.eye:Paint()
     local k = ns.POCKET_KIND[kind]
 
     local frames = {}
-    SetIntro(window, ns.PocketIcon(kind), ns.PocketKindText(kind, k.plural), k.about)
+    SetIntro(window, kind, ns.PocketKindText(kind, k.plural), k.about)
     table.insert(frames, window.intro)
 
     local nh, nr, nd = 0, 0, 0
@@ -597,7 +560,7 @@ Refresh = function(window)
         nh = nh + 1
         local h = window.headers:Get(nh)
         h.pocket = p
-        h.icon:SetTexture(ns.PocketIcon(kind))
+        ns.SetPocketIcon(h.icon, kind)
         h.name:SetText(ns.PocketKindText(kind, p.name))
         local owner = p.kind == "hoard" and p.owner and ns.Context().Name(p.owner)
         h.owner:SetText(p.kind == "hoard" and ("for " .. (owner or "later")) or "")
@@ -646,20 +609,19 @@ function ns.ShowPocketKind(kind)
 end
 
 -- the home screen's tab, above the kinds (owner, 0.1.253): the pockets' own picture
-local HOME_TAB = { key = "home", plural = "Pockets", icon = HOME_ICON,
-    about = "What each kind of pocket is for, and what Bank Buddy shows." }
+local HOME_TAB = { key = "home", plural = "Pockets",
+    about = "What each kind of pocket is for." }
 
 -- a kind's tab down the window's right edge (the game's side tab, as the bank's own pages; its checked
 -- look says which is open: owner, 0.1.247, no colour bar)
 local function SideTab(f, parent, entry)
     local kind = entry ~= HOME_TAB and entry.key or nil   -- (the home tab: no kind)
-    local icon = entry.icon or ns.PocketIcon(entry.key)
     local title = kind and ns.PocketKindText(kind, entry.plural) or ("|cffffd100" .. entry.plural .. "|r")
     local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
     if ok and tab and tab.Icon then
-        tab.Icon:SetTexture(icon)
         tab.Icon:SetSize(30, 30)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        ns.SetPocketIcon(tab.Icon, kind)
         tab:SetCustomOnMouseUpHandler(function(_, button)
             if button == "LeftButton" then
                 -- (the open one again, or the home tab: the home screen)
@@ -670,7 +632,8 @@ local function SideTab(f, parent, entry)
     else
         tab = CreateFrame("Button", nil, parent)
         tab:SetSize(34, 34)
-        tab:SetNormalTexture(icon)
+        tab:SetNormalTexture(ns.POCKET_SACK)
+        ns.SetPocketIcon(tab:GetNormalTexture(), kind)
         tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         tab:SetScript("OnClick", function()
             f.kind = f.kind ~= kind and kind or nil

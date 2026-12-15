@@ -107,6 +107,13 @@ local function Tooltip(self)
     GameTooltip:SetText("After selling everything")
     GameTooltip:AddDoubleLine("From the bags", ns.Money(bags), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("From the bank", ns.Money(bank), 1, 0.82, 0, 1, 1, 1)
+    if not self.key or self.key == ns.CharKey() then
+        -- (owner, 0.1.266: Bank Buddy's bar of every way to sell is in here now)
+        local p = ns.WorthParts()
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine("At a vendor", ns.Money(p.bags.vendor + p.bank.vendor), 1, 0.82, 0, 1, 1, 1)
+        GameTooltip:AddDoubleLine("At auction", ns.Money(p.bags.ah + p.bank.ah), 1, 0.82, 0, 1, 1, 1)
+    end
     GameTooltip:AddLine("Auction prices counted 20% less.", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end
@@ -158,7 +165,7 @@ local function OnBagWindow(frame)
     Fill(w)
 end
 
--- (the bank: Bank Buddy's bottom bar lists every way to sell, ns.SellOptions; BankBuddy.lua)
+-- (the bank: Bank Buddy shows the same amount, BankBuddy.lua)
 
 local function Refresh()
     for _, w in ipairs(shown) do

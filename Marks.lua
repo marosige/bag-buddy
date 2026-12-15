@@ -190,7 +190,6 @@ function ns.ShowPocketBorder(button, e)
         f.icon = f:CreateTexture(nil, "OVERLAY", nil, 5)
         f.icon:SetPoint("TOPLEFT", f.back, "TOPLEFT", 1, -1)
         f.icon:SetPoint("BOTTOMRIGHT", f.back, "BOTTOMRIGHT", -1, 1)
-        f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         button.bagBuddyPocket = f
     end
     if found then
