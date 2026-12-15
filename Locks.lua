@@ -251,6 +251,9 @@ local function Dim(button)
     local alpha = button.matchesSearch == false and 0.2 or 1
     if button.bagBuddyMark then button.bagBuddyMark:SetAlpha(alpha) end
     if button.bagBuddyLock then button.bagBuddyLock:SetAlpha(alpha) end
+    -- the game's quest border is a pixel taller than its search shade: a yellow line showed under it
+    local border = button.IconQuestTexture
+    if type(border) == "table" then border:SetAlpha(alpha == 1 and 1 or 0) end
 end
 
 local function RefreshButton(button)
