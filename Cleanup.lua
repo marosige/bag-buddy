@@ -727,8 +727,9 @@ local function UpdateButton()
         return
     end
     local free, total = ns.FreeSlots()
-    local text = string.format("Free slots: %d/%d", free, total)
-    if n > 0 then text = text .. string.format("  |cff9d9d9d->|r  |cff40c040%d/%d|r", free + n, total) end
+    -- (the game's style: a gold label, white numbers; what the ticked ones would free in green)
+    local text = string.format("|cffffd100Free bag slots:|r %d / %d", free, total)
+    if n > 0 then text = text .. string.format("   |cff40c040+%d|r", n) end
     window.summary:SetText(text)
 end
 
@@ -872,11 +873,12 @@ local function CreateWindow()
     ns.UI.ColumnTitle(f, "Vendor value", f.listWidth - 70, "RIGHT")
 
     local copy = (IsMacClient and IsMacClient()) and "Cmd+C" or "Ctrl+C"
-    f.link = ns.UI.CopyBox(f.footer, 250, "Hover an item, then " .. copy .. " copies its Wowhead link")
-    f.link:SetPoint("LEFT", 6, 0)
-
     local del = ns.UI.Button(f.footer, "Delete (0)", 140, 22)
     del:SetPoint("RIGHT", 0, 0)
+    -- the link box fills the footer up to the button
+    f.link = ns.UI.CopyBox(f.footer, 250, "Hover an item, then " .. copy .. " copies its Wowhead link")
+    f.link:SetPoint("LEFT", 6, 0)
+    f.link:SetPoint("RIGHT", del, "LEFT", -12, 0)
     del:SetScript("OnClick", function()
         local chosen = CheckedEntries()
         if #chosen == 0 then return end

@@ -125,7 +125,7 @@ function UI.CopyBox(parent, width, hint)
     local ok, box = pcall(CreateFrame, "EditBox", nil, parent, "InputBoxInstructionsTemplate")
     if not ok or not box then box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate") end
     box:SetAutoFocus(false)
-    box:SetSize(width, 20)
+    box:SetSize(width, 22)   -- (as tall as the footer's button)
     box:SetFontObject("GameFontHighlightSmall")
     box.url = ""
     if box.Instructions then box.Instructions:SetText(hint) end
