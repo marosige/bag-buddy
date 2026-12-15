@@ -543,7 +543,10 @@ end
 function ns.PocketPanel(f, narrow)
     f.kind, f.narrow = "pouch", narrow
     f.tabs = {}
-    for i, entry in ipairs(ns.POCKET_KINDS) do f.tabs[i] = Bookmark(f, i, entry) end
+    for i, entry in ipairs(ns.POCKET_KINDS) do
+        f.tabs[i] = Bookmark(f, i, entry)
+        f.tabs[i]:Paint()   -- (only the open one lit from the start)
+    end
     f.intro = Intro(f.content)
     f.headers = ns.UI.Pool(function() return Header(f.content) end)
     f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)

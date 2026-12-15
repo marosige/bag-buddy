@@ -221,6 +221,18 @@ local function Join(bank)
     for _, key in ipairs({ "TopLeftCorner", "LeftEdge", "BottomLeftCorner" }) do
         if mine[key] then mine[key]:SetAlpha(0) end
     end
+    -- (owner, 0.1.244: the corners left holes in the top and bottom bar) our edges start where the
+    -- bank's end, over the room of the hidden corners
+    if slice and slice.TopEdge and mine.TopEdge then
+        mine.TopEdge:ClearAllPoints()
+        mine.TopEdge:SetPoint("TOPLEFT", slice.TopEdge, "TOPRIGHT", 0, 0)
+        mine.TopEdge:SetPoint("BOTTOMRIGHT", mine.TopRightCorner or frame, mine.TopRightCorner and "BOTTOMLEFT" or "TOPRIGHT", 0, 0)
+    end
+    if slice and slice.BottomEdge and mine.BottomEdge then
+        mine.BottomEdge:ClearAllPoints()
+        mine.BottomEdge:SetPoint("BOTTOMLEFT", slice.BottomEdge, "BOTTOMRIGHT", 0, 0)
+        mine.BottomEdge:SetPoint("TOPRIGHT", mine.BottomRightCorner or frame, mine.BottomRightCorner and "TOPLEFT" or "BOTTOMRIGHT", 0, 0)
+    end
     local close = bank.CloseButton or _G.BankFrameCloseButton
     if close then
         close:ClearAllPoints()
@@ -392,6 +404,8 @@ function ns.OpenBankBuddy()
     HideGameBags(true)
     frame:Show()
     Refresh()
+    -- (owner, 0.1.244: the first time OnShow had run before, the pockets stayed empty until a click)
+    if frame.pockets then frame.pockets:RefreshPockets() end
 end
 
 ns.On("loaded", function()
