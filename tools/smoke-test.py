@@ -557,6 +557,15 @@ def main():
     assert e.sellTo == "vendor" and "Only" in e.reason and "more at auction" in e.reason, e.reason
     assert ns.AHMinGain(0, 2) == 100, "at least 1 silver"
     print("ok: auction house prices")
+    # a two-hander in your hand: the off hand is not an empty slot, a one-hander is compared with it
+    lua.execute("""SAVED_LINK, SAVED_INSTANT, SAVED_DETAIL = GetInventoryItemLink, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo
+        GetInventoryItemLink = function(unit, slot) if slot == 16 then return "staff" end end
+        C_Item.GetItemInfoInstant = function() return 1, "", "", "INVTYPE_2HWEAPON" end
+        C_Item.GetDetailedItemLevelInfo = function() return 30 end""")
+    assert ns.EquippedIlvl("INVTYPE_WEAPON") == 30 and ns.EquippedIlvl("INVTYPE_SHIELD") == 30
+    lua.execute("C_Item.GetItemInfoInstant = function() return 1, '', '', 'INVTYPE_WEAPON' end")
+    assert ns.EquippedIlvl("INVTYPE_SHIELD") is None, "one-hander: the off hand is empty"
+    lua.execute("GetInventoryItemLink, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo = SAVED_LINK, SAVED_INSTANT, SAVED_DETAIL")
     # a weapon you can learn stays in the bank until it is worse than what you wear; one you can't is sold
     druid = ctx(cls="DRUID", level=30)
     assert one(druid, cls=2, sub=6, loc="INVTYPE_2HWEAPON", ilvl=200, red={"weapon": "Polearm"}) == ("weapon", "bank")

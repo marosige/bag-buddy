@@ -353,6 +353,13 @@ local function ItemLevel(link)
     return type(level) == "number" and level > 0 and level or nil
 end
 
+-- with a two-handed weapon in your hand, your off hand is not an empty slot
+local function TwoHanded()
+    local link = GetInventoryItemLink("player", 16)
+    local loc = link and C_Item.GetItemInfoInstant and select(4, C_Item.GetItemInfoInstant(link))
+    return loc == "INVTYPE_2HWEAPON"
+end
+
 -- the lowest item level you wear in the slots this item goes to; nil when one of them is empty
 function ns.EquippedIlvl(equipLoc)
     local slots = SLOTS[equipLoc]
@@ -360,6 +367,7 @@ function ns.EquippedIlvl(equipLoc)
     local lowest
     for _, slot in ipairs(slots) do
         local link = GetInventoryItemLink("player", slot)
+        if not link and slot == 17 and TwoHanded() then link = GetInventoryItemLink("player", 16) end
         local level = link and ItemLevel(link)
         if not level then return nil end
         lowest = lowest and math.min(lowest, level) or level
