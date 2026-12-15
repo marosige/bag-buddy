@@ -73,14 +73,20 @@ def house(x, y):
     if d > 0:
         return (30, 17, 6, 255) if d <= 1.6 else (0, 0, 0, 0)
     if polygon(ROOF, x, y) <= 0 or y >= 27:
-        return (196, 192, 182, 255)                      # roof and step
+        return (176, 171, 160, 255)                      # roof and step
     if any(polygon(c, x, y) <= 0 for c in COLUMNS):
-        return (84, 80, 74, 255)
-    return (138, 133, 123, 255)
+        return (58, 55, 50, 255)
+    return (92, 88, 80, 255)
+
+def bright(x, y):   # the mallet over the house: brighter than its own colours, a thick dark rim
+    front = layered([gavel(13, 16.5, 8.8, 4.7, 26.5, 27.5, 2.4)], x, y, 1.9)
+    return front
 
 def mallet(x, y):
-    front = layered([gavel(14.2, 17.6, 5.6, 3.0, 21.6, 25, 1.4)], x, y, 1.3)
-    return front if front[3] else house(x, y)
+    front = bright(x, y)
+    if not front[3]: return house(x, y)
+    if front[:3] == RIM: return front
+    return tuple(min(255, int(c * 1.12) + 14) for c in front[:3]) + (255,)
 
 # the mark on craft materials, one for every profession: a pick and a hammer crossed, on a dark blue
 # disc (as on the game's Professions button, drawn by us)
