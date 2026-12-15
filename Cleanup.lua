@@ -651,11 +651,12 @@ end
 -- after, body = three sections, footer = the Wowhead link box and Delete (Sell at a vendor)
 --   1 quest items of quests you finished: sure, ticked, always at the top
 --   2 quest items of quests not in your log (useful again if you took the quest again)
---   3 probably not needed: story items, quest items with no known quest, and your least valuable
---     things (Make Room's order, the first few only)
+--   3 probably not needed: story items, quest items with no known quest, and then (owner, 0.1.232)
+--     your least valuable things (Make Room's order) until the free bag slots you want (db.wantFree)
+--     would be free; one you Keep makes room for the next
 ---------------------------------------------------------------------------
 
-local ROOM_SHOWN = 5       -- least valuable things listed
+ns.WANT_FREE = { 0, 2, 4, 6, 8, 10, 12, 15, 20, 25, 30 }
 local BUYBACK_SLOTS = 12   -- a vendor gives back only the last 12 sales
 local SECTIONS = {
     { title = "Quests you finished", icon = "Interface\\RaidFrame\\ReadyCheck-Ready" },
@@ -677,6 +678,11 @@ local function Section(e)
     return 3
 end
 
+-- how many of your cheapest things to list: what the other rows don't free of the slots you want
+function ns.RoomWanted(want, free, listed)
+    return math.max(0, (want or 0) - (free or 0) - (listed or 0))
+end
+
 -- everything the window lists, by section (pure apart from the two finders)
 function ns.CleanUpList()
     local list, seen = {}, {}
@@ -689,8 +695,9 @@ function ns.CleanUpList()
     end
     local ok, room = pcall(ns.FindRoom)
     local shown = 0
+    local wanted = ns.RoomWanted(ns.db.wantFree or 10, ns.FreeSlots(), #list)
     for _, e in ipairs(ok and room or {}) do
-        if shown >= ROOM_SHOWN then break end
+        if shown >= wanted then break end
         if not seen[e.bag .. ":" .. e.slot] then
             e.kind, e.section = "room", 3
             table.insert(list, e)
@@ -853,6 +860,7 @@ end
 
 function ns.RefreshCleanup()
     if not (window and window:IsShown()) then return end
+    if window.want and window.want.GenerateMenu then window.want:GenerateMenu() end
     entries = ns.CleanUpList()
     local fresh = {}
     for _, e in ipairs(entries) do
@@ -884,9 +892,9 @@ function ns.RefreshCleanup()
     window.rows:HideFrom(nRow + 1)
     ns.UI.Stack(window.content, frames)
     window.empty:SetShown(#entries == 0)
-    window.empty:SetText(ns.env.hasDatabase()
-        and "Nothing to throw away."
-        or "Nothing to throw away. (Install Questie for a much better list.)")
+    window.empty:SetText((ns.env.hasDatabase()
+        and "Nothing to throw away: you have the free slots you want."
+        or "Nothing to throw away: you have the free slots you want. (Install Questie for a much better list.)"))
     UpdateButton()
 end
 
@@ -898,6 +906,21 @@ local function CreateWindow()
 
     f.summary = ns.UI.Text(f.toolbar, "GameFontHighlight")
     f.summary:SetPoint("LEFT", 6, 0)
+    -- how many free slots you want: the cheapest things fill the list up to it
+    local function WantText(n) return n == 1 and "Want 1 free slot" or ("Want " .. n .. " free slots") end
+    f.want = ns.UI.Dropdown(f.toolbar, 170, function(_, root)
+        for _, n in ipairs(ns.WANT_FREE) do
+            root:CreateRadio(WantText(n), function() return (ns.db.wantFree or 10) == n end, function()
+                ns.db.wantFree = n
+                ns.RefreshCleanup()
+            end)
+        end
+    end, function() return WantText(ns.db.wantFree or 10) end)
+    if f.want then
+        f.want:SetPoint("RIGHT", -4, 0)
+        ns.UI.Tooltip(f.want, { "Free bag slots you want",
+            "When the items above don't free that many, Clean Up lists your cheapest things too. Keep one and the next takes its place." })
+    end
 
     -- the columns: tick all, the item, what a vendor pays
     f.all = ns.UI.Checkbox(f.columns)

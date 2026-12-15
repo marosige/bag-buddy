@@ -1098,6 +1098,7 @@ def main():
     assert (len(sell), len(delete), gain, loss) == (2, 1, 35, 0)
     sell, delete, gain, loss = ns.CleanUpSplit(es, False)
     assert (len(sell), len(delete), gain, loss) == (0, 3, 0, 35)
+    assert ns.RoomWanted(10, 4, 2) == 4 and ns.RoomWanted(10, 12, 0) == 0 and ns.RoomWanted(0, 0, 3) == 0
     print("ok: clean up buttons")
 
     # Bag Buddy runs the bags by default; the sidekick mode by choice or next to another bag addon
