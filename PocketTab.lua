@@ -158,6 +158,69 @@ local function Recipients(parent)
     return r
 end
 
+-- (owner, 0.1.303) dragging a row onto another list's drop slot: the row's picture follows the
+-- mouse; on release the slot under it takes it (ns.PocketMove). Items fit both slots, categories only
+-- the category slot
+local slots = {}
+local dragging, ghost
+
+local function Ghost()
+    if ghost then return ghost end
+    ghost = CreateFrame("Frame", nil, UIParent)
+    ghost:SetSize(28, 28)
+    ghost:SetFrameStrata("TOOLTIP")
+    ghost.icon = ghost:CreateTexture(nil, "ARTWORK")
+    ghost.icon:SetAllPoints()
+    ghost:SetScript("OnUpdate", function(self)
+        local x, y = GetCursorPosition()
+        local scale = UIParent:GetEffectiveScale()
+        self:ClearAllPoints()
+        self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale + 8, y / scale - 8)
+    end)
+    ghost:Hide()
+    return ghost
+end
+
+local function Fits(slot)
+    return dragging and (slot.asGroup or not dragging.content.group)
+end
+
+local function LightSlots(on)
+    for _, slot in ipairs(slots) do
+        if slot:IsVisible() then
+            if on and Fits(slot) then slot:LockHighlight() else slot:UnlockHighlight() end
+            slot:SetAlpha((on and not Fits(slot)) and 0.35 or 1)
+        end
+    end
+end
+
+local function DragStart(row)
+    if not (row.pocket and row.content) then return end
+    dragging = { from = row.pocket, content = row.content }
+    GameTooltip:Hide()
+    local g = Ghost()
+    g.icon:SetTexture(row.content.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    g:Show()
+    LightSlots(true)
+end
+
+local function DragStop()
+    if not dragging then return end
+    local drag = dragging
+    LightSlots(false)
+    dragging = nil
+    if ghost then ghost:Hide() end
+    for _, slot in ipairs(slots) do
+        local to = slot:GetParent().pocket
+        if slot:IsVisible() and slot:IsMouseOver() and to then
+            if slot.asGroup or not drag.content.group then
+                ns.PocketMove(drag.from, to, drag.content, slot.asGroup)
+            end
+            return
+        end
+    end
+end
+
 local function Row(parent, narrow)
     local row = ns.UI.Row(parent, ROW_H)
     row.narrow = narrow
@@ -182,6 +245,14 @@ local function Row(parent, narrow)
         if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
     end)
     ns.UI.Tooltip(row.remove, { "Take it off the list" })
+    -- drag it onto another list's slot to move it there
+    row:RegisterForDrag("LeftButton")
+    row:SetScript("OnDragStart", DragStart)
+    row:SetScript("OnDragStop", DragStop)
+    row:HookScript("OnHide", function() if dragging then DragStop() end end)
+    row.item:RegisterForDrag("LeftButton")
+    row.item:SetScript("OnDragStart", function() DragStart(row) end)
+    row.item:SetScript("OnDragStop", DragStop)
     -- a category row (owner, 0.1.242): the picture of an item of it, the rule's note small in the corner
     -- (like a form's icon on a spell)
     row.badge = Badge(row.item, 13)
@@ -277,8 +348,10 @@ local function Slot(parent, title, sub, asGroup)
     end
     b:SetScript("OnReceiveDrag", Take)
     b:SetScript("OnClick", Take)
-    ns.UI.Tooltip(b, { title, asGroup and "Drop an item here: every item of its category goes on the list (all leather, all potions...)."
-        or "Drop an item here: just this item goes on the list." })
+    b.asGroup = asGroup
+    table.insert(slots, b)
+    ns.UI.Tooltip(b, { title, asGroup and "Drop an item here: every item of its category goes on the list (all leather, all potions...). A category from another list moves here too."
+        or "Drop an item here: just this item goes on the list. An item from another list moves here too." })
     return b
 end
 
@@ -835,7 +908,7 @@ local function Home(window)
         row:Show()
     end
     ns.UI.Stack(window.content, frames)
-    if window.new then window.new:Hide() end
+    if window.intro.new then window.intro.new:Hide() end
 end
 
 Refresh = function(window)
@@ -936,9 +1009,9 @@ Refresh = function(window)
     window.rows:HideFrom(nr + 1)
     window.drops:HideFrom(nd + 1)
     window.recips:HideFrom(nt + 1)
-    -- (owner, 0.1.291: not down in the footer) a new list starts at the end of the lists
-    window.new.label:SetText(ns.PocketKindText(kind, "New " .. k.label .. " list"))
-    table.insert(frames, window.new)
+    -- (owner, 0.1.303: a + in the kind's card, above the lists; its tooltip says what it makes)
+    window.intro.new.label = "New " .. k.label .. " list"
+    window.intro.new:Show()
     ns.UI.Stack(window.content, frames)
 end
 
@@ -1116,17 +1189,23 @@ function ns.PocketPanel(f, narrow, tabsOn)
         f.scroll:HookScript("OnSizeChanged", function() if f:IsVisible() then Refresh(f) end end)
     end
 
-    f.new = ns.UI.Row(f.content, 30)
-    f.new.height = 34
-    f.new:SetHeight(f.new.height)
-    f.new.plus = f.new:CreateTexture(nil, "ARTWORK")
-    f.new.plus:SetSize(18, 18)
-    f.new.plus:SetPoint("LEFT", 6, 0)
-    f.new.plus:SetTexture("Interface\\Buttons\\UI-PlusButton-Up")
-    f.new.label = ns.UI.Text(f.new, "GameFontNormal")
-    f.new.label:SetPoint("LEFT", f.new.plus, "RIGHT", 8, 0)
-    if f.new.RegisterForClicks then f.new:RegisterForClicks("LeftButtonUp") end
-    f.new:SetScript("OnClick", function(self) ns.NewPocketFor(f.kind, self) end)
+    -- a new list: the + left of the eye
+    local new = CreateFrame("Button", nil, f.intro)
+    new:SetSize(20, 20)
+    new:SetPoint("RIGHT", eye, "LEFT", -6, 0)
+    new:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up")
+    new:SetPushedTexture("Interface\\Buttons\\UI-PlusButton-Down")
+    new:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+    new:SetScript("OnClick", function(self) ns.NewPocketFor(f.kind, self) end)
+    new:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.label or "New list")
+        GameTooltip:AddLine("Name it, then drop items or categories on it.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    new:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    new:Hide()
+    f.intro.new = new
     if f.footer then f.footer:Hide() end
     if f.empty then f.empty:Hide() end
     table.insert(panels, f)

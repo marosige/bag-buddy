@@ -370,6 +370,29 @@ function ns.PocketAdd(p, itemID, asGroup)
     return "item"
 end
 
+-- (owner, 0.1.303) a row of one list dragged onto another list's drop slot: c = { itemID } or
+-- { group }; asGroup = the category slot. A category goes only on a category slot; an item on the item
+-- slot moves as itself, on the category slot its category goes. Returns true when anything moved
+function ns.PocketMove(from, to, c, asGroup)
+    if not (from and to and c) then return nil end
+    if c.group then
+        if not asGroup or from == to then return nil end
+        to.groups[c.group] = true
+        from.groups[c.group] = nil
+    elseif asGroup then
+        local group = ns.GroupOf(c.itemID)
+        if not group then return nil end
+        to.groups[group] = true
+        from.items[c.itemID] = nil
+    else
+        if from == to then return nil end
+        to.items[c.itemID] = true
+        from.items[c.itemID] = nil
+    end
+    Changed()
+    return true
+end
+
 function ns.PocketRemoveItem(p, itemID)
     p.items[itemID] = nil
     Changed()

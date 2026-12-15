@@ -1430,6 +1430,13 @@ def main():
     st = ns.WidgetState()   # (from the mock's bags: it runs)
     assert st.free >= 0 and st.sell >= 0, st
     ns.WidgetTasks(st)
+    # a list's row dragged onto another list's slot: items to either slot, categories to the category one
+    a = lua.table(items=lua.table_from({5: True}), groups=lua.table_from({"food": True}))
+    b = lua.table(items=lua.table(), groups=lua.table())
+    assert not ns.PocketMove(a, b, lua.table(group="food"), False), "a category only on a category slot"
+    assert ns.PocketMove(a, b, lua.table(group="food"), True) and b.groups["food"] and not a.groups["food"]
+    assert ns.PocketMove(a, b, lua.table(itemID=5), False) and b["items"][5] and not a["items"][5]
+    assert not ns.PocketMove(b, b, lua.table(itemID=5), False), "the same list"
     # under the bags: the reagent bag, the key bag under it (beside it when both fit a row), the bag slots
     def parts(r, k, n):
         lst, h = ns.BagSections(r, k, n)
