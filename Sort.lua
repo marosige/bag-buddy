@@ -399,6 +399,13 @@ end
 -- Bag Buddy's and your own order: the place decides top or bottom, the group the rank
 local TIER = { bags = 0, stay = 0, bank = 1 }
 
+-- quest items (owner): the ones to hand in ("?") first, then the ones in progress ("!"), then the rest
+local QUEST_RANK = { turnin = 1, progress = 2 }
+local function QuestRank(e)
+    local state = ns.QuestInUse and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f and e.f.name)
+    return QUEST_RANK[state] or 3
+end
+
 -- a decided entry's rank and tier in Bag Buddy's order
 local function Rank(e, discard)
     local tier = TIER[e.place] or (e.sellTo == "ah" and 2 or 3)
@@ -410,6 +417,8 @@ local function Rank(e, discard)
         rank = rank + (CAMP_RANK[e.itemID] or 6)
     elseif e.group == "gathering" then
         rank = ns.GroupRank("camping") * 10 + 2
+    elseif e.group == "quest" then
+        rank = rank + QuestRank(e)
     end
     return rank, tier
 end
@@ -449,7 +458,8 @@ local function ApplyPlaces(groups, scope, layout)
             if tier == 1 then tier = 0 end
             -- top left of the bank: what you come back for
             local first = BANK_FIRST[e.group]
-            if first and not discard[e.itemID] then rank, tier = first + (CAMP_RANK[e.itemID] or 6) / 10, 0 end
+            local sub = e.group == "quest" and QuestRank(e) or CAMP_RANK[e.itemID] or 6
+            if first and not discard[e.itemID] then rank, tier = first + sub / 10, 0 end
         end
         if layout == "sell" and tier == 2 then
             -- a sell run: auction items from the top (after the Hearthstone), vendor items from the bottom

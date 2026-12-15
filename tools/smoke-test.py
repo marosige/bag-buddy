@@ -1196,6 +1196,14 @@ def main():
     assert db.pins["Tester Smith-Realm"].x == 1 and db.pins["Tester-Realm"] is None
     db.pins["Tester Smith-Realm"] = None
     lua.execute("NameUtil = nil")
+    # quest items: ready to hand in, then in progress, then the rest
+    real = ns.QuestInUse
+    ns.QuestInUse = lambda bag, slot, itemID, name: {1: "progress", 2: "turnin"}.get(itemID, False)
+    rows = lua.table_from([lua.table(e=lua.table(itemID=i, group="quest", place="stay", quality=1, count=1,
+        f=lua.table(classID=12, subClassID=0, ilvl=1, name="q"))) for i in (3, 1, 2)])
+    ns.SortAsBags(rows, lambda row: row.e, lua.table())
+    assert [r.e.itemID for r in rows.values()] == [2, 1, 3], [r.e.itemID for r in rows.values()]
+    ns.QuestInUse = real
     # the reagent bag's slots in the combined bag: the frame is that much higher
     before = g.SIZES[5]
     g.SIZES[5] = 14
