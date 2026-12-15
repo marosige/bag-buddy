@@ -375,7 +375,12 @@ def main():
     g.C_Map = lua.eval("{ GetBestMapForUnit = function() return TEST_MAP end }")
     assert decide(ctx(), book)[0] == ("other", "bank") and "Owen Thadd" in book.reason, book.reason
     g.TEST_MAP = 1458
-    assert decide(ctx(), book)[0] == ("other", "bags"), "the librarian's city: take it out"
+    assert decide(ctx(), book)[0] == ("other", "bank"), "nothing moves before you say so"
+    ns.TakeBooks(True)
+    assert decide(ctx(), book)[0] == ("other", "bags"), "you said yes, in the librarian's city"
+    ns.TakeBooks(False)
+    assert decide(ctx(), book)[0] == ("other", "bank")
+    ns.CheckLibrary()
     g.C_Map, g.UnitFactionGroup = old_map, None
     # power: mana for mana users, rage and energy for those classes
     mana, rage, energy = dict(cls=0, sub=1, spell=437, stack=5), dict(cls=0, sub=1, spell=6612, stack=5), dict(cls=0, sub=1, spell=9512, stack=5)

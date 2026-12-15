@@ -676,18 +676,89 @@ local function Tool(e, ctx)
 end
 
 -- Library books (owner): every one says so on its tooltip. Any class hands them in to the
--- librarian; until then they wait in the bank, and come out at a bank in the librarian's city
+-- librarian; until then they wait in the bank. In the librarian's city you are asked whether to
+-- take them out (nothing moves silently)
 local LIBRARIANS = {
     Alliance = { name = "Garion Wendell", city = "Stormwind", map = 1453 },
     Horde = { name = "Owen Thadd", city = "Undercity", map = 1458 },
 }
+local function Librarian()
+    return UnitFactionGroup and LIBRARIANS[UnitFactionGroup("player") or ""] or nil
+end
+
+local function AtLibrary(who)
+    return who and C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") == who.map
+end
+
+local asked, take = false, false   -- this visit to the city: asked already, your answer
+
 local function Book()
-    local who = UnitFactionGroup and LIBRARIANS[UnitFactionGroup("player") or ""]
+    local who = Librarian()
     if not who then return "other", "bank", "Library book: turn it in to a librarian." end
-    local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") == who.map
-    if here then return "other", "bags", "Library book: " .. who.name .. " is here in " .. who.city .. "." end
+    if take and AtLibrary(who) then return "other", "bags", "Library book: " .. who.name .. " is here in " .. who.city .. "." end
     return "other", "bank", "Library book for " .. who.name .. " in " .. who.city .. "."
 end
+
+-- your books: how many are in your bags, how many in the bank (as last seen)
+local function Books()
+    local bags, bank = 0, 0
+    for _, bag in ipairs(ns.CarriedBags()) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local e = ns.ReadEntry(bag, slot)
+            if e and e.f.book then bags = bags + 1 end
+        end
+    end
+    for _, e in ipairs(ns.RememberedBank() or {}) do
+        if e.f.book then bank = bank + 1 end
+    end
+    return bags, bank
+end
+
+function ns.TakeBooks(yes)
+    take = yes and true or false
+    ns.MarkDirty()
+    ns.Fire("placesChanged")
+    if take and ns.BankOpen() and ns.Pack then ns.Pack("pack") end
+end
+
+-- once per visit: what you can hand in here
+function ns.CheckLibrary()
+    local who = Librarian()
+    if not AtLibrary(who) then
+        if take then
+            take = false
+            ns.MarkDirty()
+        end
+        asked = false
+        return
+    end
+    if asked or not (ns.db and ns.Full()) then return end
+    local bags, bank = Books()
+    if bags + bank == 0 then return end
+    asked = true
+    local function Count(n) return n .. (n == 1 and " library book" or " library books") end
+    if bank == 0 then
+        ns.Print("you can hand " .. Count(bags) .. " to " .. who.name .. " here in " .. who.city .. ".")
+    elseif StaticPopupDialogs and StaticPopup_Show then
+        StaticPopupDialogs["BAGBUDDY_LIBRARY"] = {
+            text = "%s", button1 = "Take them out", button2 = "Leave in bank",
+            OnAccept = function() ns.TakeBooks(true) end,
+            OnCancel = function() ns.TakeBooks(false) end,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+        StaticPopup_Show("BAGBUDDY_LIBRARY", "Bag Buddy: " .. who.name .. " here in " .. who.city
+            .. " takes library books.\n\nYou have " .. Count(bank) .. " in your bank"
+            .. (bags > 0 and (" and " .. bags .. " in your bags") or "") .. ". Pack Bags takes them out.")
+    end
+end
+
+ns.On("loaded", function()
+    local events = CreateFrame("Frame")
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "BANKFRAME_OPENED" }) do
+        pcall(events.RegisterEvent, events, event)
+    end
+    events:SetScript("OnEvent", function() C_Timer.After(2, ns.CheckLibrary) end)
+end)
 
 function ns.Judge(e, ctx)
     local f = e.f
