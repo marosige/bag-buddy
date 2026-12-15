@@ -344,12 +344,15 @@ local function Bookmark(f, i, entry)
     b.glow:SetTexture("Interface\\Buttons\\CheckButtonHilight")
     b.glow:SetBlendMode("ADD")
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    -- (owner, 0.1.238: every one in its colour, or the colours don't help to pick; the open one has
+    -- the full bar and the glow, the others a faint bar)
     function b:Paint()
         local on = kind == entry.key
-        self.mark:SetShown(on)
+        self.mark:SetAlpha(on and 1 or 0.35)
+        self.mark:SetHeight(on and 3 or 2)
         self.glow:SetShown(on)
-        self.tex:SetDesaturated(not on)
-        self.tex:SetAlpha(on and 1 or 0.7)
+        self.tex:SetDesaturated(false)
+        self.tex:SetAlpha(on and 1 or 0.8)
     end
     b:SetScript("OnClick", function()
         kind = entry.key
