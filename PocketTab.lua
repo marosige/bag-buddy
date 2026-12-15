@@ -673,7 +673,20 @@ local function SideTab(f, parent, entry)
     if ok and tab and tab.Icon then
         tab.Icon:SetSize(30, 30)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        ns.SetPocketIcon(tab.Icon, kind)
+        ns.SetPocketIcon(tab.Icon, kind, true)
+        -- (owner, 0.1.278) no frame: the tab's background a little in the kind's colour, and the
+        -- selected glow in it; the home tab keeps the game's gold
+        local k = kind and ns.POCKET_KIND[kind]
+        if k then
+            local c = k.color
+            if tab.Background then
+                tab.Background:SetVertexColor(0.55 + c[1] * 0.45, 0.55 + c[2] * 0.45, 0.55 + c[3] * 0.45)
+            end
+            for _, glow in ipairs({ tab.SelectedTexture, tab.TabGlow }) do
+                if glow.SetDesaturated then glow:SetDesaturated(true) end
+                glow:SetVertexColor(math.min(1, c[1] * 1.2), math.min(1, c[2] * 1.2), math.min(1, c[3] * 1.2))
+            end
+        end
         tab:SetCustomOnMouseUpHandler(function(_, button)
             if button == "LeftButton" then
                 -- (the open one again, or the home tab: the home screen)

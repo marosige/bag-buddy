@@ -62,11 +62,12 @@ end
 
 -- the kind's picture on a texture (owner, 0.1.273: the picture of what happens, big; the colour
 -- stays as a backing and a frame around it). kind nil: the sack, the pockets' own picture
-function ns.SetPocketIcon(tex, kind)
+-- plain: the picture alone, no backing and no frame (the side tabs colour their own background)
+function ns.SetPocketIcon(tex, kind, plain)
     local k = kind and ns.POCKET_KIND[kind]
     local parent = tex:GetParent()
     local back, frame = tex.bagBuddyBack, tex.bagBuddyFrame
-    if k and not back then
+    if k and not back and not plain then
         back = parent:CreateTexture(nil, "BACKGROUND", nil, 7)
         back:SetAllPoints(tex)
         frame = parent:CreateTexture(nil, "OVERLAY", nil, 6)
@@ -90,6 +91,10 @@ function ns.SetPocketIcon(tex, kind)
     tex:SetTexture(path)
     -- (icons have a border to cut; the minimap and button pictures sit on nothing)
     if path:find("\\Icons\\", 1, true) then tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) else tex:SetTexCoord(0, 1, 0, 1) end
+    if plain then
+        if back then back:Hide() frame:Hide() end
+        return
+    end
     local c = k.color
     back:SetColorTexture(c[1] * 0.45, c[2] * 0.45, c[3] * 0.45, 0.9)
     frame:SetVertexColor(c[1], c[2], c[3], 1)
