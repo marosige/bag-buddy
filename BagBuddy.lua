@@ -80,7 +80,7 @@ function ns.CharKey()
 end
 
 -- what was saved under the first name alone (up to 0.1.162) is yours: taken over once
-local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor", "gameChanges", "gameDeclined" }
+local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked" }
 function ns.AdoptOldKey()
     local old, new = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?"), ns.CharKey()
     if old == new or not ns.db then return end
@@ -126,7 +126,7 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked" }
 
 local function InitDB()
     BagBuddyDB = BagBuddyDB or {}

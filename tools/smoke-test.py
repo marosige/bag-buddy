@@ -689,7 +689,11 @@ def main():
     assert moved("stash") == [("sell", "cloth"), ("bank", "cloth")] or set(moved("stash")) == {("bank", "cloth"), ("sell", "cloth")}
     assert moved("take") == [("bags", "food"), ("bags", "healing"), ("sell", "armor")], moved("take")
     assert moved("take", lua.table(bags=3, bank=0, keepFree=2)) == [("bags", "food")], "keeps free space"
-    assert set(moved("clear")) == {("bank", "cloth"), ("bags", "hearthstone")}, "a sell run banks what you keep"
+    # (owner, 0.1.340) "Leave where it is" too: Selling empties the bags of all it does not sell
+    assert set(moved("clear")) == {("bank", "cloth"), ("bags", "hearthstone"), ("stay", "other")}, "a sell run banks what you keep"
+    parked = lua.table(place="stay", inBank=True, group="other", parked=True)
+    assert [e.place for e in ns.PlanPack("take", lua.table_from([parked, pe("stay", True)]), room).values()] == ["stay"], \
+        "the next pack takes back what Selling parked, nothing else that stays"
     assert moved("fetch") == [("sell", "armor")]
     print("ok: pack bags plan")
 
@@ -888,7 +892,7 @@ def main():
     assert count("clear", quest_item(False, True)) == 1 and count("stash", quest_item(False, True), "craft") == 1
     assert count("take", quest_item(True, True), "quest") == 1 and count("take", quest_item(True, True), "raid") == 1
     assert count("take", quest_item(True, True), "craft") == 0
-    assert count("clear", quest_item(False, None)) == 0 and count("take", quest_item(True, None), "quest") == 0
+    assert count("clear", quest_item(False, None)) == 1 and count("take", quest_item(True, None), "quest") == 0
     print("ok: active quest items come back")
 
     # the bank is remembered: its items are listed (and get places) with the bank closed

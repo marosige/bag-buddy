@@ -11,7 +11,8 @@ and the bank's search box over its items.
   After a sell run or a Crafting pack your Hearthstone, camp things, tools and active quest items lie
   at the top left of the bank.
 Items are only moved into empty slots, never sold or deleted. What
-Bag Buddy has no rule for ("Leave where it is") is never moved.
+Bag Buddy has no rule for ("Leave where it is") is never moved, except that Selling parks it in the
+bank and the next pack brings it back (owner, 0.1.340).
 ]]
 
 local ADDON, ns = ...
@@ -27,6 +28,23 @@ local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" }, mail =
 -- then each way into empty slots; the round again while anything moved
 local STEPS = { "swap", 1, 2 }
 local ROUNDS = 3
+
+-- (owner, 0.1.340) what Selling put away from the bags that Bag Buddy otherwise leaves where it is:
+-- { [itemID] = true } per character, taken back out by the next pack
+function ns.Parked()
+    local db = ns.db
+    db.parked = db.parked or {}
+    local key = ns.CharKey()
+    db.parked[key] = db.parked[key] or {}
+    return db.parked[key]
+end
+
+local function Moved(e, action)
+    if e.place ~= "stay" then return end
+    local parked = ns.Parked()
+    if not e.inBank and action == "sell" then parked[e.itemID] = true
+    elseif e.inBank and e.parked then parked[e.itemID] = nil end
+end
 
 -- a sell run instead of Pack Bags (this visit only; Bank Buddy's picker)
 local selling = false
@@ -58,9 +76,11 @@ function ns.PlanPack(phase, items, room, mode)
             go = e.inBank and e.place == "send"
         elseif phase == "take" then
             go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (not raid and Rubbish(e))
-                or (mode ~= "craft" and ActiveQuest(e)))
+                or (mode ~= "craft" and ActiveQuest(e)) or (e.place == "stay" and e.parked))
         elseif phase == "clear" then
-            go = not e.inBank and (e.place == "bags" or e.place == "bank" or ActiveQuest(e))
+            -- (owner, 0.1.340) Selling empties the bags of everything not sold, "Leave where it is"
+            -- too; those are parked and the next pack takes them back out
+            go = not e.inBank and (e.place == "bags" or e.place == "bank" or (e.place == "stay" and not e.discard) or ActiveQuest(e))
         elseif phase == "fetch" then
             go = e.inBank and e.place == "sell"
         end
@@ -151,8 +171,10 @@ local function Read(bankType)
     end
     ns.Decide(entries, ns.Context())
     local discard = ns.DiscardSet()
+    local parked = ns.Parked()
     for _, e in ipairs(entries) do
         e.discard = discard[e.itemID]
+        e.parked = e.inBank and parked[e.itemID] or nil
         e.active = (e.quest and not e.discard and ns.QuestInUse
             and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
     end
@@ -315,12 +337,17 @@ local function Step()
             ClearCursor()
         else
             run.out, run.back = run.out + 1, run.back + 1
+            Moved(e, run.action)
+            Moved(move.with, run.action)
         end
         return
     end
     if CursorHasItem() then
         ClearCursor()
-    elseif e.inBank then
+        return
+    end
+    Moved(e, run.action)
+    if e.inBank then
         run.back = run.back + 1
     else
         run.out = run.out + 1
