@@ -10,7 +10,7 @@ item itself, or its category. The footer makes a new one ("What you wear now" fo
 local ADDON, ns = ...
 
 local window
-local kind = "pouch"
+local panels = {}   -- every place that shows the pockets: the tab's window, Bank Buddy's right side
 local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 34, 30, 56
 
 local function HaveCount(itemID)
@@ -97,14 +97,15 @@ local function Header(parent)
     return h
 end
 
-local function Row(parent)
+local function Row(parent, narrow)
     local row = ns.UI.Row(parent, ROW_H)
+    row.narrow = narrow
     row.item = ns.UI.ItemIcon(row, 24)
     row.item:SetPoint("LEFT", 28, 0)
     row:Track(row.item)
     row.name = ns.UI.Text(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", row.item, "RIGHT", 8, 0)
-    row.name:SetPoint("RIGHT", -90, 0)
+    row.name:SetPoint("RIGHT", narrow and -64 or -90, 0)
     row.have = ns.UI.Text(row, "GameFontDisableSmall")
     row.have:SetJustifyH("RIGHT")
     row.have:SetPoint("RIGHT", -34, 0)
@@ -220,14 +221,14 @@ local function Slot(parent, title, sub, asGroup)
     return b
 end
 
-local function Drop(parent)
+local function Drop(parent, narrow)
     local f = CreateFrame("Frame", nil, parent)
     f.height = DROP_H
     f:SetHeight(f.height)
-    f.item = Slot(f, "Drop an item", "Just this item", false)
-    f.item:SetPoint("LEFT", 28, 0)
-    f.group = Slot(f, "Drop for its category", "Every item like it", true)
-    f.group:SetPoint("LEFT", f, "CENTER", -4, 0)
+    f.item = Slot(f, narrow and "An item" or "Drop an item", "Just this item", false)
+    f.item:SetPoint("LEFT", narrow and 8 or 28, 0)
+    f.group = Slot(f, narrow and "Its category" or "Drop for its category", "Every item like it", true)
+    f.group:SetPoint("LEFT", f, "CENTER", narrow and 0 or -4, 0)
     return f
 end
 
@@ -438,8 +439,9 @@ local function Contents(p)
     return out
 end
 
-function ns.RefreshPockets()
-    if not (window and window:IsShown()) then return end
+local function Refresh(window)
+    if not window:IsVisible() then return end
+    local kind = window.kind
     local k = ns.POCKET_KIND[kind]
     for _, tab in ipairs(window.tabs) do tab:Paint() end
 
@@ -479,7 +481,8 @@ function ns.RefreshPockets()
             ns.UI.SetItem(row.item, c.icon, c.quality, nil)
             row.badge:SetShown(c.group ~= nil)
             row.name:SetText(c.link or c.label)
-            row.have:SetText(c.itemID and ("You have " .. HaveCount(c.itemID)) or "")
+            local have = c.itemID and HaveCount(c.itemID)
+            row.have:SetText(have and (row.narrow and ("x" .. have) or ("You have " .. have)) or "")
             table.insert(frames, row)
         end
     end
@@ -487,17 +490,18 @@ function ns.RefreshPockets()
     window.rows:HideFrom(nr + 1)
     window.drops:HideFrom(nd + 1)
     ns.UI.Stack(window.content, frames)
-    window.empty:SetShown(#pockets == 0)
-    window.empty:SetText("No " .. k.plural:lower() .. " yet: make one below.")
-
     window.new:SetText("New " .. k.label)
     window.worn:SetShown(kind == "pouch")
+end
+
+function ns.RefreshPockets()
+    for _, panel in ipairs(panels) do Refresh(panel) end
 end
 
 local function Bookmark(f, i, entry)
     local b = CreateFrame("Button", nil, f.toolbar)
     b:SetSize(30, 30)
-    b:SetPoint("LEFT", 4 + (i - 1) * 38, 0)
+    b:SetPoint("LEFT", (f.narrow and 0 or 4) + (i - 1) * 38, 0)
     b.tex = b:CreateTexture(nil, "ARTWORK")
     b.tex:SetAllPoints()
     b.tex:SetTexture(ns.PocketIcon(entry.key))
@@ -516,7 +520,7 @@ local function Bookmark(f, i, entry)
     -- (owner, 0.1.238: every one in its colour, or the colours don't help to pick; the open one has
     -- the full bar and the glow, the others a faint bar)
     function b:Paint()
-        local on = kind == entry.key
+        local on = f.kind == entry.key
         self.mark:SetAlpha(on and 1 or 0.35)
         self.mark:SetHeight(on and 3 or 2)
         self.glow:SetShown(on)
@@ -524,8 +528,8 @@ local function Bookmark(f, i, entry)
         self.tex:SetAlpha(on and 1 or 0.8)
     end
     b:SetScript("OnClick", function()
-        kind = entry.key
-        ns.RefreshPockets()
+        f.kind = entry.key
+        Refresh(f)
     end)
     ns.UI.Tooltip(b, function(tip)
         tip:SetText(ns.PocketKindText(entry.key, entry.plural))
@@ -534,41 +538,63 @@ local function Bookmark(f, i, entry)
     return b
 end
 
-local function CreatePocketsWindow()
-    local f = ns.CreateWindow("BagBuddyPocketsWindow", "Bag Buddy", "pockets")
-    window = f
+-- the pockets in a page (f: toolbar, content, footer, as ns.UI.Page makes them); narrow: Bank
+-- Buddy's right side (shorter words, smaller buttons)
+function ns.PocketPanel(f, narrow)
+    f.kind, f.narrow = "pouch", narrow
     f.tabs = {}
     for i, entry in ipairs(ns.POCKET_KINDS) do f.tabs[i] = Bookmark(f, i, entry) end
     f.intro = Intro(f.content)
     f.headers = ns.UI.Pool(function() return Header(f.content) end)
-    f.rows = ns.UI.Pool(function() return Row(f.content) end)
-    f.drops = ns.UI.Pool(function() return Drop(f.content) end)
+    f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)
+    f.drops = ns.UI.Pool(function() return Drop(f.content, narrow) end)
 
-    f.new = ns.UI.Button(f.footer, "New Pouch", 140, 22)
+    f.new = ns.UI.Button(f.footer, "New Pouch", narrow and 120 or 140, 22)
     f.new:SetPoint("RIGHT", 0, 0)
     f.new:SetScript("OnClick", function()
-        local k = kind
+        local k = f.kind
         ns.AskPocketName(k, function(name) ns.NewPocket(k, name) end)
     end)
-    f.worn = ns.UI.Button(f.footer, "What you wear now", 160, 22)
+    f.worn = ns.UI.Button(f.footer, narrow and "What you wear" or "What you wear now", narrow and 130 or 160, 22)
     f.worn:SetPoint("RIGHT", f.new, "LEFT", -6, 0)
     f.worn:SetScript("OnClick", function()
         ns.AskPocketName("pouch", function(name) ns.PocketFromWorn(name) end)
     end)
     ns.UI.Tooltip(f.worn, { "What you wear now", "A new pouch with the gear you are wearing: tick a loadout and Pack Bags takes it out for it." })
+    if f.empty then f.empty:Hide() end
+    table.insert(panels, f)
+    function f:RefreshPockets() Refresh(self) end
+    return f
+end
 
-    -- while it is open the bags show the pockets' colours instead of their marks
-    f:SetScript("OnShow", function()
-        ns.pocketView = true
-        ns.RefreshMarks()
-        ns.RefreshPockets()
-    end)
-    f:SetScript("OnHide", function()
-        ns.pocketView = nil
-        ns.RefreshMarks()
-    end)
+local hooked
+local function Hook()
+    if hooked then return end
+    hooked = true
     ns.On("rulesChanged", function() ns.RefreshPockets() end)
     ns.On("itemsChanged", function() ns.RefreshPockets() end)
+end
+ns.HookPockets = Hook
+
+-- the bags show the pockets' colours instead of their marks (the Pockets tab: while it is open)
+function ns.SetPocketView(on)
+    on = on and true or nil
+    if ns.pocketView == on then return end
+    ns.pocketView = on
+    ns.RefreshMarks()
+    if ns.RefreshBankBuddy then ns.RefreshBankBuddy() end
+end
+
+local function CreatePocketsWindow()
+    local f = ns.CreateWindow("BagBuddyPocketsWindow", "Bag Buddy", "pockets")
+    window = f
+    ns.PocketPanel(f)
+    Hook()
+    f:SetScript("OnShow", function()
+        ns.SetPocketView(true)
+        Refresh(f)
+    end)
+    f:SetScript("OnHide", function() ns.SetPocketView(false) end)
     return f
 end
 
@@ -581,5 +607,5 @@ function ns.OpenPockets()
             return
         end
     end
-    if window:IsShown() then ns.RefreshPockets() else window:Show() end
+    if window:IsShown() then Refresh(window) else window:Show() end
 end

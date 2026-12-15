@@ -136,7 +136,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "Pockets.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
+          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BankBuddy.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
 
 
 def main():
@@ -1084,6 +1084,25 @@ def main():
     ns.pocketView = True
     ns.Fire("placesChanged")   # (the bags and the bank view in pocket colours)
     ns.pocketView = None
+    # Bank Buddy: the bank, your bags in the middle, the pockets on the right
+    lua.execute("""
+        BankFrame = CreateFrame()
+        BB_CREATE = CreateFrame
+        CreateFrame = function(...)
+            local f, id = BB_CREATE(...), 0
+            rawset(f, "SetID", function(_, v) id = v end)
+            rawset(f, "GetID", function() return id end)
+            rawset(f, "GetBankTabID", false)
+            rawset(f, "GetContainerSlotID", false)
+            rawset(f, "GetBagID", function() return 0 end)
+            return f
+        end
+    """)
+    ns.OpenBankBuddy()
+    lua.execute("CreateFrame = BB_CREATE")
+    assert not [m for m in g.PRINTED.values() if "Bank Buddy" in m], list(g.PRINTED.values())[-2:]
+    ns.Fire("placesChanged")
+    lua.execute("BankFrame = nil")
     ns.DeletePocket(p)
     ns.OpenOrder()
     ns.SetKept(2589, False)
