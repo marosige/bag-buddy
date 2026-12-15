@@ -288,9 +288,24 @@ end
 -- The window
 ---------------------------------------------------------------------------
 
+-- (owner, 0.1.304) what a vendor takes counts as free: selling empties it at once
+local function VendorSlots()
+    local n = 0
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local e = ns.PlaceOf(bag, slot)
+            if e and e.place == "sell" and e.sellTo ~= "ah" then n = n + 1 end
+        end
+    end
+    return n
+end
+
 local function FreeText()
     local free, total = ns.FreeSlots()
-    frame.free:SetText(string.format("|cffffd100Free:|r %d / %d", free, total))
+    local vendor = VendorSlots()
+    frame.free:SetText(string.format("|cffffd100Free:|r %d / %d", free + vendor, total))
+    frame.freeHover.empty, frame.freeHover.vendor = free, vendor
+    frame.freeHover:SetAllPoints(frame.free)
 end
 
 -- what Pack Bags would move: worked out again, then the glows on both sides
@@ -474,6 +489,17 @@ local function Create()
     f.free = mid:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     -- (owner, 0.1.270: on the title's line, the same baseline)
     f.free:SetPoint("BOTTOMRIGHT", label, "BOTTOMLEFT", BAGS_W - 2 * PAD, 1)
+    f.freeHover = CreateFrame("Frame", nil, mid)
+    f.freeHover:SetAllPoints(f.free)
+    f.freeHover:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Free bag slots")
+        GameTooltip:AddDoubleLine("Empty", tostring(self.empty or 0), 1, 0.82, 0, 1, 1, 1)
+        GameTooltip:AddDoubleLine("To sell at a vendor", tostring(self.vendor or 0), 1, 0.82, 0, 1, 1, 1)
+        GameTooltip:AddLine("A vendor empties those at once, so they count as free.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    f.freeHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
     box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
     box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
