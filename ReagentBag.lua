@@ -21,6 +21,9 @@ local SLOT_SCALE = 0.75   -- the bag slots, as small as the game's bag bar
 local combined, grid
 -- the height ours adds to the combined bag right now: the game's slots are that much higher
 local applied = 0
+-- how far each of the game's slots was moved for the top left start (to undo it)
+local moved = setmetatable({}, { __mode = "k" })
+local laidStart
 local holders = {}   -- by bag id: the frame (SetID(bag)) and its item buttons
 local slotButtons = {}
 
@@ -271,8 +274,37 @@ local function Layout()
     for i, item in ipairs(items) do
         local move = moves[i] or { x = 0, y = 0 }
         if item.AdjustPointsOffset then item:AdjustPointsOffset(move.x, move.y + extra) end
+        moved[item] = move
     end
+    laidStart = ns.db.bagStart
     Refresh()
+end
+
+-- (owner, 0.1.299: switching the start left the open bag as it was) the slots move to the other
+-- start at once: what was moved for the top left is undone, then moved again if it is still wanted
+local function Restart()
+    if laidStart == ns.db.bagStart then return end
+    if not (combined and combined:IsShown() and combined.EnumerateValidItems) then return end
+    local items, points = {}, {}
+    for _, item in combined:EnumerateValidItems() do
+        local m = moved[item]
+        if m and item.AdjustPointsOffset then item:AdjustPointsOffset(-m.x, -m.y) end
+        moved[item] = nil
+        local _, _, _, x, y
+        if item.GetPoint then _, _, _, x, y = item:GetPoint(1) end
+        if x and y then
+            table.insert(items, item)
+            table.insert(points, { x = x, y = y })
+        end
+    end
+    local gamepad = InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+    local moves = (gamepad or ns.db.bagStart == "game") and {} or ns.TopLeftOffsets(points)
+    for i, item in ipairs(items) do
+        local move = moves[i] or { x = 0, y = 0 }
+        if item.AdjustPointsOffset then item:AdjustPointsOffset(move.x, move.y) end
+        moved[item] = move
+    end
+    laidStart = ns.db.bagStart
 end
 
 -- after the game has set the bag's height (its own, without ours)
@@ -335,7 +367,7 @@ function ns.SetupReagentBag(frame)
     end
     grid:SetScript("OnEvent", function() Refresh() end)
     ns.On("placesChanged", Refresh)
-    ns.On("settings", Refresh)
+    ns.On("settings", function() Restart() Refresh() end)
 end
 
 ns.On("loaded", function()

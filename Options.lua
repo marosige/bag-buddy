@@ -26,7 +26,7 @@ local SETTINGS = {
     showCoin = { full = true, label = "Marks on your bags",
         about = function() return "Where each item goes, in its corner" end },
     bagStart = { full = true, label = "Your bags start",
-        about = function() return "Where the first slot is. Open your bags again to see it" end },
+        about = function() return "Where the first slot is" end },
     showBagSlots = { full = true, label = "Show bag slots",
         about = function() return "Your bags under the last row, to swap one" end },
     showTooltip = { full = true, label = "Advice in tooltips",
@@ -243,7 +243,7 @@ local function Ribbon(holder, pick)
     end
 end
 
-local STARTS = { { "topleft", "Top left (Bag Buddy)" }, { "game", "Bottom right (the game's)" } }
+local STARTS = { { "topleft", "Top left (Bag Buddy)" }, { "game", "Bottom right (Blizzard)" } }
 local function BagStartDropdown(parent)
     return ns.UI.Dropdown(parent, 170, function(_, root)
         for _, m in ipairs(STARTS) do
