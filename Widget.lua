@@ -157,9 +157,9 @@ local function FreeSlots()
     return free
 end
 
--- (owner, 0.1.313) what is here: a capital has a bank, an auction house, mailboxes and vendors; an
--- inn (resting elsewhere) a vendor and a mailbox; the window open now is here too. (How near an NPC
--- is, the game does not tell.)
+-- (owner, 0.1.313) what is here: a capital has a bank, an auction house, mailboxes and vendors; the
+-- window open now is here too. (How near an NPC is, the game does not tell; resting says nothing on
+-- Forever: owner, 0.1.314, a sleeping bag rests you anywhere)
 local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
 
 local function InCapital()
@@ -177,8 +177,6 @@ local function Here()
     local here = {}
     if InCapital() then
         here.bank, here.auction, here.mail, here.vendor = true, true, true, true
-    elseif IsResting and IsResting() then
-        here.mail, here.vendor = true, true
     end
     if at then here[at] = true end
     return here
@@ -226,6 +224,7 @@ local LINE_H, WIDTH = 16, 240
 local SHOWN = 2   -- lines that fit in the bar
 
 local widget, lines = nil, {}
+local Tiles   -- (below)
 
 local function Line(i)
     local b = lines[i]
@@ -339,6 +338,34 @@ local function Anchor(height)
     end
 end
 
+-- (owner, 0.1.314: the black stood out) the empty action slot's look behind the text: its background
+-- and its slot art in squares across the bar, under a light veil so the lines read
+local tiles = {}
+Tiles = function()
+    local w, h = tonumber((widget:GetWidth())) or 0, tonumber((widget:GetHeight())) or 0
+    if w <= 0 or h <= 0 then return end
+    local n = math.max(1, math.floor(w / h + 0.5))
+    local size = w / n
+    for i = 1, n do
+        local t = tiles[i]
+        if not t then
+            t = {}
+            t.back = widget:CreateTexture(nil, "BACKGROUND", nil, -2)
+            t.art = widget:CreateTexture(nil, "BACKGROUND", nil, -1)
+            if not ns.SetAtlas(t.back, "UI-HUD-ActionBar-IconFrame-Background") then t.back:SetColorTexture(0.1, 0.1, 0.1, 1) end
+            if not ns.SetAtlas(t.art, "ui-hud-actionbar-iconframe-slot") then t.art:Hide() t.art.none = true end
+            tiles[i] = t
+        end
+        for _, tex in ipairs({ t.back, t.art }) do
+            tex:ClearAllPoints()
+            tex:SetPoint("TOPLEFT", widget, "TOPLEFT", (i - 1) * size, 0)
+            tex:SetSize(size, h)
+            if not tex.none then tex:Show() end
+        end
+    end
+    for i = n + 1, #tiles do tiles[i].back:Hide() tiles[i].art:Hide() end
+end
+
 local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do",
     tip = "Your bags are in order. Bag Buddy says here when they need something." }
 
@@ -354,6 +381,7 @@ function ns.RefreshWidget()
     -- for the rest (its tooltip lists every task, owner 0.1.313)
     local shown = math.min(#tasks, SHOWN)
     Anchor(shown * LINE_H + 12)
+    Tiles()
     local top = math.floor(((tonumber((widget:GetHeight())) or 0) - shown * LINE_H) / 2)
     local rest = {}
     for i = shown + 1, #tasks do table.insert(rest, tasks[i]) end
@@ -397,20 +425,10 @@ local function Create()
     -- (owner, 0.1.308) the micro menu's own frame and background (Camelot MainMenuBarMicroMenu.xml):
     -- the action bar frame around it, the icon frame background behind; above the bag bar, so
     -- nothing of it shows through
-    local back = widget:CreateTexture(nil, "BACKGROUND", nil, -3)
-    local border = widget:CreateTexture(nil, "BACKGROUND", nil, -2)
+    local border = widget:CreateTexture(nil, "ARTWORK", nil, -8)
     border:SetPoint("TOPLEFT", -8, 8)
     border:SetPoint("BOTTOMRIGHT", 8, -8)
     if not ns.SetAtlas(border, "UI-HUD-ActionBar-Frame") then border:Hide() end
-    if ns.SetAtlas(back, "UI-HUD-ActionBar-IconFrame-Background") then
-        -- (owner, 0.1.310: the micro menu's reaches past its frame, over the bag bar's edge here)
-        -- inside our own frame only
-        back:SetPoint("TOPLEFT", border, "TOPLEFT", 4, -4)
-        back:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", -4, 4)
-    else
-        back:SetAllPoints()
-        back:SetColorTexture(0.05, 0.05, 0.05, 1)
-    end
     -- "+N": the tasks that did not fit
     local more = CreateFrame("Button", nil, widget)
     more:SetSize(26, LINE_H)
@@ -430,10 +448,13 @@ local function Create()
     more:SetScript("OnLeave", function() GameTooltip:Hide() end)
     more:Hide()
     widget.more = more
-    -- an opaque floor under the art, in case its middle lets the bar through
+    -- an opaque floor under the slots (the bar must not show through), a light veil over them
     local floor = widget:CreateTexture(nil, "BACKGROUND", nil, -4)
     floor:SetAllPoints()
-    floor:SetColorTexture(0.03, 0.03, 0.03, 1)
+    floor:SetColorTexture(0.08, 0.08, 0.08, 1)
+    local veil = widget:CreateTexture(nil, "BORDER")
+    veil:SetAllPoints()
+    veil:SetColorTexture(0, 0, 0, 0.3)
 end
 
 local PLACES = {
