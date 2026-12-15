@@ -367,6 +367,16 @@ def main():
     e = item(quality=0, cls=15, price=5)
     assert decide(ctx(), e)[0] == ("junk", "sell") and e.sellTo == "vendor"
     assert one(ctx(), quest=True, cls=12) == ("quest", "stay")
+    book = item(cls=5, price=0)
+    book.f.book = True
+    g.UnitFactionGroup = lua.eval("function() return 'Horde' end")
+    g.TEST_MAP = 1411
+    old_map = g.C_Map
+    g.C_Map = lua.eval("{ GetBestMapForUnit = function() return TEST_MAP end }")
+    assert decide(ctx(), book)[0] == ("other", "bank") and "Owen Thadd" in book.reason, book.reason
+    g.TEST_MAP = 1458
+    assert decide(ctx(), book)[0] == ("other", "bags"), "the librarian's city: take it out"
+    g.C_Map, g.UnitFactionGroup = old_map, None
     # power: mana for mana users, rage and energy for those classes
     mana, rage, energy = dict(cls=0, sub=1, spell=437, stack=5), dict(cls=0, sub=1, spell=6612, stack=5), dict(cls=0, sub=1, spell=9512, stack=5)
     assert one(ctx("WARRIOR"), **mana)[1] == "sell" and one(ctx("MAGE"), **mana)[1] == "bags"

@@ -235,6 +235,8 @@ end
 
 -- the red lines of the item's tooltip (what the game itself shows as "you can't use this"), and the
 -- slot count of a bag
+local LIBRARY_LINE = "A fine addition to any library"   -- (the start of the line on every library book)
+
 local function ScanTooltip(itemID, f)
     local data
     if C_TooltipInfo and C_TooltipInfo.GetItemByID then
@@ -261,6 +263,7 @@ local function ScanTooltip(itemID, f)
                 if text:find(trigger, 1, true) == 1 then f.effect = true end
             end
         end
+        if type(text) == "string" and text:find(LIBRARY_LINE, 1, true) then f.book = true end
         -- the skill it needs, red or not: on Forever bandages have no level and all have item level 1,
         -- so this is what tells a better one from a worse one
         -- (an if, not "a and text:match()": that would keep the first capture only)
@@ -672,12 +675,27 @@ local function Tool(e, ctx)
     end
 end
 
+-- Library books (owner): every one says so on its tooltip. Any class hands them in to the
+-- librarian; until then they wait in the bank, and come out at a bank in the librarian's city
+local LIBRARIANS = {
+    Alliance = { name = "Garion Wendell", city = "Stormwind", map = 1453 },
+    Horde = { name = "Owen Thadd", city = "Undercity", map = 1458 },
+}
+local function Book()
+    local who = UnitFactionGroup and LIBRARIANS[UnitFactionGroup("player") or ""]
+    if not who then return "other", "bank", "Library book: turn it in to a librarian." end
+    local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") == who.map
+    if here then return "other", "bags", "Library book: " .. who.name .. " is here in " .. who.city .. "." end
+    return "other", "bank", "Library book for " .. who.name .. " in " .. who.city .. "."
+end
+
 function ns.Judge(e, ctx)
     local f = e.f
     local id, class, sub = e.itemID, f.classID, f.subClassID
     if id == HEARTHSTONE then return "hearthstone", "bags", "Takes you home." end
     if e.quality == 0 then return "junk", "sell", "Grey: only good for the vendor." end
     if e.quest then return "quest", "stay", "A quest item." end
+    if f.book then return Book() end
     local tool, toolPlace, toolReason = Tool(e, ctx)
     if tool then return tool, toolPlace, toolReason end
     if CAMP_KEEP[id] or (id >= CAMP_FIRST and id <= CAMP_LAST) then
@@ -1354,6 +1372,7 @@ end
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED",
+    "ZONE_CHANGED_NEW_AREA",
     "LEARNED_SPELL_IN_TAB", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYERBANKSLOTS_CHANGED", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED", "PLAYER_MONEY" }) do
     pcall(events.RegisterEvent, events, event)
