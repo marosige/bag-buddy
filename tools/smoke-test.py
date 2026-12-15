@@ -1443,7 +1443,7 @@ def main():
         return [(p.kind, p.top, p.height, p.cols, bool(p.right)) for p in lst.values()], h
     assert parts(4, 4, 0) == ([("reagent", 0, 37, 4, False), ("keys", 0, 37, 4, True)], 37), parts(4, 4, 0)
     assert parts(14, 4, 0) == ([("reagent", 0, 79, 10, False), ("keys", 89, 37, 10, False)], 126), parts(14, 4, 0)
-    assert parts(0, 8, 5) == ([("keys", 0, 37, 10, False), ("slots", 47, 28, 10, True)], 75), parts(0, 8, 5)
+    assert parts(0, 8, 5) == ([("keys", 0, 37, 10, False), ("slots", 47, 48, 10, False)], 95), parts(0, 8, 5)
     assert parts(0, 0, 0) == ([], 0)
     # from the top left: 12 slots the game laid bottom right (two on the upper row, right) move so the
     # first in reading order is top left and the short row is the bottom one

@@ -17,6 +17,7 @@ local SIZE, SPACING, GAP, COLUMNS = 37, 5, 20, 10   -- GAP: about half a row (ow
 local BELOW = 6      -- room between the last row and the coin box (owner)
 local BETWEEN = 10   -- between the reagent bag, the key bag and the bag slots
 local SLOT_SCALE = 0.75   -- the bag slots, as small as the game's bag bar
+local DIVIDER_H = 20      -- (owner, 0.1.305: as in Bank Buddy) the bank's divider line above the bag slots
 
 local combined, grid
 -- the height ours adds to the combined bag right now: the game's slots are that much higher
@@ -79,7 +80,7 @@ function ns.BagSections(reagent, keys, slots)
             top = side and 0 or nil })
     end
     if slots > 0 then
-        Add({ kind = "slots", height = math.floor(SIZE * SLOT_SCALE + 0.5), cols = COLUMNS, right = true })
+        Add({ kind = "slots", height = DIVIDER_H + math.floor(SIZE * SLOT_SCALE + 0.5), cols = COLUMNS })
     end
     return list, y
 end
@@ -183,8 +184,41 @@ local function FillPart(bag, part)
     for slot = size + 1, #h.buttons do h.buttons[slot]:Hide() end
 end
 
--- (vision: "Show bag slots") your bags as on the game's bag bar, at the right end, to swap one
+-- (vision: "Show bag slots") your bags as on the game's bag bar, to swap one; (owner, 0.1.305) as
+-- Bank Buddy shows them: the bank's divider line, the slots centred under it
+local divider
+local function Divider()
+    if divider ~= nil then return divider end
+    divider = grid:CreateTexture(nil, "ARTWORK")
+    if ns.SetAtlas(divider, "bank-divider", true) then
+        local w = tonumber((divider:GetWidth())) or 0
+        local full = COLUMNS * SIZE + (COLUMNS - 1) * SPACING
+        divider:SetScale(w > 0 and math.min(0.48, full / w) or 0.48)
+    else
+        divider:SetColorTexture(1, 0.82, 0, 0.25)
+        divider:SetHeight(1)
+        divider:SetPoint("LEFT", grid, "LEFT", 20, 0)
+        divider:SetPoint("RIGHT", grid, "RIGHT", -20, 0)
+        divider.plain = true
+    end
+    return divider
+end
+
 local function FillSlots(part)
+    local d = Divider()
+    d:SetShown(part ~= nil)
+    if part then
+        local scale = d.plain and 1 or (tonumber((d:GetScale())) or 1)
+        local y = -(part.top + DIVIDER_H / 2)
+        if d.plain then
+            d:ClearAllPoints()
+            d:SetPoint("LEFT", grid, "TOPLEFT", 20, y)
+            d:SetPoint("RIGHT", grid, "TOPRIGHT", -20, y)
+        else
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", grid, "TOP", 0, y / scale)
+        end
+    end
     local bags = SwapBags()
     for i, bag in ipairs(bags) do
         local b = slotButtons[i]
@@ -197,9 +231,10 @@ local function FillSlots(part)
         if part then
             b:SetBag(bag)
             b:ClearAllPoints()
-            -- (offsets in the slot's own, smaller, units)
-            local step = SIZE + SPACING
-            b:SetPoint("TOPRIGHT", grid, "TOPRIGHT", -(#bags - i) * step, -part.top / SLOT_SCALE)
+            -- centred under the line (offsets in the slot's own, smaller, units)
+            local step = 40 / SLOT_SCALE   -- (40 apart on screen, as in Bank Buddy)
+            local x = (i - (#bags + 1) / 2) * step
+            b:SetPoint("TOP", grid, "TOP", x, -(part.top + DIVIDER_H) / SLOT_SCALE)
         end
     end
 end
