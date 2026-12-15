@@ -94,13 +94,15 @@ fireworks and drinks, "Deadmines" quest items, dungeon loot I never sell, cloth 
 In the bag view the pockets are discreet: a window beside the bags with tabs, a toggle (off by
 default).
 
+**Pockets are the only rule system** (owner, 0.1.216): they replace the Rules tab, group rules, item
+exceptions and the rule popup. Without a pocket Bag Buddy decides by itself.
+
 ## Clean-up (the hook for every player, both modes)
 One window, a short list (not a long one):
 1. quest items whose quest you finished: sure, always at the top;
 2. quest items whose quest is not in your log (useful if you took it again);
 3. items tied to quests you will likely never go back to (a Dalaran keepsake), and your least
-   valuable things. Every former / not in log quest item has an "Add rule" button: its place in each
-   loadout (or a pocket).
+   valuable things. Every former / not in log quest item can be put into a pocket from here.
 Questie's database is a dependency: set it on CurseForge with each release (README), and check now
 and then that Questie is updated for the game's interface.
 
