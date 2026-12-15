@@ -1,5 +1,7 @@
 --[[
-Bag Buddy - at a vendor: a "Sell <money>" button in the bottom bar, left of your money, for everything Bag Buddy marked
+Bag Buddy - at a vendor (owner, 0.1.230): the game's own "Sell All Junk" button sells what Bag Buddy
+marked (ours in its place, same look; the game's stays, invisible and without the mouse), and
+bottom left "You get: <money>", what that sells for now, for everything Bag Buddy marked
 with a coin (grey junk, and what you would sell to a vendor). One item every 0.12 s, only what is still
 in its slot; first it shows the list with what you get (db.confirmSell). With db.autoSell it sells
 them by itself as soon as the vendor window opens.
@@ -9,7 +11,7 @@ local ADDON, ns = ...
 
 local BUYBACK_SLOTS = 12
 local ROW_H = 32
-local button, window
+local button, window, worthText
 
 -- what in the carried bags goes to the vendor
 local function ToSell()
@@ -31,13 +33,18 @@ local function Update()
     local buying = frame and frame:IsShown() and (frame.selectedTab or 1) == 1
     button:SetShown(buying and true or false)
     if not buying then
+        worthText:Hide()
         if window then window:Hide() end
         return
     end
     local list, worth = ToSell()
-    button:SetText(#list > 0 and ("Sell " .. ns.Money(worth)) or "Sell")
-    button:SetWidth(math.max(70, (tonumber(button:GetTextWidth()) or 0) + 28))
-    button:SetEnabled(#list > 0 and not ns.IsDeleting())
+    local can = #list > 0 and not ns.IsDeleting()
+    button:SetEnabled(can)
+    button.Icon:SetDesaturated(not can)
+    worthText:SetText("|cff808080You get:|r " .. ns.Money(worth))
+    -- (that corner holds a vendor's extra currencies when it asks for some)
+    local currencies = _G.MerchantExtraCurrencyInset
+    worthText:SetShown(not (currencies and currencies:IsShown()))
 end
 
 ---------------------------------------------------------------------------
@@ -152,22 +159,46 @@ end
 local function Setup()
     local frame = _G.MerchantFrame
     if button or not frame then return end
-    button = CreateFrame("Button", "BagBuddySellButton", frame, "UIPanelButtonTemplate")
-    button:SetSize(90, 22)
-    -- the bottom bar, left of your money (owner, 0.1.226)
-    local money = _G.MerchantMoneyInset
-    if money then
-        button:SetPoint("RIGHT", money, "LEFT", -4, 0)
+    -- the game's Sell All Junk button, with our sell (owner): ours in its place, the game's unseen
+    local junk = _G.MerchantSellAllJunkButton
+    button = CreateFrame("Button", "BagBuddySellButton", frame)
+    button:SetSize(36, 36)
+    if junk then
+        button:SetAllPoints(junk)
+        junk:SetAlpha(0)
+        junk:EnableMouse(false)
     else
-        button:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -175, 5)
+        button:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -148, 33)
     end
+    local slot = button:CreateTexture(nil, "BACKGROUND")
+    slot:SetTexture("Interface\\Buttons\\UI-EmptySlot")
+    slot:SetSize(64, 64)
+    slot:SetPoint("TOPLEFT", -13, 14)
+    button.Icon = button:CreateTexture(nil, "BORDER")
+    button.Icon:SetAllPoints()
+    if not ns.SetAtlas(button.Icon, "SpellIcon-256x256-SellJunk") then
+        button.Icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_02")
+    end
+    button:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+
+    -- what it sells for, bottom left (like "After selling:" on the bags)
+    worthText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    worthText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 12)
     button:SetScript("OnClick", Sell)
     button:SetScript("OnEnter", function(self)
         local list, worth = ToSell()
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Sell")
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(_G.SELL_ALL_JUNK_ITEMS or "Sell All Junk Items")
         GameTooltip:AddLine("What Bag Buddy marked with a coin: junk, and what you would sell anyway.", 1, 1, 1, true)
-        if #list > 0 then GameTooltip:AddLine(#list == 1 and "1 item" or (#list .. " items"), 1, 0.82, 0) end
+        if #list > 0 then
+            -- what you get, the coins as on the game's Repair All tooltip (owner, 0.1.230)
+            local ok = _G.SetTooltipMoney and pcall(_G.SetTooltipMoney, GameTooltip, worth, nil, "")
+            if not ok then GameTooltip:AddLine(ns.Money(worth), 1, 1, 1) end
+            GameTooltip:AddLine(#list == 1 and "1 item" or (#list .. " items"), 0.5, 0.5, 0.5)
+        else
+            GameTooltip:AddLine("Nothing to sell.", 0.5, 0.5, 0.5)
+        end
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
