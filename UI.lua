@@ -511,3 +511,61 @@ function UI.SettingRow(parent, label, icon)
     end
     return row
 end
+
+---------------------------------------------------------------------------
+-- A bag slot, as on the game's bag bar (Bank Buddy's row, the bag window's "Show bag slots"):
+-- the bag's picture, its tooltip; drag it away to take the bag off, drop a bag on it to put it on.
+-- light(bag, on): the game's blue light on that bag's item slots while hovering. b:SetBag(bag)
+---------------------------------------------------------------------------
+
+local function InvSlot(bag)
+    if C_Container and C_Container.ContainerIDToInventoryID then
+        local ok, id = pcall(C_Container.ContainerIDToInventoryID, bag)
+        if ok then return id end
+    end
+end
+
+function UI.BagSlot(parent, light)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(37, 37)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    if not ns.SetAtlas(b.bg, "bank-frame-bag-slot-bg") then
+        b.bg:SetTexture("Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag")
+    end
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.frame:SetAllPoints()
+    ns.SetAtlas(b.frame, "bank-frame-bag-slotframe")
+    b:SetHighlightTexture("Interface\\Buttons\\CheckButtonHilight", "ADD")
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if not (self.inv and GameTooltip:SetInventoryItem("player", self.inv)) then
+            GameTooltip:SetText(_G.EQUIP_CONTAINER or "Equip Container")
+        end
+        GameTooltip:Show()
+        if light and self.bag then light(self.bag, true) end
+    end)
+    b:SetScript("OnLeave", function(self)
+        GameTooltip:Hide()
+        if light and self.bag then light(self.bag, false) end
+    end)
+    b:SetScript("OnDragStart", function(self)
+        if self.inv and PickupBagFromSlot then PickupBagFromSlot(self.inv) end
+    end)
+    local function Put(self)
+        if self.inv and CursorHasItem() and PutItemInBag then PutItemInBag(self.inv) end
+    end
+    b:SetScript("OnReceiveDrag", Put)
+    b:SetScript("OnClick", Put)
+    function b:SetBag(bag)
+        self.bag = bag
+        self.inv = InvSlot(bag)
+        local icon = self.inv and GetInventoryItemTexture and GetInventoryItemTexture("player", self.inv)
+        self.icon:SetTexture(icon)
+        self.icon:SetShown(icon ~= nil)
+    end
+    return b
+end
