@@ -171,8 +171,6 @@ end
 
 function ns.AHPrice(itemID)
     if not itemID then return nil end
-    -- a price addon's price first (not cached: its scans are its own), else ours
-    local theirs = ns.PriceAddonPrice(itemID)
     local v = cache[itemID]
     if v == nil then
         local store = Store()
@@ -180,7 +178,6 @@ function ns.AHPrice(itemID)
         v = days and ns.EstimatePrice(days, Today()) or false
         cache[itemID] = v
     end
-    if theirs then v = theirs end
     if v and Joke(itemID, v) then return nil end
     -- never more than a vendor sells it for: nobody pays more, whatever is asked at the auction house
     local sold = v and ns.db.vendorSold and ns.db.vendorSold[itemID]
@@ -399,11 +396,10 @@ function ns.ScanText()
     return "Waiting for data: " .. math.floor(scan.waited) .. " s"
 end
 
--- the Scan Prices button: not next to a price addon (its scan is the one), and without Bag Buddy
--- running the bags only while you want the price line (owner: unticked = no interest in prices;
--- with the bags run by rules, selling needs the prices either way)
+-- the Scan Prices button: only when Bag Buddy runs the bags (its own scan only, no other AH addon's:
+-- docs/vision.md); selling needs the prices
 function ns.ScanWanted()
-    return not ns.PriceAddon() and (ns.Full() or ns.db.showAHPrice ~= false)
+    return ns.Full()
 end
 
 UpdateButton = function()

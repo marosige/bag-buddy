@@ -1,35 +1,28 @@
 --[[
 Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
-like the game's own side tabs: Rules, Exceptions, Make Room, Quest Items to Throw Away, Settings. A tab hides this
-window and opens the other one in the same place; the minimap button opens Rules, the bag button
-Quest Items to Throw Away or Make Room.
+like the game's own side tabs: Make Room, Quest Items to Throw Away, Settings. A tab hides this
+window and opens the other one in the same place; the bag button opens Quest Items to Throw Away or
+Make Room.
 ]]
 
 local ADDON, ns = ...
 
 local TABS = {
-    { key = "items", text = "Rules", window = "BagBuddyItemsWindow" },
-    { key = "exceptions", text = "Exceptions", window = "BagBuddyExceptionsWindow" },
     { key = "room", text = "Make Room", window = "BagBuddyRoomWindow" },
     { key = "quest", text = "Quest Items to Throw Away", window = "BagBuddyCleanupWindow" },
     { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
 }
 
-local last = "items"
+local last = "room"
 
 local function Open(key)
-    if (key == "items" or key == "exceptions") and not ns.Full() then key = "room" end
     last = key
     if key == "room" then
         ns.OpenRoom()
     elseif key == "quest" then
         ns.OpenCleanup()
-    elseif key == "settings" then
-        ns.OpenSettings()
-    elseif key == "exceptions" then
-        ns.OpenExceptions()
     else
-        ns.OpenItems()
+        ns.OpenSettings()
     end
 end
 
@@ -73,7 +66,7 @@ function ns.SwitchTab(from, key)
     end
 end
 
-local ICONS = { items = "Interface\\Icons\\INV_Misc_Bag_08", exceptions = "Interface\\Icons\\INV_Scroll_03", room = "Interface\\Icons\\INV_Crate_01",
+local ICONS = { room = "Interface\\Icons\\INV_Crate_01",
     quest = "Interface\\Icons\\INV_Misc_Book_09", settings = "Interface\\Icons\\Trade_Engineering" }
 
 local function TabButton(f, entry, active)
@@ -111,16 +104,13 @@ end
 function ns.AddTabs(f, active)
     local previous
     for _, t in ipairs(TABS) do
-        -- Rules and Exceptions only where Bag Buddy runs the bags
-        if (t.key ~= "items" and t.key ~= "exceptions") or ns.Full() then
-            local tab = TabButton(f, t, active)
-            if previous then
-                tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -2)
-            else
-                tab:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -50)
-            end
-            previous = tab
+        local tab = TabButton(f, t, active)
+        if previous then
+            tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -2)
+        else
+            tab:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -50)
         end
+        previous = tab
     end
 end
 

@@ -15,7 +15,7 @@ local button, window
 local function ToSell()
     local list, worth = {}, 0
     for _, e in ipairs(ns.Evaluate(ns.CarriedBags())) do
-        if e.sellTo == "vendor" and not ns.IsLocked(e.bag, e.slot) and (e.f.price or 0) > 0 then
+        if e.sellTo == "vendor" and (e.f.price or 0) > 0 then
             local value = e.f.price * e.count
             table.insert(list, { bag = e.bag, slot = e.slot, itemID = e.itemID, value = value,
                 link = e.link, icon = e.icon, count = e.count, name = e.f.name, quality = e.quality })

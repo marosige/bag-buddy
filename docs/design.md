@@ -1,5 +1,7 @@
 # Bag Buddy - design
 
+> Superseded where `docs/vision.md` differs. Removed in 0.1.221: the Rules tab, group rules, item exceptions, slot locks.
+
 For casual players: Bag Buddy takes bag management off your hands. It decides for you, explains
 why in one line, and lets you change any decision for one item or a whole group. It only acts when
 you press a button, and it never sells or deletes anything on its own.

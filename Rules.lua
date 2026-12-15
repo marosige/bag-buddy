@@ -1,8 +1,9 @@
 --[[
 Bag Buddy - where every item belongs: Bags, Bank or Sell (docs/design.md).
 Facts come from the game and are cached per item. ns.Decide (pure) turns them into a place and a
-one-line reason, from your class, level, professions, what you wear, the loadout's amounts and your
-exceptions (BagBuddyDB.exceptions: one item's place, for all loadouts or one by one).
+one-line reason, from your class, level, professions, what you wear and the loadout's amounts. What you
+keep (BagBuddyDB.coffer: never sold or thrown away, left where it is) beats all of it; the pockets of
+docs/vision.md will take that over.
 The item and spell ids below were checked on Wowhead's Forever data (see docs/design.md).
 ]]
 
@@ -42,7 +43,7 @@ ns.SORT_GROUPS = {
     { key = "other", label = "Everything else" },
 }
 
--- the groups (headers of the Rules tab), in Bag Buddy's order. amount = "best": the best items of
+-- the groups, in Bag Buddy's order. amount = "best": the best items of
 -- the group in N bag slots (stacks of one item count as merged); "each": N slots of every item
 -- (camping: N pieces). quest / raid / craft = N for the loadouts (-1 = all).
 ns.GROUPS = {
@@ -424,7 +425,7 @@ function ns.SetLoadoutMode(mode)
     ns.Fire("rulesChanged")
 end
 
--- the amount of a group in a loadout (stacks, pieces for camping; -1 = all): yours (the Rules tab),
+-- the amount of a group in a loadout (stacks, pieces for camping; -1 = all): yours (Settings > Packing),
 -- else Bag Buddy's
 function ns.Amount(group, mode)
     mode = mode or ns.LoadoutMode()
@@ -491,20 +492,6 @@ function ns.SetGearRole(role)
     ns.Fire("rulesChanged")
 end
 
--- your exceptions in one loadout: [itemID] = place. db.exceptions[itemID] is a place (every loadout)
--- or { [loadout] = place } (a loadout left out = automatic). Your rules for whole groups (the Rules
--- tab) are kept the same way in db.groupRules[group]
-local function InLoadout(store, mode)
-    local out = {}
-    for key, choice in pairs(store) do
-        if type(choice) == "table" then out[key] = choice[mode] else out[key] = choice end
-    end
-    return out
-end
-
-function ns.Exceptions(mode) return InLoadout(ns.db.exceptions, mode) end
-function ns.GroupRules(mode) return InLoadout(ns.db.groupRules, mode) end
-
 local moneySeen = 0   -- your money when the places were last worked out
 
 function ns.Context(mode)
@@ -522,8 +509,7 @@ function ns.Context(mode)
         profByName = byName,
         role = ns.db.gearRole or "both",
         mode = mode,
-        items = ns.Exceptions(mode),
-        groups = ns.GroupRules(mode),
+        kept = ns.db.coffer,
         mats = ns.db.profMats[ns.CharKey()],
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
@@ -845,7 +831,6 @@ local function SellTo(e, ctx)
     local f = e.f
     local vendor = f.price or 0
     if e.bound then return vendor > 0 and "vendor" or nil end
-    if e.forceSellTo then return e.forceSellTo end
     if e.quality == 0 then return vendor > 0 and "vendor" or nil end
     -- scanned prices decide
     local ah = ctx.AHPrice and ctx.AHPrice(e.itemID)
@@ -886,7 +871,7 @@ function ns.Decide(entries, ctx)
     local pools, totals = {}, {}
     for _, e in ipairs(entries) do totals[e.itemID] = (totals[e.itemID] or 0) + (e.count or 1) end
     for i, e in ipairs(entries) do
-        e.total, e.forceSellTo = totals[e.itemID], nil
+        e.total = totals[e.itemID]
         e.order = i
         local group, place, reason, check = ns.Judge(e, ctx)
         if ctx.mode == "craft" and place == "bags" and not CRAFT_GROUPS[group] then
@@ -894,15 +879,10 @@ function ns.Decide(entries, ctx)
         end
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
         e.check = (check and place == "bags") or nil
-        -- your exception for this item, else your rule for its group, else Bag Buddy's rules
-        local item = ctx.items[e.itemID]
-        local choice = item or (ctx.groups and ctx.groups[group])
-        if choice then
-            e.place, e.yours, e.check = choice, true, nil
-            e.reason = item and "Your choice." or ("Your rule for " .. ns.GROUP[group].label .. ".")
-            if choice == "vendor" or choice == "auction" then
-                e.place, e.forceSellTo = "sell", choice == "auction" and "ah" or "vendor"
-            end
+        -- what you keep stays where it is, never sold or thrown away; else Bag Buddy's rules
+        if ctx.kept and ctx.kept[e.itemID] then
+            e.place, e.yours, e.check = "stay", true, nil
+            e.reason = "You keep it."
         elseif place == "amount" then
             if (e.f.reqLevel or 0) > ctx.level then
                 e.place, e.reason = "bank", "Usable from level " .. e.f.reqLevel .. "."
@@ -964,55 +944,6 @@ function ns.Decide(entries, ctx)
         if why and not e.yours then e.reason = e.reason .. " " .. why end
     end
     return entries
-end
-
--- Bag Buddy's own rule for a group in a loadout, in one sentence (the Rules tab). profs: the
--- professions you have ([skill line] = { name }), else yours now
-local KEEP_THE_REST = {
-    hearthstone = "Always in your bags.",
-    gathering = "In your bags when you have the profession, else sold.",
-    classitem = "In your bags when your class uses them, else sold.",
-    quest = "Left where they are. The Quest Items tab finds the ones you can throw away.",
-    open = "Left where they are: open them or turn them in.",
-    weapon = "Sold only when clearly not for you, the rest top left to check; ones to learn in the bank.",
-    armor = "Sold only when clearly not for you; the rest stays top left for you to check.",
-    recipe = "In your bags when you can learn them, in the bank when not yet, else sold.",
-    container = "In your bags when bigger than your smallest bag, else sold.",
-    mount = "In your bags; sold when you already know it.",
-    other = "Left where they are.",
-    junk = "Sold to a vendor.",
-}
-
-function ns.RuleText(group, mode, profs)
-    local g = ns.GROUP[group]
-    profs = profs or ns.Professions()
-    local crafting = mode == "craft"
-    if group == "bandage" and not profs[PROF.FIRST_AID] then return "Sold: you don't have First Aid." end
-    if group == "crafting" then
-        return (crafting and "In your bags" or "In the bank") .. " when you have the profession, else sold."
-    end
-    if g.amount then
-        local n = ns.Amount(group, mode)
-        if n < 0 then return "All of them in your bags." end
-        if n == 0 then return "In the bank." end
-        if group == "camping" then return "Up to " .. n .. " of each in your bags, the rest in the bank." end
-        if g.amount == "each" then
-            return (n == 1 and "A stack" or (n .. " stacks")) .. " of each in your bags, the rest in the bank."
-        end
-        return "The best " .. (n == 1 and "stack" or (n .. " stacks"))
-            .. " in your bags, the rest in the bank, or sold when far behind."
-    end
-    local users = MAT_USERS[group]
-    if users then
-        local names = {}
-        for _, id in ipairs(users) do
-            if profs[id] then table.insert(names, ProfName({ profs = profs }, id)) end
-        end
-        if #names == 0 then return "Sold: none of your professions use them." end
-        return (crafting and "In your bags" or "In the bank") .. " while your " .. table.concat(names, " and ")
-            .. " recipes still use them, else sold."
-    end
-    return KEEP_THE_REST[group] or "Left where they are."
 end
 
 ---------------------------------------------------------------------------
@@ -1283,70 +1214,35 @@ function ns.MarkDirty()
 end
 
 ---------------------------------------------------------------------------
--- Your choices
+-- What you keep (Make Room's and the quest list's Keep): never sold or thrown away, left where it is
 ---------------------------------------------------------------------------
 
--- one choice (an item's exception, a group's rule) in one loadout; nil = automatic there
-local function Choice(store, key, mode)
-    local choice = store[key]
-    if type(choice) == "table" then return choice[mode] end
-    return choice
-end
-
--- set it for loadout `mode`, or for every loadout without one; nil = back to automatic
-local function SetChoice(store, key, place, mode)
-    if mode then
-        local each, first, same = {}, nil, true
-        for i, l in ipairs(ns.LOADOUTS) do
-            local p
-            if l.key == mode then p = place else p = Choice(store, key, l.key) end
-            each[l.key] = p
-            if i == 1 then first = p elseif p ~= first then same = false end
-        end
-        -- the same everywhere: one value (nil when automatic everywhere)
-        if same then place = first else place = each end
-    end
-    store[key] = place
-    ns.Fire("rulesChanged")
-end
-
-function ns.PlaceChoice(itemID, mode) return Choice(ns.db.exceptions, itemID, mode) end
-
--- an exception: this item goes to `place` ("bags" | "bank" | "vendor" | "auction") in loadout
--- `mode`, or in every loadout without one; nil = back to automatic. It beats your group rules.
-function ns.SetItemPlace(itemID, place, mode) SetChoice(ns.db.exceptions, itemID, place, mode) end
-
--- your rule for a whole group (the Rules tab; owner, 0.1.124): place as above or "stay"
-function ns.GroupRule(group, mode) return Choice(ns.db.groupRules, group, mode) end
-function ns.SetGroupRule(group, place, mode) SetChoice(ns.db.groupRules, group, place, mode) end
-function ns.RuleDiffers(group) return type(ns.db.groupRules[group]) == "table" end
-
--- how many of your own rules (groups with a rule, amounts you changed)
-function ns.RuleCount()
-    local n = 0
-    for _ in pairs(ns.db.groupRules) do n = n + 1 end
-    for _, l in ipairs(ns.LOADOUTS) do
-        for _ in pairs(ns.db.loadout[l.key].amounts or {}) do n = n + 1 end
-    end
-    return n
-end
-
--- every group back to Bag Buddy's rules (your item exceptions stay)
-function ns.ResetRules()
-    wipe(ns.db.groupRules)
-    for _, l in ipairs(ns.LOADOUTS) do ns.db.loadout[l.key].amounts = nil end
-    ns.Fire("rulesChanged")
-end
-
--- have you asked to keep it in your bags (in the loadout in use)?
 function ns.IsKept(itemID)
-    return ns.PlaceChoice(itemID, ns.LoadoutMode()) == "bags"
+    return ns.db.coffer[itemID] == true
 end
 
-function ns.ForgetChoices()
-    wipe(ns.db.exceptions)
+function ns.SetKept(itemID, keep)
+    ns.db.coffer[itemID] = keep and true or nil
     ns.Fire("rulesChanged")
 end
+
+-- "bags" | "bank" | "vendor" | "auction" | "stay" of a decided entry
+function ns.PlaceKind(e)
+    if e.place == "sell" then return e.sellTo == "ah" and "auction" or "vendor" end
+    return e.place
+end
+
+function ns.PlaceKindText(kind)
+    if kind == "stay" then return "Leave where it is" end
+    return ns.PLACE_TEXT[kind] or kind
+end
+
+ns.PLACE_ICON = {
+    bags = "Interface\\Icons\\INV_Misc_Bag_08",
+    bank = "Interface\\Minimap\\Tracking\\Banker",
+    vendor = "Interface\\MoneyFrame\\UI-GoldIcon",
+    auction = "Interface\\Minimap\\Tracking\\Auctioneer",
+}
 
 ---------------------------------------------------------------------------
 -- Learning what your recipes need, when a profession window is open: the reagents of recipes that
@@ -1500,8 +1396,7 @@ end)
 ns.On("loaded", function()
     local db = ns.db
     db.profMats = db.profMats or {} -- [Name-Realm][profession name] = { [itemID] = true }
-    db.exceptions = db.exceptions or {}   -- [itemID] = place, or { [loadout] = place }
-    db.groupRules = db.groupRules or {}   -- [group] = place, or { [loadout] = place }
+    db.coffer = db.coffer or {}   -- [itemID] = true: kept (never sold or thrown away, left where it is)
     db.loadout = db.loadout or {}
     for _, l in ipairs(ns.LOADOUTS) do
         db.loadout[l.key] = db.loadout[l.key] or {}

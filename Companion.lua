@@ -1,13 +1,9 @@
 --[[
-Bag Buddy - three ways to use it, ns.Mode():
-  "full"   Bag Buddy runs your bags: rules, marks, tooltip advice, Pack Bags, sorting, the vendor's
-           Sell, the Rules tab (db.level = "full", the default)
-  "game"   the game's own bags with Bag Buddy's extras: slot locks (the game's sort skips them), the
-           remembered bank (db.level = "game")
-  "other"  next to another bag addon (Bagnon and the like), found by itself: nothing on the bags
-In every mode: the clean-up lists (Make Room, Quest Items) on the minimap button, and auction prices
-in tooltips unless a price addon (Auctionator, TradeSkillMaster) is there: then its prices are used
-and nothing is scanned twice. Owner (0.1.152): no ladder of levels, no advice without rules.
+Bag Buddy - two modes, ns.Mode() (docs/vision.md):
+  "full"       Bag Buddy runs your bags and the bank: marks, tooltip advice, Pack Bags, sorting, the
+               vendor's Sell, auction prices (db.level = "full", the default)
+  "enchanter"  the game's bags or another bag addon (Bagnon and the like, found by itself): only the
+               clean-up lists (the minimap button); no selling, sorting or marks (db.level = "enchanter")
 ]]
 
 local ADDON, ns = ...
@@ -51,42 +47,18 @@ function ns.OtherBagAddon()
 end
 
 function ns.Mode()
-    if ns.OtherBagAddon() then return "other" end
-    return ns.db.level == "game" and "game" or "full"
+    if ns.OtherBagAddon() or ns.db.level == "enchanter" then return "enchanter" end
+    return "full"
 end
 
--- does Bag Buddy run the bags (its buttons, sorting, marks, advice, the Rules tab)?
+-- does Bag Buddy run the bags (its buttons, sorting, marks, advice)?
 function ns.Full()
     return ns.Mode() == "full"
 end
 
--- can you lock bag slots? (not next to another bag addon: it has its own)
-function ns.CanLock()
-    return ns.Mode() ~= "other"
-end
-
--- the price addon you have, by name, or nil: its prices are used, and it shows them itself
-function ns.PriceAddon()
-    local a = _G.Auctionator and _G.Auctionator.API and _G.Auctionator.API.v1
-    if a and a.GetAuctionPriceByItemID then return "Auctionator" end
-    if _G.TSM_API and _G.TSM_API.GetCustomPriceValue then return "TradeSkillMaster" end
-end
-
--- its price for one of this item, or nil
-function ns.PriceAddonPrice(itemID)
-    local name = ns.PriceAddon()
-    local ok, price
-    if name == "Auctionator" then
-        ok, price = pcall(_G.Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, itemID)
-    elseif name == "TradeSkillMaster" then
-        ok, price = pcall(_G.TSM_API.GetCustomPriceValue, "DBMarket", "i:" .. itemID)
-    end
-    return ok and type(price) == "number" and price > 0 and price or nil
-end
-
--- our "Vendor" / "Auction" tooltip lines: your setting, and only when no price addon shows its own
+-- our "Vendor" / "Auction" tooltip lines: only when Bag Buddy runs the bags, and your setting
 function ns.ShowAHPrice()
-    return ns.db.showAHPrice ~= false and not ns.PriceAddon()
+    return ns.Full() and ns.db.showAHPrice ~= false
 end
 
 -- takes a reload: the buttons are put on the game's windows when they load. "full" next to another
@@ -101,7 +73,7 @@ function ns.SetLevel(level)
     ReloadUI()
 end
 
--- picked in the settings ("full" or "game"): it waits for a reload (the button there, or any later one)
+-- picked in the settings ("full" or "enchanter"): it waits for a reload (the button there, or any later one)
 function ns.PickLevel(level)
     if level == ns.Mode() then
         ns.db.level, ns.db.nextLevel = level, nil
@@ -110,7 +82,7 @@ function ns.PickLevel(level)
     end
 end
 
-local CHOICES = { full = true, game = true }
+local CHOICES = { full = true, enchanter = true }
 
 -- before the buttons go on the game's windows (this file's listener is the first)
 ns.On("loaded", function()
@@ -139,7 +111,7 @@ events:SetScript("OnEvent", function()
         if db.otherNoted ~= other then
             db.otherNoted = other
             ns.Print("works next to " .. other .. ": the minimap button has the clean-up lists. "
-                .. "To let Bag Buddy run your bags instead: /bab options.")
+                .. "To try the full experience: /bab options.")
         end
     elseif not CHOICES[db.level] and not db.welcomed and ns.ShowWelcome then
         db.welcomed = true

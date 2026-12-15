@@ -7,7 +7,7 @@ the bank's search box.
              with auction items from the top and vendor items from the bottom.
   After a sell run or a Crafting pack your Hearthstone, camp things, tools and active quest items lie
   at the top left of the bank.
-Items are only moved into empty slots, never sold or deleted. Locked slots are left alone; what
+Items are only moved into empty slots, never sold or deleted. What
 Bag Buddy has no rule for ("Leave where it is") is never moved.
 ]]
 
@@ -81,7 +81,7 @@ local function Read(bankType)
             local plain = (family or 0) == 0 and (bank or bag <= (NUM_BAG_SLOTS or 4))
             if not bank and plain then total = total + size end
             for slot = 1, size do
-                if not ns.IsLocked(bag, slot) then
+                do
                     local e = ns.ReadEntry(bag, slot)
                     if e then
                         e.inBank = bank

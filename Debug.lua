@@ -77,7 +77,7 @@ local function Items()
             local rec = slots[key]
             if not rec then
                 rec = { bag = e.bag, slot = e.slot, itemID = e.itemID, name = e.f.name, count = e.count,
-                    quality = e.quality, bound = e.bound, quest = e.quest, locked = ns.IsLocked(e.bag, e.slot) or nil,
+                    quality = e.quality, bound = e.bound, quest = e.quest, 
                     verdict = {} }
                 -- what the marks and the order of quest items go by: "turnin" (?), "progress" (!) or false
                 if e.quest and ns.QuestInUse then rec.questState = ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name) end

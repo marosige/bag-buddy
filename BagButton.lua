@@ -6,7 +6,7 @@ The search box stays the game's, where and as wide as the game puts it (owner). 
 picked in the button's right-click menu (owner: it is what the sorting is for).
 Owner: with Bag Buddy running the bags the game's bag menu has nothing
 left that makes sense (which bag takes what, what the cleanup skips), so the combined bag's icon and
-title open our menu instead: settings, lock slots, then you and your other characters with their
+title open our menu instead: settings, then you and your other characters with their
 bags and banks. And Bag Buddy wants the combined bag.
 ]]
 
@@ -90,21 +90,13 @@ ns.CharText = CharText
 local BAGS_TEXT = "|TInterface\\Icons\\INV_Misc_Bag_08:14|t Bags"
 local BANK_TEXT = "|TInterface\\Minimap\\Tracking\\Banker:16|t Bank"
 
--- the menu under the combined bag's icon: settings, lock slots, then every character with what you
+-- the menu under the combined bag's icon: settings, then every character with what you
 -- can look into (no submenus: owner)
 function ns.BagMenuOpen(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.OpenWindow("settings") end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         if root.SetScrollMode then root:SetScrollMode(500) end
         root:CreateButton("Bag Buddy settings", function() ns.OpenWindow("settings") end)
-        root:CreateCheckbox("Set rules",
-            function() return ns.ruleMode end,
-            function() ns.SetRuleMode(not ns.ruleMode) end):SetResponse(MenuResponse.Close)
-        root:CreateCheckbox("Lock slots",
-            function() return ns.lockMode end,
-            function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)
-        local locked = ns.LockCount()
-        if locked > 0 then root:CreateButton("Unlock all slots (" .. locked .. ")", ns.UnlockAll) end
         root:CreateDivider()
         local _, class = UnitClass("player")
         root:CreateTitle(CharText({ name = ns.FullName(), class = class }))

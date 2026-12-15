@@ -135,8 +135,8 @@ end
 
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
-LOADED = ("BagBuddy.lua", "UI.lua", "Exceptions.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Locks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Items.lua", "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "Debug.lua")
+LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
+          "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "Debug.lua")
 
 
 def main():
@@ -224,16 +224,10 @@ def main():
         raise AssertionError("never finished")
 
     # ------------------------------------------------------------------
-    # the sort around locked slots
+    # the sort: nothing lost, assigned bags, stacks merged
     # ------------------------------------------------------------------
     g.BAGFLAGS[2] = 32   # bag 2 is assigned to quest items
-    locks = ["0:1", "0:2", "1:5", "2:3"]
-    db.pins["Tester-Realm"] = lua.table()
-    pins = db.pins["Tester-Realm"]
-    for k in locks:
-        b, s = map(int, k.split(":"))
-        it = g.BAGS[b][s]
-        pins[k] = it.itemID if it else 0
+    locks = []
 
     snap = lambda: list(g.ItemSnapshot().values())
     def total(sn):
@@ -273,7 +267,7 @@ def main():
         if e and g.ITEMS[e[0]].stack > e[1]:
             partial[e[0]] = partial.get(e[0], 0) + 1
     assert all(v <= 1 for v in partial.values()), f"partial stacks not merged: {partial}"
-    print("ok: sort around locks, %d items" % len(items))
+    print("ok: sort, %d items" % len(items))
 
     # ------------------------------------------------------------------
     # any mess is sorted in two rounds of swaps, each slot at most once per round
@@ -338,12 +332,12 @@ def main():
     # ------------------------------------------------------------------
     PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171,
              "Enchanting": 333, "Skinning": 393}
-    def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, items=None, groups=None, amounts=None, role="both",
+    def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, kept=None, amounts=None, role="both",
             mode="quest", ah=None, money=0, share=0.1):
         c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10, mode=mode, money=money, ahShare=share,
                       profs=lua.table_from({PROFS[p]: lua.table(name=p, rank=100, max=150) for p in profs}),
                       profByName=lua.table_from({p: PROFS[p] for p in profs}),
-                      items=lua.table_from(items or {}), groups=lua.table_from(groups or {}),
+                      kept=lua.table_from({i: True for i in (kept or ())}),
                       mats=lua.table_from({k: lua.table_from({i: True for i in v}) for k, v in mats.items()}) if mats else None)
         c.Equipped = lambda loc: worn
         amt = amounts or {}
@@ -419,14 +413,8 @@ def main():
     lua.execute("ITEMS[998545], C_TooltipInfo = nil, nil")
     ns.ForgetFacts()
 
-    # your rule for a group (the Rules tab) beats Bag Buddy's; an item exception beats your rule
     meat = dict(itemID=2672, cls=7, sub=8, price=4)
     assert one(ctx(profs=["Cooking"]), **meat) == ("meat", "bank")
-    e = item(**meat)
-    assert decide(ctx(profs=["Cooking"], groups={"meat": "vendor"}), e)[0] == ("meat", "sell") and e.sellTo == "vendor"
-    assert e.reason == "Your rule for Meat and fish.", e.reason
-    assert one(ctx(profs=["Cooking"], groups={"meat": "vendor"}, items={2672: "bank"}), **meat) == ("meat", "bank")
-    assert one(ctx(groups={"food": "stay"}), cls=0, sub=5)[1] == "stay"
     # bandages (all item level 1, no level on Forever): the First Aid they need ranks them; one far
     # behind the best is sold, one close to it banked
     wool = item(itemID=3531, cls=0, sub=7, count=20, stack=20, skill=75)
@@ -537,28 +525,17 @@ def main():
     assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "bank")
     assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, count=1) == ("camping", "bags")
     assert one(ctx(), itemID=211527, cls=15) == ("camping", "bags")
-    # your own choices beat the rules: one item in a Custom group (or a group with a place of its own)
+    # what you keep stays where it is, never sold, in every loadout
     e = item(itemID=2589, cls=7, sub=5)
-    decide(ctx(items={2589: "bags"}), e)
-    assert e.place == "bags" and e.yours
+    decide(ctx(kept=[2589]), e)
+    assert e.place == "stay" and e.yours
     e = item(itemID=2592, cls=7, sub=5)
-    decide(ctx(items={2589: "bags"}), e)
-    assert e.place == "sell" and not e.yours, "Custom: automatic by default"
-    assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "bags", "your choice for the item"
-    assert one(ctx(items={2589: "bags"}), itemID=2589, cls=7, sub=5)[1] == "bags"
-    # an exception counts in every loadout
-    ns.SetItemPlace(2589, "bank")
-    assert db.exceptions[2589] == "bank" and ns.Context("raid")["items"][2589] == "bank" and not ns.IsKept(2589)
-    # one loadout apart from the others, then the same everywhere again (one value)
-    ns.SetItemPlace(2589, "bags", "quest")
-    assert ns.PlaceChoice(2589, "quest") == "bags" and ns.PlaceChoice(2589, "raid") == "bank"
-    assert ns.Context("quest")["items"][2589] == "bags" and ns.Context("raid")["items"][2589] == "bank"
-    ns.SetItemPlace(2589, "bank", "quest")
-    assert db.exceptions[2589] == "bank"
-    for mode in ("quest", "raid", "craft"):
-        ns.SetItemPlace(2589, None, mode)
-    assert db.exceptions[2589] is None
-    ns.SetItemPlace(2589, None)
+    decide(ctx(kept=[2589]), e)
+    assert e.place == "sell" and not e.yours, "not kept: automatic"
+    ns.SetKept(2589, True)
+    assert ns.IsKept(2589) and ns.Context("raid")["kept"][2589]
+    ns.SetKept(2589, False)
+    assert not ns.IsKept(2589) and db.coffer[2589] is None
     print("ok: rules for classes, professions and levels")
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction
@@ -585,8 +562,6 @@ def main():
     cloth = dict(itemID=2589, cls=7, sub=5, price=13, stack=20)
     assert sold(ctx(ah={2589: 20}), count=1, **cloth) == "vendor", "a few copper more is not worth it"
     assert sold(ctx(ah={2589: 60}), count=20, **cloth) == "ah"
-    assert sold(ctx(items={2589: "vendor"}, ah={2589: 60}), count=20, **cloth) == "vendor"
-    assert sold(ctx(items={2589: "auction"}), count=1, **cloth) == "ah"
     # the bar grows with your money: 20 Light Leather, 4s 22c more at auction
     leather = dict(itemID=2318, cls=7, sub=6, price=15, stack=20, count=20)
     assert sold(ctx(ah={2318: 38}, money=100000), **leather) == "ah", "0.1% of 10 gold is 1s"
@@ -642,9 +617,8 @@ def main():
     assert tier(place="bank", group="cloth") == 4
     assert tier(place="bags", group="food") is None and tier(place="stay", group="other") is None
     assert tier(place="stay", group="quest", quest=True) is None
-    # your exception to keep it: not suggested, even grey
-    assert tier(place="bank", group="cloth", yours=True) is None and tier(quality=0, place="bags", group="junk", yours=True) is None
-    assert tier(place="sell", sellTo="vendor", group="armor", yours=True) == 2
+    # what you keep: not suggested, even grey
+    assert tier(place="stay", group="cloth", yours=True) is None and tier(quality=0, place="stay", group="junk", yours=True) is None
     entry = lambda t, value, slot: lua.table(tier=t, value=value, bag=0, slot=slot)
     order = sorted([entry(2, 60, 2), entry(4, 1, 4), entry(2, 5, 1), entry(1, 900, 3)],
                    key=functools.cmp_to_key(lambda a, b: -1 if ns.RoomLess(a, b) else (1 if ns.RoomLess(b, a) else 0)))
@@ -698,7 +672,6 @@ def main():
             BAGS[0][i] = { itemID = d[1], count = d[1] == 1710 and 3 or d[1] == 929 and 5 or 1 }
         end
     """)
-    db.pins["Tester-Realm"] = lua.table()
     ns.ForgetFacts()
     ns.StartSort("bags")
     drive()
@@ -726,40 +699,12 @@ def main():
     db.groupOrder = None
     print("ok: custom order")
 
-    # the Items tab lists a group the way the bags lie: the sleeping bag before the campfire kit
+    # a list of entries sorted the way the bags lie: the sleeping bag before the campfire kit
     lst = ns.Evaluate(lua.table(0))
     camp = lua.table_from([e for e in lst.values() if e.group == "camping"])
     ns.SortAsBags(camp, lua.eval("function(e) return e end"))
     assert [e.itemID for e in camp.values()][:2] == [211527, 279981], [e.itemID for e in camp.values()]
     print("ok: list in bag order")
-
-    # plain bags with locked slots: the game's own order (as seen on real bags)
-    lua.execute("""
-        for b = 0, 6 do BAGS[b] = {} end
-        local list = {   -- id, name, class, sub, quality, ilvl, price, loc, in the game's order
-            { 6948, "Hearthstone", 15, 0, 1, 1, 0 },
-            { 1478, "Scroll of Protection II", 0, 4, 1, 25, 62 }, { 3012, "Scroll of Agility", 0, 4, 1, 20, 50 },
-            { 3013, "Scroll of Protection", 0, 4, 1, 10, 25 }, { 211784, "Scroll: WUBBA WUBBA", 0, 4, 1, 20, 15 },
-            { 3192, "Sword", 2, 8, 2, 12, 495, "INVTYPE_2HWEAPON" }, { 213105, "Shawarmageddon", 2, 4, 2, 40, 900, "INVTYPE_WEAPON" },
-            { 7005, "Skinning Knife", 2, 14, 1, 4, 2, "INVTYPE_WEAPON" }, { 6256, "Fishing Pole", 2, 20, 1, 1, 4, "INVTYPE_2HWEAPON" },
-            { 211527, "Cozy Sleeping Bag", 15, 0, 3, 40, 1717 }, { 271745, "Bloody Map", 15, 0, 1, 1, 0 },
-            { 17056, "Light Feather", 15, 1, 1, 1, 7 },
-        }
-        GAME_ORDER = {}
-        for i, d in ipairs(list) do
-            ITEMS[d[1]] = { name = d[2], class = d[3], sub = d[4], quality = d[5], stack = 1, ilvl = d[6], req = 1,
-                            price = d[7], loc = d[8] }
-            GAME_ORDER[i] = d[1]
-            BAGS[0][#list + 1 - i] = { itemID = d[1], count = 1 }   -- backwards
-        end
-    """)
-    ns.ForgetFacts()
-    ns.StartSort("bags", None, "blizzard")
-    drive()
-    want = list(g.GAME_ORDER.values())
-    got = [g.BAGS[0][i].itemID if g.BAGS[0][i] else None for i in range(1, len(want) + 1)]
-    assert got == want, [g.ITEMS[i].name for i in got if i]
-    print("ok: the game's order around locked slots")
 
     # ------------------------------------------------------------------
     # at the bank: Pack Bags, a sell run, Pack Bags again
@@ -787,13 +732,6 @@ def main():
     ns.Pack("pack")
     drive()
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
-    # a locked bank slot: never moved
-    cloth = next(k for k, it in g.BAGS[6].items() if it and it.itemID == 2589)
-    db.pins["Tester-Realm"]["6:%d" % cloth] = 2589
-    ns.Pack("sell")
-    drive()
-    assert g.BAGS[6][cloth] and g.BAGS[6][cloth].itemID == 2589, "locked slot moved"
-    db.pins["Tester-Realm"] = lua.table()
     print("ok: pack bags and sell run")
 
     # what you'd sell to a vendor: left in the bank for a raid, taken along questing and crafting
@@ -848,21 +786,11 @@ def main():
     assert all(dump["items"].facts[s.itemID] for s in slots), [s.itemID for s in slots]
     assert ns.db.debug.when is not None
 
-    # the Rules tab: a sentence for every group in every loadout; rules and amounts you set, and reset
-    for grp in ns.GROUPS.values():
-        for mode in ("quest", "raid", "craft"):
-            assert ns.RuleText(grp.key, mode, lua.table_from({185: lua.table(name="Cooking")}))
-    assert "Cooking" in ns.RuleText("meat", "quest", lua.table_from({185: lua.table(name="Cooking")}))
-    ns.SetGroupRule("meat", "vendor")
-    ns.SetGroupRule("meat", "bank", "craft")
-    assert ns.GroupRule("meat", "quest") == "vendor" and ns.GroupRule("meat", "craft") == "bank" and ns.RuleDiffers("meat")
-    assert ns.Context("quest").groups["meat"] == "vendor"
+    # the amounts you set (the Settings tab's Packing section)
     ns.SetAmount("food", "quest", 3)
-    assert ns.Amount("food", "quest") == 3 and ns.Amount("food", "raid") == 1 and ns.RuleCount() == 2
-    ns.SetAmount("food", "quest", 1)   # (Bag Buddy's own amount: not a rule of yours)
+    assert ns.Amount("food", "quest") == 3 and ns.Amount("food", "raid") == 1
+    ns.SetAmount("food", "quest", 1)   # (Bag Buddy's own amount: nothing of yours to keep)
     assert ns.CustomAmount("food", "quest") is None
-    ns.ResetRules()
-    assert ns.GroupRule("meat", "quest") is None and ns.RuleCount() == 0
     every = ns.Evaluate(ns.CarriedBags(), None, kept)
     assert len([e for e in every.values() if e.bag == 6 and e.place]) == len(held)
     lua.execute("BankFrame = SAVED_BANKFRAME")
@@ -972,9 +900,9 @@ def main():
     ns.NOTES[victim] = lua.table(verdict="keep", note="x")
     assert not found(), "keep verdict: never listed"
     ns.NOTES[victim] = None
-    ns.SetItemPlace(victim, "bags")
+    ns.SetKept(victim, True)
     assert not found(), "kept by you: not listed"
-    ns.SetItemPlace(victim, None)
+    ns.SetKept(victim, False)
     assert found(), "automatic again: listed"
     print("ok: notes and keep")
 
@@ -1016,11 +944,7 @@ def main():
     assert not ns.PlaceOf(0, 1).active
     print("ok: active quest items")
 
-    # locks in the bank bags: LockedIn counts by bag id; the bank's buttons get our marks
-    pins = db.pins["Tester-Realm"]
-    pins["12:3"] = 5
-    assert ns.LockedIn(lua.table_from([12, 13])) == 1 and ns.LockedIn(lua.table_from([13])) == 0
-    pins["12:3"] = None
+    # the bank's buttons get our marks
     lua.execute("""
         local widget
         widget = function() return setmetatable({}, { __index = function(_, k)
@@ -1037,7 +961,7 @@ def main():
                       EnumerateValidItems = function() return next, { [button] = true }, nil end }
         TEST_RESTORE = function() CreateFrame = oldCreateFrame; BankPanel = nil end
     """)
-    ns.RefreshLocks()
+    ns.RefreshMarks()
     g.TEST_RESTORE()
     print("ok: bank buttons")
 
@@ -1108,13 +1032,10 @@ def main():
     """)
     assert [e.group for e in ns.FindRoom().values()] == ["junk"], "Make Room entries need their group"
     ns.OpenRoom()
-    ns.OpenItems()
-    ns.SetItemPlace(2589, "bank")
-    ns.SetItemPlace(2589, "bags", "quest")
-    ns.OpenExceptions()
-    ns.RefreshExceptions()
-    ns.SetItemPlace(2589, None)
+    ns.SetKept(2589, True)
     ns.OpenSettings()
+    ns.OpenOrder()
+    ns.SetKept(2589, False)
     ns.ShowWelcome()
     ns.ToggleBankView()
     ns.Fire("placesChanged")   # (the mock's windows are always shown: this fills the bank view)
@@ -1125,8 +1046,8 @@ def main():
     assert ns.Purse("Nobody-Realm") is None
     # a level picked in the settings waits for a reload
     saved, was = db.level, ns.Mode()
-    ns.PickLevel("game")
-    assert db.nextLevel == "game" and ns.Mode() == was
+    ns.PickLevel("enchanter")
+    assert db.nextLevel == "enchanter" and ns.Mode() == was
     ns.PickLevel(was)
     assert db.nextLevel is None
     db.level = saved
@@ -1137,22 +1058,22 @@ def main():
     assert not [m for m in g.PRINTED.values() if "could not build" in m], list(g.PRINTED.values())
     print("ok: list windows")
 
-    # Bag Buddy runs the bags by default, not next to another bag addon until you say so
-    assert ns.Mode() == "full" and ns.Full() and ns.CanLock()
-    db.level = "game"
-    assert ns.Mode() == "game" and not ns.Full() and ns.CanLock()
+    # Bag Buddy runs the bags by default; the enchanter mode by choice or next to another bag addon
+    assert ns.Mode() == "full" and ns.Full()
+    db.level = "enchanter"
+    assert ns.Mode() == "enchanter" and not ns.Full()
     db.level = None
     lua.execute('C_AddOns = { IsAddOnLoaded = function(n) return n == "Bagnon" end }')
-    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "other" and not ns.Full() and not ns.CanLock()
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "enchanter" and not ns.Full()
     db.level = "full"
-    assert ns.Mode() == "other", "next to Bagnon until it is turned off"
+    assert ns.Mode() == "enchanter", "next to Bagnon until it is turned off"
     db.level = None
     # Bagnon loads after Bag Buddy: on and loadable counts, load on demand does not
     lua.execute("""UnitGUID = function() return "Player-1-0001" end
         C_AddOns = { IsAddOnLoaded = function() return false end,
         GetAddOnEnableState = function(n, who) assert(who == "Player-1-0001") return n == "Bagnon" and 2 or 0 end,
         IsAddOnLoadOnDemand = function() return false end }""")
-    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "other"
+    assert ns.OtherBagAddon() == "Bagnon" and ns.Mode() == "enchanter"
     # on for another character only ("Some"): not here
     lua.execute("C_AddOns.GetAddOnEnableState = function(n) return n == 'Bagnon' and 1 or 0 end")
     assert ns.OtherBagAddon() is None
@@ -1160,69 +1081,35 @@ def main():
     lua.execute("C_AddOns.IsAddOnLoadOnDemand = function() return true end")
     assert ns.OtherBagAddon() is None
     lua.execute("C_AddOns = nil")
-    # a price addon's prices are used, and it shows them itself: no line of ours, no second scan
-    assert ns.ShowAHPrice() and ns.PriceAddon() is None
-    lua.execute("Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424242 then return 777 end end } } }")
-    assert ns.PriceAddon() == "Auctionator" and ns.AHPrice(424242) == 777 and not ns.ShowAHPrice()
-    lua.execute("Auctionator = nil; TSM_API = { GetCustomPriceValue = function(p, i) if i == 'i:424242' then return 555 end end }")
-    assert ns.PriceAddon() == "TradeSkillMaster" and ns.AHPrice(424242) == 555
-    lua.execute("TSM_API = nil")
-    assert ns.AHPrice(424242) is None and ns.ShowAHPrice()
     # the tooltip's own price lines: the stack's, like the game's line (after the 5% cut)
-    lua.execute("""Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424242 then return 100 end end } } }
-        ITEMS[424242] = { name = "Test Potion", class = 0, sub = 1, quality = 1, stack = 20, price = 20 }""")
+    assert ns.ShowAHPrice()
+    lua.execute("""ITEMS[424242] = { name = "Test Potion", class = 0, sub = 1, quality = 1, stack = 20, price = 20 }""")
+    real_price = ns.AHPrice
+    ns.AHPrice = lambda i: 100 if i == 424242 else None
     one, five = ns.PriceLines(424242, 1), ns.PriceLines(424242, 5)
     assert [tuple(l.values()) for l in one.values()] == [("Vendor:", 20), ("Auction:", 95)], [tuple(l.values()) for l in one.values()]
     assert [tuple(l.values()) for l in five.values()] == [("Vendor |cff66ccffx5|r:", 100), ("Auction |cff66ccffx5|r:", 475)]
     # and the game's "Sell Price:" is left out where ours say it
     lua.execute("""GameTooltip = GameTooltip or {}
         GameTooltip.GetPrimaryTooltipData = function() return { id = 424242 } end""")
-    assert not ns.HideSellPrice(g.GameTooltip), "a price addon on: we show no lines, the game's stays"
-    shows, ns.ShowAHPrice = ns.ShowAHPrice, lambda: True
     assert ns.HideSellPrice(g.GameTooltip)
     lua.execute("GameTooltip.GetPrimaryTooltipData = function() return {} end")
     assert not ns.HideSellPrice(g.GameTooltip), "no price of any kind: the game's line stays"
-    ns.ShowAHPrice = shows
     lua.execute("GameTooltip.GetPrimaryTooltipData = nil")
-    # joke listings: a quest item no vendor buys, under a silver, has no auction price
-    lua.execute("""Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424243 then return 1 elseif id == 424244 then return 500 end end } } }
-        ITEMS[424243] = { name = "Joke Book", class = 12, sub = 0, quality = 1, stack = 1, price = 0 }
-        ITEMS[424244] = { name = "Old Coin", class = 12, sub = 0, quality = 1, stack = 20, price = 0 }""")
-    assert ns.AHPrice(424243) is None and ns.AHPrice(424244) == 500
-    lua.execute("ITEMS[424243], ITEMS[424244] = nil, nil")
-    lua.execute("Auctionator = nil")
+    ns.AHPrice = real_price
     assert [tuple(l.values()) for l in ns.PriceLines(424242, 1).values()] == [("Vendor:", 20)], "no auction price: the vendor's line"
     lua.execute("ITEMS[424242].price = 0")
     assert len(ns.PriceLines(424242, 5)) == 0, "no price at all: no lines"
     lua.execute("ITEMS[424242] = nil")
     db.showAHPrice = False
     assert not ns.ShowAHPrice() and ns.ScanWanted(), "Bag Buddy runs the bags: selling needs the prices"
-    db.level = "game"
-    assert not ns.ScanWanted(), "the game's bags, no price line: no Scan Prices button either"
+    db.level = "enchanter"
+    assert not ns.ScanWanted() and not ns.ShowAHPrice(), "the enchanter mode: no prices, no scan"
     db.level, db.showAHPrice = None, True
     assert ns.ScanWanted()
     print("ok: levels")
 
-    # plain bags with a locked slot: the game's cleanup button runs our sort in the game's order
-    assert not ns.CanLock() or ns.Full()
-    lua.execute("GAME_SORTS = 0; C_Container.SortBags = function() GAME_SORTS = GAME_SORTS + 1 end")
-    ns.WrapGameSort()
-    ns.UnlockAll()
-    g.C_Container.SortBags()
-    assert g.GAME_SORTS == 1 and not ns.IsSorting(), "nothing locked: the game sorts"
-    slot = next(n for n in range(2, 17) if g.BAGS[0][n] is not None)
-    held = g.BAGS[0][slot].itemID
-    db.pins["Tester-Realm"] = lua.table()
-    db.pins["Tester-Realm"]["0:%d" % slot] = held
-    g.C_Container.SortBags()
-    assert ns.IsSorting() and g.GAME_SORTS == 1, "something locked: ours"
-    drive()
-    assert g.BAGS[0][slot].itemID == held, "the locked slot stays"
-    db.pins["Tester-Realm"] = lua.table()
-    print("ok: locked plain bags")
-
-    # the combined bag with Bag Buddy running it: portrait, lock and gear in its title bar; its icon
-    # and title open no game menu; the lock turns lock mode on and off
+    # the combined bag with Bag Buddy running it: its icon and title open no game menu
     lua.execute("""
         local function Level(n) return function() return n end end
         local function Mouse(self, on) self.mouse = on end
@@ -1244,10 +1131,7 @@ def main():
     ns.SetupCombinedBag(g.ContainerFrameCombinedBags)
     combined = g.ContainerFrameCombinedBags
     assert combined.PortraitButton.mouse is False and g.TITLE_ROUTER.mouse is False, "no game bag menu"
-    ns.SetLockMode(True)
-    assert ns.lockMode
-    ns.SetLockMode(False)
-    # the menu under the bag's icon: settings, lock slots, you, then others with their bags and bank
+    # the menu under the bag's icon: settings, you, then others with their bags and bank
     lua.execute("""
         MENU = {}
         local root = {}
@@ -1261,12 +1145,8 @@ def main():
     """)
     ns.BagMenuOpen(None)
     menu = list(g.MENU.values())
-    assert menu[0] == "Bag Buddy settings" and menu[1] == "Set rules" and menu[2] == "Lock slots" and any("Alt" in m for m in menu), menu
+    assert menu[0] == "Bag Buddy settings" and any("Alt" in m for m in menu), menu
     assert not any(l.label in m for m in menu for l in ns.LOADOUTS.values()), menu
-    # the rule popup of an item: builds once, shows the item, can be reopened for another
-    ns.RulePopup(6948, "hearthstone")
-    ns.RulePopup(6948, None)
-    ns.RulePopup(6948, "hearthstone")
     # the button's right-click, bank closed: make room, then what to sort for
     lua.execute("MENU = {}")
     opened, ns.BankOpen = ns.BankOpen, lambda: False
@@ -1287,10 +1167,11 @@ def main():
     lua.execute("MenuUtil, MENU = nil, nil")
     # things saved under the first name alone move to the whole name
     lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")
-    db.pins["Tester-Realm"] = lua.table(x=1)
+    db.recipes = db.recipes or lua.table()
+    db.recipes["Tester-Realm"] = lua.table(x=1)
     ns.AdoptOldKey()
-    assert db.pins["Tester Smith-Realm"].x == 1 and db.pins["Tester-Realm"] is None
-    db.pins["Tester Smith-Realm"] = None
+    assert db.recipes["Tester Smith-Realm"].x == 1 and db.recipes["Tester-Realm"] is None
+    db.recipes["Tester Smith-Realm"] = None
     lua.execute("NameUtil = nil")
     # quest items: ready to hand in, then in progress, then the rest
     real = ns.QuestInUse

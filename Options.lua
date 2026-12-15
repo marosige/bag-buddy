@@ -1,9 +1,12 @@
 --[[
 Bag Buddy - the Settings tab of the Bag Buddy window (/bab options, or right-click the minimap
 button), and the first-run window. Everything is in our window; there is no page in the game's own
-settings. The page follows docs/ui.md (UI.lua): a section per place
-with the game's Settings rows (icon and label on the left, the control on the right). Nothing
-reloads by itself: "Reload to apply" in the footer.
+settings. The page follows docs/ui.md (UI.lua): a section per place with the game's Settings rows
+(icon and label on the left, the control on the right). Nothing reloads by itself: "Reload to apply"
+in the footer.
+Packing (docs/vision.md: these tune Bag Buddy's own choice, they are not rules): per loadout the free
+bag space and the slots of each consumable group; the category order (a window of its own); the items
+you keep.
 ]]
 
 local ADDON, ns = ...
@@ -11,51 +14,76 @@ local ADDON, ns = ...
 local SWORD, STAFF = "|TInterface\\Icons\\INV_Sword_04:14|t ", "|TInterface\\Icons\\INV_Staff_13:14|t "
 local ROLES = { { "both", SWORD .. STAFF .. "Melee and caster" }, { "melee", SWORD .. "Melee" },
     { "caster", STAFF .. "Caster" } }
--- full = only when Bag Buddy runs the bags; prices = only when no price addon shows prices.
--- about(mode): the grey line under the label
+local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
+local AMOUNTS = { 0, 1, 2, 3, 4, 6, -1 }
+-- the groups with an amount, in the Packing section's order
+local AMOUNT_GROUPS = { "food", "drink", "bandage", "healing", "power", "buff", "scroll", "camping", "campmats" }
+
+local view   -- the loadout the Packing section shows
+
+-- full = only when Bag Buddy runs the bags; when(view): shown only then; about(mode): the grey line
 local SETTINGS = {
     bags = { label = "Your bags",
         about = function(mode)
-            if mode == "full" then return "Bag Buddy packs, sorts and sells by its rules" end
-            if mode == "game" then return "The game's bags. Lock slots from the bag's menu" end
-            return ns.OtherBagAddon() .. " runs them. Bag Buddy adds the clean-up lists"
+            if mode == "full" then return "Bag Buddy packs, sorts and sells your bags" end
+            local other = ns.OtherBagAddon()
+            if other then return other .. " runs them. Bag Buddy adds the clean-up lists" end
+            return "The game's bags. Bag Buddy adds the clean-up lists"
         end },
     showCoin = { full = true, label = "Marks on your bags",
         about = function() return "Where each item goes, in its corner" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
+    packFor = { full = true, label = "Settings for",
+        about = function() return "Each way of packing has its own" end },
+    free = { full = true, label = "Free bag space",
+        when = function() return ns.HasFreeSpace(view) end,
+        about = function() return "Pack Bags leaves this much empty" end },
+    order = { full = true, label = "Category order",
+        about = function() return "From the top left of your bags" end },
+    kept = { full = true, label = "Items you keep",
+        about = function() return "Never sold or thrown away, left where they are" end },
     autoSell = { full = true, label = "Sell on vendor open",
         about = function() return "Sells what has a coin, without asking" end },
     confirmSell = { full = true, label = "Show the list first",
         about = function() return "Before the Sell button sells" end },
     ahShare = { full = true, label = "Sell at auction from",
-        about = function()
-            local name = ns.PriceAddon()
-            return name and ("Prices from " .. name) or "How much more than a vendor it has to pay"
-        end },
-    showAHPrice = { prices = true, label = "Auction price in tooltips",
-        about = function(mode)
-            if mode == "full" then return "Scan Prices stays either way: selling uses the prices" end
-            return "And the Scan Prices button at the auction house"
-        end },
+        about = function() return "How much more than a vendor it has to pay" end },
+    showAHPrice = { full = true, label = "Auction price in tooltips",
+        about = function() return "Scan Prices stays either way: selling uses the prices" end },
     gearRole = { full = true, hybrid = true, label = "Which gear is yours",
         about = function() return "Your class can do both" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
 }
+for _, group in ipairs(AMOUNT_GROUPS) do
+    SETTINGS["amount:" .. group] = { full = true, label = ns.GROUP[group].label, amount = group }
+end
+
+local PACKING = { "packFor", "free" }
+for _, group in ipairs(AMOUNT_GROUPS) do table.insert(PACKING, "amount:" .. group) end
+table.insert(PACKING, "order")
+table.insert(PACKING, "kept")
+
 local SECTIONS = {
     { title = "Your bags", keys = { "bags", "showCoin", "showTooltip" } },
+    { title = "Packing", keys = PACKING },
     { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
     { title = "Auction house", keys = { "showAHPrice" } },
     { title = "Your gear", keys = { "gearRole" } },
     { title = "Other", keys = { "showMinimapButton" } },
 }
-local MODES = { { "full", "Bag Buddy" }, { "game", "The game" } }
+local MODES = { { "full", "Bag Buddy" }, { "enchanter", "The game's or another addon's" } }
 
 -- left of each setting's text: the mark or button it turns on (a game file, else the next one)
 local function Coin(t)
     if not ns.SetAtlas(t, "bags-junkcoin") then t:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon") end
 end
+local GROUP_ICON = {
+    food = "INV_Misc_Food_14", drink = "INV_Drink_07", bandage = "INV_Misc_Bandage_15", healing = "INV_Potion_51",
+    power = "INV_Potion_72", buff = "INV_Potion_32", scroll = "INV_Scroll_02", camping = "INV_Misc_Bag_08",
+    campmats = "INV_TradeskillItem_01",
+}
 local ICONS = {
     bags = { "Interface\\Icons\\INV_Misc_Bag_08" },
     showAHPrice = { "Interface\\Icons\\INV_Misc_Coin_02" },
@@ -66,7 +94,12 @@ local ICONS = {
     autoSell = { "Interface\\GossipFrame\\VendorGossipIcon", Coin },
     confirmSell = { "Interface\\Icons\\INV_Misc_Note_01" },
     showMinimapButton = { "Interface\\AddOns\\BagBuddy\\icon.tga" },
+    packFor = { "Interface\\GossipFrame\\AvailableQuestIcon" },
+    free = { "Interface\\Icons\\INV_Misc_Bag_08" },
+    order = { "Interface\\Icons\\INV_Misc_Note_01" },
+    kept = { "Interface\\Icons\\INV_Misc_Key_03" },
 }
+for group, icon in pairs(GROUP_ICON) do ICONS["amount:" .. group] = { "Interface\\Icons\\" .. icon } end
 
 local function SetIcon(tex, spec)
     if type(spec) == "function" then return spec(tex) end
@@ -85,7 +118,7 @@ local window
 local function Shown(key, mode)
     local c = SETTINGS[key]
     if c.full and mode ~= "full" then return false end
-    if c.prices and ns.PriceAddon() then return false end
+    if c.when and not c.when() then return false end
     if c.hybrid then
         local _, class = UnitClass("player")
         return ns.HYBRID[class] == true
@@ -93,7 +126,10 @@ local function Shown(key, mode)
     return true
 end
 
--- the controls of the settings that are not a checkbox
+---------------------------------------------------------------------------
+-- The controls that are not a checkbox
+---------------------------------------------------------------------------
+
 local function AHShareDropdown(parent)
     return ns.UI.Dropdown(parent, 170, function(_, root)
         local money = GetMoney and GetMoney() or 0
@@ -107,7 +143,7 @@ local function AHShareDropdown(parent)
     end)
 end
 
--- who runs your bags: Bag Buddy or the game (next to another bag addon, a button instead)
+-- who runs your bags: Bag Buddy, or the game / another addon (next to another bag addon, a button instead)
 local function BagsDropdown(parent, pick)
     return ns.UI.Dropdown(parent, 170, function(_, root)
         for _, m in ipairs(MODES) do
@@ -134,10 +170,169 @@ local function GearDropdown(parent)
     end)
 end
 
+local function PackForDropdown(parent, changed)
+    return ns.UI.Dropdown(parent, 170, function(_, root)
+        for _, l in ipairs(ns.LOADOUTS) do
+            root:CreateRadio(ns.LoadoutText(l), function() return view == l.key end,
+                function()
+                    view = l.key
+                    changed()
+                end)
+        end
+    end, function()
+        for _, l in ipairs(ns.LOADOUTS) do
+            if l.key == view then return ns.LoadoutText(l) end
+        end
+    end)
+end
+
+local function FreeText(p)
+    local slots, total = ns.KeptSlots(p)
+    if p == 0 then return "None" end
+    return p .. "%  (" .. slots .. " of " .. total .. " slots)"
+end
+
+local function FreeDropdown(parent)
+    return ns.UI.Dropdown(parent, 170, function(_, root)
+        for _, p in ipairs(FREE_STEPS) do
+            root:CreateRadio(FreeText(p), function() return ns.FreePercent(view) == p end,
+                function() ns.SetFreePercent(p, view) end)
+        end
+    end, function() return FreeText(ns.FreePercent(view)) end)
+end
+
+local function AmountWord(n, each)
+    if n < 0 then return "All" end
+    if n == 0 then return "None" end
+    if each then return n .. " of each" end
+    return n == 1 and "1 slot" or (n .. " slots")
+end
+
+local function AmountDropdown(parent, group)
+    local each = ns.GROUP[group].amount == "each"
+    return ns.UI.Dropdown(parent, 170, function(_, root)
+        local default = ns.GROUP[group][view] or 0
+        root:CreateRadio("Automatic (" .. AmountWord(default, each) .. ")",
+            function() return ns.CustomAmount(group, view) == nil end,
+            function() ns.SetAmount(group, view, nil) end)
+        for _, n in ipairs(AMOUNTS) do
+            if n ~= default then
+                root:CreateRadio(AmountWord(n, each), function() return ns.CustomAmount(group, view) == n end,
+                    function() ns.SetAmount(group, view, n) end)
+            end
+        end
+    end, function()
+        local custom = ns.CustomAmount(group, view)
+        if custom then return AmountWord(custom, each) end
+        return "Automatic (" .. AmountWord(ns.GROUP[group][view] or 0, each) .. ")"
+    end)
+end
+
+---------------------------------------------------------------------------
+-- The category order: a window of its own, a row per group with the game's chat arrows
+---------------------------------------------------------------------------
+
+local orderWindow
+
+local function Arrow(parent, up)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(24, 24)
+    local name = up and "ScrollUp" or "ScrollDown"
+    b:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-" .. name .. "-Up")
+    b:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-" .. name .. "-Down")
+    b:SetDisabledTexture("Interface\\ChatFrame\\UI-ChatIcon-" .. name .. "-Disabled")
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    return b
+end
+
+local function FillOrder()
+    local f = orderWindow
+    local list = ns.GroupList()
+    local frames = {}
+    for i, key in ipairs(list) do
+        local row = f.pool:Get(i)
+        row.key = key
+        row.label:SetText(ns.GROUP[key].label)
+        row.up:SetEnabled(i > 1)
+        row.down:SetEnabled(i < #list)
+        frames[i] = row
+    end
+    f.pool:HideFrom(#list + 1)
+    ns.UI.Stack(f.content, frames)
+end
+
+local function Move(key, by)
+    local list = ns.GroupList()
+    for i, k in ipairs(list) do
+        if k == key and list[i + by] then
+            ns.MoveGroup(key, list[i + by])
+            break
+        end
+    end
+    ns.Fire("rulesChanged")
+    FillOrder()
+end
+
+local function CreateOrder()
+    local f = ns.UI.Window("BagBuddyOrderWindow", "Bag Buddy - Category Order", 380, 560)
+    ns.UI.Page(f)
+    orderWindow = f
+    local note = ns.UI.Text(f.toolbar, "GameFontHighlight")
+    note:SetPoint("LEFT", 6, 0)
+    note:SetText("Top first: what you keep starts top left.")
+    f.pool = ns.UI.Pool(function()
+        local row = ns.UI.Row(f.content, 28)
+        row.label = ns.UI.Text(row, "GameFontHighlight")
+        row.label:SetPoint("LEFT", 8, 0)
+        row.down = Arrow(row, false)
+        row.down:SetPoint("RIGHT", -6, 0)
+        row.up = Arrow(row, true)
+        row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
+        row:Track(row.up)
+        row:Track(row.down)
+        row.up:SetScript("OnClick", function() Move(row.key, -1) end)
+        row.down:SetScript("OnClick", function() Move(row.key, 1) end)
+        return row
+    end)
+    local reset = ns.UI.Button(f.footer, "Reset", 100, 22)
+    reset:SetPoint("RIGHT", 0, 0)
+    reset:SetScript("OnClick", function()
+        ns.db.groupOrder = nil
+        ns.Fire("rulesChanged")
+        FillOrder()
+    end)
+    f:SetScript("OnShow", FillOrder)
+    return f
+end
+
+function ns.OpenOrder()
+    if not orderWindow then
+        local ok, result = pcall(CreateOrder)
+        if not ok then
+            orderWindow = nil
+            ns.Print("could not build the window: " .. tostring(result))
+            return
+        end
+    end
+    orderWindow:Show()
+    FillOrder()
+end
+
+---------------------------------------------------------------------------
+-- The Settings tab
+---------------------------------------------------------------------------
+
+local function KeptCount()
+    local n = 0
+    for _ in pairs(ns.db.coffer or {}) do n = n + 1 end
+    return n
+end
+
 local function Create()
     local f = ns.CreateWindow("BagBuddySettingsWindow", "Bag Buddy", "settings")
     window = f
-    local boxes, sections = {}, {}
+    local boxes, sections, dropdowns = {}, {}, {}
+    view = view or ns.LoadoutMode()
 
     -- the footer: a change that needs a reload waits for this button
     local reload = ns.UI.Button(f.footer, "Reload to apply", 150, 22)
@@ -145,6 +340,8 @@ local function Create()
     reload:SetScript("OnClick", function()
         if ns.db.nextLevel then ns.SetLevel(ns.db.nextLevel) else ReloadUI() end
     end)
+
+    local forget
 
     -- the rows that apply to the mode picked, before a reload too
     local function Layout(mode)
@@ -164,6 +361,14 @@ local function Create()
             end
         end
         ns.UI.Stack(f.content, list)
+        for _, dd in ipairs(dropdowns) do
+            if dd.GenerateMenu then dd:GenerateMenu() end
+        end
+        if forget then
+            local n = KeptCount()
+            forget:SetText(n > 0 and ("Forget all (" .. n .. ")") or "None yet")
+            forget:SetEnabled(n > 0)
+        end
     end
     local function Pending()
         local waiting = ns.db.nextLevel ~= nil
@@ -176,6 +381,13 @@ local function Create()
     f.toolbar.text:SetPoint("LEFT", 6, 0)
     f.toolbar.text:SetText("Only what applies to you is shown.")
 
+    local function Add(row, dd)
+        if dd then
+            row:Control(dd)
+            table.insert(dropdowns, dd)
+        end
+    end
+
     -- the game's Settings rows, by what they are about
     for _, section in ipairs(SECTIONS) do
         local rows = {}
@@ -183,23 +395,38 @@ local function Create()
             local c = SETTINGS[key]
             local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
             if key == "bags" then
-                if ns.Mode() == "other" then
+                if ns.OtherBagAddon() then
                     local take = ns.UI.Button(row, "Use Bag Buddy", 150, 22)
                     take:SetScript("OnClick", function() StaticPopup_Show("BAGBUDDY_TAKE_OVER", ns.OtherBagAddon()) end)
                     row:Control(take)
                 else
-                    local dd = BagsDropdown(row, function(mode)
+                    Add(row, BagsDropdown(row, function(mode)
                         ns.PickLevel(mode)
                         Pending()
-                    end)
-                    if dd then row:Control(dd) end
+                    end))
                 end
             elseif key == "ahShare" then
-                local dd = AHShareDropdown(row)
-                if dd then row:Control(dd) end
+                Add(row, AHShareDropdown(row))
             elseif key == "gearRole" then
-                local dd = GearDropdown(row)
-                if dd then row:Control(dd) end
+                Add(row, GearDropdown(row))
+            elseif key == "packFor" then
+                Add(row, PackForDropdown(row, Pending))
+            elseif key == "free" then
+                Add(row, FreeDropdown(row))
+            elseif c.amount then
+                Add(row, AmountDropdown(row, c.amount))
+            elseif key == "order" then
+                local open = ns.UI.Button(row, "Change", 120, 22)
+                open:SetScript("OnClick", ns.OpenOrder)
+                row:Control(open)
+            elseif key == "kept" then
+                forget = ns.UI.Button(row, "None yet", 150, 22)
+                forget:SetScript("OnClick", function()
+                    wipe(ns.db.coffer)
+                    ns.Fire("rulesChanged")
+                    Pending()
+                end)
+                row:Control(forget)
             else
                 local box = row:Control(ns.UI.Checkbox(row))
                 box:SetChecked(ns.db[key])
@@ -222,6 +449,9 @@ local function Create()
     f:SetScript("OnShow", function()
         for key, box in pairs(boxes) do box:SetChecked(ns.db[key]) end
         Pending()
+    end)
+    ns.On("rulesChanged", function()
+        if f:IsShown() then Pending() end
     end)
     Pending()
     return f
@@ -272,10 +502,10 @@ local function CreateWelcome()
     note:SetPoint("TOPRIGHT", -16, -14)
     note:SetJustifyH("CENTER")
     note:SetWordWrap(true)
-    note:SetText("Yes: it packs, sorts and sells by rules made for your class, level and professions."
-        .. "\n\nNo: your bags stay the game's, with slot locks, auction prices and the clean-up lists.")
+    note:SetText("Yes: it packs, sorts and sells, made for your class, level and professions."
+        .. "\n\nNo: your bags stay the game's, and Bag Buddy only tells you what you can throw away.")
 
-    for i, choice in ipairs({ { "full", "Yes, run my bags" }, { "game", "No, just the extras" } }) do
+    for i, choice in ipairs({ { "full", "Yes, run my bags" }, { "enchanter", "No, just the clean-up" } }) do
         local button = ns.UI.Button(f.body, choice[2], 170, 24)
         button:SetPoint("BOTTOM", (i == 1 and -95 or 95), 14)
         button:SetScript("OnClick", function()

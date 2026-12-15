@@ -2,7 +2,7 @@
 ## Title: Bag Buddy
 ## Notes: Every item gets a place - bags, bank or sell - from your class, level and professions. Sort, pack at the bank and sell at a vendor in one click.
 ## Author: marosige
-## Version: 0.1.220
+## Version: 0.1.221
 ## SavedVariables: BagBuddyDB
 ## OptionalDeps: Auctionator
 ## Category: Interface Enhancements
@@ -14,13 +14,10 @@ Companion.lua
 Rules.lua
 SortOrder.lua
 Options.lua
-Locks.lua
-BagMenu.lua
+Marks.lua
 Sort.lua
 Notes.lua
 Tabs.lua
-Items.lua
-Exceptions.lua
 Cleanup.lua
 MakeRoom.lua
 Bank.lua

@@ -1,7 +1,7 @@
 --[[
-Bag Buddy - minimap button: left-click opens the Rules tab, right-click the settings, drag to
+Bag Buddy - minimap button: left-click opens the clean-up lists, right-click the settings, drag to
 move it around the minimap. Handy with another bag addon (Bagnon ...): the window does not depend on
-the game's bag windows. Hide it in the settings (Settings > AddOns > Bag Buddy).
+the game's bag windows. Hide it in the Settings tab.
 ]]
 
 local ADDON, ns = ...
@@ -61,7 +61,7 @@ local function Create()
         if mouse == "RightButton" then
             ns.OpenSettings()
         else
-            ns.OpenWindow("items")
+            ns.OpenBest()
         end
     end)
     b:SetScript("OnDragStart", function(self)

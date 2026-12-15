@@ -1,7 +1,7 @@
 --[[
 Bag Buddy - the order of the groups: what you keep from the top, by group (Rules.lua); from the
 bottom what goes to the bank, what you sell, the junk last. db.groupOrder is your own order (a list of
-ns.GROUPS keys), when you moved a group on the Rules tab.
+ns.GROUPS keys), set in the Category Order window (Options.lua).
 ]]
 
 local ADDON, ns = ...

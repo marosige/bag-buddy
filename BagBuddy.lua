@@ -17,7 +17,7 @@ ns.DEFAULTS = {
     confirmSell = true,         -- show the list of items before the vendor button sells them
     showCoin = true,            -- the game's junk coin on items to sell to a vendor
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
-    showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (not next to a price addon)
+    showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
     minimapAngle = 215,         -- where the minimap button sits, in degrees
 }
@@ -69,7 +69,7 @@ function ns.CharKey()
 end
 
 -- what was saved under the first name alone (up to 0.1.162) is yours: taken over once
-local PER_CHARACTER = { "pins", "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes" }
+local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes" }
 function ns.AdoptOldKey()
     local old, new = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?"), ns.CharKey()
     if old == new or not ns.db then return end
@@ -112,8 +112,8 @@ end
 ---------------------------------------------------------------------------
 
 -- what was learned or remembered, not chosen: kept when the settings start over
-local SCHEMA = 2
-local DATA = { "auction", "bank", "warband", "profMats", "recipes", "pins", "vendorSold", "auctionAsked",
+local SCHEMA = 3
+local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked",
     "bankTabs", "bags", "bagTabs", "chars" }
 
 local function InitDB()
@@ -127,8 +127,6 @@ local function InitDB()
     for key, value in pairs(ns.DEFAULTS) do
         if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
     end
-    -- pins[Name-Realm] = { ["bag:slot"] = itemID (0 = empty slot) } : Locks.lua
-    BagBuddyDB.pins = BagBuddyDB.pins or {}
     ns.db = BagBuddyDB
 end
 
@@ -150,8 +148,6 @@ end)
 local HELP = {
     { "/bab", "open the Bag Buddy window: where every item belongs, make room, quest items" },
     { "/bab options", "open the settings" },
-    { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
-    { "/bab rules", "set rules mode: click an item to choose where it goes" },
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
     { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
     { "/bab sellrun", "at the bank: a sell run (everything to sell into your bags, the rest into the bank)" },
@@ -165,8 +161,7 @@ SLASH_BAGBUDDY2 = "/bagbuddy"
 SlashCmdList["BAGBUDDY"] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
     local rest = (msg or ""):match("^%s*%S+%s+(.*)$")
-    local packing = cmd == "lock" or cmd == "rules" or cmd == "sort" or cmd == "pack" or cmd == "sellrun"
-    if cmd == "lock" or cmd == "rules" then packing = not ns.CanLock() end
+    local packing = cmd == "sort" or cmd == "pack" or cmd == "sellrun"
     if packing and not ns.Full() then
         ns.Print("for that, let Bag Buddy run your bags (/bab options).")
     elseif cmd == "help" or cmd == "?" then
@@ -176,10 +171,6 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         end
     elseif cmd == "options" or cmd == "settings" or cmd == "config" then
         ns.OpenSettings()
-    elseif cmd == "lock" then
-        ns.SetLockMode(not ns.lockMode)
-    elseif cmd == "rules" then
-        ns.SetRuleMode(not ns.ruleMode)
     elseif cmd == "sort" then
         ns.StartSort((rest or ""):lower():find("^bank") and "bank" or "bags")
     elseif cmd == "pack" then

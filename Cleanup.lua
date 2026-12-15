@@ -11,7 +11,7 @@ abandoned, or from one you finished):
          same as high without the Questie database; or done quests mixed with quests not done
   low    not a quest item itself, but Questie ties it to a quest that is not in your log
 Never listed: items a quest in your log names or needs (objective text, Questie's quest data), items
-that begin a quest you can still do, locked slots. Only "high" is ticked at first.
+that begin a quest you can still do. Only "high" is ticked at first.
 ]]
 
 local ADDON, ns = ...
@@ -434,13 +434,13 @@ end
 function ns.FindUnneeded()
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids = {}, {}
-    -- an item you made an exception for (Keep, or the Exceptions tab) is yours to decide
-    local own = ns.db and ns.db.exceptions or {}
+    -- an item you keep is yours to decide
+    local own = ns.db and ns.db.coffer or {}
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
-            if info and info.itemID and not ns.IsLocked(bag, slot) and own[info.itemID] == nil
+            if info and info.itemID and own[info.itemID] == nil
                 and not (note and note.verdict == "keep") then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))
@@ -715,9 +715,9 @@ local function Row()
     -- Keep: this item stays out of the list from now on
     row.action:SetScript("OnClick", function()
         local e = row.entry
-        if e then ns.SetItemPlace(e.itemID, "bags") end
+        if e then ns.SetKept(e.itemID, true) end
     end)
-    ns.UI.Tooltip(row.action, { "Keep", "It stays in your bags and isn't listed again. Undo it on the Exceptions tab." })
+    ns.UI.Tooltip(row.action, { "Keep", "It stays where it is and isn't listed again. Undo it in the settings." })
     -- hovering the row puts the item's Wowhead link in the box at the bottom (its comments say
     -- whether you can throw it away; a quest page's comments are about doing the quest)
     table.insert(row.onEnter, function() if row.entry then window.link:Fill(ns.WowheadURL(row.entry.itemID)) end end)

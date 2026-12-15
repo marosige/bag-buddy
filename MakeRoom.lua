@@ -6,9 +6,8 @@ around (a dungeon run). It follows where Bag Buddy says each item belongs (Rules
   3 Sell at auction      worth more to players: think twice
   4 Keep in bank         you keep it, but not in your bags
 inside each, the cheapest bag slot first: a slot counts for the vendor value of the whole stack.
-Never listed: what you keep in your bags, quest items (the Quest Items to Throw Away tab has them), locked slots,
-and what you made an exception to keep (bags or bank). Keep makes one: a bank item stays a bank item
-(it is only no longer suggested), anything else is kept in the bags.
+Never listed: what you keep in your bags, quest items (the Quest Items to Throw Away tab has them),
+and what you chose to Keep (it stays where it is, never sold or thrown away: ns.SetKept).
 Nothing is ticked: you choose; deleting is for good, after a confirmation. At a vendor it sells instead.
 ]]
 
@@ -17,8 +16,8 @@ local ADDON, ns = ...
 -- the group of an entry decided by ns.Decide, or nil when it is not listed (pure)
 function ns.RoomTier(e)
     if e.quest or e.group == "quest" or e.group == "hearthstone" then return nil end
-    -- your exception to keep it (even a grey item)
-    if e.yours and (e.place == "bags" or e.place == "bank") then return nil end
+    -- you keep it (even a grey item)
+    if e.yours then return nil end
     if e.quality == 0 then return 1 end
     if e.place == "sell" then return e.sellTo == "ah" and 3 or 2 end
     if e.place == "bank" then return 4 end
@@ -48,7 +47,7 @@ end
 function ns.FindRoom()
     local list = {}
     for _, e in ipairs(ns.Evaluate(ns.CarriedBags())) do
-        local tier = not ns.IsLocked(e.bag, e.slot) and ns.RoomTier(e)
+        local tier = ns.RoomTier(e)
         if tier then
             local f = e.f
             local facts = {}
@@ -132,17 +131,16 @@ local function Row()
         tip:SetBagItem(e.bag, e.slot)
         if row.more then tip:AddLine(row.more, 1, 0.82, 0, true) end
     end)
-    -- Keep: an exception, so it is not suggested again; a bank item stays in the bank
+    -- Keep: it stays where it is and is not suggested again
     row.action:SetScript("OnClick", function()
         local e = row.entry
-        if e then ns.SetItemPlace(e.itemID, ns.RoomTier(e) == 4 and "bank" or "bags") end
+        if e then ns.SetKept(e.itemID, true) end
     end)
     ns.UI.Tooltip(row.action, function(tip)
         local e = row.entry
         tip:SetText("Keep")
-        tip:AddLine((e and ns.RoomTier(e) == 4) and "It stays in the bank and isn't suggested again."
-            or "It stays in your bags and isn't suggested again.", 1, 1, 1, true)
-        tip:AddLine("Undo it on the Exceptions tab.", 0.6, 0.6, 0.6, true)
+        tip:AddLine("It stays where it is, and isn't sold or suggested again.", 1, 1, 1, true)
+        tip:AddLine("Undo it in the settings.", 0.6, 0.6, 0.6, true)
     end)
     -- hovering the row puts its Wowhead link in the box at the bottom
     table.insert(row.onEnter, function() if row.entry then window.link:Fill(ns.WowheadURL(row.entry.itemID)) end end)
