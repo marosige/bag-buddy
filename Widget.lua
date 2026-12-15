@@ -547,7 +547,7 @@ local function Create()
     more.text:SetPoint("RIGHT", -2, 0)
     more:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-        GameTooltip:SetText("To do")
+        GameTooltip:SetText("Bag Buddy ToDo")
         for _, t in ipairs(self.all or {}) do
             local r, g, b = Colour(t.colour)
             GameTooltip:AddLine("- " .. t.text, r, g, b, false)   -- (owner, 0.1.330: wide, one line each)
