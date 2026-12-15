@@ -235,6 +235,17 @@ ns.WidgetState = State   -- (for the smoke test and /bab debug)
 local LINE_H, WIDTH = 16, 240
 local SHOWN = 2   -- lines that fit in the bar
 
+-- (owner, 0.1.316: the lines got smaller and smaller) the tooltip's lines keep the font another
+-- tooltip left on them: every line after the title in the tooltip's own
+local function EvenLines()
+    local font = _G.GameTooltipText
+    if not font then return end
+    for i = 2, (tonumber((GameTooltip:NumLines())) or 0) do
+        local line = _G["GameTooltipTextLeft" .. i]
+        if line and line.SetFontObject then line:SetFontObject(font) end
+    end
+end
+
 local widget, lines = nil, {}
 local Tiles   -- (below)
 
@@ -257,6 +268,7 @@ local function Line(i)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(self.task.text, Colour(self.task.colour))
         GameTooltip:AddLine(self.task.tip, 1, 1, 1, true)
+        EvenLines()
         GameTooltip:Show()
         self.text:SetTextColor(1, 1, 1)
     end)
@@ -455,6 +467,7 @@ local function Create()
             local r, g, b = Colour(t.colour)
             GameTooltip:AddLine("- " .. t.text, r, g, b, true)
         end
+        EvenLines()
         GameTooltip:Show()
     end)
     more:SetScript("OnLeave", function() GameTooltip:Hide() end)
