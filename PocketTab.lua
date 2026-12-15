@@ -101,6 +101,41 @@ local function Header(parent)
     return h
 end
 
+-- (owner, 0.1.288: a Send list should say who gets it) under a Send list's name: whom it goes to,
+-- each with class icon, colour and level; a click picks
+local function Recipients(parent)
+    local r = ns.UI.Row(parent, 26)
+    r.label = ns.UI.Text(r, "GameFontNormalSmall")
+    r.label:SetPoint("TOPLEFT", 30, -6)
+    r.label:SetText("Goes to")
+    r.names = ns.UI.Text(r, "GameFontHighlight")
+    r.names:SetPoint("TOPLEFT", r.label, "TOPRIGHT", 8, 1)
+    r.names:SetPoint("RIGHT", -8, 0)
+    r.names:SetWordWrap(true)
+    if r.names.SetMaxLines then r.names:SetMaxLines(0) end
+    r.note = ns.UI.Text(r, "GameFontDisableSmall")
+    r.note:SetPoint("TOPLEFT", r.names, "BOTTOMLEFT", 0, -3)
+    if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    r:SetScript("OnClick", function(self) if self.pocket then ns.PickRecipients(self, self.pocket) end end)
+    function r:Fill(p)
+        self.pocket = p
+        local to = {}
+        for _, key in ipairs(ns.PocketRecipients(p)) do table.insert(to, ns.RecipientText(key)) end
+        if #to == 0 then
+            self.names:SetText("|cffff9a3cNo one yet: click to pick.|r")
+            self.note:SetText("Until then it waits in the bank.")
+        else
+            self.names:SetText(table.concat(to, "\n"))
+            self.note:SetText(#to > 1 and "They take turns: each gets a share." or "")
+        end
+        local h = 12 + (tonumber(self.names:GetStringHeight()) or 14)
+        if self.note:GetText() ~= "" then h = h + 3 + (tonumber(self.note:GetStringHeight()) or 10) end
+        self.height = h + 4
+        self:SetHeight(self.height)
+    end
+    return r
+end
+
 local function Row(parent, narrow)
     local row = ns.UI.Row(parent, ROW_H)
     row.narrow = narrow
@@ -707,7 +742,7 @@ end
 local function KindRow(window, entry)
     local beside = window.tabsOn ~= nil
     local row = ns.UI.Row(beside and window or window.content, 50)
-    local c = ns.POCKET_KIND[entry.key].color
+    local c = entry.key and ns.POCKET_KIND[entry.key].color or GOLD
     if beside then
         row:SetFrameLevel(window:GetFrameLevel() + 20)
         Ribbon(row, c)
@@ -724,7 +759,7 @@ local function KindRow(window, entry)
     else
         row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     end
-    row.name:SetText(ns.PocketKindText(entry.key, entry.plural))
+    row.name:SetText(entry.key and ns.PocketKindText(entry.key, entry.plural) or ("|cffffd100" .. entry.plural .. "|r"))
     row.count = ns.UI.Text(row, "GameFontDisableSmall")
     row.count:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
     row.about = ns.UI.Text(row, "GameFontHighlightSmall")
@@ -741,8 +776,11 @@ local function KindRow(window, entry)
     return row
 end
 
+-- (owner, 0.1.288: "Home", as tall as the kinds, a short line) the home tab's own row
+local HOME_ROW = { plural = "Home", about = "Lists tell Bag Buddy what to do with an item, or a whole category. Pick a kind." }
+
 local function Home(window)
-    SetIntro(window, nil, "|cffffd100Rules|r", HOME_ABOUT)
+    SetIntro(window, nil, "|cffffd100Home|r", HOME_ABOUT)
     window.intro.eye:Hide()
     local frames = { window.intro }
     window.kindRows = window.kindRows or {}
@@ -782,21 +820,24 @@ local function Home(window)
     window.headers:HideFrom(1)
     window.rows:HideFrom(1)
     window.drops:HideFrom(1)
-    -- (owner, 0.1.283) "Rules" on a gold ribbon level with the home tab, like the kinds below it
+    window.recips:HideFrom(1)
+    -- the home tab's row, level with it like the kinds below (the intro is for a kind)
     local home = window.tabsOn and window.tabs[1]
-    local intro = window.intro
     if home then
         table.remove(frames, 1)
-        intro.ribbon = intro.ribbon or Ribbon(intro, GOLD)
-        for _, part in ipairs(intro.ribbon) do part:Show() end
-        for _, part in ipairs(intro.box or {}) do part:Hide() end
-        intro:SetParent(window)
-        intro:SetFrameLevel(window:GetFrameLevel() + 20)
+        window.intro:Hide()
+        local row = window.homeRow or KindRow(window, HOME_ROW)
+        window.homeRow = row
+        row.count:SetText("")
         local left, tabLeft = tonumber(window.content:GetLeft()), tonumber(home:GetLeft())
-        intro:SetWidth((left and tabLeft) and (tabLeft - left) or (width + 24))
-        intro:ClearAllPoints()
-        intro:SetPoint("RIGHT", home, "LEFT", 2, 0)
-        intro:Show()
+        local w = (left and tabLeft) and (tabLeft - left) or (width + 24)
+        row:SetWidth(w)
+        row.about:SetWidth(w - 20)
+        local textH = 14 + (tonumber(row.name:GetStringHeight()) or 14) + 3 + (tonumber(row.about:GetStringHeight()) or 12)
+        row:SetHeight(math.max((tonumber(home:GetHeight()) or 50) - 4, textH))
+        row:ClearAllPoints()
+        row:SetPoint("RIGHT", home, "LEFT", 2, 0)
+        row:Show()
     end
     ns.UI.Stack(window.content, frames)
     window.new:Hide()
@@ -816,18 +857,43 @@ Refresh = function(window)
 
     local frames = {}
     SetIntro(window, kind, ns.PocketKindText(kind, k.plural), k.about)
-    -- (back in the list, off the ribbon of the home screen)
-    if window.intro:GetParent() ~= window.content then
-        window.intro:SetParent(window.content)
-        for _, part in ipairs(window.intro.ribbon or {}) do part:Hide() end
+    if window.homeRow then window.homeRow:Hide() end
+    -- (owner, 0.1.287-288) at the top, a card in the kind's colour with its line inside: the game's
+    -- tooltip frame, its border and a light from the top in the colour (else a framed ribbon)
+    local intro = window.intro
+    if intro.card == nil then
+        local ok, card = pcall(CreateFrame, "Frame", nil, intro, "TooltipBackdropTemplate")
+        if ok and card and card.NineSlice then
+            card:SetPoint("TOPLEFT", -2, 0)
+            card:SetPoint("BOTTOMRIGHT", 2, 2)
+            card:SetFrameLevel(math.max(0, intro:GetFrameLevel() - 1))
+            card.shine = card:CreateTexture(nil, "ARTWORK")
+            card.shine:SetPoint("TOPLEFT", 4, -4)
+            card.shine:SetPoint("BOTTOMRIGHT", -4, 4)
+            intro.card = card
+        else
+            intro.card = false
+            intro.box = Ribbon(intro, k.color, true)
+        end
     end
-    -- (owner, 0.1.287) at the top, framed like a ribbon in the kind's colour, its line inside
-    window.intro.box = window.intro.box or Ribbon(window.intro, k.color, true)
-    window.intro.box.Paint(k.color)
-    for _, part in ipairs(window.intro.box) do part:Show() end
+    local c = k.color
+    if intro.card then
+        local card = intro.card
+        if card.NineSlice.SetCenterColor then card.NineSlice:SetCenterColor(c[1] * 0.12, c[2] * 0.12, c[3] * 0.12, 0.95) end
+        if card.NineSlice.SetBorderColor then card.NineSlice:SetBorderColor(c[1], c[2], c[3], 1) end
+        if card.shine.SetGradient and CreateColor then
+            card.shine:SetColorTexture(1, 1, 1, 1)
+            card.shine:SetGradient("VERTICAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], 0.28))
+        else
+            card.shine:SetColorTexture(c[1], c[2], c[3], 0.12)
+        end
+        card:Show()
+    else
+        intro.box.Paint(c)
+    end
     table.insert(frames, window.intro)
 
-    local nh, nr, nd = 0, 0, 0
+    local nh, nr, nd, nt = 0, 0, 0, 0
     local pockets = ns.PocketsOf(kind)
     for _, p in ipairs(pockets) do
         nh = nh + 1
@@ -836,13 +902,7 @@ Refresh = function(window)
         ns.SetPocketIcon(h.icon, kind)
         h.name:SetText(ns.PocketKindText(kind, p.name))
         -- (a Send list: whom, when its name does not say it)
-        if p.kind == "hoard" then
-            local to = {}
-            for _, key in ipairs(ns.PocketRecipients(p)) do table.insert(to, ns.RecipientText(key, true)) end
-            h.owner:SetText(#to > 0 and ("to " .. table.concat(to, ", ")) or "no one yet")
-        else
-            h.owner:SetText("")
-        end
+        h.owner:SetText("")
         local always = ns.PocketAlways(p)
         for _, b in ipairs(h.loadouts) do
             b:SetShown(not always)
@@ -851,6 +911,12 @@ Refresh = function(window)
             b.tex:SetAlpha(on and 1 or 0.35)
         end
         table.insert(frames, h)
+        if p.kind == "hoard" then
+            nt = nt + 1
+            local r = window.recips:Get(nt)
+            r:Fill(p)
+            table.insert(frames, r)
+        end
         -- the drop slots first (owner, 0.1.241: under the contents they moved down with every drop)
         nd = nd + 1
         local d = window.drops:Get(nd)
@@ -873,6 +939,7 @@ Refresh = function(window)
     window.headers:HideFrom(nh + 1)
     window.rows:HideFrom(nr + 1)
     window.drops:HideFrom(nd + 1)
+    window.recips:HideFrom(nt + 1)
     ns.UI.Stack(window.content, frames)
     window.new:SetText("New list")
 end
@@ -889,8 +956,25 @@ function ns.ShowPocketKind(kind)
     end
 end
 
+-- (owner, 0.1.288: the list did not reach the right edge) the list takes the scroll bar's room while
+-- there is nothing to scroll; laid out again when that changes
+do
+    local Layout = Refresh
+    Refresh = function(window)
+        Layout(window)
+        local scroll, content = window.scroll, window.content
+        if not (scroll and content and window.listWidth and scroll.SetPoint) then return end
+        local fits = (tonumber(content:GetHeight()) or 0) <= (tonumber(scroll:GetHeight()) or 0)
+        if window.fullWidth == fits then return end
+        window.fullWidth = fits
+        scroll:SetPoint("BOTTOMRIGHT", fits and -8 or -22, 6)
+        content:SetWidth(window.listWidth + (fits and 14 or 0))
+        Layout(window)
+    end
+end
+
 -- the home screen's tab, above the kinds (owner, 0.1.253): the pockets' own picture
-local HOME_TAB = { key = "home", plural = "Rules",
+local HOME_TAB = { key = "home", plural = "Home",
     about = "What each kind of list does." }
 
 -- a kind's tab down the window's right edge (the game's side tab, as the bank's own pages; its checked
@@ -900,7 +984,6 @@ local function SideTab(f, parent, entry)
     local title = kind and ns.PocketKindText(kind, entry.plural) or ("|cffffd100" .. entry.plural .. "|r")
     local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
     if ok and tab and tab.Icon then
-        tab.Icon:SetSize(30, 30)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         ns.SetPocketIcon(tab.Icon, kind, true)
         -- (owner, 0.1.278) no frame: the tab's background a little in the kind's colour, and the
@@ -1017,6 +1100,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
     f.headers = ns.UI.Pool(function() return Header(f.content) end)
     f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)
     f.drops = ns.UI.Pool(function() return Drop(f.content, narrow) end)
+    f.recips = ns.UI.Pool(function() return Recipients(f.content) end)
 
     f.new = ns.UI.Button(f.footer, "New list", narrow and 120 or 140, 22)
     f.new:SetPoint("RIGHT", 0, 0)

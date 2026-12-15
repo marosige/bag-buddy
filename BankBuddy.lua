@@ -285,8 +285,9 @@ local function Picker()
     local row = CreateFrame("Frame", nil, packArea)
     row:SetPoint("TOPLEFT", loadouts[1], "TOPLEFT")
     row:SetPoint("BOTTOMRIGHT", loadouts[#loadouts], "BOTTOMRIGHT")
-    frame.mode:SetPoint("BOTTOM", row, "TOP", 0, 5)
-    frame.mode:SetJustifyH("CENTER")
+    -- (owner, 0.1.288: centred, a long name stuck out to the left) from the first button's edge
+    frame.mode:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 1, 6)
+    frame.mode:SetJustifyH("LEFT")
     local ok, pack = pcall(CreateFrame, "Button", nil, packArea, "UIPanelGoldButtonTemplate")
     if not ok or not pack then pack = CreateFrame("Button", nil, packArea, "UIPanelButtonTemplate") end
     pack:SetSize(110, 30)
