@@ -714,13 +714,56 @@ local function CheckedEntries()
     return out
 end
 
+-- What the buttons do with the ticked items (owner, 0.1.227): at a vendor what has a value is sold
+-- and only the rest deleted; elsewhere everything is deleted, and the button says what you lose.
+-- Returns toSell, toDelete, what selling brings, what deleting loses.
+function ns.CleanUpSplit(chosen, atVendor)
+    local sell, delete, gain, loss = {}, {}, 0, 0
+    for _, e in ipairs(chosen) do
+        local value = e.value or e.sell or 0
+        if atVendor and value > 0 then
+            table.insert(sell, e)
+            gain = gain + value
+        else
+            table.insert(delete, e)
+            loss = loss + value
+        end
+    end
+    return sell, delete, gain, loss
+end
+
+local pending = {}   -- what the confirmation popup acts on
+
+local function Fit(button, text)
+    button:SetText(text)
+    button:SetWidth(math.max(90, (tonumber(button:GetTextWidth()) or 0) + 28))
+end
+
 local function UpdateButton()
     if not window then return end
     local chosen = CheckedEntries()
     local n = #chosen
-    local selling = ns.MerchantOpen()
-    window.delete:SetText((selling and "Sell (" or "Delete (") .. n .. ")")
-    window.delete:SetEnabled(n > 0 and not queue and not ns.IsIndexing())
+    local sell, delete, gain, loss = ns.CleanUpSplit(chosen, ns.MerchantOpen())
+    local idle = not queue and not ns.IsIndexing()
+    -- Sell <what you get> at a vendor; Delete, with what you lose when it is worth something
+    window.sell:SetShown(#sell > 0)
+    Fit(window.sell, "Sell " .. ns.Money(gain))
+    window.sell:SetEnabled(idle)
+    if loss > 0 then
+        Fit(window.delete, "Delete |cffff5050(lose|r " .. ns.Money(loss) .. "|cffff5050)|r")
+    else
+        Fit(window.delete, #delete > 0 and ("Delete (" .. #delete .. ")") or DELETE or "Delete")
+    end
+    window.delete:SetShown(#delete > 0 or #sell == 0)
+    window.delete:SetEnabled(#delete > 0 and idle)
+    -- the buttons from the right: Sell, then Delete; the link box up to the leftmost
+    window.delete:ClearAllPoints()
+    if window.sell:IsShown() then
+        window.delete:SetPoint("RIGHT", window.sell, "LEFT", -6, 0)
+    else
+        window.delete:SetPoint("RIGHT", 0, 0)
+    end
+    window.link:SetPoint("RIGHT", window.delete:IsShown() and window.delete or window.sell, "LEFT", -12, 0)
     window.all:SetChecked(#entries > 0 and n == #entries)
     if ns.IsIndexing() then
         window.summary:SetText("|cffffd100Checking the quest database, one moment...|r")
@@ -873,30 +916,34 @@ local function CreateWindow()
     ns.UI.ColumnTitle(f, "Vendor value", f.listWidth - 70, "RIGHT")
 
     local copy = (IsMacClient and IsMacClient()) and "Cmd+C" or "Ctrl+C"
-    local del = ns.UI.Button(f.footer, "Delete (0)", 140, 22)
-    del:SetPoint("RIGHT", 0, 0)
-    -- the link box fills the footer up to the button
+    f.sell = ns.UI.Button(f.footer, "Sell", 90, 22)
+    f.sell:SetPoint("RIGHT", 0, 0)
+    f.delete = ns.UI.Button(f.footer, DELETE or "Delete", 90, 22)
+    f.delete:SetPoint("RIGHT", 0, 0)
+    -- the link box fills the footer up to the buttons (UpdateButton anchors its right edge)
     f.link = ns.UI.CopyBox(f.footer, 250, "Hover an item, then " .. copy .. " copies its Wowhead link")
     f.link:SetPoint("LEFT", 6, 0)
-    f.link:SetPoint("RIGHT", del, "LEFT", -12, 0)
-    del:SetScript("OnClick", function()
-        local chosen = CheckedEntries()
-        if #chosen == 0 then return end
-        if ns.MerchantOpen() then
-            local sellable = 0
-            for _, e in ipairs(chosen) do
-                if (e.value or 0) > 0 then sellable = sellable + 1 end
-            end
-            if sellable > BUYBACK_SLOTS then
-                StaticPopup_Show("BAGBUDDY_SELL_CLEANUP", sellable)
-            else
-                ns.DeleteEntries(chosen, "sell")
-            end
+    f.sell:SetScript("OnClick", function()
+        local sell = ns.CleanUpSplit(CheckedEntries(), ns.MerchantOpen())
+        if #sell == 0 then return end
+        pending = sell
+        -- the vendor gives back only the last 12 sales: ask when more than that would go
+        if #sell > BUYBACK_SLOTS then
+            StaticPopup_Show("BAGBUDDY_SELL_CLEANUP", #sell)
         else
-            StaticPopup_Show("BAGBUDDY_DELETE", #chosen)
+            ns.DeleteEntries(sell, "sell")
         end
     end)
-    f.delete = del
+    f.delete:SetScript("OnClick", function()
+        local _, delete, _, loss = ns.CleanUpSplit(CheckedEntries(), ns.MerchantOpen())
+        if #delete == 0 then return end
+        pending = delete
+        if loss > 0 then
+            StaticPopup_Show("BAGBUDDY_DELETE_LOSS", #delete, ns.Money(loss))
+        else
+            StaticPopup_Show("BAGBUDDY_DELETE", #delete)
+        end
+    end)
 
     f:SetScript("OnShow", function() f.touched = false; ns.RefreshCleanup() end)
     f:SetScript("OnHide", function() f.link:ClearFocus() end)
@@ -914,7 +961,17 @@ StaticPopupDialogs["BAGBUDDY_DELETE"] = {
     timeout = 0,
     whileDead = false,
     hideOnEscape = true,
-    OnAccept = function() ns.DeleteEntries(CheckedEntries()) end,
+    OnAccept = function() ns.DeleteEntries(pending) end,
+}
+
+StaticPopupDialogs["BAGBUDDY_DELETE_LOSS"] = {
+    text = "Delete %d items for good? They can't be restored, and a vendor would pay %s for them.",
+    button1 = DELETE or "Delete",
+    button2 = CANCEL or "Cancel",
+    timeout = 0,
+    whileDead = false,
+    hideOnEscape = true,
+    OnAccept = function() ns.DeleteEntries(pending) end,
 }
 
 StaticPopupDialogs["BAGBUDDY_SELL_CLEANUP"] = {
@@ -924,7 +981,7 @@ StaticPopupDialogs["BAGBUDDY_SELL_CLEANUP"] = {
     timeout = 0,
     whileDead = false,
     hideOnEscape = true,
-    OnAccept = function() ns.DeleteEntries(CheckedEntries(), "sell") end,
+    OnAccept = function() ns.DeleteEntries(pending, "sell") end,
 }
 
 function ns.OpenCleanup()

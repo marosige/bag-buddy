@@ -36,7 +36,7 @@ local function Update()
     end
     local list, worth = ToSell()
     button:SetText(#list > 0 and ("Sell " .. ns.Money(worth)) or "Sell")
-    button:SetWidth(math.max(70, button:GetTextWidth() + 28))
+    button:SetWidth(math.max(70, (tonumber(button:GetTextWidth()) or 0) + 28))
     button:SetEnabled(#list > 0 and not ns.IsDeleting())
 end
 

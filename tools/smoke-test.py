@@ -1091,6 +1091,14 @@ def main():
     assert got == [(3, True, 0), (2, False, None), (1, True, 10)], got
     print("ok: loot swap")
 
+    # Clean Up's buttons: at a vendor what has a value is sold, the rest deleted; elsewhere all deleted
+    es = lua.table_from([lua.table(value=30), lua.table(value=0), lua.table(value=5)])
+    sell, delete, gain, loss = ns.CleanUpSplit(es, True)
+    assert (len(sell), len(delete), gain, loss) == (2, 1, 35, 0)
+    sell, delete, gain, loss = ns.CleanUpSplit(es, False)
+    assert (len(sell), len(delete), gain, loss) == (0, 3, 0, 35)
+    print("ok: clean up buttons")
+
     # Bag Buddy runs the bags by default; the sidekick mode by choice or next to another bag addon
     assert ns.Mode() == "full" and ns.Full()
     db.level = "sidekick"
