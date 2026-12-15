@@ -129,9 +129,9 @@ function ns.WidgetTasks(s)
         if banked > 0 and s.at ~= "auction" and (here.auction or here.bank or banked >= MANY_TO_SELL) then
             local all = banked + ah
             Add({ key = "auctionrun", colour = low and "grey" or "green", place = "bank",
-                text = (s.at == "bank" and "Sell Run here: " or "Bank, then auction: ")
+                text = (s.at == "bank" and "Pack for Selling: " or "Bank, then auction: ")
                     .. Plural(all, "item", "items") .. MoodText(s.ahMood),
-                tip = "1. At the bank: pick Sell Run and press Pack Bags. It takes out "
+                tip = "1. At the bank: pick Selling and press Pack Bags. It takes out "
                     .. Plural(banked, "item", "items") .. " for the auction house.\n2. At the auction house: sell them"
                     .. (ah > 0 and (" and the " .. ah .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) })
         elseif ah > 0 and here.auction and s.at ~= "auction" then
@@ -145,7 +145,7 @@ function ns.WidgetTasks(s)
         for _, p in ipairs(s.send or {}) do
             Add({ key = "send:" .. p.name, colour = "green", place = "mail",
                 text = "At a mailbox: " .. Plural(p.count, "item", "items") .. " for " .. p.name,
-                tip = "Bag Buddy fills the letter when you open a mailbox. They wait in the bank until a Send Run." })
+                tip = "Bag Buddy fills the letter when you open a mailbox. They wait in the bank until you pack for Sending." })
         end
     end
     if s.scanWanted and here.auction and s.at ~= "auction" and (not s.scanAge or s.scanAge > SCAN_OLD) then

@@ -189,10 +189,10 @@ local function Done()
     end
     if action == "pack" or action == "mail" then
         ns.StartSort("bags", nil, nil, function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
-        if action == "mail" then ns.Print("send run: what you send is in your bags. At a mailbox, Bag Buddy fills the letters.") end
+        if action == "mail" then ns.Print("Sending: what you send is in your bags. At a mailbox, Bag Buddy fills the letters.") end
     else
         ns.StartSort("bags", nil, "sell", function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
-        ns.Print("sell run: auction items are at the top of your bags, vendor items at the bottom. Pack Bags when you come back.")
+        ns.Print("Selling: auction items are at the top of your bags, vendor items at the bottom. Pack Bags when you come back.")
     end
 end
 
@@ -353,8 +353,8 @@ end
 
 -- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
 -- visit only; the loadout is the saved one. (`selling` is declared at the top)
-local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
-local MAIL_RUN = "|TInterface\\Icons\\INV_Letter_15:14|t Send Run"
+local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Selling"
+local MAIL_RUN = "|TInterface\\Icons\\INV_Letter_15:14|t Sending"
 local picker
 
 -- the search box over the bank's items (owner: as wide as their six middle columns, 6 x 37 and 5

@@ -37,7 +37,7 @@ ns.POCKET_KINDS = {
     -- (owner, 0.1.276: waits in the bank in every loadout; the Send Run takes it out: no loadout icons)
     { key = "hoard", label = "Send", plural = "Send", color = { 1, 0.45, 0.7 }, always = true,               -- rose
       badges = { "Interface\\Icons\\INV_Letter_15", "Interface\\Minimap\\Tracking\\Mailbox" }, picks = true,
-      about = "Sent to whom you pick: one of your characters or a friend. It waits in the bank; the Send Run takes it out." },
+      about = "Sent to whom you pick: one of your characters or a friend. It waits in the bank until you pack for Sending." },
     -- (owner, 0.1.275: kept in every loadout, where you put it, bags or bank: no loadout icons)
     { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 }, always = true,        -- silver
       badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },

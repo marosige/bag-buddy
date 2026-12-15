@@ -21,7 +21,7 @@ local function Tooltip(self)
     GameTooltip:SetText(ns.BankOpen() and "Pack Bags" or "Sort Bags")
     if ns.BankOpen() then
         GameTooltip:AddLine(ns.PackTooltip(), 1, 1, 1, true)
-        GameTooltip:AddLine("Right-click: switch loadout and pack, or Sell Run.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Right-click: switch loadout and pack, or Selling.", 0.7, 0.7, 0.7, true)
     else
         GameTooltip:AddLine("Sorts your bags. What belongs in the bank goes to the bottom.", 1, 1, 1, true)
         GameTooltip:AddLine("Right-click: switch loadout and sort, clean up.", 0.7, 0.7, 0.7, true)

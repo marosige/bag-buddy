@@ -161,7 +161,7 @@ local HELP = {
     { "/bab options", "open the settings" },
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
     { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
-    { "/bab sellrun", "at the bank: a sell run (everything to sell into your bags, the rest into the bank)" },
+    { "/bab sellrun", "at the bank: pack for Selling (everything to sell into your bags, the rest into the bank)" },
     { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
     { "/bab why <item>", "what Bag Buddy knows about a quest item" },
     { "/bab debug", "save a snapshot of your items for finding a bug (then /reload)" },
