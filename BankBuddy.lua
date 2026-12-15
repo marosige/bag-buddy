@@ -24,7 +24,7 @@ local BAGS_W = PAD * 2 + COLUMNS * SIZE + (COLUMNS - 1) * SPACING
 local POCKETS_W = 300
 local EXTRA = BAGS_W + POCKETS_W
 local TOP, BOTTOM = 58, 116      -- the bags' area: under the title, above the bag slots
-local PACK_H = 100               -- the picker and Pack Bags, bottom right (owner, 0.1.259)
+local PACK_H = 76                -- the picker and Pack Bags, bottom right (owner, 0.1.259; 0.1.262: lower)
 local BAR = 28                   -- the bottom bar (money)
 
 local bank, frame, mid, area, box, packArea
@@ -222,7 +222,7 @@ end
 local function Loadout(i, l)
     local b = CreateFrame("CheckButton", nil, packArea)
     b:SetSize(STANCE, STANCE)
-    b:SetPoint("LEFT", packArea, "TOPLEFT", 14 + (i - 1) * (STANCE + STANCE_GAP), -60)
+    b:SetPoint("LEFT", packArea, "TOPLEFT", 14 + (i - 1) * (STANCE + STANCE_GAP), -48)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexture(l.icon)
@@ -274,13 +274,14 @@ local function Picker()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Loadout(i, l) end
     table.insert(loadouts, Loadout(#loadouts + 1, SELL))
     -- the one in use, by name, above the row (changes with a click)
-    frame.mode = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.mode:SetPoint("BOTTOMLEFT", loadouts[1], "TOPLEFT", 0, 8)
+    -- (owner, 0.1.262: larger, white)
+    frame.mode = packArea:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    frame.mode:SetPoint("BOTTOMLEFT", loadouts[1], "TOPLEFT", 0, 6)
     frame.mode:SetJustifyH("LEFT")
     local ok, pack = pcall(CreateFrame, "Button", nil, packArea, "UIPanelGoldButtonTemplate")
     if not ok or not pack then pack = CreateFrame("Button", nil, packArea, "UIPanelButtonTemplate") end
     pack:SetSize(110, 30)
-    pack:SetPoint("RIGHT", packArea, "TOPRIGHT", -12, -60)
+    pack:SetPoint("RIGHT", packArea, "TOPRIGHT", -12, -48)
     pack:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     pack:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
     pack:SetScript("OnEnter", function(self)
