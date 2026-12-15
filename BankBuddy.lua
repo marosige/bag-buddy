@@ -300,31 +300,33 @@ local ONLY = {
     ah = { icon = "Interface\\Minimap\\Tracking\\Auctioneer", line = "Only what goes to auction (bags and bank). Auction prices counted 20% less." },
 }
 
+-- (owner, 0.1.251: the amounts ran into each other) the icon and the text lie on the bar, each
+-- anchored after the one before; their sizes come from the text itself; a frame over them takes
+-- the mouse for the tooltip
 local function Part(bar, o)
-    local f = CreateFrame("Frame", nil, bar)
-    f:SetHeight(18)
-    f:EnableMouse(true)
+    local part = {}
     local only = ONLY[o.key]
-    local left = 0
     if only then
-        f.icon = f:CreateTexture(nil, "ARTWORK")
-        f.icon:SetSize(16, 16)
-        f.icon:SetPoint("LEFT")
-        if not (only.atlas and ns.SetAtlas(f.icon, only.atlas)) then f.icon:SetTexture(only.icon) end
-        left = 19
+        part.icon = bar:CreateTexture(nil, "ARTWORK")
+        part.icon:SetSize(16, 16)
+        if not (only.atlas and ns.SetAtlas(part.icon, only.atlas)) then part.icon:SetTexture(only.icon) end
     end
-    f.text = f:CreateFontString(nil, "OVERLAY", o.all and "GameFontHighlight" or "GameFontHighlightSmall")
-    f.text:SetPoint("LEFT", left, 0)
-    f.left = left
-    f:SetScript("OnEnter", function(self)
+    part.text = bar:CreateFontString(nil, "OVERLAY", o.all and "GameFontHighlight" or "GameFontHighlightSmall")
+    if part.icon then part.text:SetPoint("LEFT", part.icon, "RIGHT", 3, 0) end
+    part.first = part.icon or part.text
+    local hover = CreateFrame("Frame", nil, bar)
+    hover:SetPoint("TOPLEFT", part.first, "TOPLEFT", -2, 3)
+    hover:SetPoint("BOTTOMRIGHT", part.text, "BOTTOMRIGHT", 2, -3)
+    hover:EnableMouse(true)
+    hover:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(o.label)
         GameTooltip:AddLine(only and only.line
             or "Your money after selling everything Bag Buddy would sell, from your bags and your bank, each at a vendor or at auction as planned. Auction prices counted 20% less.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return f
+    hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return part
 end
 
 local function Separator(bar)
@@ -351,8 +353,7 @@ local function SellBar()
                 self.parts[i] = f
             end
             f.text:SetText((o.all and "|cffffd100" .. o.label .. ":|r " or "") .. ns.Money(o.money))
-            f:SetWidth(f.left + (tonumber(f.text:GetStringWidth()) or 80))
-            f:ClearAllPoints()
+            f.first:ClearAllPoints()
             -- a line after the total and between where (bags, bank) and how (vendor, auction)
             local gap = 14
             if o.key == "bags" or o.key == "vendor" then
@@ -363,9 +364,8 @@ local function SellBar()
                 line:SetPoint("LEFT", previous, "RIGHT", 14, 0)
                 previous, gap = line, 14
             end
-            if previous then f:SetPoint("LEFT", previous, "RIGHT", gap, 0) else f:SetPoint("LEFT") end
-            f:Show()
-            previous = f
+            if previous then f.first:SetPoint("LEFT", previous, "RIGHT", gap, 0) else f.first:SetPoint("LEFT") end
+            previous = f.text
         end
     end
     return bar
@@ -401,14 +401,19 @@ ns.RefreshBankBuddy = function()
     if frame and frame:IsVisible() then Update() end
 end
 
--- the bank grows by our part; the game sets its width again when you switch between the bank and
--- the warband bank, so this follows (only the frame's width: the panel layout keeps the game's)
+-- the bank grows by our part; the game sets its width again (switching between the bank and the
+-- warband bank, a page tab), so this follows every resize (only the frame's width: the panel layout
+-- keeps the game's)
+local widening
 local function Widen()
+    if widening then return end
     local w = tonumber(bank:GetWidth()) or 0
     if w ~= wide then base = w end
     if not base or base <= 0 then return end
     wide = base + EXTRA
+    widening = true
     bank:SetWidth(wide)
+    widening = false
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", bank, "TOPLEFT", base, 0)
     frame:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", 0, 0)
@@ -633,6 +638,10 @@ function ns.OpenBankBuddy()
             return
         end
         if bank.SetTitle then hooksecurefunc(bank, "SetTitle", Title) end
+        -- (owner, 0.1.251: a click on a bank page tab gave the bank its own width back) whatever sets
+        -- its size, ours follows
+        hooksecurefunc(bank, "SetWidth", Widen)
+        hooksecurefunc(bank, "SetSize", Widen)
         if bank.UpdateWidthForSelectedTab then hooksecurefunc(bank, "UpdateWidthForSelectedTab", Widen) end
         if bank.RefreshPageTabs then hooksecurefunc(bank, "RefreshPageTabs", BankTabsBelow) end
         bank:HookScript("OnShow", function() Portrait() Title() end)
