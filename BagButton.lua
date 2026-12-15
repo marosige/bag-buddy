@@ -88,6 +88,11 @@ function ns.BagMenuOpen(owner)
                 root:CreateButton("Put it back", function() ns.ResetBagPosition() end)
             end
         end
+        -- (owner, 0.1.298: here too, not only in Settings)
+        root:CreateCheckbox("Show bag slots", function() return ns.db.showBagSlots end, function()
+            ns.db.showBagSlots = not ns.db.showBagSlots
+            ns.Fire("settings")
+        end)
         -- (vision: the player picks what sits in the header strip)
         if ns.BAG_STRIP then
             root:CreateDivider()

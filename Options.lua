@@ -28,7 +28,7 @@ local SETTINGS = {
     bagStart = { full = true, label = "Your bags start",
         about = function() return "Where the first slot is. Open your bags again to see it" end },
     showBagSlots = { full = true, label = "Show bag slots",
-        about = function() return "Your bags under the last row, to swap one. Open your bags again to see it" end },
+        about = function() return "Your bags under the last row, to swap one" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
     packFor = { full = true, label = "Settings for",

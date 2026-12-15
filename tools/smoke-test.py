@@ -1332,6 +1332,7 @@ def main():
         combined.PortraitButton.EnableMouse = Mouse
         combined.GetChildren = function() return router end
         combined.UpdateItems = nil   -- (not one for the lock marks here)
+        combined.EnumerateValidItems = function() return pairs({}) end
         ContainerFrameCombinedBags, TITLE_ROUTER = combined, router
     """)
     db.level = "full"

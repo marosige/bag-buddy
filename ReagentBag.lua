@@ -19,6 +19,8 @@ local BETWEEN = 10   -- between the reagent bag, the key bag and the bag slots
 local SLOT_SCALE = 0.75   -- the bag slots, as small as the game's bag bar
 
 local combined, grid
+-- the height ours adds to the combined bag right now: the game's slots are that much higher
+local applied = 0
 local holders = {}   -- by bag id: the frame (SetID(bag)) and its item buttons
 local slotButtons = {}
 
@@ -198,8 +200,27 @@ local function FillSlots(part)
     end
 end
 
+-- the game's slots up (or down) by dy: they are anchored to the bag's bottom
+local function MoveItems(dy)
+    if dy == 0 or not combined.EnumerateValidItems then return end
+    for _, item in combined:EnumerateValidItems() do
+        if item.AdjustPointsOffset then item:AdjustPointsOffset(0, dy) end
+    end
+end
+
+-- (owner, 0.1.298: "Show bag slots", or a key bag known only later, made our rows taller while the
+-- bag was open: they slid into its slots) the bag grows with them, its slots move up
+local function Grow()
+    local extra = ns.ReagentHeight()
+    if extra == applied then return end
+    combined:SetHeight((tonumber((combined:GetHeight())) or 0) + extra - applied)
+    MoveItems(extra - applied)
+    applied = extra
+end
+
 local function Refresh()
     if not (grid and combined:IsShown()) then return end
+    Grow()
     local parts, height = Sections()
     grid:SetHeight(math.max(1, height))
     local by = {}
@@ -235,7 +256,7 @@ end
 -- after the game has laid out the bags' slots: from the top left, and up to make room for ours
 local function Layout()
     if not combined.EnumerateValidItems then return Refresh() end
-    local extra = ns.ReagentHeight()
+    local extra = applied   -- (the height as it is now: Refresh grows it if that changed)
     local items, points = {}, {}
     local gamepad = InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
     for _, item in combined:EnumerateValidItems() do
@@ -254,9 +275,13 @@ local function Layout()
     Refresh()
 end
 
+-- after the game has set the bag's height (its own, without ours)
 local function Resize()
     local extra = ns.ReagentHeight()
     if extra > 0 then combined:SetHeight(combined:GetHeight() + extra) end
+    -- the slots are still where the last layout put them, for the height ours had then
+    MoveItems(extra - applied)
+    applied = extra
 end
 
 -- the game's own window for the reagent bag (with its menu): out of sight, its slots are in ours.
