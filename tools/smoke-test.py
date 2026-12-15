@@ -1263,6 +1263,10 @@ def main():
     menu = list(g.MENU.values())
     assert menu[0] == "Bag Buddy settings" and menu[1] == "Set rules" and menu[2] == "Lock slots" and any("Alt" in m for m in menu), menu
     assert not any(l.label in m for m in menu for l in ns.LOADOUTS.values()), menu
+    # the rule popup of an item: builds once, shows the item, can be reopened for another
+    ns.RulePopup(6948, "hearthstone")
+    ns.RulePopup(6948, None)
+    ns.RulePopup(6948, "hearthstone")
     # the button's right-click, bank closed: make room, then what to sort for
     lua.execute("MENU = {}")
     opened, ns.BankOpen = ns.BankOpen, lambda: False

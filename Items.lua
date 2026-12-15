@@ -85,6 +85,118 @@ function ns.PlaceMenu(owner, itemID, title, mode)
     end)
 end
 
+-- the rule popup of one item (owner, 0.1.212: the rules differ per loadout, a menu is too small): the
+-- item with its place in each loadout, then the same for its whole category. Your rule for the item
+-- beats your rule for the category, which beats Bag Buddy's.
+local POPUP_PLACES = { "bags", "bank", "vendor", "auction" }
+local popup
+
+local function PlaceWord(place)
+    if not place then return "Automatic" end
+    local icon = ns.PLACE_ICON[place]
+    return (icon and ("|T" .. icon .. ":14|t ") or "") .. Colored(place)
+end
+
+local function PopupFrame()
+    if popup then return popup end
+    local f = ns.UI.Window("BagBuddyRulePopup", "Bag Buddy - Rules", 440, 400)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(36, 36)
+    f.icon:SetPoint("TOPLEFT", 18, -66)
+    f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    f.name = ns.UI.Text(f, "GameFontNormalLarge")
+    f.name:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 10, -2)
+    f.name:SetWidth(360)
+    f.sub = ns.UI.Text(f, "GameFontHighlightSmall")
+    f.sub:SetTextColor(0.8, 0.8, 0.8)
+    f.sub:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -4)
+    f.sub:SetWidth(360)
+
+    -- two blocks of three rows (one per loadout)
+    local function Block(top)
+        local head = ns.UI.Text(f, "GameFontNormal")
+        head:SetPoint("TOPLEFT", 16, top)
+        local line = ns.UI.Divider(f)
+        line:SetPoint("TOPLEFT", 16, top - 18)
+        line:SetPoint("TOPRIGHT", -16, top - 18)
+        local rows = {}
+        for i, l in ipairs(ns.LOADOUTS) do
+            local label = ns.UI.Text(f, "GameFontHighlight")
+            label:SetPoint("TOPLEFT", 20, top - 32 - (i - 1) * 28)
+            label:SetText(ns.LoadoutText(l))
+            rows[i] = { loadout = l.key, label = label }
+        end
+        return head, rows, line
+    end
+    f.itemHead, f.itemRows = Block(-116)
+    f.groupHead, f.groupRows, f.groupLine = Block(-116 - 28 * 3 - 40)
+
+    local function Choice(row, places, get, set)
+        local dd = ns.UI.Dropdown(f, 230, function(_, root)
+            root:CreateRadio("Automatic", function() return get(row.loadout) == nil end,
+                function() set(nil, row.loadout) end)
+            for _, place in ipairs(places) do
+                root:CreateRadio(PlaceWord(place), function() return get(row.loadout) == place end,
+                    function() set(place, row.loadout) end)
+            end
+        end, function() return PlaceWord(get(row.loadout)) end)
+        if dd then
+            dd:SetPoint("LEFT", row.label, "LEFT", 170, 0)
+            row.dd = dd
+        end
+    end
+    for _, row in ipairs(f.itemRows) do
+        Choice(row, POPUP_PLACES, function(mode) return ns.PlaceChoice(f.itemID, mode) end,
+            function(place, mode) ns.SetItemPlace(f.itemID, place, mode) end)
+    end
+    for _, row in ipairs(f.groupRows) do
+        Choice(row, { "bags", "bank", "vendor", "auction", "stay" },
+            function(mode) return f.group and ns.GroupRule(f.group, mode) end,
+            function(place, mode) if f.group then ns.SetGroupRule(f.group, place, mode) end end)
+    end
+    f.Refresh = function()
+        for _, rows in ipairs({ f.itemRows, f.groupRows }) do
+            for _, row in ipairs(rows) do
+                if row.dd then row.dd:GenerateMenu() end
+            end
+        end
+    end
+    f.note = ns.UI.Text(f, "GameFontDisableSmall")
+    f.note:SetPoint("BOTTOMLEFT", 16, 14)
+    f.note:SetWidth(408)
+    f.note:SetText("Your rule for the item beats your rule for its category, which beats Bag Buddy's.")
+    popup = f
+    return f
+end
+
+ns.On("rulesChanged", function()
+    if popup and popup:IsShown() then popup.Refresh() end
+end)
+
+function ns.RulePopup(itemID, group)
+    if not itemID then return end
+    local f = PopupFrame()
+    f.itemID, f.group = itemID, group
+    local name, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+    f.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    f.name:SetText(ns.UI.ItemName(itemID, quality, name or ("Item " .. itemID)))
+    local g = group and ns.GROUP[group]
+    f.sub:SetText(g and ("Category: " .. g.label) or "")
+    f.itemHead:SetText("This item")
+    f.groupHead:SetText(g and ("Every item in " .. g.label) or "")
+    f.groupLine:SetShown(g ~= nil)
+    for _, w in ipairs(f.groupRows) do
+        w.label:SetShown(g ~= nil)
+        if w.dd then w.dd:SetShown(g ~= nil) end
+    end
+    f.Refresh()
+    f:Show()
+    f:Raise()
+end
+
 local function Menu(owner, title, fill)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
@@ -325,7 +437,7 @@ local function ItemLine()
     row.where:SetJustifyH("RIGHT")
     row:SetScript("OnClick", function(self)
         local it = self.data
-        if it then ns.PlaceMenu(self, it.itemID, it.link or it.name) end
+        if it then ns.RulePopup(it.itemID, it.group) end
     end)
     ns.UI.Tooltip(row, function(tip, self)
         local it = self.data

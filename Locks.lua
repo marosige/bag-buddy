@@ -170,7 +170,10 @@ local function Decorate(button)
         if not bag then return end
         if ns.ruleMode then
             local id = C_Container.GetContainerItemID(bag, slot)
-            if id then ns.PlaceMenu(self, id, (C_Item.GetItemInfo(id))) end
+            if id then
+                local e = ns.PlaceOf(bag, slot)
+                ns.RulePopup(id, e and e.group)
+            end
             return
         end
         Toggle(bag, slot)
