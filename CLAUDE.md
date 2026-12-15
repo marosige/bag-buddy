@@ -38,6 +38,8 @@ With `db.showTooltip`, only when Bag Buddy runs the bags (owner, 0.1.152): **eve
 ## Debug snapshot (0.1.125)
 `/bab debug` (`Debug.lua`, loaded last; owner: no message, they tell the bugs in chat, maybe several) puts `BagBuddyDB.debug`: character, worn items, every bag / bank slot with its verdict per loadout, item facts + tooltip lines + AH price, this session's chat lines. After the owner types `/reload`, read it from `_forever_/WTF/Account/*/SavedVariables/BagBuddy.lua` (the same file has rules, exceptions, recipes, prices).
 
+- "Sell all:" (`Money.lua`, owner, 0.1.192): the money you would have afterwards (your money + the sales from bags and bank); the tooltip splits it.
+
 ## Forever / Midnight API notes
 - `_G.GetSpellInfo`, `GetActionText`, `MAX_*_MACROS` are missing in this engine; assume other old globals may be too: prefer `C_Container`, `C_Item`, `C_Spell` namespaces and verify in game.
 - `UnitName(unit)` returns name, **surname** on Forever (not the realm): show names with `ns.FullName()` (the game's `NameUtil.FormatUnitNameForDisplay`); `ns.CharKey()` is the full name + realm (`ns.AdoptOldKey` moves first-name-only data once, at PLAYER_LOGIN).

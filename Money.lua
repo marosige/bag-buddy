@@ -1,8 +1,9 @@
 --[[
 Bag Buddy - what selling would bring (owner): one amount at the bottom left of the bags and the bank
-(the game shows your money bottom right): everything Bag Buddy would sell from your bags and your bank
-(as you last saw it), each to the vendor or the auction house as planned. Vendor prices in full,
-auction prices 20% less, to be safe.
+(the game shows your money bottom right): the money you would have after selling everything, that is
+your money plus everything Bag Buddy would sell from your bags and your bank (as you last saw it),
+each to the vendor or the auction house as planned. Vendor prices in full, auction prices 20% less,
+to be safe. The tooltip says how much is where.
 ]]
 
 local ADDON, ns = ...
@@ -46,16 +47,19 @@ end
 local shown = {}
 
 local function Fill(w)
-    w.text:SetText("|cff808080Sell all:|r " .. ns.Money((ns.Worth())))
+    w.text:SetText("|cff808080Sell all:|r " .. ns.Money((GetMoney() or 0) + ns.Worth()))
     w:SetWidth(math.max(1, w.text:GetStringWidth() or 200))
 end
 
 local function Tooltip(self)
-    local _, bags, bank = ns.Worth()
+    local sales, bags, bank = ns.Worth()
+    local money = GetMoney() or 0
     GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-    GameTooltip:SetText("Selling everything")
+    GameTooltip:SetText("After selling everything")
+    GameTooltip:AddDoubleLine("You have now", ns.Money(money), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("From your bags", ns.Money(bags), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("From your bank", ns.Money(bank), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Together", ns.Money(money + sales), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddLine("Auction prices counted 20% less.", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end
@@ -128,5 +132,9 @@ ns.On("loaded", function()
     ns.On("placesChanged", Refresh)
     local events = CreateFrame("Frame")
     events:RegisterEvent("BANKFRAME_OPENED")
-    events:SetScript("OnEvent", function() C_Timer.After(0.3, OnBankWindow) end)
+    events:RegisterEvent("PLAYER_MONEY")
+    events:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_MONEY" then return Refresh() end
+        C_Timer.After(0.3, OnBankWindow)
+    end)
 end)
