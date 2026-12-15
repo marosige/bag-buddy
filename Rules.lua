@@ -1278,10 +1278,20 @@ function ns.Evaluate(bags, ctx, extra)
 end
 
 -- what the Clean Up window says about the items in your bags: [itemID] = its entry
+-- (owner, 0.1.285: a finished quest's item in the bank read "Leave where it is") the open bank too
 function ns.QuestVerdicts()
     local set = {}
     if not ns.FindUnneeded then return set end
-    local ok, list = pcall(ns.FindUnneeded)
+    local bags
+    if ns.BankOpen and ns.BankOpen() and ns.BankBags then
+        bags = {}
+        for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(bags, bag) end
+        local types = Enum and Enum.BankType or {}
+        for _, t in ipairs({ types.Character, types.Account }) do
+            for _, b in ipairs(ns.BankBags(t)) do table.insert(bags, b) end
+        end
+    end
+    local ok, list = pcall(ns.FindUnneeded, bags)
     if not ok then return set end
     for _, u in ipairs(list) do
         set[u.itemID] = set[u.itemID] or u   -- the list has the surest first
@@ -1320,7 +1330,11 @@ local function Rebuild()
         end
         for _, e in ipairs(ns.Evaluate(all)) do
             local key = e.bag .. ":" .. e.slot
-            if not places[key] then places[key] = e end
+            if not places[key] then
+                e.verdict = verdicts[e.itemID]
+                e.discard = (e.verdict and e.verdict.confidence == "high") or nil
+                places[key] = e
+            end
         end
     end
     dirty = false

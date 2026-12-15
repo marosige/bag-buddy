@@ -441,7 +441,8 @@ local function ApplyPlaces(groups, scope, layout)
         end
     end
     ns.Decide(all, ns.Context())
-    local discard = scope == "bags" and ns.DiscardSet() or {}
+    -- (the bank's too: they go last there, and Pack Bags takes them along to throw away)
+    local discard = ns.DiscardSet()
     for _, e in ipairs(all) do
         local rank, tier = Rank(e, discard)
         if scope == "bank" then

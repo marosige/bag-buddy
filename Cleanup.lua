@@ -431,11 +431,16 @@ function ns.NoKnownUse(info, f)
 end
 
 -- Scans the carried bags; returns the list, best verdicts first.
-function ns.FindUnneeded()
+-- bags: which to look in (default your bags; the open bank too for the marks: ns.QuestVerdicts)
+function ns.FindUnneeded(bags)
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids = {}, {}
+    if not bags then
+        bags = {}
+        for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(bags, bag) end
+    end
     -- (an item you keep is yours to decide)
-    for bag = 0, (NUM_BAG_SLOTS or 4) do
+    for _, bag in ipairs(bags) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
