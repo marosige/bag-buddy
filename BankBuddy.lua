@@ -307,14 +307,14 @@ local function Part(bar, o)
     local part = {}
     local only = ONLY[o.key]
     if only then
-        part.icon = bar:CreateTexture(nil, "ARTWORK")
+        part.icon = bar.top:CreateTexture(nil, "ARTWORK")
         part.icon:SetSize(16, 16)
         if not (only.atlas and ns.SetAtlas(part.icon, only.atlas)) then part.icon:SetTexture(only.icon) end
     end
-    part.text = bar:CreateFontString(nil, "OVERLAY", o.all and "GameFontHighlight" or "GameFontHighlightSmall")
+    part.text = bar.top:CreateFontString(nil, "OVERLAY", o.all and "GameFontHighlight" or "GameFontHighlightSmall")
     if part.icon then part.text:SetPoint("LEFT", part.icon, "RIGHT", 3, 0) end
     part.first = part.icon or part.text
-    local hover = CreateFrame("Frame", nil, bar)
+    local hover = CreateFrame("Frame", nil, bar.top)
     hover:SetPoint("TOPLEFT", part.first, "TOPLEFT", -2, 3)
     hover:SetPoint("BOTTOMRIGHT", part.text, "BOTTOMRIGHT", 2, -3)
     hover:EnableMouse(true)
@@ -329,11 +329,21 @@ local function Part(bar, o)
     return part
 end
 
-local function Separator(bar)
-    local t = bar:CreateTexture(nil, "ARTWORK")
-    t:SetSize(1, 14)
-    t:SetColorTexture(1, 0.82, 0, 0.35)
-    return t
+-- (owner, 0.1.254: like ones together, so the eye takes it in) a box around each group: the total,
+-- where (bags, bank), how (vendor, auction); the game's thin gold box, as the money's at the bank
+local GROUP_OF = { all = 1, bags = 2, bank = 2, vendor = 3, ah = 3 }
+local BOX_PAD, BOX_GAP = 6, 10
+
+local function Box(bar)
+    local ok, box = pcall(CreateFrame, "Frame", nil, bar, "ThinGoldEdgeTemplate")
+    if not ok or not box then
+        box = CreateFrame("Frame", nil, bar)
+        box.bg = box:CreateTexture(nil, "BACKGROUND")
+        box.bg:SetAllPoints()
+        box.bg:SetColorTexture(0, 0, 0, 0.35)
+    end
+    box:SetFrameLevel(bar:GetFrameLevel())
+    return box
 end
 
 local function SellBar()
@@ -341,11 +351,24 @@ local function SellBar()
     bar:SetHeight(18)
     bar:SetPoint("BOTTOMLEFT", bank, "BOTTOMLEFT", 16, 6)
     bar:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", -200, 6)
-    bar.parts, bar.lines = {}, {}
+    bar.parts, bar.boxes = {}, {}
+    -- (the boxes fill their inside: the text lies on a layer above them)
+    bar.top = CreateFrame("Frame", nil, bar)
+    bar.top:SetAllPoints()
+    bar.top:SetFrameLevel(bar:GetFrameLevel() + 5)
     function bar:Update()
         local ok, options = pcall(ns.SellOptions)
         if not ok then return end
-        local previous, nlines = nil, 0
+        local previous, group, first = nil, nil, nil
+        local function Close(last)
+            local box = self.boxes[group] or Box(self)
+            self.boxes[group] = box
+            box:ClearAllPoints()
+            box:SetPoint("LEFT", first, "LEFT", -BOX_PAD, 0)
+            box:SetPoint("RIGHT", last, "RIGHT", BOX_PAD, 0)
+            box:SetHeight(20)
+            box:Show()
+        end
         for i, o in ipairs(options) do
             local f = self.parts[i]
             if not f then
@@ -354,19 +377,17 @@ local function SellBar()
             end
             f.text:SetText((o.all and "|cffffd100" .. o.label .. ":|r " or "") .. ns.Money(o.money))
             f.first:ClearAllPoints()
-            -- a line after the total and between where (bags, bank) and how (vendor, auction)
-            local gap = 14
-            if o.key == "bags" or o.key == "vendor" then
-                nlines = nlines + 1
-                local line = self.lines[nlines] or Separator(self)
-                self.lines[nlines] = line
-                line:ClearAllPoints()
-                line:SetPoint("LEFT", previous, "RIGHT", 14, 0)
-                previous, gap = line, 14
+            local g = GROUP_OF[o.key] or 3
+            local gap = 12
+            if g ~= group then
+                if group then Close(previous) end
+                group, first = g, f.first
+                gap = BOX_PAD * 2 + BOX_GAP
             end
-            if previous then f.first:SetPoint("LEFT", previous, "RIGHT", gap, 0) else f.first:SetPoint("LEFT") end
+            if previous then f.first:SetPoint("LEFT", previous, "RIGHT", gap, 0) else f.first:SetPoint("LEFT", BOX_PAD, 0) end
             previous = f.text
         end
+        if group then Close(previous) end
     end
     return bar
 end
