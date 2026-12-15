@@ -1401,8 +1401,8 @@ end
 
 -- owner: our own two lines in place of the game's "Sell Price:", the name on the left and the money on
 -- the right: "Sell Vendor" (what a vendor pays) and "Sell Auction" (what you get after the auction
--- house's 5% cut), for the whole stack like the game's line ("x5"). Only for items with an auction
--- price. Returns { { label, money } }
+-- house's 5% cut), for the whole stack like the game's line ("x5"; with Shift for one item). Only
+-- for items with an auction price. Returns { { label, money } }
 function ns.PriceLines(itemID, count)
     local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
     if not unit then return {} end
@@ -1416,6 +1416,7 @@ function ns.PriceLines(itemID, count)
 end
 
 local function AddPrices(tooltip, itemID, count)
+    if IsShiftKeyDown and IsShiftKeyDown() then count = 1 end   -- (owner: Shift for one item)
     for _, line in ipairs(ns.PriceLines(itemID, count)) do
         tooltip:AddDoubleLine(line[1], MoneyText(line[2]), 1, 1, 1, 1, 1, 1)
     end
@@ -1482,3 +1483,12 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and
     end
 end
 
+-- Shift pressed or let go over an item: the tooltip again, the whole stack or one item
+local shift = CreateFrame("Frame")
+shift:RegisterEvent("MODIFIER_STATE_CHANGED")
+shift:SetScript("OnEvent", function(_, _, key)
+    if not (key == "LSHIFT" or key == "RSHIFT") then return end
+    if GameTooltip and GameTooltip:IsShown() and GameTooltip.RefreshData and ns.db and ns.ShowAHPrice() then
+        pcall(GameTooltip.RefreshData, GameTooltip)
+    end
+end)
