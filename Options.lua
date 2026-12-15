@@ -393,7 +393,8 @@ local function Create()
         local rows = {}
         for _, key in ipairs(section.keys) do
             local c = SETTINGS[key]
-            local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
+            local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end,
+                key == "bags")
             if key == "bags" then
                 if ns.OtherBagAddon() then
                     local take = ns.UI.Button(row, "Use Bag Buddy", 150, 22)

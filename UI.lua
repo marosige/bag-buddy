@@ -440,9 +440,16 @@ end
 
 UI.CONTROL_X = 340
 
-function UI.SettingRow(parent, label, icon)
+-- big: the main switch (owner, 0.1.228: who runs your bags must stand out): a larger icon, label and
+-- control
+UI.BIG_CONTROL_X, UI.BIG_SCALE = 290, 1.2
+
+function UI.SettingRow(parent, label, icon, big)
     local row = CreateFrame("Frame", nil, parent)
-    row.height = 34
+    row.big = big
+    local textX = big and 52 or 34
+    local controlX = big and UI.BIG_CONTROL_X or UI.CONTROL_X
+    row.height = big and 52 or 34
     row:SetHeight(row.height)
     row:EnableMouse(true)
     local hover = row:CreateTexture(nil, "BACKGROUND")
@@ -450,12 +457,13 @@ function UI.SettingRow(parent, label, icon)
     hover:SetColorTexture(1, 1, 1, 0.06)   -- (the Settings panel's own hover)
     hover:Hide()
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(18, 18)
+    row.icon:SetSize(big and 34 or 18, big and 34 or 18)
     row.icon:SetPoint("LEFT", 8, 0)
     if icon then icon(row.icon) end
-    row.label = UI.Text(row, "GameFontNormal")
-    row.label:SetPoint("LEFT", 34, 0)
-    row.label:SetWidth(UI.CONTROL_X - 42)
+    local labelFont = big and "GameFontNormalLarge" or "GameFontNormal"
+    row.label = UI.Text(row, labelFont)
+    row.label:SetPoint("LEFT", textX, 0)
+    row.label:SetWidth(controlX - textX - 8)
     row.label:SetText(label)
     local function Enter() hover:Show() end
     local function Leave() if not row:IsMouseOver() then hover:Hide() end end
@@ -464,23 +472,29 @@ function UI.SettingRow(parent, label, icon)
     -- a grey line under the label (the row gets taller); off = not available, the line says why
     function row:About(text, off)
         if not self.about then
-            self.about = UI.Text(self, "GameFontDisableSmall")
-            self.about:SetPoint("TOPLEFT", self, "TOPLEFT", 34, -24)
-            self.about:SetWidth(UI.CONTROL_X - 42)
+            self.about = UI.Text(self, big and "GameFontHighlightSmall" or "GameFontDisableSmall")
+            self.about:SetPoint("TOPLEFT", self, "TOPLEFT", textX, big and -32 or -24)
+            self.about:SetWidth(controlX - textX - 8)
             self.label:ClearAllPoints()
-            self.label:SetPoint("TOPLEFT", 34, -8)
-            self.height = 44
+            self.label:SetPoint("TOPLEFT", textX, big and -10 or -8)
+            self.height = big and 62 or 44
             self:SetHeight(self.height)
         end
         self.about:SetText(text)
-        self.label:SetFontObject(off and "GameFontDisable" or "GameFontNormal")
+        self.label:SetFontObject(off and (big and "GameFontDisableLarge" or "GameFontDisable") or labelFont)
         self.icon:SetDesaturated(off and true or false)
         if self.control and self.control.SetEnabled then self.control:SetEnabled(not off) end
     end
     function row:Control(control, width)
         control:SetParent(self)
         control:ClearAllPoints()
-        control:SetPoint("LEFT", self, "LEFT", UI.CONTROL_X, 0)
+        if big then
+            -- (offsets count in the control's own scale)
+            control:SetScale(UI.BIG_SCALE)
+            control:SetPoint("LEFT", self, "LEFT", controlX / UI.BIG_SCALE, 0)
+        else
+            control:SetPoint("LEFT", self, "LEFT", controlX, 0)
+        end
         control:HookScript("OnEnter", Enter)
         control:HookScript("OnLeave", Leave)
         self.control = control
