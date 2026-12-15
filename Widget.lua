@@ -395,7 +395,7 @@ end
 
 -- (owner, 0.1.318: not the slots behind a black veil) our own background, a soft stone in the empty
 -- action slot's colours (widget-back.tga, made by tools/make-widget-back.py), tiled at its own size
-local BACK = "Interface\\AddOns\\BagBuddy\\widget-back"
+local BACK = "Interface\\AddOns\\BagBuddy\\widget-back.tga"
 local BACK_W, BACK_H = 256, 64
 Tiles = function()
     local w, h = tonumber((widget:GetWidth())) or 0, tonumber((widget:GetHeight())) or 0
