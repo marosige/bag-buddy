@@ -241,7 +241,9 @@ end
 -- (owner, 0.1.307-308: a bar of its own, as if Blizzard had put it there) where the hidden slots
 -- were, from the leftmost of them to the backpack, a gap between the two frames, bottoms level, as
 -- tall as the backpack or more
-local GAP = 16   -- between our frame and the bag bar's (each reaches 6 to 8 px outside)
+-- (owner, 0.1.311: 16 left the first bag slot's edge in sight, and its light when the bags open)
+-- our frame reaches 8 px outside: right up to the backpack, over the bag bar's frame there
+local GAP = 8
 local function Anchor(height)
     widget:ClearAllPoints()
     local backpack = _G.MainMenuBarBackpackButton
@@ -303,7 +305,7 @@ local function Create()
     -- over the bag bar (its strata, above its level)
     local bar = _G.BagsBar
     widget:SetFrameStrata(bar and bar.GetFrameStrata and bar:GetFrameStrata() or "MEDIUM")
-    widget:SetFrameLevel((bar and tonumber((bar:GetFrameLevel())) or 52) + 10)
+    widget:SetFrameLevel((bar and tonumber((bar:GetFrameLevel())) or 52) + 30)
     widget:Hide()
     -- (owner, 0.1.308) the micro menu's own frame and background (Camelot MainMenuBarMicroMenu.xml):
     -- the action bar frame around it, the icon frame background behind; above the bag bar, so
