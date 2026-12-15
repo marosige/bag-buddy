@@ -68,6 +68,20 @@ local function MoodText(mood)
     return mood == "high" and " (prices up)" or mood == "low" and " (prices down)" or ""
 end
 
+-- (owner, 0.1.328: what it brings, small and grey, to make it worth the walk) "(+1g 20s)": the two
+-- largest coins
+local function Coins(copper)
+    copper = math.floor(copper or 0)
+    if copper <= 0 then return "" end
+    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts = {}
+    if g > 0 then table.insert(parts, g .. "g") end
+    if s > 0 and #parts < 2 then table.insert(parts, s .. "s") end
+    if c > 0 and #parts < 2 and g == 0 then table.insert(parts, c .. "c") end
+    return " |cff808080(+" .. table.concat(parts, " ") .. ")|r"
+end
+ns.WidgetCoins = Coins
+
 local PACKED_FOR_TOWN = { craft = "Crafting", sell = "Selling", mail = "Sending" }
 
 function ns.WidgetTasks(s)
@@ -137,7 +151,8 @@ function ns.WidgetTasks(s)
         end
         if vendor > 0 and s.at ~= "vendor" and (here.vendor or vendor >= MANY_TO_SELL) then
             Add({ key = "sell", colour = "green", place = "vendor",
-                text = here.vendor and "Sell to a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
+                text = (here.vendor and "Sell at a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor")
+                    .. Coins(s.sellMoney),
                 tip = items(vendor) .. " things for a vendor." })
         end
         -- (owner, 0.1.321) what waits in the bank for the auction house: two steps, one line. Pack
@@ -148,14 +163,14 @@ function ns.WidgetTasks(s)
             local all = banked + ah
             Add({ key = "auctionrun", colour = low and "grey" or "green", place = "bank",
                 text = (s.at == "bank" and "Pack for Selling: " or "Bank, then auction: ")
-                    .. Plural(all, "item", "items") .. MoodText(s.ahMood),
+                    .. Plural(all, "item", "items") .. MoodText(s.ahMood) .. Coins((s.sellAHMoney or 0) + (s.bankAHMoney or 0)),
                 tip = "1. At the bank: pick Selling and press Pack Bags. It takes out "
                     .. Plural(banked, "item", "items") .. " for the auction house.\n2. At the auction house: sell them"
                     .. (ah > 0 and (" and the " .. ah .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) })
         elseif ah > 0 and here.auction and s.at ~= "auction" then
             -- (owner, 0.1.313) whether it is a good time for it, from the scans
             Add({ key = "auction", colour = low and "grey" or "green", place = "auction",
-                text = "Sell at auction: " .. Plural(ah, "item", "items") .. MoodText(s.ahMood),
+                text = "Sell at auction: " .. Plural(ah, "item", "items") .. MoodText(s.ahMood) .. Coins(s.sellAHMoney),
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
     end
@@ -264,8 +279,15 @@ local function Here()
     return here
 end
 
+-- what selling it brings (as "After selling" counts it)
+local function Sale(e)
+    if not (ns.SaleValue and e.f) then return 0 end
+    return ns.SaleValue(e, e.sellTo == "ah" and ns.AHPrice and ns.AHPrice(e.itemID) or nil) or 0
+end
+
 local function State()
-    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bank = 0, sendCarried = 0, discard = 0, send = {}, at = at,
+    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bank = 0, sendCarried = 0,
+        sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, discard = 0, send = {}, at = at,
         scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor() }
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
@@ -280,6 +302,7 @@ local function State()
             -- the remembered bank: what waits there for the auction house
             if e.place == "sell" and e.sellTo == "ah" and not discard[e.itemID] then
                 s.bankAH = s.bankAH + 1
+                s.bankAHMoney = s.bankAHMoney + Sale(e)
                 ahItems[e.itemID] = (ahItems[e.itemID] or 0) + (e.count or 1)
             end
         else
@@ -287,9 +310,11 @@ local function State()
                 s.discard = s.discard + 1
             elseif e.place == "sell" and e.sellTo == "ah" then
                 s.sellAH = s.sellAH + 1
+                s.sellAHMoney = s.sellAHMoney + Sale(e)
                 ahItems[e.itemID] = (ahItems[e.itemID] or 0) + (e.count or 1)
             elseif e.place == "sell" then
                 s.sell = s.sell + 1
+                s.sellMoney = s.sellMoney + Sale(e)
             elseif e.place == "bank" or e.place == "send" then
                 s.bank = s.bank + 1
                 if e.place == "send" then s.sendCarried = s.sendCarried + 1 end
