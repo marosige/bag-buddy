@@ -1454,6 +1454,12 @@ def main():
         tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
     assert tasks(here=town, scanAge=3600) == []
+    # (owner, 0.1.326) left town packed for town work
+    assert tasks(packedFor="craft", scanAge=3600) == [("packed", "red")]
+    assert tasks(packedFor="sell", here=town, scanAge=3600) == [("repack", "orange")]
+    assert tasks(packedFor="sell", sell=4, here=town, scanAge=3600) == [("sell", "green")]
+    assert tasks(packedFor="mail", sendCarried=2, here=town, scanAge=3600) == []
+    assert tasks(packedFor="quest", scanAge=3600) == []
     assert tasks(here=town, scanAge=5 * 86400) == [("scan", "grey")]
     st = ns.WidgetState()   # (from the mock's bags: it runs)
     assert st.free >= 0 and st.sell >= 0, st

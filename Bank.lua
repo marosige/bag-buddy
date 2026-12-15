@@ -181,9 +181,19 @@ local function Stop(why)
     end
 end
 
+-- (owner, 0.1.326) what your bags were last packed for: a loadout, "sell" or "mail". The widget warns
+-- when you leave town with them packed for Crafting, Selling or Sending
+function ns.PackedFor()
+    local t = ns.db and ns.db.packedFor
+    return t and t[ns.CharKey()]
+end
+
 local function Done()
     local action, bankType, out, back = run.action, run.bankType, run.out, run.back
     Stop()
+    ns.db.packedFor = ns.db.packedFor or {}
+    ns.db.packedFor[ns.CharKey()] = action == "pack" and ns.LoadoutMode() or action
+    ns.Fire("placesChanged")
     if out + back > 0 then
         ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
     end

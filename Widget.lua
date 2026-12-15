@@ -68,12 +68,30 @@ local function MoodText(mood)
     return mood == "high" and " (prices up)" or mood == "low" and " (prices down)" or ""
 end
 
+local PACKED_FOR_TOWN = { craft = "Crafting", sell = "Selling", mail = "Sending" }
+
 function ns.WidgetTasks(s)
     local here = s.here or {}
     local list = {}
     local function Add(t) table.insert(list, t) end
     local full = s.free == 0
     local vendor, ah = s.sell or 0, s.sellAH or 0
+    -- (owner, 0.1.326) out of town with the bags packed for town work: the things you go out with are
+    -- in the bank
+    local packed = s.packedFor and PACKED_FOR_TOWN[s.packedFor]
+    if packed and not here.bank then
+        Add({ key = "packed", colour = "red", place = "bank",
+            text = "Packed for " .. packed .. ": back to a bank",
+            tip = "You left town with your bags packed for " .. packed .. ". What you take out questing or into "
+                .. "dungeons is in the bank: go back and pack for Questing or Dungeons & Raids." })
+    elseif (s.packedFor == "sell" and vendor + ah == 0) or (s.packedFor == "mail" and (s.sendCarried or 0) == 0) then
+        -- (owner, 0.1.326) the selling or sending is done: the bags are still packed for it
+        local what = s.packedFor == "sell" and "All sold" or "All sent"
+        Add({ key = "repack", colour = "orange", place = "bank",
+            text = what .. ": pack your bags again",
+            tip = "Your bags are still packed for " .. packed .. ". At the bank, pick Questing or Dungeons & Raids "
+                .. "and press Pack Bags: what you take out comes back into your bags." })
+    end
     local items = function(n) return Plural(n, "slot holds", "slots hold") end
     if s.free <= LOW then
         -- one way out: the first you can take here, else sell, the auction house, the bank, throw away
@@ -247,8 +265,8 @@ local function Here()
 end
 
 local function State()
-    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bank = 0, discard = 0, send = {}, at = at,
-        scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here() }
+    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bank = 0, sendCarried = 0, discard = 0, send = {}, at = at,
+        scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor() }
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
     local carried = ns.CarriedBags()
@@ -274,6 +292,7 @@ local function State()
                 s.sell = s.sell + 1
             elseif e.place == "bank" or e.place == "send" then
                 s.bank = s.bank + 1
+                if e.place == "send" then s.sendCarried = s.sendCarried + 1 end
             end
         end
     end
