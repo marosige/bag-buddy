@@ -173,10 +173,22 @@ local function InCapital()
     return false
 end
 
+-- (owner, 0.1.315) where your Hearthstone is bound: an inn, so a vendor (the innkeeper) and a mailbox
+local function AtHearth()
+    local bind = GetBindLocation and GetBindLocation()
+    if not bind or bind == "" then return false end
+    for _, f in ipairs({ GetSubZoneText, GetMinimapZoneText, GetZoneText }) do
+        if f and f() == bind then return true end
+    end
+    return false
+end
+
 local function Here()
     local here = {}
     if InCapital() then
         here.bank, here.auction, here.mail, here.vendor = true, true, true, true
+    elseif AtHearth() then
+        here.vendor, here.mail = true, true
     end
     if at then here[at] = true end
     return here
@@ -466,7 +478,7 @@ ns.On("loaded", function()
     if not ns.Full() then return end
     Create()
     local events = CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED",
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "HEARTHSTONE_BOUND", "BAG_UPDATE_DELAYED",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
