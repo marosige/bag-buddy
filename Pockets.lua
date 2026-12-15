@@ -14,7 +14,7 @@ pockets: one naming the item beats one naming its category; at the same level a 
 put-away kinds. Without a pocket Bag Buddy decides by itself.
 
 BagBuddyDB.pockets[charKey] = { next = id, list = { { id, kind, name, items = { [itemID] = true },
-groups = { [group] = true }, live = { [loadout] = true }, owner = charKey (a Hoard's) } } }
+groups = { [group] = true }, live = { [loadout] = true }, to = { charKey or a name, ... } (a Send list's) } } }
 ]]
 
 local ADDON, ns = ...
@@ -161,10 +161,17 @@ function ns.ApplyPockets(e, ctx, names)
         elseif p.kind == "stash" then
             e.place, e.reason = "bank", "On your Bank list " .. Quote(p) .. "."
         elseif p.kind == "hoard" then
-            local to = p.owner and (names and names(p.owner) or p.owner)
-            if to then
+            -- (owner, 0.1.284) one or more: they take turns, so each gets their share
+            local list = ns.PocketRecipients(p)
+            if #list > 0 then
+                ctx.sendTurn = ctx.sendTurn or {}
+                local turn = (ctx.sendTurn[p] or 0) + 1
+                ctx.sendTurn[p] = turn
+                local key = list[(turn - 1) % #list + 1]
+                local to = names and names(key) or key
                 e.place, e.reason = "send", "On your Send list " .. Quote(p) .. "."
-                e.sendTo, e.sendName = p.owner, to
+                if #list > 1 then e.reason = e.reason .. " Shared among " .. #list .. "." end
+                e.sendTo, e.sendName = key, to
             else
                 e.place, e.reason = "bank", "On your Send list " .. Quote(p) .. ": no one picked yet, it waits in the bank."
             end
@@ -318,8 +325,21 @@ function ns.SetPocketLive(p, mode, on)
     Changed()
 end
 
-function ns.SetPocketOwner(p, key)
-    p.owner = key
+-- a Send list's people (owner, 0.1.284: one or more; the list has a name of its own)
+function ns.PocketRecipients(p)
+    return p.to or {}
+end
+
+function ns.HasPocketRecipient(p, key)
+    for _, k in ipairs(ns.PocketRecipients(p)) do if k == key then return true end end
+    return false
+end
+
+function ns.SetPocketRecipient(p, key, on)
+    if not key or key == "" then return end
+    p.to = p.to or {}
+    for i = #p.to, 1, -1 do if p.to[i] == key then table.remove(p.to, i) end end
+    if on then table.insert(p.to, key) end
     Changed()
 end
 

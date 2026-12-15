@@ -332,8 +332,8 @@ def main():
     # ------------------------------------------------------------------
     PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171,
              "Enchanting": 333, "Skinning": 393}
-    def pocket(kind, items=(), groups=(), live=("quest", "raid", "craft"), name="P", owner=None):
-        return lua.table(kind=kind, name=name, owner=owner, items=lua.table_from({i: True for i in items}),
+    def pocket(kind, items=(), groups=(), live=("quest", "raid", "craft"), name="P", to=()):
+        return lua.table(kind=kind, name=name, to=lua.table_from(list(to)), items=lua.table_from({i: True for i in items}),
                          groups=lua.table_from({g: True for g in groups}), live=lua.table_from({m: True for m in live}))
 
     def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, pockets=(), amounts=None, role="both",
@@ -547,7 +547,12 @@ def main():
     assert placed(cloth(), pockets=[pocket("stash", [2589])]) == "bank"
     assert placed(cloth(), pockets=[pocket("hoard", [2589])]) == "bank", "a Send list with no one: in the bank"
     e = cloth()
-    assert placed(e, pockets=[pocket("hoard", [2589], owner="Bob")]) == "send" and e.sendTo == "Bob" and e.sendName, "sent to a friend"
+    assert placed(e, pockets=[pocket("hoard", [2589], to=["Bob"])]) == "send" and e.sendTo == "Bob" and e.sendName, "sent to a friend"
+    # several people on one Send list share it: they take turns (owner, 0.1.284)
+    two = pocket("hoard", [2589], to=["Bob", "Ann"])
+    ents = [cloth() for _ in range(4)]
+    decide(ctx(pockets=[two]), *ents)
+    assert sorted(x.sendTo for x in ents) == ["Ann", "Ann", "Bob", "Bob"], [x.sendTo for x in ents]
     assert placed(item(itemID=2589, cls=7, sub=5, quality=1), pockets=[pocket("trade", [2589])]) == "sell"
     assert placed(cloth(), pockets=[pocket("stash", [2589], live=["raid"])]) == "sell", "not living here"
     assert placed(item(itemID=2589, cls=7, sub=5, quality=1), pockets=[pocket("trade", [2589], live=[])]) == "sell", "Sell counts in every loadout"

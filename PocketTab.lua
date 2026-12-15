@@ -355,14 +355,7 @@ OpenMenu = function(owner, p)
         if p.kind == "hoard" then
             root:CreateDivider()
             local send = root:CreateButton("Send to")
-            local listed = false
-            RecipientEntries(send, function(text, key)
-                if p.owner == key then listed = true end
-                send:CreateRadio(text, function() return p.owner == key end, function() ns.SetPocketOwner(p, key) end)
-            end, function(key) ns.SetPocketOwner(p, key) end)
-            if p.owner and not listed then
-                send:CreateRadio(ns.RecipientText(p.owner), function() return true end, function() end)
-            end
+            ns.RecipientChecks(send, p)
         end
         if not p.fixed then
             root:CreateDivider()
@@ -375,7 +368,12 @@ end
 -- friend's name typed in. done(key, name): key is the character key, or the friend's name
 StaticPopupDialogs["BAGBUDDY_SEND_TO"] = {}
 for k, v in pairs(StaticPopupDialogs["BAGBUDDY_NEW_POCKET"]) do StaticPopupDialogs["BAGBUDDY_SEND_TO"][k] = v end
-StaticPopupDialogs["BAGBUDDY_SEND_TO"].text = "Send to (a friend's character name):"
+StaticPopupDialogs["BAGBUDDY_SEND_TO"].text = "Send to (any name):"
+-- (owner, 0.1.284) the game's own name suggestions, as on a letter: your characters, friends, guild
+if GetAutoCompleteResults and AUTOCOMPLETE_LIST and AUTOCOMPLETE_LIST.MAIL then
+    StaticPopupDialogs["BAGBUDDY_SEND_TO"].autoCompleteSource = GetAutoCompleteResults
+    StaticPopupDialogs["BAGBUDDY_SEND_TO"].autoCompleteArgs = { AUTOCOMPLETE_LIST.MAIL.include, AUTOCOMPLETE_LIST.MAIL.exclude }
+end
 
 -- (owner, 0.1.281) your friends list: { name, class (token), level, online }; what we saw of them is
 -- kept (db.friendInfo) for the list's header when they are no longer on it
@@ -406,7 +404,7 @@ function ns.Friends()
 end
 
 -- whom a Send list goes to, for menus and headers: class icon, name in class colour, last level seen
-function ns.RecipientText(key)
+function ns.RecipientText(key, short)
     if not key then return "no one yet" end
     local c
     for _, o in ipairs(ns.OtherCharacters()) do if o.key == key then c = o end end
@@ -415,13 +413,13 @@ function ns.RecipientText(key)
         c = { name = key, class = seen.class, level = seen.level }
     end
     local text = ns.CharText and ns.CharText({ name = c.name, class = c.class }) or c.name
-    if c.level then text = text .. " |cff999999" .. (LEVEL or "Level") .. " " .. c.level .. "|r" end
+    if c.level and not short then text = text .. " |cff999999" .. (LEVEL or "Level") .. " " .. c.level .. "|r" end
     return text
 end
 
 -- the three ways to pick whom (owner, 0.1.281): your characters, your friends list, any name.
 -- add(text, key, name) adds one entry; asks for a typed name via done
-local function RecipientEntries(root, add, done)
+local function RecipientEntries(root, add, done, more)
     local others = ns.OtherCharacters()
     if #others > 0 then
         root:CreateTitle("Your characters")
@@ -436,6 +434,7 @@ local function RecipientEntries(root, add, done)
             add(text, f.name, f.name)
         end
     end
+    if more then more(add) end
     root:CreateDivider()
     root:CreateButton("Any name...", function()
         C_Timer.After(0, function() ns.AskFriend(function(name) done(name, name) end) end)
@@ -445,6 +444,37 @@ end
 function ns.AskFriend(done)
     making = done
     if not StaticPopup_Show("BAGBUDDY_SEND_TO") then making = nil end
+end
+
+-- whom a Send list goes to, as ticks (owner, 0.1.284: one or more; with several they share): your
+-- characters, your friends, and the names you typed
+function ns.RecipientChecks(root, p)
+    local listed = {}
+    RecipientEntries(root, function(text, key)
+        listed[key] = true
+        root:CreateCheckbox(text, function() return ns.HasPocketRecipient(p, key) end,
+            function() ns.SetPocketRecipient(p, key, not ns.HasPocketRecipient(p, key)) end)
+    end, function(key) ns.SetPocketRecipient(p, key, true) end, function(add)
+        local titled = false
+        for _, key in ipairs(ns.PocketRecipients(p)) do
+            if not listed[key] then
+                if not titled then root:CreateTitle("Others") titled = true end
+                listed[key] = true
+                add(ns.RecipientText(key), key)
+            end
+        end
+    end)
+end
+
+-- the ticks on their own, under an anchor (a new Send list asks right after its name)
+function ns.PickRecipients(anchor, p)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        return ns.AskFriend(function(name) ns.SetPocketRecipient(p, name, true) end)
+    end
+    MenuUtil.CreateContextMenu(anchor, function(_, root)
+        root:CreateTitle("Send " .. p.name .. " to")
+        ns.RecipientChecks(root, p)
+    end)
 end
 
 function ns.AskRecipient(anchor, done)
@@ -459,18 +489,15 @@ function ns.AskRecipient(anchor, done)
     end)
 end
 
--- a new list of a kind; then after(p). A Send list asks whom first, and is named after them
+-- a new list of a kind; then after(p). (owner, 0.1.284) a Send list has a name of its own ("Mage
+-- things"), then asks whom
 function ns.NewPocketFor(kind, anchor, after)
-    if ns.POCKET_KIND[kind].picks then
-        return ns.AskRecipient(anchor, function(key, name)
-            local p = ns.NewPocket(kind, name)
-            ns.SetPocketOwner(p, key)
-            if after then after(p) end
-        end)
-    end
     ns.AskPocketName(kind, function(name)
         local p = ns.NewPocket(kind, name)
         if after then after(p) end
+        if ns.POCKET_KIND[kind].picks and anchor then
+            C_Timer.After(0, function() ns.PickRecipients(anchor, p) end)
+        end
     end)
 end
 
@@ -745,7 +772,13 @@ Refresh = function(window)
         ns.SetPocketIcon(h.icon, kind)
         h.name:SetText(ns.PocketKindText(kind, p.name))
         -- (a Send list: whom, when its name does not say it)
-        h.owner:SetText(p.kind == "hoard" and ("to " .. ns.RecipientText(p.owner)) or "")
+        if p.kind == "hoard" then
+            local to = {}
+            for _, key in ipairs(ns.PocketRecipients(p)) do table.insert(to, ns.RecipientText(key, true)) end
+            h.owner:SetText(#to > 0 and ("to " .. table.concat(to, ", ")) or "no one yet")
+        else
+            h.owner:SetText("")
+        end
         local always = ns.PocketAlways(p)
         for _, b in ipairs(h.loadouts) do
             b:SetShown(not always)

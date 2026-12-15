@@ -923,6 +923,7 @@ end
 
 function ns.Decide(entries, ctx)
     local pools, totals = {}, {}
+    ctx.sendTurn = {}   -- (a Send list's people take turns: ns.ApplyPockets)
     for _, e in ipairs(entries) do totals[e.itemID] = (totals[e.itemID] or 0) + (e.count or 1) end
     for i, e in ipairs(entries) do
         e.total = totals[e.itemID]
