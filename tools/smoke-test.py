@@ -1411,22 +1411,34 @@ def main():
     assert ns.ReagentHeight() == 0
     g.SIZES[5] = 14
     g.REAGENT_BAG = 5
-    # the widget: bags nearly full -> sell first, else the bank, else throw away, else make room
-    def tasks(**kw):
-        st = dict(free=20, sell=0, bank=0, discard=0, send=lua.table(), scanWanted=True, resting=False)
+    # the widget: bags nearly full -> one way out, the first you can take here; what is here first
+    def tasks(here=(), **kw):
+        st = dict(free=20, sell=0, sellAH=0, bank=0, discard=0, send=lua.table(), scanWanted=True,
+                  here=lua.table_from({p: True for p in here}))
         st.update(kw)
         return [(t.key, t.colour) for t in ns.WidgetTasks(lua.table_from(st)).values()]
     assert tasks() == [], tasks()
     assert tasks(free=0, sell=3, bank=5) == [("sell", "red")], tasks(free=0, sell=3, bank=5)
+    assert tasks(free=0, sell=3, bank=5, here=("bank",)) == [("bank", "red")]
     assert tasks(free=3, bank=5) == [("bank", "orange")]
     assert tasks(free=3, bank=5, at="bank") == [("room", "orange")]
     assert tasks(free=2, discard=2) == [("discard", "orange")]
+    assert tasks(free=2, sellAH=4, here=("auction",), scanAge=3600) == [("auction", "orange")]
+    assert tasks(sellAH=4, here=("auction",), scanAge=3600, ahMood="low") == [("auction", "grey")]
+    # today's price against the usual one (the days before, weighted median)
+    days = lua.table_from({100: lua.table(10, 5), 99: lua.table(8, 5), 98: lua.table(8, 5), 97: lua.table(9, 5)})
+    mood = ns.PriceMood(days, 100)
+    assert abs(mood[0] - 10 / 8) < 1e-9 and mood[1] == 8, mood
+    assert ns.PriceMood(days, 101) is None, "no scan today"
     assert tasks(sell=12, discard=1) == [("discard", "yellow"), ("sell", "green")]
     assert tasks(sell=12, at="vendor") == []
+    town = ("bank", "auction", "mail", "vendor")
+    assert tasks(discard=1, bank=3, sell=2, sellAH=2, here=town) == \
+        [("bank", "green"), ("sell", "green"), ("auction", "green"), ("scan", "grey"), ("discard", "yellow")], \
+        tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
-    assert tasks(resting=True) == [("scan", "grey")]
-    assert tasks(resting=True, scanAge=3600) == []
-    assert tasks(resting=True, scanAge=5 * 86400) == [("scan", "grey")]
+    assert tasks(here=town, scanAge=3600) == []
+    assert tasks(here=town, scanAge=5 * 86400) == [("scan", "grey")]
     st = ns.WidgetState()   # (from the mock's bags: it runs)
     assert st.free >= 0 and st.sell >= 0, st
     ns.WidgetTasks(st)

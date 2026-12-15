@@ -146,11 +146,27 @@ end
 -- What is kept: BagBuddyDB.auction[faction] = { last = time, items = { [itemID] = days } }
 ---------------------------------------------------------------------------
 
-local function Store()
+-- (owner, 0.1.313: Bag Buddy does not use the goblins' auction houses) a scan at a neutral one is
+-- kept apart, under "Neutral", and never priced from. Stranglethorn (Booty Bay), Tanaris
+-- (Gadgetzan), Winterspring (Everlook)
+local NEUTRAL_ZONES = { [1434] = true, [1446] = true, [1452] = true }
+
+local function AtNeutral()
+    local id = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    for _ = 1, 4 do
+        if not id then return false end
+        if NEUTRAL_ZONES[id] then return true end
+        local info = C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+        id = info and info.parentMapID
+    end
+    return false
+end
+
+local function Store(which)
     local db = ns.db
     if not db then return nil end
     db.auction = db.auction or {}
-    local faction = UnitFactionGroup and UnitFactionGroup("player") or "Neutral"
+    local faction = which or (UnitFactionGroup and UnitFactionGroup("player")) or "Neutral"
     db.auction[faction] = db.auction[faction] or { items = {} }
     return db.auction[faction]
 end
@@ -185,13 +201,56 @@ function ns.AHPrice(itemID)
     return v or nil
 end
 
+-- (pure; owner, 0.1.313) how today's price compares with the usual one: today's scan over the
+-- weighted median of the days before it (3 at least), nil without a scan today
+function ns.PriceMood(days, today)
+    local now = days[today]
+    if not (now and (now[1] or 0) > 0) then return nil end
+    local pts, sum = {}, 0
+    for day, rec in pairs(days) do
+        local age = today - day
+        if age > 0 and age < KEEP_DAYS and (rec[1] or 0) > 0 then
+            local w = 0.5 ^ (age / HALF_LIFE)
+            table.insert(pts, { p = rec[1], w = w })
+            sum = sum + w
+        end
+    end
+    if #pts < 3 then return nil end
+    table.sort(pts, function(a, b) return a.p < b.p end)
+    local acc, usual = 0, pts[#pts].p
+    for _, q in ipairs(pts) do
+        acc = acc + q.w
+        if acc >= sum / 2 then usual = q.p break end
+    end
+    return now[1] / usual, usual
+end
+
+local HIGH, LOW = 1.15, 0.85
+-- your auction items together: "high" | "low" | "normal", or nil when not known. items = { [itemID] = count }
+function ns.AuctionMood(items)
+    local store = Store()
+    if not store then return nil end
+    local today, now, usual = Today(), 0, 0
+    for itemID, count in pairs(items) do
+        local days = store.items[itemID]
+        local ratio, base = days and ns.PriceMood(days, today)
+        if ratio then
+            now = now + ratio * base * count
+            usual = usual + base * count
+        end
+    end
+    if usual <= 0 then return nil end
+    local r = now / usual
+    return r >= HIGH and "high" or r <= LOW and "low" or "normal"
+end
+
 function ns.LastAuctionScan()
     local store = Store()
     return store and store.last
 end
 
 local function Save(prices, counts)
-    local store = Store()
+    local store = Store(AtNeutral() and "Neutral" or nil)
     local today = Today()
     for itemID, price in pairs(prices) do
         local days = store.items[itemID] or {}

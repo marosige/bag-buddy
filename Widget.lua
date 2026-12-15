@@ -44,57 +44,102 @@ local function Plural(n, one, many)
     return n .. " " .. (n == 1 and one or many)
 end
 
--- (pure) the to-do from what is known. s: free, sell (vendor or auction slots in the bags), bank
--- (slots in the bags that belong in the bank), discard (finished quest item slots), send = { {name,
--- count} }, scanAge (seconds, nil = never), scanWanted, resting, at = "bank" | "vendor" | "mail" |
--- "auction" | nil. Each task: key, text, colour, tip, open (a window to open on a click, or nil)
+-- (pure) the to-do from what is known. s: free, sell (slots for a vendor in the bags), sellAH (for
+-- the auction house), bank (slots in the bags that belong in the bank), discard (finished quest item
+-- slots), send = { {name, count} }, scanAge (seconds, nil = never), scanWanted, here = { bank, vendor,
+-- mail, auction = true: there is one here }, at = the window open now ("bank" | "vendor" | "mail" |
+-- "auction" | nil). Each task: key, text, colour, tip, place (where it is done, nil = anywhere), open
+-- (a window to open on a click). (owner, 0.1.313) What you can do here comes first.
+local function Mood(mood)
+    if mood == "high" then return " Today's scan: they sell for more than usual, a good day for it." end
+    if mood == "low" then return " Today's scan: they sell for less than usual. Waiting a few days may pay." end
+    return ""
+end
+
 function ns.WidgetTasks(s)
+    local here = s.here or {}
     local list = {}
     local function Add(t) table.insert(list, t) end
     local full = s.free == 0
+    local vendor, ah = s.sell or 0, s.sellAH or 0
+    local items = function(n) return Plural(n, "slot holds", "slots hold") end
     if s.free <= LOW then
-        if s.sell > 0 and s.at ~= "vendor" then
-            Add({ key = "sell", colour = full and "red" or "orange",
+        -- one way out: the first you can take here, else sell, the auction house, the bank, throw away
+        local ways = {}
+        if vendor > 0 and s.at ~= "vendor" then
+            table.insert(ways, { key = "sell", place = "vendor",
                 text = full and "Bags full: go and sell" or "Go and sell: few free slots",
-                tip = Plural(s.sell, "slot holds", "slots hold") .. " things to sell. Any vendor will do." })
-        elseif s.bank > 0 and s.at ~= "bank" then
-            Add({ key = "bank", colour = full and "red" or "orange",
+                tip = items(vendor) .. " things for a vendor. Any vendor will do." })
+        end
+        if ah > 0 and s.at ~= "auction" then
+            table.insert(ways, { key = "auction", place = "auction",
+                text = full and "Bags full: sell at the auction house" or "Sell at the auction house: few free slots",
+                tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood) })
+        end
+        if s.bank > 0 and s.at ~= "bank" then
+            table.insert(ways, { key = "bank", place = "bank",
                 text = full and "Bags full: go to a bank" or "Go to a bank and pack: few free slots",
-                tip = Plural(s.bank, "slot holds", "slots hold") .. " things for the bank. Pack Bags puts them away." })
-        elseif s.discard > 0 then
-            Add({ key = "discard", colour = full and "red" or "orange", open = "cleanup",
+                tip = items(s.bank) .. " things for the bank. Pack Bags puts them away." })
+        end
+        if s.discard > 0 then
+            table.insert(ways, { key = "discard", open = "cleanup",
                 text = "Throw away " .. Plural(s.discard, "finished quest item", "finished quest items"),
                 tip = "Their quests are done. Click to see them in Clean Up." })
-        else
-            Add({ key = "room", colour = full and "red" or "orange", open = "cleanup",
-                text = full and "Bags full: make room" or "Make room: few free slots",
-                tip = "Nothing is clearly spare. Click to see what Clean Up would let go." })
         end
+        local pick
+        for _, w in ipairs(ways) do
+            if w.place and here[w.place] then pick = w break end
+        end
+        pick = pick or ways[1] or { key = "room", open = "cleanup",
+            text = full and "Bags full: make room" or "Make room: few free slots",
+            tip = "Nothing is clearly spare. Click to see what Clean Up would let go." }
+        pick.colour = full and "red" or "orange"
+        Add(pick)
     else
         if s.discard > 0 then
             Add({ key = "discard", colour = "yellow", open = "cleanup",
                 text = "Throw away " .. Plural(s.discard, "finished quest item", "finished quest items"),
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
-        if s.sell >= MANY_TO_SELL and s.at ~= "vendor" then
-            Add({ key = "sell", colour = "green", text = "Sell at the next vendor",
-                tip = Plural(s.sell, "slot holds", "slots hold") .. " things to sell." })
+        if s.bank > 0 and here.bank and s.at ~= "bank" then
+            Add({ key = "bank", colour = "green", place = "bank", text = "At the bank: pack your bags",
+                tip = items(s.bank) .. " things for the bank. Pack Bags puts them away and takes out what you carry." })
+        end
+        if vendor > 0 and s.at ~= "vendor" and (here.vendor or vendor >= MANY_TO_SELL) then
+            Add({ key = "sell", colour = "green", place = "vendor",
+                text = here.vendor and "Sell here: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
+                tip = items(vendor) .. " things for a vendor." })
+        end
+        if ah > 0 and here.auction and s.at ~= "auction" then
+            -- (owner, 0.1.313) whether today is a good day for it, from the scans
+            local low = s.ahMood == "low"
+            Add({ key = "auction", colour = low and "grey" or "green", place = "auction",
+                text = s.ahMood == "high" and ("Auction prices are up: sell " .. Plural(ah, "item", "items"))
+                    or low and "Auction prices are down: maybe wait"
+                    or ("At the auction house: sell " .. Plural(ah, "item", "items")),
+                tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood) })
         end
     end
     if s.at ~= "mail" then
         for _, p in ipairs(s.send or {}) do
-            Add({ key = "send:" .. p.name, colour = "green",
+            Add({ key = "send:" .. p.name, colour = "green", place = "mail",
                 text = "At a mailbox: " .. Plural(p.count, "item", "items") .. " for " .. p.name,
                 tip = "Bag Buddy fills the letter when you open a mailbox. They wait in the bank until a Send Run." })
         end
     end
-    if s.scanWanted and s.resting and s.at ~= "auction" and (not s.scanAge or s.scanAge > SCAN_OLD) then
-        Add({ key = "scan", colour = "grey",
+    if s.scanWanted and here.auction and s.at ~= "auction" and (not s.scanAge or s.scanAge > SCAN_OLD) then
+        Add({ key = "scan", colour = "grey", place = "auction",
             text = s.scanAge and ("Scan the auction house: " .. Days(s.scanAge) .. " old") or "Scan the auction house",
             tip = s.scanAge and "Prices change: a new scan keeps selling right."
                 or "Bag Buddy knows no prices here yet. Scan Prices is beside the auction house's money." })
     end
-    return list
+    -- what you can do here first, else as they came (the most urgent first)
+    local now, later = {}, {}
+    for _, t in ipairs(list) do
+        table.insert((t.place and here[t.place]) and now or later, t)
+    end
+    for _, t in ipairs(later) do table.insert(now, t) end
+    return now
 end
 
 ---------------------------------------------------------------------------
@@ -112,20 +157,51 @@ local function FreeSlots()
     return free
 end
 
+-- (owner, 0.1.313) what is here: a capital has a bank, an auction house, mailboxes and vendors; an
+-- inn (resting elsewhere) a vendor and a mailbox; the window open now is here too. (How near an NPC
+-- is, the game does not tell.)
+local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+
+local function InCapital()
+    local id = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    for _ = 1, 4 do
+        if not id then return false end
+        if CAPITALS[id] then return true end
+        local info = C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+        id = info and info.parentMapID
+    end
+    return false
+end
+
+local function Here()
+    local here = {}
+    if InCapital() then
+        here.bank, here.auction, here.mail, here.vendor = true, true, true, true
+    elseif IsResting and IsResting() then
+        here.mail, here.vendor = true, true
+    end
+    if at then here[at] = true end
+    return here
+end
+
 local function State()
-    local s = { free = FreeSlots(), sell = 0, bank = 0, discard = 0, send = {}, at = at,
-        scanWanted = ns.ScanWanted and ns.ScanWanted(), resting = IsResting and IsResting() or false }
+    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bank = 0, discard = 0, send = {}, at = at,
+        scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here() }
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
     local carried = ns.CarriedBags()
     local mine = {}
     for _, b in ipairs(carried) do mine[b] = true end
     local discard = ns.DiscardSet()
+    local ahItems = {}
     local entries = ns.Evaluate(carried, nil, ns.RememberedBank())
     for _, e in ipairs(entries) do
         if mine[e.bag] then
             if discard[e.itemID] then
                 s.discard = s.discard + 1
+            elseif e.place == "sell" and e.sellTo == "ah" then
+                s.sellAH = s.sellAH + 1
+                ahItems[e.itemID] = (ahItems[e.itemID] or 0) + (e.count or 1)
             elseif e.place == "sell" then
                 s.sell = s.sell + 1
             elseif e.place == "bank" or e.place == "send" then
@@ -133,6 +209,7 @@ local function State()
             end
         end
     end
+    s.ahMood = s.sellAH > 0 and ns.AuctionMood and ns.AuctionMood(ahItems) or nil
     for _, p in ipairs(ns.MailPlan(entries, ns.db.chars or {})) do
         table.insert(s.send, { name = p.name, count = #p.items })
     end
@@ -274,7 +351,7 @@ function ns.RefreshWidget()
     local tasks = ns.WidgetTasks(State())
     if #tasks == 0 then tasks = { ALL_SET } end
     -- (owner, 0.1.312) the bar keeps its height: the two most urgent, then a grey "+N" bottom right
-    -- for the rest (its tooltip lists them)
+    -- for the rest (its tooltip lists every task, owner 0.1.313)
     local shown = math.min(#tasks, SHOWN)
     Anchor(shown * LINE_H + 12)
     local top = math.floor(((tonumber((widget:GetHeight())) or 0) - shown * LINE_H) / 2)
@@ -293,7 +370,7 @@ function ns.RefreshWidget()
         b:Show()
     end
     for i = shown + 1, #lines do lines[i]:Hide() end
-    widget.more.rest = rest
+    widget.more.rest, widget.more.all = rest, tasks
     widget.more.text:SetText("+" .. #rest)
     widget.more:SetShown(#rest > 0)
 end
@@ -343,8 +420,8 @@ local function Create()
     more.text:SetPoint("RIGHT", -2, 0)
     more:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-        GameTooltip:SetText("Also to do")
-        for _, t in ipairs(self.rest or {}) do
+        GameTooltip:SetText("To do")
+        for _, t in ipairs(self.all or {}) do
             local r, g, b = Colour(t.colour)
             GameTooltip:AddLine("- " .. t.text, r, g, b, true)
         end
@@ -368,7 +445,7 @@ ns.On("loaded", function()
     if not ns.Full() then return end
     Create()
     local events = CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "BAG_UPDATE_DELAYED",
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
