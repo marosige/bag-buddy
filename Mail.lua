@@ -197,6 +197,7 @@ end
 
 ns.On("loaded", function()
     if not ns.Full() then return end
+    local hooked = false
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "MAIL_SHOW", "MAIL_CLOSED", "BAG_UPDATE_DELAYED", "MAIL_SEND_SUCCESS" }) do
         pcall(events.RegisterEvent, events, event)
@@ -206,6 +207,15 @@ ns.On("loaded", function()
             StopFilling()
             if window then window:Hide() end
         elseif event == "MAIL_SHOW" then
+            -- (owner, 0.1.282: it stayed open after the mailbox closed) closes with the mail frame
+            -- itself, whatever closed it (MailFrame may load only now)
+            if MailFrame and not hooked then
+                hooked = true
+                MailFrame:HookScript("OnHide", function()
+                    StopFilling()
+                    if window then window:Hide() end
+                end)
+            end
             -- (after the game has opened its mail frame)
             C_Timer.After(0, ns.RefreshMail)
         elseif window and window:IsShown() or event == "MAIL_SEND_SUCCESS" then
