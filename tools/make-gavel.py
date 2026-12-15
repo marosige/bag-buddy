@@ -17,23 +17,6 @@ def polygon(points, x, y):
             inside = not inside
     return -d if inside else d
 
-# the cog: the mark on craft materials, one for every profession (steel with a gold hub, a dark rim)
-TEETH, OUTER, INNER = 8, 13.8, 10.2
-COG = [(16 + r * math.cos(a), 16 + r * math.sin(a))
-       for k in range(TEETH) for a0 in [2 * math.pi * k / TEETH]
-       for a, r in ((a0 - 0.27, INNER), (a0 - 0.17, OUTER), (a0 + 0.17, OUTER), (a0 + 0.27, INNER))]
-
-def cog(x, y):
-    far = math.hypot(x - 16, y - 16)
-    d = max(polygon(COG, x, y), 3.2 - far)   # the hole in the middle
-    light = max(0.0, min(1.0, 1.0 - ((x - 3) + (y - 3)) / 36))
-    def mix2(dark, bright): return tuple(int(a + (b - a) * light) for a, b in zip(dark, bright))
-    if d > 0:
-        return (30, 17, 6, 255) if d <= 1.7 else (0, 0, 0, 0)
-    if far < 6.4: return mix2((150, 98, 18), (255, 232, 130)) + (255,)
-    if far < 7.5: return (30, 17, 6, 255)
-    return mix2((86, 100, 124), (232, 240, 255)) + (255,)
-
 # the gavel: the mark on auction items (banded wood with gold ends, a dark rim)
 RIM = (30, 17, 6)
 def mix(a, b, t): t = max(0, min(1, t)); return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
@@ -99,6 +82,37 @@ def mallet(x, y):
     front = layered([gavel(14.2, 17.6, 5.6, 3.0, 21.6, 25, 1.4)], x, y, 1.3)
     return front if front[3] else house(x, y)
 
+# the mark on craft materials, one for every profession: a pick and a hammer crossed, on a dark blue
+# disc (as on the game's Professions button, drawn by us)
+def steel(t): return tuple(int(a + (b - a) * max(0.0, min(1.0, t))) for a, b in zip((104, 116, 140), (236, 242, 255)))
+
+def handle(a, b):
+    def parts(x, y):
+        ha = math.atan2(b[1] - a[1], b[0] - a[0])
+        d, u, v = rbox(x, y, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ha, math.hypot(b[0] - a[0], b[1] - a[1]) / 2, 1.7, 1.7)
+        return [(d, cyl(v, 1.7, *WOOD))]
+    return parts
+
+def shape(points):
+    def parts(x, y):
+        return [(polygon(points, x, y), steel(1.3 - ((x - 4) + (y - 4)) / 30))]
+    return parts
+
+# the hammer's head sits top left, the pick's curved head top right; the handles cross in the middle
+def hammer_head(x, y):
+    d, u, v = rbox(x, y, 10, 10, -math.pi / 4, 5.2, 2.8, 0.8)
+    return [(d, steel(0.75 - v / 6))]
+
+PICK = [(15.5, 5), (21, 4.5), (25.5, 7), (27.8, 11.5), (27.8, 17), (25, 12.5), (22.5, 10.5), (20, 8)]
+
+def craft(x, y):
+    front = layered([handle((25, 25), (10.5, 10.5)), hammer_head, handle((7, 25), (22.5, 9.5)), shape(PICK)], x, y, 1.1)
+    if front[3]: return front
+    far = math.hypot(x - 16, y - 16)
+    if far > 15.8: return (0, 0, 0, 0)
+    if far > 14.2: return (30, 17, 6, 255)
+    return tuple(int(a + (b - a) * max(0.0, min(1.0, far / 14))) for a, b in zip((58, 62, 132), (20, 20, 52))) + (255,)
+
 def render(sample):
     rows = []
     for j in range(SIZE):
@@ -137,7 +151,7 @@ def png(path, rows, scale=8):
     open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, w, 8, 2, 0, 0, 0))
                            + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
 
-rows = render(cog)
+rows = render(craft)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 tga(os.path.join(ROOT, "craft.tga"), rows)
 tga(os.path.join(ROOT, "gavel.tga"), render(mallet))
