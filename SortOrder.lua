@@ -9,8 +9,9 @@ local ADDON, ns = ...
 local POSITION = {}
 for i, g in ipairs(ns.SORT_GROUPS) do POSITION[g.key] = i end
 
+-- (groups with orderAs take that row's place: the nine "<Class> items" are one row)
 local default = {}
-for _, g in ipairs(ns.GROUPS) do table.insert(default, g.key) end
+for _, g in ipairs(ns.GROUPS) do if not g.orderAs then table.insert(default, g.key) end end
 table.sort(default, function(a, b)
     local x, y = ns.GROUP[a], ns.GROUP[b]
     local p, q = POSITION[x.sort], POSITION[y.sort]
@@ -22,7 +23,7 @@ end)
 function ns.GroupList()
     local list, seen = {}, {}
     for _, key in ipairs(ns.db and ns.db.groupOrder or {}) do
-        if ns.GROUP[key] and not seen[key] then
+        if ns.GROUP[key] and not ns.GROUP[key].orderAs and not seen[key] then
             table.insert(list, key)
             seen[key] = true
         end
@@ -35,7 +36,7 @@ end
 
 -- rank of a group: smaller sorts first
 function ns.GroupRank(group)
-    local key = ns.GROUP[group] and group or "other"
+    local key = ns.GROUP[group] and (ns.GROUP[group].orderAs or group) or "other"
     for i, k in ipairs(ns.GroupList()) do
         if k == key then return i end
     end

@@ -725,10 +725,11 @@ def main():
     drive()
     names = lambda bag: [g.ITEMS[g.BAGS[bag][s].itemID].name if g.BAGS[bag][s] else None for s in range(1, g.SIZES[bag] + 1)]
     got = names(0)
-    # (the sword: gear to check, top left right after what never moves)
-    assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Sword",
+    # (owner, 0.1.279: Hearthstone, sleeping bag, campfire, camp, gathering tools, food, drink, healing,
+    # mana, then quest items; the sword, gear to check, after them)
+    assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Mining Pick",
                         "Tough Jerky", "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion",
-                        "Mana Potion", "Kodo Skin Scroll"], got
+                        "Mana Potion", "Kodo Skin Scroll", "Sword"], got
     assert got[-4:] == ["Swiftness Potion", "Linen Cloth", "Minor Healing Potion", "Cracked Bill"], got
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
@@ -743,7 +744,9 @@ def main():
     assert ns.GroupRank("quest") == ns.GroupRank("gathering") + 1
     ns.StartSort("bags")
     drive()
-    assert names(0)[:6] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick", "Basic Campfire Kit", "Sword", "Kodo Skin Scroll"], names(0)
+    assert names(0)[:6] == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Mining Pick", "Kodo Skin Scroll", "Sword"], names(0)
+    # the nine "<Class> items" groups are one row of the order, and rank with it
+    assert "for_MAGE" not in lst and "otherclass" in lst and ns.GroupRank("for_MAGE") == ns.GroupRank("otherclass")
     db.groupOrder = None
     print("ok: custom order")
 

@@ -18,9 +18,10 @@ local THROTTLE = 0.05      -- seconds between steps
 local PASS_TIMEOUT = 3     -- seconds to wait for the server after a round
 local MAX_PASSES = 40
 
--- the front of the bags, items that never move: the Hearthstone, the sleeping bag, the gathering
--- tools; then the campfire kits (best first) and the camp objects
+-- the front of the bags (owner, 0.1.279): the Hearthstone, the sleeping bag, the campfire kits (best
+-- first), the camp objects, then the gathering tools
 local CAMP_RANK = { [211527] = 1, [279974] = 3, [279961] = 4, [279981] = 5 }
+local GATHERING_RANK = 7
 
 -- by item class, in the game's own class order (docs/blizzard-sort.md)
 local CLASS_ORDER = { [0] = 1, [2] = 2, [4] = 3, [3] = 4, [7] = 5, [6] = 6, [11] = 7, [9] = 8, [1] = 9,
@@ -399,13 +400,13 @@ local function Rank(e, discard)
     if e.group == "camping" then
         rank = rank + (CAMP_RANK[e.itemID] or 6)
     elseif e.group == "gathering" then
-        rank = ns.GroupRank("camping") * 10 + 2
+        rank = ns.GroupRank("camping") * 10 + GATHERING_RANK
     elseif e.check then
-        -- gear to look at (owner): top left, right after what never moves
-        rank = ns.GroupRank("camping") * 10 + 8
+        -- gear to look at (owner): top left, right after the quest items
+        rank = ns.GroupRank("quest") * 10 + 5
     elseif e.f and (e.f.book or e.f.crate) then
-        -- library books and supply crates (owner): together, top left
-        rank = ns.GroupRank("camping") * 10 + 9
+        -- library books and supply crates (owner): together, after the gear to look at
+        rank = ns.GroupRank("quest") * 10 + 6
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)
     end
@@ -447,7 +448,8 @@ local function ApplyPlaces(groups, scope, layout)
             if tier == 1 then tier = 0 end
             -- top left of the bank: what you come back for
             local first = BANK_FIRST[e.group]
-            local sub = e.group == "quest" and QuestRank(e) or CAMP_RANK[e.itemID] or 6
+            local sub = e.group == "quest" and QuestRank(e) or (e.group == "gathering" and GATHERING_RANK)
+                or CAMP_RANK[e.itemID] or 6
             if first and not discard[e.itemID] then rank, tier = first + sub / 10, 0 end
         end
         if layout == "sell" and tier == 2 then

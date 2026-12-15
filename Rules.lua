@@ -28,14 +28,16 @@ function ns.AHMinGain(money, share)
 end
 
 -- the rows of the custom sort order, in Bag Buddy's order
+-- (owner, 0.1.279: top left, what you reach for: the Hearthstone, the sleeping bag, the campfire, the
+-- camp, then food, drink, healing and mana potions, then quest items: ready to hand in, in progress)
 ns.SORT_GROUPS = {
     { key = "hearthstone", label = "Hearthstone" },
-    { key = "camping", label = "Sleeping bag, gathering tools, camping" },
+    { key = "camping", label = "Sleeping bag, campfire, camp, gathering tools" },
     { key = "food", label = "Food and drink" },
-    { key = "potions", label = "Bandages and potions" },
+    { key = "potions", label = "Potions and bandages" },
+    { key = "quest", label = "Quest items, crates and writs" },
     { key = "buffs", label = "Elixirs and scrolls" },
     { key = "class", label = "Class reagents and crafting tools" },
-    { key = "quest", label = "Quest items, crates and writs" },
     { key = "gear", label = "Weapons and armor" },
     { key = "recipes", label = "Recipes" },
     { key = "mats", label = "Materials" },
@@ -47,17 +49,19 @@ ns.SORT_GROUPS = {
 -- (camping: N pieces). quest / raid / craft = N for the loadouts (-1 = all).
 ns.GROUPS = {
     { key = "hearthstone", label = "Hearthstone", sort = "hearthstone" },
-    { key = "camping", label = "Camping", sort = "camping", amount = "each", quest = 2, raid = 1, craft = 0 },
+    { key = "camping", label = "Sleeping bag and camp", sort = "camping", amount = "each", quest = 2, raid = 1, craft = 0 },
     { key = "gathering", label = "Gathering tools", sort = "camping" },
     { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 1, craft = 0 },
     { key = "drink", label = "Drink", sort = "food", amount = "best", quest = 1, raid = 2, craft = 0 },
-    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 2, raid = 2, craft = 0 },
     { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 0 },
     { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 0 },
+    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 2, raid = 2, craft = 0 },
     { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each", quest = 0, raid = 2, craft = 0 },
     { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1, craft = 0 },
     { key = "classitem", label = "Class reagents and ammo", sort = "class" },
     { key = "crafting", label = "Crafting tools", sort = "class" },
+    -- (the order of the per-class groups below: one row in the Category Order window)
+    { key = "otherclass", label = "Items for other classes", sort = "class", order = true },
     { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", quest = 0, raid = 0, craft = -1 },
     { key = "quest", label = "Quest items", sort = "quest" },
     { key = "open", label = "Crates and writs", sort = "quest" },
@@ -86,11 +90,12 @@ ns.GROUPS = {
 ns.CLASS_TOKENS = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 do
     local at
-    for i, g in ipairs(ns.GROUPS) do if g.key == "classitem" then at = i end end
+    for i, g in ipairs(ns.GROUPS) do if g.key == "otherclass" then at = i end end
     for k, token in ipairs(ns.CLASS_TOKENS) do
         local name = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token])
             or (token:sub(1, 1) .. token:sub(2):lower())
-        table.insert(ns.GROUPS, at + k, { key = "for_" .. token, label = name .. " items", sort = "class", class = token })
+        table.insert(ns.GROUPS, at + k, { key = "for_" .. token, label = name .. " items", sort = "class", class = token,
+            orderAs = "otherclass" })
     end
 end
 ns.GROUP = {}
