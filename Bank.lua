@@ -230,7 +230,7 @@ local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
 local picker
 
 -- the row at the bank (owner): search box, "Pack for: <loadout>", and a button that says what it does
-local PACK_W, PICKER_W, ROW_GAP, EDGE = 112, 214, 8, 12
+local PACK_W, PICKER_W, ROW_GAP, EDGE, PORTRAIT = 108, 178, 8, 12, 72
 
 local function ShowMode()
     if picker then picker:GenerateMenu() end
@@ -287,7 +287,7 @@ local function CreatePicker(bank)
     if not ok then return end
     dd:SetWidth(PICKER_W)
     -- from the right: our button (it lies on the game's cleanup button, its right edge there), the
-    -- picker, the search box, moved left to make room
+    -- picker, and the search box in what is left beside the portrait (the frame's width varies)
     local search = _G.BankItemSearchBox
     local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
     local y
@@ -297,6 +297,7 @@ local function CreatePicker(bank)
         sort:SetPoint("RIGHT", bank, "TOPRIGHT", -EDGE, y - 10)
         dd:SetPoint("RIGHT", sort, "RIGHT", -(PACK_W + ROW_GAP), 0)
         search:ClearAllPoints()
+        search:SetPoint("LEFT", bank, "TOPLEFT", PORTRAIT, y - 10)
         search:SetPoint("RIGHT", dd, "LEFT", -ROW_GAP, 0)
     elseif search then
         dd:SetPoint("RIGHT", search, "LEFT", -12, 0)
@@ -321,7 +322,7 @@ local function CreatePicker(bank)
     end)
     dd:SetSelectionText(function() if selling then return SELLING end
         for _, l in ipairs(ns.LOADOUTS) do
-            if l.key == ns.LoadoutMode() then return "Pack for: " .. ns.LoadoutText(l) end
+            if l.key == ns.LoadoutMode() then return "Pack for: " .. ns.LoadoutText(l, l.key == "raid" and "Raids" or nil) end
         end
     end)
     return dd
