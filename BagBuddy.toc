@@ -2,7 +2,7 @@
 ## Title: Bag Buddy
 ## Notes: Every item gets a place - bags, bank or sell - from your class, level and professions. Sort, pack at the bank and sell at a vendor in one click.
 ## Author: marosige
-## Version: 0.1.295
+## Version: 0.1.296
 ## SavedVariables: BagBuddyDB
 ## OptionalDeps: Questie
 ## Category: Interface Enhancements

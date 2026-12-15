@@ -1371,6 +1371,20 @@ def main():
     assert ns.LoadoutMode() == "raid" and started == ["bags"], (ns.LoadoutMode(), started)
     ns.SetLoadoutMode(was)
     ns.BankOpen, ns.StartSort = opened, real_sort
+    # the bag window's header strip: the icons you pick, in order, after the name
+    ns.SetupBagWindow(combined)
+    ns.RefreshBagStrip()
+    shown = lambda: [e.key for e in ns.BAG_STRIP.values() if ns.InBagStrip(e.key)]
+    assert shown() == ["loadout", "cleanup", "bank"], shown()
+    ns.SetInBagStrip("lock", True)
+    ns.SetInBagStrip("bank", False)
+    assert shown() == ["loadout", "cleanup", "lock"], shown()
+    lua.execute("MENU = {}")
+    ns.BagMenuOpen(None)
+    menu = list(g.MENU.values())
+    assert "In the header" in menu and "Lock the bag window" in menu, menu
+    ns.SetInBagStrip("lock", False)
+    ns.SetInBagStrip("bank", True)
     lua.execute("MenuUtil, MENU = nil, nil")
     # things saved under the first name alone move to the whole name
     lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")

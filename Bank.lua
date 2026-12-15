@@ -381,6 +381,8 @@ local function Use(key)
     ShowMode()
     if ns.BankOpen() then ns.Pack("pack") else ns.StartSort("bags") end
 end
+-- (the bag window's header strip picks a loadout the same way, BagWindow.lua)
+ns.UseLoadout = Use
 
 local function ShowMenu(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end

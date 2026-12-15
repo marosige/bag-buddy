@@ -57,6 +57,7 @@ end
 
 function ns.SetBagLocked(on)
     ns.db.bagLocked = on and true or false
+    if ns.RefreshBagStrip then ns.RefreshBagStrip() end
 end
 
 -- back where the game puts it
@@ -82,13 +83,160 @@ function ns.BagDragStop()
 end
 
 ---------------------------------------------------------------------------
+-- The header strip (vision: like the macOS menu bar: the icon, the name, then a strip of icons, the
+-- X at the right end). The player picks the icons in the bag menu ("In the header").
+---------------------------------------------------------------------------
 
-ns.On("loaded", function()
-    if not ns.Full() then return end
-    bag = _G.ContainerFrameCombinedBags
+local ICON = 18
+
+-- the first picture the client has (every picture of ours falls back)
+local function Pick(...)
+    for i = 1, select("#", ...) do
+        local path = select(i, ...)
+        if not GetFileIDFromPath or GetFileIDFromPath(path) then return path end
+    end
+    return (select(1, ...))
+end
+
+local function CurrentLoadout()
+    for _, l in ipairs(ns.LOADOUTS) do
+        if l.key == ns.LoadoutMode() then return l end
+    end
+    return ns.LOADOUTS[1]
+end
+
+ns.BAG_STRIP = {
+    { key = "loadout", label = "Loadout",
+      icon = function() return CurrentLoadout().icon end,
+      tip = function(t)
+          t:SetText("Loadout: " .. CurrentLoadout().label)
+          t:AddLine("Click to switch: Bag Buddy sorts for it at once.", 1, 1, 1, true)
+      end,
+      click = function(self)
+          if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+          MenuUtil.CreateContextMenu(self, function(_, root)
+              root:CreateTitle("Loadout")
+              for _, l in ipairs(ns.LOADOUTS) do
+                  root:CreateRadio(ns.LoadoutText(l), function() return ns.LoadoutMode() == l.key end,
+                      function() ns.UseLoadout(l.key) end):SetResponse(MenuResponse.Close)
+              end
+          end)
+      end },
+    { key = "cleanup", label = "Clean Up",
+      icon = function() return "Interface\\Icons\\INV_Crate_01" end,
+      tip = function(t)
+          t:SetText("Clean Up")
+          t:AddLine("What you can throw away or sell to make room.", 1, 1, 1, true)
+      end,
+      click = function() ns.OpenBest() end },
+    { key = "bank", label = "Your bank",
+      icon = function() return Pick("Interface\\Minimap\\Tracking\\Banker", "Interface\\Icons\\INV_Misc_Bag_10") end,
+      tip = function(t)
+          t:SetText("Your bank")
+          t:AddLine("As you last saw it. The bag menu has your other characters too.", 1, 1, 1, true)
+      end,
+      click = function() ns.ShowItems(nil, "char") end },
+    { key = "lock", label = "Lock the window",
+      icon = function() return Pick("Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Icons\\INV_Misc_Key_03") end,
+      lit = function() return ns.BagLocked() end,
+      tip = function(t)
+          t:SetText(ns.BagLocked() and "Locked" or "Unlocked")
+          t:AddLine(ns.BagLocked() and "Click to unlock: then drag the title to move the window."
+              or "Drag the title to move the window. Click to lock it.", 1, 1, 1, true)
+      end,
+      click = function() ns.SetBagLocked(not ns.BagLocked()) end },
+}
+
+function ns.InBagStrip(key)
+    local strip = ns.db.bagStrip
+    return strip and strip[key] and true or false
+end
+
+local strip, buttons = nil, {}
+
+-- the name sits left, next to the icon (as the menu bar's), the strip right after it
+local function PlaceTitle()
+    local text = bag.GetTitleText and bag:GetTitleText() or (bag.TitleContainer and bag.TitleContainer.TitleText)
+    local title, portrait = bag.TitleContainer, bag.GetPortrait and bag:GetPortrait()
+    if not (text and title) then return end
+    local left = tonumber((title:GetLeft()))
+    local right = portrait and tonumber((portrait:GetRight()))
+    local x = (left and right) and math.max(4, right - left + 6) or 4
+    text:ClearAllPoints()
+    text:SetPoint("LEFT", title, "LEFT", x, 0)
+    if text.SetJustifyH then text:SetJustifyH("LEFT") end
+    return text
+end
+
+function ns.RefreshBagStrip()
     if not bag then return end
+    local text = PlaceTitle()
+    if not strip then
+        strip = CreateFrame("Frame", nil, bag)
+        strip:SetSize(1, ICON)
+    end
+    local title = bag.TitleContainer
+    strip:SetFrameLevel((title and title:GetFrameLevel() or bag:GetFrameLevel()) + 6)
+    strip:ClearAllPoints()
+    if text then
+        strip:SetPoint("LEFT", text, "RIGHT", 10, 0)
+    else
+        strip:SetPoint("TOPLEFT", bag, "TOPLEFT", 160, -2)
+    end
+    local previous, shown = nil, 0
+    for i, e in ipairs(ns.BAG_STRIP) do
+        local b = buttons[i]
+        if not b then
+            b = CreateFrame("Button", nil, strip)
+            b:SetSize(ICON, ICON)
+            b.tex = b:CreateTexture(nil, "ARTWORK")
+            b.tex:SetAllPoints()
+            b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+            b:RegisterForClicks("LeftButtonUp")
+            b:SetScript("OnClick", function(self) GameTooltip:Hide() e.click(self) ns.RefreshBagStrip() end)
+            b:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                e.tip(GameTooltip)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            buttons[i] = b
+        end
+        local on = ns.InBagStrip(e.key)
+        b:SetShown(on)
+        if on then
+            local path = e.icon()
+            b.tex:SetTexture(path)
+            if path:find("\\Icons\\") then b.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) else b.tex:SetTexCoord(0, 1, 0, 1) end
+            local lit = not e.lit or e.lit()
+            b.tex:SetDesaturated(not lit)
+            b.tex:SetAlpha(lit and 1 or 0.6)
+            b:ClearAllPoints()
+            if previous then b:SetPoint("LEFT", previous, "RIGHT", 4, 0) else b:SetPoint("LEFT", strip, "LEFT", 0, 0) end
+            previous, shown = b, shown + 1
+        end
+    end
+    strip:SetShown(shown > 0)
+end
+
+function ns.SetInBagStrip(key, on)
+    ns.db.bagStrip = ns.db.bagStrip or {}
+    ns.db.bagStrip[key] = on and true or nil
+    ns.RefreshBagStrip()
+end
+
+---------------------------------------------------------------------------
+
+function ns.SetupBagWindow(frame)
+    if bag or not frame then return end
+    bag = frame
     if bag.UpdateName then hooksecurefunc(bag, "UpdateName", Title) end
     if bag.UpdateMiscellaneousFrames then hooksecurefunc(bag, "UpdateMiscellaneousFrames", Portrait) end
-    bag:HookScript("OnShow", function() Title() Portrait() Place() end)
+    bag:HookScript("OnShow", function() Title() Portrait() Place() ns.RefreshBagStrip() end)
+    ns.On("rulesChanged", function() if bag:IsShown() then ns.RefreshBagStrip() end end)
     if UpdateContainerFrameAnchors then hooksecurefunc("UpdateContainerFrameAnchors", Place) end
+end
+
+ns.On("loaded", function()
+    if ns.Full() then ns.SetupBagWindow(_G.ContainerFrameCombinedBags) end
 end)

@@ -88,6 +88,15 @@ function ns.BagMenuOpen(owner)
                 root:CreateButton("Put it back", function() ns.ResetBagPosition() end)
             end
         end
+        -- (vision: the player picks what sits in the header strip)
+        if ns.BAG_STRIP then
+            root:CreateDivider()
+            root:CreateTitle("In the header")
+            for _, e in ipairs(ns.BAG_STRIP) do
+                root:CreateCheckbox(e.label, function() return ns.InBagStrip(e.key) end,
+                    function() ns.SetInBagStrip(e.key, not ns.InBagStrip(e.key)) end)
+            end
+        end
         root:CreateDivider()
         local _, class = UnitClass("player")
         root:CreateTitle(CharText({ name = ns.FullName(), class = class }))

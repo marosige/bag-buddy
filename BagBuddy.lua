@@ -22,6 +22,7 @@ ns.DEFAULTS = {
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
     bagLocked = true,           -- the bag window stays where the game opens it (unlock: the icon's menu)
+    bagStrip = { loadout = true, cleanup = true, bank = true },   -- the icons in the bag window's header
     bagPoint = nil,             -- where you moved it: { x, y } bottom left in UIParent's units
     bagStart = "topleft",       -- where the combined bag starts: "topleft" (Bag Buddy) or "game" (bottom right)
     wantFree = 10,              -- Clean Up lists your cheapest things until this many bag slots would be free
