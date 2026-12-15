@@ -136,7 +136,7 @@ end
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
 LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Cleanup.lua", "MakeRoom.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "Debug.lua")
+          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "Debug.lua")
 
 
 def main():
@@ -1056,9 +1056,40 @@ def main():
     ns.NOTES[7001] = lua.table(verdict="junk", note="Worthless: test")
     ns.OpenCleanup()
     ns.NOTES[7001] = None
+    # the loot swap window: one item, full bags (the mock has no free slot)
+    lua.execute("""
+        GetNumLootItems = function() return 1 end
+        GetLootSlotType = function() return 1 end
+        GetLootSlotInfo = function() return 134400, "Linen Cloth", 1, nil, 1, false, false end
+        GetLootSlotLink = function() return 2589 end
+    """)
+    ns.RefreshLootSwap()
+    lua.execute("GetNumLootItems = function() return 0 end")
     g.TEST_RESTORE()
     assert not [m for m in g.PRINTED.values() if "could not build" in m], list(g.PRINTED.values())
     print("ok: list windows")
+
+    # the loot swap: what fits (stacks you have, the reagent bag, a free slot) and the pairing
+    L = lambda **kw: lua.table(**dict(dict(slot=1, itemID=1, count=1, maxStack=1, family=0, reagent=False), **kw))
+    fit = lambda loot, **sp: [l.slot for l in ns.LootFit(lua.table_from(loot), lua.table(
+        free=sp.get("free", 0), reagent=sp.get("reagent", 0), special=lua.table(),
+        room=lua.table_from(sp.get("room", {})))).values()]
+    assert fit([L(slot=1), L(slot=2)], free=1) == [2]
+    assert fit([L(slot=1, itemID=5, count=3, maxStack=20)], room={5: 3}) == []
+    assert fit([L(slot=1, itemID=5, count=3, maxStack=20)], room={5: 2}) == [1], "the rest needs a slot"
+    assert fit([L(slot=1, itemID=5, count=4, maxStack=20), L(slot=2, itemID=5, count=4, maxStack=20)], free=1) == [], "one new stack takes both"
+    assert fit([L(slot=1, reagent=True), L(slot=2)], reagent=1) == [2], "the reagent bag takes only reagents"
+    C = lambda v, sure=False: lua.table(value=v, sure=sure, bag=0, slot=v + 1, itemID=900 + v)
+    plan = ns.PlanSwap(lua.table_from([L(slot=1, value=50), L(slot=2, value=500), L(slot=3, value=1, quest=True)]),
+                       lua.table_from([C(0, True), C(10), C(100)]))
+    got = [(r.loot.slot, r.ticked, r.throw and r.throw.value) for r in plan.values()]
+    assert got == [(3, True, 0), (2, True, 10), (1, False, None)], got
+    plan[2].ticked = False   # untick the 500: the 50 is not worth the 100 either, nothing follows
+    plan[3].ticked = True
+    ns.AssignSwap(plan, lua.table_from([C(0, True), C(10), C(100)]))
+    got = [(r.loot.slot, r.ticked, r.throw and r.throw.value) for r in plan.values()]
+    assert got == [(3, True, 0), (2, False, None), (1, True, 10)], got
+    print("ok: loot swap")
 
     # Bag Buddy runs the bags by default; the sidekick mode by choice or next to another bag addon
     assert ns.Mode() == "full" and ns.Full()
