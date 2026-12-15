@@ -190,16 +190,9 @@ local function Mark(button)
         holder.coin:SetSize(14, 14)
     end
     holder.ah = holder:CreateTexture(nil, "OVERLAY")
-    -- the auction: the game's banded wooden mallet, round like a gavel badge (owner: the auctioneer's
-    -- coins looked too much like the vendor's coin)
     holder.ah:SetPoint("TOPLEFT", 0, 0)
     holder.ah:SetSize(17, 17)
-    holder.ah:SetTexture("Interface\\Icons\\INV_Hammer_16")
-    holder.ah:SetTexCoord(0.08, 0.92, 0.08, 0.92)   -- (without the icon's frame)
-    local round = holder:CreateMaskTexture()
-    round:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    round:SetAllPoints(holder.ah)
-    holder.ah:AddMaskTexture(round)
+    holder.ah:SetTexture("Interface\\AddOns\\BagBuddy\\gavel.tga")   -- tools/make-gavel.py
     holder.craft = holder:CreateTexture(nil, "OVERLAY")
     holder.craft:SetPoint("TOPLEFT", 1, -1)
     holder.craft:SetSize(15, 15)

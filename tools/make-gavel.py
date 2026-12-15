@@ -1,4 +1,5 @@
-"""Draws anvil.tga, the mark on craft materials (32x32, no dependencies). The other marks are the game's.
+"""Draws anvil.tga, the mark on craft materials, and gavel.tga, the mark on auction items (32x32, no
+dependencies). The other marks are the game's.
 
     python3 tools/make-gavel.py [preview.png]
 """
@@ -26,6 +27,51 @@ def anvil(x, y):
     if d <= 0: return tuple(int(a + (b - a) * light) for a, b in zip((86, 100, 124), (228, 238, 255))) + (255,)
     if d <= OUTLINE: return DARK + (255,)
     return (0, 0, 0, 0)
+
+# the gavel: the mark on auction items (banded wood with gold ends, a dark rim)
+RIM = (30, 17, 6)
+def mix(a, b, t): t = max(0, min(1, t)); return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
+def rbox(x, y, cx, cy, ang, hl, hw, r=1.0):
+    c, s = math.cos(ang), math.sin(ang)
+    u, v = (x - cx) * c + (y - cy) * s, -(x - cx) * s + (y - cy) * c
+    qx, qy = abs(u) - hl + r, abs(v) - hw + r
+    return math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r, u, v
+def cyl(v, hw, dark, light):   # a lit cylinder: brightest a third from the upper side
+    return mix(light, dark, abs(v / hw + 0.35) * 0.9)
+WOOD = ((105, 58, 22), (232, 178, 104)); GOLD = ((150, 98, 18), (255, 232, 130))
+def gavel(hx, hy, hl, hw, ex, ey, hand):
+    """head centre, half length, half width, handle end, handle half width"""
+    ha = math.atan2(ey - hy, ex - hx); across = ha - math.pi / 2
+    def parts(x, y):
+        out = []
+        L = math.hypot(ex - hx, ey - hy)
+        d, u, v = rbox(x, y, (hx + ex) / 2, (hy + ey) / 2, ha, L / 2, hand, hand)
+        out.append((d, cyl(v, hand, *WOOD)))
+        d, u, v = rbox(x, y, ex - math.cos(ha) * 1.5, ey - math.sin(ha) * 1.5, ha, 2.2, hand + 0.6, 1.2)
+        out.append((d, cyl(v, hand + 0.6, *GOLD)))
+        d, u, v = rbox(x, y, hx, hy, across, hl, hw, 2.0)
+        # the head's long axis: shade across it (v)
+        col = cyl(v, hw, *WOOD)
+        if abs(u) > hl - 3.6: col = cyl(v, hw, *GOLD)
+        out.append((d, col))
+        return out
+    return parts
+def block(cx, cy, hl, hh):
+    def parts(x, y):
+        d, u, v = rbox(x, y, cx, cy, 0, hl, hh, 1.2)
+        col = cyl(v, hh, *WOOD)
+        if v < -hh + 1.6: col = GOLD[1]
+        return [(d, col)]
+    return parts
+def layered(layers, x, y, rim=1.7):
+    col = None
+    for d, c in (part for layer in layers for part in layer(x, y)):
+        if d <= 0: col = c
+        elif d <= rim: col = RIM
+    return col + (255,) if col else (0, 0, 0, 0)
+
+def mallet(x, y):
+    return layered([gavel(12.5, 12.5, 12, 5.8, 29, 29, 2.8)], x, y)
 
 def render(sample):
     rows = []
@@ -68,5 +114,6 @@ def png(path, rows, scale=8):
 rows = render(anvil)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 tga(os.path.join(ROOT, "anvil.tga"), rows)
+tga(os.path.join(ROOT, "gavel.tga"), render(mallet))
 if len(sys.argv) > 1:
     png(sys.argv[1], rows)
