@@ -1573,11 +1573,26 @@ function ns.PriceLines(itemID, count)
     return lines
 end
 
+-- (owner, 0.1.333: "Vendor:" came out small) a tooltip's lines keep the font another tooltip left on
+-- them: ours from line `from` on get the tooltip's own
+local function EvenFont(tooltip, from)
+    local name, font = tooltip.GetName and tooltip:GetName(), _G.GameTooltipText
+    if not (name and font) then return end
+    for i = from, (tonumber((tooltip:NumLines())) or 0) do
+        for _, side in ipairs({ "TextLeft", "TextRight" }) do
+            local line = _G[name .. side .. i]
+            if line and line.SetFontObject then line:SetFontObject(font) end
+        end
+    end
+end
+
 local function AddPrices(tooltip, itemID, count)
     if IsShiftKeyDown and IsShiftKeyDown() then count = 1 end   -- (owner: Shift for one item)
+    local from = (tonumber((tooltip:NumLines())) or 0) + 1
     for _, line in ipairs(ns.PriceLines(itemID, count)) do
         tooltip:AddDoubleLine(line[1], MoneyText(line[2]), 1, 1, 1, 1, 1, 1)
     end
+    EvenFont(tooltip, from)
 end
 
 -- the game's "Sell Price:" line is left out where ours say it (true = leave it out)
@@ -1600,8 +1615,10 @@ end
 
 -- "Bag Buddy: what to do", then the reasons under it, one bullet each (owner: always, even one)
 local function AddVerdict(tooltip, what, reason)
+    local from = (tonumber((tooltip:NumLines())) or 0) + 1
     tooltip:AddLine("|cff66ccffBag Buddy:|r " .. what, 1, 1, 1, true)
     for _, line in ipairs(ns.ReasonLines(reason)) do tooltip:AddLine("  \226\128\162 " .. line, 1, 1, 1, true) end
+    EvenFont(tooltip, from)
 end
 
 local function OnItemTooltip(tooltip, data)
