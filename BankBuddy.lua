@@ -526,6 +526,9 @@ end
 local function Inset(parent)
     local ok, inset = pcall(CreateFrame, "Frame", nil, parent, "NineSlicePanelTemplate")
     if not ok or not inset then return CreateFrame("Frame", nil, parent) end
+    -- (0.1.260: the template fills its parent; the picker's inset kept that top and its icons sat at
+    -- the top of the pockets) the caller anchors it
+    inset:ClearAllPoints()
     if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
         pcall(NineSliceUtil.ApplyLayoutByName, inset, "InsetFrameTemplate")
     end
