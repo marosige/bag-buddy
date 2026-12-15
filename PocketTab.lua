@@ -979,7 +979,7 @@ Refresh = function(window)
         h.pocket = p
         ns.SetPocketIcon(h.icon, own)
         h.name:SetText(ns.PocketKindText(own, p.name))
-        h.owner:SetText(mirror and "Carry list: banked while unlit there" or "")
+        h.owner:SetText(mirror and "Carry list" or "")   -- (owner, 0.1.334: the longer line was too much)
         h.edit:SetShown(not p.fixed and not mirror)
         h.rename:EnableMouse(not p.fixed and not mirror)
         local always = ns.PocketAlways(p)
