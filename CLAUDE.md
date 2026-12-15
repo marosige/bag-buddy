@@ -1,5 +1,7 @@
 # Bag Buddy - project notes (for Claude sessions)
 
+**`docs/before-release.md`**: the owner's checklist for the big test before the release; add to it what only the game can settle.
+
 **`docs/vision.md` is the main rule (owner, 0.1.213): it overrides everything below where they disagree.** The rest of this file describes the code as it is, before that rework.
 
 WoW addon for **WoW Forever** (Blizzard's "Camelot" client: Classic-Era-origin content on the modern Midnight engine, `## Interface: 16001`). Improves the game's own bags; does NOT replace them (the owner also has Bagnon installed: disable it when testing).
