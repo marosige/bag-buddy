@@ -48,8 +48,8 @@ local SETTINGS = {
         about = function() return "Your class can do both" end },
     showMoves = { full = true, label = "Show what Pack Bags moves",
         about = function() return "A gold glow on it, in Bank Buddy (the eye there too)" end },
-    showPocketItems = { full = true, label = "Show what is in a pocket",
-        about = function() return "A border in its colour, for the pocket tab you open" end },
+    showPocketItems = { full = true, label = "Show what is on a list",
+        about = function() return "A ring in its colour, for the rule tab you open" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
 }

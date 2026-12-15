@@ -26,19 +26,19 @@ local ADDON, ns = ...
 -- the backpack (carried), the banker (banked), the mailbox (for another character), a lock (kept),
 -- the coin (sold); the same pictures the items carry in the bags
 ns.POCKET_KINDS = {
-    { key = "pouch", label = "Pouch", plural = "Pouches", color = { 0.2, 0.85, 0.8 },           -- teal
+    { key = "pouch", label = "Carry", plural = "Carry", color = { 0.2, 0.85, 0.8 },           -- teal
       badges = { "Interface\\Buttons\\Button-Backpack-Up" },
       about = "Takes it out of the bank into your bags, for the loadouts you tick." },
-    { key = "stash", label = "Stash", plural = "Stashes", color = { 0.85, 0.65, 0.4 },          -- sand
+    { key = "stash", label = "Bank", plural = "Bank", color = { 0.85, 0.65, 0.4 },          -- sand
       badges = { "Interface\\Minimap\\Tracking\\Banker" },
       about = "Puts it into the bank at every bank visit: yours, but never carried." },
-    { key = "hoard", label = "Hoard", plural = "Hoards", color = { 1, 0.45, 0.7 },              -- rose
+    { key = "hoard", label = "Collect", plural = "Collect", color = { 1, 0.45, 0.7 },              -- rose
       badges = { "Interface\\Minimap\\Tracking\\Mailbox" },
       about = "Collects it in the bank, for later or for another of your characters." },
-    { key = "coffer", label = "Coffer", plural = "Coffers", color = { 0.8, 0.85, 0.95 },        -- silver
+    { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 },        -- silver
       badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
       about = "Never sold, never thrown away: it stays where it is." },
-    { key = "trade", label = "Trade Bag", plural = "Trade Bags", color = { 1, 0.82, 0.2 },      -- gold
+    { key = "trade", label = "Sell", plural = "Sell", color = { 1, 0.82, 0.2 },      -- gold
       badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },
       about = "Always sold, at a vendor or at auction, even what Bag Buddy would keep." },
 }
@@ -132,24 +132,24 @@ function ns.ApplyPockets(e, ctx, names)
     if p then
         local kind = ns.POCKET_KIND[p.kind].label
         if p.kind == "pouch" and live then
-            e.place, e.reason = "bags", "In your pouch " .. Quote(p) .. "."
+            e.place, e.reason = "bags", "On your Carry list " .. Quote(p) .. "."
         elseif p.kind == "pouch" then
-            e.place, e.reason = "bank", "Your pouch " .. Quote(p) .. " waits in the bank in this loadout."
+            e.place, e.reason = "bank", "On your Carry list " .. Quote(p) .. ": not in this loadout, it waits in the bank."
         elseif p.kind == "stash" then
-            e.place, e.reason = "bank", "In your stash " .. Quote(p) .. "."
+            e.place, e.reason = "bank", "On your Bank list " .. Quote(p) .. "."
         elseif p.kind == "hoard" then
             local owner = p.owner and names and names(p.owner)
-            e.place, e.reason = "bank", owner and ("Hoarded for " .. owner .. ".") or ("In your hoard " .. Quote(p) .. ".")
+            e.place, e.reason = "bank", owner and ("Collected for " .. owner .. ".") or ("On your Collect list " .. Quote(p) .. ".")
         elseif p.kind == "trade" then
-            e.place, e.reason = "sell", "In your " .. kind:lower() .. " " .. Quote(p) .. "."
+            e.place, e.reason = "sell", "On your " .. kind .. " list " .. Quote(p) .. "."
         end
     end
     if coffer then
         if not p then
-            e.place, e.reason = "stay", "In your coffer " .. Quote(coffer) .. ": never sold or thrown away."
+            e.place, e.reason = "stay", "On your Keep list " .. Quote(coffer) .. ": never sold or thrown away."
         elseif e.place == "sell" then
             -- (a Coffer only protects)
-            e.place, e.reason = "stay", e.reason .. " Your coffer " .. Quote(coffer) .. " keeps it from being sold."
+            e.place, e.reason = "stay", e.reason .. " Your Keep list " .. Quote(coffer) .. " keeps it from being sold."
         else
             e.reason = e.reason .. " Never sold or thrown away."
         end

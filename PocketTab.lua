@@ -91,8 +91,8 @@ local function Header(parent)
             local p = h.pocket
             if not p then return end
             tip:SetText(ns.LoadoutText(l))
-            tip:AddLine(p.live[l.key] and "This pocket lives in this loadout. Click: not any more."
-                or "Not in this loadout. Click: it lives here too.", 1, 1, 1, true)
+            tip:AddLine(p.live[l.key] and "On for this loadout. Click: off."
+                or "Off for this loadout. Click: on.", 1, 1, 1, true)
         end)
         b.key = l.key
         h.loadouts[i] = b
@@ -124,7 +124,7 @@ local function Row(parent, narrow)
         if not (p and c) then return end
         if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
     end)
-    ns.UI.Tooltip(row.remove, { "Take it out of the pocket" })
+    ns.UI.Tooltip(row.remove, { "Take it off the list" })
     -- a category row (owner, 0.1.242): the picture of an item of it, the rule's note small in the corner
     -- (like a form's icon on a spell)
     row.badge = Badge(row.item, 13)
@@ -220,8 +220,8 @@ local function Slot(parent, title, sub, asGroup)
     end
     b:SetScript("OnReceiveDrag", Take)
     b:SetScript("OnClick", Take)
-    ns.UI.Tooltip(b, { title, asGroup and "Drop an item here: every item of its category goes into the pocket (all leather, all potions...)."
-        or "Drop an item here: just this item goes into the pocket." })
+    ns.UI.Tooltip(b, { title, asGroup and "Drop an item here: every item of its category goes on the list (all leather, all potions...)."
+        or "Drop an item here: just this item goes on the list." })
     return b
 end
 
@@ -263,7 +263,7 @@ local function Make(name)
 end
 
 StaticPopupDialogs["BAGBUDDY_NEW_POCKET"] = {
-    text = "Name of the new %s:",
+    text = "Name of the new %s list:",
     button1 = OKAY or "Okay",
     button2 = CANCEL or "Cancel",
     hasEditBox = 1,
@@ -302,7 +302,7 @@ function ns.AskPocketName(kindKey, make)
 end
 
 StaticPopupDialogs["BAGBUDDY_RENAME_POCKET"] = {
-    text = "Name of the pocket:",
+    text = "Name of the list:",
     button1 = OKAY or "Okay",
     button2 = CANCEL or "Cancel",
     hasEditBox = 1,
@@ -330,7 +330,7 @@ StaticPopupDialogs["BAGBUDDY_RENAME_POCKET"] = {
 }
 
 StaticPopupDialogs["BAGBUDDY_DISSOLVE_POCKET"] = {
-    text = "Dissolve the pocket \"%s\"? Its items stay where they are; Bag Buddy decides for them again.",
+    text = "Delete the list \"%s\"? Its items stay where they are; Bag Buddy decides for them again.",
     button1 = YES or "Yes",
     button2 = NO or "No",
     timeout = 0,
@@ -364,7 +364,7 @@ OpenMenu = function(owner, p)
         end
         if not p.fixed then
             root:CreateDivider()
-            root:CreateButton("Dissolve", function() StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name) end)
+            root:CreateButton("Delete", function() StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name) end)
         end
     end)
 end
@@ -373,7 +373,7 @@ end
 function ns.PocketMenu(owner, itemID)
     if not (MenuUtil and MenuUtil.CreateContextMenu and itemID) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("Put into a pocket")
+        root:CreateTitle("Put on a list")
         for _, k in ipairs(ns.POCKET_KINDS) do
             for _, p in ipairs(ns.PocketsOf(k.key)) do
                 root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. ns.PocketKindText(k.key, p.name),
@@ -382,7 +382,7 @@ function ns.PocketMenu(owner, itemID)
         end
         root:CreateDivider()
         for _, k in ipairs(ns.POCKET_KINDS) do
-            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key), function()
+            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. " list", function()
                 ns.AskPocketName(k.key, function(name) ns.PocketAdd(ns.NewPocket(k.key, name), itemID) end)
             end)
         end
@@ -452,7 +452,7 @@ local function ListWidth(window)
     return width
 end
 
-local HOME_ABOUT = "Tell Bag Buddy what you want, item by item or a whole category. Without a pocket, Bag Buddy decides by itself."
+local HOME_ABOUT = "Tell Bag Buddy where things go, item by item or a whole category. Without a list, Bag Buddy decides by itself."
 
 -- the intro at the top: icon, name, the line under it (wrapped, never cut)
 local function SetIntro(window, kind, name, about)
@@ -508,7 +508,7 @@ local function KindRow(window, entry)
 end
 
 local function Home(window)
-    SetIntro(window, nil, "|cffffd100Pockets|r", HOME_ABOUT)
+    SetIntro(window, nil, "|cffffd100Rules|r", HOME_ABOUT)
     window.intro.eye:Hide()
     local frames = { window.intro }
     window.kindRows = window.kindRows or {}
@@ -593,7 +593,7 @@ Refresh = function(window)
     window.rows:HideFrom(nr + 1)
     window.drops:HideFrom(nd + 1)
     ns.UI.Stack(window.content, frames)
-    window.new:SetText("New " .. k.label)
+    window.new:SetText("New list")
 end
 
 function ns.RefreshPockets()
@@ -609,8 +609,8 @@ function ns.ShowPocketKind(kind)
 end
 
 -- the home screen's tab, above the kinds (owner, 0.1.253): the pockets' own picture
-local HOME_TAB = { key = "home", plural = "Pockets",
-    about = "What each kind of pocket is for." }
+local HOME_TAB = { key = "home", plural = "Rules",
+    about = "What each kind of list does." }
 
 -- a kind's tab down the window's right edge (the game's side tab, as the bank's own pages; its checked
 -- look says which is open: owner, 0.1.247, no colour bar)
@@ -700,7 +700,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
     end)
     eye:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Show what is in these pockets")
+        GameTooltip:SetText("Show what is on these lists")
         GameTooltip:AddLine(ns.db.showPocketItems and "On: your items in them get a border in this colour. Click: off."
             or "Off. Click: your items in them get a border in this colour.", 1, 1, 1, true)
         GameTooltip:Show()
@@ -711,7 +711,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
     f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)
     f.drops = ns.UI.Pool(function() return Drop(f.content, narrow) end)
 
-    f.new = ns.UI.Button(f.footer, "New Pouch", narrow and 120 or 140, 22)
+    f.new = ns.UI.Button(f.footer, "New list", narrow and 120 or 140, 22)
     f.new:SetPoint("RIGHT", 0, 0)
     f.new:SetScript("OnClick", function()
         local k = f.kind

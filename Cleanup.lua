@@ -822,7 +822,7 @@ local function Row()
         local e = row.entry
         if e then ns.SetKept(e.itemID, true) end
     end)
-    ns.UI.Tooltip(row.action, { "Keep", "It stays where it is, isn't sold and isn't listed again: it goes into your Coffers' \"Other\" pocket (at the bank)." })
+    ns.UI.Tooltip(row.action, { "Keep", "It stays where it is, isn't sold and isn't listed again: it goes on your Keep list \"Other\" (at the bank)." })
     -- hovering the row puts the item's Wowhead link in the box at the bottom (its comments say
     -- whether you can throw it away)
     table.insert(row.onEnter, function() if row.entry then window.link:Fill(ns.WowheadURL(row.entry.itemID)) end end)
