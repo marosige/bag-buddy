@@ -561,7 +561,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
         if above then
             tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
         else
-            tab:SetPoint("TOPLEFT", tabsOn, "TOPRIGHT", 0, -60)
+            tab:SetPoint("TOPLEFT", tabsOn, "TOPRIGHT", 0, -44)   -- (owner, 0.1.249: a little higher)
         end
         above = tab
         f.tabs[i] = tab

@@ -422,7 +422,7 @@ end
 
 -- the bank's own page tabs under the pockets' kinds, a gap between (owner, 0.1.247): the game hangs
 -- its first one on the window's top right corner, the others on it
-local TAB_GAP = 16
+local TAB_GAP = 32   -- (owner, 0.1.249: ours start 16 higher, the bank's stay where they were)
 BankTabsBelow = function()
     local pool = bank.bankPageTabPool
     local last = frame and frame.pockets and frame.pockets.lastTab
