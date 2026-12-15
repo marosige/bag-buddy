@@ -1,9 +1,8 @@
 --[[
 Bag Buddy - where every item belongs: Bags, Bank or Sell (docs/design.md).
 Facts come from the game and are cached per item. ns.Decide (pure) turns them into a place and a
-one-line reason, from your class, level, professions, what you wear and the loadout's amounts. What you
-keep (BagBuddyDB.coffer: never sold or thrown away, left where it is) beats all of it; the pockets of
-docs/vision.md will take that over.
+one-line reason, from your class, level, professions, what you wear and the loadout's amounts. Your
+pockets (Pockets.lua, docs/vision.md) beat all of it.
 The item and spell ids below were checked on Wowhead's Forever data (see docs/design.md).
 ]]
 
@@ -509,7 +508,7 @@ function ns.Context(mode)
         profByName = byName,
         role = ns.db.gearRole or "both",
         mode = mode,
-        kept = ns.db.coffer,
+        pockets = ns.Pockets(),
         mats = ns.db.profMats[ns.CharKey()],
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
@@ -518,6 +517,10 @@ function ns.Context(mode)
             return cache[loc] or nil
         end,
         Amount = function(group) return ns.Amount(group, mode) end,
+        Name = function(key)
+            local c = ns.db.chars and ns.db.chars[key]
+            return c and c.name or (key and key:match("^(.-)%-")) or key
+        end,
         AHPrice = function(itemID) return ns.AHPrice and ns.AHPrice(itemID) end,
     }
 end
@@ -879,10 +882,9 @@ function ns.Decide(entries, ctx)
         end
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
         e.check = (check and place == "bags") or nil
-        -- what you keep stays where it is, never sold or thrown away; else Bag Buddy's rules
-        if ctx.kept and ctx.kept[e.itemID] then
-            e.place, e.yours, e.check = "stay", true, nil
-            e.reason = "You keep it."
+        -- your pockets first; else Bag Buddy's rules
+        if ns.ApplyPockets(e, ctx, ctx.Name) then
+            -- (a pocket spoke)
         elseif place == "amount" then
             if (e.f.reqLevel or 0) > ctx.level then
                 e.place, e.reason = "bank", "Usable from level " .. e.f.reqLevel .. "."
@@ -1213,19 +1215,6 @@ function ns.MarkDirty()
     dirty = true
 end
 
----------------------------------------------------------------------------
--- What you keep (the Clean Up window's Keep): never sold or thrown away, left where it is
----------------------------------------------------------------------------
-
-function ns.IsKept(itemID)
-    return ns.db.coffer[itemID] == true
-end
-
-function ns.SetKept(itemID, keep)
-    ns.db.coffer[itemID] = keep and true or nil
-    ns.Fire("rulesChanged")
-end
-
 -- "bags" | "bank" | "vendor" | "auction" | "stay" of a decided entry
 function ns.PlaceKind(e)
     if e.place == "sell" then return e.sellTo == "ah" and "auction" or "vendor" end
@@ -1396,7 +1385,6 @@ end)
 ns.On("loaded", function()
     local db = ns.db
     db.profMats = db.profMats or {} -- [Name-Realm][profession name] = { [itemID] = true }
-    db.coffer = db.coffer or {}   -- [itemID] = true: kept (never sold or thrown away, left where it is)
     db.loadout = db.loadout or {}
     for _, l in ipairs(ns.LOADOUTS) do
         db.loadout[l.key] = db.loadout[l.key] or {}

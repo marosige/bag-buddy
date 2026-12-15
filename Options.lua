@@ -6,7 +6,7 @@ settings. The page follows docs/ui.md (UI.lua): a section per place with the gam
 in the footer.
 The Packing tab (owner, 0.1.229: a tab of its own; docs/vision.md: these tune Bag Buddy's own choice,
 they are not rules; only when Bag Buddy runs the bags): per loadout the free bag space and the slots
-of each consumable group; the category order (a window of its own); the items you keep.
+of each consumable group; the category order (a window of its own). What you keep is a Coffer now (Pockets.lua).
 ]]
 
 local ADDON, ns = ...
@@ -36,8 +36,6 @@ local SETTINGS = {
         about = function() return "Pack Bags leaves this much empty" end },
     order = { full = true, label = "Category order",
         about = function() return "From the top left of your bags" end },
-    kept = { full = true, label = "Items you keep",
-        about = function() return "Never sold or thrown away, left where they are" end },
     autoSell = { full = true, label = "Sell on vendor open",
         about = function() return "Sells what has a coin, without asking" end },
     confirmSell = { full = true, label = "Show the list first",
@@ -70,7 +68,7 @@ local PAGES = {
     packing = { window = "BagBuddyPackingWindow", top = "What Pack Bags carries for each loadout.", sections = {
         { title = "Loadout", keys = { "packFor", "free" } },
         { title = "Bag slots for each", keys = AMOUNT_KEYS },
-        { title = "Your items", keys = { "order", "kept" } },
+        { title = "Your items", keys = { "order" } },
     } },
 }
 
@@ -96,7 +94,6 @@ local ICONS = {
     packFor = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     free = { "Interface\\Icons\\INV_Misc_Bag_08" },
     order = { "Interface\\Icons\\INV_Misc_Note_01" },
-    kept = { "Interface\\Icons\\INV_Misc_Key_03" },
 }
 for group, icon in pairs(GROUP_ICON) do ICONS["amount:" .. group] = { "Interface\\Icons\\" .. icon } end
 
@@ -417,12 +414,6 @@ end
 -- The Settings tab
 ---------------------------------------------------------------------------
 
-local function KeptCount()
-    local n = 0
-    for _ in pairs(ns.db.coffer or {}) do n = n + 1 end
-    return n
-end
-
 local function Create(page)
     local spec = PAGES[page]
     local f = ns.CreateWindow(spec.window, "Bag Buddy", page)
@@ -440,7 +431,6 @@ local function Create(page)
         end)
     end
 
-    local forget
 
     -- the rows that apply to the mode picked, before a reload too
     local function Layout(mode)
@@ -462,11 +452,6 @@ local function Create(page)
         ns.UI.Stack(f.content, list)
         for _, dd in ipairs(dropdowns) do
             if dd.GenerateMenu then dd:GenerateMenu() end
-        end
-        if forget then
-            local n = KeptCount()
-            forget:SetText(n > 0 and ("Forget all (" .. n .. ")") or "None yet")
-            forget:SetEnabled(n > 0)
         end
     end
     local paint
@@ -528,14 +513,6 @@ local function Create(page)
                 local open = ns.UI.Button(row, "Change", 120, 22)
                 open:SetScript("OnClick", ns.OpenOrder)
                 row:Control(open)
-            elseif key == "kept" then
-                forget = ns.UI.Button(row, "None yet", 150, 22)
-                forget:SetScript("OnClick", function()
-                    wipe(ns.db.coffer)
-                    ns.Fire("rulesChanged")
-                    Pending()
-                end)
-                row:Control(forget)
             else
                 local box = row:Control(ns.UI.Checkbox(row))
                 box:SetChecked(ns.db[key])

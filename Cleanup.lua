@@ -434,13 +434,12 @@ end
 function ns.FindUnneeded()
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids = {}, {}
-    -- an item you keep is yours to decide
-    local own = ns.db and ns.db.coffer or {}
+    -- (an item you keep is yours to decide)
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
-            if info and info.itemID and own[info.itemID] == nil
+            if info and info.itemID and not (ns.db and ns.IsKept(info.itemID))
                 and not (note and note.verdict == "keep") then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))
@@ -801,8 +800,16 @@ local function Row()
         window.touched = true
         UpdateButton()
     end)
-    -- a click anywhere on the row ticks it (the Keep button takes its own clicks)
-    row:SetScript("OnClick", function() row.check:Click() end)
+    -- a click anywhere on the row ticks it (the Keep button takes its own clicks); a right-click puts
+    -- the item into a pocket (docs/vision.md; full mode: pockets need Bag Buddy running the bags)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if row.entry and ns.Full() then ns.PocketMenu(self, row.entry.itemID) end
+            return
+        end
+        row.check:Click()
+    end)
     row.item:SetScript("OnClick", function() row.check:Click() end)
     ns.UI.Tooltip(row.item, function(tip)
         local e = row.entry
@@ -815,7 +822,7 @@ local function Row()
         local e = row.entry
         if e then ns.SetKept(e.itemID, true) end
     end)
-    ns.UI.Tooltip(row.action, { "Keep", "It stays where it is, isn't sold and isn't listed again. Undo it in the settings." })
+    ns.UI.Tooltip(row.action, { "Keep", "It stays where it is, isn't sold and isn't listed again: it goes into your Coffer \"Kept\" (the Pockets tab)." })
     -- hovering the row puts the item's Wowhead link in the box at the bottom (its comments say
     -- whether you can throw it away)
     table.insert(row.onEnter, function() if row.entry then window.link:Fill(ns.WowheadURL(row.entry.itemID)) end end)

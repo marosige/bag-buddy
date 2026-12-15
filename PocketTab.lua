@@ -1,0 +1,399 @@
+--[[
+Bag Buddy - the Pockets tab (full mode; docs/vision.md: until the Bank Buddy window has them on its
+right side). Bookmarks along the top switch between the kinds (each its own icon and colour); under
+them the kind's line of what it is for, then its pockets. A pocket: its name (right-click or Edit:
+rename, a Hoard's owner, dissolve) and the loadouts it lives in (click an icon to light it), its
+contents (an item, or "All <category>", each with a cross), and two slots to drop an item on: the
+item itself, or its category. The footer makes a new one ("What you wear now" for a Pouch).
+]]
+
+local ADDON, ns = ...
+
+local window
+local kind = "pouch"
+local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 34, 30, 46
+
+local function HaveCount(itemID)
+    local count = (C_Item and C_Item.GetItemCount) and C_Item.GetItemCount(itemID, true) or (GetItemCount and GetItemCount(itemID, true))
+    return tonumber(count) or 0
+end
+
+-- the item on the cursor, taken back to where it came from
+local function CursorItem()
+    local what, itemID = GetCursorInfo()
+    if what ~= "item" or not itemID then return nil end
+    ClearCursor()
+    return itemID
+end
+
+---------------------------------------------------------------------------
+-- The pieces of the list
+---------------------------------------------------------------------------
+
+local function Intro(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f.height = INTRO_H
+    f:SetHeight(f.height)
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(34, 34)
+    f.icon:SetPoint("LEFT", 6, 0)
+    f.name = ns.UI.Text(f, "GameFontNormalLarge")
+    f.name:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 10, -1)
+    f.about = ns.UI.Text(f, "GameFontHighlight")
+    f.about:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -3)
+    f.about:SetPoint("RIGHT", -8, 0)
+    return f
+end
+
+local OpenMenu   -- (below)
+
+local function Header(parent)
+    local h = CreateFrame("Button", nil, parent)
+    h.height = HEADER_H
+    h:SetHeight(h.height)
+    h:RegisterForClicks("RightButtonUp")
+    local line = ns.UI.Divider(h)
+    line:SetPoint("BOTTOMLEFT", 0, 2)
+    line:SetPoint("BOTTOMRIGHT", 0, 2)
+    h.icon = h:CreateTexture(nil, "ARTWORK")
+    h.icon:SetSize(20, 20)
+    h.icon:SetPoint("BOTTOMLEFT", 4, 6)
+    h.name = ns.UI.Text(h, "GameFontNormal")
+    h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
+    h.owner = ns.UI.Text(h, "GameFontDisableSmall")
+    h.owner:SetPoint("LEFT", h.name, "RIGHT", 8, 0)
+    h.edit = ns.UI.Button(h, "Edit", 54, 20)
+    h.edit:SetPoint("BOTTOMRIGHT", -2, 5)
+    h.edit:SetScript("OnClick", function(self) if h.pocket then OpenMenu(self, h.pocket) end end)
+    h:SetScript("OnClick", function(self) if self.pocket then OpenMenu(self, self.pocket) end end)
+    -- the loadouts it lives in: lit icons, a click switches one
+    h.loadouts = {}
+    local previous
+    for i = #ns.LOADOUTS, 1, -1 do
+        local l = ns.LOADOUTS[i]
+        local b = CreateFrame("Button", nil, h)
+        b:SetSize(20, 20)
+        b:SetPoint("RIGHT", previous or h.edit, "LEFT", previous and -4 or -10, 0)
+        b.tex = b:CreateTexture(nil, "ARTWORK")
+        b.tex:SetAllPoints()
+        b.tex:SetTexture(l.icon)
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        b:SetScript("OnClick", function()
+            local p = h.pocket
+            if p then ns.SetPocketLive(p, l.key, not p.live[l.key]) end
+        end)
+        ns.UI.Tooltip(b, function(tip)
+            local p = h.pocket
+            if not p then return end
+            tip:SetText(ns.LoadoutText(l))
+            tip:AddLine(p.live[l.key] and "This pocket lives in this loadout. Click: not any more."
+                or "Not in this loadout. Click: it lives here too.", 1, 1, 1, true)
+        end)
+        b.key = l.key
+        h.loadouts[i] = b
+        previous = b
+    end
+    return h
+end
+
+local function Row(parent)
+    local row = ns.UI.Row(parent, ROW_H)
+    row.item = ns.UI.ItemIcon(row, 24)
+    row.item:SetPoint("LEFT", 28, 0)
+    row:Track(row.item)
+    row.name = ns.UI.Text(row, "GameFontHighlight")
+    row.name:SetPoint("LEFT", row.item, "RIGHT", 8, 0)
+    row.name:SetPoint("RIGHT", -90, 0)
+    row.have = ns.UI.Text(row, "GameFontDisableSmall")
+    row.have:SetJustifyH("RIGHT")
+    row.have:SetPoint("RIGHT", -34, 0)
+    row.remove = CreateFrame("Button", nil, row)
+    row.remove:SetSize(16, 16)
+    row.remove:SetPoint("RIGHT", -8, 0)
+    row.remove:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
+    row.remove:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
+    row:Track(row.remove)
+    row.remove:SetScript("OnClick", function()
+        local p, c = row.pocket, row.content
+        if not (p and c) then return end
+        if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
+    end)
+    ns.UI.Tooltip(row.remove, { "Take it out of the pocket" })
+    ns.UI.Tooltip(row.item, function(tip)
+        local c = row.content
+        if not c then return end
+        if c.itemID then
+            tip:SetItemByID(c.itemID)
+        else
+            tip:SetText(c.label)
+            tip:AddLine("Every item of this category.", 1, 1, 1, true)
+        end
+    end)
+    return row
+end
+
+-- a slot to drop an item on (asGroup: its category)
+local function Slot(parent, text, asGroup)
+    local b = ns.UI.ItemIcon(parent, 32)
+    b.icon:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+    b.icon:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+    b.label = ns.UI.Text(parent, "GameFontDisableSmall")
+    b.label:SetPoint("LEFT", b, "RIGHT", 8, 0)
+    b.label:SetText(text)
+    local function Take()
+        local itemID = CursorItem()
+        local p = parent.pocket
+        if itemID and p then ns.PocketAdd(p, itemID, asGroup) end
+    end
+    b:SetScript("OnReceiveDrag", Take)
+    b:SetScript("OnClick", Take)
+    ns.UI.Tooltip(b, { text, asGroup and "Drop an item here: every item of its category goes into the pocket."
+        or "Drop an item here: this item goes into the pocket." })
+    return b
+end
+
+local function Drop(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f.height = DROP_H
+    f:SetHeight(f.height)
+    f.item = Slot(f, "Drop an item", false)
+    f.item:SetPoint("LEFT", 28, 0)
+    f.group = Slot(f, "Drop for its category", true)
+    f.group:SetPoint("LEFT", f, "CENTER", 0, 0)
+    return f
+end
+
+---------------------------------------------------------------------------
+-- The menu of a pocket, and its popups
+---------------------------------------------------------------------------
+
+local editing
+
+StaticPopupDialogs["BAGBUDDY_RENAME_POCKET"] = {
+    text = "Name of the pocket:",
+    button1 = OKAY or "Okay",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = 1,
+    maxLetters = 32,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    OnShow = function(self)
+        local box = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
+        if box and editing then
+            box:SetText(editing.name or "")
+            box:HighlightText()
+        end
+    end,
+    OnAccept = function(self)
+        local box = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
+        if box and editing then ns.RenamePocket(editing, box:GetText()) end
+    end,
+    EditBoxOnEnterPressed = function(self)
+        local dialog = self:GetParent()
+        if editing then ns.RenamePocket(editing, self:GetText()) end
+        dialog:Hide()
+    end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+}
+
+StaticPopupDialogs["BAGBUDDY_DISSOLVE_POCKET"] = {
+    text = "Dissolve the pocket \"%s\"? Its items stay where they are; Bag Buddy decides for them again.",
+    button1 = YES or "Yes",
+    button2 = NO or "No",
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    OnAccept = function() if editing then ns.DeletePocket(editing) end end,
+}
+
+OpenMenu = function(owner, p)
+    editing = p
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        return StaticPopup_Show("BAGBUDDY_RENAME_POCKET")
+    end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(p.name)
+        root:CreateButton("Rename", function() StaticPopup_Show("BAGBUDDY_RENAME_POCKET") end)
+        if p.kind == "hoard" then
+            root:CreateDivider()
+            root:CreateTitle("Collect for")
+            root:CreateRadio("Later (yourself)", function() return p.owner == nil end,
+                function() ns.SetPocketOwner(p, nil) end)
+            for _, c in ipairs(ns.OtherCharacters()) do
+                root:CreateRadio(c.name, function() return p.owner == c.key end,
+                    function() ns.SetPocketOwner(p, c.key) end)
+            end
+        end
+        root:CreateDivider()
+        root:CreateButton("Dissolve", function() StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name) end)
+    end)
+end
+
+-- "Put into a pocket" (the Clean Up window's right-click): every pocket, then a new one of each kind
+function ns.PocketMenu(owner, itemID)
+    if not (MenuUtil and MenuUtil.CreateContextMenu and itemID) then return end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("Put into a pocket")
+        for _, k in ipairs(ns.POCKET_KINDS) do
+            for _, p in ipairs(ns.PocketsOf(k.key)) do
+                root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. ns.PocketKindText(k.key, p.name),
+                    function() ns.PocketAdd(p, itemID) end)
+            end
+        end
+        root:CreateDivider()
+        for _, k in ipairs(ns.POCKET_KINDS) do
+            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key), function()
+                ns.PocketAdd(ns.NewPocket(k.key), itemID)
+            end)
+        end
+    end)
+end
+
+---------------------------------------------------------------------------
+-- The page
+---------------------------------------------------------------------------
+
+local function Contents(p)
+    local out = {}
+    for itemID in pairs(p.items) do
+        local name, link, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+        table.insert(out, { itemID = itemID, label = name or ("item " .. itemID), link = link, quality = quality,
+            icon = icon or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)) })
+    end
+    table.sort(out, function(a, b) return a.label < b.label end)
+    local groups = {}
+    for group in pairs(p.groups) do
+        local g = ns.GROUP[group]
+        table.insert(groups, { group = group, label = "All " .. (g and g.label or group):lower(),
+            icon = "Interface\\Icons\\INV_Misc_Note_01" })
+    end
+    table.sort(groups, function(a, b) return a.label < b.label end)
+    for _, g in ipairs(groups) do table.insert(out, g) end
+    return out
+end
+
+function ns.RefreshPockets()
+    if not (window and window:IsShown()) then return end
+    local k = ns.POCKET_KIND[kind]
+    for _, tab in ipairs(window.tabs) do tab:Paint() end
+
+    local frames = {}
+    window.intro.icon:SetTexture(ns.PocketIcon(kind))
+    window.intro.name:SetText(ns.PocketKindText(kind, k.plural))
+    window.intro.about:SetText(k.about)
+    table.insert(frames, window.intro)
+
+    local nh, nr, nd = 0, 0, 0
+    local pockets = ns.PocketsOf(kind)
+    for _, p in ipairs(pockets) do
+        nh = nh + 1
+        local h = window.headers:Get(nh)
+        h.pocket = p
+        h.icon:SetTexture(ns.PocketIcon(kind))
+        h.name:SetText(ns.PocketKindText(kind, p.name))
+        local owner = p.kind == "hoard" and p.owner and ns.Context().Name(p.owner)
+        h.owner:SetText(p.kind == "hoard" and ("for " .. (owner or "later")) or "")
+        for _, b in ipairs(h.loadouts) do
+            local on = p.live[b.key] == true
+            b.tex:SetDesaturated(not on)
+            b.tex:SetAlpha(on and 1 or 0.35)
+        end
+        table.insert(frames, h)
+        for _, c in ipairs(Contents(p)) do
+            nr = nr + 1
+            local row = window.rows:Get(nr)
+            row.pocket, row.content = p, c
+            ns.UI.SetItem(row.item, c.icon, c.quality, nil)
+            row.name:SetText(c.link or c.label)
+            row.have:SetText(c.itemID and ("You have " .. HaveCount(c.itemID)) or "")
+            table.insert(frames, row)
+        end
+        nd = nd + 1
+        local d = window.drops:Get(nd)
+        d.pocket = p
+        table.insert(frames, d)
+    end
+    window.headers:HideFrom(nh + 1)
+    window.rows:HideFrom(nr + 1)
+    window.drops:HideFrom(nd + 1)
+    ns.UI.Stack(window.content, frames)
+    window.empty:SetShown(#pockets == 0)
+    window.empty:SetText("No " .. k.plural:lower() .. " yet: make one below.")
+
+    window.new:SetText("New " .. k.label)
+    window.worn:SetShown(kind == "pouch")
+end
+
+local function Bookmark(f, i, entry)
+    local b = CreateFrame("Button", nil, f.toolbar)
+    b:SetSize(30, 30)
+    b:SetPoint("LEFT", 4 + (i - 1) * 38, 0)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetAllPoints()
+    b.tex:SetTexture(ns.PocketIcon(entry.key))
+    b.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- the open one: a bar in its colour under it, and the game's checked glow
+    b.mark = b:CreateTexture(nil, "OVERLAY")
+    b.mark:SetHeight(3)
+    b.mark:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
+    b.mark:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -2)
+    b.mark:SetColorTexture(entry.color[1], entry.color[2], entry.color[3], 1)
+    b.glow = b:CreateTexture(nil, "OVERLAY")
+    b.glow:SetAllPoints()
+    b.glow:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+    b.glow:SetBlendMode("ADD")
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    function b:Paint()
+        local on = kind == entry.key
+        self.mark:SetShown(on)
+        self.glow:SetShown(on)
+        self.tex:SetDesaturated(not on)
+        self.tex:SetAlpha(on and 1 or 0.7)
+    end
+    b:SetScript("OnClick", function()
+        kind = entry.key
+        ns.RefreshPockets()
+    end)
+    ns.UI.Tooltip(b, function(tip)
+        tip:SetText(ns.PocketKindText(entry.key, entry.plural))
+        tip:AddLine(entry.about, 1, 1, 1, true)
+    end)
+    return b
+end
+
+local function CreatePocketsWindow()
+    local f = ns.CreateWindow("BagBuddyPocketsWindow", "Bag Buddy", "pockets")
+    window = f
+    f.tabs = {}
+    for i, entry in ipairs(ns.POCKET_KINDS) do f.tabs[i] = Bookmark(f, i, entry) end
+    f.intro = Intro(f.content)
+    f.headers = ns.UI.Pool(function() return Header(f.content) end)
+    f.rows = ns.UI.Pool(function() return Row(f.content) end)
+    f.drops = ns.UI.Pool(function() return Drop(f.content) end)
+
+    f.new = ns.UI.Button(f.footer, "New Pouch", 140, 22)
+    f.new:SetPoint("RIGHT", 0, 0)
+    f.new:SetScript("OnClick", function() ns.NewPocket(kind) end)
+    f.worn = ns.UI.Button(f.footer, "What you wear now", 160, 22)
+    f.worn:SetPoint("RIGHT", f.new, "LEFT", -6, 0)
+    f.worn:SetScript("OnClick", function() ns.PocketFromWorn() end)
+    ns.UI.Tooltip(f.worn, { "What you wear now", "A new pouch with the gear you are wearing: tick a loadout and Pack Bags takes it out for it." })
+
+    f:SetScript("OnShow", function() ns.RefreshPockets() end)
+    ns.On("rulesChanged", function() ns.RefreshPockets() end)
+    ns.On("itemsChanged", function() ns.RefreshPockets() end)
+    return f
+end
+
+function ns.OpenPockets()
+    if not window then
+        local ok, result = pcall(CreatePocketsWindow)
+        if not ok then
+            window = nil
+            ns.Print("could not build the window: " .. tostring(result))
+            return
+        end
+    end
+    if window:IsShown() then ns.RefreshPockets() else window:Show() end
+end

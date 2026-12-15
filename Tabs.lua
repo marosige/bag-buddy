@@ -1,6 +1,7 @@
 --[[
 Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
-like the game's own side tabs: Clean Up, Packing (only when Bag Buddy runs the bags), Settings. A tab hides this window and opens the other one
+like the game's own side tabs: Clean Up, Pockets and Packing (only when Bag Buddy runs the bags),
+Settings. A tab hides this window and opens the other one
 in the same place.
 ]]
 
@@ -8,6 +9,7 @@ local ADDON, ns = ...
 
 local TABS = {
     { key = "cleanup", text = "Clean Up", window = "BagBuddyCleanupWindow" },
+    { key = "pockets", text = "Pockets", window = "BagBuddyPocketsWindow", full = true },
     { key = "packing", text = "Packing", window = "BagBuddyPackingWindow", full = true },
     { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
 }
@@ -18,6 +20,8 @@ local function Open(key)
     last = key
     if key == "cleanup" then
         ns.OpenCleanup()
+    elseif key == "pockets" and ns.Full() then
+        ns.OpenPockets()
     elseif key == "packing" and ns.Full() then
         ns.OpenPacking()
     else
@@ -61,7 +65,8 @@ function ns.SwitchTab(from, key)
     end
 end
 
-local ICONS = { cleanup = "Interface\\Icons\\INV_Crate_01", packing = "Interface\\Icons\\INV_Misc_Bag_10", settings = "Interface\\Icons\\Trade_Engineering" }
+local ICONS = { cleanup = "Interface\\Icons\\INV_Crate_01", pockets = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave",
+    packing = "Interface\\Icons\\INV_Misc_Bag_10", settings = "Interface\\Icons\\Trade_Engineering" }
 
 local function TabButton(f, entry, active)
     local ok, tab = pcall(CreateFrame, "Frame", nil, f, "LargeSideTabButtonTemplate")

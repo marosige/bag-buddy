@@ -135,8 +135,8 @@ end
 
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
-LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "Debug.lua")
+LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "Pockets.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
+          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "Merchant.lua", "Auction.lua", "Money.lua", "BagButton.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
 
 
 def main():
@@ -332,12 +332,16 @@ def main():
     # ------------------------------------------------------------------
     PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171,
              "Enchanting": 333, "Skinning": 393}
-    def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, kept=None, amounts=None, role="both",
+    def pocket(kind, items=(), groups=(), live=("quest", "raid", "craft"), name="P", owner=None):
+        return lua.table(kind=kind, name=name, owner=owner, items=lua.table_from({i: True for i in items}),
+                         groups=lua.table_from({g: True for g in groups}), live=lua.table_from({m: True for m in live}))
+
+    def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, pockets=(), amounts=None, role="both",
             mode="quest", ah=None, money=0, share=0.1):
         c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10, mode=mode, money=money, ahShare=share,
                       profs=lua.table_from({PROFS[p]: lua.table(name=p, rank=100, max=150) for p in profs}),
                       profByName=lua.table_from({p: PROFS[p] for p in profs}),
-                      kept=lua.table_from({i: True for i in (kept or ())}),
+                      pockets=lua.table_from(list(pockets)),
                       mats=lua.table_from({k: lua.table_from({i: True for i in v}) for k, v in mats.items()}) if mats else None)
         c.Equipped = lambda loc: worn
         amt = amounts or {}
@@ -525,18 +529,44 @@ def main():
     assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "bank")
     assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, count=1) == ("camping", "bags")
     assert one(ctx(), itemID=211527, cls=15) == ("camping", "bags")
-    # what you keep stays where it is, never sold, in every loadout
-    e = item(itemID=2589, cls=7, sub=5)
-    decide(ctx(kept=[2589]), e)
-    assert e.place == "stay" and e.yours
-    e = item(itemID=2592, cls=7, sub=5)
-    decide(ctx(kept=[2589]), e)
-    assert e.place == "sell" and not e.yours, "not kept: automatic"
-    ns.SetKept(2589, True)
-    assert ns.IsKept(2589) and ns.Context("raid")["kept"][2589]
-    ns.SetKept(2589, False)
-    assert not ns.IsKept(2589) and db.coffer[2589] is None
     print("ok: rules for classes, professions and levels")
+
+    # pockets: a Coffer keeps an item where it is, never sold
+    def placed(e, **kw):
+        decide(ctx(**kw), e)
+        return e.place
+    cloth = lambda: item(itemID=2589, cls=7, sub=5)
+    assert placed(cloth(), pockets=[pocket("coffer", [2589])]) == "stay"
+    e = item(itemID=2592, cls=7, sub=5)
+    assert placed(e, pockets=[pocket("coffer", [2589])]) == "sell" and not e.yours, "not in it: automatic"
+    # a Pouch takes it out in its loadouts, and sends it to the bank in the others
+    assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["quest"])]) == "bags"
+    assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["quest"])], mode="raid") == "bank"
+    # the put-away kinds: bank, bank, sold; not living in the loadout: Bag Buddy decides
+    assert placed(cloth(), pockets=[pocket("stash", [2589])]) == "bank"
+    assert placed(cloth(), pockets=[pocket("hoard", [2589])]) == "bank"
+    assert placed(item(itemID=2589, cls=7, sub=5, quality=1), pockets=[pocket("trade", [2589])]) == "sell"
+    assert placed(cloth(), pockets=[pocket("stash", [2589], live=["raid"])]) == "sell", "not living here"
+    # the item beats its category; a Pouch beats the put-away kinds at the same level
+    e0 = cloth(); decide(ctx(), e0); grp = e0.group
+    assert placed(cloth(), pockets=[pocket("stash", groups=[grp]), pocket("trade", [2589])]) == "sell"
+    assert placed(cloth(), pockets=[pocket("trade", groups=[grp]), pocket("stash", [2589])]) == "bank"
+    assert placed(cloth(), pockets=[pocket("stash", [2589]), pocket("pouch", [2589], live=["quest"])]) == "bags"
+    assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["raid"]), pocket("stash", [2589])]) == "bank"
+    # a Coffer only protects: with a Trade Bag it stays, with a Stash it goes to the bank
+    assert placed(cloth(), pockets=[pocket("trade", [2589]), pocket("coffer", [2589])]) == "stay"
+    assert placed(cloth(), pockets=[pocket("stash", [2589]), pocket("coffer", [2589])]) == "bank"
+    # Keep = a Coffer named Kept; the store is this character's
+    ns.SetKept(2589, True)
+    assert ns.IsKept(2589) and len(ns.PocketsOf("coffer")) == 1
+    ns.SetKept(2589, False)
+    assert not ns.IsKept(2589)
+    p = ns.NewPocket("pouch")
+    assert not p.live["quest"] and ns.NewPocket("stash").live["raid"], "a Pouch lives nowhere at first"
+    for q in list(ns.Pockets().values()):
+        ns.DeletePocket(q)
+    assert len(ns.Pockets()) == 0
+    print("ok: pockets")
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction
     sp = lambda lst: ns.ScanPrice(lua.table_from([lua.table_from(x) for x in lst]))
@@ -1037,6 +1067,10 @@ def main():
     ns.SetKept(2589, True)
     ns.OpenSettings()
     ns.OpenPacking()
+    p = ns.NewPocket("hoard")
+    ns.PocketAdd(p, 2589)
+    ns.OpenPockets()
+    ns.DeletePocket(p)
     ns.OpenOrder()
     ns.SetKept(2589, False)
     ns.ShowWelcome()

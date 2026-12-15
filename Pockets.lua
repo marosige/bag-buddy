@@ -1,0 +1,269 @@
+--[[
+Bag Buddy - pockets (docs/vision.md): the only rule system. A pocket has a kind (what it is for), a
+name, its contents (items, and categories: Bag Buddy's groups) and the loadouts it lives in.
+
+  Pouch      takes it out of the bank into your bags, for the loadouts you tick (none at first)
+  Stash      puts it into the bank at every bank visit
+  Hoard      collects it in the bank, for later or for another of your characters
+  Coffer     never sold, never thrown away: it stays where it is (and combines with any other)
+  Trade Bag  always sold, at a vendor or at auction
+
+The put-away kinds live in every loadout at first. A Pouch not living in the loadout sends its items to
+the bank; a put-away pocket not living in it leaves them to Bag Buddy. Conflicts, between living
+pockets: one naming the item beats one naming its category; at the same level a Pouch beats the
+put-away kinds. Without a pocket Bag Buddy decides by itself.
+
+BagBuddyDB.pockets[charKey] = { next = id, list = { { id, kind, name, items = { [itemID] = true },
+groups = { [group] = true }, live = { [loadout] = true }, owner = charKey (a Hoard's) } } }
+]]
+
+local ADDON, ns = ...
+
+-- the kinds, in the order of their tabs; colour: the name and the tab's mark; icons: the first one the
+-- client has (each in its own colour)
+ns.POCKET_KINDS = {
+    { key = "pouch", label = "Pouch", plural = "Pouches", color = { 0.35, 0.9, 0.35 },
+      icons = { "Interface\\Icons\\INV_Misc_Bag_10_Green", "Interface\\Icons\\INV_Misc_Bag_CenarionHerbBag" },
+      about = "Takes it out of the bank into your bags, for the loadouts you tick." },
+    { key = "stash", label = "Stash", plural = "Stashes", color = { 0.4, 0.65, 1 },
+      icons = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", "Interface\\Icons\\INV_Misc_Bag_07" },
+      about = "Puts it into the bank at every bank visit: yours, but never carried." },
+    { key = "hoard", label = "Hoard", plural = "Hoards", color = { 0.85, 0.55, 0.3 },
+      icons = { "Interface\\Icons\\INV_Misc_Bag_10_Red", "Interface\\Icons\\INV_Misc_Bag_09" },
+      about = "Collects it in the bank, for later or for another of your characters." },
+    { key = "coffer", label = "Coffer", plural = "Coffers", color = { 0.75, 0.45, 1 },
+      icons = { "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave", "Interface\\Icons\\INV_Box_02" },
+      about = "Never sold, never thrown away: it stays where it is." },
+    { key = "trade", label = "Trade Bag", plural = "Trade Bags", color = { 1, 0.82, 0.2 },
+      icons = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Coin_02" },
+      about = "Always sold, at a vendor or at auction, even what Bag Buddy would keep." },
+}
+ns.POCKET_KIND = {}
+for _, k in ipairs(ns.POCKET_KINDS) do ns.POCKET_KIND[k.key] = k end
+
+-- the kind's icon: the first file the client has
+function ns.PocketIcon(kind)
+    local icons = ns.POCKET_KIND[kind].icons
+    for i, path in ipairs(icons) do
+        if i == #icons or not GetFileIDFromPath or GetFileIDFromPath(path) then return path end
+    end
+end
+
+-- the kind's name in its colour
+function ns.PocketKindText(kind, text)
+    local k = ns.POCKET_KIND[kind]
+    local c = k.color
+    local function hex(v) return math.floor(v * 255 + 0.5) end
+    return string.format("|cff%02x%02x%02x%s|r", hex(c[1]), hex(c[2]), hex(c[3]), text or k.label)
+end
+
+---------------------------------------------------------------------------
+-- The verdict (pure, tested in the smoke test)
+---------------------------------------------------------------------------
+
+-- Which pocket decides an item in a loadout: returns the deciding pocket (or nil), whether it lives
+-- in the loadout, and the living Coffer naming it (or nil).
+function ns.PocketVerdict(pockets, itemID, group, mode)
+    local best, bestRank, bestLive, coffer
+    for _, p in ipairs(pockets or {}) do
+        local level = p.items[itemID] and 2 or (group and p.groups[group]) and 1 or nil
+        if level then
+            local live = p.live[mode] == true
+            if p.kind == "coffer" then
+                if live and not coffer then coffer = p end
+            else
+                -- a living Pouch, then the living put-away kinds; a Pouch living elsewhere only
+                -- sends its items back to the bank when nothing else speaks
+                local rank
+                if p.kind == "pouch" then rank = live and 5 or 1 elseif live then rank = 3 end
+                if rank then
+                    rank = level * 10 + rank
+                    if not bestRank or rank > bestRank then best, bestRank, bestLive = p, rank, live end
+                end
+            end
+        end
+    end
+    return best, bestLive, coffer
+end
+
+local function Quote(p) return "\"" .. (p.name or "?") .. "\"" end
+
+-- What a pocket makes of a decided entry (pure): sets e.place, e.reason, e.yours. Returns true when a
+-- pocket spoke. names(key) = a character's name, for a Hoard's owner
+function ns.ApplyPockets(e, ctx, names)
+    local p, live, coffer = ns.PocketVerdict(ctx.pockets, e.itemID, e.group, ctx.mode)
+    if not (p or coffer) then return false end
+    if p then
+        local kind = ns.POCKET_KIND[p.kind].label
+        if p.kind == "pouch" and live then
+            e.place, e.reason = "bags", "In your pouch " .. Quote(p) .. "."
+        elseif p.kind == "pouch" then
+            e.place, e.reason = "bank", "Your pouch " .. Quote(p) .. " waits in the bank in this loadout."
+        elseif p.kind == "stash" then
+            e.place, e.reason = "bank", "In your stash " .. Quote(p) .. "."
+        elseif p.kind == "hoard" then
+            local owner = p.owner and names and names(p.owner)
+            e.place, e.reason = "bank", owner and ("Hoarded for " .. owner .. ".") or ("In your hoard " .. Quote(p) .. ".")
+        elseif p.kind == "trade" then
+            e.place, e.reason = "sell", "In your " .. kind:lower() .. " " .. Quote(p) .. "."
+        end
+    end
+    if coffer then
+        if not p then
+            e.place, e.reason = "stay", "In your coffer " .. Quote(coffer) .. ": never sold or thrown away."
+        elseif e.place == "sell" then
+            -- (a Coffer only protects)
+            e.place, e.reason = "stay", e.reason .. " Your coffer " .. Quote(coffer) .. " keeps it from being sold."
+        else
+            e.reason = e.reason .. " Never sold or thrown away."
+        end
+    end
+    e.yours, e.check = true, nil
+    return true
+end
+
+---------------------------------------------------------------------------
+-- This character's pockets
+---------------------------------------------------------------------------
+
+local function Store()
+    local key = ns.CharKey()
+    ns.db.pockets = ns.db.pockets or {}
+    local s = ns.db.pockets[key]
+    if not s then
+        s = { next = 1, list = {} }
+        ns.db.pockets[key] = s
+    end
+    return s
+end
+
+function ns.Pockets()
+    return Store().list
+end
+
+function ns.PocketsOf(kind)
+    local out = {}
+    for _, p in ipairs(ns.Pockets()) do
+        if p.kind == kind then table.insert(out, p) end
+    end
+    return out
+end
+
+local function Changed() ns.Fire("rulesChanged") end
+
+-- a new pocket: a Pouch lives in no loadout until you tick one, the put-away kinds in all
+function ns.NewPocket(kind, name)
+    local s = Store()
+    local live = {}
+    if kind ~= "pouch" then
+        for _, l in ipairs(ns.LOADOUTS) do live[l.key] = true end
+    end
+    local n = #ns.PocketsOf(kind) + 1
+    local p = { id = s.next, kind = kind, name = name or (ns.POCKET_KIND[kind].label .. " " .. n),
+        items = {}, groups = {}, live = live }
+    s.next = s.next + 1
+    table.insert(s.list, p)
+    Changed()
+    return p
+end
+
+function ns.DeletePocket(p)
+    local list = Store().list
+    for i, q in ipairs(list) do
+        if q == p then table.remove(list, i) break end
+    end
+    Changed()
+end
+
+function ns.RenamePocket(p, name)
+    name = name and strtrim and strtrim(name) or name
+    if name and name ~= "" then p.name = name end
+    Changed()
+end
+
+function ns.SetPocketLive(p, mode, on)
+    p.live[mode] = on and true or nil
+    Changed()
+end
+
+function ns.SetPocketOwner(p, key)
+    p.owner = key
+    Changed()
+end
+
+-- Bag Buddy's group of an item (for "its category"), from its facts as if it were in your bags
+function ns.GroupOf(itemID)
+    local ok, group = pcall(function()
+        local f = ns.Facts(itemID)
+        local e = { itemID = itemID, f = f, count = 1, quality = f.quality or 1, bound = false, slots = 1 }
+        return (ns.Judge(e, ns.Context()))
+    end)
+    return ok and group or nil
+end
+
+-- add an item, or (asGroup) its category; returns what was added: "item" / group key / nil
+function ns.PocketAdd(p, itemID, asGroup)
+    if not itemID then return nil end
+    if asGroup then
+        local group = ns.GroupOf(itemID)
+        if not group then return nil end
+        p.groups[group] = true
+        Changed()
+        return group
+    end
+    p.items[itemID] = true
+    Changed()
+    return "item"
+end
+
+function ns.PocketRemoveItem(p, itemID)
+    p.items[itemID] = nil
+    Changed()
+end
+
+function ns.PocketRemoveGroup(p, group)
+    p.groups[group] = nil
+    Changed()
+end
+
+-- "What you wear now": a Pouch of your equipped gear (not the shirt or the tabard)
+function ns.PocketFromWorn(name)
+    local p = ns.NewPocket("pouch", name or "What you wear now")
+    for slot = 1, 18 do
+        if slot ~= 4 then
+            local id = GetInventoryItemID("player", slot)
+            if id then p.items[id] = true end
+        end
+    end
+    Changed()
+    return p
+end
+
+---------------------------------------------------------------------------
+-- Keep (the Clean Up window and the loot swap): a Coffer named "Kept"
+---------------------------------------------------------------------------
+
+local KEPT = "Kept"
+
+-- is the item in a Coffer (any loadout)
+function ns.IsKept(itemID)
+    if not ns.db then return false end
+    for _, p in ipairs(ns.Pockets()) do
+        if p.kind == "coffer" and p.items[itemID] then return true end
+    end
+    return false
+end
+
+function ns.SetKept(itemID, keep)
+    if keep then
+        local coffer
+        for _, p in ipairs(ns.PocketsOf("coffer")) do
+            if p.name == KEPT then coffer = p break end
+        end
+        coffer = coffer or ns.NewPocket("coffer", KEPT)
+        coffer.items[itemID] = true
+    else
+        for _, p in ipairs(ns.PocketsOf("coffer")) do p.items[itemID] = nil end
+    end
+    Changed()
+end

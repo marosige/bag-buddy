@@ -71,7 +71,7 @@ function ns.CharKey()
 end
 
 -- what was saved under the first name alone (up to 0.1.162) is yours: taken over once
-local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes" }
+local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets" }
 function ns.AdoptOldKey()
     local old, new = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?"), ns.CharKey()
     if old == new or not ns.db then return end
@@ -113,10 +113,11 @@ end
 -- Saved variables
 ---------------------------------------------------------------------------
 
--- what was learned or remembered, not chosen: kept when the settings start over
+-- what was learned or remembered, not chosen, and your pockets (your own work): kept when the
+-- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked",
-    "bankTabs", "bags", "bagTabs", "chars" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets" }
 
 local function InitDB()
     BagBuddyDB = BagBuddyDB or {}
