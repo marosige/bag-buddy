@@ -553,7 +553,10 @@ function UI.BagSlot(parent, light)
         if light and self.bag then light(self.bag, false) end
     end)
     b:SetScript("OnDragStart", function(self)
-        if self.inv and PickupBagFromSlot then PickupBagFromSlot(self.inv) end
+        if self.inv and PickupBagFromSlot then
+            PickupBagFromSlot(self.inv)
+            if ns.BagDragged then ns.BagDragged(self.inv) end   -- (taking it off: BagSwap.lua)
+        end
     end)
     local function Put(self)
         if not (self.inv and CursorHasItem()) then return end

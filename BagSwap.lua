@@ -296,13 +296,15 @@ end
 -- the game refuses a bag that holds items. Bag Buddy moves them into your other bags (the open bank
 -- too), not into the slot it was dropped on, then puts the bag there and sorts. Called after the
 -- game's own handler, with the bag still on the cursor
-function ns.TakeOffBagOnDrop(toBag, toSlot)
+function ns.TakeOffBagOnDrop(toBag, toSlot, inv)
     if not (ns.Full and ns.Full()) or run or not toBag then return false end
     if InCombatLockdown() or (ns.PackBusy and ns.PackBusy()) then return false end
-    if not (CursorHasItem() and C_Cursor and C_Cursor.GetCursorItem) then return false end
-    local loc = C_Cursor.GetCursorItem()
-    if not (loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot()) then return false end
-    local inv = loc:GetEquipmentSlot()
+    if not inv then
+        if not (CursorHasItem() and C_Cursor and C_Cursor.GetCursorItem) then return false end
+        local loc = C_Cursor.GetCursorItem()
+        if not (loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot()) then return false end
+        inv = loc:GetEquipmentSlot()
+    end
     local bag
     for _, b in ipairs(ns.CarriedBags()) do
         if b ~= 0 and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(b) == inv then bag = b end
@@ -333,5 +335,54 @@ function ns.TakeOffBagOnDrop(toBag, toSlot)
     driver:SetScript("OnUpdate", OnUpdate)
     return true
 end
+
+-- (owner, 0.1.337: the game says "Can't put non-empty bags in other bags" and takes the bag back
+-- before our hooks run) the bag dragged last from one of our bag slots, and the item slot under the
+-- mouse when that error comes
+local dragged
+function ns.BagDragged(inv)
+    dragged = inv and { inv = inv, at = GetTime() } or nil
+end
+
+local function SlotUnderMouse()
+    local focus
+    if GetMouseFoci then
+        local list = GetMouseFoci()
+        focus = list and list[1]
+    elseif GetMouseFocus then
+        focus = GetMouseFocus()
+    end
+    for _ = 1, 3 do
+        if not focus then return nil end
+        if focus.GetBagID and focus.GetID and not focus.GetBankTabID then
+            local ok, bag = pcall(focus.GetBagID, focus)
+            if ok and bag then return bag, focus:GetID() end
+        end
+        focus = focus.GetParent and focus:GetParent()
+    end
+end
+
+local function BagInBagError(message)
+    if type(message) ~= "string" then return false end
+    if _G.ERR_BAG_IN_BAG and message == _G.ERR_BAG_IN_BAG then return true end
+    return message:lower():find("non%-empty bag") ~= nil
+end
+
+local errors = CreateFrame("Frame")
+errors:RegisterEvent("UI_ERROR_MESSAGE")
+errors:SetScript("OnEvent", function(_, _, _, message)
+    if not BagInBagError(message) then return end
+    local inv
+    if CursorHasItem() and C_Cursor and C_Cursor.GetCursorItem then
+        local loc = C_Cursor.GetCursorItem()
+        if loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot() then inv = loc:GetEquipmentSlot() end
+    end
+    if not inv and dragged and GetTime() - dragged.at < 10 then inv = dragged.inv end
+    local bag, slot = SlotUnderMouse()
+    if inv and bag and ns.TakeOffBagOnDrop(bag, slot, inv) then
+        dragged = nil
+        if UIErrorsFrame and UIErrorsFrame.Clear then UIErrorsFrame:Clear() end
+    end
+end)
 
 function ns.BagSwapBusy() return run ~= nil end
