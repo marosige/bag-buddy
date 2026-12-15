@@ -281,11 +281,14 @@ local MARGIN, NAME_GAP = 12, 5
 local function LayoutPack()
     local w, h = tonumber((packArea:GetWidth())) or 0, tonumber((packArea:GetHeight())) or 0
     if w < 100 or h < 40 then return end
-    local nameH = math.floor((tonumber((frame.mode:GetStringHeight())) or 16) + 0.5)
+    -- (owner, 0.1.293: still high) the font's size, not the string's box (taller than the letters),
+    -- and the name placed by its bottom line, a fixed gap over the row
+    local _, size = frame.mode:GetFont()
+    local nameH = math.floor((tonumber(size) or 16) + 0.5)
     local top = math.floor((h - (nameH + NAME_GAP + STANCE)) / 2 + 0.5)
     local rowY = -(top + nameH + NAME_GAP)
     frame.mode:ClearAllPoints()
-    frame.mode:SetPoint("TOPLEFT", packArea, "TOPLEFT", MARGIN + 1, -top)
+    frame.mode:SetPoint("BOTTOMLEFT", packArea, "TOPLEFT", MARGIN + 1, rowY + NAME_GAP)
     local x = MARGIN
     for _, b in ipairs(loadouts) do
         b:ClearAllPoints()
@@ -481,12 +484,12 @@ local function Create()
     inset:SetPoint("BOTTOMRIGHT", 0, BAR)
     inset:SetFrameLevel(mid:GetFrameLevel())
     local label = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    label:SetPoint("TOPLEFT", PAD, -36)
-    label:SetText("Your bags")
+    label:SetText("Your bags")   -- (placed on the slots below, once they are there)
     -- the eye: show what Pack Bags would move (the setting, Settings > At the bank)
     local eye = CreateFrame("Button", nil, mid)
     eye:SetSize(20, 20)
-    eye:SetPoint("LEFT", label, "RIGHT", 8, 0)
+    -- (owner, 0.1.293: it sat higher than the words) on the words' bottom line
+    eye:SetPoint("BOTTOMLEFT", label, "BOTTOMRIGHT", 8, -2)
     eye.tex = eye:CreateTexture(nil, "ARTWORK")
     eye.tex:SetAllPoints()
     eye.tex:SetTexture("Interface\\Icons\\Spell_Holy_MindVision")
@@ -518,6 +521,8 @@ local function Create()
     box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
     box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
+    -- (owner, 0.1.293: crowded on the slots) a fixed gap above the slots, from the words' bottom
+    label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 8)
     area = CreateFrame("Frame", nil, box)
     area:SetPoint("TOP", box, "TOP", 0, 0)
     local divider = mid:CreateTexture(nil, "ARTWORK")
