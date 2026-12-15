@@ -33,7 +33,7 @@ local SETTINGS = {
             local name = ns.PriceAddon()
             return name and ("Prices from " .. name) or "How much more than a vendor it has to pay"
         end },
-    showAHPrice = { prices = true, label = "AH price in tooltips",
+    showAHPrice = { prices = true, label = "Auction price in tooltips",
         about = function(mode)
             if mode == "full" then return "Scan Prices stays either way: selling uses the prices" end
             return "And the Scan Prices button at the auction house"

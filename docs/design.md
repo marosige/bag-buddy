@@ -64,7 +64,7 @@ without those 1.5 standard deviations off. 14 days are kept, per faction (Foreve
 The price used (`ns.AHPrice`) is a weighted median of the days (a day 3 days old counts half), the
 days within half / double of it averaged with the same weights, and a steady trend followed halfway
 to tomorrow (kept within the days' range). Fewer than 3 auctions seen: no price, so no decision on
-it. Tooltips show it as two lines of their own (owner, like Auctionator: name left, money right): "Vendor" and "Auction" (what you get after the cut), one item, Shift for the stack ("Auction x5");
+it. Tooltips show it as two lines of their own in place of the game's "Sell Price:" (name left, money right): "Sell Vendor:" and "Sell Auction:" (what you get after the cut), for the whole stack ("Sell Auction x5:");
 the Rules tab's item tooltips show both.
 
 ## Three loadouts

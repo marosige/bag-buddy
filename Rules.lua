@@ -718,11 +718,11 @@ local function SellTo(e, ctx)
     if ah then
         if vendor <= 0 then return "ah" end
         local net = ah * AH_CUT
-        if net <= vendor and ah > vendor then return "vendor", "A vendor pays more than you'd get at the AH." end
+        if net <= vendor and ah > vendor then return "vendor", "A vendor pays more than you'd get at auction." end
         if net <= vendor then return "vendor", "A vendor pays more." end
         local gain = math.floor((net - vendor) * (e.total or e.count or 1))
-        if gain < 1 then return "vendor", "Same at AH." end
-        local more = ns.Money(gain) .. " more at AH."
+        if gain < 1 then return "vendor", "Same at auction." end
+        local more = ns.Money(gain) .. " more at auction."
         if net >= vendor * AH_MARGIN and gain >= ns.AHMinGain(ctx.money, ctx.ahShare) then return "ah", more end
         return "vendor", "Only " .. more
     end
@@ -1399,27 +1399,34 @@ local function MoneyText(money)
     return ns.Money(money)
 end
 
--- owner (like Auctionator's): our own two lines, the name on the left and the money on the right,
--- "Vendor" (what a vendor pays) and "Auction" (what you get after the auction house's 5% cut); for
--- one item, or with Shift for the whole stack ("Auction x5"). Only for items with an auction price.
--- Returns { { label, money } }
-function ns.PriceLines(itemID, count, stack)
+-- owner: our own two lines in place of the game's "Sell Price:", the name on the left and the money on
+-- the right: "Sell Vendor" (what a vendor pays) and "Sell Auction" (what you get after the auction
+-- house's 5% cut), for the whole stack like the game's line ("x5"). Only for items with an auction
+-- price. Returns { { label, money } }
+function ns.PriceLines(itemID, count)
     local unit = itemID and ns.AHPrice and ns.AHPrice(itemID)
     if not unit then return {} end
-    local n = (stack and count and count > 1) and count or 1
-    local suffix = n > 1 and (" |cff66ccffx" .. n .. "|r") or ""
+    local n = (count and count > 1) and count or 1
+    local suffix = (n > 1 and (" |cff66ccffx" .. n .. "|r") or "") .. ":"
     local lines = {}
     local vendor = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
-    if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
-    table.insert(lines, { "Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) })
+    if vendor and vendor > 0 then table.insert(lines, { "Sell Vendor" .. suffix, vendor * n }) end
+    table.insert(lines, { "Sell Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) })
     return lines
 end
 
 local function AddPrices(tooltip, itemID, count)
-    local stack = IsShiftKeyDown and IsShiftKeyDown()
-    for _, line in ipairs(ns.PriceLines(itemID, count, stack)) do
+    for _, line in ipairs(ns.PriceLines(itemID, count)) do
         tooltip:AddDoubleLine(line[1], MoneyText(line[2]), 1, 1, 1, 1, 1, 1)
     end
+end
+
+-- the game's "Sell Price:" line is left out where ours say it (true = leave it out)
+function ns.HideSellPrice(tooltip)
+    if not (ns.db and tooltip == GameTooltip and ns.ShowAHPrice()) then return false end
+    local data = tooltip.GetPrimaryTooltipData and tooltip:GetPrimaryTooltipData()
+    local lines = data and ns.PriceLines(data.id)
+    return lines ~= nil and #lines > 1   -- (ours has the vendor's line too)
 end
 
 -- "Bag Buddy: Sell to vendor - why": one reason stays on that line; several go under it, one
@@ -1469,14 +1476,9 @@ end
 
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnItemTooltip)
+    local types = Enum.TooltipDataLineType
+    if TooltipDataProcessor.AddLinePreCall and types and types.SellPrice then
+        TooltipDataProcessor.AddLinePreCall(types.SellPrice, ns.HideSellPrice)
+    end
 end
 
--- Shift pressed or let go over an item: the tooltip again, one item or the whole stack
-local shift = CreateFrame("Frame")
-shift:RegisterEvent("MODIFIER_STATE_CHANGED")
-shift:SetScript("OnEvent", function(_, _, key)
-    if not (key == "LSHIFT" or key == "RSHIFT") then return end
-    if GameTooltip and GameTooltip:IsShown() and GameTooltip.RefreshData and ns.db and ns.ShowAHPrice() then
-        pcall(GameTooltip.RefreshData, GameTooltip)
-    end
-end)

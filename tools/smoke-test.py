@@ -554,7 +554,7 @@ def main():
     assert sold(ctx(ah={2318: 38}, money=100000), **leather) == "ah", "0.1% of 10 gold is 1s"
     e = item(**leather)
     decide(ctx(ah={2318: 38}, money=100000, share=1), e)
-    assert e.sellTo == "vendor" and "Only" in e.reason and "more at AH" in e.reason, e.reason
+    assert e.sellTo == "vendor" and "Only" in e.reason and "more at auction" in e.reason, e.reason
     assert ns.AHMinGain(0, 2) == 100, "at least 1 silver"
     print("ok: auction house prices")
     # camp recipes: their materials, and what you make those from, are kept however grey they are
@@ -1107,12 +1107,22 @@ def main():
     assert ns.PriceAddon() == "TradeSkillMaster" and ns.AHPrice(424242) == 555
     lua.execute("TSM_API = nil")
     assert ns.AHPrice(424242) is None and ns.ShowAHPrice()
-    # the tooltip's own price lines: one item, Shift for the stack (after the 5% cut)
+    # the tooltip's own price lines: the stack's, like the game's line (after the 5% cut)
     lua.execute("""Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424242 then return 100 end end } } }
         ITEMS[424242] = { name = "Test Potion", class = 0, sub = 1, quality = 1, stack = 20, price = 20 }""")
-    one, five = ns.PriceLines(424242, 5, False), ns.PriceLines(424242, 5, True)
-    assert [tuple(l.values()) for l in one.values()] == [("Vendor", 20), ("Auction", 95)], [tuple(l.values()) for l in one.values()]
-    assert [tuple(l.values()) for l in five.values()] == [("Vendor |cff66ccffx5|r", 100), ("Auction |cff66ccffx5|r", 475)]
+    one, five = ns.PriceLines(424242, 1), ns.PriceLines(424242, 5)
+    assert [tuple(l.values()) for l in one.values()] == [("Sell Vendor:", 20), ("Sell Auction:", 95)], [tuple(l.values()) for l in one.values()]
+    assert [tuple(l.values()) for l in five.values()] == [("Sell Vendor |cff66ccffx5|r:", 100), ("Sell Auction |cff66ccffx5|r:", 475)]
+    # and the game's "Sell Price:" is left out where ours say it
+    lua.execute("""GameTooltip = GameTooltip or {}
+        GameTooltip.GetPrimaryTooltipData = function() return { id = 424242 } end""")
+    assert not ns.HideSellPrice(g.GameTooltip), "a price addon on: we show no lines, the game's stays"
+    shows, ns.ShowAHPrice = ns.ShowAHPrice, lambda: True
+    assert ns.HideSellPrice(g.GameTooltip)
+    lua.execute("GameTooltip.GetPrimaryTooltipData = function() return { id = 1 } end")
+    assert not ns.HideSellPrice(g.GameTooltip), "no auction price: the game's line stays"
+    ns.ShowAHPrice = shows
+    lua.execute("GameTooltip.GetPrimaryTooltipData = nil")
     # joke listings: a quest item no vendor buys, under a silver, has no auction price
     lua.execute("""Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424243 then return 1 elseif id == 424244 then return 500 end end } } }
         ITEMS[424243] = { name = "Joke Book", class = 12, sub = 0, quality = 1, stack = 1, price = 0 }
@@ -1120,7 +1130,7 @@ def main():
     assert ns.AHPrice(424243) is None and ns.AHPrice(424244) == 500
     lua.execute("ITEMS[424243], ITEMS[424244] = nil, nil")
     lua.execute("ITEMS[424242], Auctionator = nil, nil")
-    assert len(ns.PriceLines(424242, 5, True)) == 0, "no auction price: no lines"
+    assert len(ns.PriceLines(424242, 5)) == 0, "no auction price: no lines"
     db.showAHPrice = False
     assert not ns.ShowAHPrice() and ns.ScanWanted(), "Bag Buddy runs the bags: selling needs the prices"
     db.level = "game"
