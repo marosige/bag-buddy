@@ -1203,7 +1203,8 @@ function ns.OtherCharacters()
                 seen[key] = true
                 local c = db.chars and db.chars[key] or {}
                 local name, realm = key:match("^(.-)%-(.*)$")
-                table.insert(list, { key = key, name = c.name or name or key, realm = c.realm or realm, class = c.class })
+                table.insert(list, { key = key, name = c.name or name or key, realm = c.realm or realm, class = c.class,
+                    level = c.level, faction = c.faction })
             end
         end
     end

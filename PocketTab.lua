@@ -354,17 +354,15 @@ OpenMenu = function(owner, p)
         end
         if p.kind == "hoard" then
             root:CreateDivider()
-            root:CreateTitle("Send to")
-            local mine = false
-            for _, c in ipairs(ns.OtherCharacters()) do
-                if p.owner == c.key then mine = true end
-                root:CreateRadio(c.name, function() return p.owner == c.key end,
-                    function() ns.SetPocketOwner(p, c.key) end)
+            local send = root:CreateButton("Send to")
+            local listed = false
+            RecipientEntries(send, function(text, key)
+                if p.owner == key then listed = true end
+                send:CreateRadio(text, function() return p.owner == key end, function() ns.SetPocketOwner(p, key) end)
+            end, function(key) ns.SetPocketOwner(p, key) end)
+            if p.owner and not listed then
+                send:CreateRadio(ns.RecipientText(p.owner), function() return true end, function() end)
             end
-            local friend = p.owner and not mine and p.owner or nil
-            root:CreateRadio(friend and (friend .. " (a friend)") or "Someone else...",
-                function() return friend ~= nil end,
-                function() ns.AskFriend(function(name) ns.SetPocketOwner(p, name) end) end)
         end
         if not p.fixed then
             root:CreateDivider()
@@ -379,25 +377,85 @@ StaticPopupDialogs["BAGBUDDY_SEND_TO"] = {}
 for k, v in pairs(StaticPopupDialogs["BAGBUDDY_NEW_POCKET"]) do StaticPopupDialogs["BAGBUDDY_SEND_TO"][k] = v end
 StaticPopupDialogs["BAGBUDDY_SEND_TO"].text = "Send to (a friend's character name):"
 
+-- (owner, 0.1.281) your friends list: { name, class (token), level, online }; what we saw of them is
+-- kept (db.friendInfo) for the list's header when they are no longer on it
+function ns.Friends()
+    local list = {}
+    if not (C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex) then return list end
+    local byName = {}
+    for _, names in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
+        for token, name in pairs(names) do byName[name] = token end
+    end
+    ns.db.friendInfo = ns.db.friendInfo or {}
+    for i = 1, (C_FriendList.GetNumFriends() or 0) do
+        local info = C_FriendList.GetFriendInfoByIndex(i)
+        if info and info.name then
+            local f = { name = info.name, class = byName[info.className or ""], level = info.level,
+                online = info.connected }
+            if f.class or (f.level or 0) > 0 then
+                ns.db.friendInfo[f.name] = { class = f.class, level = (f.level or 0) > 0 and f.level or nil }
+            end
+            table.insert(list, f)
+        end
+    end
+    table.sort(list, function(a, b)
+        if (a.online and true or false) ~= (b.online and true or false) then return a.online end
+        return a.name < b.name
+    end)
+    return list
+end
+
+-- whom a Send list goes to, for menus and headers: class icon, name in class colour, last level seen
+function ns.RecipientText(key)
+    if not key then return "no one yet" end
+    local c
+    for _, o in ipairs(ns.OtherCharacters()) do if o.key == key then c = o end end
+    if not c then
+        local seen = ns.db.friendInfo and ns.db.friendInfo[key] or {}
+        c = { name = key, class = seen.class, level = seen.level }
+    end
+    local text = ns.CharText and ns.CharText({ name = c.name, class = c.class }) or c.name
+    if c.level then text = text .. " |cff999999" .. (LEVEL or "Level") .. " " .. c.level .. "|r" end
+    return text
+end
+
+-- the three ways to pick whom (owner, 0.1.281): your characters, your friends list, any name.
+-- add(text, key, name) adds one entry; asks for a typed name via done
+local function RecipientEntries(root, add, done)
+    local others = ns.OtherCharacters()
+    if #others > 0 then
+        root:CreateTitle("Your characters")
+        for _, c in ipairs(others) do add(ns.RecipientText(c.key), c.key, c.name) end
+    end
+    local friends = ns.Friends()
+    if #friends > 0 then
+        root:CreateTitle(FRIENDS or "Friends")
+        for _, f in ipairs(friends) do
+            local text = ns.RecipientText(f.name)
+            if not f.online then text = "|cff808080" .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r" end
+            add(text, f.name, f.name)
+        end
+    end
+    root:CreateDivider()
+    root:CreateButton("Any name...", function()
+        C_Timer.After(0, function() ns.AskFriend(function(name) done(name, name) end) end)
+    end)
+end
+
 function ns.AskFriend(done)
     making = done
     if not StaticPopup_Show("BAGBUDDY_SEND_TO") then making = nil end
 end
 
 function ns.AskRecipient(anchor, done)
-    local others = ns.OtherCharacters()
-    if not (MenuUtil and MenuUtil.CreateContextMenu) or #others == 0 then
+    if not (MenuUtil and MenuUtil.CreateContextMenu)
+        or (#ns.OtherCharacters() == 0 and #ns.Friends() == 0) then
         return ns.AskFriend(function(name) done(name, name) end)
     end
     MenuUtil.CreateContextMenu(anchor, function(_, root)
-        root:CreateTitle("Send to")
-        for _, c in ipairs(others) do
-            root:CreateButton(c.name, function() done(c.key, c.name) end)
-        end
-        root:CreateDivider()
-        root:CreateButton("Someone else...", function()
-            C_Timer.After(0, function() ns.AskFriend(function(name) done(name, name) end) end)
-        end)
+        RecipientEntries(root, function(text, key, name)
+            root:CreateButton(text, function() done(key, name) end)
+        end, done)
     end)
 end
 
@@ -530,15 +588,47 @@ end
 
 -- The home screen (owner, 0.1.252: when no kind is open): what pockets are, each kind with a line
 -- and how much it holds (a click opens it). (0.1.266: no settings here, the eyes do it)
+-- (owner, 0.1.280: with the tabs on the window's edge each row sits level with its tab, no icon of its
+-- own, on a ribbon in the kind's colour that runs into the tab)
 local function KindRow(window, entry)
-    local row = ns.UI.Row(window.content, 50)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(28, 28)
-    row.icon:SetPoint("TOPLEFT", 8, -6)
-    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    ns.SetPocketIcon(row.icon, entry.key)
+    local beside = window.tabsOn ~= nil
+    local row = ns.UI.Row(beside and window or window.content, 50)
+    local c = ns.POCKET_KIND[entry.key].color
+    if beside then
+        row:SetFrameLevel(window:GetFrameLevel() + 20)
+        -- the ribbon: clear on the left, the kind's colour towards the tab, a line above and below
+        local function Band(tex, a)
+            if tex.SetGradient and CreateColor then
+                tex:SetColorTexture(1, 1, 1, 1)
+                tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
+            else
+                tex:SetColorTexture(c[1], c[2], c[3], a / 2)
+            end
+        end
+        row.ribbon = row:CreateTexture(nil, "BACKGROUND")
+        row.ribbon:SetPoint("TOPLEFT", 0, -3)
+        row.ribbon:SetPoint("BOTTOMRIGHT", 0, 3)
+        Band(row.ribbon, 0.3)
+        for _, side in ipairs({ "TOP", "BOTTOM" }) do
+            local line = row:CreateTexture(nil, "BORDER")
+            line:SetHeight(1)
+            line:SetPoint(side .. "LEFT", row.ribbon, side .. "LEFT")
+            line:SetPoint(side .. "RIGHT", row.ribbon, side .. "RIGHT")
+            Band(line, 0.9)
+        end
+    else
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(28, 28)
+        row.icon:SetPoint("TOPLEFT", 8, -6)
+        row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        ns.SetPocketIcon(row.icon, entry.key)
+    end
     row.name = ns.UI.Text(row, "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
+    if beside then
+        row.name:SetPoint("TOPLEFT", 10, -7)
+    else
+        row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
+    end
     row.name:SetText(ns.PocketKindText(entry.key, entry.plural))
     row.count = ns.UI.Text(row, "GameFontDisableSmall")
     row.count:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
@@ -574,11 +664,25 @@ local function Home(window)
             items = items + n
         end
         row.count:SetText(items > 0 and string.format("%d in %d", items, pockets) or "empty")
-        row.about:SetWidth(width - 52)
-        row.height = math.max(44, 10 + (tonumber(row.name:GetStringHeight()) or 14) + 3
-            + (tonumber(row.about:GetStringHeight()) or 12) + 8)
-        row:SetHeight(row.height)
-        table.insert(frames, row)
+        local tab = window.tabsOn and window.tabs[i + 1]
+        if tab then
+            -- level with its tab, from the list's left edge up to the tab
+            local left, tabLeft = tonumber(window.content:GetLeft()), tonumber(tab:GetLeft())
+            local w = (left and tabLeft) and (tabLeft - left) or (width + 24)
+            row:SetWidth(w)
+            row.about:SetWidth(w - 20)
+            local textH = 14 + (tonumber(row.name:GetStringHeight()) or 14) + 3 + (tonumber(row.about:GetStringHeight()) or 12)
+            row:SetHeight(math.max((tonumber(tab:GetHeight()) or 50) - 4, textH))
+            row:ClearAllPoints()
+            row:SetPoint("RIGHT", tab, "LEFT", 2, 0)
+            row:Show()
+        else
+            row.about:SetWidth(width - 52)
+            row.height = math.max(44, 10 + (tonumber(row.name:GetStringHeight()) or 14) + 3
+                + (tonumber(row.about:GetStringHeight()) or 12) + 8)
+            row:SetHeight(row.height)
+            table.insert(frames, row)
+        end
     end
     window.headers:HideFrom(1)
     window.rows:HideFrom(1)
@@ -612,8 +716,7 @@ Refresh = function(window)
         ns.SetPocketIcon(h.icon, kind)
         h.name:SetText(ns.PocketKindText(kind, p.name))
         -- (a Send list: whom, when its name does not say it)
-        local to = p.kind == "hoard" and (p.owner and ns.Context().Name(p.owner) or "no one yet")
-        h.owner:SetText(to and to ~= p.name and ("to " .. to) or "")
+        h.owner:SetText(p.kind == "hoard" and ("to " .. ns.RecipientText(p.owner)) or "")
         local always = ns.PocketAlways(p)
         for _, b in ipairs(h.loadouts) do
             b:SetShown(not always)
