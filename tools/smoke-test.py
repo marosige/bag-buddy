@@ -877,6 +877,12 @@ def main():
     assert judge(dict(base, name="Bloodscalp Tusk"), env(log={"Bloodscalp Tusk": "Hunt for Yenniku"})) is None
     assert judge(base, env())[0] == "medium", "quest item with no known quest: medium"
     assert judge(dict(itemID=1, isQuest=False), env()) is None, "not a quest item at all"
+    info = lambda **kw: lua.table(**{"itemID": 1, "isBound": True, "hasLoot": False, **kw})
+    f = lambda **kw: lua.table(**{"classID": 15, "subClassID": 0, "quality": 1, "maxStack": 1, "price": 0,
+                                  "equipLoc": "INVTYPE_NON_EQUIP_IGNORE", **kw})
+    assert ns.NoKnownUse(info(), f()), "a lore item"
+    assert not ns.NoKnownUse(info(hasLoot=True), f()) and not ns.NoKnownUse(info(), f(price=5))
+    assert not ns.NoKnownUse(info(isBound=False), f()) and not ns.NoKnownUse(info(), f(maxStack=20))
     print("ok: quest item verdicts")
 
     # reverse index: Questie's quest data says quest 1136 needs item 5838, the item data says nothing

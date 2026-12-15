@@ -418,6 +418,18 @@ end
 
 local RANK = { high = 1, medium = 2, low = 3 }
 
+-- Nothing to it (owner: a lore item like Bloody Map belongs on the list, uncertain): a soulbound,
+-- white, single "miscellaneous junk" item that no vendor buys, with no use effect and nothing inside
+local NO_USE = "No known use: it may be only a story item."
+
+function ns.NoKnownUse(info, f)
+    local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if not (f and info.isBound and not info.hasLoot) then return false end
+    if f.classID ~= 15 or f.subClassID ~= 0 or f.quality ~= 1 or f.maxStack ~= 1 or f.price ~= 0 then return false end
+    if f.equipLoc ~= "" and f.equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE" then return false end
+    return not (getSpell and getSpell(info.itemID))
+end
+
 -- Scans the carried bags; returns the list, best verdicts first.
 function ns.FindUnneeded()
     -- 1) the candidates: quest items, and items that start a quest
@@ -437,8 +449,13 @@ function ns.FindUnneeded()
                     facts = ns.TooltipFacts(bag, slot)
                 end
                 local isQuest = classID == 12 or q.isQuestItem or facts.quest or false
-                if isQuest or ns.env.startQuest(info.itemID) or (note and note.verdict == "junk") then
-                    table.insert(cands, { bag = bag, slot = slot, info = info, q = q, facts = facts, isQuest = isQuest, note = note })
+                local lore = false
+                if not isQuest and classID == 15 and ns.Facts then
+                    local ok, f = pcall(ns.Facts, info.itemID, info.hyperlink)
+                    lore = ok and ns.NoKnownUse(info, f) or false
+                end
+                if isQuest or lore or ns.env.startQuest(info.itemID) or (note and note.verdict == "junk") then
+                    table.insert(cands, { bag = bag, slot = slot, info = info, q = q, facts = facts, isQuest = isQuest, note = note, lore = lore })
                     table.insert(ids, info.itemID)
                 end
             end
@@ -450,12 +467,15 @@ function ns.FindUnneeded()
     local list = {}
     for _, c in ipairs(cands) do
         local info = c.info
-        local verdict = ns.JudgeItem({
+        local verdict, kept = ns.JudgeItem({
             startsQuest = c.facts.startsQuest,
             name = info.itemName or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
             itemID = info.itemID, isQuest = c.isQuest,
             questID = c.q.questID, isActive = c.q.isActive,
         })
+        -- (only when nothing else speaks: not one a quest needs or starts)
+        local lore = c.lore and not verdict and kept == "it is not a quest item and no quest is known for it"
+        if lore then verdict = { confidence = "low", reason = NO_USE } end
         if c.note and c.note.verdict == "junk" then
             verdict = { confidence = "high", reason = c.note.note }
         end
@@ -475,7 +495,7 @@ function ns.FindUnneeded()
             table.insert(list, {
                 quest = quest, state = verdict.state,
                 sell = price * (info.stackCount or 1),
-                source = ns.ItemSource(info.itemID),
+                source = ns.ItemSource(info.itemID), lore = lore or nil,
                 note = c.note and c.note.note,
                 bag = c.bag, slot = c.slot, itemID = info.itemID, link = info.hyperlink,
                 icon = info.iconFileID, count = info.stackCount or 1, quality = info.quality or 1,
@@ -726,7 +746,7 @@ local function Fill(row, e)
         table.insert(lines, text)
         if e.quest.zone then table.insert(lines, e.quest.zone) end
     else
-        table.insert(lines, e.note or e.source or "No quest found for this item.")
+        table.insert(lines, e.note or e.source or (e.lore and NO_USE) or "No quest found for this item.")
         if e.note and e.source then table.insert(lines, e.source) end
     end
     row.line[1]:SetText(lines[1] or "")

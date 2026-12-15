@@ -52,7 +52,10 @@ end
 -- the bag button: Quest Items to Throw Away when there is something to throw away, else Make Room
 function ns.OpenBest()
     local ok, list = pcall(ns.FindUnneeded)
-    ns.OpenWindow(ok and #list > 0 and "quest" or "room")
+    -- (a maybe-story item alone doesn't take you away from Make Room)
+    local some = false
+    for _, e in ipairs(ok and list or {}) do some = some or not e.lore end
+    ns.OpenWindow(some and "quest" or "room")
 end
 
 function ns.SwitchTab(from, key)
