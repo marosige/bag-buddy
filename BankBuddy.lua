@@ -380,8 +380,16 @@ local function FreeText()
     frame.free:SetText(string.format("|cffffd100Free:|r %d / %d", free, total))
 end
 
+-- what Pack Bags would move: worked out again, then the glows on both sides
+local function Preview()
+    if ns.UpdatePackPreview then ns.UpdatePackPreview() end
+    if ns.RefreshMarks then ns.RefreshMarks() end
+end
+
 local function Refresh()
     if not (frame and frame:IsVisible()) then return end
+    if ns.UpdatePackPreview then ns.UpdatePackPreview() end
+    if ns.RefreshMarks then ns.RefreshMarks() end
     Layout()
     LayoutBagSlots()
     FreeText()
@@ -512,6 +520,35 @@ local function Create()
     local label = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     label:SetPoint("TOPLEFT", PAD, -72)
     label:SetText("Your bags")
+    -- the eye: show what Pack Bags would move (the setting, Settings > At the bank)
+    local eye = CreateFrame("Button", nil, mid)
+    eye:SetSize(20, 20)
+    eye:SetPoint("LEFT", label, "RIGHT", 8, 0)
+    eye.tex = eye:CreateTexture(nil, "ARTWORK")
+    eye.tex:SetAllPoints()
+    eye.tex:SetTexture("Interface\\Icons\\Spell_Holy_MindVision")
+    eye.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    eye:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    function eye:Paint()
+        local on = ns.db.showMoves
+        self.tex:SetDesaturated(not on)
+        self.tex:SetAlpha(on and 1 or 0.5)
+    end
+    eye:SetScript("OnClick", function(self)
+        ns.db.showMoves = not ns.db.showMoves
+        ns.Fire("settings")
+        self:GetScript("OnEnter")(self)
+    end)
+    eye:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Show what Pack Bags moves")
+        GameTooltip:AddLine(ns.db.showMoves and "On: a gold glow on what would go between your bags and the bank. Click: off."
+            or "Off. Click: a gold glow on what would go between your bags and the bank.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    eye:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    eye:Paint()
+    f.eye = eye
     f.free = mid:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.free:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -PAD, -75)
     box = CreateFrame("Frame", nil, mid)
@@ -542,15 +579,8 @@ local function Create()
     ns.PocketPanel(p, true, bank)
     ns.HookPockets()
     f.pockets = p
-    -- with the mouse over the pockets, the bags and the bank show the pockets' colours
-    local elapsed = 0
-    p:SetScript("OnUpdate", function(_, dt)
-        elapsed = elapsed + dt
-        if elapsed < 0.2 then return end
-        elapsed = 0
-        ns.SetPocketView(p.body:IsMouseOver() and not GetCursorInfo())
-    end)
-    p:SetScript("OnHide", function() ns.SetPocketView(false) end)
+    -- (the open kind's items get a border, PocketTab.lua; none once the bank closes)
+    p:SetScript("OnHide", function() ns.SetPocketKind(nil) end)
 
     f.sell = SellBar()
 
@@ -569,12 +599,26 @@ local function Create()
     end)
     ns.On("placesChanged", function()
         if f:IsVisible() then
+            Preview()
             Update()
             f.sell:Update()
         end
     end)
-    ns.On("settings", function() if f:IsVisible() then Update() end end)
-    ns.On("rulesChanged", function() if f:IsVisible() then ns.RefreshBankBuddyTop() end end)
+    ns.On("settings", function()
+        if f:IsVisible() then
+            Preview()
+            Update()
+            f.eye:Paint()
+            p:RefreshPockets()
+        end
+    end)
+    ns.On("rulesChanged", function()
+        if f:IsVisible() then
+            Preview()
+            Update()
+            ns.RefreshBankBuddyTop()
+        end
+    end)
     return f
 end
 

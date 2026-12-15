@@ -46,6 +46,10 @@ local SETTINGS = {
         about = function() return "Scan Prices stays either way: selling uses the prices" end },
     gearRole = { full = true, hybrid = true, label = "Which gear is yours",
         about = function() return "Your class can do both" end },
+    showMoves = { full = true, label = "Show what Pack Bags moves",
+        about = function() return "A gold glow on it, in Bank Buddy (the eye there too)" end },
+    showPocketItems = { full = true, label = "Show what is in a pocket",
+        about = function() return "A border in its colour, for the pocket tab you open" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
 }
@@ -60,6 +64,7 @@ for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. 
 local PAGES = {
     settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
         { title = "Your bags", keys = { "bagStart", "showCoin", "showTooltip" } },
+        { title = "At the bank", keys = { "showMoves", "showPocketItems" } },
         { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
         { title = "Auction house", keys = { "showAHPrice" } },
         { title = "Your gear", keys = { "gearRole" } },
@@ -91,6 +96,8 @@ local ICONS = {
     autoSell = { "Interface\\GossipFrame\\VendorGossipIcon", Coin },
     confirmSell = { "Interface\\Icons\\INV_Misc_Note_01" },
     showMinimapButton = { "Interface\\AddOns\\BagBuddy\\icon.tga" },
+    showMoves = { "Interface\\Icons\\Spell_Holy_MindVision" },
+    showPocketItems = { "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
     packFor = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     free = { "Interface\\Icons\\INV_Misc_Bag_08" },
     order = { "Interface\\Icons\\INV_Misc_Note_01" },

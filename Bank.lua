@@ -139,6 +139,42 @@ local function Done()
     end
 end
 
+-- what Pack Bags (or the sell run) would move now, without moving anything (owner, 0.1.250: Bank
+-- Buddy shows it): the two phases planned one after the other, the first one's items on their new
+-- side for the second. Returns { ["bag:slot"] = true } or nil
+local preview
+function ns.UpdatePackPreview()
+    preview = nil
+    if run or not ns.BankOpen() or not (ns.db and ns.db.showMoves) then return end
+    local ok, err = pcall(function()
+        local action = selling and "sell" or "pack"
+        local entries, empty, total = Read(ns.ActiveBankType())
+        local room = { bags = #empty[false], bank = #empty[true],
+            keepFree = math.ceil(total * ns.FreePercent() / 100) }
+        local mode = ns.LoadoutMode()
+        local phases = PHASES[action]
+        local first = ns.PlanPack(phases[1], entries, room, mode)
+        local moved, out = {}, {}
+        local toBank = 0
+        for _, e in ipairs(first) do
+            moved[e] = true
+            out[e.bag .. ":" .. e.slot] = true
+            toBank = toBank + (e.inBank and -1 or 1)
+            e.inBank = not e.inBank
+        end
+        local after = { bags = room.bags + toBank, bank = room.bank - toBank, keepFree = room.keepFree }
+        for _, e in ipairs(ns.PlanPack(phases[2], entries, after, mode)) do
+            if not moved[e] then out[e.bag .. ":" .. e.slot] = true end
+        end
+        preview = out
+    end)
+    if not ok then preview = nil end
+end
+
+function ns.WillMove(bag, slot)
+    return preview ~= nil and bag ~= nil and preview[bag .. ":" .. tostring(slot)] == true
+end
+
 local function Plan()
     local phase = PHASES[run.action][run.phase]
     if not phase then return Done() end
@@ -318,6 +354,7 @@ ns.On("loaded", function()
     events:SetScript("OnEvent", function(_, event)
         if event == "BANKFRAME_CLOSED" then
             selling = false
+            preview = nil
             ShowMode()
         else
             C_Timer.After(0, Setup)

@@ -563,6 +563,9 @@ def main():
     kind, live, others = ns.PocketLook(lua.table_from([pocket("pouch", [2589], live=["raid"])]), 2589, grp, "quest")
     assert kind == "pouch" and not live
     assert ns.PocketLook(pk, 7, "food", "quest") is None
+    assert tuple(ns.PocketOfKind(pk, "trade", 2589, grp, "quest")) == (True, True)
+    assert tuple(ns.PocketOfKind(lua.table_from([pocket("pouch", [2589], live=["raid"])]), "pouch", 2589, grp, "quest")) == (True, False)
+    assert tuple(ns.PocketOfKind(pk, "pouch", 2589, grp, "quest")) == (False, False)
     # every kind has its Other pocket, never dissolved; Keep = the Coffer's Other
     assert len(ns.Pockets()) == 5 and ns.PocketsOf("trade")[1].fixed
     ns.DeletePocket(ns.OtherPocket("stash"))
@@ -1080,9 +1083,9 @@ def main():
     ns.OpenPacking()
     p = ns.NewPocket("hoard")
     ns.PocketAdd(p, 2589)
-    ns.pocketView = True
-    ns.Fire("placesChanged")   # (the bags and the bank view in pocket colours)
-    ns.pocketView = None
+    ns.pocketKind = "hoard"
+    ns.Fire("placesChanged")   # (the bags and the bank view with pocket borders)
+    ns.pocketKind = None
     # Bank Buddy: the bank, your bags in the middle, the pockets on the right
     lua.execute("""
         BankFrame = CreateFrame()

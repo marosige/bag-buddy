@@ -145,6 +145,19 @@ function ns.PocketLook(pockets, itemID, group, mode)
     return main.kind, p == nil or live, others
 end
 
+-- does a pocket of this kind hold the item (itself or its category)? found, and whether one of those
+-- lives in the loadout (pure; Bank Buddy's border around them)
+function ns.PocketOfKind(pockets, kind, itemID, group, mode)
+    local found, live = false, false
+    for _, p in ipairs(pockets or {}) do
+        if p.kind == kind and (p.items[itemID] or (group and p.groups[group])) then
+            found = true
+            if p.live[mode] then live = true end
+        end
+    end
+    return found, live
+end
+
 ---------------------------------------------------------------------------
 -- This character's pockets
 ---------------------------------------------------------------------------

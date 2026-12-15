@@ -443,6 +443,8 @@ end
 local function Refresh(window)
     if not window:IsVisible() then return end
     local kind = window.kind
+    if window.tabsOn then ns.SetPocketKind(kind) end
+    if window.intro.eye then window.intro.eye:Paint() end
     local k = ns.POCKET_KIND[kind]
     for _, tab in ipairs(window.tabs) do tab:Paint() end
 
@@ -452,7 +454,7 @@ local function Refresh(window)
     local intro = window.intro
     local width = (tonumber(window.content:GetWidth()) or 0) - 58
     if width < 100 then width = (window.narrow and 256 or 470) - 58 end
-    intro.about:SetWidth(width)
+    intro.about:SetWidth(width - 24)
     intro.about:SetText(k.about)
     local textH = (tonumber(intro.name:GetStringHeight()) or 16) + 3 + (tonumber(intro.about:GetStringHeight()) or 14)
     intro.height = math.max(INTRO_H, textH + 14)
@@ -553,7 +555,7 @@ end
 -- right side (shorter words, smaller buttons); tabsOn: the window whose right edge gets the kinds'
 -- tabs, from the top (owner, 0.1.247: ours first, the bank's own page tabs under them; f.lastTab)
 function ns.PocketPanel(f, narrow, tabsOn)
-    f.kind, f.narrow = "pouch", narrow
+    f.kind, f.narrow, f.tabsOn = "pouch", narrow, tabsOn
     f.tabs = {}
     local above
     for i, entry in ipairs(ns.POCKET_KINDS) do
@@ -569,6 +571,36 @@ function ns.PocketPanel(f, narrow, tabsOn)
     end
     f.lastTab = above
     f.intro = Intro(f.content)
+    -- the eye: show which of your items are in this kind's pockets (a border in its colour)
+    local eye = CreateFrame("Button", nil, f.intro)
+    eye:SetSize(20, 20)
+    eye:SetPoint("TOPRIGHT", -6, -6)
+    eye.tex = eye:CreateTexture(nil, "ARTWORK")
+    eye.tex:SetAllPoints()
+    eye.tex:SetTexture("Interface\\Icons\\Spell_Holy_MindVision")
+    eye.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    eye:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    function eye:Paint()
+        local on = ns.db.showPocketItems
+        self.tex:SetDesaturated(not on)
+        self.tex:SetAlpha(on and 1 or 0.5)
+    end
+    eye:SetScript("OnClick", function(self)
+        ns.db.showPocketItems = not ns.db.showPocketItems
+        ns.SetPocketKind(ns.db.showPocketItems and f.kind or nil)
+        ns.Fire("settings")
+        self:Paint()
+        self:GetScript("OnEnter")(self)
+    end)
+    eye:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Show what is in these pockets")
+        GameTooltip:AddLine(ns.db.showPocketItems and "On: your items in them get a border in this colour. Click: off."
+            or "Off. Click: your items in them get a border in this colour.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    eye:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.intro.eye = eye
     f.headers = ns.UI.Pool(function() return Header(f.content) end)
     f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)
     f.drops = ns.UI.Pool(function() return Drop(f.content, narrow) end)
@@ -600,11 +632,12 @@ local function Hook()
 end
 ns.HookPockets = Hook
 
--- the bags show the pockets' colours instead of their marks (Bank Buddy: the mouse over the pockets)
-function ns.SetPocketView(on)
-    on = on and true or nil
-    if ns.pocketView == on then return end
-    ns.pocketView = on
+-- the open kind (Bank Buddy): its pockets' items get a border in its colour (Marks.lua); nil = none.
+-- Only when it changes (owner, 0.1.250: not on every move of the mouse), and only with the eye open
+function ns.SetPocketKind(kind)
+    if kind and not ns.db.showPocketItems then kind = nil end
+    if ns.pocketKind == kind then return end
+    ns.pocketKind = kind
     ns.RefreshMarks()
     if ns.RefreshBankBuddy then ns.RefreshBankBuddy() end
 end
