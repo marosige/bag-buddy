@@ -38,9 +38,11 @@ local function Intro(parent)
     f.icon:SetPoint("LEFT", 6, 0)
     f.name = ns.UI.Text(f, "GameFontNormalLarge")
     f.name:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 10, -1)
+    -- (owner, 0.1.248: the whole line, never cut with "...": it wraps, and the intro grows with it)
     f.about = ns.UI.Text(f, "GameFontHighlight")
     f.about:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -3)
-    f.about:SetPoint("RIGHT", -8, 0)
+    f.about:SetWordWrap(true)
+    if f.about.SetMaxLines then f.about:SetMaxLines(0) end
     return f
 end
 
@@ -447,7 +449,18 @@ local function Refresh(window)
     local frames = {}
     window.intro.icon:SetTexture(ns.PocketIcon(kind))
     window.intro.name:SetText(ns.PocketKindText(kind, k.plural))
-    window.intro.about:SetText(k.about)
+    local intro = window.intro
+    local width = (tonumber(window.content:GetWidth()) or 0) - 58
+    if width < 100 then width = (window.narrow and 256 or 470) - 58 end
+    intro.about:SetWidth(width)
+    intro.about:SetText(k.about)
+    local textH = (tonumber(intro.name:GetStringHeight()) or 16) + 3 + (tonumber(intro.about:GetStringHeight()) or 14)
+    intro.height = math.max(INTRO_H, textH + 14)
+    intro:SetHeight(intro.height)
+    intro.icon:ClearAllPoints()
+    intro.icon:SetPoint("TOPLEFT", 6, -6)
+    intro.name:ClearAllPoints()
+    intro.name:SetPoint("TOPLEFT", intro.icon, "TOPRIGHT", 10, -1)
     table.insert(frames, window.intro)
 
     local nh, nr, nd = 0, 0, 0
