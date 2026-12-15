@@ -393,32 +393,14 @@ local function Anchor(height)
     end
 end
 
--- (owner, 0.1.314: the black stood out) the empty action slot's look behind the text: its background
--- and its slot art in squares across the bar, under a light veil so the lines read
-local tiles = {}
+-- (owner, 0.1.318: not the slots behind a black veil) our own background, a soft stone in the empty
+-- action slot's colours (widget-back.tga, made by tools/make-widget-back.py), tiled at its own size
+local BACK = "Interface\\AddOns\\BagBuddy\\widget-back"
+local BACK_W, BACK_H = 256, 64
 Tiles = function()
     local w, h = tonumber((widget:GetWidth())) or 0, tonumber((widget:GetHeight())) or 0
-    if w <= 0 or h <= 0 then return end
-    local n = math.max(1, math.floor(w / h + 0.5))
-    local size = w / n
-    for i = 1, n do
-        local t = tiles[i]
-        if not t then
-            t = {}
-            t.back = widget:CreateTexture(nil, "BACKGROUND", nil, -2)
-            t.art = widget:CreateTexture(nil, "BACKGROUND", nil, -1)
-            if not ns.SetAtlas(t.back, "UI-HUD-ActionBar-IconFrame-Background") then t.back:SetColorTexture(0.1, 0.1, 0.1, 1) end
-            if not ns.SetAtlas(t.art, "ui-hud-actionbar-iconframe-slot") then t.art:Hide() t.art.none = true end
-            tiles[i] = t
-        end
-        for _, tex in ipairs({ t.back, t.art }) do
-            tex:ClearAllPoints()
-            tex:SetPoint("TOPLEFT", widget, "TOPLEFT", (i - 1) * size, 0)
-            tex:SetSize(size, h)
-            if not tex.none then tex:Show() end
-        end
-    end
-    for i = n + 1, #tiles do tiles[i].back:Hide() tiles[i].art:Hide() end
+    if w <= 0 or h <= 0 or not widget.back then return end
+    widget.back:SetTexCoord(0, w / BACK_W, 0, h / BACK_H)
 end
 
 local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do",
@@ -504,13 +486,14 @@ local function Create()
     more:SetScript("OnLeave", function() GameTooltip:Hide() end)
     more:Hide()
     widget.more = more
-    -- an opaque floor under the slots (the bar must not show through), a light veil over them
+    -- an opaque floor in the stone's colour (the bar must not show through), the stone on it
     local floor = widget:CreateTexture(nil, "BACKGROUND", nil, -4)
     floor:SetAllPoints()
-    floor:SetColorTexture(0.08, 0.08, 0.08, 1)
-    local veil = widget:CreateTexture(nil, "BORDER")
-    veil:SetAllPoints()
-    veil:SetColorTexture(0, 0, 0, 0.3)
+    floor:SetColorTexture(40 / 255, 33 / 255, 23 / 255, 1)
+    local back = widget:CreateTexture(nil, "BACKGROUND", nil, -3)
+    back:SetAllPoints()
+    back:SetTexture(BACK, "REPEAT", "REPEAT")
+    widget.back = back
 end
 
 local PLACES = {
