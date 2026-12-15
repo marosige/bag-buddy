@@ -380,7 +380,7 @@ local function BuildGroups(scope, bankType)
 end
 
 -- Bag Buddy's and your own order: the place decides top or bottom, the group the rank
-local TIER = { bags = 0, stay = 0, bank = 1 }
+local TIER = { bags = 0, stay = 0, bank = 1, send = 3.5 }   -- (send: before the junk, bottom right)
 
 -- quest items (owner): the ones to hand in ("?") first, then the ones in progress ("!"), then the rest
 local QUEST_RANK = { turnin = 1, progress = 2 }

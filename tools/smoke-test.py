@@ -808,6 +808,24 @@ def main():
     assert plan_pack("take", "quest") == ["food", "junk"] and plan_pack("take", "craft") == ["food", "junk"]
     print("ok: junk by loadout")
 
+    # Send to: what you'd sell, when another of your characters uses it
+    def entry(**kw):
+        base = dict(place="sell", itemID=2589, quality=1, f=lua.table(classID=7, red=lua.table()))
+        base.update(kw)
+        return lua.table(**base)
+    alt = lua.table(key="Alt-Realm", name="Alt", profs=lua.table(Tailoring=50),
+                    mats=lua.table(Tailoring=lua.table_from({2589: True, 2592: "later"})))
+    ctx = lua.table(others=lua.table_from([alt]))
+    to, name, why = ns.SendTo(entry(), ctx)
+    assert to == "Alt-Realm" and name == "Alt" and "Tailoring" in why, (to, why)
+    assert ns.SendTo(entry(itemID=2592), ctx)[2] and "to learn" in ns.SendTo(entry(itemID=2592), ctx)[2]
+    assert ns.SendTo(entry(bound=True), ctx) is None and ns.SendTo(entry(place="bank"), ctx) is None
+    assert ns.SendTo(entry(yours=True), ctx) is None and ns.SendTo(entry(quality=0), ctx) is None
+    assert ns.SendTo(entry(itemID=7), ctx) is None
+    recipe = entry(itemID=99, f=lua.table(classID=9, red=lua.table(skill="Tailoring")))
+    assert "can learn" in ns.SendTo(recipe, ctx)[2]
+    print("ok: send to another character")
+
     # an active quest item: banked by a sell run and a Crafting pack, taken back by the other packs
     def quest_item(inBank, active):
         return lua.table_from([lua.table(inBank=inBank, place="stay", group="quest", active=active, order=1)])

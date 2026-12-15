@@ -13,7 +13,7 @@ local OUTDATED = 15   -- a consumable needing a level this far below yours is ou
 local OUTDATED_SKILL = 75   -- one with no level but a skill (bandages): this far below your best one
 local CLEAR = 10      -- gear this many item levels below what you wear is clearly not needed (owner: sell only then)
 
-ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Keep in bank", sell = "Sell", stay = "Leave where it is",
+ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Keep in bank", sell = "Sell", stay = "Leave where it is", send = "Send",
     vendor = "Sell to vendor", auction = "Sell at auction" }
 
 -- the auction house: what you get after its cut; worth it when that is 20% more than a vendor pays
@@ -509,6 +509,7 @@ function ns.Context(mode)
         role = ns.db.gearRole or "both",
         mode = mode,
         pockets = ns.Pockets(),
+        others = ns.SendTargets(),
         mats = ns.db.profMats[ns.CharKey()],
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
@@ -941,11 +942,64 @@ function ns.Decide(entries, ctx)
         end
     end
     for _, e in ipairs(entries) do
+        -- what another of your characters can use goes to them instead of being sold (owner, 0.1.267)
+        local to, name, sendWhy = ns.SendTo(e, ctx)
+        if to then
+            e.place, e.reason = "send", sendWhy
+        end
+        e.sendTo, e.sendName = to, name
         local why
         if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
         if why and not e.yours then e.reason = e.reason .. " " .. why end
     end
     return entries
+end
+
+---------------------------------------------------------------------------
+-- Send to another of your characters (owner, 0.1.267): what you would sell, when one of your
+-- characters you can mail (same realm, same faction) has a use for it: a material their recipes
+-- need (one that still gives skill first), a recipe of a profession they have and you lack.
+-- Never what is bound to you, quest items, grey items, or what a pocket of yours decides.
+---------------------------------------------------------------------------
+
+-- your other characters you can send mail to: { key, name, profs = { [name] = rank }, mats }
+function ns.SendTargets()
+    local db, me, list = ns.db, ns.CharKey(), {}
+    local mine = db.chars and db.chars[me]
+    local realm = mine and mine.realm or (GetRealmName and GetRealmName())
+    local faction = mine and mine.faction or (UnitFactionGroup and UnitFactionGroup("player"))
+    for key, c in pairs(db.chars or {}) do
+        if key ~= me and c.realm == realm and c.faction and c.faction == faction then
+            table.insert(list, { key = key, name = c.name or key, profs = c.profs, mats = db.profMats and db.profMats[key] })
+        end
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+-- (pure) the character to send an entry to: key, name, why; nil when none
+function ns.SendTo(e, ctx)
+    if e.place ~= "sell" or e.yours or e.bound or e.quest or e.discard or (e.quality or 1) == 0 then return nil end
+    local f = e.f
+    local best, bestRank, bestWhy
+    for _, o in ipairs(ctx.others or {}) do
+        local rank, why
+        for prof, set in pairs(o.mats or {}) do
+            local use = set[e.itemID]
+            local r = use == true and 2 or use == "later" and 1 or nil
+            if r and (not rank or r > rank) then
+                rank = r
+                why = o.name .. (use == true and " uses it for " .. prof .. "."
+                    or " needs it for " .. prof .. " recipes to learn.")
+            end
+        end
+        local skill = f and f.classID == 9 and f.red and f.red.skill
+        if skill and o.profs and o.profs[skill] then
+            rank, why = 3, o.name .. " can learn it: " .. skill .. "."
+        end
+        if rank and (not bestRank or rank > bestRank) then best, bestRank, bestWhy = o, rank, why end
+    end
+    if best then return best.key, best.name, bestWhy end
 end
 
 ---------------------------------------------------------------------------
@@ -1072,7 +1126,13 @@ function ns.RememberBags()
     db.bags[key] = list
     db.bagTabs[key] = { tabs = tabs, max = (NUM_BAG_SLOTS or 4) + 1 }
     local _, class = UnitClass("player")
-    db.chars[key] = { name = ns.FullName(), realm = GetRealmName(), class = class }
+    -- (what you can mail them and what they can use: Send to, ns.SendTargets)
+    local profs = {}
+    for _, p in pairs(ns.Professions()) do
+        if p.name then profs[p.name] = p.rank or 0 end
+    end
+    db.chars[key] = { name = ns.FullName(), realm = GetRealmName(), class = class,
+        faction = UnitFactionGroup and UnitFactionGroup("player") or nil, level = UnitLevel("player"), profs = profs }
 end
 
 -- your other characters whose items were ever seen: { key, name, realm, class }, by name
@@ -1231,6 +1291,7 @@ ns.PLACE_ICON = {
     bank = "Interface\\Minimap\\Tracking\\Banker",
     vendor = "Interface\\MoneyFrame\\UI-GoldIcon",
     auction = "Interface\\Minimap\\Tracking\\Auctioneer",
+    send = "Interface\\Icons\\INV_Letter_15",
 }
 
 ---------------------------------------------------------------------------
@@ -1396,7 +1457,7 @@ end)
 -- One tooltip line for items Bag Buddy would bank, sell or throw away
 ---------------------------------------------------------------------------
 
-local PLACE_COLOR = { bags = "ff40ff40", bank = "ffffd100", sell = "ffff8040", stay = "ff9d9d9d" }
+local PLACE_COLOR = { bags = "ff40ff40", bank = "ffffd100", sell = "ffff8040", stay = "ff9d9d9d", send = "ff66ccff" }
 
 -- why a quest item can go, in words
 local function QuestWhy(u)
@@ -1487,7 +1548,9 @@ local function OnItemTooltip(tooltip, data)
         AddVerdict(tooltip, what, QuestWhy(e.verdict))
         return
     end
-    local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor) or ns.PLACE_TEXT[e.place]
+    local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
+        or e.place == "send" and ("Send to " .. (e.sendName or "?"))
+        or ns.PLACE_TEXT[e.place]
     AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", e.reason)
 end
 

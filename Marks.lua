@@ -72,6 +72,12 @@ local function Mark(button)
     holder.back:SetPoint("TOPLEFT", 0, 0)
     holder.back:SetSize(17, 17)
     holder.back:SetTexture("Interface\\Buttons\\Button-Backpack-Up")
+    -- for another of your characters: a letter (owner, 0.1.267)
+    holder.mail = holder:CreateTexture(nil, "OVERLAY")
+    holder.mail:SetPoint("TOPLEFT", 1, -1)
+    holder.mail:SetSize(15, 15)
+    holder.mail:SetTexture("Interface\\Icons\\INV_Letter_15")
+    holder.mail:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(15, 15)
@@ -92,7 +98,8 @@ function ns.ShowMarks(button, e, inBank, carried)
     local bank = e and e.place == "bank" and not (active or discard or inBank) or false
     -- (in the bank, not in a view of someone's bags: it would leave the bank with Pack Bags)
     local back = e and e.place == "bags" and inBank and not (carried or active or discard) or false
-    local any = coin or ah or active or discard or bank or back
+    local mail = e and e.place == "send" and not (active or discard) or false
+    local any = coin or ah or active or discard or bank or back or mail
     if not (any or button.bagBuddyMark) then return end
     local mark = Mark(button)
     mark.coin:SetShown(coin)
@@ -105,6 +112,7 @@ function ns.ShowMarks(button, e, inBank, carried)
     mark.quest:SetShown(active and true or false)
     mark.bank:SetShown(bank)
     mark.back:SetShown(back)
+    mark.mail:SetShown(mail)
     mark:SetShown(any)
 end
 

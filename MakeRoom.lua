@@ -16,7 +16,7 @@ local ADDON, ns = ...
 function ns.RoomTier(e)
     if e.quest or e.group == "quest" or e.group == "hearthstone" then return nil end
     -- you keep it (even a grey item)
-    if e.yours then return nil end
+    if e.yours or e.place == "send" then return nil end
     if e.quality == 0 then return 1 end
     if e.place == "sell" then return e.sellTo == "ah" and 3 or 2 end
     if e.place == "bank" then return 4 end

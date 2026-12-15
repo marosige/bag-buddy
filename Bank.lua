@@ -40,7 +40,7 @@ local selling = false
 ---------------------------------------------------------------------------
 function ns.PlanPack(phase, items, room, mode)
     local raid = mode == "raid"
-    local function Rubbish(e) return e.discard or (e.place == "sell" and e.sellTo ~= "ah") end
+    local function Rubbish(e) return e.discard or e.place == "send" or (e.place == "sell" and e.sellTo ~= "ah") end
     -- a quest item of a quest in your log: "Leave where it is", except that a sell run and a Crafting
     -- pack bank it, and the next other pack takes it back out
     local function ActiveQuest(e) return e.group == "quest" and e.place == "stay" and e.active and not e.discard end
@@ -56,7 +56,7 @@ function ns.PlanPack(phase, items, room, mode)
         elseif phase == "clear" then
             go = not e.inBank and (e.place == "bags" or e.place == "bank" or ActiveQuest(e))
         elseif phase == "fetch" then
-            go = e.inBank and e.place == "sell"
+            go = e.inBank and (e.place == "sell" or e.place == "send")
         end
         if go and not e.refused then table.insert(list, e) end
     end
@@ -95,7 +95,7 @@ function ns.PlanSwaps(action, items, mode)
         local spare, going = {}, {}
         for _, e in ipairs(into) do going[e] = true end
         for _, e in ipairs(items) do
-            local rubbish = e.discard or (e.place == "sell" and e.sellTo ~= "ah")
+            local rubbish = e.discard or e.place == "send" or (e.place == "sell" and e.sellTo ~= "ah")
             if not e.inBank and rubbish and not going[e] and e.plain ~= false and not e.refused then
                 table.insert(spare, e)
             end
@@ -103,7 +103,7 @@ function ns.PlanSwaps(action, items, mode)
         local n = #pairs_
         for i = #into + 1, #out do
             local wanted = out[i]
-            if wanted.discard or (wanted.place == "sell" and wanted.sellTo ~= "ah") then break end
+            if wanted.discard or wanted.place == "send" or (wanted.place == "sell" and wanted.sellTo ~= "ah") then break end
             local give = table.remove(spare)
             if not give then break end
             n = n + 1
