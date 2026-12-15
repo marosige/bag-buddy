@@ -497,7 +497,8 @@ function ns.RefreshPockets()
     for _, panel in ipairs(panels) do Refresh(panel) end
 end
 
--- a kind's tab down the window's right edge (the game's side tab, as the bank's own pages)
+-- a kind's tab down the window's right edge (the game's side tab, as the bank's own pages; its checked
+-- look says which is open: owner, 0.1.247, no colour bar)
 local function SideTab(f, parent, entry)
     local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
     if ok and tab and tab.Icon then
@@ -520,12 +521,6 @@ local function SideTab(f, parent, entry)
             Refresh(f)
         end)
     end
-    -- its colour: a thin bar along the outer edge
-    local bar = tab:CreateTexture(nil, "OVERLAY")
-    bar:SetWidth(3)
-    bar:SetPoint("TOPRIGHT", -3, -6)
-    bar:SetPoint("BOTTOMRIGHT", -3, 6)
-    bar:SetColorTexture(entry.color[1], entry.color[2], entry.color[3], 1)
     tab.tooltipText = nil
     tab:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -537,29 +532,29 @@ local function SideTab(f, parent, entry)
     function tab:Paint()
         local on = f.kind == entry.key
         if self.SetChecked then self:SetChecked(on) else self:SetAlpha(on and 1 or 0.7) end
-        bar:SetAlpha(on and 1 or 0.5)
     end
     return tab
 end
 
 -- the pockets in a page (f: content and footer, as ns.UI.Page makes them); narrow: Bank Buddy's
 -- right side (shorter words, smaller buttons); tabsOn: the window whose right edge gets the kinds'
--- tabs, from the bottom up (the bank's own page tabs come from the top)
+-- tabs, from the top (owner, 0.1.247: ours first, the bank's own page tabs under them; f.lastTab)
 function ns.PocketPanel(f, narrow, tabsOn)
     f.kind, f.narrow = "pouch", narrow
     f.tabs = {}
-    local below
-    for i = #ns.POCKET_KINDS, 1, -1 do
-        local tab = SideTab(f, tabsOn, ns.POCKET_KINDS[i])
-        if below then
-            tab:SetPoint("BOTTOMLEFT", below, "TOPLEFT", 0, 2)
+    local above
+    for i, entry in ipairs(ns.POCKET_KINDS) do
+        local tab = SideTab(f, tabsOn, entry)
+        if above then
+            tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
         else
-            tab:SetPoint("BOTTOMLEFT", tabsOn, "BOTTOMRIGHT", 0, 40)
+            tab:SetPoint("TOPLEFT", tabsOn, "TOPRIGHT", 0, -60)
         end
-        below = tab
+        above = tab
         f.tabs[i] = tab
         tab:Paint()
     end
+    f.lastTab = above
     f.intro = Intro(f.content)
     f.headers = ns.UI.Pool(function() return Header(f.content) end)
     f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)

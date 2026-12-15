@@ -4,7 +4,7 @@ grown out of the bank). The game's bank frame is made wider; its own part stays 
 bag slots, cost; the search box over its items, Bank.lua) and ours fills the rest: in the middle the
 loadout picker and Pack Bags, your bags (the reagent bag under them) and your bag slots in one row
 with the bank's; on the right the pockets, their kinds as side tabs down the window's right edge
-(the bank's own page tabs come from the top, ours from the bottom). The bottom bar lists every way to
+(ours from the top, the bank's own page tabs under them after a gap). The bottom bar lists every way to
 sell; your money sits bottom right.
 While it is open the game's own bag windows are out of sight (their parent is a hidden frame, as the
 reagent bag's own window is; ReagentBag.lua), and they come back when the bank closes.
@@ -26,6 +26,7 @@ local TOP, BOTTOM = 92, 116      -- the bags' area: under the picker and the tit
 local BAR = 28                   -- the bottom bar (money)
 
 local bank, frame, mid, area, box
+local BankTabsBelow
 local base, wide                  -- the bank's own width (as the game sets it), and ours
 local holders, buttons, bagSlots, loadouts = {}, {}, {}, {}
 local away                        -- a hidden parent for the game's bag windows while we show the bags
@@ -419,6 +420,22 @@ local function Widen()
     end
 end
 
+-- the bank's own page tabs under the pockets' kinds, a gap between (owner, 0.1.247): the game hangs
+-- its first one on the window's top right corner, the others on it
+local TAB_GAP = 16
+BankTabsBelow = function()
+    local pool = bank.bankPageTabPool
+    local last = frame and frame.pockets and frame.pockets.lastTab
+    if not (pool and pool.EnumerateActive and last) then return end
+    for tab in pool:EnumerateActive() do
+        local _, relative = tab:GetPoint(1)
+        if relative == bank then
+            tab:ClearAllPoints()
+            tab:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -TAB_GAP)
+        end
+    end
+end
+
 -- the title: Bank Buddy (owner: not changeable); our logo in the portrait ring
 local function Title()
     local text = bank.GetTitleText and bank:GetTitleText() or bank.TitleText or _G.BankFrameTitleText
@@ -573,6 +590,7 @@ function ns.OpenBankBuddy()
         end
         if bank.SetTitle then hooksecurefunc(bank, "SetTitle", Title) end
         if bank.UpdateWidthForSelectedTab then hooksecurefunc(bank, "UpdateWidthForSelectedTab", Widen) end
+        if bank.RefreshPageTabs then hooksecurefunc(bank, "RefreshPageTabs", BankTabsBelow) end
         bank:HookScript("OnShow", function() Portrait() Title() end)
     end
     -- the game's sort button: Pack Bags is ours now (it stays in place, invisible and not clickable)
@@ -582,6 +600,7 @@ function ns.OpenBankBuddy()
         sort:EnableMouse(false)
     end
     Widen()
+    BankTabsBelow()
     Portrait()
     Title()
     HideGameBags(true)
