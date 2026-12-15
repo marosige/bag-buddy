@@ -1193,6 +1193,7 @@ def main():
     """)
     ns.OpenBankBuddy()
     ns.ShowPocketKind("hoard")
+    ns.ShowPocketKind("stash")   # (the Carry lists mirrored there)
     ns.ShowPocketKind(None)
     lua.execute("CreateFrame = BB_CREATE")
     opts = [(o.label, o.money) for o in ns.SellOptions().values()]
