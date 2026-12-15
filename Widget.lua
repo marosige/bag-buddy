@@ -550,7 +550,7 @@ local function Create()
         GameTooltip:SetText("To do")
         for _, t in ipairs(self.all or {}) do
             local r, g, b = Colour(t.colour)
-            GameTooltip:AddLine("- " .. t.text, r, g, b, true)
+            GameTooltip:AddLine("- " .. t.text, r, g, b, false)   -- (owner, 0.1.330: wide, one line each)
         end
         EvenLines()
         GameTooltip:Show()
