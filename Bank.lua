@@ -244,6 +244,7 @@ end
 -- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
 -- visit only; the loadout is the saved one.
 local selling = false
+local SELLING = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Selling"
 local picker
 
 local function ShowMode()
@@ -297,12 +298,12 @@ local function CreatePicker(bank)
                     ShowMode()
                 end)
         end
-        root:CreateRadio("Selling", function() return selling end, function()
+        root:CreateRadio(SELLING, function() return selling end, function()
             selling = true
             ShowMode()
         end)
     end)
-    dd:SetSelectionText(function() if selling then return "Selling" end
+    dd:SetSelectionText(function() if selling then return SELLING end
         for _, l in ipairs(ns.LOADOUTS) do
             if l.key == ns.LoadoutMode() then return ns.LoadoutText(l) end
         end

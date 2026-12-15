@@ -557,6 +557,11 @@ def main():
     assert e.sellTo == "vendor" and "Only" in e.reason and "more at auction" in e.reason, e.reason
     assert ns.AHMinGain(0, 2) == 100, "at least 1 silver"
     print("ok: auction house prices")
+    # a weapon you can learn stays in the bank until it is worse than what you wear; one you can't is sold
+    druid = ctx(cls="DRUID", level=30)
+    assert one(druid, cls=2, sub=6, loc="INVTYPE_2HWEAPON", ilvl=200, red={"weapon": "Polearm"}) == ("weapon", "bank")
+    assert one(druid, cls=2, sub=8, loc="INVTYPE_2HWEAPON", ilvl=200, red={"other": "Two-Hand", "weapon": "Sword"}) == ("weapon", "sell")
+    assert one(druid, cls=2, sub=6, loc="INVTYPE_2HWEAPON", ilvl=200, red={"other": "Classes: Hunter", "restricted": True}) == ("weapon", "sell")
     # camp recipes: their materials, and what you make those from, are kept however grey they are
     recipes = lua.eval("""{ [1] = { out = 279979, reagents = { 2318 }, camp = true, prof = "Leatherworking" },
         [2] = { out = 279960, reagents = { 1251 }, camp = true, prof = "First Aid" },

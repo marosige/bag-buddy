@@ -67,6 +67,8 @@ to tomorrow (kept within the days' range). Fewer than 3 auctions seen: no price,
 it. Tooltips show it as two lines of their own in place of the game's "Sell Price:" (name left, money right): "Vendor:" and "Auction:" (what you get after the cut), for the whole stack ("Auction x5:"), with Shift for one item;
 the Rules tab's item tooltips show both.
 
+A weapon type you have not learned but your class can (a druid and polearms) waits in the bank while it is no worse than what you wear; learn the skill and it is judged like any other weapon.
+
 ## Three loadouts
 
 **Questing** and **Dungeons & Raids** differ only in amounts and in how much bag space to keep free:

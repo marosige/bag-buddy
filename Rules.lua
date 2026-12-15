@@ -144,6 +144,16 @@ local RAGE = { [6612] = 1, [6613] = 1, [17528] = 1 }
 local ENERGY = { [9512] = 1 }
 local REFERENCE = { drink = 430, heal = 439, mana = 437, stone = 5720 }
 
+-- weapon subclasses each class can learn on Forever (Warcraft Tavern's "Weapon Skill by Class"):
+-- 0/1 axes, 2 bows, 3 guns, 4/5 maces, 6 polearms (level 20), 7/8 swords, 10 staves, 13 fist
+-- weapons, 15 daggers, 16 thrown, 18 crossbows, 19 wands
+local WEAPONS = {}
+for class, list in pairs({ WARRIOR = "0 1 2 3 4 5 6 7 8 10 13 15 16 18", HUNTER = "0 1 2 3 6 7 8 10 13 15 16 18",
+    ROGUE = "0 2 3 4 7 13 15 16 18", PALADIN = "0 1 4 5 6 7 8", SHAMAN = "0 1 4 5 10 13 15",
+    DRUID = "4 5 6 10 13 15", PRIEST = "4 10 15 19", MAGE = "7 10 15 19", WARLOCK = "7 10 15 19" }) do
+    WEAPONS[class] = {}
+    for sub in list:gmatch("%d+") do WEAPONS[class][tonumber(sub)] = true end
+end
 local MANA_USER = { WARRIOR = false, ROGUE = false }
 local POWER_USERS = { rage = { WARRIOR = true, DRUID = true }, energy = { ROGUE = true, DRUID = true } }
 -- armor subclass (1 cloth .. 4 plate) worn below level 40 and from 40
@@ -261,7 +271,16 @@ local function ScanTooltip(itemID, f)
                 red.skill = red.skill or name
             else
                 red.other = red.other or text
+                -- "Classes: ..." / "Races: ...": no trainer changes that
+                for _, only in ipairs({ ITEM_CLASSES_ALLOWED or "Classes: %s", ITEM_RACES_ALLOWED or "Races: %s" }) do
+                    if text:find(only:match("^[^%%]*"), 1, true) == 1 then red.restricted = true end
+                end
             end
+        end
+        -- the weapon's type, on the right, is red while you lack the skill
+        local right, rc = line.rightText, line.rightColor
+        if i > 1 and f.classID == 2 and type(right) == "string" and rc and rc.r and rc.r > 0.9 and rc.g < 0.3 and rc.b < 0.3 then
+            red.weapon = right
         end
     end
 end
@@ -529,11 +548,15 @@ local function Gear(e, ctx)
     local red = f.red
     if f.equipLoc == "INVTYPE_BODY" or f.equipLoc == "INVTYPE_TABARD" then return group, "stay", "A shirt or tabard." end
     if not SLOTS[f.equipLoc] then return group, "stay", "Not something you wear." end
-    if red.other then return group, "sell", "You can't use it: " .. red.other .. "." end
+    -- a weapon skill you lack but can learn: kept in the bank while it is no worse than what you wear
+    local learn = f.classID == 2 and (red.weapon or red.other) and not red.restricted
+        and WEAPONS[ctx.class] and WEAPONS[ctx.class][f.subClassID]
+    local cant = red.other or red.weapon
+    if cant and not learn then return group, "sell", "You can't use it: " .. cant .. "." end
     local need, skillName = SkillLine(ctx, e)
     if need == "missing" then return group, "sell", "Needs " .. skillName .. ", which you don't have." end
     if need == "low" then return group, "bank", "Needs more " .. skillName .. " skill." end
-    if red.level or (f.reqLevel or 0) > ctx.level then
+    if not learn and (red.level or (f.reqLevel or 0) > ctx.level) then
         return group, "bank", "You can wear it from level " .. (f.reqLevel or 0) .. "."
     end
     local armor = ARMOR[ctx.class]
@@ -553,6 +576,10 @@ local function Gear(e, ctx)
     local ilvl = f.ilvl or 0
     if worn and ilvl > 0 and ilvl < worn - SLACK then
         return group, "sell", string.format("Weaker than what you wear. Item level %d, you wear %d.", ilvl, worn)
+    end
+    if learn then
+        if f.subClassID == 6 and ctx.level < 20 then return group, "bank", "You can learn polearms at level 20." end
+        return group, "bank", "Learn it at a weapon master."
     end
     if not worn then return group, "bags", "For a slot you have nothing in." end
     if ilvl > worn then return group, "bags", string.format("An upgrade. Item level %d, you wear %d.", ilvl, worn) end
@@ -718,7 +745,6 @@ local function SellTo(e, ctx)
     if ah then
         if vendor <= 0 then return "ah" end
         local net = ah * AH_CUT
-        if net <= vendor and ah > vendor then return "vendor", "A vendor pays more than you'd get at auction." end
         if net <= vendor then return "vendor", "A vendor pays more." end
         local gain = math.floor((net - vendor) * (e.total or e.count or 1))
         if gain < 1 then return "vendor", "Same at auction." end
@@ -845,7 +871,7 @@ local KEEP_THE_REST = {
     classitem = "In your bags when your class uses them, else sold.",
     quest = "Left where they are. The Quest Items tab finds the ones you can throw away.",
     open = "Left where they are: open them or turn them in.",
-    weapon = "Upgrades in your bags; what you can't use or is weaker is sold.",
+    weapon = "Upgrades in your bags, ones you can still learn in the bank; unusable or weaker ones are sold.",
     armor = "Upgrades in your bags; what you can't use or is weaker is sold.",
     recipe = "In your bags when you can learn them, in the bank when not yet, else sold.",
     container = "In your bags when bigger than your smallest bag, else sold.",
