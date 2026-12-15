@@ -1,0 +1,127 @@
+# Bag Buddy - the vision (the main rule)
+
+Owner's brief, 0.1.213. **This overrides every older rule** in `CLAUDE.md`, `docs/design.md` and
+`docs/ui.md` where they disagree. Nothing is kept for its own sake from the "sorting bag addon" Bag
+Buddy started as: old settings and logic that do not serve this go.
+
+## The idea
+The game's bags are a 2000s car with a manual gearbox. Bagnon-like addons are the 2010s car with
+driver assists: cruise control, lane keeping, a button to lock a slot. Bag Buddy is the self-driving
+one: it drives, its defaults are good, and you may tweak it a little (where to park, which mode to
+drive in: questing, raiding, crafting). There is no steering wheel. If you really dislike something
+you say so and it does it differently, but it does not let you customise much.
+
+It is published for other players, so it is not tailored to the owner: each player sets it up for
+themselves, with few settings. The fun ways to say what you want (pockets, the loot swap, the clean
+up) are better than a deep settings tree.
+
+Not a second Bagnon: no lockable slots, no sort that copies the game's. Who wants that uses Bagnon.
+
+## Two modes
+- **Enchanter mode** (with the game's bags or any bag addon): only the clean-up window (minimap
+  button) and the loot swap. No selling, no sorting, no locks; you set your bags up yourself. A small
+  "Try the full experience" button opens the setup wizard: which bag addons to turn off, and that an
+  AH addon (Auctionator...) and Bag Buddy each need their own scan (we suggest the game's auction
+  house with Bag Buddy's scan).
+- **Full mode** (Bag Buddy runs the bags and the bank). **Things happen on your press.** Full
+  automation is a setting: opening the bank packs, opening the bags sorts, a vendor sells, each only
+  after you have left the bags alone for a while (default 10 s; 0 to never wait, or never). Even
+  without it Bag Buddy may tidy items stuck in the wrong place and suggests a throw-away when the bags
+  are so full you could not loot.
+
+## One brain for all your characters
+Every character is scanned at login, even a level 1 one: race, class, main talent tree, professions
+and their skill. From then on it is part of Bag Buddy everywhere.
+
+**Collections and sending**: keep materials for the future in the bank (herbs, leather, gems, soul
+shards, what disenchanting gives). Give a collection to another character of yours: at the bank it
+moves into your bags (several runs if they are too small) and is mailed. Or at any mailbox Bag Buddy
+offers "send this to X" for what you do not need and they do (split evenly when several need it).
+Every other character can collect for one (all cloth for your tailor): what they loot and do not need
+goes to their bank for them, until you send it.
+
+## Packing and order
+- Two orders: what you need (top left) and what you do not (bottom right). Your own category order.
+- Consumables (potions, food, drink): the best you have, in N slots (1, 2, 3, 4, any).
+- Loadouts (Questing, Dungeons & Raids, Crafting): each starts with at least N free slots, counting
+  the vendor run every start includes. The bank keeps junk too, so you run to a vendor less: a
+  pack fills empty slots with vendor trash from the bank, and a setting says how many slots stay free
+  after selling it. Bag Buddy lives mostly in the bank, where it knows everything: the ideal run
+  starts at a bank (pack), then a vendor (sell), then out.
+
+## The bag window (full mode)
+- Only the combined backpack. It opens bottom right above the bag icon, as in vanilla on a 4:3
+  screen. Movable, but locked by default: unlock in the icon's menu (maybe a small unlock icon too).
+- Header, like the macOS menu bar: the icon top left (the "apple logo"), the name **Bag Buddy** (not
+  changeable: it is the addon's small advert), then a strip of icons, the X at the right end.
+- Icon **left click**: the bag menu. **Right click**: always the Bag Buddy settings window.
+- Each bag setting can sit in the menu, in the header strip (as an icon, a toggle or a popup), both
+  or neither: the player chooses.
+- The icon: Bag Buddy's (default), the game's backpack, your best bag, any bag of the game, any icon
+  of the game; picked in a window like the macro icon picker (the game's own if it can be reused).
+- Setting "Show bag slots" (off by default): under the reagent bag a row with your bags, exactly the
+  game's bag bar (the real one if possible), to rearrange your bags.
+- The key bag is always open, under the reagent bag (side by side when they fit).
+- Left of the bag icon (where the other bag buttons were): the **Bag Buddy widget** (see below).
+- The view of bags you are not carrying (other characters, bank): the header switches tabs (backpack,
+  bank, guild bank: shown only, never counted, it changes too fast) and characters (the text right of
+  the icon).
+
+## Bank Buddy (full mode)
+- Opening the bank opens one big **Bank Buddy** window where the game's bank is, as part of the UI.
+  Left: the bank's slots, middle: your bags (reagent and key bag too), right: the pockets. The bank's
+  bags under the bank, your bags under your bags, always visible.
+- The icon: a matching Bank Buddy icon (default), the banker's portrait, your biggest bank bag, any
+  bag of the game, any icon. The name Bank Buddy is not changeable.
+- Bottom right your money in the bank's black framed box; bottom left what you would have after
+  selling (maybe a better name).
+- Left click on the icon: the header menu; right click: the settings. Header settings for the bank
+  too (some only in the bags, some only in the bank, some in both, as is logical).
+
+## Pockets (the playful ruleset)
+Right side tabs of Bank Buddy (name to find: an old WoW-ish word for a bag pocket). A pocket is
+made from anything you have: drop an item on its item slot, or on its category slot (all leather and
+linen). One click: everything in it into the bank, into the bags, or dissolve the pocket. A pocket is
+a filter that packing follows: a big pocket in the bank, a small one in the bags; loot from questing
+goes into its pocket at the bank, or into a sell pocket. Examples: pets and mounts always with me,
+fireworks and drinks, "Deadmines" quest items, dungeon loot I never sell, cloth I collect for an alt.
+In the bag view the pockets are discreet: a window beside the bags with tabs, a toggle (off by
+default).
+
+## Clean-up (the hook for every player, both modes)
+One window, a short list (not a long one):
+1. quest items whose quest you finished: sure, always at the top;
+2. quest items whose quest is not in your log (useful if you took it again);
+3. items tied to quests you will likely never go back to (a Dalaran keepsake), and your least
+   valuable things. Every former / not in log quest item has an "Add rule" button: its place in each
+   loadout (or a pocket).
+Questie's database is a dependency: set it on CurseForge with each release (README), and check now
+and then that Questie is updated for the game's interface.
+
+## Loot swap (both modes)
+When the bags are full, instead of "Inventory is full": "Swap it for <your cheapest item>?" with the
+reason on the item; one press throws it away and loots. With loot all (shift / auto loot): left what
+the mob has, a line, right what you would throw away for it. The best choice is preselected; OK,
+Cancel, or untick loot and the right side follows (loot one, throw one, skip the rest). No rules: the
+player thinks there. The same logic can be used elsewhere.
+
+## The widget (full mode)
+Like a small quest tracker, not a phone widget: a terse to-do, priority colours as the quest log (red,
+yellow, green, grey), often empty. "Go to a bank and pack: few free slots", "Go and sell" (selling
+first: more places to do it; the bank when the bags are full of useful things), "Scan the auction
+house: it has been a while" (in a city). Bag Buddy's own requests live here too (below).
+
+## Auction house
+Bag Buddy's own scan only; no code for other AH addons. The widget says when a scan is due. Full
+automation: the scan starts when you open the auction house, only when the price history is stale,
+and says to keep it open. Otherwise a button: secondary, not the red call to action.
+
+## The player's UI is theirs
+Bag Buddy never changes a game setting by itself. It asks with a widget quest ("turn off the game's
+auto sell"), and a click there sets it, at the player's request. Every such change is saved with the
+old value. A farewell procedure walks back to the settings from before Bag Buddy, quest by quest and
+never automatically (you may have grown to like some). The settings say where it is, and the first
+setup says so too.
+
+## Look
+One look, built on the game's own UI. What we invent must look as if Blizzard had made it.
