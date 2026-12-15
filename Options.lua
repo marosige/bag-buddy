@@ -23,7 +23,6 @@ local view   -- the loadout the Packing tab shows
 
 -- full = only when Bag Buddy runs the bags; when(view): shown only then; about(mode): the grey line
 local SETTINGS = {
-    bags = { label = "Who runs your bags" },   -- (two cards: ModeCards)
     showCoin = { full = true, label = "Marks on your bags",
         about = function() return "Where each item goes, in its corner" end },
     bagStart = { full = true, label = "Your bags start",
@@ -61,8 +60,8 @@ for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. 
 
 -- the two pages: their window, the sentence at the top and their sections
 local PAGES = {
-    settings = { window = "BagBuddySettingsWindow", top = "Only what applies to you is shown.", sections = {
-        { title = "Your bags", keys = { "bags", "bagStart", "showCoin", "showTooltip" } },
+    settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
+        { title = "Your bags", keys = { "bagStart", "showCoin", "showTooltip" } },
         { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
         { title = "Auction house", keys = { "showAHPrice" } },
         { title = "Your gear", keys = { "gearRole" } },
@@ -85,7 +84,6 @@ local GROUP_ICON = {
     campmats = "INV_TradeskillItem_01",
 }
 local ICONS = {
-    bags = { "Interface\\Icons\\INV_Misc_Bag_08" },
     showAHPrice = { "Interface\\Icons\\INV_Misc_Coin_02" },
     showCoin = Coin,
     bagStart = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Bag_08" },
@@ -144,39 +142,114 @@ local function AHShareDropdown(parent)
     end)
 end
 
--- who runs your bags (owner, 0.1.234): two cards side by side, the one that is on marked. Next to
--- another bag addon Sidekick is on by itself; the Bag Buddy card offers to turn that addon off
-local function ModeCards(parent, pick)
-    local box = CreateFrame("Frame", nil, parent)
-    box.height = 96
-    box:SetHeight(box.height)
-    local full = ns.UI.ChoiceCard(box, "Interface\\AddOns\\BagBuddy\\icon.tga", "Bag Buddy")
-    full:SetPoint("TOPLEFT", 4, -6)
-    full:SetPoint("RIGHT", box, "CENTER", -5, 0)
-    local side = ns.UI.ChoiceCard(box, "Interface\\Icons\\INV_Misc_Bag_08", "Sidekick")
-    side:SetPoint("TOPLEFT", box, "TOP", 5, -6)
-    side:SetPoint("RIGHT", -4, 0)
-    full:SetScript("OnClick", function()
-        if ns.OtherBagAddon() then
-            StaticPopup_Show("BAGBUDDY_TAKE_OVER", ns.OtherBagAddon())
-        else
-            pick("full")
-        end
-    end)
-    side:SetScript("OnClick", function()
-        if not ns.OtherBagAddon() then pick("sidekick") end
-    end)
-    -- (the settings' Layout calls this with the mode picked)
-    function box:About(mode)
-        local other = ns.OtherBagAddon()
-        full.about:SetText(other and ("Click to turn " .. other .. " off and let Bag Buddy pack, sort and sell your bags.")
-            or "Packs, sorts and sells your bags, made for your class, level and professions.")
-        side.about:SetText((other and (other .. " runs your bags.") or "The game's bags, or another bag addon.")
-            .. " Bag Buddy adds the Clean Up list and the loot swap.")
-        full:SetActive(mode == "full")
-        side:SetActive(mode ~= "full")
+-- who runs your bags (owner, 0.1.235: everything depends on it, so not a row of the list but a
+-- ribbon over it, the game's breadcrumb bar as on 0.1.147's): two steps, the one that is on lit,
+-- under it what that means. Next to another bag addon Sidekick is on by itself, and Bag Buddy's
+-- step offers to turn that addon off
+local NAV = "Interface\\HelpFrame\\CS_HelpTextures"
+local NAV_TILE = "Interface\\HelpFrame\\CS_HelpTextures_Tile"
+local NAV_BAR = { 0, 1, 0.18750000, 0.25390625 }
+local NAV_STEP = { 0, 1, 0.06250000, 0.12109375 }
+local NAV_ARROW = { 0.88867188, 0.92968750, 0.29687500, 0.53125000 }
+local NAV_SELECTED = { 0.00195313, 0.25195313, 0.37500000, 0.64062500 }
+local BAR_H, TIP, RIBBON_H = 44, 31, 76
+
+-- one piece of the bar, with a warm glow in the same shape for the step that is on
+local function Art(parent, sub, file, coords)
+    local t = parent:CreateTexture(nil, "ARTWORK", nil, sub)
+    t:SetTexture(file)
+    t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    t.glow = parent:CreateTexture(nil, "ARTWORK", nil, sub + 1)
+    t.glow:SetTexture(file)
+    t.glow:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    t.glow:SetBlendMode("ADD")
+    t.glow:SetVertexColor(1, 0.72, 0.2)
+    t.glow:SetAlpha(0.35)
+    t.glow:SetAllPoints(t)
+    return t
+end
+
+local function Light(t, on)
+    t:SetDesaturated(not on)
+    local c = on and 1 or 0.55
+    t:SetVertexColor(c, c, c)
+    t.glow:SetShown(on)
+end
+
+local STEPS = {
+    { key = "full", label = "Bag Buddy", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
+    { key = "sidekick", label = "Sidekick", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+}
+
+local function ModeText(mode)
+    local other = ns.OtherBagAddon()
+    if mode == "full" then
+        return other and ("Click Bag Buddy to turn " .. other .. " off and let Bag Buddy pack, sort and sell your bags.")
+            or "Bag Buddy packs, sorts and sells your bags, made for your class, level and professions."
     end
-    return box
+    return (other and (other .. " runs your bags.") or "The game's bags, or another bag addon.")
+        .. " Bag Buddy adds the Clean Up list and the loot swap."
+end
+
+-- the ribbon in `holder` (as wide as it); returns paint(mode)
+local function Ribbon(holder, pick)
+    local width = holder:GetWidth()
+    if type(width) ~= "number" or width < 100 then width = 530 end
+    local stepW = math.floor((width - TIP) / #STEPS)
+    local bar = holder:CreateTexture(nil, "BACKGROUND")
+    bar:SetTexture(NAV_TILE)
+    bar:SetTexCoord(NAV_BAR[1], NAV_BAR[2], NAV_BAR[3], NAV_BAR[4])
+    bar:SetPoint("TOPLEFT", -4, 2)
+    bar:SetSize(#STEPS * stepW + TIP + 8, BAR_H + 4)
+    local steps = {}
+    for i, l in ipairs(STEPS) do
+        local b = CreateFrame("Button", nil, holder)
+        b:SetSize(stepW, BAR_H)
+        b:SetPoint("TOPLEFT", (i - 1) * stepW, 0)
+        -- each step's point lies over the start of the next one
+        b:SetFrameLevel(holder:GetFrameLevel() + 2 + #STEPS - i)
+        local step = Art(b, 0, NAV_TILE, NAV_STEP)
+        step:SetAllPoints()
+        local point = Art(b, 2, NAV, NAV_ARROW)
+        point:SetPoint("TOPLEFT", step, "TOPRIGHT")
+        point:SetSize(TIP, BAR_H)
+        local selected = b:CreateTexture(nil, "ARTWORK", nil, 4)
+        selected:SetTexture(NAV)
+        selected:SetTexCoord(NAV_SELECTED[1], NAV_SELECTED[2], NAV_SELECTED[3], NAV_SELECTED[4])
+        selected:SetAllPoints(step)
+        local hover = b:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetAllPoints(step)
+        hover:SetColorTexture(1, 1, 1, 0.08)
+        -- the content keeps clear of the point coming in from the left
+        local middle = stepW / 2 + (i > 1 and TIP / 3 or 0)
+        local name = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        name:SetPoint("CENTER", b, "LEFT", middle + 14, 0)
+        name:SetText(l.label)
+        local icon = b:CreateTexture(nil, "ARTWORK", nil, 5)
+        icon:SetSize(26, 26)
+        icon:SetPoint("RIGHT", name, "LEFT", -8, 0)
+        icon:SetTexture(l.icon)
+        b:SetScript("OnClick", function() pick(l.key) end)
+        steps[i] = { key = l.key, step = step, point = point, selected = selected, name = name, icon = icon }
+    end
+    -- what the one that is on means
+    local text = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", 6, -BAR_H - 8)
+    text:SetPoint("RIGHT", -6, 0)
+    text:SetJustifyH("CENTER")
+    text:SetWordWrap(true)
+    return function(mode)
+        for _, s in ipairs(steps) do
+            local on = (s.key == "full") == (mode == "full")
+            Light(s.step, on)
+            Light(s.point, on)
+            s.selected:SetShown(on)
+            s.name:SetFontObject(on and "GameFontNormalLarge" or "GameFontDisableLarge")
+            s.icon:SetDesaturated(not on)
+            s.icon:SetAlpha(on and 1 or 0.5)
+        end
+        text:SetText(ModeText(mode))
+    end
 end
 
 local STARTS = { { "topleft", "Top left (Bag Buddy)" }, { "game", "Bottom right (the game's)" } }
@@ -397,11 +470,7 @@ local function Create(page)
                     if first then table.insert(list, section.header) end
                     first = false
                     local about = SETTINGS[row.key].about
-                    if row.key == "bags" then
-                        row:About(mode)
-                    elseif about then
-                        row:About(about(mode))
-                    end
+                    if about then row:About(about(mode)) end
                     table.insert(list, row)
                 end
             end
@@ -416,7 +485,9 @@ local function Create(page)
             forget:SetEnabled(n > 0)
         end
     end
+    local paint
     local function Pending()
+        if paint then paint(ns.db.nextLevel or ns.Mode()) end
         local waiting = reload and ns.db.nextLevel ~= nil
         if reload then reload:SetShown(waiting) end
         f.status:SetText(waiting and "Applies after a reload." or "")
@@ -426,6 +497,23 @@ local function Create(page)
     f.toolbar.text = ns.UI.Text(f.toolbar, "GameFontHighlight")
     f.toolbar.text:SetPoint("LEFT", 6, 0)
     f.toolbar.text:SetText(spec.top)
+
+    -- the Settings page: the mode ribbon between the toolbar and the list, the list moved down
+    if page == "settings" then
+        local holder = CreateFrame("Frame", nil, f)
+        holder:SetPoint("TOPLEFT", 14, -64)
+        holder:SetPoint("TOPRIGHT", -14, -64)
+        holder:SetHeight(RIBBON_H)
+        f.body:SetPoint("TOPLEFT", 8, -64 - RIBBON_H)
+        paint = Ribbon(holder, function(mode)
+            if mode == "full" and ns.OtherBagAddon() then
+                return StaticPopup_Show("BAGBUDDY_TAKE_OVER", ns.OtherBagAddon())
+            end
+            if mode == "sidekick" and ns.OtherBagAddon() then return end
+            ns.PickLevel(mode)
+            Pending()
+        end)
+    end
 
     local function Add(row, dd)
         if dd then
@@ -439,18 +527,8 @@ local function Create(page)
         local rows = {}
         for _, key in ipairs(section.keys) do
             local c = SETTINGS[key]
-            local row
-            if key == "bags" then
-                row = ModeCards(f.content, function(mode)
-                    ns.PickLevel(mode)
-                    Pending()
-                end)
-            else
-                row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
-            end
-            if key == "bags" then
-                -- (the cards)
-            elseif key == "ahShare" then
+            local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
+            if key == "ahShare" then
                 Add(row, AHShareDropdown(row))
             elseif key == "bagStart" then
                 Add(row, BagStartDropdown(row))
