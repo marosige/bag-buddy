@@ -880,16 +880,16 @@ end
 -- quality, bound, quest, slots } ; sets e.group, e.place, e.reason, e.sellTo, e.yours
 ---------------------------------------------------------------------------
 
--- "vendor" | "ah" | nil, and a word on the prices when they decided
+-- "vendor" | "ah" | nil, and why that one (owner, 0.1.302: always, also on your Sell list)
 local function SellTo(e, ctx)
     local f = e.f
     local vendor = f.price or 0
-    if e.bound then return vendor > 0 and "vendor" or nil end
-    if e.quality == 0 then return vendor > 0 and "vendor" or nil end
+    if e.bound then return vendor > 0 and "vendor" or nil, vendor > 0 and "Bound to you: only a vendor takes it." or nil end
+    if e.quality == 0 then return vendor > 0 and "vendor" or nil, vendor > 0 and "Junk: a vendor takes it." or nil end
     -- scanned prices decide
     local ah = ctx.AHPrice and ctx.AHPrice(e.itemID)
     if ah then
-        if vendor <= 0 then return "ah" end
+        if vendor <= 0 then return "ah", "No vendor buys it." end
         local net = ah * AH_CUT
         if net <= vendor then return "vendor", "A vendor pays more." end
         local gain = math.floor((net - vendor) * (e.total or e.count or 1))
@@ -899,9 +899,15 @@ local function SellTo(e, ctx)
         return "vendor", "Only " .. more
     end
     -- no prices yet: by kind
-    if f.classID == 7 or f.classID == 3 or f.classID == 9 then return "ah" end
-    if e.quality >= 2 and (f.classID == 2 or f.classID == 4) then return "ah" end
-    return vendor > 0 and "vendor" or nil
+    local unknown = "No auction prices for it yet"
+    if f.classID == 7 or f.classID == 3 or f.classID == 9 then
+        return "ah", unknown .. ": things like it sell well at auction."
+    end
+    if e.quality >= 2 and (f.classID == 2 or f.classID == 4) then
+        return "ah", unknown .. ": gear of this quality sells well at auction."
+    end
+    if vendor <= 0 then return nil end
+    return "vendor", unknown .. ": a vendor, to be safe."
 end
 
 -- the groups the Crafting loadout keeps in the bags
@@ -1002,7 +1008,8 @@ function ns.Decide(entries, ctx)
         end
         local why
         if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
-        if why and not e.yours then e.reason = e.reason .. " " .. why end
+        -- (owner, 0.1.302: on your Sell list too: why a vendor or the auction house)
+        if why then e.reason = e.reason .. " " .. why end
     end
     return entries
 end
