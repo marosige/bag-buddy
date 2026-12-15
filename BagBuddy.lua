@@ -146,7 +146,7 @@ end)
 ---------------------------------------------------------------------------
 
 local HELP = {
-    { "/bab", "open the Bag Buddy window: where every item belongs, make room, quest items" },
+    { "/bab", "open the Bag Buddy window: clean up, settings" },
     { "/bab options", "open the settings" },
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
     { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },

@@ -24,7 +24,7 @@ local function Tooltip(self)
         GameTooltip:AddLine("Right-click: switch loadout and pack, or Sell Run.", 0.7, 0.7, 0.7, true)
     else
         GameTooltip:AddLine("Sorts your bags. What belongs in the bank goes to the bottom.", 1, 1, 1, true)
-        GameTooltip:AddLine("Right-click: switch loadout and sort, make room.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Right-click: switch loadout and sort, clean up.", 0.7, 0.7, 0.7, true)
     end
     GameTooltip:Show()
 end

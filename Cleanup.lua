@@ -1,7 +1,7 @@
 --[[
-Bag Buddy - "Review unneeded items": the first step of making room.
-Lists items that are very likely useless now, with the reason, and deletes the ones you tick after
-a confirmation. Nothing is ever deleted on its own.
+Bag Buddy - the Clean Up window (both modes): what you can throw away, in three short sections, with
+the reason; deletes (or at a vendor sells) the ones you tick after a confirmation. Nothing is ever
+deleted on its own.
 
 What counts as unneeded (quest-related items so far: the quest item you still carry from a quest you
 abandoned, or from one you finished):
@@ -647,15 +647,64 @@ function ns.DeleteEntries(entries, what)
 end
 
 ---------------------------------------------------------------------------
--- The page (docs/ui.md): toolbar = how many were found, body = one row per item (icon, name, the
--- quest with its levels, zone; value and whether the quest is done), footer = the Wowhead link box
--- and Delete
+-- The Clean Up window (docs/vision.md: one short list, both modes): toolbar = free slots now and
+-- after, body = three sections, footer = the Wowhead link box and Delete (Sell at a vendor)
+--   1 quest items of quests you finished: sure, ticked, always at the top
+--   2 quest items of quests not in your log (useful again if you took the quest again)
+--   3 probably not needed: story items, quest items with no known quest, and your least valuable
+--     things (Make Room's order, the first few only)
 ---------------------------------------------------------------------------
+
+local ROOM_SHOWN = 5       -- least valuable things listed
+local BUYBACK_SLOTS = 12   -- a vendor gives back only the last 12 sales
+local SECTIONS = {
+    { title = "Quests you finished", icon = "Interface\\RaidFrame\\ReadyCheck-Ready" },
+    { title = "Quests not in your log", icon = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
+    { title = "Probably not needed", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+}
 
 local window, entries = nil, {}
 local checked = {}   -- "bag:slot:itemID" -> true
 
 local function Key(e) return e.bag .. ":" .. e.slot .. ":" .. e.itemID end
+
+-- which section a quest entry belongs to
+local function Section(e)
+    if e.kind == "room" then return 3 end
+    if e.state == "done" or (e.note and e.confidence == "high") then return 1 end
+    -- (not a quest item itself, only tied to a quest you are not on: likely never needed again)
+    if e.state == "notinlog" and e.confidence ~= "low" then return 2 end
+    return 3
+end
+
+-- everything the window lists, by section (pure apart from the two finders)
+function ns.CleanUpList()
+    local list, seen = {}, {}
+    for _, e in ipairs(ns.FindUnneeded()) do
+        e.kind = "quest"
+        e.section = Section(e)
+        e.value = e.sell or 0
+        seen[e.bag .. ":" .. e.slot] = true
+        table.insert(list, e)
+    end
+    local ok, room = pcall(ns.FindRoom)
+    local shown = 0
+    for _, e in ipairs(ok and room or {}) do
+        if shown >= ROOM_SHOWN then break end
+        if not seen[e.bag .. ":" .. e.slot] then
+            e.kind, e.section = "room", 3
+            table.insert(list, e)
+            shown = shown + 1
+        end
+    end
+    -- by section; inside, the order each finder gave
+    for i, e in ipairs(list) do e.order = i end
+    table.sort(list, function(a, b)
+        if a.section ~= b.section then return a.section < b.section end
+        return a.order < b.order
+    end)
+    return list
+end
 
 local function CheckedEntries()
     local out = {}
@@ -667,18 +716,20 @@ end
 
 local function UpdateButton()
     if not window then return end
-    local n = #CheckedEntries()
-    window.delete:SetText("Delete (" .. n .. ")")
+    local chosen = CheckedEntries()
+    local n = #chosen
+    local selling = ns.MerchantOpen()
+    window.delete:SetText((selling and "Sell (" or "Delete (") .. n .. ")")
     window.delete:SetEnabled(n > 0 and not queue and not ns.IsIndexing())
     window.all:SetChecked(#entries > 0 and n == #entries)
     if ns.IsIndexing() then
         window.summary:SetText("|cffffd100Checking the quest database, one moment...|r")
-    elseif #entries > 0 then
-        window.summary:SetText((#entries == 1 and "1 quest item" or (#entries .. " quest items"))
-            .. " you most likely don't need")
-    else
-        window.summary:SetText("")
+        return
     end
+    local free, total = ns.FreeSlots()
+    local text = string.format("Free slots: %d/%d", free, total)
+    if n > 0 then text = text .. string.format("  |cff9d9d9d->|r  |cff40c040%d/%d|r", free + n, total) end
+    window.summary:SetText(text)
 end
 
 local function LevelText(q)
@@ -690,17 +741,13 @@ local function LevelText(q)
     return nil
 end
 
-local STATUS = {
-    done     = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t |cff40c040Completed|r",
-    notinlog = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12|t |cffc8c8c8Not in log|r",
-}
-
 local function Row()
     local row = ns.UI.ItemRow(window.content, { check = true, lines = 2, action = "Keep", width = window.listWidth })
     table.insert(window.link.rows, row)
     row.check:SetScript("OnClick", function(self)
         local e = row.entry
         if e then checked[Key(e)] = self:GetChecked() and true or nil end
+        window.touched = true
         UpdateButton()
     end)
     -- a click anywhere on the row ticks it (the Keep button takes its own clicks)
@@ -712,14 +759,14 @@ local function Row()
         tip:SetBagItem(e.bag, e.slot)
         if row.more then tip:AddLine(row.more, 1, 0.82, 0, true) end
     end)
-    -- Keep: this item stays out of the list from now on
+    -- Keep: it stays where it is, never sold, and isn't listed again (the pockets will take this over)
     row.action:SetScript("OnClick", function()
         local e = row.entry
         if e then ns.SetKept(e.itemID, true) end
     end)
-    ns.UI.Tooltip(row.action, { "Keep", "It stays where it is and isn't listed again. Undo it in the settings." })
+    ns.UI.Tooltip(row.action, { "Keep", "It stays where it is, isn't sold and isn't listed again. Undo it in the settings." })
     -- hovering the row puts the item's Wowhead link in the box at the bottom (its comments say
-    -- whether you can throw it away; a quest page's comments are about doing the quest)
+    -- whether you can throw it away)
     table.insert(row.onEnter, function() if row.entry then window.link:Fill(ns.WowheadURL(row.entry.itemID)) end end)
     table.insert(row.onLeave, function() window.link:Release() end)
     return row
@@ -729,16 +776,20 @@ local QUEST_MARK = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12|t "
 
 local function Fill(row, e)
     row.entry = e
-    local quality = e.link and C_Item.GetItemInfo and select(3, C_Item.GetItemInfo(e.link)) or nil
+    local quality = e.quality or (e.link and C_Item.GetItemInfo and select(3, C_Item.GetItemInfo(e.link))) or nil
     ns.UI.SetItem(row.item, e.icon, quality, e.count)
     row.name:SetText(e.link or ("item " .. e.itemID))
-    row.value:SetText(e.sell > 0 and ns.Money(e.sell) or "|cff808080no value|r")
-    local unsure = e.confidence ~= "high" and not e.note
-    row.sub:SetText(unsure and "|cffff9a3cNot certain|r" or e.state and STATUS[e.state] or "")
+    row.value:SetText(e.value > 0 and ns.Money(e.value) or "|cff808080no value|r")
+    local unsure = e.kind == "quest" and e.confidence ~= "high" and not e.note
+    row.sub:SetText(unsure and "|cffff9a3cNot certain|r" or "")
 
     -- the grey lines: whatever we know; what we don't know is left out
     local lines = {}
-    if e.quest then
+    if e.kind == "room" then
+        table.insert(lines, e.reason or "")
+        if e.meta and e.meta ~= "" then table.insert(lines, e.meta) end
+        if e.source then table.insert(lines, e.source) end
+    elseif e.quest then
         -- the game's yellow "!" says at a glance that this line is a quest
         local text = QUEST_MARK .. "|cffffd100" .. (e.quest.name or ("Quest #" .. e.quest.id)) .. "|r"
         local level = LevelText(e.quest)
@@ -746,7 +797,7 @@ local function Fill(row, e)
         table.insert(lines, text)
         if e.quest.zone then table.insert(lines, e.quest.zone) end
     else
-        table.insert(lines, e.note or e.source or (e.lore and NO_USE) or "No quest found for this item.")
+        table.insert(lines, e.note or e.source or (e.lore and NO_USE) or "Quest item, quest unknown.")
         if e.note and e.source then table.insert(lines, e.source) end
     end
     row.line[1]:SetText(lines[1] or "")
@@ -758,36 +809,48 @@ end
 
 function ns.RefreshCleanup()
     if not (window and window:IsShown()) then return end
-    entries = ns.FindUnneeded()
+    entries = ns.CleanUpList()
     local fresh = {}
     for _, e in ipairs(entries) do
         local k = Key(e)
         if checked[k] ~= nil then
             fresh[k] = true
-        elseif e.confidence == "high" and not window.touched then
-            fresh[k] = true
+        elseif e.section == 1 and e.confidence == "high" and not window.touched then
+            fresh[k] = true   -- (only the sure ones are ticked at first)
         end
     end
     checked = fresh
-    local frames = {}
-    for i, e in ipairs(entries) do
-        local row = window.rows:Get(i)
+    -- a section header, its rows under it
+    local frames, counts, nHeader, nRow, section = {}, {}, 0, 0, nil
+    for _, e in ipairs(entries) do counts[e.section] = (counts[e.section] or 0) + 1 end
+    for _, e in ipairs(entries) do
+        if e.section ~= section then
+            section = e.section
+            nHeader = nHeader + 1
+            local h = window.headers:Get(nHeader)
+            h:Set(SECTIONS[section].title, counts[section], SECTIONS[section].icon)
+            table.insert(frames, h)
+        end
+        nRow = nRow + 1
+        local row = window.rows:Get(nRow)
         Fill(row, e)
         table.insert(frames, row)
     end
-    window.rows:HideFrom(#entries + 1)
+    window.headers:HideFrom(nHeader + 1)
+    window.rows:HideFrom(nRow + 1)
     ns.UI.Stack(window.content, frames)
     window.empty:SetShown(#entries == 0)
     window.empty:SetText(ns.env.hasDatabase()
-        and "Nothing to review: no unneeded quest items found."
-        or "Nothing to review. (Install Questie for a much better list.)")
+        and "Nothing to throw away."
+        or "Nothing to throw away. (Install Questie for a much better list.)")
     UpdateButton()
 end
 
 local function CreateWindow()
-    local f = ns.CreateWindow("BagBuddyCleanupWindow", "Bag Buddy", "quest", { columns = true })
+    local f = ns.CreateWindow("BagBuddyCleanupWindow", "Bag Buddy", "cleanup", { columns = true })
     window = f
     f.rows = ns.UI.Pool(Row)
+    f.headers = ns.UI.Pool(function() return ns.UI.SectionHeader(f.content) end)
 
     f.summary = ns.UI.Text(f.toolbar, "GameFontHighlight")
     f.summary:SetPoint("LEFT", 6, 0)
@@ -815,14 +878,29 @@ local function CreateWindow()
     local del = ns.UI.Button(f.footer, "Delete (0)", 140, 22)
     del:SetPoint("RIGHT", 0, 0)
     del:SetScript("OnClick", function()
-        local n = #CheckedEntries()
-        if n > 0 then StaticPopup_Show("BAGBUDDY_DELETE", n) end
+        local chosen = CheckedEntries()
+        if #chosen == 0 then return end
+        if ns.MerchantOpen() then
+            local sellable = 0
+            for _, e in ipairs(chosen) do
+                if (e.value or 0) > 0 then sellable = sellable + 1 end
+            end
+            if sellable > BUYBACK_SLOTS then
+                StaticPopup_Show("BAGBUDDY_SELL_CLEANUP", sellable)
+            else
+                ns.DeleteEntries(chosen, "sell")
+            end
+        else
+            StaticPopup_Show("BAGBUDDY_DELETE", #chosen)
+        end
     end)
     f.delete = del
 
     f:SetScript("OnShow", function() f.touched = false; ns.RefreshCleanup() end)
     f:SetScript("OnHide", function() f.link:ClearFocus() end)
     f:RegisterEvent("BAG_UPDATE_DELAYED")
+    f:RegisterEvent("MERCHANT_SHOW")
+    f:RegisterEvent("MERCHANT_CLOSED")
     f:SetScript("OnEvent", function() ns.RefreshCleanup() end)
     return f
 end
@@ -834,9 +912,17 @@ StaticPopupDialogs["BAGBUDDY_DELETE"] = {
     timeout = 0,
     whileDead = false,
     hideOnEscape = true,
-    OnAccept = function()
-        ns.DeleteEntries(CheckedEntries())
-    end,
+    OnAccept = function() ns.DeleteEntries(CheckedEntries()) end,
+}
+
+StaticPopupDialogs["BAGBUDDY_SELL_CLEANUP"] = {
+    text = "Sell %d items? The vendor can only give back the last 12.",
+    button1 = "Sell",
+    button2 = CANCEL or "Cancel",
+    timeout = 0,
+    whileDead = false,
+    hideOnEscape = true,
+    OnAccept = function() ns.DeleteEntries(CheckedEntries(), "sell") end,
 }
 
 function ns.OpenCleanup()
@@ -857,3 +943,4 @@ end
 
 ns.On("itemsChanged", function() ns.RefreshCleanup() end)
 ns.On("rulesChanged", function() ns.RefreshCleanup() end)
+ns.On("placesChanged", function() ns.RefreshCleanup() end)

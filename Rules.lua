@@ -1155,7 +1155,7 @@ function ns.Evaluate(bags, ctx, extra)
     return ns.Decide(entries, ctx or ns.Context())
 end
 
--- what the Quest Items to Throw Away tab says about the items in your bags: [itemID] = its entry
+-- what the Clean Up window says about the items in your bags: [itemID] = its entry
 function ns.QuestVerdicts()
     local set = {}
     if not ns.FindUnneeded then return set end
@@ -1214,7 +1214,7 @@ function ns.MarkDirty()
 end
 
 ---------------------------------------------------------------------------
--- What you keep (Make Room's and the quest list's Keep): never sold or thrown away, left where it is
+-- What you keep (the Clean Up window's Keep): never sold or thrown away, left where it is
 ---------------------------------------------------------------------------
 
 function ns.IsKept(itemID)

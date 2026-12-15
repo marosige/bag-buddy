@@ -1031,7 +1031,9 @@ def main():
         TEST_RESTORE = function() CreateFrame = oldCreateFrame end
     """)
     assert [e.group for e in ns.FindRoom().values()] == ["junk"], "Make Room entries need their group"
-    ns.OpenRoom()
+    lst = ns.CleanUpList()
+    assert [e.section for e in lst.values()] == sorted(e.section for e in lst.values()), "by section"
+    assert any(e.kind == "room" and e.section == 3 for e in lst.values()), "least valuable things last"
     ns.SetKept(2589, True)
     ns.OpenSettings()
     ns.OpenOrder()
@@ -1153,7 +1155,7 @@ def main():
     ns.PackClick(None, "RightButton")
     ns.BankOpen = opened
     menu = list(g.MENU.values())
-    assert "Make room" in menu and all(any(l.label in m for m in menu) for l in ns.LOADOUTS.values()), menu
+    assert "Clean up" in menu and all(any(l.label in m for m in menu) for l in ns.LOADOUTS.values()), menu
     assert not any("Sell Run" in m for m in menu), "no sell run without the bank"
     # picking a loadout switches to it and sorts at once
     started, real_sort = [], ns.StartSort

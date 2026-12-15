@@ -264,7 +264,7 @@ local function ShowMenu(owner)
             root:CreateButton(SELL_RUN, function() ns.Pack("sell") end)
         else
             root:CreateDivider()
-            root:CreateButton("Make room", ns.OpenBest)
+            root:CreateButton("Clean up", ns.OpenBest)
         end
     end)
 end

@@ -381,7 +381,7 @@ function UI.Row(parent, height)
     return row
 end
 
--- the row of an item list (Make Room, Quest Items): opts.check (a checkbox at the left), opts.lines
+-- the row of an item list (Clean Up): opts.check (a checkbox at the left), opts.lines
 -- (grey lines under the name: 1 or 2), opts.action (the text of the button at the right edge),
 -- opts.width (the list's)
 -- sets row.check, row.item, row.name, row.line[1..2], row.value, row.sub, row.action

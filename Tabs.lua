@@ -1,25 +1,21 @@
 --[[
 Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
-like the game's own side tabs: Make Room, Quest Items to Throw Away, Settings. A tab hides this
-window and opens the other one in the same place; the bag button opens Quest Items to Throw Away or
-Make Room.
+like the game's own side tabs: Clean Up, Settings. A tab hides this window and opens the other one
+in the same place.
 ]]
 
 local ADDON, ns = ...
 
 local TABS = {
-    { key = "room", text = "Make Room", window = "BagBuddyRoomWindow" },
-    { key = "quest", text = "Quest Items to Throw Away", window = "BagBuddyCleanupWindow" },
+    { key = "cleanup", text = "Clean Up", window = "BagBuddyCleanupWindow" },
     { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
 }
 
-local last = "room"
+local last = "cleanup"
 
 local function Open(key)
     last = key
-    if key == "room" then
-        ns.OpenRoom()
-    elseif key == "quest" then
+    if key == "cleanup" then
         ns.OpenCleanup()
     else
         ns.OpenSettings()
@@ -42,13 +38,9 @@ function ns.OpenWindow(key)
     Open(key or last)
 end
 
--- the bag button: Quest Items to Throw Away when there is something to throw away, else Make Room
+-- the minimap button and the bag button: the Clean Up window
 function ns.OpenBest()
-    local ok, list = pcall(ns.FindUnneeded)
-    -- (a maybe-story item alone doesn't take you away from Make Room)
-    local some = false
-    for _, e in ipairs(ok and list or {}) do some = some or not e.lore end
-    ns.OpenWindow(some and "quest" or "room")
+    ns.OpenWindow("cleanup")
 end
 
 function ns.SwitchTab(from, key)
@@ -66,8 +58,7 @@ function ns.SwitchTab(from, key)
     end
 end
 
-local ICONS = { room = "Interface\\Icons\\INV_Crate_01",
-    quest = "Interface\\Icons\\INV_Misc_Book_09", settings = "Interface\\Icons\\Trade_Engineering" }
+local ICONS = { cleanup = "Interface\\Icons\\INV_Crate_01", settings = "Interface\\Icons\\Trade_Engineering" }
 
 local function TabButton(f, entry, active)
     local ok, tab = pcall(CreateFrame, "Frame", nil, f, "LargeSideTabButtonTemplate")
@@ -117,7 +108,7 @@ end
 -- the Bag Buddy window: the game's portrait frame, 560 x 600, with the three bands of a page
 -- (UI.lua, docs/ui.md); opts go to ns.UI.Page
 function ns.CreateWindow(name, title, tab, opts)
-    -- "Bag Buddy - Make Room": the tab's name after the addon's
+    -- "Bag Buddy - Clean Up": the tab's name after the addon's
     for _, t in ipairs(TABS) do
         if t.key == tab then title = title .. " - " .. t.text end
     end
