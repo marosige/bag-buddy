@@ -37,7 +37,8 @@ end
 
 local function Slots(bag)
     if bag == KeyBag() then
-        -- (vision: the key bag is always open, under the reagent bag) only where the game has one
+        -- (vision: under the reagent bag; owner, 0.1.300: a setting, off) only where the game has one
+        if not ns.db.showKeyring then return 0 end
         if not (C_ActionBar and C_ActionBar.ShouldShowKeyring and C_ActionBar.ShouldShowKeyring()) then return 0 end
         local n = GetKeyRingSize and GetKeyRingSize()
         return tonumber(n) or C_Container.GetContainerNumSlots(bag) or 0
