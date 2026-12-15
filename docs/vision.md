@@ -70,7 +70,8 @@ goes to their bank for them, until you send it.
   when `C_ActionBar.ShouldShowKeyring()`). A hunter has nothing extra there: a quiver or ammo pouch
   is a bag in one of the four slots, the ammo itself sits in the character window (`CharacterAmmoSlot`).
 - The view of bags you are not carrying (other characters, bank): the header switches tabs (backpack,
-  bank, guild bank: shown only, never counted, it changes too fast) and characters (the text right of
+  bank, guild bank: shown only, never counted, it changes too fast; Forever has guild banks, but
+  the owner is in no guild, so it cannot be tested yet) and characters (the text right of
   the icon).
 
 ## Bank Buddy (full mode)
