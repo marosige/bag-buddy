@@ -65,9 +65,11 @@ local function Header(parent)
     h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
     h.owner = ns.UI.Text(h, "GameFontDisableSmall")
     h.owner:SetPoint("LEFT", h.name, "RIGHT", 8, 0)
-    h.edit = ns.UI.Button(h, "Edit", 54, 20)
+    -- (owner, 0.1.258: a small "..." in place of Edit) the pocket's menu
+    h.edit = ns.UI.Button(h, "...", 28, 20)
     h.edit:SetPoint("BOTTOMRIGHT", -2, 5)
     h.edit:SetScript("OnClick", function(self) if h.pocket then OpenMenu(self, h.pocket) end end)
+    ns.UI.Tooltip(h.edit, { "More", "Rename, add what you wear, dissolve. Right-click the name does the same." })
     h:SetScript("OnClick", function(self) if self.pocket then OpenMenu(self, self.pocket) end end)
     -- the loadouts it lives in: lit icons, a click switches one
     h.loadouts = {}
@@ -347,6 +349,9 @@ OpenMenu = function(owner, p)
         if not p.fixed then
             root:CreateButton("Rename", function() StaticPopup_Show("BAGBUDDY_RENAME_POCKET") end)
         end
+        if p.kind == "pouch" then
+            root:CreateButton("Add what you wear", function() ns.PocketAddWorn(p) end)
+        end
         if p.kind == "hoard" then
             root:CreateDivider()
             root:CreateTitle("Collect for")
@@ -567,7 +572,6 @@ local function Home(window)
     window.drops:HideFrom(1)
     ns.UI.Stack(window.content, frames)
     window.new:Hide()
-    window.worn:Hide()
 end
 
 Refresh = function(window)
@@ -627,7 +631,6 @@ Refresh = function(window)
     window.drops:HideFrom(nd + 1)
     ns.UI.Stack(window.content, frames)
     window.new:SetText("New " .. k.label)
-    window.worn:SetShown(kind == "pouch")
 end
 
 function ns.RefreshPockets()
@@ -751,12 +754,6 @@ function ns.PocketPanel(f, narrow, tabsOn)
         local k = f.kind
         ns.AskPocketName(k, function(name) ns.NewPocket(k, name) end)
     end)
-    f.worn = ns.UI.Button(f.footer, narrow and "What you wear" or "What you wear now", narrow and 130 or 160, 22)
-    f.worn:SetPoint("RIGHT", f.new, "LEFT", -6, 0)
-    f.worn:SetScript("OnClick", function()
-        ns.AskPocketName("pouch", function(name) ns.PocketFromWorn(name) end)
-    end)
-    ns.UI.Tooltip(f.worn, { "What you wear now", "A new pouch with the gear you are wearing: tick a loadout and Pack Bags takes it out for it." })
     if f.empty then f.empty:Hide() end
     table.insert(panels, f)
     function f:RefreshPockets() Refresh(self) end

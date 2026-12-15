@@ -294,16 +294,20 @@ function ns.PocketRemoveGroup(p, group)
 end
 
 -- "What you wear now": a Pouch of your equipped gear (not the shirt or the tabard)
-function ns.PocketFromWorn(name)
-    local p = ns.NewPocket("pouch", name or "What you wear now")
+-- the gear you are wearing into a pocket (owner, 0.1.258: from the pocket's menu, no button of its own)
+function ns.PocketAddWorn(p)
     for slot = 1, 18 do
-        if slot ~= 4 then
+        if slot ~= 4 then   -- (not the shirt)
             local id = GetInventoryItemID("player", slot)
             if id then p.items[id] = true end
         end
     end
     Changed()
     return p
+end
+
+function ns.PocketFromWorn(name)
+    return ns.PocketAddWorn(ns.NewPocket("pouch", name or "What you wear now"))
 end
 
 ---------------------------------------------------------------------------
