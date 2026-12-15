@@ -53,6 +53,32 @@ local function Replace(sortButton, name)
     return b
 end
 
+-- at the bank (owner): a red button with our icon and the words, so it is plain which one to press
+local function Labelled(sortButton, name)
+    local b = CreateFrame("Button", name, sortButton, "UIPanelButtonTemplate")
+    sortButton:SetAlpha(0)
+    sortButton:EnableMouse(false)
+    b:SetIgnoreParentAlpha(true)
+    b:SetSize(ns.PACK_WIDTH or 112, 24)
+    b:SetPoint("RIGHT", sortButton, "RIGHT")
+    b:SetFrameLevel(sortButton:GetFrameLevel() + 2)
+    b:SetText("Pack Bags")
+    local text = b:GetFontString()
+    if text then
+        text:ClearAllPoints()
+        text:SetPoint("CENTER", 9, 0)
+    end
+    local icon = b:CreateTexture(nil, "OVERLAY")
+    icon:SetTexture(ICON_PATH)
+    icon:SetSize(18, 18)
+    icon:SetPoint("LEFT", 6, 0)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
+    b:SetScript("OnEnter", Tooltip)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
 local function HideTooltip() GameTooltip:Hide() end
 
 -- a character's name in its class colour, with its class icon (and its realm when not yours)
@@ -146,7 +172,7 @@ local bagButton, bankButton
 local function SetupBank()
     local panel = _G.BankPanel
     if bankButton or not (panel and panel.AutoSortButton) then return end
-    bankButton = Replace(panel.AutoSortButton, "BagBuddyBankButton")
+    bankButton = Labelled(panel.AutoSortButton, "BagBuddyBankButton")
 end
 
 -- the combined bag when Bag Buddy runs it: our menu under its icon and title

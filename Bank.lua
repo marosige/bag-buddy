@@ -229,8 +229,13 @@ local SELLING = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Selling"
 local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
 local picker
 
+-- the row at the bank (owner): search box, "Pack for: <loadout>", and a button that says what it does
+local PACK_W, PICKER_W, ROW_GAP, EDGE = 112, 214, 8, 12
+
 local function ShowMode()
     if picker then picker:GenerateMenu() end
+    local button = _G.BagBuddyBankButton
+    if button then button:SetText(selling and "Sell Run" or "Pack Bags") end
 end
 
 -- the button's right-click menu (owner): picking a loadout switches to it and does the work at once:
@@ -280,23 +285,25 @@ end
 local function CreatePicker(bank)
     local ok, dd = pcall(CreateFrame, "DropdownButton", nil, bank, "WowStyle1DropdownTemplate")
     if not ok then return end
-    local width = 150
-    dd:SetWidth(width)
-    -- the row, like on the bags: search box, this picker, Pack Bags (which sits on the cleanup button)
+    dd:SetWidth(PICKER_W)
+    -- from the right: our button (it lies on the game's cleanup button, its right edge there), the
+    -- picker, the search box, moved left to make room
     local search = _G.BankItemSearchBox
     local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
-    local point, relativeTo, relativePoint, x, y
-    if search then point, relativeTo, relativePoint, x, y = search:GetPoint(1) end
-    if sort and type(x) == "number" then
-        search:SetPoint(point, relativeTo, relativePoint, x - width - 8, y)
-        dd:SetPoint("LEFT", search, "RIGHT", 8, 0)
+    local y
+    if search then y = select(5, search:GetPoint(1)) end
+    if sort and type(y) == "number" then
         sort:ClearAllPoints()
-        sort:SetPoint("LEFT", dd, "RIGHT", 8, -1)
+        sort:SetPoint("RIGHT", bank, "TOPRIGHT", -EDGE, y - 10)
+        dd:SetPoint("RIGHT", sort, "RIGHT", -(PACK_W + ROW_GAP), 0)
+        search:ClearAllPoints()
+        search:SetPoint("RIGHT", dd, "LEFT", -ROW_GAP, 0)
     elseif search then
         dd:SetPoint("RIGHT", search, "LEFT", -12, 0)
     else
         dd:SetPoint("TOPRIGHT", bank, "TOPRIGHT", -260, -30)
     end
+    ns.PACK_WIDTH = PACK_W
     dd:SetupMenu(function(_, root)
         for _, l in ipairs(ns.LOADOUTS) do
             root:CreateRadio(ns.LoadoutText(l),
@@ -314,7 +321,7 @@ local function CreatePicker(bank)
     end)
     dd:SetSelectionText(function() if selling then return SELLING end
         for _, l in ipairs(ns.LOADOUTS) do
-            if l.key == ns.LoadoutMode() then return ns.LoadoutText(l) end
+            if l.key == ns.LoadoutMode() then return "Pack for: " .. ns.LoadoutText(l) end
         end
     end)
     return dd
