@@ -778,6 +778,25 @@ def main():
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
     print("ok: pack bags and sell run")
 
+    # both sides full: a sell run swaps places (0.1.264: it banked only what fit, then took the
+    # items to sell out and left the bank's slots empty)
+    lua.execute("""
+        SIZES[0], SIZES[6] = 2, 2
+        for b = 0, 6 do BAGS[b] = {} end
+        BAGS[0][1] = { itemID = 929, count = 5 }
+        BAGS[0][2] = { itemID = 6948, count = 1 }
+        BAGS[6][1] = { itemID = 2589, count = 20 }
+        BAGS[6][2] = { itemID = 4775, count = 1 }
+    """)
+    ns.Pack("sell")
+    drive()
+    assert ids(0) == [2589, 4775] and ids(6) == [929, 6948], (ids(0), ids(6))
+    ns.Pack("pack")
+    drive()
+    assert ids(0) == [929, 6948] and ids(6) == [2589, 4775], (ids(0), ids(6))
+    lua.execute("SIZES[0], SIZES[6] = 6, 6")
+    print("ok: full bags and bank swap")
+
     # what you'd sell to a vendor: left in the bank for a raid, taken along questing and crafting
     def plan_pack(phase, mode):
         items = lua.table_from([lua.table(inBank=phase == "take", place="sell", sellTo="vendor", group="junk", order=1),

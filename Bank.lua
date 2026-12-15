@@ -5,6 +5,9 @@ and the bank's search box over its items.
              loadout wants comes out, as much as the free space you keep allows; then both are sorted.
   Selling    (the picker) everything to sell comes out, what you carry goes in; the bags are sorted
              with auction items from the top and vendor items from the bottom.
+  Both first swap what goes in with what comes out (a full side does not stop them; with full bags
+  what you only take along to sell makes way for what the loadout carries), then use empty slots,
+  and go round again while anything moved.
   After a sell run or a Crafting pack your Hearthstone, camp things, tools and active quest items lie
   at the top left of the bank.
 Items are only moved into empty slots, never sold or deleted. What
@@ -18,6 +21,14 @@ local TIMEOUT = 4      -- seconds to wait for a locked item
 local SETTLE = 0.8     -- seconds for the server between two phases
 
 local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" } }
+-- (0.1.264: a sell run with a full bank banked only a few things, then took the items to sell out
+-- and left bank slots empty) first what can swap places directly (a full side does not matter),
+-- then each way into empty slots; the round again while anything moved
+local STEPS = { "swap", 1, 2 }
+local ROUNDS = 3
+
+-- a sell run instead of Pack Bags (this visit only; Bank Buddy's picker)
+local selling = false
 
 ---------------------------------------------------------------------------
 -- The plan of one phase (pure). items: entries decided together (ns.Decide) with inBank set;
@@ -64,6 +75,44 @@ function ns.PlanPack(phase, items, room, mode)
     return moves
 end
 
+-- the pairs that swap places (pure): what goes into the bank with what comes out of it, the most
+-- important of each first; only items in plain bags (a bank item may not fit a special one)
+local ENDLESS = { bags = math.huge, bank = math.huge, keepFree = 0 }
+function ns.PlanSwaps(action, items, mode)
+    local phases = PHASES[action] or PHASES.pack
+    local into, out = {}, {}
+    for _, e in ipairs(ns.PlanPack(phases[1], items, ENDLESS, mode)) do
+        if e.plain ~= false then table.insert(into, e) end
+    end
+    for _, e in ipairs(ns.PlanPack(phases[2], items, ENDLESS, mode)) do
+        if e.plain ~= false then table.insert(out, e) end
+    end
+    local pairs_ = {}
+    for i = 1, math.min(#into, #out) do pairs_[i] = { into[i], out[i] } end
+    -- Pack Bags with full bags: what you only take along to get rid of makes way for what the
+    -- loadout carries, still in the bank
+    if action == "pack" and #out > #into then
+        local spare, going = {}, {}
+        for _, e in ipairs(into) do going[e] = true end
+        for _, e in ipairs(items) do
+            local rubbish = e.discard or (e.place == "sell" and e.sellTo ~= "ah")
+            if not e.inBank and rubbish and not going[e] and e.plain ~= false and not e.refused then
+                table.insert(spare, e)
+            end
+        end
+        local n = #pairs_
+        for i = #into + 1, #out do
+            local wanted = out[i]
+            if wanted.discard or (wanted.place == "sell" and wanted.sellTo ~= "ah") then break end
+            local give = table.remove(spare)
+            if not give then break end
+            n = n + 1
+            pairs_[n] = { give, wanted }
+        end
+    end
+    return pairs_
+end
+
 ---------------------------------------------------------------------------
 -- Reading and moving
 ---------------------------------------------------------------------------
@@ -85,6 +134,7 @@ local function Read(bankType)
                     local e = ns.ReadEntry(bag, slot)
                     if e then
                         e.inBank = bank
+                        e.plain = plain
                         table.insert(entries, e)
                     elseif plain then
                         table.insert(empty[bank], { bag = bag, slot = slot })
@@ -153,8 +203,15 @@ function ns.UpdatePackPreview()
             keepFree = math.ceil(total * ns.FreePercent() / 100) }
         local mode = ns.LoadoutMode()
         local phases = PHASES[action]
-        local first = ns.PlanPack(phases[1], entries, room, mode)
         local moved, out = {}, {}
+        for _, pair in ipairs(ns.PlanSwaps(action, entries, mode)) do
+            for _, e in ipairs(pair) do
+                moved[e] = true
+                out[e.bag .. ":" .. e.slot] = true
+                e.inBank = not e.inBank
+            end
+        end
+        local first = ns.PlanPack(phases[1], entries, room, mode)
         local toBank = 0
         for _, e in ipairs(first) do
             moved[e] = true
@@ -176,19 +233,36 @@ function ns.WillMove(bag, slot)
 end
 
 local function Plan()
-    local phase = PHASES[run.action][run.phase]
-    if not phase then return Done() end
-    local entries, empty, total = Read(run.bankType)
-    local moves = ns.PlanPack(phase, entries, {
-        bags = #empty[false], bank = #empty[true],
-        keepFree = math.ceil(total * ns.FreePercent() / 100),
-    }, ns.LoadoutMode())
-    run.queue = {}
-    for _, e in ipairs(moves) do
-        local to = table.remove(empty[not e.inBank], 1)
-        if not to then break end
-        table.insert(run.queue, { from = e, to = to })
+    local step = STEPS[run.phase]
+    if not step then
+        -- the round again while it still moved something (what freed a slot on one side)
+        if run.moves > 0 and run.round < ROUNDS then
+            run.round, run.phase, run.moves = run.round + 1, 1, 0
+            step = STEPS[1]
+        else
+            return Done()
+        end
     end
+    local entries, empty, total = Read(run.bankType)
+    run.queue = {}
+    if step == "swap" then
+        for _, pair in ipairs(ns.PlanSwaps(run.action, entries, ns.LoadoutMode())) do
+            local a, b = pair[1], pair[2]
+            table.insert(run.queue, { from = a, to = { bag = b.bag, slot = b.slot }, with = b })
+        end
+    else
+        local moves = ns.PlanPack(PHASES[run.action][step], entries, {
+            bags = #empty[false], bank = #empty[true],
+            keepFree = math.ceil(total * ns.FreePercent() / 100),
+        }, ns.LoadoutMode())
+        for _, e in ipairs(moves) do
+            local to = table.remove(empty[not e.inBank], 1)
+            if not to then break end
+            table.insert(run.queue, { from = e, to = to })
+        end
+    end
+    run.planned = #run.queue
+    run.moves = run.moves + #run.queue
 end
 
 local function Step()
@@ -200,13 +274,15 @@ local function Step()
     if not move then
         run.queue = nil
         run.phase = run.phase + 1
-        run.wait = SETTLE
+        run.wait = (run.planned or 0) > 0 and SETTLE or 0
         return
     end
     local e = move.from
     local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
     if not info or info.itemID ~= e.itemID then return end
-    if info.isLocked then
+    local other = move.with and C_Container.GetContainerItemInfo(move.to.bag, move.to.slot)
+    if move.with and (not other or other.itemID ~= move.with.itemID) then return end
+    if info.isLocked or (other and other.isLocked) then
         run.locked = (run.locked or 0) + STEP
         if run.locked > TIMEOUT then return Stop("items stay locked") end
         table.insert(run.queue, 1, move)
@@ -215,6 +291,16 @@ local function Step()
     run.locked = 0
     C_Container.PickupContainerItem(e.bag, e.slot)
     C_Container.PickupContainerItem(move.to.bag, move.to.slot)
+    if move.with then
+        -- (a swap: the other item is on the cursor now, into the first one's slot)
+        if CursorHasItem() then C_Container.PickupContainerItem(e.bag, e.slot) end
+        if CursorHasItem() then
+            ClearCursor()
+        else
+            run.out, run.back = run.out + 1, run.back + 1
+        end
+        return
+    end
     if CursorHasItem() then
         ClearCursor()
     elseif e.inBank then
@@ -250,7 +336,7 @@ function ns.Pack(action)
         tipShown = true
         ns.Print("tip: open your profession windows once, so Bag Buddy knows which materials your recipes still need.")
     end
-    run = { action = action, phase = 1, bankType = ns.ActiveBankType(), wait = 0, out = 0, back = 0 }
+    run = { action = action, phase = 1, round = 1, moves = 0, bankType = ns.ActiveBankType(), wait = 0, out = 0, back = 0 }
     driver:SetScript("OnUpdate", OnUpdate)
 end
 
@@ -259,8 +345,7 @@ end
 ---------------------------------------------------------------------------
 
 -- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
--- visit only; the loadout is the saved one.
-local selling = false
+-- visit only; the loadout is the saved one. (`selling` is declared at the top)
 local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Sell Run"
 local picker
 
@@ -273,7 +358,6 @@ local function ShowMode()
     if ns.RefreshBankBuddyTop then ns.RefreshBankBuddyTop() end
 end
 
--- a sell run instead of Pack Bags (this visit only; Bank Buddy's picker)
 function ns.BankSelling() return selling end
 function ns.SetBankSelling(on)
     selling = on and true or false
