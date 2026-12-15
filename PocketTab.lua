@@ -586,6 +586,34 @@ local function SetIntro(window, kind, name, about)
     intro.name:SetPoint("TOPLEFT", intro.icon, "TOPRIGHT", 10, -1)
 end
 
+-- a ribbon on a frame (owner, 0.1.280): clear on the left, the colour towards the right (the tab), a
+-- line above and below; a = how strong at the right end
+local GOLD = { 1, 0.82, 0 }
+local function Band(tex, c, a)
+    if tex.SetGradient and CreateColor then
+        tex:SetColorTexture(1, 1, 1, 1)
+        tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
+    else
+        tex:SetColorTexture(c[1], c[2], c[3], a / 2)
+    end
+end
+local function Ribbon(frame, c)
+    local r = frame:CreateTexture(nil, "BACKGROUND")
+    r:SetPoint("TOPLEFT", 0, -3)
+    r:SetPoint("BOTTOMRIGHT", 0, 3)
+    Band(r, c, 0.3)
+    local parts = { r }
+    for _, side in ipairs({ "TOP", "BOTTOM" }) do
+        local line = frame:CreateTexture(nil, "BORDER")
+        line:SetHeight(1)
+        line:SetPoint(side .. "LEFT", r, side .. "LEFT")
+        line:SetPoint(side .. "RIGHT", r, side .. "RIGHT")
+        Band(line, c, 0.9)
+        table.insert(parts, line)
+    end
+    return parts
+end
+
 -- The home screen (owner, 0.1.252: when no kind is open): what pockets are, each kind with a line
 -- and how much it holds (a click opens it). (0.1.266: no settings here, the eyes do it)
 -- (owner, 0.1.280: with the tabs on the window's edge each row sits level with its tab, no icon of its
@@ -596,26 +624,7 @@ local function KindRow(window, entry)
     local c = ns.POCKET_KIND[entry.key].color
     if beside then
         row:SetFrameLevel(window:GetFrameLevel() + 20)
-        -- the ribbon: clear on the left, the kind's colour towards the tab, a line above and below
-        local function Band(tex, a)
-            if tex.SetGradient and CreateColor then
-                tex:SetColorTexture(1, 1, 1, 1)
-                tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
-            else
-                tex:SetColorTexture(c[1], c[2], c[3], a / 2)
-            end
-        end
-        row.ribbon = row:CreateTexture(nil, "BACKGROUND")
-        row.ribbon:SetPoint("TOPLEFT", 0, -3)
-        row.ribbon:SetPoint("BOTTOMRIGHT", 0, 3)
-        Band(row.ribbon, 0.3)
-        for _, side in ipairs({ "TOP", "BOTTOM" }) do
-            local line = row:CreateTexture(nil, "BORDER")
-            line:SetHeight(1)
-            line:SetPoint(side .. "LEFT", row.ribbon, side .. "LEFT")
-            line:SetPoint(side .. "RIGHT", row.ribbon, side .. "RIGHT")
-            Band(line, 0.9)
-        end
+        Ribbon(row, c)
     else
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(28, 28)
@@ -687,6 +696,21 @@ local function Home(window)
     window.headers:HideFrom(1)
     window.rows:HideFrom(1)
     window.drops:HideFrom(1)
+    -- (owner, 0.1.283) "Rules" on a gold ribbon level with the home tab, like the kinds below it
+    local home = window.tabsOn and window.tabs[1]
+    local intro = window.intro
+    if home then
+        table.remove(frames, 1)
+        intro.ribbon = intro.ribbon or Ribbon(intro, GOLD)
+        for _, part in ipairs(intro.ribbon) do part:Show() end
+        intro:SetParent(window)
+        intro:SetFrameLevel(window:GetFrameLevel() + 20)
+        local left, tabLeft = tonumber(window.content:GetLeft()), tonumber(home:GetLeft())
+        intro:SetWidth((left and tabLeft) and (tabLeft - left) or (width + 24))
+        intro:ClearAllPoints()
+        intro:SetPoint("RIGHT", home, "LEFT", 2, 0)
+        intro:Show()
+    end
     ns.UI.Stack(window.content, frames)
     window.new:Hide()
 end
@@ -705,6 +729,11 @@ Refresh = function(window)
 
     local frames = {}
     SetIntro(window, kind, ns.PocketKindText(kind, k.plural), k.about)
+    -- (back in the list, off the ribbon of the home screen)
+    if window.intro:GetParent() ~= window.content then
+        window.intro:SetParent(window.content)
+        for _, part in ipairs(window.intro.ribbon or {}) do part:Hide() end
+    end
     table.insert(frames, window.intro)
 
     local nh, nr, nd = 0, 0, 0
@@ -780,10 +809,17 @@ local function SideTab(f, parent, entry)
         -- (owner, 0.1.278) no frame: the tab's background a little in the kind's colour, and the
         -- selected glow in it; the home tab keeps the game's gold
         local k = kind and ns.POCKET_KIND[kind]
+        -- (owner, 0.1.283) behind the picture the same as the ribbon beside it: the colour over the
+        -- dark, the rim in it
+        local c = k and k.color or GOLD
+        local wash = tab:CreateTexture(nil, "BORDER")
+        wash:SetPoint("TOPLEFT", 5, -5)
+        wash:SetPoint("BOTTOMRIGHT", -5, 5)
+        wash:SetColorTexture(c[1], c[2], c[3], 0.3)
         if k then
-            local c = k.color
             if tab.Background then
-                tab.Background:SetVertexColor(0.55 + c[1] * 0.45, 0.55 + c[2] * 0.45, 0.55 + c[3] * 0.45)
+                if tab.Background.SetDesaturated then tab.Background:SetDesaturated(true) end
+                tab.Background:SetVertexColor(c[1], c[2], c[3])
             end
             for _, glow in ipairs({ tab.SelectedTexture, tab.TabGlow }) do
                 if glow.SetDesaturated then glow:SetDesaturated(true) end
