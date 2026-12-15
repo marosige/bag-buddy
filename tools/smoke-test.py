@@ -1429,10 +1429,17 @@ def main():
     days = lua.table_from({100: lua.table(10, 5), 99: lua.table(8, 5), 98: lua.table(8, 5), 97: lua.table(9, 5)})
     mood = ns.PriceMood(days, 100)
     assert abs(mood[0] - 10 / 8) < 1e-9 and mood[1] == 8, mood
-    assert ns.PriceMood(days, 101) is None, "no scan today"
+    trend = ns.PriceMood(days, 101)
+    assert trend[2] == "trend" and trend[0] > 0, trend
+    assert ns.PriceMood(lua.table_from({100: lua.table(10, 5)}), 101) is None, "one day: no mood"
     assert tasks(sell=12, discard=1) == [("discard", "yellow"), ("sell", "green")]
     assert tasks(sell=12, at="vendor") == []
     town = ("bank", "auction", "mail", "vendor")
+    # what waits in the bank for the auction house: bank, then auction, one line
+    assert tasks(sellAH=3, bankAH=30, here=town, scanAge=3600) == [("auctionrun", "green")], \
+        tasks(sellAH=3, bankAH=30, here=town, scanAge=3600)
+    assert tasks(bankAH=30, here=town, scanAge=3600, ahMood="low") == [("auctionrun", "grey")]
+    assert tasks(bankAH=3, scanAge=3600) == [], "far from town, a few: not yet"
     assert tasks(discard=1, bank=3, sell=2, sellAH=2, here=town) == \
         [("bank", "green"), ("sell", "green"), ("auction", "green"), ("scan", "grey"), ("discard", "yellow")], \
         tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)

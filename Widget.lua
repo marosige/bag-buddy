@@ -50,10 +50,22 @@ end
 -- mail, auction = true: there is one here }, at = the window open now ("bank" | "vendor" | "mail" |
 -- "auction" | nil). Each task: key, text, colour, tip, place (where it is done, nil = anywhere), open
 -- (a window to open on a click). (owner, 0.1.313) What you can do here comes first.
-local function Mood(mood)
-    if mood == "high" then return " Today's scan: they sell for more than usual, a good day for it." end
-    if mood == "low" then return " Today's scan: they sell for less than usual. Waiting a few days may pay." end
-    return ""
+-- (owner, 0.1.321) the price note: from today's scan when there is one, else from the trend of the
+-- scans before (a fresh scan says it for sure)
+local function Mood(mood, source)
+    if not mood then return "" end
+    if source == "today" then
+        if mood == "high" then return "\nToday's scan: they sell for more than usual, a good day for it." end
+        if mood == "low" then return "\nToday's scan: they sell for less than usual. Waiting a few days may pay." end
+        return "\nToday's scan: prices as usual."
+    end
+    if mood == "high" then return "\nThe last scans: prices are going up. A fresh scan tells for sure." end
+    if mood == "low" then return "\nThe last scans: prices are going down. A fresh scan tells for sure." end
+    return "\nThe last scans: prices as usual. A fresh scan tells for sure."
+end
+
+local function MoodText(mood)
+    return mood == "high" and " (prices up)" or mood == "low" and " (prices down)" or ""
 end
 
 function ns.WidgetTasks(s)
@@ -74,7 +86,7 @@ function ns.WidgetTasks(s)
         if ah > 0 and s.at ~= "auction" then
             table.insert(ways, { key = "auction", place = "auction",
                 text = full and "Bags full: sell at the auction house" or "Sell at the auction house: few free slots",
-                tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood) })
+                tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
         if s.bank > 0 and s.at ~= "bank" then
             table.insert(ways, { key = "bank", place = "bank",
@@ -110,14 +122,23 @@ function ns.WidgetTasks(s)
                 text = here.vendor and "Sell to a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
                 tip = items(vendor) .. " things for a vendor." })
         end
-        if ah > 0 and here.auction and s.at ~= "auction" then
-            -- (owner, 0.1.313) whether today is a good day for it, from the scans
-            local low = s.ahMood == "low"
+        -- (owner, 0.1.321) what waits in the bank for the auction house: two steps, one line. Pack
+        -- Bags' Sell Run takes it out, then the auction house; what you carry goes along
+        local banked = s.bankAH or 0
+        local low = s.ahMood == "low"
+        if banked > 0 and s.at ~= "auction" and (here.auction or here.bank or banked >= MANY_TO_SELL) then
+            local all = banked + ah
+            Add({ key = "auctionrun", colour = low and "grey" or "green", place = "bank",
+                text = (s.at == "bank" and "Sell Run here: " or "Bank, then auction: ")
+                    .. Plural(all, "item", "items") .. MoodText(s.ahMood),
+                tip = "1. At the bank: pick Sell Run and press Pack Bags. It takes out "
+                    .. Plural(banked, "item", "items") .. " for the auction house.\n2. At the auction house: sell them"
+                    .. (ah > 0 and (" and the " .. ah .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) })
+        elseif ah > 0 and here.auction and s.at ~= "auction" then
+            -- (owner, 0.1.313) whether it is a good time for it, from the scans
             Add({ key = "auction", colour = low and "grey" or "green", place = "auction",
-                text = s.ahMood == "high" and ("Auction prices are up: sell " .. Plural(ah, "item", "items"))
-                    or low and "Auction prices are down: maybe wait"
-                    or ("Sell at auction: " .. Plural(ah, "item", "items")),
-                tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood) })
+                text = "Sell at auction: " .. Plural(ah, "item", "items") .. MoodText(s.ahMood),
+                tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
     end
     if s.at ~= "mail" then
@@ -226,7 +247,7 @@ local function Here()
 end
 
 local function State()
-    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bank = 0, discard = 0, send = {}, at = at,
+    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bank = 0, discard = 0, send = {}, at = at,
         scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here() }
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
@@ -237,7 +258,13 @@ local function State()
     local ahItems = {}
     local entries = ns.Evaluate(carried, nil, ns.RememberedBank())
     for _, e in ipairs(entries) do
-        if mine[e.bag] then
+        if not mine[e.bag] then
+            -- the remembered bank: what waits there for the auction house
+            if e.place == "sell" and e.sellTo == "ah" and not discard[e.itemID] then
+                s.bankAH = s.bankAH + 1
+                ahItems[e.itemID] = (ahItems[e.itemID] or 0) + (e.count or 1)
+            end
+        else
             if discard[e.itemID] then
                 s.discard = s.discard + 1
             elseif e.place == "sell" and e.sellTo == "ah" then
@@ -250,7 +277,7 @@ local function State()
             end
         end
     end
-    s.ahMood = s.sellAH > 0 and ns.AuctionMood and ns.AuctionMood(ahItems) or nil
+    if (s.sellAH + s.bankAH) > 0 and ns.AuctionMood then s.ahMood, s.ahSource = ns.AuctionMood(ahItems) end
     for _, p in ipairs(ns.MailPlan(entries, ns.db.chars or {})) do
         table.insert(s.send, { name = p.name, count = #p.items })
     end

@@ -201,15 +201,16 @@ function ns.AHPrice(itemID)
     return v or nil
 end
 
--- (pure; owner, 0.1.313) how today's price compares with the usual one: today's scan over the
--- weighted median of the days before it (3 at least), nil without a scan today
+-- (pure; owner, 0.1.313, 0.1.321) how the price now compares with the usual one: ratio, usual,
+-- source. With a scan today: it over the weighted median of the days before ("today"); else the
+-- estimate (the trend followed) over the weighted median of all days ("trend"). 3 days at least
 function ns.PriceMood(days, today)
     local now = days[today]
-    if not (now and (now[1] or 0) > 0) then return nil end
+    local fresh = now and (now[1] or 0) > 0
     local pts, sum = {}, 0
     for day, rec in pairs(days) do
         local age = today - day
-        if age > 0 and age < KEEP_DAYS and (rec[1] or 0) > 0 then
+        if (fresh and age > 0 or not fresh and age >= 0) and age < KEEP_DAYS and (rec[1] or 0) > 0 then
             local w = 0.5 ^ (age / HALF_LIFE)
             table.insert(pts, { p = rec[1], w = w })
             sum = sum + w
@@ -222,26 +223,35 @@ function ns.PriceMood(days, today)
         acc = acc + q.w
         if acc >= sum / 2 then usual = q.p break end
     end
-    return now[1] / usual, usual
+    if fresh then return now[1] / usual, usual, "today" end
+    local estimate = ns.EstimatePrice(days, today)
+    if not estimate then return nil end
+    return estimate / usual, usual, "trend"
 end
 
-local HIGH, LOW = 1.15, 0.85
--- your auction items together: "high" | "low" | "normal", or nil when not known. items = { [itemID] = count }
+-- today's scan against the usual price; the trend moves less, so a smaller step counts
+local MOOD = { today = { 1.15, 0.85 }, trend = { 1.08, 0.92 } }
+-- your auction items together: "high" | "low" | "normal" (or nil when not known), and "today" when
+-- today's scan priced most of their worth, else "trend". items = { [itemID] = count }
 function ns.AuctionMood(items)
     local store = Store()
     if not store then return nil end
-    local today, now, usual = Today(), 0, 0
+    local today, now, usual, fresh = Today(), 0, 0, 0
     for itemID, count in pairs(items) do
         local days = store.items[itemID]
-        local ratio, base = days and ns.PriceMood(days, today)
+        local ratio, base, source
+        if days then ratio, base, source = ns.PriceMood(days, today) end
         if ratio then
             now = now + ratio * base * count
             usual = usual + base * count
+            if source == "today" then fresh = fresh + base * count end
         end
     end
     if usual <= 0 then return nil end
+    local source = fresh * 2 >= usual and "today" or "trend"
+    local high, low = MOOD[source][1], MOOD[source][2]
     local r = now / usual
-    return r >= HIGH and "high" or r <= LOW and "low" or "normal"
+    return r >= high and "high" or r <= low and "low" or "normal", source
 end
 
 function ns.LastAuctionScan()
