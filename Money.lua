@@ -93,8 +93,10 @@ end
 
 local shown = {}
 
+-- (owner, 0.1.294) on the bags only what is in the bags; at the bank everything
 local function Fill(w)
     local money, bags, bank = ns.Purse(w.key)
+    if w.bagsOnly then bank = 0 end
     w.text:SetText(money and ("|cff808080After selling:|r " .. ns.Money(money + bags + bank)) or "")
     local width = w.text:GetStringWidth()
     w:SetWidth(type(width) == "number" and math.max(1, width) or 200)
@@ -104,15 +106,17 @@ local function Tooltip(self)
     local money, bags, bank = ns.Purse(self.key)
     if not money then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-    GameTooltip:SetText("After selling everything")
+    local only = self.bagsOnly
+    GameTooltip:SetText(only and "After selling what is in your bags" or "After selling everything")
     GameTooltip:AddDoubleLine("From the bags", ns.Money(bags), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("From the bank", ns.Money(bank), 1, 0.82, 0, 1, 1, 1)
+    if not only then GameTooltip:AddDoubleLine("From the bank", ns.Money(bank), 1, 0.82, 0, 1, 1, 1) end
     if not self.key or self.key == ns.CharKey() then
         -- (owner, 0.1.266: Bank Buddy's bar of every way to sell is in here now)
         local p = ns.WorthParts()
+        local kv, ka = only and 0 or p.bank.vendor, only and 0 or p.bank.ah
         GameTooltip:AddLine(" ")
-        GameTooltip:AddDoubleLine("At a vendor", ns.Money(p.bags.vendor + p.bank.vendor), 1, 0.82, 0, 1, 1, 1)
-        GameTooltip:AddDoubleLine("At auction", ns.Money(p.bags.ah + p.bank.ah), 1, 0.82, 0, 1, 1, 1)
+        GameTooltip:AddDoubleLine("At a vendor", ns.Money(p.bags.vendor + kv), 1, 0.82, 0, 1, 1, 1)
+        GameTooltip:AddDoubleLine("At auction", ns.Money(p.bags.ah + ka), 1, 0.82, 0, 1, 1, 1)
     end
     GameTooltip:AddLine("Auction prices counted 20% less.", 0.5, 0.5, 0.5)
     GameTooltip:Show()
@@ -152,6 +156,7 @@ local function OnBagWindow(frame)
     local w = frame.bagBuddyWorth
     if not w then
         w = Widget(frame)
+        w.bagsOnly = true
         frame.bagBuddyWorth = w
         if combined and frame.MoneyFrame then
             w:SetPoint("LEFT", frame.MoneyFrame, "LEFT", 10, 0)
