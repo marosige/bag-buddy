@@ -19,6 +19,7 @@ ns.DEFAULTS = {
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
+    bagStart = "topleft",       -- where the combined bag starts: "topleft" (Bag Buddy) or "game" (bottom right)
     wantFree = 10,              -- Clean Up lists your cheapest things until this many bag slots would be free
     minimapAngle = 215,         -- where the minimap button sits, in degrees
 }

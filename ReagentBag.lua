@@ -1,6 +1,6 @@
 --[[
-Bag Buddy - the combined bag's layout (owner): filled from the top left, and the reagent bag inside
-it: its slots under the other bags' rows,
+Bag Buddy - the combined bag's layout (owner): filled from the top left (or, owner 0.1.233, from the
+bottom right like the game: db.bagStart = "game"), and the reagent bag inside it: its slots under the other bags' rows,
 half a row apart, and the game's own window for it (with its menu) kept out of sight. Only while Bag
 Buddy runs the bags.
 
@@ -70,12 +70,19 @@ local function Refresh()
     holder:SetShown(size > 0)
     local rows = math.max(1, math.ceil(size / COLUMNS))
     holder:SetHeight(rows * SIZE + (rows - 1) * SPACING)
+    local game = ns.db.bagStart == "game"
     for slot = 1, size do
         local b = Button(slot)
         local i = slot - 1
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", holder, "TOPLEFT",
-            (i % COLUMNS) * (SIZE + SPACING), -math.floor(i / COLUMNS) * (SIZE + SPACING))
+        if game then
+            -- the game's way: from the bottom right, to the left, rows upwards
+            b:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT",
+                -(i % COLUMNS) * (SIZE + SPACING), math.floor(i / COLUMNS) * (SIZE + SPACING))
+        else
+            b:SetPoint("TOPLEFT", holder, "TOPLEFT",
+                (i % COLUMNS) * (SIZE + SPACING), -math.floor(i / COLUMNS) * (SIZE + SPACING))
+        end
         b:Show()
         Fill(b, slot)
     end
@@ -119,7 +126,7 @@ local function Layout()
             table.insert(points, { x = x, y = y })
         end
     end
-    local moves = gamepad and {} or ns.TopLeftOffsets(points)
+    local moves = (gamepad or ns.db.bagStart == "game") and {} or ns.TopLeftOffsets(points)
     for i, item in ipairs(items) do
         local move = moves[i] or { x = 0, y = 0 }
         if item.AdjustPointsOffset then item:AdjustPointsOffset(move.x, move.y + extra) end

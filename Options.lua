@@ -32,6 +32,8 @@ local SETTINGS = {
         end },
     showCoin = { full = true, label = "Marks on your bags",
         about = function() return "Where each item goes, in its corner" end },
+    bagStart = { full = true, label = "Your bags start",
+        about = function() return "Where the first slot is. Open your bags again to see it" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
     packFor = { full = true, label = "Settings for",
@@ -66,7 +68,7 @@ for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. 
 -- the two pages: their window, the sentence at the top and their sections
 local PAGES = {
     settings = { window = "BagBuddySettingsWindow", top = "Only what applies to you is shown.", sections = {
-        { title = "Your bags", keys = { "bags", "showCoin", "showTooltip" } },
+        { title = "Your bags", keys = { "bags", "bagStart", "showCoin", "showTooltip" } },
         { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
         { title = "Auction house", keys = { "showAHPrice" } },
         { title = "Your gear", keys = { "gearRole" } },
@@ -93,6 +95,7 @@ local ICONS = {
     bags = { "Interface\\Icons\\INV_Misc_Bag_08" },
     showAHPrice = { "Interface\\Icons\\INV_Misc_Coin_02" },
     showCoin = Coin,
+    bagStart = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Bag_08" },
     ahShare = { "Interface\\Icons\\INV_Misc_Coin_02" },
     gearRole = { "Interface\\Icons\\INV_Sword_04" },
     showTooltip = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" },
@@ -158,6 +161,22 @@ local function BagsDropdown(parent, pick)
     end, function()
         for _, m in ipairs(MODES) do
             if m[1] == (ns.db.nextLevel or ns.Mode()) then return m[2] end
+        end
+    end)
+end
+
+local STARTS = { { "topleft", "Top left (Bag Buddy)" }, { "game", "Bottom right (the game's)" } }
+local function BagStartDropdown(parent)
+    return ns.UI.Dropdown(parent, 170, function(_, root)
+        for _, m in ipairs(STARTS) do
+            root:CreateRadio(m[2], function() return (ns.db.bagStart or "topleft") == m[1] end, function()
+                ns.db.bagStart = m[1]
+                ns.Fire("settings")
+            end)
+        end
+    end, function()
+        for _, m in ipairs(STARTS) do
+            if m[1] == (ns.db.bagStart or "topleft") then return m[2] end
         end
     end)
 end
@@ -417,6 +436,8 @@ local function Create(page)
                 end
             elseif key == "ahShare" then
                 Add(row, AHShareDropdown(row))
+            elseif key == "bagStart" then
+                Add(row, BagStartDropdown(row))
             elseif key == "gearRole" then
                 Add(row, GearDropdown(row))
             elseif key == "packFor" then
