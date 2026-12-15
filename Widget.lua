@@ -146,6 +146,7 @@ ns.WidgetState = State   -- (for the smoke test and /bab debug)
 ---------------------------------------------------------------------------
 
 local LINE_H, WIDTH = 16, 240
+local SHOWN = 2   -- lines that fit in the bar
 
 local widget, lines = nil, {}
 
@@ -272,20 +273,29 @@ function ns.RefreshWidget()
     if not on then return end
     local tasks = ns.WidgetTasks(State())
     if #tasks == 0 then tasks = { ALL_SET } end
-    -- the tasks, the most urgent on top, in the middle of the panel
-    Anchor(#tasks * LINE_H + 12)
-    local top = math.floor(((tonumber((widget:GetHeight())) or 0) - #tasks * LINE_H) / 2)
-    for i, t in ipairs(tasks) do
+    -- (owner, 0.1.312) the bar keeps its height: the two most urgent, then a grey "+N" bottom right
+    -- for the rest (its tooltip lists them)
+    local shown = math.min(#tasks, SHOWN)
+    Anchor(shown * LINE_H + 12)
+    local top = math.floor(((tonumber((widget:GetHeight())) or 0) - shown * LINE_H) / 2)
+    local rest = {}
+    for i = shown + 1, #tasks do table.insert(rest, tasks[i]) end
+    for i = 1, shown do
+        local t = tasks[i]
         local b = Line(i)
         b.task = t
         b.text:SetText(t.text)
         b.text:SetTextColor(Colour(t.colour))
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", widget, "TOPLEFT", 4, -top - (i - 1) * LINE_H)
-        b:SetPoint("RIGHT", widget, "RIGHT", -4, 0)
+        -- (the last line leaves room for the "+N")
+        b:SetPoint("RIGHT", widget, "RIGHT", (i == shown and #rest > 0) and -30 or -4, 0)
         b:Show()
     end
-    for i = #tasks + 1, #lines do lines[i]:Hide() end
+    for i = shown + 1, #lines do lines[i]:Hide() end
+    widget.more.rest = rest
+    widget.more.text:SetText("+" .. #rest)
+    widget.more:SetShown(#rest > 0)
 end
 
 local pending
@@ -324,6 +334,25 @@ local function Create()
         back:SetAllPoints()
         back:SetColorTexture(0.05, 0.05, 0.05, 1)
     end
+    -- "+N": the tasks that did not fit
+    local more = CreateFrame("Button", nil, widget)
+    more:SetSize(26, LINE_H)
+    more:SetPoint("BOTTOMRIGHT", -2, 3)
+    more:SetFrameLevel((tonumber((widget:GetFrameLevel())) or 60) + 2)
+    more.text = more:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    more.text:SetPoint("RIGHT", -2, 0)
+    more:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:SetText("Also to do")
+        for _, t in ipairs(self.rest or {}) do
+            local r, g, b = Colour(t.colour)
+            GameTooltip:AddLine("- " .. t.text, r, g, b, true)
+        end
+        GameTooltip:Show()
+    end)
+    more:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    more:Hide()
+    widget.more = more
     -- an opaque floor under the art, in case its middle lets the bar through
     local floor = widget:CreateTexture(nil, "BACKGROUND", nil, -4)
     floor:SetAllPoints()
