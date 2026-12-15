@@ -37,15 +37,13 @@ function ns.PlanPack(phase, items, room, mode)
     for _, e in ipairs(items) do
         local go
         if phase == "stash" then
-            go = not e.inBank and not (ns.InReagentBag and ns.InReagentBag(e))
-                and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e))
-                    or (mode == "craft" and ActiveQuest(e)))
+            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e))
+                or (mode == "craft" and ActiveQuest(e)))
         elseif phase == "take" then
             go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (not raid and Rubbish(e))
                 or (mode ~= "craft" and ActiveQuest(e)))
         elseif phase == "clear" then
-            go = not e.inBank and not (ns.InReagentBag and ns.InReagentBag(e))
-                and (e.place == "bags" or e.place == "bank" or ActiveQuest(e))
+            go = not e.inBank and (e.place == "bags" or e.place == "bank" or ActiveQuest(e))
         elseif phase == "fetch" then
             go = e.inBank and e.place == "sell"
         end
