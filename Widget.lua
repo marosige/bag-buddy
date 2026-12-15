@@ -219,6 +219,15 @@ local function GameSlots(hide)
         b:EnableMouse(not hide)
     end
     Dividers(hide and 0 or 1)
+    -- (owner, 0.1.308) the bag bar's frame around the backpack alone: the widget is a bar of its own
+    local bar, backpack = _G.BagsBar, _G.MainMenuBarBackpackButton
+    local art = bar and bar.BorderArt
+    if art and backpack then
+        local around = hide and backpack or bar
+        art:ClearAllPoints()
+        art:SetPoint("TOPLEFT", around, "TOPLEFT", -6, 6)
+        art:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 5, -5)
+    end
 end
 
 -- where the hidden slots were: from the leftmost one to the backpack (nil: not known)
@@ -231,8 +240,10 @@ local function SlotsLeft()
     return left
 end
 
--- (owner, 0.1.307: a panel of its own, part of the action bar) over the place of the hidden slots,
--- from the leftmost of them to the backpack, bottoms level, as tall as the backpack or more
+-- (owner, 0.1.307-308: a bar of its own, as if Blizzard had put it there) where the hidden slots
+-- were, from the leftmost of them to the backpack, a gap between the two frames, bottoms level, as
+-- tall as the backpack or more
+local GAP = 16   -- between our frame and the bag bar's (each reaches 6 to 8 px outside)
 local function Anchor(height)
     widget:ClearAllPoints()
     local backpack = _G.MainMenuBarBackpackButton
@@ -240,10 +251,10 @@ local function Anchor(height)
     if backpack and backpack:IsVisible() then
         local right = tonumber((backpack:GetLeft()))
         local left = SlotsLeft()
-        if left and right and right - left > 120 then width = right - left - 4 end
+        if left and right and right - left > 120 then width = right - left - GAP end
         local h = tonumber((backpack:GetHeight())) or 0
         widget:SetSize(width, math.max(height, h))
-        widget:SetPoint("BOTTOMRIGHT", backpack, "BOTTOMLEFT", -4, 0)
+        widget:SetPoint("BOTTOMRIGHT", backpack, "BOTTOMLEFT", -GAP, 0)
     else
         widget:SetSize(width, height)
         widget:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 12)
@@ -291,27 +302,30 @@ end
 local function Create()
     widget = CreateFrame("Frame", "BagBuddyWidget", UIParent)
     widget:SetSize(WIDTH, LINE_H)
-    widget:SetFrameStrata("MEDIUM")
-    widget:SetFrameLevel(60)
+    -- over the bag bar (its strata, above its level)
+    local bar = _G.BagsBar
+    widget:SetFrameStrata(bar and bar.GetFrameStrata and bar:GetFrameStrata() or "MEDIUM")
+    widget:SetFrameLevel((bar and tonumber((bar:GetFrameLevel())) or 52) + 10)
     widget:Hide()
-    -- the panel (owner, 0.1.307): dark, framed like the game's tooltips and the card on the rule
-    -- tabs, the frame in the bar's bronze; it covers the bar's empty slot frames behind it
-    local ok = pcall(function()
-        widget.panel = CreateFrame("Frame", nil, widget, "TooltipBackdropTemplate")
-    end)
-    if ok and widget.panel then
-        widget.panel:SetAllPoints()
-        widget.panel:SetFrameLevel(widget:GetFrameLevel())
-        local nine = widget.panel.NineSlice
-        if type(nine) == "table" and nine.SetCenterColor then
-            nine:SetCenterColor(0.04, 0.03, 0.02, 0.96)
-            nine:SetBorderColor(0.75, 0.6, 0.35, 1)
-        end
+    -- (owner, 0.1.308) the micro menu's own frame and background (Camelot MainMenuBarMicroMenu.xml):
+    -- the action bar frame around it, the icon frame background behind; above the bag bar, so
+    -- nothing of it shows through
+    local back = widget:CreateTexture(nil, "BACKGROUND", nil, -3)
+    local border = widget:CreateTexture(nil, "BACKGROUND", nil, -2)
+    border:SetPoint("TOPLEFT", -8, 8)
+    border:SetPoint("BOTTOMRIGHT", 8, -8)
+    if not ns.SetAtlas(border, "UI-HUD-ActionBar-Frame") then border:Hide() end
+    if ns.SetAtlas(back, "UI-HUD-ActionBar-IconFrame-Background") then
+        back:SetPoint("TOPLEFT", border, "TOPLEFT", -13, 0)
+        back:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", 14, 4)
     else
-        local bg = widget:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.04, 0.03, 0.02, 0.96)
+        back:SetAllPoints()
+        back:SetColorTexture(0.05, 0.05, 0.05, 1)
     end
+    -- an opaque floor under the art, in case its middle lets the bar through
+    local floor = widget:CreateTexture(nil, "BACKGROUND", nil, -4)
+    floor:SetAllPoints()
+    floor:SetColorTexture(0.03, 0.03, 0.03, 1)
 end
 
 local PLACES = {
