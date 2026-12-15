@@ -40,7 +40,8 @@ ns.POCKET_KINDS = {
     { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 },        -- silver
       badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
       about = "Never sold, never thrown away: it stays where it is." },
-    { key = "trade", label = "Sell", plural = "Sell", color = { 1, 0.82, 0.2 },      -- gold
+    -- (owner, 0.1.274: what you sell is needed in no loadout: always on, no loadout icons)
+    { key = "trade", label = "Sell", plural = "Sell", color = { 1, 0.82, 0.2 }, always = true,      -- gold
       badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },
       about = "Always sold, at a vendor or at auction, even what Bag Buddy would keep." },
 }
@@ -94,6 +95,12 @@ function ns.SetPocketIcon(tex, kind)
     frame:Show()
 end
 
+-- a list that counts in every loadout (Sell)
+function ns.PocketAlways(p)
+    local k = p and ns.POCKET_KIND[p.kind]
+    return k ~= nil and k.always == true
+end
+
 -- the kind's name in its colour
 function ns.PocketKindText(kind, text)
     local k = ns.POCKET_KIND[kind]
@@ -113,7 +120,7 @@ function ns.PocketVerdict(pockets, itemID, group, mode)
     for _, p in ipairs(pockets or {}) do
         local level = p.items[itemID] and 2 or (group and p.groups[group]) and 1 or nil
         if level then
-            local live = p.live[mode] == true
+            local live = p.live[mode] == true or ns.PocketAlways(p)
             if p.kind == "coffer" then
                 if live and not coffer then coffer = p end
             else
@@ -202,7 +209,7 @@ function ns.PocketOfKind(pockets, kind, itemID, group, mode)
     for _, p in ipairs(pockets or {}) do
         if p.kind == kind and (p.items[itemID] or (group and p.groups[group])) then
             found = true
-            if p.live[mode] then live = true end
+            if p.live[mode] or ns.PocketAlways(p) then live = true end
         end
     end
     return found, live

@@ -614,7 +614,9 @@ Refresh = function(window)
         -- (a Send list: whom, when its name does not say it)
         local to = p.kind == "hoard" and (p.owner and ns.Context().Name(p.owner) or "no one yet")
         h.owner:SetText(to and to ~= p.name and ("to " .. to) or "")
+        local always = ns.PocketAlways(p)
         for _, b in ipairs(h.loadouts) do
+            b:SetShown(not always)
             local on = p.live[b.key] == true
             b.tex:SetDesaturated(not on)
             b.tex:SetAlpha(on and 1 or 0.35)

@@ -549,6 +549,7 @@ def main():
     assert placed(e, pockets=[pocket("hoard", [2589], owner="Bob")]) == "send" and e.sendTo == "Bob" and e.sendName, "sent to a friend"
     assert placed(item(itemID=2589, cls=7, sub=5, quality=1), pockets=[pocket("trade", [2589])]) == "sell"
     assert placed(cloth(), pockets=[pocket("stash", [2589], live=["raid"])]) == "sell", "not living here"
+    assert placed(item(itemID=2589, cls=7, sub=5, quality=1), pockets=[pocket("trade", [2589], live=[])]) == "sell", "Sell counts in every loadout"
     # the item beats its category; a Pouch beats the put-away kinds at the same level
     e0 = cloth(); decide(ctx(), e0); grp = e0.group
     assert placed(cloth(), pockets=[pocket("stash", groups=[grp]), pocket("trade", [2589])]) == "sell"
