@@ -28,7 +28,7 @@ local ADDON, ns = ...
 ns.POCKET_KINDS = {
     { key = "pouch", label = "Carry", plural = "Carry", color = { 0.2, 0.85, 0.8 },           -- teal
       badges = { "Interface\\Buttons\\Button-Backpack-Up" },
-      about = "Takes it out of the bank into your bags, for the loadouts you tick." },
+      about = "In your bags for the loadouts you light, in the bank for the others: one list for both." },
     { key = "stash", label = "Bank", plural = "Bank", color = { 0.85, 0.65, 0.4 },          -- sand
       badges = { "Interface\\Minimap\\Tracking\\Banker" },
       about = "Puts it into the bank at every bank visit: yours, but never carried." },

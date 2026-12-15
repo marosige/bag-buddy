@@ -1411,6 +1411,14 @@ def main():
     assert ns.ReagentHeight() == 0
     g.SIZES[5] = 14
     g.REAGENT_BAG = 5
+    # (owner, 0.1.322) one Carry list is both sides: lit loadouts carry it, the others bank it
+    craft = lua.table_from({"kind": "pouch", "name": "Crafting", "items": lua.table_from({2589: True}),
+                            "groups": lua.table(), "live": lua.table_from({"craft": True})})
+    pl = lua.table_from([craft])
+    for mode, place in (("craft", "bags"), ("quest", "bank"), ("raid", "bank")):
+        e = lua.table_from({"itemID": 2589, "group": "tradegoods", "place": "sell"})
+        assert ns.ApplyPockets(e, lua.table_from({"pockets": pl, "mode": mode}))
+        assert e.place == place, (mode, e.place)
     # the widget: bags nearly full -> one way out, the first you can take here; what is here first
     def tasks(here=(), **kw):
         st = dict(free=20, sell=0, sellAH=0, bank=0, discard=0, send=lua.table(), scanWanted=True,

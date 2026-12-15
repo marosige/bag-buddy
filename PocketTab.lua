@@ -113,8 +113,16 @@ local function Header(parent)
             local p = h.pocket
             if not p then return end
             tip:SetText(ns.LoadoutText(l))
-            tip:AddLine(p.live[l.key] and "On for this loadout. Click: off."
-                or "Off for this loadout. Click: on.", 1, 1, 1, true)
+            -- (owner, 0.1.322: lists for the bags and the bank are usually each other's mirror) a
+            -- Carry list says both sides: lit = in your bags, unlit = in the bank
+            local on = p.live[l.key]
+            if p.kind == "pouch" then
+                tip:AddLine(on and "In your bags in this loadout. Click: in the bank."
+                    or "In the bank in this loadout. Click: in your bags.", 1, 1, 1, true)
+            else
+                tip:AddLine(on and "On for this loadout. Click: off."
+                    or "Off for this loadout: Bag Buddy decides. Click: on.", 1, 1, 1, true)
+            end
         end)
         b.key = l.key
         h.loadouts[i] = b
