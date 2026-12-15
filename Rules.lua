@@ -1400,7 +1400,7 @@ local function MoneyText(money)
 end
 
 -- owner: our own two lines in place of the game's "Sell Price:", the name on the left and the money on
--- the right: "Sell Vendor" (what a vendor pays) and "Sell Auction" (what you get after the auction
+-- the right: "Vendor" (what a vendor pays) and "Auction" (what you get after the auction
 -- house's 5% cut), for the whole stack like the game's line ("x5"; with Shift for one item). Only
 -- for items with an auction price. Returns { { label, money } }
 function ns.PriceLines(itemID, count)
@@ -1410,8 +1410,8 @@ function ns.PriceLines(itemID, count)
     local suffix = (n > 1 and (" |cff66ccffx" .. n .. "|r") or "") .. ":"
     local lines = {}
     local vendor = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
-    if vendor and vendor > 0 then table.insert(lines, { "Sell Vendor" .. suffix, vendor * n }) end
-    table.insert(lines, { "Sell Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) })
+    if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
+    table.insert(lines, { "Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) })
     return lines
 end
 

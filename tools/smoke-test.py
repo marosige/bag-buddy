@@ -1111,8 +1111,8 @@ def main():
     lua.execute("""Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id) if id == 424242 then return 100 end end } } }
         ITEMS[424242] = { name = "Test Potion", class = 0, sub = 1, quality = 1, stack = 20, price = 20 }""")
     one, five = ns.PriceLines(424242, 1), ns.PriceLines(424242, 5)
-    assert [tuple(l.values()) for l in one.values()] == [("Sell Vendor:", 20), ("Sell Auction:", 95)], [tuple(l.values()) for l in one.values()]
-    assert [tuple(l.values()) for l in five.values()] == [("Sell Vendor |cff66ccffx5|r:", 100), ("Sell Auction |cff66ccffx5|r:", 475)]
+    assert [tuple(l.values()) for l in one.values()] == [("Vendor:", 20), ("Auction:", 95)], [tuple(l.values()) for l in one.values()]
+    assert [tuple(l.values()) for l in five.values()] == [("Vendor |cff66ccffx5|r:", 100), ("Auction |cff66ccffx5|r:", 475)]
     # and the game's "Sell Price:" is left out where ours say it
     lua.execute("""GameTooltip = GameTooltip or {}
         GameTooltip.GetPrimaryTooltipData = function() return { id = 424242 } end""")
