@@ -1,5 +1,5 @@
 --[[
-Bag Buddy - at a vendor: a "Sell" button next to the vendor's filter, for everything Bag Buddy marked
+Bag Buddy - at a vendor: a "Sell <money>" button in the bottom bar, left of your money, for everything Bag Buddy marked
 with a coin (grey junk, and what you would sell to a vendor). One item every 0.12 s, only what is still
 in its slot; first it shows the list with what you get (db.confirmSell). With db.autoSell it sells
 them by itself as soon as the vendor window opens.
@@ -34,8 +34,9 @@ local function Update()
         if window then window:Hide() end
         return
     end
-    local list = ToSell()
-    button:SetText(#list > 0 and ("Sell (" .. #list .. ")") or "Sell")
+    local list, worth = ToSell()
+    button:SetText(#list > 0 and ("Sell " .. ns.Money(worth)) or "Sell")
+    button:SetWidth(math.max(70, button:GetTextWidth() + 28))
     button:SetEnabled(#list > 0 and not ns.IsDeleting())
 end
 
@@ -153,18 +154,20 @@ local function Setup()
     if button or not frame then return end
     button = CreateFrame("Button", "BagBuddySellButton", frame, "UIPanelButtonTemplate")
     button:SetSize(90, 22)
-    if frame.FilterDropdown then
-        button:SetPoint("RIGHT", frame.FilterDropdown, "LEFT", -10, 0)
+    -- the bottom bar, left of your money (owner, 0.1.226)
+    local money = _G.MerchantMoneyInset
+    if money then
+        button:SetPoint("RIGHT", money, "LEFT", -4, 0)
     else
-        button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -140, -31)
+        button:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -175, 5)
     end
     button:SetScript("OnClick", Sell)
     button:SetScript("OnEnter", function(self)
         local list, worth = ToSell()
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Sell")
         GameTooltip:AddLine("What Bag Buddy marked with a coin: junk, and what you would sell anyway.", 1, 1, 1, true)
-        if #list > 0 then GameTooltip:AddLine(#list .. " items, " .. ns.Money(worth), 1, 0.82, 0) end
+        if #list > 0 then GameTooltip:AddLine(#list == 1 and "1 item" or (#list .. " items"), 1, 0.82, 0) end
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
