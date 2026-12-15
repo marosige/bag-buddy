@@ -97,7 +97,7 @@ the top of its tab.
 | **Stash** | puts it into the bank at every bank visit; you keep it but never carry it | blue |
 | **Hoard** | collects it in the bank for later, or for another of your characters | bronze |
 | **Coffer** | never sold, never thrown away; stays where it is | purple |
-| *sell kind* (name to pick) | always sold, even what Bag Buddy would keep | gold |
+| **Trade Bag** | always sold (vendor or auction), even what Bag Buddy would keep | gold |
 
 - **Pouches** are many (the tab is a list you build): kits for a loadout or a purpose, e.g. a
   leatherworking pouch for Crafting, bear tank gear for Dungeons & Raids, cat gear for Questing, a
@@ -108,8 +108,16 @@ the top of its tab.
 - **Hoards** have an owner (whom you collect for): your other characters fill it with what they loot
   and do not need, and a mailbox offers to send it (the one brain above).
 - **Contents**: two drop slots, one for the item itself, one for its category (all leather).
-- **Conflicts**: a pocket naming the item beats one naming its category. A Coffer combines with the
-  others (an item can be in a Coffer and a Pouch).
+- **Loadouts** (owner, 0.1.220): a loadout is the pockets switched on in it plus Bag Buddy's own
+  settings (free slots, consumable slots). Questing, Dungeons & Raids and Crafting are built in; you
+  can add your own (PvP, Fishing). Every kind can have many pockets. Each pocket's header carries the
+  loadouts' icons: click one to light it, the pocket lives in that loadout. No other cross rules.
+  A new Pouch lives in none until you tick one; the put-away kinds live in all (untick one by one).
+  A Pouch not living in the loadout goes back to the bank; a put-away pocket not living in it leaves
+  the item to Bag Buddy.
+- **Conflicts** (living pockets only): a pocket naming the item beats one naming its category; at the
+  same level a Pouch beats the put-away kinds (what you take, you carry). A Coffer only protects and
+  combines with any other.
 - One click: everything of a pocket into the bank, into the bags, or dissolve it. No sub-pockets: the
   loadout ticks do that job.
 - In the bag view the pockets are discreet: a window beside the bags with tabs, a toggle (off by
