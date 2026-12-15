@@ -152,6 +152,22 @@ local function Verdicts()
     return by
 end
 
+-- money as the game draws it: its coin frame, or our text where the client lacks it
+local function Money(parent, name)
+    local ok, m = pcall(CreateFrame, "Frame", name, parent, "SmallMoneyFrameTemplate")
+    if ok and m and MoneyFrame_Update and MoneyFrame_SetType then
+        MoneyFrame_SetType(m, "STATIC")
+        function m:Set(copper) MoneyFrame_Update(self, copper) end
+        return m
+    end
+    m = CreateFrame("Frame", nil, parent)
+    m:SetSize(120, 16)
+    m.text = m:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    m.text:SetPoint("RIGHT")
+    function m:Set(copper) self.text:SetText(ns.Money(copper)) end
+    return m
+end
+
 local function Pages(layout)
     local slots = 0
     for _, tab in ipairs(layout and layout.tabs or {}) do slots = slots + (tab.size or 0) end
@@ -265,7 +281,19 @@ function Fill()
     window.empty:SetShown(layout == nil)
     -- the bottom: what selling would leave you (left), the money (right), of the one you look at
     local money = ns.Purse and ns.Purse(key)
-    window.money:SetText(money and ns.Money(money) or "")
+    window.money:SetShown(money ~= nil)
+    window.moneyBorder:SetShown(money ~= nil)
+    if money then window.money:Set(money) end
+    -- what the next bank bag costs (red when too dear); nothing to buy it with here
+    local cost = view.which ~= "bags" and layout and layout.cost
+    window.costText:SetShown(cost and true or false)
+    window.cost:SetShown(cost and true or false)
+    if cost then
+        window.cost:Set(cost)
+        if SetMoneyFrameColorByFrame and window.cost.GetName and window.cost:GetName() then
+            SetMoneyFrameColorByFrame(window.cost, money and money < cost and "red" or "white")
+        end
+    end
     if window.worth then
         window.worth.key = key
         window.worth:SetShown(ns.Full())
@@ -325,8 +353,19 @@ local function Create()
         f.worth = ns.SellAllWidget(f.items)
         f.worth:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 8)
     end
-    f.money = f.items:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    f.money:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 10)
+    local ok2, border = pcall(CreateFrame, "Frame", nil, f.items, "ThinGoldEdgeTemplate")
+    if not ok2 then border = CreateFrame("Frame", nil, f.items) end
+    border:SetSize(178, 19)
+    border:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 7)
+    f.moneyBorder = border
+    f.money = Money(f.items, "BagBuddyViewMoney")
+    f.money:SetPoint("RIGHT", border, "RIGHT")
+    f.money:SetFrameLevel(f.items:GetFrameLevel() + 5)
+    f.costText = f.items:CreateFontString(nil, "ARTWORK", "GameFontNormalMed3")
+    f.costText:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 101, 45)
+    f.costText:SetText(_G.COSTS_LABEL or "Cost:")
+    f.cost = Money(f.items, "BagBuddyViewCost")
+    f.cost:SetPoint("LEFT", f.costText, "RIGHT", 8, 0)
     f.empty = f.items:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     f.empty:SetPoint("CENTER", f, "CENTER", 0, 20)
     f.empty:SetText("Visit your bank once to see it here.")

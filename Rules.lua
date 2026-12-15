@@ -1012,7 +1012,10 @@ function ns.RememberBank()
         if slots > 0 then
             store.table[store.key] = list
             local max = C_Bank and C_Bank.FetchMaxNumBankTabs and C_Bank.FetchMaxNumBankTabs(store.type)
-            ns.db.bankTabs[store.key] = { tabs = tabs, max = max }
+            -- (what the next bank bag costs, for the remembered view)
+            local nxt = C_Bank and C_Bank.FetchNextPurchasableBankTabData
+                and C_Bank.FetchNextPurchasableBankTabData(store.type)
+            ns.db.bankTabs[store.key] = { tabs = tabs, max = max, cost = nxt and nxt.tabCost }
         end
     end
 end
@@ -1103,7 +1106,7 @@ function ns.BankLayout(which, key)
         end
         table.sort(tabs, function(a, b) return a.bag < b.bag end)
     end
-    return { tabs = tabs, max = shape and shape.max, items = items }
+    return { tabs = tabs, max = shape and shape.max, items = items, cost = shape and shape.cost }
 end
 
 -- the remembered bank as entries, or nil when it was never seen
