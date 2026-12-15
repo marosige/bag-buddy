@@ -58,7 +58,7 @@ def gavel(hx, hy, hl, hw, ex, ey, hand):
         d, u, v = rbox(x, y, hx, hy, across, hl, hw, 2.0)
         # the head's long axis: shade across it (v)
         col = cyl(v, hw, *WOOD)
-        if abs(u) > hl - 3.6: col = cyl(v, hw, *GOLD)
+        if abs(u) > hl * 0.7: col = cyl(v, hw, *GOLD)
         out.append((d, col))
         return out
     return parts
@@ -76,8 +76,28 @@ def layered(layers, x, y, rim=1.7):
         elif d <= rim: col = RIM
     return col + (255,) if col else (0, 0, 0, 0)
 
+# the auction house behind the mallet (owner): a plain grey house with two darker columns, so the
+# mallet stands out from any item picture
+def box(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+HOUSE = [(2, 11), (16, 2), (30, 11), (28, 11), (28, 27), (30, 27), (30, 30), (2, 30), (2, 27), (4, 27), (4, 11)]
+ROOF = [(2, 11), (16, 2), (30, 11)]
+COLUMNS = (box(5.5, 12.5, 9.5, 26.5), box(22.5, 12.5, 26.5, 26.5))
+
+def house(x, y):
+    d = polygon(HOUSE, x, y)
+    if d > 0:
+        return (30, 17, 6, 255) if d <= 1.6 else (0, 0, 0, 0)
+    if polygon(ROOF, x, y) <= 0 or y >= 27:
+        return (196, 192, 182, 255)                      # roof and step
+    if any(polygon(c, x, y) <= 0 for c in COLUMNS):
+        return (84, 80, 74, 255)
+    return (138, 133, 123, 255)
+
 def mallet(x, y):
-    return layered([gavel(12.5, 12.5, 12, 5.8, 29, 29, 2.8)], x, y)
+    front = layered([gavel(14.2, 17.6, 5.6, 3.0, 21.6, 25, 1.4)], x, y, 1.3)
+    return front if front[3] else house(x, y)
 
 def render(sample):
     rows = []
