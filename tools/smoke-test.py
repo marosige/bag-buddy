@@ -1036,6 +1036,7 @@ def main():
     assert any(e.kind == "room" and e.section == 3 for e in lst.values()), "least valuable things last"
     ns.SetKept(2589, True)
     ns.OpenSettings()
+    ns.OpenPacking()
     ns.OpenOrder()
     ns.SetKept(2589, False)
     ns.ShowWelcome()

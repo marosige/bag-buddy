@@ -1,12 +1,12 @@
 --[[
-Bag Buddy - the Settings tab of the Bag Buddy window (/bab options, or right-click the minimap
-button), and the first-run window. Everything is in our window; there is no page in the game's own
+Bag Buddy - the Settings and Packing tabs of the Bag Buddy window (/bab options, or right-click the
+minimap button), and the first-run window. Everything is in our window; there is no page in the game's own
 settings. The page follows docs/ui.md (UI.lua): a section per place with the game's Settings rows
 (icon and label on the left, the control on the right). Nothing reloads by itself: "Reload to apply"
 in the footer.
-Packing (docs/vision.md: these tune Bag Buddy's own choice, they are not rules): per loadout the free
-bag space and the slots of each consumable group; the category order (a window of its own); the items
-you keep.
+The Packing tab (owner, 0.1.229: a tab of its own; docs/vision.md: these tune Bag Buddy's own choice,
+they are not rules; only when Bag Buddy runs the bags): per loadout the free bag space and the slots
+of each consumable group; the category order (a window of its own); the items you keep.
 ]]
 
 local ADDON, ns = ...
@@ -16,10 +16,10 @@ local ROLES = { { "both", SWORD .. STAFF .. "Melee and caster" }, { "melee", SWO
     { "caster", STAFF .. "Caster" } }
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
 local AMOUNTS = { 0, 1, 2, 3, 4, 6, -1 }
--- the groups with an amount, in the Packing section's order
+-- the groups with an amount, in the Packing tab's order
 local AMOUNT_GROUPS = { "food", "drink", "bandage", "healing", "power", "buff", "scroll", "camping", "campmats" }
 
-local view   -- the loadout the Packing section shows
+local view   -- the loadout the Packing tab shows
 
 -- full = only when Bag Buddy runs the bags; when(view): shown only then; about(mode): the grey line
 local SETTINGS = {
@@ -60,18 +60,23 @@ for _, group in ipairs(AMOUNT_GROUPS) do
     SETTINGS["amount:" .. group] = { full = true, label = ns.GROUP[group].label, amount = group }
 end
 
-local PACKING = { "packFor", "free" }
-for _, group in ipairs(AMOUNT_GROUPS) do table.insert(PACKING, "amount:" .. group) end
-table.insert(PACKING, "order")
-table.insert(PACKING, "kept")
+local AMOUNT_KEYS = {}
+for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. group) end
 
-local SECTIONS = {
-    { title = "Your bags", keys = { "bags", "showCoin", "showTooltip" } },
-    { title = "Packing", keys = PACKING },
-    { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
-    { title = "Auction house", keys = { "showAHPrice" } },
-    { title = "Your gear", keys = { "gearRole" } },
-    { title = "Other", keys = { "showMinimapButton" } },
+-- the two pages: their window, the sentence at the top and their sections
+local PAGES = {
+    settings = { window = "BagBuddySettingsWindow", top = "Only what applies to you is shown.", sections = {
+        { title = "Your bags", keys = { "bags", "showCoin", "showTooltip" } },
+        { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
+        { title = "Auction house", keys = { "showAHPrice" } },
+        { title = "Your gear", keys = { "gearRole" } },
+        { title = "Other", keys = { "showMinimapButton" } },
+    } },
+    packing = { window = "BagBuddyPackingWindow", top = "What Pack Bags carries for each loadout.", sections = {
+        { title = "Loadout", keys = { "packFor", "free" } },
+        { title = "Bag slots for each", keys = AMOUNT_KEYS },
+        { title = "Your items", keys = { "order", "kept" } },
+    } },
 }
 local MODES = { { "full", "Bag Buddy" }, { "sidekick", "Sidekick (the game's or another addon's)" } }
 
@@ -112,7 +117,7 @@ local function SetIcon(tex, spec)
     end
 end
 
-local window
+local windows = {}   -- page -> its window
 
 -- is the setting used in `mode` (the one picked, maybe before a reload)
 local function Shown(key, mode)
@@ -328,18 +333,22 @@ local function KeptCount()
     return n
 end
 
-local function Create()
-    local f = ns.CreateWindow("BagBuddySettingsWindow", "Bag Buddy", "settings")
-    window = f
+local function Create(page)
+    local spec = PAGES[page]
+    local f = ns.CreateWindow(spec.window, "Bag Buddy", page)
+    windows[page] = f
     local boxes, sections, dropdowns = {}, {}, {}
     view = view or ns.LoadoutMode()
 
-    -- the footer: a change that needs a reload waits for this button
-    local reload = ns.UI.Button(f.footer, "Reload to apply", 150, 22)
-    reload:SetPoint("RIGHT", 0, 0)
-    reload:SetScript("OnClick", function()
-        if ns.db.nextLevel then ns.SetLevel(ns.db.nextLevel) else ReloadUI() end
-    end)
+    -- the footer: a change that needs a reload waits for this button (only the mode needs one)
+    local reload
+    if page == "settings" then
+        reload = ns.UI.Button(f.footer, "Reload to apply", 150, 22)
+        reload:SetPoint("RIGHT", 0, 0)
+        reload:SetScript("OnClick", function()
+            if ns.db.nextLevel then ns.SetLevel(ns.db.nextLevel) else ReloadUI() end
+        end)
+    end
 
     local forget
 
@@ -371,15 +380,15 @@ local function Create()
         end
     end
     local function Pending()
-        local waiting = ns.db.nextLevel ~= nil
-        reload:SetShown(waiting)
+        local waiting = reload and ns.db.nextLevel ~= nil
+        if reload then reload:SetShown(waiting) end
         f.status:SetText(waiting and "Applies after a reload." or "")
         Layout(ns.db.nextLevel or ns.Mode())
     end
 
     f.toolbar.text = ns.UI.Text(f.toolbar, "GameFontHighlight")
     f.toolbar.text:SetPoint("LEFT", 6, 0)
-    f.toolbar.text:SetText("Only what applies to you is shown.")
+    f.toolbar.text:SetText(spec.top)
 
     local function Add(row, dd)
         if dd then
@@ -389,7 +398,7 @@ local function Create()
     end
 
     -- the game's Settings rows, by what they are about
-    for _, section in ipairs(SECTIONS) do
+    for _, section in ipairs(spec.sections) do
         local rows = {}
         for _, key in ipairs(section.keys) do
             local c = SETTINGS[key]
@@ -469,17 +478,20 @@ StaticPopupDialogs["BAGBUDDY_TAKE_OVER"] = {
     hideOnEscape = true,
 }
 
-function ns.OpenSettings()
-    if not window then
-        local ok, result = pcall(Create)
+local function OpenPage(page)
+    if not windows[page] then
+        local ok, result = pcall(Create, page)
         if not ok then
-            window = nil
-            ns.Print("could not build the settings: " .. tostring(result))
+            windows[page] = nil
+            ns.Print("could not build the " .. page .. " page: " .. tostring(result))
             return
         end
     end
-    window:Show()
+    windows[page]:Show()
 end
+
+function ns.OpenSettings() OpenPage("settings") end
+function ns.OpenPacking() OpenPage("packing") end
 
 ---------------------------------------------------------------------------
 -- The one question in a window of its own: the first time (not next to another bag addon). A pick

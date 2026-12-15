@@ -1,6 +1,6 @@
 --[[
 Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
-like the game's own side tabs: Clean Up, Settings. A tab hides this window and opens the other one
+like the game's own side tabs: Clean Up, Packing (only when Bag Buddy runs the bags), Settings. A tab hides this window and opens the other one
 in the same place.
 ]]
 
@@ -8,6 +8,7 @@ local ADDON, ns = ...
 
 local TABS = {
     { key = "cleanup", text = "Clean Up", window = "BagBuddyCleanupWindow" },
+    { key = "packing", text = "Packing", window = "BagBuddyPackingWindow", full = true },
     { key = "settings", text = "Settings", window = "BagBuddySettingsWindow" },
 }
 
@@ -17,6 +18,8 @@ local function Open(key)
     last = key
     if key == "cleanup" then
         ns.OpenCleanup()
+    elseif key == "packing" and ns.Full() then
+        ns.OpenPacking()
     else
         ns.OpenSettings()
     end
@@ -58,7 +61,7 @@ function ns.SwitchTab(from, key)
     end
 end
 
-local ICONS = { cleanup = "Interface\\Icons\\INV_Crate_01", settings = "Interface\\Icons\\Trade_Engineering" }
+local ICONS = { cleanup = "Interface\\Icons\\INV_Crate_01", packing = "Interface\\Icons\\INV_Misc_Bag_10", settings = "Interface\\Icons\\Trade_Engineering" }
 
 local function TabButton(f, entry, active)
     local ok, tab = pcall(CreateFrame, "Frame", nil, f, "LargeSideTabButtonTemplate")
@@ -95,13 +98,16 @@ end
 function ns.AddTabs(f, active)
     local previous
     for _, t in ipairs(TABS) do
-        local tab = TabButton(f, t, active)
-        if previous then
-            tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -2)
-        else
-            tab:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -50)
+        -- (Packing only when Bag Buddy runs the bags this session)
+        if not (t.full and not ns.Full()) then
+            local tab = TabButton(f, t, active)
+            if previous then
+                tab:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -2)
+            else
+                tab:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -50)
+            end
+            previous = tab
         end
-        previous = tab
     end
 end
 

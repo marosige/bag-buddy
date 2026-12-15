@@ -425,7 +425,7 @@ function ns.SetLoadoutMode(mode)
     ns.Fire("rulesChanged")
 end
 
--- the amount of a group in a loadout (stacks, pieces for camping; -1 = all): yours (Settings > Packing),
+-- the amount of a group in a loadout (stacks, pieces for camping; -1 = all): yours (the Packing tab),
 -- else Bag Buddy's
 function ns.Amount(group, mode)
     mode = mode or ns.LoadoutMode()
