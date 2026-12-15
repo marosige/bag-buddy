@@ -11,6 +11,7 @@ The marks and click catchers sit on the game's own item buttons; nothing of the 
 local ADDON, ns = ...
 
 ns.lockMode = false   -- click a slot to lock / unlock it
+ns.ruleMode = false   -- click an item to choose its place
 
 local frames = {}   -- the game's container frames we watch
 
@@ -167,6 +168,11 @@ local function Decorate(button)
     catcher:SetScript("OnClick", function(self)
         local bag, slot = BagSlot(self:GetParent())
         if not bag then return end
+        if ns.ruleMode then
+            local id = C_Container.GetContainerItemID(bag, slot)
+            if id then ns.PlaceMenu(self, id, (C_Item.GetItemInfo(id))) end
+            return
+        end
         Toggle(bag, slot)
     end)
     catcher:Hide()
@@ -277,8 +283,11 @@ local function RefreshButton(button)
     button.bagBuddyLock:SetShown(locked and ns.CanLock())
     for _, part in ipairs(button.bagBuddyLock.editParts) do part:SetShown(ns.lockMode) end
     -- lock mode: the yellow marks the slots you can still lock; locked ones keep their gold frame
-    button.bagBuddyCatcher:SetShown(ns.lockMode)
-    button.bagBuddyCatcher.yellow:SetShown(ns.lockMode and not locked)
+    button.bagBuddyCatcher:SetShown(ns.lockMode or ns.ruleMode)
+    local yellow = button.bagBuddyCatcher.yellow
+    yellow:SetShown(ns.ruleMode or (ns.lockMode and not locked))
+    -- (blue: set rules, yellow: lock slots)
+    if ns.ruleMode then yellow:SetColorTexture(0.3, 0.6, 1, 0.22) else yellow:SetColorTexture(1, 0.82, 0, 0.22) end
 end
 ns.RefreshOneButton = RefreshButton
 
@@ -302,8 +311,18 @@ function ns.RefreshLocks()
     RefreshBank()
 end
 
+function ns.SetRuleMode(on)
+    ns.ruleMode = on and true or false
+    if on then
+        ns.lockMode = false
+        ns.Print("set rules on: click an item to choose where it goes. Turn it off in the bag menu or with /bab rules.")
+    end
+    ns.RefreshLocks()
+end
+
 function ns.SetLockMode(on)
     ns.lockMode = on and true or false
+    if on then ns.ruleMode = false end
     if on then
         ns.Print("lock mode on: click a slot to lock or unlock it. Turn it off in the bag menu or with /bab lock.")
     end
@@ -329,8 +348,9 @@ end
 -- lock mode ends with the last bag or bank window
 local function EndModesWhenClosed()
     C_Timer.After(0, function()
-        if not ns.lockMode or AnyWindowShown() then return end
+        if not (ns.lockMode or ns.ruleMode) or AnyWindowShown() then return end
         ns.SetLockMode(false)
+        ns.SetRuleMode(false)
     end)
 end
 

@@ -42,6 +42,7 @@ Made for **World of Warcraft: Forever**. Design notes: [docs/design.md](docs/des
 | `/bab`, `/bagbuddy` | open the Bag Buddy window |
 | `/bab options` | open the settings |
 | `/bab lock` | lock mode: click a bag slot to lock or unlock it |
+| `/bab rules` | set rules mode: click any item to choose its place (also in the bag menu) |
 | `/bab sort [bank]` | sort the bags (or the open bank) |
 | `/bab pack` | at the bank: Pack Bags |
 | `/bab debug` | save a snapshot of your items for a bug report; `/reload` writes it into the saved variables file |

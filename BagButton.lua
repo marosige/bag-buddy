@@ -97,6 +97,9 @@ function ns.BagMenuOpen(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         if root.SetScrollMode then root:SetScrollMode(500) end
         root:CreateButton("Bag Buddy settings", function() ns.OpenWindow("settings") end)
+        root:CreateCheckbox("Set rules",
+            function() return ns.ruleMode end,
+            function() ns.SetRuleMode(not ns.ruleMode) end):SetResponse(MenuResponse.Close)
         root:CreateCheckbox("Lock slots",
             function() return ns.lockMode end,
             function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)

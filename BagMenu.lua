@@ -21,6 +21,9 @@ local function Fill(dropdown, root)
     root:CreateDivider()
     root:CreateTitle("Bag Buddy")
     root:CreateButton("Open Bag Buddy", function() ns.OpenWindow() end)
+    root:CreateCheckbox("Set rules",
+        function() return ns.ruleMode end,
+        function() ns.SetRuleMode(not ns.ruleMode) end):SetResponse(MenuResponse.Close)
     root:CreateCheckbox("Lock slots",
         function() return ns.lockMode end,
         function() ns.SetLockMode(not ns.lockMode) end):SetResponse(MenuResponse.Close)

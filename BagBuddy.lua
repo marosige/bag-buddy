@@ -151,6 +151,7 @@ local HELP = {
     { "/bab", "open the Bag Buddy window: where every item belongs, make room, quest items" },
     { "/bab options", "open the settings" },
     { "/bab lock", "lock mode: click a bag slot to lock or unlock it" },
+    { "/bab rules", "set rules mode: click an item to choose where it goes" },
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
     { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
     { "/bab sellrun", "at the bank: a sell run (everything to sell into your bags, the rest into the bank)" },
@@ -164,8 +165,8 @@ SLASH_BAGBUDDY2 = "/bagbuddy"
 SlashCmdList["BAGBUDDY"] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
     local rest = (msg or ""):match("^%s*%S+%s+(.*)$")
-    local packing = cmd == "lock" or cmd == "sort" or cmd == "pack" or cmd == "sellrun"
-    if cmd == "lock" then packing = not ns.CanLock() end
+    local packing = cmd == "lock" or cmd == "rules" or cmd == "sort" or cmd == "pack" or cmd == "sellrun"
+    if cmd == "lock" or cmd == "rules" then packing = not ns.CanLock() end
     if packing and not ns.Full() then
         ns.Print("for that, let Bag Buddy run your bags (/bab options).")
     elseif cmd == "help" or cmd == "?" then
@@ -177,6 +178,8 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.OpenSettings()
     elseif cmd == "lock" then
         ns.SetLockMode(not ns.lockMode)
+    elseif cmd == "rules" then
+        ns.SetRuleMode(not ns.ruleMode)
     elseif cmd == "sort" then
         ns.StartSort((rest or ""):lower():find("^bank") and "bank" or "bags")
     elseif cmd == "pack" then
