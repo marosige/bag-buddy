@@ -53,25 +53,16 @@ local function Replace(sortButton, name)
     return b
 end
 
--- at the bank (owner): a red button with our icon and the words, so it is plain which one to press
+-- at the bank (owner): a plain red button with the words, so it is plain which one to press
 local function Labelled(sortButton, name)
     local b = CreateFrame("Button", name, sortButton, "UIPanelButtonTemplate")
     sortButton:SetAlpha(0)
     sortButton:EnableMouse(false)
     b:SetIgnoreParentAlpha(true)
-    b:SetSize(ns.PACK_WIDTH or 112, 24)
+    b:SetSize(ns.PACK_WIDTH or 120, 24)
     b:SetPoint("RIGHT", sortButton, "RIGHT")
     b:SetFrameLevel(sortButton:GetFrameLevel() + 2)
     b:SetText("Pack Bags")
-    local text = b:GetFontString()
-    if text then
-        text:ClearAllPoints()
-        text:SetPoint("CENTER", 9, 0)
-    end
-    local icon = b:CreateTexture(nil, "OVERLAY")
-    icon:SetTexture(ICON_PATH)
-    icon:SetSize(18, 18)
-    icon:SetPoint("LEFT", 6, 0)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
     b:SetScript("OnEnter", Tooltip)

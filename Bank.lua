@@ -231,7 +231,7 @@ local picker
 
 -- the top of the bank in two rows (owner): "Pack for: <loadout>" on the left and a button that says
 -- what it does on the right; under them the search box, then the items
-local PACK_W, PICKER_W, EDGE, PORTRAIT, SEARCH_LEFT, ROW = 130, 220, 12, 72, 24, 30
+local PACK_W, PICKER_W, EDGE, PORTRAIT, SEARCH_LEFT, ROW = 120, 180, 12, 74, 24, 30
 
 local function ShowMode()
     if picker then picker:GenerateMenu() end
@@ -294,14 +294,26 @@ local function CreatePicker(bank)
     if search then y = select(5, search:GetPoint(1)) end
     local height = bank.GetHeight and bank:GetHeight()
     if sort and type(y) == "number" and type(height) == "number" then
-        -- the window grows by a row and the items' panel (anchored by its middle) moves down with it
-        bank:SetHeight(height + ROW)
-        panel:ClearAllPoints()
-        panel:SetPoint("LEFT", bank, "LEFT", 0, -ROW / 2)
+        -- the items' panel moves down a row and the window grows by it. The game sizes both again
+        -- every time it draws the slots, so this follows each draw
+        local function MakeRoomForSearch()
+            local panelHeight = panel.GetHeight and panel:GetHeight()
+            if type(panelHeight) ~= "number" then return end
+            panel:ClearAllPoints()
+            panel:SetPoint("TOPLEFT", bank, "TOPLEFT", 0, -ROW)
+            bank:SetHeight(panelHeight + ROW)
+        end
+        MakeRoomForSearch()
+        if panel.GenerateItemSlotsForSelectedTab then
+            hooksecurefunc(panel, "GenerateItemSlotsForSelectedTab", MakeRoomForSearch)
+        end
         -- our button lies on the game's cleanup button, its right edge there
         sort:ClearAllPoints()
         sort:SetPoint("RIGHT", bank, "TOPRIGHT", -EDGE, y - 10)
-        dd:SetPoint("LEFT", bank, "TOPLEFT", PORTRAIT, y - 10)
+        local label = bank:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        label:SetPoint("LEFT", bank, "TOPLEFT", PORTRAIT, y - 10)
+        label:SetText("Pack for:")
+        dd:SetPoint("LEFT", label, "RIGHT", 8, 0)
         search:ClearAllPoints()
         search:SetPoint("LEFT", bank, "TOPLEFT", SEARCH_LEFT, y - 10 - ROW)
         search:SetPoint("RIGHT", bank, "TOPRIGHT", -EDGE, y - 10 - ROW)
@@ -326,7 +338,7 @@ local function CreatePicker(bank)
     end)
     dd:SetSelectionText(function() if selling then return SELLING end
         for _, l in ipairs(ns.LOADOUTS) do
-            if l.key == ns.LoadoutMode() then return "Pack for: " .. ns.LoadoutText(l) end
+            if l.key == ns.LoadoutMode() then return ns.LoadoutText(l) end
         end
     end)
     return dd
