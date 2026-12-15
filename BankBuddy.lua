@@ -1,10 +1,11 @@
 --[[
 Bag Buddy - Bank Buddy (docs/vision.md, full mode): at the bank one window (owner, 0.1.245: one thing,
 grown out of the bank). The game's bank frame is made wider; its own part stays on the left (slots,
-bag slots, cost; the search box over its items, Bank.lua) and ours fills the rest: in the middle the
-loadout picker and Pack Bags, your bags (the reagent bag under them) and your bag slots in one row
-with the bank's; on the right the pockets, their kinds as side tabs down the window's right edge
-(ours from the top, the bank's own page tabs under them after a gap). The bottom bar lists every way to
+bag slots, cost; the search box over its items, Bank.lua) and ours fills the rest: in the middle
+your bags (the reagent bag under them) and your bag slots in one row with the bank's; on the right
+the pockets, their kinds as side tabs down the window's right edge (ours from the top, the bank's
+own page tabs under them after a gap), and under them, level with the bag slots, the loadout picker
+and Pack Bags (owner, 0.1.259). The bottom bar lists every way to
 sell; your money sits bottom right.
 While it is open the game's own bag windows are out of sight (their parent is a hidden frame, as the
 reagent bag's own window is; ReagentBag.lua), and they come back when the bank closes.
@@ -22,10 +23,11 @@ local PAD = 14                   -- the middle's side margins
 local BAGS_W = PAD * 2 + COLUMNS * SIZE + (COLUMNS - 1) * SPACING
 local POCKETS_W = 300
 local EXTRA = BAGS_W + POCKETS_W
-local TOP, BOTTOM = 92, 116      -- the bags' area: under the picker and the title, above the bag slots
+local TOP, BOTTOM = 58, 116      -- the bags' area: under the title, above the bag slots
+local PACK_H = 100               -- the picker and Pack Bags, bottom right (owner, 0.1.259)
 local BAR = 28                   -- the bottom bar (money)
 
-local bank, frame, mid, area, box
+local bank, frame, mid, area, box, packArea
 local BankTabsBelow
 local base, wide                  -- the bank's own width (as the game sets it), and ours
 local holders, buttons, bagSlots, loadouts = {}, {}, {}, {}
@@ -205,8 +207,9 @@ local function LayoutBagSlots()
 end
 
 ---------------------------------------------------------------------------
--- The picker and Pack Bags (owner, 0.1.245: a nicer look): the loadouts and the sell run as icons,
--- the one in use framed in gold and lit; beside them its name; the button on the right
+-- The picker and Pack Bags (owner, 0.1.245: a nicer look; 0.1.259: bottom right, under the pockets,
+-- level with the bag slots): the loadouts and the sell run as icons in a row, the one in use framed
+-- in gold and lit; under them its name and the button
 ---------------------------------------------------------------------------
 
 local SELL = { key = "sell", label = "Sell Run", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
@@ -215,10 +218,11 @@ local function Current()
     return ns.BankSelling and ns.BankSelling() and "sell" or ns.LoadoutMode()
 end
 
-local function Loadout(i, l)
-    local b = CreateFrame("Button", nil, mid)
+local function Loadout(i, l, count)
+    local b = CreateFrame("Button", nil, packArea)
     b:SetSize(32, 32)
-    b:SetPoint("TOPLEFT", mid, "TOPLEFT", PAD + (i - 1) * 40, -30)
+    local width = (count - 1) * 40 + 32
+    b:SetPoint("TOPLEFT", packArea, "TOPLEFT", (POCKETS_W - 2 - width) / 2 + (i - 1) * 40, -14)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexture(l.icon)
@@ -266,14 +270,17 @@ function ns.RefreshBankBuddyTop()
 end
 
 local function Picker()
-    for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Loadout(i, l) end
-    table.insert(loadouts, Loadout(#loadouts + 1, SELL))
-    frame.mode = mid:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.mode:SetPoint("LEFT", loadouts[#loadouts], "RIGHT", 12, 0)
-    local ok, pack = pcall(CreateFrame, "Button", nil, mid, "UIPanelGoldButtonTemplate")
-    if not ok or not pack then pack = CreateFrame("Button", nil, mid, "UIPanelButtonTemplate") end
+    local count = #ns.LOADOUTS + 1
+    for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Loadout(i, l, count) end
+    table.insert(loadouts, Loadout(#loadouts + 1, SELL, count))
+    local ok, pack = pcall(CreateFrame, "Button", nil, packArea, "UIPanelGoldButtonTemplate")
+    if not ok or not pack then pack = CreateFrame("Button", nil, packArea, "UIPanelButtonTemplate") end
     pack:SetSize(130, 30)
-    pack:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -PAD, -31)
+    pack:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", -12, 12)
+    frame.mode = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    frame.mode:SetPoint("LEFT", packArea, "BOTTOMLEFT", 14, 27)
+    frame.mode:SetPoint("RIGHT", pack, "LEFT", -8, 0)
+    frame.mode:SetJustifyH("LEFT")
     pack:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     pack:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
     pack:SetScript("OnEnter", function(self)
@@ -425,11 +432,13 @@ end
 -- the bank grows by our part; the game sets its width again (switching between the bank and the
 -- warband bank, a page tab), so this follows every resize (only the frame's width: the panel layout
 -- keeps the game's)
+-- (0.1.259: 0.1.251 read our own width back as the bank's after a page tab, and the bank's part
+-- doubled) the width the game sets comes from its call; read from the frame only when it is not ours
 local widening
-local function Widen()
+local function Widen(given)
     if widening then return end
-    local w = tonumber(bank:GetWidth()) or 0
-    if w ~= wide then base = w end
+    local w = tonumber(given) or tonumber(bank:GetWidth()) or 0
+    if not wide or math.abs(w - wide) > 1 then base = w end
     if not base or base <= 0 then return end
     wide = base + EXTRA
     widening = true
@@ -533,7 +542,7 @@ local function Create()
     frame = f
     f:SetFrameLevel(bank:GetFrameLevel() + 2)
 
-    -- the middle: the picker, "Your bags", the slots, your bag slots
+    -- the middle: "Your bags", the slots, your bag slots
     mid = CreateFrame("Frame", nil, f)
     mid:SetPoint("TOPLEFT", 0, 0)
     mid:SetPoint("BOTTOMLEFT", 0, 0)
@@ -542,9 +551,8 @@ local function Create()
     inset:SetPoint("TOPLEFT", 0, -21)
     inset:SetPoint("BOTTOMRIGHT", 0, BAR)
     inset:SetFrameLevel(mid:GetFrameLevel())
-    Picker()
     local label = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    label:SetPoint("TOPLEFT", PAD, -72)
+    label:SetPoint("TOPLEFT", PAD, -36)
     label:SetText("Your bags")
     -- the eye: show what Pack Bags would move (the setting, Settings > At the bank)
     local eye = CreateFrame("Button", nil, mid)
@@ -576,7 +584,7 @@ local function Create()
     eye:Paint()
     f.eye = eye
     f.free = mid:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.free:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -PAD, -75)
+    f.free:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -PAD, -39)
     box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
     box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
@@ -598,10 +606,16 @@ local function Create()
     p.toolbar:Hide()
     p.body:ClearAllPoints()
     p.body:SetPoint("TOPLEFT", 0, -21)
-    p.body:SetPoint("BOTTOMRIGHT", -2, BAR + 34)
+    p.body:SetPoint("BOTTOMRIGHT", -2, BAR + PACK_H + 34)
     p.footer:ClearAllPoints()
-    p.footer:SetPoint("BOTTOMLEFT", 6, BAR + 6)
-    p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + 6)
+    p.footer:SetPoint("BOTTOMLEFT", 6, BAR + PACK_H + 6)
+    p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + PACK_H + 6)
+    -- under them: the picker and Pack Bags, an inset of their own
+    packArea = Inset(p)
+    packArea:SetPoint("BOTTOMLEFT", 0, BAR)
+    packArea:SetPoint("BOTTOMRIGHT", -2, BAR)
+    packArea:SetHeight(PACK_H)
+    Picker()
     ns.PocketPanel(p, true, bank)
     ns.HookPockets()
     f.pockets = p
@@ -661,9 +675,8 @@ function ns.OpenBankBuddy()
         if bank.SetTitle then hooksecurefunc(bank, "SetTitle", Title) end
         -- (owner, 0.1.251: a click on a bank page tab gave the bank its own width back) whatever sets
         -- its size, ours follows
-        hooksecurefunc(bank, "SetWidth", Widen)
-        hooksecurefunc(bank, "SetSize", Widen)
-        if bank.UpdateWidthForSelectedTab then hooksecurefunc(bank, "UpdateWidthForSelectedTab", Widen) end
+        hooksecurefunc(bank, "SetWidth", function(_, w) Widen(w) end)
+        hooksecurefunc(bank, "SetSize", function(_, w) Widen(w) end)
         if bank.RefreshPageTabs then hooksecurefunc(bank, "RefreshPageTabs", BankTabsBelow) end
         bank:HookScript("OnShow", function() Portrait() Title() end)
     end
