@@ -158,15 +158,35 @@ function ns.ShowPocketBorder(button, e)
         f:SetAllPoints(button)
         f:SetFrameLevel(button:GetFrameLevel() + 3)
         f:EnableMouse(false)
-        f.tex = f:CreateTexture(nil, "OVERLAY")
+        -- (owner, 0.1.255: stronger) the frame twice (a thicker line), a wash of the colour over the
+        -- icon and a glow around it, all in the kind's colour
+        f.tex = f:CreateTexture(nil, "OVERLAY", nil, 2)
         f.tex:SetPoint("TOPLEFT", -1, 1)
         f.tex:SetPoint("BOTTOMRIGHT", 1, -1)
         f.tex:SetTexture("Interface\\Common\\WhiteIconFrame")
+        f.tex2 = f:CreateTexture(nil, "OVERLAY", nil, 3)
+        f.tex2:SetPoint("TOPLEFT", 1, -1)
+        f.tex2:SetPoint("BOTTOMRIGHT", -1, 1)
+        f.tex2:SetTexture("Interface\\Common\\WhiteIconFrame")
+        f.wash = f:CreateTexture(nil, "OVERLAY", nil, 1)
+        f.wash:SetAllPoints()
+        f.wash:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+        f.wash:SetBlendMode("ADD")
+        local size = tonumber(button:GetWidth()) or 37
+        f.glow = f:CreateTexture(nil, "OVERLAY", nil, 0)
+        f.glow:SetPoint("CENTER")
+        f.glow:SetSize(size * 1.55, size * 1.55)
+        f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        f.glow:SetBlendMode("ADD")
         button.bagBuddyPocket = f
     end
     if found then
         local c = ns.POCKET_KIND[kind].color
-        f.tex:SetVertexColor(c[1], c[2], c[3], live and 1 or 0.45)
+        local a = live and 1 or 0.5
+        f.tex:SetVertexColor(c[1], c[2], c[3], a)
+        f.tex2:SetVertexColor(c[1], c[2], c[3], a)
+        f.wash:SetVertexColor(c[1], c[2], c[3], live and 0.35 or 0.15)
+        f.glow:SetVertexColor(c[1], c[2], c[3], live and 0.9 or 0.35)
     end
     f:SetShown(found and true or false)
 end
