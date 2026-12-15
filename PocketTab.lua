@@ -47,6 +47,9 @@ local function Intro(parent)
 end
 
 local Refresh    -- (below)
+-- the list the rename / delete popups act on (0.1.292: declared here, above the header that sets
+-- it: further down, the header's "editing = p" set a global and the X did nothing)
+local editing
 local Badge      -- (below)
 
 local function Header(parent)
@@ -293,8 +296,6 @@ end
 ---------------------------------------------------------------------------
 -- The menu of a pocket, and its popups
 ---------------------------------------------------------------------------
-
-local editing
 
 -- a new pocket asks for its name first (owner, 0.1.239); make(name) makes it. Okay waits for a name
 local making
