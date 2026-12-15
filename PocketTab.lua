@@ -46,7 +46,6 @@ local function Intro(parent)
     return f
 end
 
-local OpenMenu   -- (below)
 local Refresh    -- (below)
 local Badge      -- (below)
 
@@ -54,7 +53,7 @@ local function Header(parent)
     local h = CreateFrame("Button", nil, parent)
     h.height = HEADER_H
     h:SetHeight(h.height)
-    h:RegisterForClicks("RightButtonUp")
+    h:RegisterForClicks()   -- (owner, 0.1.291: no menu; the name and the X do it)
     local line = ns.UI.Divider(h)
     line:SetPoint("BOTTOMLEFT", 0, 2)
     line:SetPoint("BOTTOMRIGHT", 0, 2)
@@ -65,12 +64,32 @@ local function Header(parent)
     h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
     h.owner = ns.UI.Text(h, "GameFontDisableSmall")
     h.owner:SetPoint("LEFT", h.name, "RIGHT", 8, 0)
-    -- (owner, 0.1.258: a small "..." in place of Edit) the pocket's menu
-    h.edit = ns.UI.Button(h, "...", 28, 20)
-    h.edit:SetPoint("BOTTOMRIGHT", -2, 5)
-    h.edit:SetScript("OnClick", function(self) if h.pocket then OpenMenu(self, h.pocket) end end)
-    ns.UI.Tooltip(h.edit, { "More", "Rename, add what you wear, dissolve. Right-click the name does the same." })
-    h:SetScript("OnClick", function(self) if self.pocket then OpenMenu(self, self.pocket) end end)
+    -- (owner, 0.1.291: the "..." menu is gone) a click on the name renames, the X deletes
+    h.rename = CreateFrame("Button", nil, h)
+    h.rename:SetPoint("TOPLEFT", h.name, "TOPLEFT", -2, 3)
+    h.rename:SetPoint("BOTTOMRIGHT", h.name, "BOTTOMRIGHT", 2, -3)
+    h.rename:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+    h.rename:SetScript("OnClick", function()
+        local p = h.pocket
+        if p and not p.fixed then
+            editing = p
+            StaticPopup_Show("BAGBUDDY_RENAME_POCKET")
+        end
+    end)
+    ns.UI.Tooltip(h.rename, { "Rename", "Click to give the list another name." })
+    h.edit = CreateFrame("Button", nil, h)
+    h.edit:SetSize(16, 16)
+    h.edit:SetPoint("BOTTOMRIGHT", -8, 8)
+    h.edit:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
+    h.edit:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
+    h.edit:SetScript("OnClick", function()
+        local p = h.pocket
+        if p and not p.fixed then
+            editing = p
+            StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name)
+        end
+    end)
+    ns.UI.Tooltip(h.edit, { "Delete the list", "Its items stay where they are; Bag Buddy decides for them again." })
     -- the loadouts it lives in: lit icons, a click switches one
     h.loadouts = {}
     local previous
@@ -128,8 +147,8 @@ local function Recipients(parent)
             self.names:SetText(table.concat(to, "\n"))
             self.note:SetText(#to > 1 and "They take turns: each gets a share." or "")
         end
-        local h = 12 + (tonumber(self.names:GetStringHeight()) or 14)
-        if self.note:GetText() ~= "" then h = h + 3 + (tonumber(self.note:GetStringHeight()) or 10) end
+        local h = 12 + (tonumber((self.names:GetStringHeight())) or 14)
+        if self.note:GetText() ~= "" then h = h + 3 + (tonumber((self.note:GetStringHeight())) or 10) end
         self.height = h + 4
         self:SetHeight(self.height)
     end
@@ -373,31 +392,6 @@ StaticPopupDialogs["BAGBUDDY_DISSOLVE_POCKET"] = {
     hideOnEscape = true,
     OnAccept = function() if editing then ns.DeletePocket(editing) end end,
 }
-
-OpenMenu = function(owner, p)
-    editing = p
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then
-        return StaticPopup_Show("BAGBUDDY_RENAME_POCKET")
-    end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(p.name)
-        if not p.fixed then
-            root:CreateButton("Rename", function() StaticPopup_Show("BAGBUDDY_RENAME_POCKET") end)
-        end
-        if p.kind == "pouch" then
-            root:CreateButton("Add what you wear", function() ns.PocketAddWorn(p) end)
-        end
-        if p.kind == "hoard" then
-            root:CreateDivider()
-            local send = root:CreateButton("Send to")
-            ns.RecipientChecks(send, p)
-        end
-        if not p.fixed then
-            root:CreateDivider()
-            root:CreateButton("Delete", function() StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name) end)
-        end
-    end)
-end
 
 -- whom a Send list goes to (owner, 0.1.269: picked when it is made): your other characters, or a
 -- friend's name typed in. done(key, name): key is the character key, or the friend's name
@@ -653,7 +647,7 @@ local function Contents(p)
 end
 
 local function ListWidth(window)
-    local width = tonumber(window.content:GetWidth()) or 0
+    local width = tonumber((window.content:GetWidth())) or 0
     if width < 100 then width = window.narrow and 256 or 470 end
     return width
 end
@@ -673,10 +667,10 @@ local function SetIntro(window, kind, name, about)
     for _, entry in ipairs(ns.POCKET_KINDS) do table.insert(texts, entry.about) end
     for _, text in ipairs(texts) do
         intro.about:SetText(text)
-        aboutH = math.max(aboutH, tonumber(intro.about:GetStringHeight()) or 14)
+        aboutH = math.max(aboutH, tonumber((intro.about:GetStringHeight())) or 14)
     end
     intro.about:SetText(about)
-    local textH = (tonumber(intro.name:GetStringHeight()) or 16) + 3 + aboutH
+    local textH = (tonumber((intro.name:GetStringHeight())) or 16) + 3 + aboutH
     intro.height = math.max(INTRO_H, textH + 14)
     intro:SetHeight(intro.height)
     intro.icon:ClearAllPoints()
@@ -800,19 +794,19 @@ local function Home(window)
         local tab = window.tabsOn and window.tabs[i + 1]
         if tab then
             -- level with its tab, from the list's left edge up to the tab
-            local left, tabLeft = tonumber(window.content:GetLeft()), tonumber(tab:GetLeft())
+            local left, tabLeft = tonumber((window.content:GetLeft())), tonumber((tab:GetLeft()))
             local w = (left and tabLeft) and (tabLeft - left) or (width + 24)
             row:SetWidth(w)
             row.about:SetWidth(w - 20)
-            local textH = 14 + (tonumber(row.name:GetStringHeight()) or 14) + 3 + (tonumber(row.about:GetStringHeight()) or 12)
-            row:SetHeight(math.max((tonumber(tab:GetHeight()) or 50) - 4, textH))
+            local textH = 14 + (tonumber((row.name:GetStringHeight())) or 14) + 3 + (tonumber((row.about:GetStringHeight())) or 12)
+            row:SetHeight(math.max((tonumber((tab:GetHeight())) or 50) - 4, textH))
             row:ClearAllPoints()
             row:SetPoint("RIGHT", tab, "LEFT", 2, 0)
             row:Show()
         else
             row.about:SetWidth(width - 52)
-            row.height = math.max(44, 10 + (tonumber(row.name:GetStringHeight()) or 14) + 3
-                + (tonumber(row.about:GetStringHeight()) or 12) + 8)
+            row.height = math.max(44, 10 + (tonumber((row.name:GetStringHeight())) or 14) + 3
+                + (tonumber((row.about:GetStringHeight())) or 12) + 8)
             row:SetHeight(row.height)
             table.insert(frames, row)
         end
@@ -829,18 +823,18 @@ local function Home(window)
         local row = window.homeRow or KindRow(window, HOME_ROW)
         window.homeRow = row
         row.count:SetText("")
-        local left, tabLeft = tonumber(window.content:GetLeft()), tonumber(home:GetLeft())
+        local left, tabLeft = tonumber((window.content:GetLeft())), tonumber((home:GetLeft()))
         local w = (left and tabLeft) and (tabLeft - left) or (width + 24)
         row:SetWidth(w)
         row.about:SetWidth(w - 20)
-        local textH = 14 + (tonumber(row.name:GetStringHeight()) or 14) + 3 + (tonumber(row.about:GetStringHeight()) or 12)
-        row:SetHeight(math.max((tonumber(home:GetHeight()) or 50) - 4, textH))
+        local textH = 14 + (tonumber((row.name:GetStringHeight())) or 14) + 3 + (tonumber((row.about:GetStringHeight())) or 12)
+        row:SetHeight(math.max((tonumber((home:GetHeight())) or 50) - 4, textH))
         row:ClearAllPoints()
         row:SetPoint("RIGHT", home, "LEFT", 2, 0)
         row:Show()
     end
     ns.UI.Stack(window.content, frames)
-    window.new:Hide()
+    if window.new then window.new:Hide() end
 end
 
 Refresh = function(window)
@@ -850,7 +844,6 @@ Refresh = function(window)
     for _, tab in ipairs(window.tabs) do tab:Paint() end
     if not kind then return Home(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
-    window.new:Show()
     window.intro.eye:Show()
     window.intro.eye:Paint()
     local k = ns.POCKET_KIND[kind]
@@ -903,6 +896,8 @@ Refresh = function(window)
         h.name:SetText(ns.PocketKindText(kind, p.name))
         -- (a Send list: whom, when its name does not say it)
         h.owner:SetText("")
+        h.edit:SetShown(not p.fixed)
+        h.rename:EnableMouse(not p.fixed)
         local always = ns.PocketAlways(p)
         for _, b in ipairs(h.loadouts) do
             b:SetShown(not always)
@@ -940,8 +935,10 @@ Refresh = function(window)
     window.rows:HideFrom(nr + 1)
     window.drops:HideFrom(nd + 1)
     window.recips:HideFrom(nt + 1)
+    -- (owner, 0.1.291: not down in the footer) a new list starts at the end of the lists
+    window.new.label:SetText(ns.PocketKindText(kind, "New " .. k.label .. " list"))
+    table.insert(frames, window.new)
     ns.UI.Stack(window.content, frames)
-    window.new:SetText("New list")
 end
 
 function ns.RefreshPockets()
@@ -961,21 +958,29 @@ end
 do
     local Layout = Refresh
     Refresh = function(window)
-        Layout(window)
+        -- (0.1.291: a size change during the layout came back in here)
+        if window.laying then return end
+        window.laying = true
+        local ok, err = pcall(Layout, window)
+        window.laying = nil
+        if not ok then error(err, 0) end
         local scroll, content = window.scroll, window.content
         if not (scroll and content and scroll.SetPoint) then return end
-        local viewH = tonumber(scroll:GetHeight()) or 0
-        local bodyW = tonumber(scroll:GetParent():GetWidth()) or 0
+        local viewH = tonumber((scroll:GetHeight())) or 0
+        local bodyW = tonumber((scroll:GetParent():GetWidth())) or 0
         if viewH < 20 or bodyW < 100 then return end
-        local fits = (tonumber(content:GetHeight()) or 0) <= viewH
+        local fits = (tonumber((content:GetHeight())) or 0) <= viewH
         -- (0.1.289: the width came from the page's usual inset, not this body's: still a gap)
         local right = fits and 8 or 22
         local w = math.floor(bodyW - 8 - right)
-        if window.fullWidth == fits and math.abs((tonumber(content:GetWidth()) or 0) - w) < 1 then return end
+        if window.fullWidth == fits and math.abs((tonumber((content:GetWidth())) or 0) - w) < 1 then return end
         window.fullWidth = fits
+        window.laying = true
         scroll:SetPoint("BOTTOMRIGHT", -right, 6)
         content:SetWidth(w)
-        Layout(window)
+        local ok, err = pcall(Layout, window)
+        window.laying = nil
+        if not ok then error(err, 0) end
     end
 end
 
@@ -1110,9 +1115,18 @@ function ns.PocketPanel(f, narrow, tabsOn)
         f.scroll:HookScript("OnSizeChanged", function() if f:IsVisible() then Refresh(f) end end)
     end
 
-    f.new = ns.UI.Button(f.footer, "New list", narrow and 120 or 140, 22)
-    f.new:SetPoint("RIGHT", 0, 0)
+    f.new = ns.UI.Row(f.content, 30)
+    f.new.height = 34
+    f.new:SetHeight(f.new.height)
+    f.new.plus = f.new:CreateTexture(nil, "ARTWORK")
+    f.new.plus:SetSize(18, 18)
+    f.new.plus:SetPoint("LEFT", 6, 0)
+    f.new.plus:SetTexture("Interface\\Buttons\\UI-PlusButton-Up")
+    f.new.label = ns.UI.Text(f.new, "GameFontNormal")
+    f.new.label:SetPoint("LEFT", f.new.plus, "RIGHT", 8, 0)
+    if f.new.RegisterForClicks then f.new:RegisterForClicks("LeftButtonUp") end
     f.new:SetScript("OnClick", function(self) ns.NewPocketFor(f.kind, self) end)
+    if f.footer then f.footer:Hide() end
     if f.empty then f.empty:Hide() end
     table.insert(panels, f)
     function f:RefreshPockets() Refresh(self) end

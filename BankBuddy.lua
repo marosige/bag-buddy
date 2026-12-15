@@ -112,7 +112,7 @@ local function Layout()
     local rows = row + (col > 0 and 1 or 0)
     local height = math.max(1, rows * (SIZE + SPACING) - SPACING + y)
     area:SetSize(COLUMNS * (SIZE + SPACING) - SPACING, height)
-    local room = tonumber(box:GetHeight()) or 0
+    local room = tonumber((box:GetHeight())) or 0
     if room <= 1 then room = height end
     area:SetScale(math.min(1, room / height))
 end
@@ -279,9 +279,9 @@ end
 -- bottom; Pack Bags on the row, as tall as the buttons, filling the rest of the width
 local MARGIN, NAME_GAP = 12, 5
 local function LayoutPack()
-    local w, h = tonumber(packArea:GetWidth()) or 0, tonumber(packArea:GetHeight()) or 0
+    local w, h = tonumber((packArea:GetWidth())) or 0, tonumber((packArea:GetHeight())) or 0
     if w < 100 or h < 40 then return end
-    local nameH = math.floor((tonumber(frame.mode:GetStringHeight()) or 16) + 0.5)
+    local nameH = math.floor((tonumber((frame.mode:GetStringHeight())) or 16) + 0.5)
     local top = math.floor((h - (nameH + NAME_GAP + STANCE)) / 2 + 0.5)
     local rowY = -(top + nameH + NAME_GAP)
     frame.mode:ClearAllPoints()
@@ -363,7 +363,7 @@ end
 local widening
 local function Widen(given)
     if widening then return end
-    local w = tonumber(given) or tonumber(bank:GetWidth()) or 0
+    local w = tonumber(given) or tonumber((bank:GetWidth())) or 0
     if not wide or math.abs(w - wide) > 1 then base = w end
     if not base or base <= 0 then return end
     wide = base + EXTRA
@@ -376,7 +376,7 @@ local function Widen(given)
     -- the bank's own pieces that sat in its middle or on its right edge: back over its own part
     for _, region in ipairs({ bank:GetRegions() }) do
         if region.GetAtlas and region:GetAtlas() == "bank-divider" then
-            local scale = tonumber(region:GetScale()) or 1
+            local scale = tonumber((region:GetScale())) or 1
             region:ClearAllPoints()
             region:SetPoint("BOTTOM", bank, "BOTTOMLEFT", base / 2 / scale, 220)
         end
@@ -536,7 +536,7 @@ local function Create()
     p.toolbar:Hide()
     p.body:ClearAllPoints()
     p.body:SetPoint("TOPLEFT", 0, -21)
-    p.body:SetPoint("BOTTOMRIGHT", -2, BAR + PACK_H + 40)
+    p.body:SetPoint("BOTTOMRIGHT", -2, BAR + PACK_H + 4)   -- (0.1.291: no footer: New list is in the list)
     p.footer:ClearAllPoints()
     p.footer:SetPoint("BOTTOMLEFT", 6, BAR + PACK_H + 9)   -- (0.1.265: off the box under it)
     p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + PACK_H + 9)
