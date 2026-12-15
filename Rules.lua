@@ -320,10 +320,8 @@ function ns.Facts(itemID, link)
         f.spellID, f.spellName = spellID, spellName
     end
     f.kind = Kind(f.classID, f.subClassID, f.spellID, f.spellName)
-    if f.classID == 2 or f.classID == 4 or f.classID == 9 or f.classID == 15 or f.classID == 0
-        or f.classID == 1 or (f.itemID >= CAMP_FIRST and f.itemID <= CAMP_LAST) then
-        ScanTooltip(itemID, f)
-    end
+    -- every item's: a library book is a "reagent" to the game (0.1.197 read only some kinds)
+    ScanTooltip(itemID, f)
     if f.classID == 2 or f.classID == 4 then
         local getStats = (C_Item and C_Item.GetItemStats) or GetItemStats
         local itemLink = link or select(2, getInfo(itemID))

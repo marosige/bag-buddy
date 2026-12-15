@@ -402,6 +402,15 @@ def main():
     assert ns.Facts(998544).skillReq == 150, ns.Facts(998544).skillReq
     lua.execute("ITEMS[998544], ITEM_MIN_SKILL, C_TooltipInfo = nil, nil, nil")
     ns.ForgetFacts()
+    # a library book is known by its tooltip, whatever kind of item the game calls it
+    lua.execute("""
+        ITEMS[998545] = { name = "Geomancy", class = 5, sub = 0, quality = 1, stack = 1 }
+        C_TooltipInfo = { GetItemByID = function() return { lines = { { leftText = "Geomancy" },
+            { leftText = "\\"Theories. A fine addition to any library's collection.\\"" } } } end }
+    """)
+    assert ns.Facts(998545).book, "a book of the reagent class"
+    lua.execute("ITEMS[998545], C_TooltipInfo = nil, nil")
+    ns.ForgetFacts()
 
     # your rule for a group (the Rules tab) beats Bag Buddy's; an item exception beats your rule
     meat = dict(itemID=2672, cls=7, sub=8, price=4)
