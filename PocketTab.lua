@@ -11,7 +11,7 @@ local ADDON, ns = ...
 
 local window
 local kind = "pouch"
-local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 34, 30, 46
+local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 34, 30, 56
 
 local function HaveCount(itemID)
     local count = (C_Item and C_Item.GetItemCount) and C_Item.GetItemCount(itemID, true) or (GetItemCount and GetItemCount(itemID, true))
@@ -132,14 +132,53 @@ local function Row(parent)
     return row
 end
 
--- a slot to drop an item on (asGroup: its category)
-local function Slot(parent, text, asGroup)
-    local b = ns.UI.ItemIcon(parent, 32)
-    b.icon:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-    b.icon:SetTexCoord(0.15, 0.85, 0.15, 0.85)
-    b.label = ns.UI.Text(parent, "GameFontDisableSmall")
-    b.label:SetPoint("LEFT", b, "RIGHT", 8, 0)
-    b.label:SetText(text)
+-- a slot to drop an item on (asGroup: its category). Owner (0.1.240): the two must look different and
+-- read well: a framed empty slot in the pocket's colour with a plus; the category one is a stack of
+-- slots (many items); beside it a white title and a grey line of what it does
+local function Slot(parent, title, sub, asGroup)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(34, 34)
+    if asGroup then
+        -- the slots behind it: a stack
+        for i = 2, 1, -1 do
+            local back = b:CreateTexture(nil, "BACKGROUND", nil, -i)
+            back:SetSize(34, 34)
+            back:SetPoint("TOPLEFT", 4 * i, 4 * i)
+            back:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+            back:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+            back:SetAlpha(1 - 0.3 * i)
+            local edge = b:CreateTexture(nil, "BACKGROUND", nil, 1 - i)
+            edge:SetAllPoints(back)
+            edge:SetTexture("Interface\\Common\\WhiteIconFrame")
+            edge:SetAlpha(0.5 - 0.15 * i)
+            b.edges = b.edges or {}
+            table.insert(b.edges, edge)
+        end
+    end
+    b.bg = b:CreateTexture(nil, "BORDER")
+    b.bg:SetAllPoints()
+    b.bg:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+    b.bg:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+    b.border = b:CreateTexture(nil, "ARTWORK")
+    b.border:SetAllPoints()
+    b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
+    b.plus = b:CreateTexture(nil, "OVERLAY")
+    b.plus:SetSize(16, 16)
+    b.plus:SetPoint("CENTER")
+    b.plus:SetTexture("Interface\\Buttons\\UI-PlusButton-Up")
+    b.plus:SetAlpha(0.8)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b.title = ns.UI.Text(parent, "GameFontHighlight")
+    b.title:SetPoint("TOPLEFT", b, "TOPRIGHT", asGroup and 18 or 10, -2)
+    b.title:SetText(title)
+    b.sub = ns.UI.Text(parent, "GameFontDisableSmall")
+    b.sub:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -3)
+    b.sub:SetText(sub)
+    -- the pocket's colour on the frames
+    function b:Tint(c)
+        self.border:SetVertexColor(c[1], c[2], c[3], 1)
+        for _, e in ipairs(self.edges or {}) do e:SetVertexColor(c[1], c[2], c[3]) end
+    end
     local function Take()
         local itemID = CursorItem()
         local p = parent.pocket
@@ -147,8 +186,8 @@ local function Slot(parent, text, asGroup)
     end
     b:SetScript("OnReceiveDrag", Take)
     b:SetScript("OnClick", Take)
-    ns.UI.Tooltip(b, { text, asGroup and "Drop an item here: every item of its category goes into the pocket."
-        or "Drop an item here: this item goes into the pocket." })
+    ns.UI.Tooltip(b, { title, asGroup and "Drop an item here: every item of its category goes into the pocket (all leather, all potions...)."
+        or "Drop an item here: just this item goes into the pocket." })
     return b
 end
 
@@ -156,10 +195,10 @@ local function Drop(parent)
     local f = CreateFrame("Frame", nil, parent)
     f.height = DROP_H
     f:SetHeight(f.height)
-    f.item = Slot(f, "Drop an item", false)
+    f.item = Slot(f, "Drop an item", "Just this item", false)
     f.item:SetPoint("LEFT", 28, 0)
-    f.group = Slot(f, "Drop for its category", true)
-    f.group:SetPoint("LEFT", f, "CENTER", 0, 0)
+    f.group = Slot(f, "Drop for its category", "Every item like it", true)
+    f.group:SetPoint("LEFT", f, "CENTER", -4, -4)
     return f
 end
 
@@ -371,6 +410,8 @@ function ns.RefreshPockets()
         nd = nd + 1
         local d = window.drops:Get(nd)
         d.pocket = p
+        d.item:Tint(k.color)
+        d.group:Tint(k.color)
         table.insert(frames, d)
     end
     window.headers:HideFrom(nh + 1)
