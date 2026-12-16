@@ -100,7 +100,11 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   Left: the bank's slots, middle: your bags (reagent and key bag too), right: the pockets. The bank's
   bags under the bank, your bags under your bags, always visible.
 - The icon: a matching Bank Buddy icon (default), the banker's portrait, your biggest bank bag, any
-  bag of the game, any icon. The name Bank Buddy is not changeable.
+  bag of the game, any icon. The name Bank Buddy is not changeable. Bank Buddy's own picture (owner,
+  0.1.373): a grey steel vault door with the Buddy eyes, like Stormwind's bank, nothing like a bag or
+  a chest, so it is told from Bag Buddy's backpack at a glance. On the bar both our pictures sit a
+  little inside the slot on its dark background, clear of the frame; an icon of the game fills the
+  slot as the game's do.
 - Bottom right your money in the bank's black framed box; bottom left what you would have after
   selling (maybe a better name).
 - A click on the icon picks the icon (owner, 0.1.368: no menus, no right-click), at the bank and away.

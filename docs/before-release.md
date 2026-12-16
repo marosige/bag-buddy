@@ -305,6 +305,11 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   it, then open the bank: the live one follows. Settings > Windows > "Bank Buddy window" > Reset:
   the bank opens where the game puts it again, the saved view in the middle. Nothing jumps while
   dragging, also when an item is looted meanwhile.
+- The bar's pictures (0.1.373, after a full game restart): left of Bag Buddy's brown backpack,
+  Bank Buddy's grey vault door; both centred in their slots on the dark slot background, nothing
+  touching the frame, the same size as the bag slots beside them. Pick a game icon for either one:
+  it fills its slot as the bag slots' icons do. The vault in Bank Buddy's portrait is round, not cut
+  off in an odd way.
 - Bank Buddy away from the bank (0.1.370): the bank icon beside the backpack opens your bank as you
   last saw it in the same window as at the bank: the bank's part left with "View only: visit a
   banker to move items" and a lock at its top, your bags in the middle (use an item, drag one, swap

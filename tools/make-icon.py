@@ -11,6 +11,11 @@ The window portrait is the same picture zoomed out (the round frame crops the co
 The action bar's backpack (backpack.tga, 0.1.359): icon/BagBuddy_backpack.svg is the icon without the
 stone, the grain and the border. Its alpha at 128x128, cropped to the bag (466x466+29+33 of 512),
 applied to BagBuddy_icon_512.png cropped the same way; bottom-up rows, descriptor 0x08.
+
+Bank Buddy's vault (bankbuddy.tga, 0.1.373): icon/BankBuddy_icon.svg, transparent around it, rendered
+at 512x512 -> icon/BankBuddy_icon_preview.png, then -resize 128x128 -alpha on -depth 8
+-define tga:rle=false; ImageMagick writes it top-down (descriptor 0x28): reverse the rows and set
+byte 17 to 0x08, as the other textures.
 """
 import os, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")

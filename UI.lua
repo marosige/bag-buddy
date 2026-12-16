@@ -689,6 +689,29 @@ function UI.BarSlotArt(b, w, h, atlas)
     return b
 end
 
+-- the picture on a bar slot: a game icon fills the slot as the game's do; our own art (owner, 0.1.373:
+-- the backpack and the vault, clear around them) sits inset on the slot's dark background, clear of
+-- the frame. own: true for our art
+UI.BAR_INSET = 4
+function UI.SetBarIcon(b, texture, own)
+    local icon = b.icon
+    icon:SetTexture(texture)
+    icon:ClearAllPoints()
+    if own then
+        icon:SetPoint("TOPLEFT", UI.BAR_INSET, -UI.BAR_INSET)
+        icon:SetPoint("BOTTOMRIGHT", -UI.BAR_INSET, UI.BAR_INSET)
+    else
+        icon:SetAllPoints()
+    end
+    if own and not b.iconBack then
+        local back = b:CreateTexture(nil, "BACKGROUND")
+        back:SetAllPoints()
+        if not ns.SetAtlas(back, "UI-HUD-ActionBar-IconFrame-Background") then back:SetColorTexture(0.05, 0.05, 0.06, 1) end
+        b.iconBack = back
+    end
+    if b.iconBack then b.iconBack:SetShown(own and true or false) end
+end
+
 ---------------------------------------------------------------------------
 -- A bag slot, as on the game's bag bar (Bank Buddy's row; with bar = true Bag Buddy's bag bar):
 -- the bag's picture, its tooltip; drag it away to take the bag off, drop a bag on it to put it on.

@@ -3702,9 +3702,19 @@ def main():
         assert(bag.points[1][2] == BagsBar, "on the game's bar's corner (Edit Mode moves it)")
         assert(bag.icon:GetTexture() == ns.UI.BACKPACK and bag.free:GetText() == "(7)")
         assert(bank.icon:GetTexture():find("bankbuddy"), "Bank Buddy's own picture")
+        -- (0.1.373) our own art inset on the slot's background, a game icon fills the slot
+        local function Inset(b) return #b.icon.points == 2 and b.icon.points[1][2] == ns.UI.BAR_INSET end
+        assert(Inset(bag) and Inset(bank), "our pictures clear of the slot's frame")
+        assert(bag.iconBack and bag.iconBack:IsShown() and bank.iconBack:IsShown(), "on the slot's background")
         ns.db.bagIcon = "Interface\\\\Icons\\\\X"
         ns.RefreshBarIcons()
         assert(bag.icon:GetTexture() == "Interface\\\\Icons\\\\X", "the icon you picked")
+        assert(not Inset(bag) and not bag.iconBack:IsShown() and Inset(bank), "a game icon fills its slot")
+        ns.db.bagIcon = "Interface\\\\AddOns\\\\BagBuddy\\\\bankbuddy.tga"
+        ns.RefreshBarIcons()
+        assert(Inset(bag) and bag.iconBack:IsShown(), "the vault on Bag Buddy's bag is ours too")
+        ns.db.bagIcon = "Interface\\\\Icons\\\\X"
+        ns.RefreshBarIcons()
 
         -- the buttons in order: bank, four bags, the reagent bag, the keyring at the left end
         assert(bank.points[1][2] == bag, "Bank Buddy next to Bag Buddy")

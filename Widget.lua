@@ -742,13 +742,17 @@ ns.RefreshBankButton = Lights
 
 -- the two launchers' pictures: the one you picked, else ours
 function ns.RefreshBarIcons()
+    -- our own pictures are drawn clear around them: inset on the slot's background
+    local own = { [ns.UI.BACKPACK] = true, [BANK_BAG] = true }
     if bagButton then
         local pick = ns.db.bagIcon
-        bagButton.icon:SetTexture((not pick or pick == ns.UI.PORTRAIT) and ns.UI.BACKPACK or pick)
+        local tex = (not pick or pick == ns.UI.PORTRAIT) and ns.UI.BACKPACK or pick
+        ns.UI.SetBarIcon(bagButton, tex, own[tex])
     end
     if bankButton then
         local pick = ns.db.bankIcon
-        bankButton.icon:SetTexture((not pick or pick == ns.UI.PORTRAIT) and BANK_BAG or pick)
+        local tex = (not pick or pick == ns.UI.PORTRAIT) and BANK_BAG or pick
+        ns.UI.SetBarIcon(bankButton, tex, own[tex])
     end
 end
 
