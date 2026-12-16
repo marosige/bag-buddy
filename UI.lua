@@ -575,3 +575,98 @@ function UI.BagSlot(parent, light)
     end
     return b
 end
+
+---------------------------------------------------------------------------
+-- The icon picker (owner, 0.1.354; docs/vision.md: "picked in a window like the macro icon picker,
+-- the game's own if it can be reused"): the game's IconSelectorPopupFrameTemplate, as its equipment
+-- manager uses it, without the name box. Our own choices come first (`extras`), then every icon of
+-- the game; an item or spell dropped on it picks its icon. done(icon) gets nil for the first choice
+-- (the default)
+---------------------------------------------------------------------------
+
+local picker
+
+-- the icons Bag Buddy offers first: the logo, then what you carry and bank, then the game's bags
+function UI.IconChoices(first)
+    local list = { UI.PORTRAIT }
+    for _, icon in ipairs(first or {}) do table.insert(list, icon) end
+    for bag = 1, 5 do
+        local inv = C_Container and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
+        local icon = inv and GetInventoryItemTexture("player", inv)
+        if icon then table.insert(list, icon) end
+    end
+    local shape = ns.db and ns.db.bankTabs and ns.CharKey and ns.db.bankTabs[ns.CharKey()]
+    for _, tab in ipairs(shape and shape.tabs or {}) do
+        if tab.icon then table.insert(list, tab.icon) end
+    end
+    for i = 7, 12 do table.insert(list, "Interface\\Icons\\INV_Misc_Bag_" .. string.format("%02d", i)) end
+    return list
+end
+
+function UI.PickIcon(anchor, title, extras, current, done)
+    if not (IconDataProviderMixin and CreateAndInitFromMixin) then return end
+    if not picker then
+        local ok, f = pcall(CreateFrame, "Frame", "BagBuddyIconPicker", UIParent, "IconSelectorPopupFrameTemplate")
+        if not (ok and f) then
+            ns.Print("the game's icon picker is missing here.")
+            return
+        end
+        picker = f
+        f:SetFrameStrata("DIALOG")
+        f:SetToplevel(true)
+        f:EnableMouse(true)
+        local box = f.BorderBox
+        -- no name to type: the header says what the icon is for, OK is always on
+        if box.IconSelectorEditBox then box.IconSelectorEditBox:Hide() end
+        f:HookScript("OnShow", function(self)
+            local p = self.provider
+            self.iconDataProvider = p
+            self:SetIconFilter(IconSelectorPopupFrameIconFilterTypes.All)
+            local getSelection = GenerateClosure(self.GetIconByIndex, self)
+            local getNumSelections = GenerateClosure(self.GetNumIcons, self)
+            self.IconSelector:SetSelectionsDataProvider(getSelection, getNumSelections)
+            local index = self.current and self:GetIndexOfIcon(self.current) or 2
+            self.IconSelector:SetSelectedIndex(index)
+            self.picked = self.current or self:GetIconByIndex(2)
+            box.SelectedIconArea.SelectedIconButton:SetIconTexture(self.picked)
+            self.IconSelector:ScrollToSelectedIndex()
+            self:SetSelectedIconText()
+            box.OkayButton:Enable()
+            self.IconSelector:SetSelectedCallback(function(_, icon)
+                self.picked = icon
+                box.SelectedIconArea.SelectedIconButton:SetIconTexture(icon)
+                self:SetSelectedIconText()
+            end)
+        end)
+        f:HookScript("OnHide", function(self)
+            if self.provider then self.provider:Release() end
+            self.provider, self.iconDataProvider = nil, nil
+        end)
+        function f:OkayButton_OnClick()
+            local icon = self.picked
+            -- (an item or spell dropped on it: only the button knows)
+            if self:GetSelectedIndex() == nil then icon = self.BorderBox.SelectedIconArea.SelectedIconButton:GetIconTexture() end
+            local first = self:GetIconByIndex(2)
+            local cb = self.done
+            self:Hide()
+            if cb then cb(icon ~= first and icon or nil) end
+        end
+        tinsert(UISpecialFrames, "BagBuddyIconPicker")
+    end
+    picker:Hide()
+    -- (Equipment: its extra icons show with "All" and "Item"; ours replace what you wear)
+    local p = CreateAndInitFromMixin(IconDataProviderMixin, IconDataProviderExtraType.Equipment)
+    local seen, list = {}, {}
+    for _, icon in ipairs(extras) do
+        if icon and not seen[icon] then
+            seen[icon] = true
+            table.insert(list, icon)
+        end
+    end
+    p.extraIcons = list
+    picker.provider, picker.current, picker.done = p, current, done
+    picker.BorderBox.EditBoxHeaderText:SetText(title)
+    picker:ClearAllPoints()
+    picker:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 0, 0)
+    picker:Show()
+end

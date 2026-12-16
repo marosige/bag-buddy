@@ -60,7 +60,7 @@ goes to their bank for them, until you send it.
 - Each bag setting can sit in the menu, in the header strip (as an icon, a toggle or a popup), both
   or neither: the player chooses.
 - The icon: Bag Buddy's (default), the game's backpack, your best bag, any bag of the game, any icon
-  of the game; picked in a window like the macro icon picker (the game's own if it can be reused).
+  of the game; picked in a window like the macro icon picker (the game's own if it can be reused). (Built in 0.1.354.)
 - Setting "Show bag slots" (off by default): under the reagent bag a row with your bags, exactly the
   game's bag bar (the real one if possible), to rearrange your bags.
 - The key bag is always open, under the reagent bag (side by side when they fit).

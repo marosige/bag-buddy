@@ -80,6 +80,7 @@ function ns.BagMenuOpen(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         if root.SetScrollMode then root:SetScrollMode(500) end
         root:CreateButton("Bag Buddy settings", function() ns.OpenWindow("settings") end)
+        if ns.PickBagIcon then root:CreateButton("Change icon...", function() ns.PickBagIcon() end) end
         -- (vision: the bag window: locked where the game opens it; unlock to move it by its title)
         if ns.BagLocked then
             root:CreateCheckbox("Lock the bag window", function() return ns.BagLocked() end,

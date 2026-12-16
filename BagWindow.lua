@@ -20,13 +20,25 @@ local function Title()
     if text and text:GetText() ~= NAME then text:SetText(NAME) end
 end
 
+-- (owner, 0.1.354) the icon you picked, else our logo
 local function Portrait()
+    if not bag then return end
+    local icon = ns.db.bagIcon or ns.UI.PORTRAIT
     if bag.SetPortraitToAsset then
-        pcall(bag.SetPortraitToAsset, bag, ns.UI.PORTRAIT)
+        pcall(bag.SetPortraitToAsset, bag, icon)
     else
         local tex = bag.GetPortrait and bag:GetPortrait()
-        if tex and tex.SetTexture then tex:SetTexture(ns.UI.PORTRAIT) end
+        if tex and tex.SetTexture then tex:SetTexture(icon) end
     end
+end
+
+function ns.PickBagIcon()
+    if not bag then return end
+    ns.UI.PickIcon(bag, "The bag window's icon", ns.UI.IconChoices({ "Interface\\Buttons\\Button-Backpack-Up" }),
+        ns.db.bagIcon, function(icon)
+            ns.db.bagIcon = icon
+            Portrait()
+        end)
 end
 
 ---------------------------------------------------------------------------

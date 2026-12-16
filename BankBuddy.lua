@@ -404,13 +404,45 @@ local function Title()
     end
 end
 
-local function Portrait()
-    local tex = (bank.PortraitContainer and bank.PortraitContainer.portrait) or bank.portrait
+local function PortraitTexture()
+    return (bank.PortraitContainer and bank.PortraitContainer.portrait) or bank.portrait
         or (bank.GetPortrait and bank:GetPortrait())
+end
+
+-- (owner, 0.1.354) the icon you picked, else our logo; an icon goes into the ring as the game's own
+local function Portrait()
+    local icon = ns.db.bankIcon
+    if icon and bank.SetPortraitToAsset and pcall(bank.SetPortraitToAsset, bank, icon) then return end
+    local tex = PortraitTexture()
     if tex and tex.SetTexture then
-        tex:SetTexture(ns.UI.PORTRAIT)
+        tex:SetTexture(icon or ns.UI.PORTRAIT)
         if tex.SetTexCoord then tex:SetTexCoord(0, 1, 0, 1) end
     end
+end
+
+local function PickIcon()
+    ns.UI.PickIcon(bank, "Bank Buddy's icon", ns.UI.IconChoices({ "Interface\\Minimap\\Tracking\\Banker" }),
+        ns.db.bankIcon, function(icon)
+            ns.db.bankIcon = icon
+            Portrait()
+        end)
+end
+
+-- (vision: Bank Buddy: left click on the icon the menu, right click the settings)
+local function PortraitButton(f)
+    local tex = PortraitTexture()
+    if not tex then return end
+    local b = CreateFrame("Button", nil, f)
+    b:SetAllPoints(tex)
+    b:SetFrameLevel(f:GetFrameLevel() + 30)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" or not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.OpenWindow("settings") end
+        MenuUtil.CreateContextMenu(self, function(_, root)
+            root:CreateButton("Bag Buddy settings", function() ns.OpenWindow("settings") end)
+            root:CreateButton("Change icon...", PickIcon)
+        end)
+    end)
 end
 
 -- the game's bag windows out of sight while the bags are here (and back afterwards)
@@ -627,6 +659,10 @@ function ns.OpenBankBuddy()
     Widen()
     BankTabsBelow()
     Portrait()
+    if not frame.portraitButton then
+        frame.portraitButton = true
+        PortraitButton(frame)
+    end
     Title()
     HideGameBags(true)
     frame:Show()
