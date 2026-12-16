@@ -1318,30 +1318,36 @@ end
 -- what the bags (and the open bank) decide, per "bag:slot", kept until something changes
 local places, dirty = {}, true
 
+-- (owner, 0.1.343: the tooltip said "one of your best" of a bandage Selling sold, the better ones
+-- being in the bank) the bags are decided together with the bank, as Pack Bags decides them: the
+-- open bank, else the bank as last seen
 local function Rebuild()
     wipe(places)
     local bags = ns.CarriedBags()
-    local verdicts = ns.QuestVerdicts()
-    for _, e in ipairs(ns.Evaluate(bags)) do
-        e.verdict = verdicts[e.itemID]
-        e.discard = (e.verdict and e.verdict.confidence == "high") or nil
-        e.active = (e.quest and not e.verdict and ns.QuestInUse and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
-        places[e.bag .. ":" .. e.slot] = e
-    end
-    if ns.BankOpen() and ns.BankBags then
-        local all = {}
-        for _, b in ipairs(bags) do table.insert(all, b) end
+    local carried, live = {}, {}
+    for _, b in ipairs(bags) do carried[b], live[b] = true, true end
+    local all = {}
+    for _, b in ipairs(bags) do table.insert(all, b) end
+    local open = ns.BankOpen() and ns.BankBags
+    if open then
         local types = Enum and Enum.BankType or {}
         for _, t in ipairs({ types.Character, types.Account }) do
-            for _, b in ipairs(ns.BankBags(t)) do table.insert(all, b) end
-        end
-        for _, e in ipairs(ns.Evaluate(all)) do
-            local key = e.bag .. ":" .. e.slot
-            if not places[key] then
-                e.verdict = verdicts[e.itemID]
-                e.discard = (e.verdict and e.verdict.confidence == "high") or nil
-                places[key] = e
+            for _, b in ipairs(ns.BankBags(t)) do
+                table.insert(all, b)
+                live[b] = true
             end
+        end
+    end
+    local verdicts = ns.QuestVerdicts()
+    for _, e in ipairs(ns.Evaluate(all, nil, not open and ns.RememberedBank() or nil)) do
+        if e.bag and live[e.bag] then   -- (the remembered bank only counts: its bags are not live)
+            e.verdict = verdicts[e.itemID]
+            e.discard = (e.verdict and e.verdict.confidence == "high") or nil
+            if carried[e.bag] then
+                e.active = (e.quest and not e.verdict and ns.QuestInUse and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
+            end
+            local key = e.bag .. ":" .. e.slot
+            if not places[key] then places[key] = e end
         end
     end
     dirty = false
