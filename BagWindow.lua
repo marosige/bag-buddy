@@ -32,7 +32,7 @@ local function Portrait()
     end
 end
 
--- (owner, 0.1.357) the icon you picked on the action bar's backpack too; with none, the game's own.
+-- (owner, 0.1.357-358) the bag window's icon on the action bar's backpack too, our logo included.
 -- Only its icon texture, after the game's UpdateTextures: its bagIcon key stays the game's
 local backpackHooked = false
 local function BackpackIcon()
@@ -43,11 +43,7 @@ local function BackpackIcon()
         backpackHooked = true
         hooksecurefunc(button, "UpdateTextures", BackpackIcon)
     end
-    if ns.db.bagIcon then
-        icon:SetTexture(ns.db.bagIcon)
-    elseif button.bagIcon then
-        icon:SetTexture(button.bagIcon)
-    end
+    icon:SetTexture(ns.db.bagIcon or ns.UI.PORTRAIT)
 end
 ns.BackpackIcon = BackpackIcon
 
