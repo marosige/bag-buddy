@@ -91,7 +91,9 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   a distinct explicit friend remains usable. Do not send a letter during this check.
 - Start a scan at the auction house, check waiting and progress, and close the host while it is
   running. The scan must stop and the original auction controls must continue to work. Reopen and
-  check the server-limit display and local settings. In a separate scan, confirm that prices appear
+  check the server-limit display and local settings: no text cut off ("0.05% of your money" whole),
+  the window as tall as its lines, the grey notes wrapped inside it, and "With your money now"
+  changing when you pick another share. In a separate scan, confirm that prices appear
   only after a complete response; change market or close the window mid-scan and verify previous
   prices remain. Check faction and neutral-market separation, the ruleset and the next day. Verify
   the client provides count, buyout and item ID even when other listing information is missing, and

@@ -189,6 +189,10 @@ while Bank Buddy is open.
 ## Auction house
 Bag Buddy's own scan only; no code for other auction addons. The widget says when a scan is due.
 A button in the auction companion starts the scan and shows waiting, progress and the server limit.
+The companion says what matters on the window itself (owner, 0.1.365): under the button the scan's
+state, then "Show auction estimates on items" with a grey line, then "Minimum extra auction profit"
+with its whole choice ("0.05% of your money"), what it means (net of the 5% cut, at least 1 silver,
+an auction must also pay 20% more than a vendor) and what it is with your money now.
 Closing either window stops it. Incomplete or changed results, an unidentified market or a market
 change cancel the scan without replacing saved prices. Work is divided into small updates, and the
 results are checked again before an atomic save. Listings outside the selected price cluster and

@@ -2679,6 +2679,72 @@ def main():
     ns.LearnVendor()
     assert ns.AHPrice(9001) == 60 and ns.db.vendorSold[9002] is None, ns.AHPrice(9001)
     lua.execute("GetMerchantNumItems, GetMerchantItemID, C_MerchantFrame = nil, nil, nil")
+    # (owner, 0.1.365) the auction window says what matters in full: no cut-off choice, plain names
+    lua.execute("""
+        local ns = ...
+        assert(ns.ScanStatus():find("^Last scan: ") and ns.ScanStatus():find("one full scan every 15 minutes", 1, true),
+            ns.ScanStatus())
+        local asked, last = ns.db.auctionAsked, ns.LastAuctionScan
+        ns.db.auctionAsked, ns.LastAuctionScan = nil, function() return nil end
+        assert(ns.ScanStatus() == "Not scanned yet: scan once so Bag Buddy knows what your items sell for here.")
+        ns.db.auctionAsked, ns.LastAuctionScan = asked, last
+        assert(ns.AHShareNow(1000000, 0.05) == "With your money now: at least " .. ns.Money(500) .. ".")
+        assert(ns.AHShareNow(0, 0.05) == "With your money now: at least " .. ns.Money(100) .. ".", "never under 1 silver")
+        local UI, saved = ns.UI, {}
+        for _, k in ipairs({"Companion", "Text", "Button", "Checkbox", "Dropdown", "Divider"}) do saved[k] = UI[k] end
+        local made = {}
+        local function rec(kind)
+            local r = {kind = kind, points = {}}
+            setmetatable(r, {__index = function(_, k)
+                if k == "SetText" then return function(self, v) rawset(self, "text", v) end end
+                if k == "SetWidth" then return function(self, v) rawset(self, "width", v) end end
+                if k == "SetWordWrap" then return function(self, v) rawset(self, "wrap", v) end end
+                if k == "SetPoint" then return function(self, ...) table.insert(self.points, {...}) end end
+                if k == "GetWidth" then return function() return 24 end end
+                if k == "Place" then return function() return true end end
+                if k == "IsShown" then return function() return false end end
+                return function() return r end
+            end})
+            table.insert(made, r)
+            return r
+        end
+        UI.Companion = function(_, title, w, h) local r = rec("window"); r.title, r.w, r.h = title, w, h; return r end
+        UI.Text = function() return rec("text") end
+        UI.Button = function() return rec("button") end
+        UI.Checkbox = function() return rec("check") end
+        UI.Divider = function() return rec("divider") end
+        UI.Dropdown = function(_, width, fill, text)
+            local r = rec("dropdown"); r.width, r.selection = width, text(); return r
+        end
+        local share = ns.db.ahShare
+        ns.db.ahShare = 0.05
+        AuctionHouseFrame = { IsShown = function() return true end }
+        local fired
+        for _, f in ipairs(EVENT_FRAMES) do
+            if f.events.AUCTION_HOUSE_SHOW and f.events.ADDON_LOADED and not f.events.MERCHANT_SHOW and f.scripts.OnEvent then
+                f.scripts.OnEvent(f, "AUCTION_HOUSE_SHOW"); fired = true; break
+            end
+        end
+        assert(fired, "the auction window's setup listens for the auction house")
+        local window
+        for _, r in ipairs(made) do if r.kind == "window" then window = r end end
+        assert(window and window.title == "Auction prices" and window.w >= 340, "one window beside the auction house")
+        local t = window.texts
+        assert(t.prices.text == "Show auction estimates on items"
+            and t.pricesNote.text == "Show Bag Buddy's estimated auction value in item tooltips."
+            and t.share.text == "Minimum extra auction profit", "plain names for both settings")
+        assert(t.shareNote.text:find("1 silver", 1, true) and t.shareNote.text:find("20% more than a vendor", 1, true)
+            and t.shareNote.text:find("5% auction cut", 1, true), "the threshold's meaning is on the window")
+        assert(window.share.selection == "0.05% of your money" and window.share.width >= 200,
+            "the choice is wide enough for its whole text")
+        for _, fs in ipairs({window.note, t.pricesNote, t.shareNote, window.now}) do
+            assert(fs.wrap == true and fs.width and fs.width > 200, "notes wrap inside the window")
+        end
+        assert(window.note.text == ns.ScanStatus() and window.now.text:find("^With your money now: at least "),
+            "the scan state and today's threshold are shown")
+        ns.db.ahShare = share
+        for k, v in pairs(saved) do UI[k] = v end
+    """, ns)
     lua.execute("C_Map, UnitFactionGroup = BB_AH_OLD_MAP, BB_AH_OLD_FACTION")
     g.AuctionHouseFrame, g.C_AuctionHouse = None, None
     print("ok: auction house scan")

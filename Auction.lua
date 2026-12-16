@@ -649,7 +649,19 @@ end
 ---------------------------------------------------------------------------
 
 local button, window, countdown = nil, nil, 0
-local buttonText, buttonEnabled, noteText
+local buttonText, buttonEnabled, noteText, FitWindow
+
+-- (owner, 0.1.365) room for every line in full: no cut-off choice, a plain name and a grey why
+local W, H, LEFT = 340, 340, 24
+local TEXT_W, SHARE_W = W - 2 * LEFT, 210
+ns.AUCTION_TEXT = {
+    prices = "Show auction estimates on items",
+    pricesNote = "Show Bag Buddy's estimated auction value in item tooltips.",
+    share = "Minimum extra auction profit",
+    shareNote = "Bag Buddy picks the auction house only when all you have of an item brings this much more "
+        .. "than a vendor pays, after the 5% auction cut (at least 1 silver). It must also pay 20% more "
+        .. "than a vendor, whatever you pick here.",
+}
 
 local function Ago(t)
     local s = time() - t
@@ -676,14 +688,35 @@ function ns.ScanWanted()
     return ns.Full()
 end
 
+-- (owner, 0.1.365: the window has room, so it says what matters in it, not only in tooltips)
+-- the line under Scan Prices: what is going on with the scan
+function ns.ScanStatus()
+    if scan then return "Keep the auction house open until the scan ends." end
+    local last = ns.LastAuctionScan()
+    local text = last and ("Last scan: " .. Ago(last) .. ".")
+        or "Not scanned yet: scan once so Bag Buddy knows what your items sell for here."
+    if ns.ScanWait() > 0 then text = text .. " The server allows one full scan every 15 minutes." end
+    return text
+end
+
+-- the line under the profit choice: what it means for your money now
+function ns.AHShareNow(money, share)
+    return "With your money now: at least " .. ns.Money(ns.AHMinGain(money, share)) .. "."
+end
+
 UpdateButton = function()
     if not button then return end
     local text = ns.ScanText()
     local enabled = not scan and ns.ScanWait() == 0
-    local note = scan and "Keep the auction house open." or ""
+    local note = ns.ScanStatus()
     if text ~= buttonText then button:SetText(text); buttonText = text end
     if enabled ~= buttonEnabled then button:SetEnabled(enabled); buttonEnabled = enabled end
-    if note ~= noteText then window.note:SetText(note); noteText = note end
+    if note ~= noteText then
+        window.note:SetText(note)
+        noteText = note
+        if FitWindow then FitWindow() end
+    end
+    if window.now then window.now:SetText(ns.AHShareNow(GetMoney and GetMoney() or 0, ns.AHShare())) end
 end
 
 local function ScheduleCountdown()
@@ -692,6 +725,18 @@ local function ScheduleCountdown()
     local function Tick()
         if generation ~= countdown or not window or not window:IsShown() then return end
         UpdateButton()
+    -- as tall as its lines once the game has laid them out (the status line may wrap)
+    FitWindow = function()
+        C_Timer.After(0, function()
+            if not window:IsShown() then return end
+            local top, bottom = tonumber((window:GetTop())), tonumber((window.now:GetBottom()))
+            if top and bottom and top > bottom then
+                window:SetHeight(math.ceil(top - bottom) + 20)
+                window:Place()
+            end
+        end)
+    end
+    window:HookScript("OnShow", FitWindow)
         local left = ns.ScanWait()
         if left > 0 then C_Timer.After(math.min(left, 60), Tick) end
     end
@@ -705,45 +750,79 @@ local function Setup()
         if window:Place() then window:Show(); ScheduleCountdown() end
         return
     end
-    window = ns.UI.Companion("BagBuddyAuctionWindow", "Auction prices", 320, 220, ah, function()
+    window = ns.UI.Companion("BagBuddyAuctionWindow", "Auction prices", W, H, ah, function()
         countdown = countdown + 1
         if scan then Finish("auction house scan stopped.") end
     end)
+    -- rows from the top: the scan and its state; the tooltip setting; the profit an auction must bring
+    local function Note(anchor, gap)
+        local fs = ns.UI.Text(window, "GameFontDisableSmall")
+        fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -(gap or 4))
+        fs:SetWidth(TEXT_W)
+        fs:SetWordWrap(true)
+        fs:SetJustifyV("TOP")
+        return fs
+    end
     button = ns.UI.Button(window, "Scan Prices", 160, 22)
-    button:SetPoint("TOPLEFT", 24, -70)
-    window.note = ns.UI.Text(window, "GameFontHighlightSmall")
-    window.note:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -8)
+    button:SetPoint("TOPLEFT", LEFT, -68)
+    window.note = Note(button, 6)
+    window.note:SetFontObject("GameFontHighlightSmall")
     button:SetScript("OnClick", function() ns.ScanAuctions(); ScheduleCountdown() end)
     if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end
+    local line = ns.UI.Divider(window)
+    line:SetPoint("TOPLEFT", window.note, "BOTTOMLEFT", 0, -12)
+    line:SetWidth(TEXT_W)
     local prices = ns.UI.Checkbox(window)
-    prices:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -38)
-    local priceLabel = ns.UI.Text(window, "GameFontHighlightSmall")
+    prices:SetPoint("TOPLEFT", line, "BOTTOMLEFT", -4, -10)
+    local priceLabel = ns.UI.Text(window, "GameFontHighlight")
     priceLabel:SetPoint("LEFT", prices, "RIGHT", 4, 0)
-    priceLabel:SetText("Auction price in tooltips")
+    priceLabel:SetText(ns.AUCTION_TEXT.prices)
+    local priceNote = Note(priceLabel, 2)
+    priceNote:SetText(ns.AUCTION_TEXT.pricesNote)
     prices:SetChecked(ns.db.showAHPrice)
     prices:SetScript("OnClick", function(self) ns.db.showAHPrice = self:GetChecked() and true or false end)
-    local share = ns.UI.Dropdown(window, 155, function(_, root)
+    local box = tonumber((prices:GetWidth())) or 26
+    priceNote:SetWidth(TEXT_W - box)
+    local shareLabel = ns.UI.Text(window, "GameFontHighlight")
+    shareLabel:SetPoint("TOPLEFT", priceNote, "BOTTOMLEFT", -box, -16)
+    shareLabel:SetText(ns.AUCTION_TEXT.share)
+    local share = ns.UI.Dropdown(window, SHARE_W, function(_, root)
         for _, n in ipairs(ns.AH_SHARES) do
             root:CreateRadio(n .. "% of your money", function() return ns.AHShare() == n end,
-                function() ns.SetAHShare(n) end)
+                function() ns.SetAHShare(n); UpdateButton() end)
         end
     end, function() return ns.AHShare() .. "% of your money" end)
+    local below = shareLabel
     if share then
-        share:SetPoint("TOPLEFT", prices, "BOTTOMLEFT", 0, -12)
-        ns.UI.Tooltip(share, { "Sell at auction from", "The extra gain needed over selling to a vendor." })
+        share:SetPoint("TOPLEFT", shareLabel, "BOTTOMLEFT", 0, -6)
+        below = share
     end
+    local shareNote = Note(below, 8)
+    shareNote:SetText(ns.AUCTION_TEXT.shareNote)
+    window.now = Note(shareNote, 6)
+    window.now:SetFontObject("GameFontHighlightSmall")
+    window.texts = { prices = priceLabel, pricesNote = priceNote, share = shareLabel, shareNote = shareNote }
+    window.share = share
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Scan Prices")
         GameTooltip:AddLine("Reads every auction, so Bag Buddy knows what your items sell for here.", 1, 1, 1, true)
-        local last = ns.LastAuctionScan()
-        GameTooltip:AddLine(last and ("Last scan: " .. Ago(last) .. ".") or "Not scanned yet.", 0.7, 0.7, 0.7, true)
-        if ns.ScanWait() > 0 then
-            GameTooltip:AddLine("The server allows a full scan only every 15 minutes.", 1, 0.82, 0, true)
-        end
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    UpdateButton()
+    -- as tall as its lines once the game has laid them out (the status line may wrap)
+    FitWindow = function()
+        C_Timer.After(0, function()
+            if not window:IsShown() then return end
+            local top, bottom = tonumber((window:GetTop())), tonumber((window.now:GetBottom()))
+            if top and bottom and top > bottom then
+                window:SetHeight(math.ceil(top - bottom) + 20)
+                window:Place()
+            end
+        end)
+    end
+    window:HookScript("OnShow", FitWindow)
     if not window:Place() then return end
     window:Show()
     ScheduleCountdown()
