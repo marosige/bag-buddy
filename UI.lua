@@ -264,6 +264,38 @@ function UI.FitScreen(frame, originalScale, extraWidth)
     if math.abs(current - scale) > 0.0001 then frame:SetScale(scale) end
 end
 
+-- (owner, 0.1.380: the professions window opened with K at the mailbox went where the game puts its
+-- next window, right of the mail, under ours) the windows the game has laid out (its panel slots),
+-- with the one it is placing now (positioned before it is shown)
+local PANEL_AREAS = { "left", "center", "right", "doublewide", "fullscreen" }
+local companions, placing = {}, nil
+function UI.OpenPanels()
+    local list = {}
+    if type(GetUIPanel) ~= "function" then return list end
+    for _, area in ipairs(PANEL_AREAS) do
+        local ok, panel = pcall(GetUIPanel, area)
+        if ok and type(panel) == "table" and panel.GetLeft and (panel == placing or panel:IsShown()) then
+            table.insert(list, panel)
+        end
+    end
+    return list
+end
+
+-- every companion looks again after the game has placed its windows (one opened or closed)
+local function PanelsChanged(current)
+    placing = current
+    for _, f in ipairs(companions) do pcall(f.Recheck, f) end
+    placing = nil
+    -- (once more when the new window is shown)
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, function() for _, f in ipairs(companions) do pcall(f.Recheck, f) end end)
+    end
+end
+if type(UpdateUIPanelPositions) == "function" and hooksecurefunc then
+    hooksecurefunc("UpdateUIPanelPositions", PanelsChanged)
+end
+UI.PanelsChanged = PanelsChanged
+
 function UI.Companion(name, title, width, height, host, stop)
     local f = UI.Window(name, title, width, height)
     f:SetMovable(false)
@@ -271,8 +303,27 @@ function UI.Companion(name, title, width, height, host, stop)
     f:SetScript("OnDragStop", nil)
     f:SetClampedToScreen(true)
     f:Hide()
-    f:HookScript("OnHide", function() if stop then stop() end end)
-    host:HookScript("OnHide", function() f:Hide() end)
+    -- stop(aside): aside = it stepped aside for a window of the game (its work stops, but it was not
+    -- closed: it comes back when there is room)
+    f:HookScript("OnHide", function()
+        if f.steppingAside then
+            if stop then stop(true) end
+            return
+        end
+        f.waiting = nil
+        if stop then stop() end
+    end)
+    -- (the host closing stops it, shown or stepped aside)
+    host:HookScript("OnHide", function()
+        local aside = f.waiting and not f:IsShown()
+        f.waiting = nil
+        if aside then
+            if stop then stop() end
+        else
+            f:Hide()
+        end
+    end)
+    table.insert(companions, f)
     function f:SetAvoidProvider(provider)
         self.avoidProvider = provider
         self:WatchAvoid()
@@ -282,9 +333,24 @@ function UI.Companion(name, title, width, height, host, stop)
         if not avoid or avoid == self.watchedAvoid then return avoid end
         self.watchedAvoid = avoid
         for _, event in ipairs({ "OnShow", "OnHide", "OnSizeChanged" }) do
-            avoid:HookScript(event, function() if self:IsShown() then self:Place() end end)
+            avoid:HookScript(event, function() self:Recheck() end)
         end
         return avoid
+    end
+    -- placed again when shown; back when it stepped aside and there is room again (onRoom: the
+    -- owner's refresh, which shows it)
+    function f:Recheck()
+        if self:IsShown() then
+            self:Place()
+        elseif self.waiting and host:IsShown() then
+            if self.onRoom then
+                self.waiting = nil
+                self.onRoom()
+            elseif self:Place() then
+                self.waiting = nil
+                self:Show()
+            end
+        end
     end
     function f:Place()
         local right, left = host:GetRight(), host:GetLeft()
@@ -292,15 +358,19 @@ function UI.Companion(name, title, width, height, host, stop)
         local hostScale = host:GetEffectiveScale() / parentScale
         local leftFrame, rightFrame = host, host
         left, right = left and left * hostScale, right and right * hostScale
+        local beside = UI.OpenPanels()
         local avoid = self:WatchAvoid()
-        if avoid and avoid:IsShown() then
-            local scale = avoid:GetEffectiveScale() / parentScale
-            local avoidLeft, avoidRight = avoid:GetLeft(), avoid:GetRight()
-            if avoidLeft and (not left or avoidLeft * scale < left) then
-                left, leftFrame = avoidLeft * scale, avoid
-            end
-            if avoidRight and (not right or avoidRight * scale > right) then
-                right, rightFrame = avoidRight * scale, avoid
+        if avoid and avoid:IsShown() then table.insert(beside, avoid) end
+        local others = false
+        for _, other in ipairs(beside) do
+            if other ~= host and other ~= self then
+                local scale = other:GetEffectiveScale() / parentScale
+                local otherLeft, otherRight = other:GetLeft(), other:GetRight()
+                if otherLeft and otherRight then
+                    others = true
+                    if not left or otherLeft * scale < left then left, leftFrame = otherLeft * scale, other end
+                    if not right or otherRight * scale > right then right, rightFrame = otherRight * scale, other end
+                end
             end
         end
         local ownScale = self:GetScale()
@@ -308,8 +378,16 @@ function UI.Companion(name, title, width, height, host, stop)
         local onLeft, fit = UI.CompanionFit(UIParent:GetWidth(), UIParent:GetHeight(),
             left, right, self:GetWidth() * baseScale, self:GetHeight() * baseScale)
         if not fit then
-            if self:IsShown() then self:Hide() end
-            ns.Print("there is no room beside this window; reduce the UI scale or move the window.")
+            -- (no room while another window of the game is open: back when it closes)
+            self.waiting = true
+            if self:IsShown() then
+                self.steppingAside = true
+                self:Hide()
+                self.steppingAside = nil
+            end
+            if not others then
+                ns.Print("there is no room beside this window; reduce the UI scale or move the window.")
+            end
             return false
         end
         self:SetScale(fit)
@@ -327,13 +405,13 @@ function UI.Companion(name, title, width, height, host, stop)
         end
         return true
     end
-    host:HookScript("OnSizeChanged", function() if f:IsShown() then f:Place() end end)
-    host:HookScript("OnDragStop", function() if f:IsShown() then f:Place() end end)
+    host:HookScript("OnSizeChanged", function() f:Recheck() end)
+    host:HookScript("OnDragStop", function() f:Recheck() end)
     if UIParent.HookScript then
-        UIParent:HookScript("OnSizeChanged", function() if f:IsShown() then f:Place() end end)
+        UIParent:HookScript("OnSizeChanged", function() f:Recheck() end)
     end
     for _, event in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do pcall(f.RegisterEvent, f, event) end
-    f:HookScript("OnEvent", function() if f:IsShown() then f:Place() end end)
+    f:HookScript("OnEvent", function() f:Recheck() end)
     return f
 end
 

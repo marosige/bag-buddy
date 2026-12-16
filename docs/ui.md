@@ -33,7 +33,8 @@ game's own bank window (its background, slots, page tabs and bag slots), so it r
 The vendor, mailbox, auction house and trade keep their own controls untouched. Their separate companion
 uses `UI.Companion`, aligns beside its host on the side with room, stays on screen and hides with the
 host. It fits the available screen space and follows host resizing. At the mailbox, the open-letter
-window is part of the occupied area; request review replaces the recipient view, with Back to return.
+window is part of the occupied area, as is every window the game has laid out (its panel slots,
+`GetUIPanel`, again after each `UpdateUIPanelPositions`); without room it steps aside and comes back; request review replaces the recipient view, with Back to return.
 Closing a companion stops its work. Controls relevant to that place live there, not again in
 global settings.
 The mailbox recipient and request reviews scroll within the available screen height. A letter review

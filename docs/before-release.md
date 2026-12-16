@@ -27,6 +27,12 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   it returns. Also close the companion alone: no operation may continue. Repeat at small screen sizes,
   different UI scales and after moving or resizing the host; controls and long values must remain
   accessible. A full vendor total is available by hovering the shortened total.
+- (0.1.380, `/reload`) At the mailbox press K: the professions window opens right of the mail, the
+  "Send" window moves past it (smaller if it must), never over it; close the professions window: the
+  "Send" window is back beside the mail. On a narrow screen it may step aside while the professions
+  window is open, with no chat line, and return after. Do the same with "Ask for items" open, with a
+  letter open (Review request), at a vendor and at the auction house. Close the mailbox while the
+  professions window is open: nothing of ours stays or comes back.
 - With sale candidates in the bags, open the vendor and inspect the item names, counts, new/approved
   status and value without pressing a sell button. Use Forget on an approved item and Forget approvals
   on the whole list; reopening must preserve the removal for this character. Uncheck an item, change

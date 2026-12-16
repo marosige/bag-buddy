@@ -4067,6 +4067,93 @@ def main():
     """)
     print("ok: companion placement and host close")
 
+    # (owner, 0.1.380: K at the mailbox opened the professions window under ours) a companion goes
+    # beside every window the game has laid out, steps aside when there is no room, comes back after
+    lua.execute("""
+        local ui = BB_NS.UI
+        local oldWindow, oldParent, oldPanel, oldPrint = ui.Window, UIParent, GetUIPanel, BB_NS.Print
+        UIParent = { GetWidth = function() return 1229 end, GetHeight = function() return 768 end,
+            GetEffectiveScale = function() return 1 end }
+        local printed = 0
+        BB_NS.Print = function() printed = printed + 1 end
+        local function frame(left, right, top)
+            local f = { left = left, right = right, top = top, shown = true, hooks = {} }
+            function f:GetLeft() return self.left end
+            function f:GetRight() return self.right end
+            function f:GetTop() return self.top end
+            function f:GetEffectiveScale() return 1 end
+            function f:IsShown() return self.shown end
+            function f:HookScript(event, fn) self.hooks[event] = fn end
+            return f
+        end
+        local mail = frame(16, 400, 680)
+        local book = frame(430, 1005, 680)
+        local slots = {}
+        GetUIPanel = function(area) return slots[area] end
+        ui.Window = function()
+            local f = { shown = false, hooks = {} }
+            function f:SetMovable() end
+            function f:SetScript() end
+            function f:SetClampedToScreen() end
+            function f:RegisterEvent() end
+            function f:Show() self.shown = true end
+            function f:Hide()
+                if not self.shown then return end
+                self.shown = false
+                if self.hooks.OnHide then self.hooks.OnHide() end
+            end
+            function f:IsShown() return self.shown end
+            function f:HookScript(event, fn) self.hooks[event] = fn end
+            function f:ClearAllPoints() end
+            function f:SetPoint(point, relative) self.point, self.relative = point, relative end
+            function f:GetScale() return self.scale or 1 end
+            function f:GetEffectiveScale() return self.scale or 1 end
+            function f:SetScale(scale) self.scale = scale end
+            function f:GetWidth() return 300 end
+            function f:GetHeight() return 200 end
+            return f
+        end
+        local stops = {}
+        local f = ui.Companion("MockMail", "Send", 300, 200, mail, function(aside) table.insert(stops, aside or false) end)
+        f.onRoom = function() if f:Place() then f:Show() end end
+        slots.left = mail
+        assert(f:Place() and f.relative == mail and f.point == "TOPLEFT")
+        f:Show()
+        -- the game positions the professions window right of the mail before it shows it
+        book.shown = false
+        slots.center = book
+        ui.PanelsChanged(book)
+        assert(f:IsShown() and f.relative == book and f.point == "TOPLEFT", "beside the window being opened")
+        assert(f.scale >= 0.7 and f.scale < 0.75, tostring(f.scale))
+        book.shown = true
+        -- a wider window of the game: no room, so it steps aside (its work stops), quietly
+        book.right = 1100
+        ui.PanelsChanged()
+        assert(not f:IsShown() and f.waiting and #stops == 1 and stops[1] == true and printed == 0,
+            "stepped aside, not closed")
+        -- the window closes: back beside the mail
+        slots.center, book.shown = nil, false
+        ui.PanelsChanged()
+        assert(f:IsShown() and f.relative == mail and not f.waiting and f.scale == 1, "back when there is room")
+        -- closed by the player: it stays closed
+        f:Hide()
+        assert(#stops == 2 and stops[2] == false and not f.waiting)
+        ui.PanelsChanged()
+        assert(not f:IsShown(), "a window you closed does not come back")
+        -- the mailbox closing while it is aside stops it as a close
+        f:Show()
+        slots.center, book.shown, book.right = book, true, 1100
+        ui.PanelsChanged()
+        assert(not f:IsShown() and f.waiting)
+        mail.hooks.OnHide()
+        assert(#stops == 4 and stops[4] == false and not f.waiting, "the host closing stops it")
+        slots.center = nil
+        ui.PanelsChanged()
+        assert(not f:IsShown(), "and it does not come back after the host closed")
+        ui.Window, UIParent, GetUIPanel, BB_NS.Print = oldWindow, oldParent, oldPanel, oldPrint
+    """)
+    print("ok: companions beside the game's windows")
+
     # Vendor sales require approval and the exact unlocked stack, including at execution time.
     lua.execute("""
         BB_OLD_INFO = C_Container.GetContainerItemInfo
@@ -5057,6 +5144,25 @@ def main():
         assert(#parsed == 3 and parsed[1].purpose == "gear:tank" and parsed[2].purpose == "gear:melee"
             and parsed[3].purpose == "profession:129" and parsed[3].materials[2589] and parsed[3].rank == 150)
         assert(#records == 3)
+        -- (owner, 0.1.380) the rank is the game's current one: First Aid 225 of 300, Herbalism 182 of 225
+        -- (182 is also Herbalism's skill line: "profession 182:182")
+        do
+            local mocked = BB_NS.Professions
+            local oldGet, oldInfo = GetProfessions, GetProfessionInfo
+            GetProfessions = function() return 1, 2 end
+            GetProfessionInfo = function(i)
+                if i == 1 then return "Herbalism", 0, 182, 225, 0, 0, 182 end
+                return "First Aid", 0, 225, 300, 0, 0, 129
+            end
+            BB_NS.Professions = oldProfs
+            local real = BB_NS.CooperationRequestText({ professions = { [129] = true, [182] = true } })
+            assert(real and real:find("\\nprofession 129:225 2589,2592\\n", 1, true)
+                and real:find("\\nprofession 182:182 %-$"), real)
+            local back = BB_NS.ParseCooperationRequests(real)
+            assert(back[1].purpose == "profession:129" and back[1].rank == 225
+                and back[2].purpose == "profession:182" and back[2].rank == 182)
+            BB_NS.Professions, GetProfessions, GetProfessionInfo = mocked, oldGet, oldInfo
+        end
         -- (owner, 0.1.379: "gear|DRUID|35ank") every role survives the game's text, which reads "|t",
         -- "|r", "|h", "|c", "|n" as its own codes: no "|" in a letter at all
         local function GameText(t)

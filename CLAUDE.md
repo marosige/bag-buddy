@@ -8,6 +8,8 @@
 
 **Current window and safety rule:** the bag, bank hub and widget are our own. At vendors, mailboxes,
 auction houses and trade, use a separate `ns.UI.Companion`; never replace or overlay the game's controls.
+It goes past every window the game has laid out (`UI.OpenPanels`, owner 0.1.380: K at the mailbox);
+without room it steps aside (`stop(true)`: work stops, no "closed" flag; `onRoom` brings it back).
 The host closing hides the companion and stops work. Place-specific settings live there. Vendor
 auto-sell is opt-in and only for previously approved item types that are still marked for the vendor.
 All manual sale paths review the exact stacks and explicitly approve new types per character;

@@ -750,10 +750,12 @@ local function Setup()
         if window:Place() then window:Show(); ScheduleCountdown() end
         return
     end
-    window = ns.UI.Companion("BagBuddyAuctionWindow", "Auction prices", W, H, ah, function()
+    window = ns.UI.Companion("BagBuddyAuctionWindow", "Auction prices", W, H, ah, function(aside)
         countdown = countdown + 1
-        if scan then Finish("auction house scan stopped.") end
+        -- (a scan you started goes on while the window makes room for one of the game's)
+        if scan and not aside then Finish("auction house scan stopped.") end
     end)
+    window.onRoom = Setup
     -- rows from the top: the scan and its state; the tooltip setting; the profit an auction must bring
     local function Note(anchor, gap)
         local fs = ns.UI.Text(window, "GameFontDisableSmall")

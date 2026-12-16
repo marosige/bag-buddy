@@ -319,10 +319,11 @@ local function Close()
 end
 
 local function CreateWindow()
-    local f = ns.UI.Companion("BagBuddyLootSwap", "Bags Full", WIDTH, 200, LootFrame, function()
-        if window and not window.auto then dismissed = true end
+    local f = ns.UI.Companion("BagBuddyLootSwap", "Bags Full", WIDTH, 200, LootFrame, function(aside)
+        if window and not window.auto and not aside then dismissed = true end
         if Stop then Stop() end
     end)
+    f.onRoom = function() ns.RefreshLootSwap() end
     window = f
     f.question = ns.UI.Text(f, "GameFontHighlight")
     f.question:SetPoint("TOPLEFT", 64, -34)

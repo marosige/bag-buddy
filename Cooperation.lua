@@ -342,6 +342,8 @@ local function CreateReview()
     f:SetClampedToScreen(true)
     f:Hide()
     f:HookScript("OnHide", function()
+        -- (stepped aside for a window of the game: the same review comes back)
+        if f.steppingAside then return end
         f.view = nil
         local returnToMail = f.returnToMail
         f.returnToMail = nil
@@ -456,7 +458,7 @@ local function ShowReview(view)
         end
     end
     if not review:Place() then
-        review.view = nil
+        review.view, review.waiting = nil, nil   -- (not shown: nothing to come back to)
         return
     end
     if ns.SuspendMailForRequest and not ns.SuspendMailForRequest() then return end

@@ -36,6 +36,9 @@ also ours. Elsewhere, including the mailbox, vendor, auction house and trade, le
 game's window and controls untouched. Open a separate native-looking companion beside its host,
 on the side with room, fitted to the screen. The mailbox's open-letter window counts as part of the
 host's occupied area; request review is a reversible subview rather than a second overlapping panel.
+So does every window the game has laid out beside it (owner, 0.1.380: the professions window opened
+with K at the mailbox went under ours): the companion goes past them; with no room left it steps aside
+(its work stops, it was not closed) and comes back when that window closes.
 The companion closes and stops its work when the host closes (including Escape and leaving the NPC);
 reopening the host opens it again. Settings for that place
 belong in its companion, not duplicated in global settings. Use events and bounded work, not

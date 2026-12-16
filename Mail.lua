@@ -380,11 +380,13 @@ local function ItemRow(i)
 end
 
 local function Create()
-    window = ns.UI.Companion("BagBuddyMail", "Send", WIDTH, 120, MailFrame, function()
+    window = ns.UI.Companion("BagBuddyMail", "Send", WIDTH, 120, MailFrame, function(aside)
         StopFilling()
-        if not reviewActive and MailFrame and MailFrame:IsShown() then suppressed = true end
+        if not aside and not reviewActive and MailFrame and MailFrame:IsShown() then suppressed = true end
     end)
     window:SetAvoidProvider(function() return _G.OpenMailFrame end)
+    -- (owner, 0.1.380) back beside the mail when the window it made room for closes
+    window.onRoom = function() ns.RefreshMail() end
     window.scroll = ns.UI.Scroll(window, WIDTH - 44)
     window.scroll:SetPoint("TOPLEFT", 12, -64)
     window.scroll:SetPoint("BOTTOMRIGHT", -28, 72)

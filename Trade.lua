@@ -287,10 +287,11 @@ local function UpdatePrice()
 end
 
 local function Create(host)
-    window = ns.UI.Companion("BagBuddyTrade", "Trade", 320, 340, host, function()
-        suppressed = true
+    window = ns.UI.Companion("BagBuddyTrade", "Trade", 320, 340, host, function(aside)
+        if not aside then suppressed = true end
         Stop()
     end)
+    window.onRoom = function() ns.RefreshTrade() end
     ns.UI.Page(window)
     window.rows = ns.UI.Pool(Row)
     window.person = ns.UI.Text(window.toolbar, "GameFontHighlightSmall")
