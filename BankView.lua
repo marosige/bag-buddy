@@ -727,7 +727,13 @@ local function Create()
     f:SetScript("OnEvent", function()
         if f:IsShown() then ns.UI.FitScreen(f, f.originalScale, 80) end
     end)
-    if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\AddOns\\BagBuddy\\bankbuddy.tga") end
+    -- (owner, 0.1.372) the icon you picked for Bank Buddy, as on the bank's window
+    function f:Portrait()
+        local icon = ns.db.bankIcon or "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
+        if self.SetPortraitToAsset then pcall(self.SetPortraitToAsset, self, icon) end
+    end
+    f:Portrait()
+    ns.On("icons", function() f:Portrait() end)
 
     -- the bank's own look: its tiled background, an inset border, the shadows along its edges
     local bg = f:CreateTexture(nil, "BACKGROUND")
@@ -864,15 +870,21 @@ local function Create()
     local portrait = f.GetPortrait and f:GetPortrait()
     if portrait then
         f.bankCount = ns.UI.FreeCount(f, portrait)
-        local hover = CreateFrame("Frame", nil, f)
+        -- (owner, 0.1.372: a click on the icon picks the icon, as at the bank)
+        local hover = CreateFrame("Button", nil, f)
         hover:SetAllPoints(portrait)
         hover:SetFrameLevel(f.items:GetFrameLevel() + 6)
+        hover:RegisterForClicks("LeftButtonUp")
+        hover:SetScript("OnClick", function()
+            GameTooltip:Hide()
+            if ns.Full() then ns.OpenIconPicker("bank", f) end
+        end)
         hover:SetScript("OnEnter", function(self)
             local line = ns.FreeSlotText("bank", ns.BankFree(view.key))
-            if not line then return end
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:SetText("Bank Buddy", 1, 1, 1)
-            GameTooltip:AddLine(line, 1, 1, 1)
+            if line then GameTooltip:AddLine(line, 1, 1, 1) end
+            if ns.Full() then GameTooltip:AddLine("<Click to change the icon>", 0.1, 1, 0.1) end
             GameTooltip:Show()
         end)
         hover:SetScript("OnLeave", function() GameTooltip:Hide() end)

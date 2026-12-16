@@ -6040,6 +6040,69 @@ def main():
 
     lua.execute("""
         local function up(fn, wanted)
+            for i = 1, 60 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local UI, db = BB_NS.UI, BB_NS.db
+        local BANK = "Interface\\\\AddOns\\\\BagBuddy\\\\bankbuddy.tga"
+        local BOX, KEY = "Interface\\\\Icons\\\\INV_Box_01", "Interface\\\\Icons\\\\INV_Misc_Key_03"
+        local oldBag, oldBank, oldFire, oldPick = db.bagIcon, db.bankIcon, BB_NS.Fire, UI.PickIcon
+        local fired = 0
+        BB_NS.Fire = function(event, ...) if event == "icons" then fired = fired + 1 end return oldFire(event, ...) end
+        local own = UI.BuddyIconSections()[1][2]
+        assert(own[1].icon == UI.PORTRAIT and own[2].icon == UI.BACKPACK and own[3].icon == BANK,
+            "Bag Buddy's own pictures come first")
+        local seen = {}
+        for _, section in ipairs(UI.BuddyIconSections()) do
+            for _, entry in ipairs(section[2]) do
+                assert(not seen[entry.icon], "each picture once")
+                seen[entry.icon] = true
+            end
+        end
+        local function Tile(f, icon)
+            for _, b in ipairs(f.tiles) do if b.choice == icon then return b end end
+        end
+        -- from Bank Buddy: its icon first; a pick, then Cancel: nothing changes
+        db.bagIcon, db.bankIcon = nil, BOX
+        BB_NS.OpenIconPicker("bank", nil)
+        local f = up(BB_NS.OpenIconPicker, "buddyPicker")
+        assert(f.target == "bank")
+        local t = Tile(f, BANK)
+        t.scripts.OnClick(t)
+        assert(f.pending.bank == nil, "its own default is kept as nothing")
+        f.cancel.scripts.OnClick(f.cancel)
+        assert(db.bankIcon == BOX and db.bagIcon == nil and fired == 0, "Cancel keeps both")
+        -- from the bag window: both change in one go, only on Okay
+        BB_NS.OpenIconPicker("bag", nil)
+        assert(f.target == "bag" and f.pending.bank == BOX, "a fresh start from what is kept")
+        t = Tile(f, UI.BACKPACK)
+        t.scripts.OnClick(t)
+        assert(f.pending.bag == UI.BACKPACK and db.bagIcon == nil, "nothing kept before Okay")
+        f.targets[2].scripts.OnClick(f.targets[2])
+        assert(f.target == "bank", "the top picks which one changes")
+        -- every icon of the game: the pick lands in the one being changed, still only on Okay
+        local asked
+        UI.PickIcon = function(anchor, title, extras, current, done) asked = {title = title, extras = extras, done = done} end
+        f.all.scripts.OnClick(f.all)
+        assert(asked and asked.title == "Bank Buddy's icon" and asked.extras[1] == BOX, "the game's picker opens at the one shown")
+        asked.done(KEY)
+        assert(f.pending.bank == KEY and db.bankIcon == BOX)
+        asked.done(nil)
+        assert(f.pending.bank == KEY, "the game's first choice (the one shown) changes nothing")
+        f.okay.scripts.OnClick(f.okay)
+        assert(db.bagIcon == UI.BACKPACK and db.bankIcon == KEY and fired == 1, "Okay keeps both and repaints")
+        assert(UI.IconToKeep("bag", UI.PORTRAIT) == nil and UI.IconToKeep("bank", BANK) == nil
+            and UI.IconToKeep("bag", BANK) == BANK, "each one's own default is nothing")
+        db.bagIcon, db.bankIcon, BB_NS.Fire, UI.PickIcon = oldBag, oldBank, oldFire, oldPick
+    """)
+    print("ok: the icon window: both icons, ours first, nothing kept without Okay")
+
+    lua.execute("""
+        local function up(fn, wanted)
             for i = 1, 50 do
                 local name, value = debug.getupvalue(fn, i)
                 if not name then break end

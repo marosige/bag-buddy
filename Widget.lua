@@ -752,6 +752,8 @@ function ns.RefreshBarIcons()
     end
 end
 
+ns.On("icons", function() ns.RefreshBarIcons() end)
+
 local function Tip(self, title, key, line)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText(title .. (key and (" |cffffd100(" .. key .. ")|r") or ""))

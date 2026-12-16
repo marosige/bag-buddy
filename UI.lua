@@ -805,31 +805,13 @@ function UI.FreeCount(parent, portrait)
 end
 
 ---------------------------------------------------------------------------
--- The icon picker (owner, 0.1.354; docs/vision.md: "picked in a window like the macro icon picker,
--- the game's own if it can be reused"): the game's IconSelectorPopupFrameTemplate, as its equipment
--- manager uses it, without the name box. Our own choices come first (`extras`), then every icon of
--- the game; an item or spell dropped on it picks its icon. done(icon) gets nil for the first choice
--- (the default)
+-- The game's icon picker (owner, 0.1.354; 0.1.372: behind "All WoW icons..." of our own window
+-- below): its IconSelectorPopupFrameTemplate, as its equipment manager uses it, without the name
+-- box. Our choices come first (`extras`), then every icon of the game; an item or spell dropped on
+-- it picks its icon. done(icon) gets nil for the first choice
 ---------------------------------------------------------------------------
 
 local picker
-
--- the icons Bag Buddy offers first: the logo, then what you carry and bank, then the game's bags
-function UI.IconChoices(first)
-    local list = { UI.PORTRAIT }
-    for _, icon in ipairs(first or {}) do table.insert(list, icon) end
-    for bag = 1, 5 do
-        local inv = C_Container and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
-        local icon = inv and GetInventoryItemTexture("player", inv)
-        if icon then table.insert(list, icon) end
-    end
-    local shape = ns.db and ns.db.bankTabs and ns.CharKey and ns.db.bankTabs[ns.CharKey()]
-    for _, tab in ipairs(shape and shape.tabs or {}) do
-        if tab.icon then table.insert(list, tab.icon) end
-    end
-    for i = 7, 12 do table.insert(list, "Interface\\Icons\\INV_Misc_Bag_" .. string.format("%02d", i)) end
-    return list
-end
 
 function UI.PickIcon(anchor, title, extras, current, done)
     if not (IconDataProviderMixin and CreateAndInitFromMixin) then return end
@@ -908,4 +890,238 @@ function UI.PickIcon(anchor, title, extras, current, done)
         picker:SetPoint("TOPRIGHT", anchor, "TOPLEFT", 0, 0)
     end
     picker:Show()
+end
+
+---------------------------------------------------------------------------
+-- Bag Buddy's own icon window (owner, 0.1.372: "custom built, the addon's icons first, All WoW
+-- icons opens the macro picker"): both icons in one place, whichever window it was opened from.
+-- At the top the two (a click picks which one changes); under them our own pictures, then bags and
+-- banks; "All WoW icons..." opens the game's picker above (UI.PickIcon) for the one picked. Nothing
+-- is kept until Okay: Cancel, Escape or the close button leave both as they were.
+---------------------------------------------------------------------------
+
+local BANK_ICON = "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
+UI.BUDDY_ICONS = {
+    { key = "bag", name = "Bag Buddy", field = "bagIcon", default = UI.PORTRAIT },
+    { key = "bank", name = "Bank Buddy", field = "bankIcon", default = BANK_ICON },
+}
+
+local function Target(key)
+    for _, t in ipairs(UI.BUDDY_ICONS) do if t.key == key then return t end end
+end
+
+-- what is kept for a pick: nil for the one's own default
+function UI.IconToKeep(key, icon)
+    local t = Target(key)
+    if not t or icon == nil or icon == t.default then return nil end
+    return icon
+end
+
+-- the sections of the window: { title, { {icon, label}, ... } }, each icon once
+function UI.BuddyIconSections()
+    local seen = {}
+    local function Add(list, icon, label)
+        if icon and not seen[icon] then
+            seen[icon] = true
+            table.insert(list, { icon = icon, label = label })
+        end
+    end
+    local own, bags, banks = {}, {}, {}
+    Add(own, UI.PORTRAIT, "Bag Buddy (on the bar: its backpack)")
+    Add(own, UI.BACKPACK, "Bag Buddy's backpack")
+    Add(own, BANK_ICON, "Bank Buddy")
+    Add(bags, "Interface\\Buttons\\Button-Backpack-Up", "The game's backpack")
+    for bag = 1, 5 do
+        local inv = C_Container and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
+        Add(bags, inv and GetInventoryItemTexture and GetInventoryItemTexture("player", inv), "One of your bags")
+    end
+    for i = 7, 12 do Add(bags, "Interface\\Icons\\INV_Misc_Bag_" .. string.format("%02d", i)) end
+    Add(banks, "Interface\\Minimap\\Tracking\\Banker", "The banker")
+    local shape = ns.db and ns.db.bankTabs and ns.CharKey and ns.db.bankTabs[ns.CharKey()]
+    for _, tab in ipairs(shape and shape.tabs or {}) do Add(banks, tab.icon, "One of your bank bags") end
+    for _, icon in ipairs({ "INV_SideTab_Bank_c60", "ACHIEVEMENT_GUILDPERK_MOBILEBANKING", "INV_Box_01",
+        "INV_Box_02", "INV_Misc_Ornatebox", "INV_Misc_Coin_02", "INV_Misc_Key_03" }) do
+        Add(banks, "Interface\\Icons\\" .. icon)
+    end
+    return { { "Bag Buddy's own", own }, { "Bags", bags }, { "Banks", banks } }
+end
+
+local TILE, TILE_GAP, PER_ROW = 36, 6, 8
+local buddyPicker
+
+local function Beside(f, anchor)
+    f:ClearAllPoints()
+    if not anchor then
+        f:SetPoint("CENTER")
+        return
+    end
+    local scale = (tonumber((anchor:GetEffectiveScale())) or 1) / (tonumber((UIParent:GetEffectiveScale())) or 1)
+    local right = (tonumber((anchor:GetRight())) or 0) * scale
+    local left = (tonumber((anchor:GetLeft())) or 0) * scale
+    local width = tonumber((f:GetWidth())) or 360
+    local screen = tonumber((UIParent:GetWidth())) or 1920
+    if screen - right >= width or left < width and screen - right > left then
+        f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 0, 0)
+    else
+        f:SetPoint("TOPRIGHT", anchor, "TOPLEFT", 0, 0)
+    end
+end
+
+local function SlotBack(b)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    if not ns.SetAtlas(b.bg, "bags-item-slot64") then b.bg:SetColorTexture(0, 0, 0, 0.5) end
+    b.check = b:CreateTexture(nil, "OVERLAY")
+    b.check:SetAllPoints()
+    b.check:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+    b.check:SetBlendMode("ADD")
+    b.check:Hide()
+end
+
+local function BuildBuddyPicker()
+    local width = 24 + PER_ROW * TILE + (PER_ROW - 1) * TILE_GAP + 24
+    local f = UI.Window("BagBuddyIcons", "Bag Buddy icons", width, 470)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f.pending = {}
+    f.targets = {}
+    -- the two at the top: what each would look like, the one picked lit
+    for i, t in ipairs(UI.BUDDY_ICONS) do
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(52, 52)
+        b:SetPoint("TOP", f, "TOP", (i == 1 and -1 or 1) * 70, -34)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        SlotBack(b)
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        b.name = UI.Text(b, "GameFontNormal")
+        b.name:SetPoint("TOP", b, "BOTTOM", 0, -4)
+        b.name:SetJustifyH("CENTER")
+        b.name:SetText(t.name)
+        b:SetScript("OnClick", function()
+            f.target = t.key
+            f:Paint()
+        end)
+        b.key = t.key
+        f.targets[i] = b
+    end
+    f.hint = UI.Text(f, "GameFontHighlightSmall")
+    f.hint:SetPoint("TOP", f, "TOP", 0, -108)
+    f.hint:SetJustifyH("CENTER")
+    -- the pictures, in sections (again at every opening: the bags you carry change)
+    f.headers = UI.Pool(function() return UI.SectionHeader(f) end)
+    f.tilePool = UI.Pool(function()
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(TILE, TILE)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        SlotBack(b)
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        b:SetScript("OnClick", function(self)
+            f.pending[f.target] = UI.IconToKeep(f.target, self.choice)
+            f:Paint()
+        end)
+        b:SetScript("OnEnter", function(self)
+            if not self.label then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.label, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        return b
+    end)
+    function f:Fill()
+        self.tiles = {}
+        local y, n = -122, 0
+        local sections = UI.BuddyIconSections()
+        for i, section in ipairs(sections) do
+            local h = self.headers:Get(i)
+            h:ClearAllPoints()
+            h:SetPoint("TOPLEFT", self, "TOPLEFT", 20, y)
+            h:SetPoint("RIGHT", self, "RIGHT", -20, 0)
+            h:Set(section[1])
+            h:Show()
+            y = y - h.height - 6
+            for k, entry in ipairs(section[2]) do
+                n = n + 1
+                local b = self.tilePool:Get(n)
+                local col, row = (k - 1) % PER_ROW, math.floor((k - 1) / PER_ROW)
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", self, "TOPLEFT", 24 + col * (TILE + TILE_GAP), y - row * (TILE + TILE_GAP))
+                b.icon:SetTexture(entry.icon)
+                b.choice, b.label = entry.icon, entry.label
+                b:Show()
+                table.insert(self.tiles, b)
+            end
+            y = y - math.ceil(#section[2] / PER_ROW) * (TILE + TILE_GAP) - 6
+        end
+        self.tilePool:HideFrom(n + 1)
+        self.headers:HideFrom(#sections + 1)
+        self:SetHeight(-y + 50)
+    end
+    -- the bottom: every icon of the game, then Cancel / Okay
+    local all = UI.Button(f, "All WoW icons...", 130, 22)
+    f.all = all
+    all:SetPoint("BOTTOMLEFT", 16, 14)
+    all:SetScript("OnClick", function()
+        local t = Target(f.target)
+        local extras = { f.pending[t.key] or t.default }
+        for _, section in ipairs(UI.BuddyIconSections()) do
+            for _, entry in ipairs(section[2]) do table.insert(extras, entry.icon) end
+        end
+        -- (the game's picker: its first choice means the default; here the one shown now)
+        UI.PickIcon(f, t.name .. "'s icon", extras, nil, function(icon)
+            if not f:IsShown() or icon == nil then return end
+            f.pending[t.key] = UI.IconToKeep(t.key, icon)
+            f:Paint()
+        end)
+    end)
+    local okay = UI.Button(f, _G.OKAY or "Okay", 90, 22)
+    f.okay = okay
+    okay:SetPoint("BOTTOMRIGHT", -16, 14)
+    okay:SetScript("OnClick", function()
+        for _, t in ipairs(UI.BUDDY_ICONS) do ns.db[t.field] = f.pending[t.key] end
+        f:Hide()
+        ns.Fire("icons")
+    end)
+    local cancel = UI.Button(f, _G.CANCEL or "Cancel", 90, 22)
+    f.cancel = cancel
+    cancel:SetPoint("RIGHT", okay, "LEFT", -6, 0)
+    cancel:SetScript("OnClick", function() f:Hide() end)
+    f:HookScript("OnHide", function()
+        if picker and picker:IsShown() then picker:Hide() end
+    end)
+    function f:Paint()
+        local t = Target(self.target)
+        for _, b in ipairs(self.targets) do
+            local target = Target(b.key)
+            b.icon:SetTexture(self.pending[b.key] or target.default)
+            b.check:SetShown(b.key == self.target)
+        end
+        local shown = self.pending[t.key] or t.default
+        for _, b in ipairs(self.tiles) do b.check:SetShown(b.choice == shown) end
+        self.hint:SetText("Pick a picture for " .. t.name .. ".")
+    end
+    f:Hide()
+    return f
+end
+
+-- key: "bag" or "bank", the one to change first; anchor: the window it was opened from
+function ns.OpenIconPicker(key, anchor)
+    if not buddyPicker then
+        local ok, f = pcall(BuildBuddyPicker)
+        if not ok then
+            ns.Print("could not build the icon window: " .. tostring(f))
+            return
+        end
+        buddyPicker = f
+    end
+    local f = buddyPicker
+    f:Hide()
+    for _, t in ipairs(UI.BUDDY_ICONS) do f.pending[t.key] = ns.db[t.field] end
+    f.target = Target(key) and key or "bag"
+    f:Fill()
+    Beside(f, anchor)
+    f:Show()
+    f:Paint()
 end

@@ -40,15 +40,16 @@ local function BackpackIcon()
     if ns.RefreshBarIcons then ns.RefreshBarIcons() end
 end
 
+-- (owner, 0.1.372) Bag Buddy's own icon window, the bag window's icon picked first
 function ns.PickBagIcon()
     if not bag then return end
-    ns.UI.PickIcon(bag, "The bag window's icon", ns.UI.IconChoices({ "Interface\\Buttons\\Button-Backpack-Up" }),
-        ns.db.bagIcon, function(icon)
-            ns.db.bagIcon = icon
-            Portrait()
-            BackpackIcon()
-        end)
+    ns.OpenIconPicker("bag", bag)
 end
+
+ns.On("icons", function()
+    Portrait()
+    BackpackIcon()
+end)
 
 ---------------------------------------------------------------------------
 -- Position: the game's, or where you left it

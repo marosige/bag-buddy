@@ -293,6 +293,12 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item
   from the bags after opening them from our bag: no "blocked" message (`/console taintLog 1`).
 
+- The icon window (0.1.372): click the bag window's icon: "Bag Buddy icons" opens beside it with
+  Bag Buddy lit at the top; click Bank Buddy at the top, pick a picture, then Cancel (or Escape):
+  both icons as before. Again: pick for both, Okay: the bag window, Bank Buddy (at the bank and
+  away) and both buttons on the bar change at once and after a `/reload`. "All WoW icons..." opens
+  the game's picker over it; its Okay only changes the picture at the top until our Okay. Bank
+  Buddy's icon at the bank and in the saved view opens the same window with Bank Buddy lit.
 - Moving Bank Buddy (0.1.371): at the bank drag the title bar (not the icon, not the eye): it moves
   and stays there while other windows open beside it (the character window, a vendor); close and
   reopen the bank: same place. Away from the bank the saved view opens at the same top left; drag

@@ -604,14 +604,11 @@ local function Portrait()
     end
 end
 
+-- (owner, 0.1.372) Bag Buddy's own icon window, Bank Buddy's icon picked first
 local function PickIcon()
-    ns.UI.PickIcon(bank, "Bank Buddy's icon", ns.UI.IconChoices({ "Interface\\Minimap\\Tracking\\Banker" }),
-        ns.db.bankIcon, function(icon)
-            ns.db.bankIcon = icon
-            Portrait()
-            if ns.RefreshBarIcons then ns.RefreshBarIcons() end
-        end)
+    ns.OpenIconPicker("bank", bank)
 end
+ns.On("icons", Portrait)
 
 -- (owner, 0.1.368: no right-click menus) a click on the icon picks the icon
 local function PortraitButton(f)

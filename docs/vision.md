@@ -103,7 +103,10 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   bag of the game, any icon. The name Bank Buddy is not changeable.
 - Bottom right your money in the bank's black framed box; bottom left what you would have after
   selling (maybe a better name).
-- A click on the icon picks the icon (owner, 0.1.368: no menus, no right-click).
+- A click on the icon picks the icon (owner, 0.1.368: no menus, no right-click), at the bank and away.
+- The icons (owner, 0.1.372): one Bag Buddy window for both, whichever icon was clicked: the two at
+  the top, our own pictures first, then bags and banks, and "All WoW icons..." for the game's whole
+  picker. Nothing changes until Okay; Cancel or Escape keep both.
 - It moves (owner, 0.1.371: both windows movable): drag its title, at the bank or away; it opens
   where you left it, both views in the same place. Settings > Windows > "Bank Buddy window": Reset.
 
