@@ -433,6 +433,30 @@ end
 
 local BANK_FIRST = { hearthstone = -40, camping = -30, gathering = -30, quest = -20 }
 
+-- (owner, 0.1.344: a bandage the bank's better ones made a sale sorted with the bags' keepers) the
+-- other side counts too, as Pack Bags decides: for the bags the open bank (else the remembered one),
+-- for the bank the bags. Only decided, never moved
+local function OtherSide(scope)
+    local list = {}
+    local function Read(bags)
+        for _, bag in ipairs(bags) do
+            for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+                local e = ns.ReadEntry(bag, slot)
+                if e then table.insert(list, e) end
+            end
+        end
+    end
+    if scope == "bank" then
+        Read(ns.CarriedBags())
+    elseif ns.BankOpen and ns.BankOpen() and ns.BankBags then
+        local types = Enum and Enum.BankType or {}
+        for _, t in ipairs({ types.Character, types.Account }) do Read(ns.BankBags(t)) end
+    else
+        for _, e in ipairs(ns.RememberedBank and ns.RememberedBank() or {}) do table.insert(list, e) end
+    end
+    return list
+end
+
 local function ApplyPlaces(groups, scope, layout)
     local all = {}
     for _, g in ipairs(groups) do
@@ -440,7 +464,10 @@ local function ApplyPlaces(groups, scope, layout)
             if g.cur[i] then table.insert(all, g.cur[i]) end
         end
     end
-    ns.Decide(all, ns.Context())
+    local decided = {}
+    for _, e in ipairs(all) do table.insert(decided, e) end
+    for _, e in ipairs(OtherSide(scope)) do table.insert(decided, e) end
+    ns.Decide(decided, ns.Context())
     -- (the bank's too: they go last there, and Pack Bags takes them along to throw away)
     local discard = ns.DiscardSet()
     for _, e in ipairs(all) do
