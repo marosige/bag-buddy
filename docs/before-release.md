@@ -57,10 +57,17 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   Open an inbox letter: neither the recipient panel nor request review should cover the mail frame or
   the open letter. Open request review, use Back, then close it with Escape in a separate attempt;
   no other companion should reopen after Escape, and the game's letter must remain untouched.
-- In the mailbox companion, prepare both kinds of request on empty addressed letters; a profession
-  request must contain only the chosen profession and a gear request only the chosen role. Check
-  that approving one role does not approve another. Check that nothing is sent and that a request
-  cannot be prepared on a letter containing text, attachments, money or COD. Scan a profession
+- Requests in one letter (0.1.375, `/reload`): at a mailbox on the Inbox page click "Ask for
+  items", pick whom under "To:" (one of your characters, a friend, any name), tick Tank gear, Melee
+  damage gear and First Aid, then "Fill request": the Send Mail page opens by itself with that name,
+  the subject "Bag Buddy - Item Transfer Request" and the notice line followed by three request
+  lines. Type something on a letter first: the click replaces it. Nothing is sent. With money, COD,
+  an attachment, an item on the cursor or a reply open nothing changes and one chat line says why.
+  Send it to an alt, open it there and Review request: one window lists all three; close it: nothing
+  accepted; Accept: all three in Accepted requests, each forgettable on its own. An old "Bag Buddy
+  request" letter still opens in Review request. A profession
+  request must contain only the chosen professions and a gear request only the chosen roles. Check
+  that approving one role does not approve another. Scan a profession
   first, then verify the request lists only materials for that profession's learned, non-grey recipes.
   Accept a gear request, then tag a sellable item for that exact role: only equipment explicitly
   listing the requester's class and within their stated level should be set aside for them.

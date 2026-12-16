@@ -72,6 +72,9 @@ end
 ---------------------------------------------------------------------------
 
 local window, plan, run, reviewKey
+-- (owner, 0.1.375) the request view: whom, and what is ticked (for this visit)
+local asking, askOpen = { roles = {}, professions = {} }, false
+local askView
 local suppressed, refreshPending, reviewActive = false, nil, false
 local visit = 0
 local hooked, hookedPage, issuing = false, nil, false
@@ -115,6 +118,24 @@ function ns.MailDraftSafe(name, filling, expected)
     if not DraftFieldsSafe(name, filling) then return false end
     if filling then return expected ~= nil and Attachments(expected) == "ready" end
     for i = 1, (ATTACHMENTS_MAX_SEND or 12) do if HasSendMailItem(i) then return false end end
+    return true
+end
+
+-- (owner, 0.1.375) a letter a request may be written on (its name, subject and body are replaced):
+-- not a reply, no money, no COD, no attachments -> true, or false and why
+function ns.MailDraftFree()
+    if not (SendMailFrame and SendMailMoney and SendMailCODButton and SendMailCODButton.GetChecked
+        and MoneyInputFrame_GetCopper and HasSendMailItem) then return false, "The letter cannot be checked." end
+    local mode, replyID = SendMailFrame.sendMode, SendMailFrame.replyMailID
+    if mode == "reply" or (mode ~= "send" and type(replyID) == "number") then
+        return false, "This letter is a reply: start a new letter for the request."
+    end
+    if MoneyInputFrame_GetCopper(SendMailMoney) ~= 0 or SendMailCODButton:GetChecked() then
+        return false, "Take the money and COD off the letter first."
+    end
+    for i = 1, (ATTACHMENTS_MAX_SEND or 12) do
+        if HasSendMailItem(i) then return false, "Take the attachments off the letter first." end
+    end
     return true
 end
 
@@ -386,14 +407,14 @@ local function Create()
         tip:SetText(window.reviewGroup and ("Review for " .. window.reviewGroup.display)
             or "Fill a letter for your characters and friends; you press Send.")
     end)
-    local gear = ns.UI.Button(window, "Ask: gear", 128, 22)
-    gear:SetPoint("BOTTOMLEFT", 12, 38)
-    gear:SetScript("OnClick", function(self) ns.AskCooperationGear(self) end)
-    ns.UI.Tooltip(gear, { "Request gear help", "Choose a role and prepare a letter with your class and level. You choose the recipient and press Send." })
-    local prof = ns.UI.Button(window, "Ask: professions", 128, 22)
-    prof:SetPoint("BOTTOMRIGHT", -12, 38)
-    prof:SetScript("OnClick", function(self) ns.AskCooperationProfession(self) end)
-    ns.UI.Tooltip(prof, { "Request profession help", "Choose one profession and share its skill level and scanned materials. You choose the recipient and press Send." })
+    local ask = ns.UI.Button(window, "Ask for items", WIDTH - 24, 22)
+    ask:SetPoint("BOTTOMLEFT", 12, 38)
+    ask:SetScript("OnClick", function()
+        askOpen = true
+        reviewKey = nil
+        ns.RefreshMail()
+    end)
+    ns.UI.Tooltip(ask, { "Ask for items", "Ask one of your characters or a friend for gear for your roles and materials for your professions, all in one letter. You press Send." })
     local review = ns.UI.Button(window, "Review request", 128, 22)
     review:SetPoint("BOTTOMLEFT", 12, 10)
     review:SetScript("OnClick", ns.ReviewCooperationRequest)
@@ -402,15 +423,147 @@ local function Create()
     permissions:SetPoint("BOTTOMRIGHT", -12, 10)
     permissions:SetScript("OnClick", function(self) ns.CooperationPermissions(self) end)
     ns.UI.Tooltip(permissions, { "Accepted requests", "View and forget requests by sender and purpose." })
-    window.controls = {gear, prof, review, permissions}
+    window.controls = {ask, review, permissions}
     window.back = ns.UI.Button(window, "Back", 128, 22)
     window.back:SetPoint("BOTTOMLEFT", 12, 10)
-    window.back:SetScript("OnClick", function() reviewKey = nil; ns.RefreshMail() end)
+    window.back:SetScript("OnClick", function() reviewKey = nil; askOpen = false; ns.RefreshMail() end)
     window.fill = ns.UI.Button(window, "Fill letter", 128, 22)
     window.fill:SetPoint("BOTTOMRIGHT", -12, 10)
     window.fill:SetScript("OnClick", function() if window.reviewGroup then Fill(window.reviewGroup) end end)
     ns.UI.Tooltip(window.fill, { "Fill letter", "Fill only this letter's items. Review it and press Send yourself." })
+    window.askFill = ns.UI.Button(window, "Fill request", 128, 22)
+    window.askFill:SetPoint("BOTTOMRIGHT", -12, 10)
+    window.askFill:SetScript("OnClick", function() ns.FillMailRequest() end)
+    ns.UI.Tooltip(window.askFill, { "Fill request", "Opens a new letter with whom you chose and everything ticked; what the letter said before is replaced. Review it and press Send yourself." })
     window.rows, window.itemRows = {}, {}
+end
+
+---------------------------------------------------------------------------
+-- The request view (owner, 0.1.375): whom, then ticks for gear and professions; one letter
+---------------------------------------------------------------------------
+
+local ASK_ROW = 24
+
+local function AskAddress()
+    return asking.to and ns.MailName(asking.to, ns.db.chars) or nil
+end
+
+local function AskTick(parent)
+    local row = ns.UI.Row(parent, ASK_ROW)
+    row.check = ns.UI.Checkbox(row)
+    row.check:SetPoint("LEFT", 2, 0)
+    row:Track(row.check)
+    row.label = ns.UI.Text(row, "GameFontHighlight")
+    row.label:SetPoint("LEFT", row.check, "RIGHT", 4, 0)
+    row.note = ns.UI.Text(row, "GameFontDisableSmall")
+    row.note:SetPoint("LEFT", row.label, "RIGHT", 6, 0)
+    row.note:SetPoint("RIGHT", -4, 0)
+    row.note:SetWordWrap(false)
+    local function Toggle()
+        if not row.set then return end
+        row.set[row.key] = not row.set[row.key] or nil
+        row.check:SetChecked(row.set[row.key] == true)
+        ns.RefreshMail()
+    end
+    row:SetScript("OnClick", Toggle)
+    row.check:SetScript("OnClick", Toggle)
+    return row
+end
+
+local function BuildAsk()
+    local f = CreateFrame("Frame", nil, window.body)
+    f:SetPoint("TOPLEFT")
+    f:SetPoint("RIGHT")
+    f.toLabel = ns.UI.Text(f, "GameFontNormal")
+    f.toLabel:SetPoint("TOPLEFT", 6, -8)
+    f.toLabel:SetText("To:")
+    f.to = ns.UI.Button(f, "Choose...", 190, 22)
+    f.to:SetPoint("TOPLEFT", 40, -3)
+    f.to:SetScript("OnClick", function(self)
+        ns.AskRecipient(self, function(key)
+            if not (askOpen and window and window:IsShown()) then return end
+            asking.to = key
+            ns.RefreshMail()
+        end)
+    end)
+    ns.UI.Tooltip(f.to, { "Ask whom", "One of your characters or a friend; the letter goes to them." })
+    f.gear = ns.UI.SectionHeader(f)
+    f.gear:Set("Gear for your roles")
+    f.professions = ns.UI.SectionHeader(f)
+    f.professions:Set("Materials for your professions")
+    f.none = ns.UI.Text(f, "GameFontDisableSmall")
+    f.none:SetText("No professions on this character.")
+    f.roleRows, f.profRows = {}, {}
+    return f
+end
+
+local function RefreshAsk()
+    askView = askView or BuildAsk()
+    local f = askView
+    local choices = ns.CooperationChoices()
+    f.to:SetText(asking.to and ns.RecipientText(asking.to, true) or "Choose...")
+    local y = 30
+    local function Place(frame, height)
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", 0, -y)
+        frame:SetPoint("RIGHT")
+        y = y + height
+    end
+    Place(f.gear, f.gear.height)
+    for i, role in ipairs(choices.roles) do
+        local row = f.roleRows[i] or AskTick(f)
+        f.roleRows[i], row.set, row.key = row, asking.roles, role.key
+        row.label:SetText(role.label .. " gear")
+        row.note:SetText("")
+        row.check:SetChecked(asking.roles[role.key] == true)
+        Place(row, ASK_ROW)
+        row:Show()
+    end
+    Place(f.professions, f.professions.height)
+    local known = {}
+    for i, p in ipairs(choices.professions) do
+        known[p.id] = true
+        local row = f.profRows[i] or AskTick(f)
+        f.profRows[i], row.set, row.key = row, asking.professions, p.id
+        row.label:SetText(p.name .. " " .. (p.rank or 0))
+        row.note:SetText(not p.scanned and "materials not scanned yet"
+            or (p.count == 1 and "1 material" or (p.count .. " materials")))
+        row.check:SetChecked(asking.professions[p.id] == true)
+        Place(row, ASK_ROW)
+        row:Show()
+    end
+    for i = #choices.professions + 1, #f.profRows do f.profRows[i]:Hide() end
+    -- (a profession you no longer have is not asked for)
+    for id in pairs(asking.professions) do if not known[id] then asking.professions[id] = nil end end
+    f.none:SetShown(#choices.professions == 0)
+    if #choices.professions == 0 then
+        f.none:ClearAllPoints()
+        f.none:SetPoint("TOPLEFT", 6, -(y + 4))
+        y = y + ASK_ROW
+    end
+    f:SetHeight(y)
+    f:Show()
+    local any = next(asking.roles) ~= nil or next(asking.professions) ~= nil
+    window.askFill:SetEnabled(any and AskAddress() ~= nil)
+    return y
+end
+
+-- the "Fill request" click: the letter with everything ticked, to whom you chose
+function ns.FillMailRequest()
+    if not askOpen then return false end
+    if not asking.to then
+        ns.Print("choose whom to ask first.")
+        return false
+    end
+    local address = AskAddress()
+    if not address then
+        ns.Print("two of your characters share that name; type it on the letter yourself.")
+        return false
+    end
+    StopFilling()
+    local ok = ns.PrepareCooperationRequest({ roles = asking.roles, professions = asking.professions }, address)
+    ns.RefreshMail()
+    return ok
 end
 
 function ns.RefreshMail()
@@ -431,13 +584,22 @@ function ns.RefreshMail()
     local group
     for _, g in ipairs(plan) do if g.to == reviewKey then group = g; break end end
     if reviewKey and not group then reviewKey = nil end
+    if askOpen then group = nil end
     window.reviewGroup = group
-    window.intro:SetText(group and ("Review for " .. group.display) or
-        "Fill a letter for your characters and friends; you press Send.")
-    for _, control in ipairs(window.controls) do control:SetShown(not group) end
-    window.back:SetShown(group ~= nil)
+    window.intro:SetText(askOpen and "Ask for items, all in one letter; you press Send."
+        or group and ("Review for " .. group.display)
+        or "Fill a letter for your characters and friends; you press Send.")
+    for _, control in ipairs(window.controls) do control:SetShown(not group and not askOpen) end
+    window.back:SetShown(group ~= nil or askOpen)
     window.fill:SetShown(group ~= nil)
-    if group then
+    window.askFill:SetShown(askOpen)
+    if askView then askView:SetShown(askOpen) end
+    local askHeight
+    if askOpen then
+        for _, row in ipairs(window.rows) do row:Hide() end
+        for _, row in ipairs(window.itemRows) do row:Hide() end
+        askHeight = RefreshAsk()
+    elseif group then
         for _, row in ipairs(window.rows) do row:Hide() end
         for i, e in ipairs(group.items) do
             local row = window.itemRows[i] or ItemRow(i)
@@ -462,10 +624,11 @@ function ns.RefreshMail()
         for i = #plan + 1, #window.rows do window.rows[i]:Hide() end
     end
     local count = group and #group.items or #plan
-    window.body:SetHeight(math.max(1, count * ROW_H))
+    local height = askHeight or count * ROW_H
+    window.body:SetHeight(math.max(1, height))
     local scale = (tonumber((window:GetEffectiveScale())) or 1) / (tonumber((UIParent:GetEffectiveScale())) or 1)
     local available = ((tonumber((UIParent:GetHeight())) or 600) - 16) / scale
-    window:SetHeight(math.min(available, math.max(174, 64 + count * ROW_H + 70)))
+    window:SetHeight(math.min(available, math.max(174, 64 + height + 70)))
     if window:Place() then window:Show() end
 end
 
@@ -516,6 +679,7 @@ ns.On("loaded", function()
             reviewActive = false
             StopFilling()
             reviewKey = nil
+            askOpen, asking = false, { roles = {}, professions = {} }
             if window then window:Hide() end
         elseif event == "MAIL_SEND_SUCCESS" then
             StopFilling()

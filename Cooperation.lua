@@ -1,8 +1,16 @@
 -- Mail requests are plain data. The player chooses what to send and what to accept.
 local ADDON, ns = ...
 
-local SUBJECT = "Bag Buddy request"
-local PREFIX = "Bag Buddy request v1\n"
+-- the old letters (one request each) are still read
+local OLD_SUBJECT = "Bag Buddy request"
+local OLD_PREFIX = "Bag Buddy request v1\n"
+-- (owner, 0.1.375) one letter asks for everything chosen: the notice, then the header on a line of
+-- its own and one request per line
+local SUBJECT = "Bag Buddy - Item Transfer Request"
+local NOTICE = "This is an automatic item transfer request from the Bag Buddy addon."
+local HEADER = "Bag Buddy request v2"
+local MAX_BODY = 500      -- (the game's letter body takes 500 letters)
+local MAX_RECORDS = 16
 local PROFESSIONS = {
     [171] = "Alchemy", [164] = "Blacksmithing", [333] = "Enchanting", [202] = "Engineering",
     [182] = "Herbalism", [165] = "Leatherworking", [186] = "Mining", [393] = "Skinning",
@@ -14,9 +22,8 @@ for _, role in ipairs(ns.GEAR_ROLES) do
     table.insert(ROLE_ORDER, role.key)
 end
 
-function ns.ParseCooperationRequest(text)
-    if type(text) ~= "string" or #text > 500 or text:sub(1, #PREFIX) ~= PREFIX then return nil end
-    local data = text:sub(#PREFIX + 1)
+-- one request: "gear|CLASS|level|role" or "profession|id:rank|materials" ("-" not scanned, "0" none)
+local function ParseRecord(data)
     local class, level, role = data:match("^gear|([A-Z]+)|(%d+)|([a-z]+)$")
     if class then
         local known = false
@@ -44,51 +51,154 @@ function ns.ParseCooperationRequest(text)
     return { purpose = "profession:" .. id, profession = id, rank = rank, materials = materials }
 end
 
-local function RequestText(purpose, choice)
-    if purpose == "gear" then
-        local _, class = UnitClass("player")
-        local level = UnitLevel("player")
-        if not class or not level or not ROLES[choice] then return nil end
-        return PREFIX .. "gear|" .. class .. "|" .. level .. "|" .. choice
-    elseif purpose == "profession" then
-        local p = ns.Professions()[choice]
-        if not (PROFESSIONS[choice] and p and type(p.rank) == "number") then return nil end
-        local known = ns.db.profMats and ns.db.profMats[ns.CharKey()]
-        local materials = known and p.name and known[p.name]
-        local ids = {}
-        for id, needed in pairs(materials or {}) do
-            if needed == true then table.insert(ids, id) end
-        end
-        table.sort(ids)
-        local encoded = materials and (#ids > 0 and table.concat(ids, ",") or "0") or "-"
-        return PREFIX .. "profession|" .. choice .. ":" .. p.rank .. "|" .. encoded
-    end
+-- an old one-request letter
+function ns.ParseCooperationRequest(text)
+    if type(text) ~= "string" or #text > MAX_BODY or text:sub(1, #OLD_PREFIX) ~= OLD_PREFIX then return nil end
+    return ParseRecord(text:sub(#OLD_PREFIX + 1))
 end
 
-function ns.PrepareCooperationRequest(purpose, choice)
-    local text = RequestText(purpose, choice)
-    if not text or not ns.ParseCooperationRequest(text) then
-        ns.Print("the requested information is unavailable or too large for one letter.")
-        return
+-- every request in a letter, in its order: an old letter's one, or the header's lines. Text above
+-- the header is not read; one line not understood (or asked twice) makes the whole letter invalid
+function ns.ParseCooperationRequests(text)
+    if type(text) ~= "string" or #text > MAX_BODY then return nil end
+    text = text:gsub("\r\n", "\n")
+    local single = ns.ParseCooperationRequest(text)
+    if single then return { single } end
+    local rest
+    if text:sub(1, #HEADER + 1) == HEADER .. "\n" then
+        rest = text:sub(#HEADER + 2)
+    else
+        local at = text:find("\n" .. HEADER .. "\n", 1, true)
+        if not at then return nil end
+        rest = text:sub(at + #HEADER + 2)
     end
-    if not (MailFrame and MailFrame:IsShown() and SendMailFrame and SendMailFrame:IsShown()
-        and SendMailNameEditBox and SendMailSubjectEditBox and SendMailBodyEditBox
-        and HasSendMailItem) then
-        ns.Print("open a new letter and enter the recipient first.")
-        return
+    rest = rest:gsub("%s+$", "")
+    local records, seen = {}, {}
+    for line in (rest .. "\n"):gmatch("(.-)\n") do
+        local record = ParseRecord(line)
+        if not record or seen[record.purpose] then return nil end
+        seen[record.purpose] = true
+        table.insert(records, record)
+        if #records > MAX_RECORDS then return nil end
     end
-    local name = SendMailNameEditBox:GetText()
-    if name == "" or not (ns.MailDraftSafe and ns.MailDraftSafe(name, false)) then
-        ns.Print("use an addressed, empty letter without money, COD or attachments for the request.")
-        return
+    if #records == 0 then return nil end
+    return records
+end
+
+local function GearRecord(role)
+    local _, class = UnitClass("player")
+    local level = UnitLevel("player")
+    if not class or not level or not ROLES[role] then return nil end
+    return "gear|" .. class .. "|" .. level .. "|" .. role
+end
+
+local function ProfessionRecord(id)
+    local p = ns.Professions()[id]
+    if not (PROFESSIONS[id] and p and type(p.rank) == "number") then return nil end
+    local known = ns.db.profMats and ns.db.profMats[ns.CharKey()]
+    local materials = known and p.name and known[p.name]
+    local ids = {}
+    for item, needed in pairs(materials or {}) do
+        if needed == true then table.insert(ids, item) end
     end
+    table.sort(ids)
+    local encoded = materials and (#ids > 0 and table.concat(ids, ",") or "0") or "-"
+    return "profession|" .. id .. ":" .. p.rank .. "|" .. encoded, materials ~= nil, #ids
+end
+
+-- what you can ask for: { roles = { {key, label} }, professions = { {id, name, rank, scanned, count} } }
+function ns.CooperationChoices()
+    local result = { roles = {}, professions = {} }
+    for _, role in ipairs(ROLE_ORDER) do table.insert(result.roles, { key = role, label = ROLES[role] }) end
+    for id, p in pairs(ns.Professions()) do
+        if PROFESSIONS[id] then
+            local _, scanned, count = ProfessionRecord(id)
+            table.insert(result.professions, { id = id, name = PROFESSIONS[id], rank = p.rank, scanned = scanned, count = count })
+        end
+    end
+    table.sort(result.professions, function(a, b) return a.name < b.name end)
+    return result
+end
+
+-- the body asking for all of choices = { roles = { [role] = true }, professions = { [id] = true } }:
+-- text and its requests, or nil and why
+function ns.CooperationRequestText(choices)
+    local lines = {}
+    for _, role in ipairs(ROLE_ORDER) do
+        if choices.roles and choices.roles[role] then
+            local record = GearRecord(role)
+            if not record then return nil, "your class or level is not known yet; try again in a moment." end
+            table.insert(lines, record)
+        end
+    end
+    local ids = {}
+    for id, on in pairs(choices.professions or {}) do if on then table.insert(ids, id) end end
+    table.sort(ids, function(a, b) return (PROFESSIONS[a] or "") < (PROFESSIONS[b] or "") end)
+    for _, id in ipairs(ids) do
+        local record = ProfessionRecord(id)
+        if not record then return nil, "a chosen profession is not known on this character." end
+        table.insert(lines, record)
+    end
+    if #lines == 0 then return nil, "choose what to ask for first." end
+    local text = NOTICE .. "\n\n" .. HEADER .. "\n" .. table.concat(lines, "\n")
+    if #text > MAX_BODY then return nil, "that is too much for one letter; ask for fewer professions." end
+    local parsed = ns.ParseCooperationRequests(text)
+    if not parsed or #parsed ~= #lines then return nil, "the request could not be written." end
+    return text, parsed
+end
+
+local function Restore(before)
+    pcall(SendMailNameEditBox.SetText, SendMailNameEditBox, before[1])
+    pcall(SendMailSubjectEditBox.SetText, SendMailSubjectEditBox, before[2])
+    pcall(SendMailBodyEditBox.SetText, SendMailBodyEditBox, before[3])
+end
+
+-- (owner, 0.1.375) the player's click fills a letter with the requests: the game's Send Mail page
+-- opened, recipient, subject and body set (what was typed there is replaced, as asked). Never sent,
+-- never on a reply, and never with money, COD, attachments or an item on the cursor. -> true when ready
+function ns.PrepareCooperationRequest(choices, recipient)
+    local text, records = ns.CooperationRequestText(choices or {})
+    if not text then
+        ns.Print(records)
+        return false
+    end
+    if type(recipient) ~= "string" or recipient == "" then
+        ns.Print("choose whom to ask first.")
+        return false
+    end
+    if not (MailFrame and MailFrame:IsShown()) then
+        ns.Print("open a mailbox first.")
+        return false
+    end
+    if not ns.CursorEmpty() then
+        ns.Print("put the item on your cursor away first; the letter was not changed.")
+        return false
+    end
+    if SendMailFrame and not SendMailFrame:IsShown() and _G.MailFrameTab2 then _G.MailFrameTab2:Click() end
+    if not (SendMailFrame and SendMailFrame:IsShown() and SendMailNameEditBox and SendMailSubjectEditBox
+        and SendMailBodyEditBox) then
+        ns.Print("the Send Mail page could not be opened; the letter was not changed.")
+        return false
+    end
+    local free, why = false, "the letter cannot be checked."
+    if ns.MailDraftFree then free, why = ns.MailDraftFree() end
+    if not free then
+        ns.Print(why .. " The letter was not changed.")
+        return false
+    end
+    local before = { SendMailNameEditBox:GetText(), SendMailSubjectEditBox:GetText(), SendMailBodyEditBox:GetText() }
+    SendMailNameEditBox:SetText(recipient)
     SendMailSubjectEditBox:SetText(SUBJECT)
     SendMailBodyEditBox:SetText(text)
-    if SendMailSubjectEditBox:GetText() ~= SUBJECT or SendMailBodyEditBox:GetText() ~= text then
-        ns.Print("the request did not fit in the letter; review the draft.")
-        return
+    if SendMailNameEditBox:GetText() ~= recipient or SendMailSubjectEditBox:GetText() ~= SUBJECT
+        or SendMailBodyEditBox:GetText() ~= text then
+        Restore(before)
+        ns.Print("the request did not fit in the letter; the letter is as it was.")
+        return false
     end
-    ns.Print("the request is ready to review; press Send yourself.")
+    ns.Print(string.format("the request to %s is ready (%d request%s): review it and press Send.",
+        recipient, #records, #records == 1 and "" or "s"))
+    return true
 end
 
 local function PlayerGUID()
@@ -106,13 +216,13 @@ local function CurrentRequest()
     if type(id) ~= "number" or id % 1 ~= 0 or type(count) ~= "number" or id < 1 or id > count then return nil end
     local _, _, sender, subject, money, cod, _, items, _, _, _, canReply, isGM = GetInboxHeaderInfo(id)
     local text = GetInboxText(id)
-    if type(sender) ~= "string" or sender == "" or subject ~= SUBJECT or not canReply or isGM
-        or (money or 0) ~= 0 or (cod or 0) ~= 0 or (items or 0) ~= 0 then return nil end
-    local parsed = ns.ParseCooperationRequest(text)
-    if not parsed then return nil end
+    if type(sender) ~= "string" or sender == "" or (subject ~= SUBJECT and subject ~= OLD_SUBJECT) or not canReply
+        or isGM or (money or 0) ~= 0 or (cod or 0) ~= 0 or (items or 0) ~= 0 then return nil end
+    local records = ns.ParseCooperationRequests(text)
+    if not records then return nil end
     local player = PlayerGUID()
     if not player then return nil end
-    return { sender = sender, text = text, data = parsed, id = id, character = ns.CharKey(), player = player }
+    return { sender = sender, text = text, records = records, id = id, character = ns.CharKey(), player = player }
 end
 
 local function Store()
@@ -152,40 +262,16 @@ local function PurposeLabel(data)
     return data.role and ("gear: " .. ROLES[data.role]) or (PROFESSIONS[data.profession] or "unknown profession")
 end
 
-function ns.AskCooperationGear(owner)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then
-        ns.Print("the role menu is unavailable.")
-        return
-    end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("Ask for gear for")
-        for _, role in ipairs(ROLE_ORDER) do
-            local chosen = role
-            root:CreateButton(ROLES[role], function() ns.PrepareCooperationRequest("gear", chosen) end)
-        end
-    end)
+local function Labels(records)
+    local labels = {}
+    for _, data in ipairs(records) do table.insert(labels, PurposeLabel(data)) end
+    return table.concat(labels, ", ")
 end
 
-function ns.AskCooperationProfession(owner)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then
-        ns.Print("the profession menu is unavailable.")
-        return
-    end
-    local choices = {}
-    for id, p in pairs(ns.Professions()) do
-        if PROFESSIONS[id] then table.insert(choices, { id = id, name = PROFESSIONS[id], rank = p.rank }) end
-    end
-    table.sort(choices, function(a, b) return a.name < b.name end)
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("Ask for help with")
-        for _, choice in ipairs(choices) do
-            local id = choice.id
-            root:CreateButton(choice.name .. " " .. (choice.rank or 0), function()
-                ns.PrepareCooperationRequest("profession", id)
-            end)
-        end
-        if #choices == 0 then root:CreateTitle("No known professions") end
-    end)
+-- a short name for the review's line: "Tank gear", "First Aid 150"
+local function ShortLabel(data)
+    if data.role then return ROLES[data.role] .. " gear" end
+    return (PROFESSIONS[data.profession] or "Unknown profession") .. " " .. data.rank
 end
 
 local review, hookedMail
@@ -200,7 +286,9 @@ end
 local function Current(view)
     if not (MailFrame and MailFrame:IsShown() and review and review:IsShown()
         and review.view == view and ns.CharKey() == view.character and PlayerGUID() == view.player) then return false end
-    if Find(view.player, view.sender, view.purpose) ~= view.previous then return false end
+    for _, data in ipairs(view.records) do
+        if Find(view.player, view.sender, data.purpose) ~= view.previous[data.purpose] then return false end
+    end
     if not view.request then return true end
     local current = CurrentRequest()
     return current and current.id == view.request.id and current.sender == view.request.sender
@@ -218,35 +306,39 @@ local function Apply(view)
         ns.Print("the request or permission changed; nothing was saved.")
         return
     end
-    local data = Copy(view.request and view.request.data or view.previous)
-    data.allowUpdates = data.profession and review.updates:GetChecked() and true or nil
     local store = Store()
     store[view.sender] = store[view.sender] or {}
-    store[view.sender][view.purpose] = data
+    local updates = review.updates:GetChecked() and true or nil
+    for _, record in ipairs(view.records) do
+        local data = Copy(record)
+        data.allowUpdates = data.profession and updates or nil
+        store[view.sender][data.purpose] = data
+    end
     review.view = nil
     review.returnToMail = true
     review:Hide()
     ns.MarkDirty()
     ns.Fire("rulesChanged")
     ns.Print((view.request and "request accepted for " or "permission saved for ")
-        .. view.sender .. " (" .. PurposeLabel(data) .. ").")
+        .. view.sender .. " (" .. Labels(view.records) .. ").")
 end
 
 local function Forget(view)
-    if not Current(view) or not view.previous then
+    local purpose = view.records[1].purpose
+    if view.request or not Current(view) or not view.previous[purpose] then
         ns.Print("the permission changed; nothing was removed.")
         return
     end
     local store = Store()
     local selected = store[view.sender]
-    selected[view.purpose] = nil
+    selected[purpose] = nil
     if not next(selected) then store[view.sender] = nil end
     review.view = nil
     review.returnToMail = true
     review:Hide()
     ns.MarkDirty()
     ns.Fire("rulesChanged")
-    ns.Print("request permission removed for " .. view.sender .. " (" .. PurposeLabel(view.previous) .. ").")
+    ns.Print("request permission removed for " .. view.sender .. " (" .. PurposeLabel(view.records[1]) .. ").")
 end
 
 local function CreateReview()
@@ -272,10 +364,9 @@ local function CreateReview()
     f.introHit:SetScript("OnEnter", function(self)
         local view = f.view
         if not view then return end
-        local data = view.request and view.request.data or view.previous
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(view.sender)
-        GameTooltip:AddLine(Description(data), 1, 1, 1, true)
+        for _, data in ipairs(view.records) do GameTooltip:AddLine(Description(data), 1, 1, 1, true) end
         GameTooltip:Show()
     end)
     f.introHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -323,35 +414,52 @@ local function ShowReview(view)
         MailFrame:HookScript("OnHide", function() if review then review:Hide() end end)
     end
     review.view = view
-    local data = view.request and view.request.data or view.previous
+    local records = view.records
     local scale = (tonumber((review:GetEffectiveScale())) or 1) / (tonumber((UIParent:GetEffectiveScale())) or 1)
     local height = ((tonumber((UIParent:GetHeight())) or 600) - 16) / scale
     review:SetHeight(math.min(500, height))
-    review.intro:SetText(view.sender .. " - " .. Description(data))
-    review.updates:SetShown(data.profession ~= nil)
-    review.updateLabel:SetShown(data.profession ~= nil)
-    review.updates:SetChecked(view.previous and view.previous.allowUpdates == true or false)
-    review.updateLabel:SetText("Allow future updates for this profession")
-    review.apply:SetText(view.request and (view.previous and view.previous.allowUpdates and "Apply update" or "Accept") or "Save")
+    local labels, professions, allowed = {}, 0, 0
+    for _, data in ipairs(records) do
+        table.insert(labels, ShortLabel(data))
+        if data.profession then
+            professions = professions + 1
+            local previous = view.previous[data.purpose]
+            if previous and previous.allowUpdates == true then allowed = allowed + 1 end
+        end
+    end
+    review.intro:SetText(#records == 1 and (view.sender .. " - " .. Description(records[1]))
+        or (view.sender .. " asks for: " .. table.concat(labels, ", ")))
+    review.updates:SetShown(professions > 0)
+    review.updateLabel:SetShown(professions > 0)
+    review.updates:SetChecked(professions > 0 and allowed == professions)
+    review.updateLabel:SetText(professions > 1 and "Allow future updates for these professions"
+        or "Allow future updates for this profession")
+    local update = professions == #records and allowed == professions
+    review.apply:SetText(view.request and (update and "Apply update" or "Accept") or "Save")
     review.apply:SetScript("OnClick", function() Apply(view) end)
     review.forget:SetShown(not view.request)
     review.forget:SetScript("OnClick", function() Forget(view) end)
     local texts = {}
-    if data.profession then
-        if not data.materials then
-            table.insert(texts, "Materials not scanned.")
-        else
-            for id in pairs(data.materials) do
-                local getInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
-                local ok, name = false, nil
-                if getInfo then ok, name = pcall(getInfo, id) end
-                table.insert(texts, (ok and name or "Unknown") .. " (item " .. id .. ")")
+    for _, data in ipairs(records) do
+        if #records > 1 then table.insert(texts, "|cffffd100" .. ShortLabel(data) .. "|r") end
+        if data.profession then
+            if not data.materials then
+                table.insert(texts, "Materials not scanned.")
+            else
+                local items = {}
+                for id in pairs(data.materials) do
+                    local getInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
+                    local ok, name = false, nil
+                    if getInfo then ok, name = pcall(getInfo, id) end
+                    table.insert(items, (ok and name or "Unknown") .. " (item " .. id .. ")")
+                end
+                table.sort(items)
+                if #items == 0 then table.insert(items, "No requested materials.") end
+                for _, line in ipairs(items) do table.insert(texts, line) end
             end
-            table.sort(texts)
-            if #texts == 0 then table.insert(texts, "No requested materials.") end
+        else
+            table.insert(texts, "Gear for " .. Description(data) .. ". Check usability yourself.")
         end
-    else
-        table.insert(texts, "Gear for " .. Description(data) .. ". Check usability yourself.")
     end
     if not review:Place() then
         review.view = nil
@@ -387,9 +495,12 @@ function ns.ReviewCooperationRequest()
         ns.Print("open a valid request letter from a player first.")
         return
     end
-    local purpose = request.data.purpose
-    ShowReview({ character=request.character, player=request.player, sender=request.sender, purpose=purpose, request=request,
-        previous=Find(request.player, request.sender, purpose) })
+    local previous = {}
+    for _, data in ipairs(request.records) do
+        previous[data.purpose] = Find(request.player, request.sender, data.purpose)
+    end
+    ShowReview({ character=request.character, player=request.player, sender=request.sender, request=request,
+        records=request.records, previous=previous })
 end
 
 function ns.CooperationPermissions(owner)
@@ -414,7 +525,8 @@ function ns.CooperationPermissions(owner)
                         ns.Print("the permission changed; open the list again.")
                         return
                     end
-                    ShowReview({ character=character, player=player, sender=who, purpose=what, previous=expected })
+                    ShowReview({ character=character, player=player, sender=who, records={ expected },
+                        previous={ [what] = expected } })
                 end)
             end
         end

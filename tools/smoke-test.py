@@ -4923,42 +4923,122 @@ def main():
         SendMailCODButton = { GetChecked=function() return BB_COOP_COD end }
         MoneyInputFrame_GetCopper = function() return BB_COOP_COPPER end
         HasSendMailItem = function() return false end
+        -- (owner, 0.1.375) one letter for several requests: the notice, the header, a line each
+        local NOTICE = "This is an automatic item transfer request from the Bag Buddy addon."
+        local SUBJECT = "Bag Buddy - Item Transfer Request"
+        local function Body(...) return NOTICE .. "\\n\\nBag Buddy request v2\\n" .. table.concat({...}, "\\n") end
+        local tank = { roles = { tank = true } }
+        local sent = 0
+        local oldSendMail, oldTab, oldCursor = SendMail, MailFrameTab2, BB_NS.CursorEmpty
+        SendMail = function() sent = sent + 1 end
+        BB_COOP_CURSOR = true
+        BB_NS.CursorEmpty = function() return BB_COOP_CURSOR end
         SendMailFrame.sendMode, SendMailFrame.replyMailID = "reply", 1
-        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(not BB_NS.PrepareCooperationRequest(tank, "Bob"))
         assert(SendMailBodyEditBox.text == "", "a reply draft is not overwritten")
         SendMailFrame.sendMode, SendMailFrame.replyMailID = nil, 1
-        BB_NS.PrepareCooperationRequest("gear", "tank")
+        BB_NS.PrepareCooperationRequest(tank, "Bob")
         assert(SendMailBodyEditBox.text == "", "a reply identifier protects even an empty draft")
         UnitClass, UnitLevel = function() return "Mage", "MAGE" end, function() return 40 end
         SendMailFrame.sendMode = "send"
-        BB_NS.PrepareCooperationRequest("gear", "tank")
-        assert(SendMailBodyEditBox.text == gear, "a new send draft may retain the previous reply identifier")
+        assert(BB_NS.PrepareCooperationRequest(tank, "Bob"))
+        assert(SendMailBodyEditBox.text == Body("gear|MAGE|40|tank") and SendMailSubjectEditBox.text == SUBJECT,
+            "a new send draft may retain the previous reply identifier")
         SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "", ""
         BB_COOP_COPPER = 1
-        BB_NS.PrepareCooperationRequest("gear", "tank")
+        BB_NS.PrepareCooperationRequest(tank, "Bob")
         assert(SendMailBodyEditBox.text == "", "a request must not inherit money")
         BB_COOP_COPPER, BB_COOP_COD = 0, true
-        BB_NS.PrepareCooperationRequest("gear", "tank")
+        BB_NS.PrepareCooperationRequest(tank, "Bob")
         assert(SendMailBodyEditBox.text == "", "a request must not inherit COD")
         BB_COOP_COD = false
         HasSendMailItem = function() return true end
-        BB_NS.PrepareCooperationRequest("gear", "tank")
+        BB_NS.PrepareCooperationRequest(tank, "Bob")
         assert(SendMailBodyEditBox.text == "", "a request must not inherit attachments")
         HasSendMailItem = function() return false end
-        BB_NS.PrepareCooperationRequest("gear", "tank")
-        assert(SendMailBodyEditBox.text == gear and SendMailSubjectEditBox.text == "Bag Buddy request")
+        BB_COOP_CURSOR = false
+        BB_NS.PrepareCooperationRequest(tank, "Bob")
+        assert(SendMailBodyEditBox.text == "", "an item on the cursor stops it")
+        BB_COOP_CURSOR = true
+        assert(not BB_NS.PrepareCooperationRequest({}, "Bob") and not BB_NS.PrepareCooperationRequest(tank, nil)
+            and SendMailBodyEditBox.text == "", "nothing ticked or no one chosen: nothing written")
         SendMailFrame.replyMailID = nil
-        SendMailBodyEditBox.text = "existing"
-        BB_NS.PrepareCooperationRequest("gear", "tank")
-        assert(SendMailBodyEditBox.text == "existing", "existing letters are never overwritten")
-        SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "", ""
+        -- the click replaces what was on the letter, the name too
+        SendMailNameEditBox.text, SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "Old", "hi", "existing"
+        assert(BB_NS.PrepareCooperationRequest(tank, "Bob"))
+        assert(SendMailNameEditBox.text == "Bob" and SendMailSubjectEditBox.text == SUBJECT
+            and SendMailBodyEditBox.text == Body("gear|MAGE|40|tank"), "an explicit click replaces the letter's text")
+        -- the Send Mail page opens by itself
+        local shown = false
+        SendMailFrame.IsShown = function() return shown end
+        MailFrameTab2 = { Click = function() shown = true SendMailFrame.sendMode = "send" end }
+        SendMailBodyEditBox.text = ""
+        assert(BB_NS.PrepareCooperationRequest(tank, "Bob") and shown, "the Send Mail page opened")
+        SendMailFrame.IsShown = function() return true end
+        -- a letter that does not take it all: put back as it was, no half request left
+        local full = SendMailBodyEditBox
+        SendMailBodyEditBox = box("mine")
+        SendMailBodyEditBox.SetText = function(self, v) self.text = v:sub(1, 20) end
+        SendMailNameEditBox.text, SendMailSubjectEditBox.text = "Old", "hi"
+        assert(not BB_NS.PrepareCooperationRequest(tank, "Bob"))
+        assert(SendMailNameEditBox.text == "Old" and SendMailSubjectEditBox.text == "hi"
+            and SendMailBodyEditBox.text == "mine", "the letter is as it was")
+        SendMailBodyEditBox = full
+        SendMailNameEditBox.text, SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "Bob", "", ""
+        BB_NS.Professions = function()
+            return { [164]={name="Blacksmithing", rank=100}, [197]={name="Tailoring", rank=75},
+                [129]={name="First Aid", rank=150} }
+        end
+        BB_NS.db.profMats.one = { Blacksmithing = { [123]=true, [456]=true, [777]="later" },
+            Tailoring = { [999]=true }, ["First Aid"] = { [2589]=true, [2592]=true } }
+        BB_NS.PrepareCooperationRequest({ professions = { [164] = true } }, "Bob")
+        assert(SendMailBodyEditBox.text == Body("profession|164:100|123,456"),
+            "only the selected profession's learned materials are shared")
+        -- tank gear, melee gear and First Aid: one letter, read back the same
+        local three = { roles = { tank = true, melee = true }, professions = { [129] = true } }
+        local text, records = BB_NS.CooperationRequestText(three)
+        assert(text == Body("gear|MAGE|40|tank", "gear|MAGE|40|melee", "profession|129:150|2589,2592"), text)
+        local parsed = BB_NS.ParseCooperationRequests(text)
+        assert(#parsed == 3 and parsed[1].purpose == "gear:tank" and parsed[2].purpose == "gear:melee"
+            and parsed[3].purpose == "profession:129" and parsed[3].materials[2589] and parsed[3].rank == 150)
+        assert(#records == 3)
+        assert(BB_NS.ParseCooperationRequests(gear)[1].purpose == "gear:tank", "old letters still read")
+        assert(not BB_NS.ParseCooperationRequests(text .. "\\n/run bad()"), "one bad line spoils the letter")
+        assert(not BB_NS.ParseCooperationRequests(Body("gear|MAGE|40|tank", "gear|MAGE|40|tank")), "asked twice")
+        assert(BB_NS.ParseCooperationRequests("Hi Bob!\\n" .. text:gsub("^.-\\n\\n", "")), "a greeting above is fine")
+        BB_NS.db.profMats.one.Alchemy = {}
+        for i = 1, 64 do BB_NS.db.profMats.one.Alchemy[10000 + i] = true end
+        local oldProfessions = BB_NS.Professions
+        BB_NS.Professions = function() local list = oldProfessions() list[171] = {name="Alchemy", rank=1} return list end
+        local long, why = BB_NS.CooperationRequestText({ professions = { [171] = true, [164] = true } })
+        assert(not long and why:find("fewer"), "too long for one letter: said, not cut")
+        BB_NS.Professions = oldProfessions
+        BB_NS.db.profMats.one.Alchemy = nil
+        SendMailBodyEditBox.text = ""
+        assert(BB_NS.PrepareCooperationRequest(three, "Bob") and SendMailBodyEditBox.text == text)
+        assert(sent == 0, "never sent by itself")
+        -- the batch letter in the inbox: one review, nothing saved until Accept, then all three
+        BB_NS.db.cooperation = nil
+        GetInboxHeaderInfo = function() return nil, nil, BB_COOP_SENDER, BB_COOP_SUBJECT or "Bag Buddy request", 0, 0,
+            nil, 0, nil, nil, nil, true, false end
+        GetInboxText = function() return BB_COOP_BODY end
+        BB_COOP_SUBJECT, BB_COOP_BODY = SUBJECT, text
+        BB_NS.ReviewCooperationRequest()
+        assert(BB_NS.db.cooperation == nil, "opening the letter accepts nothing")
+        assert(BB_COOP_WIN.intro.text:find("Bob asks for: Tank gear, Melee damage gear, First Aid 150", 1, true),
+            BB_COOP_WIN.intro.text)
+        assert(BB_COOP_WIN.apply.text == "Accept" and BB_COOP_WIN.updates.visible and not BB_COOP_WIN.updates:GetChecked())
+        BB_COOP_WIN.apply.scripts.OnClick()
+        local saved = BB_NS.db.cooperation.one.Bob
+        assert(saved["gear:tank"].class == "MAGE" and saved["gear:melee"].level == 40
+            and saved["profession:129"].materials[2592] and not saved["profession:129"].allowUpdates
+            and not saved["gear:healer"], "all three accepted on one click, nothing else")
+        BB_NS.db.cooperation = nil
+        BB_COOP_SUBJECT, BB_COOP_BODY = nil, gear
+        SendMail, MailFrameTab2, BB_NS.CursorEmpty = oldSendMail, oldTab, oldCursor
         BB_NS.Professions = function()
             return { [164]={name="Blacksmithing", rank=100}, [197]={name="Tailoring", rank=75} }
         end
-        BB_NS.db.profMats.one = { Blacksmithing = { [123]=true, [456]=true, [777]="later" },
-            Tailoring = { [999]=true } }
-        BB_NS.PrepareCooperationRequest("profession", 164)
-        assert(SendMailBodyEditBox.text == prof, "only the selected profession's learned materials are shared")
         GetInboxHeaderInfo = function() return nil, nil, BB_COOP_SENDER, "Bag Buddy request", 0, 0,
             nil, 0, nil, nil, nil, true, false end
         GetInboxText = function() return BB_COOP_BODY end
@@ -5185,6 +5265,37 @@ def main():
         BB_NS.db.cooperation = nil
     """)
     print("ok: cooperation request consent")
+    # (owner, 0.1.375) the mail window's request view: whom you chose, every tick, in one letter
+    lua.execute("""
+        local fill = BB_NS.FillMailRequest
+        local function up(name)
+            for i = 1, 40 do
+                local n, v = debug.getupvalue(fill, i)
+                if n == name then return i, v end
+            end
+        end
+        local openAt = up("askOpen")
+        local askingAt, asking = up("asking")
+        assert(openAt and askingAt, "the view's state")
+        local oldPrepare, oldRefresh, oldChars = BB_NS.PrepareCooperationRequest, BB_NS.RefreshMail, BB_NS.db.chars
+        local got
+        BB_NS.PrepareCooperationRequest = function(choices, address) got = { choices = choices, address = address } return true end
+        BB_NS.RefreshMail = function() end
+        debug.setupvalue(fill, openAt, false)
+        assert(not fill() and not got, "only from the open view")
+        debug.setupvalue(fill, openAt, true)
+        debug.setupvalue(fill, askingAt, { roles = { tank = true, melee = true }, professions = { [129] = true } })
+        assert(not fill() and not got, "no one chosen: nothing written")
+        BB_NS.db.chars = { ["Ann Smith-Realm"] = { name = "Ann Smith" } }
+        local _, current = up("asking")
+        current.to = "Ann Smith-Realm"
+        assert(fill() and got.address == "Ann", "your character by the name a letter takes")
+        assert(got.choices.roles.tank and got.choices.roles.melee and got.choices.professions[129], "every tick, one letter")
+        BB_NS.PrepareCooperationRequest, BB_NS.RefreshMail, BB_NS.db.chars = oldPrepare, oldRefresh, oldChars
+        debug.setupvalue(fill, openAt, false)
+        debug.setupvalue(fill, askingAt, { roles = {}, professions = {} })
+    """)
+    print("ok: one request letter from the mail window")
 
     # Filling item mail must not overwrite drafts or use stale stacks or destinations.
     lua.execute("""

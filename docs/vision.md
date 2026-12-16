@@ -271,11 +271,18 @@ usability and gear matching remain planned rather than guessed.
 
 ## Cooperation
 
-Optional cooperation uses mail for gear and profession requests. The mailbox companion can prepare
-a plain-text request containing class, level and one chosen role, or one chosen profession, its rank and the materials
-of learned, non-grey recipes scanned for it, and review an
-opened request in a bounded, scrollable review. The recipient explicitly accepts each sender and purpose,
-separately per role and profession. Accepted snapshots can be viewed and revoked independently. Future
+Optional cooperation uses mail for gear and profession requests. The mailbox companion's "Ask for
+items" (owner, 0.1.375) asks in one letter for everything ticked: gear for any of your roles (class,
+level and the role) and materials for any of your professions (its rank and the materials of learned,
+non-grey recipes scanned for it), to one of your characters or a friend picked there. "Fill request"
+opens the game's Send Mail page itself and replaces the letter's recipient, subject ("Bag Buddy - Item
+Transfer Request") and text (the notice "This is an automatic item transfer request from the Bag
+Buddy addon.", then one plain-text line per request); the player presses Send. It never fills a
+reply, nor a letter with money, COD or attachments, nor with an item on the cursor; a letter that
+does not take it all is put back as it was, never half written. An opened request letter, old
+one-request letters too, shows in one bounded, scrollable review; nothing is accepted until the
+player's click, which accepts every request of that letter. The recipient explicitly accepts each
+sender and purpose, kept separately per role and profession. Accepted snapshots can be viewed and revoked independently. Future
 profession updates require a new acceptance unless explicitly permitted for that character, sender and
 profession; even with permission, the player opens each letter and applies its update. The permission is
 revocable and does not apply to other professions or gear. Requests are never executable
@@ -286,8 +293,8 @@ for an accepted role may be set aside when the player tagged that item for the r
 requester's class, and its required level does not exceed their stated level. This does not claim
 the recipient can use it; check usability. Broader gear matching remains planned. Several roles can be requested and approved separately;
 none is inferred from talents.
-Preparing a request or filling item mail requires a safe empty draft: never overwrite existing text,
-recipient, attachments, money or COD. The mailbox review separates what fits now from later items.
+Filling item mail requires a safe empty draft: never overwrite existing text, recipient,
+attachments, money or COD (a request replaces the text and recipient only on the player's click, above). The mailbox review separates what fits now from later items.
 A filling queue stops if the player edits its draft, the attachment set changes or a placement cannot
 be confirmed, and rechecks the destination, exact stack and current rules before each attachment.
 
