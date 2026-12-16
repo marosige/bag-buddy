@@ -803,7 +803,7 @@ function UI.BarSlotArt(b, w, h, atlas)
 end
 
 -- the picture on a bar slot: a game icon fills the slot as the game's do; our own art (owner, 0.1.373:
--- the backpack and the vault, clear around them) sits inset on the slot's dark background, clear of
+-- the backpack and the chest, clear around them) sits inset on the slot's dark background, clear of
 -- the frame. own: true for our art
 UI.BAR_INSET = 4
 function UI.SetBarIcon(b, texture, own)

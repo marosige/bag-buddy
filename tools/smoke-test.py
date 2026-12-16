@@ -197,6 +197,22 @@ def main():
             for old in ("UIPanelScrollFrameTemplate", "UICheckButtonTemplate", "BasicFrameTemplateWithInset"):
                 assert old not in text, "%s uses %s (docs/ui.md: use UI.lua)" % (f, old)
 
+    # (owner, 0.1.381) Bank Buddy's chest: a texture the game reads (128x128, 32 bits, rows from the
+    # bottom), clear around it, and grey: metal bands on warm grey wood, not the old brown chest (mean
+    # red over blue 36) nor all steel like the vault (-8), and told from the brown backpack (65)
+    chest = open(os.path.join(ROOT, "bankbuddy.tga"), "rb").read()
+    width, height = chest[12] | chest[13] << 8, chest[14] | chest[15] << 8
+    assert (chest[2], width, height, chest[16], chest[17], len(chest)) == (2, 128, 128, 32, 0x08, 18 + 128 * 128 * 4)
+    def alpha(x, y):
+        return chest[18 + ((height - 1 - y) * width + x) * 4 + 3]
+    assert all(alpha(x, y) == 0 for x, y in ((0, 0), (127, 0), (0, 127), (127, 127))), "clear around the chest"
+    assert alpha(64, 64) == 255, "the chest itself is solid"
+    pixels = [chest[i:i + 4] for i in range(18, len(chest), 4)]
+    solid = [p for p in pixels if p[3] > 200]
+    warmth = sum(p[2] - p[0] for p in solid) / len(solid)
+    assert 0 < warmth < 20, "greyer than the old chest, still wood: %.1f" % warmth
+    print("ok: Bank Buddy's chest texture")
+
     # item database for the random bags
     pool = []
     for i in range(1, 26):
@@ -3761,7 +3777,7 @@ def main():
         assert(not Inset(bag) and not bag.iconBack:IsShown() and Inset(bank), "a game icon fills its slot")
         ns.db.bagIcon = "Interface\\\\AddOns\\\\BagBuddy\\\\bankbuddy.tga"
         ns.RefreshBarIcons()
-        assert(Inset(bag) and bag.iconBack:IsShown(), "the vault on Bag Buddy's bag is ours too")
+        assert(Inset(bag) and bag.iconBack:IsShown(), "the chest on Bag Buddy's bag is ours too")
         ns.db.bagIcon = "Interface\\\\Icons\\\\X"
         ns.RefreshBarIcons()
 

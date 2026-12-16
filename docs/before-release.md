@@ -329,17 +329,19 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   the bank opens where the game puts it again, the saved view in the middle. Nothing jumps while
   dragging, also when an item is looted meanwhile.
 - Keys (0.1.374, after a full game restart: Bindings.xml is new): B opens Bag Buddy, Shift-B opens
-  and closes Bank Buddy (at the bank it closes the bank), the vault button's tooltip says
+  and closes Bank Buddy (at the bank it closes the bank), the chest button's tooltip says
   "(Shift-B)". One chat line says Shift-B opens Bank Buddy, then not again. Key Bindings > AddOns >
   Bag Buddy has "Bank Buddy". Give Shift-B something else there: Shift-B does that, one line says
   so; give Bank Buddy its own key: that key opens it and Shift-B is the game's again. Turn Bag Buddy
   off or to Sidekick and reload: Shift-B does what it did before, nothing saved changed. In combat
   nothing errors; a change made then applies after the fight.
-- The bar's pictures (0.1.373, after a full game restart): left of Bag Buddy's brown backpack,
-  Bank Buddy's grey vault door; both centred in their slots on the dark slot background, nothing
-  touching the frame, the same size as the bag slots beside them. Pick a game icon for either one:
-  it fills its slot as the bag slots' icons do. The vault in Bank Buddy's portrait is round, not cut
-  off in an odd way.
+- The bar's pictures (0.1.381, after a full game restart: the texture is new): left of Bag Buddy's
+  brown backpack, Bank Buddy's chest: grey iron edges, bands and straps on light grey wood, the
+  eyes and the lock; told from the backpack at a glance, also at a small UI scale. Both centred in
+  their slots on the dark slot background, nothing touching the frame, the same size as the bag
+  slots beside them. Pick a game icon for either one: it fills its slot as the bag slots' icons do.
+  The chest in Bank Buddy's portrait, the icon window and Settings is whole, not cut off in an odd
+  way.
 - The loadouts' box under the lists (0.1.378), at the bank and away: the loadout's name at the top,
   the five loadout buttons level with the bag slots in the middle, "Pack Bags" (at the bank) or
   "Sort Bags" (away) under them as wide as the box, its text well inside the gold art, the gaps

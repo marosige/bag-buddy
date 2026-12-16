@@ -2,7 +2,7 @@
 ## Title: Bag Buddy
 ## Notes: Organize bags and banks with lists, packing and reviewed vendor sales.
 ## Author: marosige
-## Version: 0.1.380
+## Version: 0.1.381
 ## SavedVariables: BagBuddyDB
 ## OptionalDeps: Questie
 ## Category: Interface Enhancements
