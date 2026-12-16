@@ -152,6 +152,7 @@ local function Quote(p) return "\"" .. (p.name or "?") .. "\"" end
 -- pocket spoke. names(key) = a character's name, for a Hoard's owner
 function ns.ApplyPockets(e, ctx, names)
     local p, live, coffer = ns.PocketVerdict(ctx.pockets, e.itemID, e.group, ctx.mode)
+    e.sendList = nil
     if not (p or coffer) then return false end
     if p then
         local kind = ns.POCKET_KIND[p.kind].label
@@ -175,6 +176,7 @@ function ns.ApplyPockets(e, ctx, names)
                 e.sendTo, e.sendName = key, to
             else
                 e.place, e.reason = "bank", "On your Send list " .. Quote(p) .. ". No one picked to send it to."
+                e.sendList = true   -- (owner, 0.1.351) still meant for someone: the letter mark
             end
         elseif p.kind == "trade" then
             e.place, e.reason = "sell", "On your " .. kind .. " list " .. Quote(p) .. "."

@@ -95,10 +95,11 @@ function ns.ShowMarks(button, e, inBank, carried)
     local active = e and e.active or false
     if active then coin, ah = false, false end
     -- (in the bags only: in the bank's own window it is there already)
-    local bank = e and e.place == "bank" and not (active or discard or inBank) or false
+    -- (owner, 0.1.351) meant for someone, in the bags and the bank: the letter, even with no one picked
+    local mail = e and (e.place == "send" or e.sendList) and not (active or discard) or false
+    local bank = e and e.place == "bank" and not (active or discard or inBank or mail) or false
     -- (in the bank, not in a view of someone's bags: it would leave the bank with Pack Bags)
     local back = e and e.place == "bags" and inBank and not (carried or active or discard) or false
-    local mail = e and e.place == "send" and not (active or discard) or false
     local any = coin or ah or active or discard or bank or back or mail
     if not (any or button.bagBuddyMark) then return end
     local mark = Mark(button)
