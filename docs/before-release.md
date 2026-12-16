@@ -12,3 +12,7 @@ To check: on two characters on two different rulesets, type `/bab debug`, then `
 `debug.character` part of `SavedVariables/BagBuddy.lua` holds `auctionKey`, `realm`,
 `normalizedRealm`, `gameMode`, `gameModeRecord` and `foreverPreset`. Whichever of these differs
 between the two characters is the one to key the scans by.
+
+First reading (0.1.341, Munchies, Horde): `realm` and `normalizedRealm` empty, `gameMode` 1,
+`gameModeRecord` 15, `foreverPreset` 1, so `auctionKey` = "Horde mode 15". A character on another
+ruleset is still needed.
