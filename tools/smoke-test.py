@@ -6311,6 +6311,25 @@ def main():
         BB_NS.OpenIconPicker("bank", nil)
         local f = up(BB_NS.OpenIconPicker, "buddyPicker")
         assert(f.target == "bank")
+        -- (0.1.377) hovering a tile: the game's SetText takes text, r, g, b, alpha, wrap (a wrap in
+        -- alpha's place threw "bad argument #5")
+        local oldTip = GameTooltip
+        local titles = 0
+        GameTooltip = setmetatable({
+            SetText = function(_, text, r, g, b, a, wrap, extra)
+                assert(type(text) == "string" and text ~= "", "a title")
+                for _, v in ipairs({ r, g, b }) do assert(v == nil or type(v) == "number", "a colour is numbers") end
+                assert(a == nil or (type(a) == "number" and a >= 0 and a <= 1), "the 5th argument is alpha, 0 to 1")
+                assert(wrap == nil or type(wrap) == "boolean", "wrap comes after alpha")
+                assert(extra == nil, "no more than wrap")
+                titles = titles + 1
+            end,
+        }, { __index = function() return function() end end })
+        for _, tile in ipairs(f.tiles) do
+            if type(rawget(tile, "label")) == "string" then tile.scripts.OnEnter(tile) end
+        end
+        GameTooltip = oldTip
+        assert(titles > 0, "the tiles have tooltips")
         local t = Tile(f, BANK)
         t.scripts.OnClick(t)
         assert(f.pending.bank == nil, "its own default is kept as nothing")
