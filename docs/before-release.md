@@ -332,11 +332,16 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   touching the frame, the same size as the bag slots beside them. Pick a game icon for either one:
   it fills its slot as the bag slots' icons do. The vault in Bank Buddy's portrait is round, not cut
   off in an odd way.
+- The loadouts' box under the lists (0.1.378), at the bank and away: the loadout's name at the top,
+  the five loadout buttons level with the bag slots in the middle, "Pack Bags" (at the bank) or
+  "Sort Bags" (away) under them as wide as the box, its text well inside the gold art, the gaps
+  above the name and under the button the same, and no dark band or shadow behind the name or the
+  buttons. Try a larger UI scale too. Hover the button: the tooltip says what it does.
 - Bank Buddy away from the bank (0.1.370): the bank icon beside the backpack opens your bank as you
   last saw it in the same window as at the bank: the bank's part left with "View only: visit a
   banker to move items" and a lock at its top, your bags in the middle (use an item, drag one, swap
   a bag), the lists right with their tabs on the edge and the bank's pages under them, the loadouts
-  and "Sort Backpack" under the lists (Selling and Sending grey, their tooltip says why). An open bag
+  and "Sort Bags" under the lists (Selling and Sending grey, their tooltip says why). An open bag
   window disappears while it shows and comes back when it closes; the Bag Buddy button is unlit
   meanwhile. Pick an alt in the character menu: the old view (bank part and their lists); pick
   yourself again: the full window. Open the bank while it is shown: the live Bank Buddy takes over.

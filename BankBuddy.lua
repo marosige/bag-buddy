@@ -11,7 +11,7 @@ While it is open the game's own bag windows are out of sight (their parent is a 
 reagent bag's own window is; ReagentBag.lua), and they come back when the bank closes.
 Away from the bank (owner, 0.1.370: "it should look the same as at the bank") the same middle and
 right live in the saved view of your bank (BankView.lua, ns.HostBankBuddy): your bags usable in the
-middle, the lists, the loadouts with Sort Backpack in place of Pack Bags; the bank's part only shows.
+middle, the lists, the loadouts with Sort Bags in place of Pack Bags; the bank's part only shows.
 
 The bag slots are the game's item buttons (ContainerFrameItemButtonTemplate): bag from the parent's
 ID, slot from their own, so using an item runs the game's code untainted. Never set button.bagID,
@@ -28,7 +28,7 @@ local POCKETS_W = 300
 local EXTRA = BAGS_W + POCKETS_W
 local TOP, BOTTOM = 32, 116      -- the bags' area: under the character, above the bag slots
 -- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker
--- and Pack Bags, bottom right, their row on the bag slots' line, the name above it
+-- and Pack Bags, bottom right, their row on the bag slots' line, the name above it, the button under it
 local PACK_H = 106
 local SLOT_LINE = 87             -- the bag slots' line from the bottom (the bank's own: 115 x 0.75)
 local BAR = 28                   -- the bottom bar (money)
@@ -45,6 +45,8 @@ local liveEpoch, visit = 0, 0
 local active, original
 local hosted, hooked              -- the saved view while we live in it (away from the bank); the bank's hooks
 local LivePieces
+
+local SHADOW_TOP = 22             -- (BankPanelEdgeShadowTemplate: its top corners this far down)
 
 local function SavePoints(object, saveWidth)
     if not (active and object and object.GetNumPoints and not original.points[object]) then return end
@@ -282,7 +284,7 @@ local function Loadout(i, l)
         GameTooltip:SetText(l.label)
         local atBank = ns.BankOpen()
         GameTooltip:AddLine((not atBank and RUNS[l.key] and "Only at the bank: it takes items out of the bank.")
-            or (not atBank and ("Sort Backpack sorts your bags for " .. l.label .. "."))
+            or (not atBank and ("Sort Bags sorts your bags for " .. l.label .. "."))
             or (l.key == "sell" and "Pack Bags for selling: everything to sell comes out, what you keep goes in.")
             or (l.key == "mail" and "Pack Bags takes out what you send, for the mailbox.")
             or ("Pack Bags packs for " .. l.label .. "."), 1, 1, 1, true)
@@ -298,7 +300,8 @@ end
 
 function ns.RefreshBankBuddyTop()
     if not frame then return end
-    -- (owner, 0.1.370) away from the bank only your bags can be sorted: no runs, Sort Backpack
+    -- (owner, 0.1.370) away from the bank only your bags can be sorted: no runs, Sort Bags (owner,
+    -- 0.1.378: "Sort Backpack" ran out of the button; the bag window's own button says Sort Bags)
     local atBank = ns.BankOpen()
     local now = atBank and Current() or ns.LoadoutMode()
     for _, b in ipairs(loadouts) do
@@ -310,39 +313,55 @@ function ns.RefreshBankBuddyTop()
     end
     frame.mode:SetText((RUNS[now] and RUNS[now].label or ns.LoadoutLabel(now)) or "")
     -- (owner, 0.1.263: also for the sell run; the name above says which)
-    frame.pack:SetText(atBank and "Pack Bags" or "Sort Backpack")
+    frame.pack:SetText(atBank and "Pack Bags" or "Sort Bags")
     if frame.LayoutPack then frame.LayoutPack() end
 end
 
--- (owner, 0.1.289: it always looked off) laid out from the box's own size: the same margin on every
--- side and between the buttons and Pack Bags; the name and the row as one block, centred top to
--- bottom; Pack Bags on the row, as tall as the buttons, filling the rest of the width
-local MARGIN, NAME_GAP = 12, 5
+-- (owner, 0.1.289: it always looked off) laid out from the box's own size, the same margin on every
+-- side. (owner, 0.1.378: "in the middle with a little padding, though there is room above and
+-- below"; the button's text ran out of it) three lines filling the box: the name at the top margin,
+-- the row on the bag slots' line, the button under it as wide as the box, the bottom margin as the
+-- top's. A box too low for that: the name and the row centred, the button beside the row
+local MARGIN, MIN_MARGIN, NAME_GAP, ROW_GAP, BUTTON_H, BUTTON_MIN = 12, 6, 5, 5, 28, 96
+-- pure: where the name (its bottom line), the row and the button go in a w x h box, from its top;
+-- nameH: the name's font size; count: the buttons on the row
+function ns.PackLayout(w, h, nameH, count)
+    nameH = math.floor((tonumber(nameH) or 16) + 0.5)
+    count = count or #loadouts
+    local spare = h - (nameH + NAME_GAP + STANCE + ROW_GAP + BUTTON_H)
+    if spare >= 2 * MIN_MARGIN then
+        -- (a larger font takes from the margins first, the same above and below)
+        local m = math.min(MARGIN, math.floor(spare / 2))
+        local rowTop = math.floor(h - (SLOT_LINE - BAR) - STANCE / 2 + 0.5)   -- (on the bag slots' line)
+        rowTop = math.max(m + nameH + NAME_GAP, math.min(rowTop, h - m - BUTTON_H - ROW_GAP - STANCE))
+        return { stacked = true, rowTop = rowTop, nameBottom = rowTop - NAME_GAP,
+            button = { x = MARGIN, top = rowTop + STANCE + ROW_GAP, width = w - 2 * MARGIN, height = BUTTON_H } }
+    end
+    local rowTop = math.floor((h - (nameH + NAME_GAP + STANCE)) / 2 + 0.5) + nameH + NAME_GAP
+    local x = MARGIN + count * (STANCE + STANCE_GAP) - STANCE_GAP + MARGIN
+    return { stacked = false, rowTop = rowTop, nameBottom = rowTop - NAME_GAP,
+        button = { x = x, top = rowTop - 1, width = math.max(BUTTON_MIN, w - MARGIN - x), height = STANCE + 2 } }
+end
+
 local function LayoutPack()
     local w, h = tonumber((packArea:GetWidth())) or 0, tonumber((packArea:GetHeight())) or 0
     if w < 100 or h < 40 then return end
     -- (owner, 0.1.293: still high) the font's size, not the string's box (taller than the letters),
     -- and the name placed by its bottom line, a fixed gap over the row
     local _, size = frame.mode:GetFont()
-    local nameH = math.floor((tonumber(size) or 16) + 0.5)
-    -- the row on the bag slots' line; centred as one block with the name when that does not fit
-    local rowTop = h - (SLOT_LINE - BAR) - STANCE / 2
-    if rowTop - NAME_GAP - nameH < MARGIN then
-        rowTop = math.floor((h - (nameH + NAME_GAP + STANCE)) / 2 + 0.5) + nameH + NAME_GAP
-    end
-    local rowY = -rowTop
+    local plan = ns.PackLayout(w, h, size)
     frame.mode:ClearAllPoints()
-    frame.mode:SetPoint("BOTTOMLEFT", packArea, "TOPLEFT", MARGIN + 1, rowY + NAME_GAP)
+    frame.mode:SetPoint("BOTTOMLEFT", packArea, "TOPLEFT", MARGIN + 1, -plan.nameBottom)
     local x = MARGIN
     for _, b in ipairs(loadouts) do
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", x, rowY)
+        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", x, -plan.rowTop)
         x = x + STANCE + STANCE_GAP
     end
-    x = x - STANCE_GAP + MARGIN
+    local button = plan.button
     frame.pack:ClearAllPoints()
-    frame.pack:SetPoint("TOPLEFT", packArea, "TOPLEFT", x, rowY + 1)
-    frame.pack:SetPoint("BOTTOMRIGHT", packArea, "TOPRIGHT", -MARGIN, rowY - STANCE - 1)
+    frame.pack:SetPoint("TOPLEFT", packArea, "TOPLEFT", button.x, -button.top)
+    frame.pack:SetSize(button.width, button.height)
 end
 
 local function Picker()
@@ -355,7 +374,7 @@ local function Picker()
     frame.mode:SetJustifyH("LEFT")
     local ok, pack = pcall(CreateFrame, "Button", nil, packArea, "UIPanelGoldButtonTemplate")
     if not ok or not pack then pack = CreateFrame("Button", nil, packArea, "UIPanelButtonTemplate") end
-    pack:SetSize(110, STANCE + 2)
+    pack:SetSize(110, BUTTON_H)
     pack:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     pack:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
     pack:SetScript("OnEnter", function(self)
@@ -692,8 +711,9 @@ local function RestoreBank()
     original = nil
 end
 
--- an inset like the bank's own (its border and the shadows along its edges)
-local function Inset(parent)
+-- an inset like the bank's own (its border and the shadows along its edges). plain: the border only
+-- (owner, 0.1.378: a shadow showed through the picker's low box)
+local function Inset(parent, plain)
     local ok, inset = pcall(CreateFrame, "Frame", nil, parent, "NineSlicePanelTemplate")
     if not ok or not inset then return CreateFrame("Frame", nil, parent) end
     -- (0.1.260: the template fills its parent; the picker's inset kept that top and its icons sat at
@@ -702,10 +722,15 @@ local function Inset(parent)
     if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
         pcall(NineSliceUtil.ApplyLayoutByName, inset, "InsetFrameTemplate")
     end
+    if plain then return inset end
     local shadowOk, shadows = pcall(CreateFrame, "Frame", nil, inset, "BankPanelEdgeShadowTemplate")
     if shadowOk and shadows then
+        -- (the template's top corners hang 22 below its top, under the bank's title: moved up so
+        -- they sit 2 inside the inset's top edge, as its bottom ones sit 2 inside its bottom)
         shadows:ClearAllPoints()
-        shadows:SetAllPoints()
+        shadows:SetPoint("TOPLEFT", inset, "TOPLEFT", 0, SHADOW_TOP - 2)
+        shadows:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", 0, 0)
+        inset.shadows = shadows
     end
     return inset
 end
@@ -843,7 +868,7 @@ local function Create()
     p.footer:SetPoint("BOTTOMLEFT", 6, BAR + PACK_H + 9)   -- (0.1.265: off the box under it)
     p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + PACK_H + 9)
     -- under them: the picker and Pack Bags, an inset of their own
-    packArea = Inset(p)
+    packArea = Inset(p, true)
     packArea:SetPoint("BOTTOMLEFT", 0, BAR)
     packArea:SetPoint("BOTTOMRIGHT", -2, BAR)
     packArea:SetHeight(PACK_H)

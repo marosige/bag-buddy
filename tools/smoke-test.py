@@ -6119,7 +6119,7 @@ def main():
         assert(refreshed == 1)
         local again = BB_NS.HostBankBuddy(view, 480)
         assert(again and refreshed == 1, "hosting again changes nothing")
-        -- the packing row: Sort Backpack, no runs away from the bank
+        -- the packing row: Sort Bags, no runs away from the bank
         local quest, sell = Rec({key = "quest", icon = Rec()}), Rec({key = "sell", icon = Rec()})
         function quest:Paint(on) self.checked = on end
         function sell:Paint(on) self.checked = on end
@@ -6132,7 +6132,7 @@ def main():
         debug.setupvalue(top, loadI, {quest, sell})
         fake.LayoutPack = nil
         BB_NS.RefreshBankBuddyTop()
-        assert(fake.pack.text == "Sort Backpack" and quest.enabled and not sell.enabled and sell.icon.grey
+        assert(fake.pack.text == "Sort Bags" and quest.enabled and not sell.enabled and sell.icon.grey
             and quest.checked and not sell.checked, "away from the bank only the bags sort")
         BB_NS.BankOpen = function() return true end
         BB_NS.RefreshBankBuddyTop()
@@ -6216,7 +6216,71 @@ def main():
         BB_NS.CloseBankView()
         BB_NS.BankLayout, BB_NS.Full, BB_NS.BankOpen, vw.key = oldLayout, oldFull, oldOpen, oldKey
     """)
-    print("ok: Bank Buddy away from the bank: your bags in the saved view, Sort Backpack, View only")
+    print("ok: Bank Buddy away from the bank: your bags in the saved view, Sort Bags, View only")
+
+    lua.execute("""
+        -- (0.1.378) the picker's box: the name at the top margin, the row on the bag slots' line, the
+        -- button under it as wide as the box, the bottom margin as the top's
+        local SLOT_ROW = 87 - 28   -- (the bag slots' line in the box: the window's minus the money bar)
+        local function Check(plan, w, h, nameH, why)
+            local nameTop = plan.nameBottom - nameH
+            local b = plan.button
+            assert(nameTop >= 6 and plan.nameBottom < plan.rowTop, why .. ": the name inside, over the row")
+            assert(b.x >= 6 and b.x + b.width <= w - 6 and b.top + b.height <= h - 6, why .. ": the button inside")
+            return nameTop, h - (b.top + b.height)
+        end
+        local plan = BB_NS.PackLayout(298, 106, 16, 5)
+        assert(plan.stacked, "Bank Buddy's box has room for three lines")
+        local top, bottom = Check(plan, 298, 106, 16, "16 px")
+        assert(top == 12 and bottom == 12, "the same margin above and below, nothing left over")
+        assert(106 - (plan.rowTop + 14) == SLOT_ROW, "the row on the bag slots' line")
+        assert(plan.button.top >= plan.rowTop + 28 + 5, "the button under the row, not on it")
+        assert(plan.button.x == 12 and plan.button.width == 274, "the button as wide as the box")
+        -- (GameFontNormalOutline: 12 px; the gold art's caps take 12 a side: 8 px a letter is generous)
+        for _, label in ipairs({ "Pack Bags", "Sort Bags" }) do
+            assert(plan.button.width - 24 >= #label * 8, label .. " fits inside the gold art")
+        end
+        -- a larger font takes from the margins, the same above and below
+        plan = BB_NS.PackLayout(298, 106, 18, 5)
+        top, bottom = Check(plan, 298, 106, 18, "18 px")
+        assert(plan.stacked and math.abs(top - bottom) <= 1, "18 px: still three lines, even margins")
+        -- a box too low: the name and the row centred, the button beside the row, never narrower than its art
+        plan = BB_NS.PackLayout(298, 70, 16, 5)
+        Check(plan, 298, 70, 16, "70 px")
+        assert(not plan.stacked and plan.button.width >= 96 and plan.button.x > 12 + 5 * 32 - 4,
+            "a low box: the button right of the row")
+
+        -- the boxes: the picker's has the border only; the middle's shadows hang from its top edge
+        local function up(fn, wanted)
+            for i = 1, 80 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local inset = up(up(up(BB_NS.OpenBankBuddy, "Ensure"), "Create"), "Inset")
+        local made = {}
+        local oldCreate = CreateFrame
+        CreateFrame = function(kind, name, parent, template)
+            local f = { points = {}, template = template }
+            function f:ClearAllPoints() self.points = {} end
+            function f:SetPoint(...) table.insert(self.points, {...}) end
+            table.insert(made, f)
+            return f
+        end
+        local parent = {}
+        local plain = inset(parent, true)
+        assert(plain.shadows == nil and #made == 1, "the picker's box: no edge shadows")
+        made = {}
+        local full = inset(parent)
+        assert(full.shadows and full.shadows.template == "BankPanelEdgeShadowTemplate", "the middle keeps the bank's shadows")
+        local p1 = full.shadows.points[1]
+        assert(p1[1] == "TOPLEFT" and p1[2] == full and p1[5] == 20,
+            "moved up so the template's corners (22 down) sit 2 inside the top edge")
+        CreateFrame = oldCreate
+    """)
+    print("ok: Bank Buddy's picker box: three lines filling it, Sort Bags fits, no shadow behind")
 
     lua.execute("""
         local function up(fn, wanted)
