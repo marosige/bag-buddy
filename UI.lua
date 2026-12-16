@@ -771,6 +771,40 @@ function UI.BagSlot(parent, light, bar)
 end
 
 ---------------------------------------------------------------------------
+-- (owner, 0.1.369) a window's free slots on its icon: the game's "(27)" at the icon's foot (as its
+-- combined bag shows them with a gamepad), or Bag Buddy's bare number in the icon's bottom right
+-- corner, as an item's count (Settings > Free slots, db.freeStyle). c:Set(free, total, live):
+-- free nil hides it; live false greys it (as last seen, not now)
+---------------------------------------------------------------------------
+
+function UI.FreeCount(parent, portrait)
+    local c = CreateFrame("Frame", nil, parent)
+    c:SetAllPoints(portrait)
+    c:SetFrameLevel((tonumber((parent:GetFrameLevel())) or 1) + 40)
+    if c.EnableMouse then c:EnableMouse(false) end
+    c.text = c:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    function c:Set(free, total, live)
+        self:SetShown(free ~= nil)
+        if free == nil then return end
+        local text = self.text
+        text:ClearAllPoints()
+        if ns.db.freeStyle == "buddy" then
+            text:SetFontObject("NumberFontNormal")
+            text:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -2, 3)
+            text:SetText(tostring(free))
+        else
+            text:SetFontObject("NumberFontNormalSmall")
+            text:SetPoint("BOTTOM", self, "BOTTOM", 0, 5)
+            text:SetText(string.format("(%d)", free))
+        end
+        if live == false then text:SetTextColor(0.6, 0.6, 0.6) else text:SetTextColor(1, 1, 1) end
+        self.free, self.total, self.live = free, total, live
+    end
+    c:Hide()
+    return c
+end
+
+---------------------------------------------------------------------------
 -- The icon picker (owner, 0.1.354; docs/vision.md: "picked in a window like the macro icon picker,
 -- the game's own if it can be reused"): the game's IconSelectorPopupFrameTemplate, as its equipment
 -- manager uses it, without the name box. Our own choices come first (`extras`), then every icon of

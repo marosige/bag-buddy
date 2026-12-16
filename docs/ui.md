@@ -80,6 +80,8 @@ line up between pages: the icon column, the name column, the value column.
 
 Keep the mode, bag layout, item marks, tooltip advice, widget, minimap button
 and reversible game-setting requests global because they affect several views or the whole addon.
+The free-slot counters (bag window and Bank Buddy, one look for both) and the bag window's Reset are
+the owner's explicit exceptions (0.1.368-369).
 Keep loadout amounts and category order on Packing. Bank preview and list marks use the bank's eyes;
 the bag slots and the keyring are on Bag Buddy's bag bar, with no setting; there is no bag menu or
 header strip (0.1.368). Settings > Windows puts a moved bag window back. Their saved values are unchanged. Vendor

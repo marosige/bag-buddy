@@ -38,6 +38,13 @@ local SETTINGS = {
     farewell = { full = true, label = "Farewell",
         when = function() return ns.db.farewell or (ns.GameChanges and next(ns.GameChanges()) ~= nil) end,
         about = function() return "The to-do lists the game settings Bag Buddy changed, to put back" end },
+    showBagFree = { full = true, label = "Free bag slots",
+        about = function() return "On the bag window's icon: your bags only" end },
+    showBankFree = { full = true, label = "Free bank slots",
+        about = function() return "On Bank Buddy's icon: your bank only, not the warband bank" end },
+    freeStyle = { full = true, label = "How free slots look",
+        when = function() return ns.db.showBagFree ~= false or ns.db.showBankFree ~= false end,
+        about = function() return "The game's (27) under the icon, or Bag Buddy's 27 in its corner" end },
     bagPoint = { full = true, label = "Bag Buddy window",
         about = function() return "Drag its title to move it; Reset puts it back" end },
     showMinimapButton = { label = "Minimap button",
@@ -54,6 +61,7 @@ for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. 
 local PAGES = {
     settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
         { title = "Your bags", keys = { "bagStart", "showCoin", "showTooltip", "showWidget" } },
+        { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
         { title = "Windows", keys = { "bagPoint" } },
         { title = "Other", keys = { "showMinimapButton", "farewell" } },
     } },
@@ -84,6 +92,9 @@ local ICONS = {
     free = { "Interface\\Icons\\INV_Misc_Bag_08" },
     order = { "Interface\\Icons\\INV_Misc_Note_01" },
     bagPoint = { "Interface\\AddOns\\BagBuddy\\backpack.tga" },
+    showBagFree = { "Interface\\AddOns\\BagBuddy\\backpack.tga" },
+    showBankFree = { "Interface\\AddOns\\BagBuddy\\bankbuddy.tga" },
+    freeStyle = { "Interface\\Icons\\INV_Misc_Bag_08" },
 }
 for group, icon in pairs(GROUP_ICON) do ICONS["amount:" .. group] = { "Interface\\Icons\\" .. icon } end
 
@@ -218,6 +229,22 @@ local function BagStartDropdown(parent)
     end, function()
         for _, m in ipairs(STARTS) do
             if m[1] == (ns.db.bagStart or "topleft") then return m[2] end
+        end
+    end)
+end
+
+local FREE_STYLES = { { "game", "Blizzard: (27)" }, { "buddy", "Bag Buddy: 27" } }
+local function FreeStyleDropdown(parent)
+    return ns.UI.Dropdown(parent, 170, function(_, root)
+        for _, m in ipairs(FREE_STYLES) do
+            root:CreateRadio(m[2], function() return (ns.db.freeStyle or "game") == m[1] end, function()
+                ns.db.freeStyle = m[1]
+                ns.Fire("settings")
+            end)
+        end
+    end, function()
+        for _, m in ipairs(FREE_STYLES) do
+            if m[1] == (ns.db.freeStyle or "game") then return m[2] end
         end
     end)
 end
@@ -459,6 +486,8 @@ local function Create(page)
             local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
             if key == "bagStart" then
                 Add(row, BagStartDropdown(row))
+            elseif key == "freeStyle" then
+                Add(row, FreeStyleDropdown(row))
             elseif key == "packFor" then
                 Add(row, PackForDropdown(row, Pending))
             elseif key == "free" then

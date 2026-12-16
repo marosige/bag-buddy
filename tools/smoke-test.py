@@ -3754,6 +3754,77 @@ def main():
         ContainerFrame_SetFullScreenFrame, ContainerFrame_ClearFullScreenFrame = nil, nil
     """)
     print("ok bag bar: our own, the game's away, each light from its own window")
+    # (owner, 0.1.369) free slots: the bag window counts your bags, Bank Buddy your own bank's bought
+    # tabs only (never the warband bank), live at the bank, grey as last seen, nothing when unknown
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local free, total = ns.CountFree({ { bag = 6, size = 4 }, { bag = 7, size = 2 } },
+            { [6] = { [1] = true, [3] = true, [9] = true }, [8] = { [1] = true } })
+        assert(free == 4 and total == 6, "only slots inside a tab count: " .. free .. " / " .. total)
+        local old = { open = ns.BankOpen, bags = ns.BankBags, enum = Enum.BankType, size = C_Container.GetContainerNumSlots,
+            free = C_Container.GetContainerNumFreeSlots, tabs = ns.db.bankTabs, bank = ns.db.bank }
+        Enum.BankType = { Character = 0, Account = 1 }
+        local asked = {}
+        ns.BankBags = function(t) table.insert(asked, t) return { 6, 7 }, true end
+        C_Container.GetContainerNumSlots = function(bag) return ({ [6] = 98, [7] = 98 })[bag] or old.size(bag) end
+        C_Container.GetContainerNumFreeSlots = function(bag) return ({ [6] = 10, [7] = 3 })[bag] or 0, 0 end
+        ns.BankOpen = function() return true end
+        local live = ns.BankFree()
+        assert(live and live.live == true and live.free == 13 and live.total == 196, "live, the bought tabs")
+        assert(#asked == 1 and asked[1] == Enum.BankType.Character, "the character bank only")
+        assert(ns.FreeSlotText("bank", live) == "Free bank slots: 13 / 196")
+        local me = ns.CharKey()
+        ns.db.bankTabs = { [me] = { tabs = { { bag = 6, size = 4 } } }, warband = { tabs = { { bag = 12, size = 98 } } } }
+        ns.db.bank = { [me] = { { bag = 6, slot = 1 }, { bag = 6, slot = 2 } } }
+        local other = ns.BankFree("Alt-Realm")
+        assert(other == nil, "another character never seen: nothing, not yours")
+        ns.BankOpen = function() return false end
+        local seen = ns.BankFree()
+        assert(seen and seen.live == false and seen.free == 2 and seen.total == 4, "as last seen")
+        assert(ns.FreeSlotText("bank", seen) == "Free bank slots when you last saw it: 2 / 4")
+        ns.db.bankTabs = {}
+        assert(ns.BankFree() == nil, "no kept shape: no guessed sizes")
+        assert(ns.FreeSlotText("bank", nil) == nil)
+        assert(ns.FreeSlotText("bags", { free = 27, total = 68 }) == "Free bag slots: 27 / 68")
+        ns.BankOpen, ns.BankBags, Enum.BankType = old.open, old.bags, old.enum
+        C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots = old.size, old.free
+        ns.db.bankTabs, ns.db.bank = old.tabs, old.bank
+
+        -- the two looks on a window's icon
+        local made = {}
+        local create = CreateFrame
+        CreateFrame = function()
+            local f = { shown = true }
+            function f:SetAllPoints() end
+            function f:SetFrameLevel() end
+            function f:EnableMouse() end
+            function f:SetShown(v) self.shown = v end
+            function f:Hide() self.shown = false end
+            function f:CreateFontString()
+                local t = { points = {} }
+                function t:ClearAllPoints() self.points = {} end
+                function t:SetPoint(p) table.insert(self.points, p) end
+                function t:SetFontObject(o) self.font = o end
+                function t:SetText(x) self.value = x end
+                function t:SetTextColor(r) self.r = r end
+                return t
+            end
+            return f
+        end
+        local c = ns.UI.FreeCount({ GetFrameLevel = function() return 5 end }, {})
+        CreateFrame = create
+        local style = ns.db.freeStyle
+        ns.db.freeStyle = "game"
+        c:Set(27, 68, true)
+        assert(c.shown and c.text.value == "(27)" and c.text.points[1] == "BOTTOM" and c.text.r == 1, "the game's: (27) at the foot")
+        ns.db.freeStyle = "buddy"
+        c:Set(2, 4, false)
+        assert(c.text.value == "2" and c.text.points[1] == "BOTTOMRIGHT" and c.text.r < 1, "ours: the number in the corner, grey when last seen")
+        c:Set(nil)
+        assert(not c.shown, "nothing known: nothing shown")
+        ns.db.freeStyle = style
+    """)
+    print("ok free slots: bags and bank apart, live and last seen, the two looks")
     # a list's row dragged onto another list's slot: items to either slot, categories to the category one
     a = ns.NewPocket("stash", "Source")
     b = ns.NewPocket("stash", "Target")

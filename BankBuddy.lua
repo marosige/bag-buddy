@@ -23,8 +23,11 @@ local PAD = 14                   -- the middle's side margins
 local BAGS_W = PAD * 2 + COLUMNS * SIZE + (COLUMNS - 1) * SPACING
 local POCKETS_W = 300
 local EXTRA = BAGS_W + POCKETS_W
-local TOP, BOTTOM = 58, 116      -- the bags' area: under the title, above the bag slots
-local PACK_H = 76                -- the picker and Pack Bags, bottom right (owner, 0.1.259; 0.1.262: lower)
+local TOP, BOTTOM = 32, 116      -- the bags' area: under the character, above the bag slots
+-- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker
+-- and Pack Bags, bottom right, their row on the bag slots' line, the name above it
+local PACK_H = 106
+local SLOT_LINE = 87             -- the bag slots' line from the bottom (the bank's own: 115 x 0.75)
 local BAR = 28                   -- the bottom bar (money)
 
 local bank, frame, mid, area, box, packArea
@@ -216,9 +219,12 @@ local function LayoutBagSlots()
         local b = BagSlot(i, bag)
         b:ClearAllPoints()
         -- (offsets in the slot's own, three quarter, units)
-        b:SetPoint("LEFT", mid, "BOTTOMLEFT", (x + (i - 1) * 40) / 0.75, 87 / 0.75)
+        b:SetPoint("LEFT", mid, "BOTTOMLEFT", (x + (i - 1) * 40) / 0.75, SLOT_LINE / 0.75)
         b:Show()
     end
+    -- (owner, 0.1.369: not at the top, where it slid; beside the bag slots there is room)
+    frame.free:ClearAllPoints()
+    frame.free:SetPoint("RIGHT", mid, "BOTTOMRIGHT", -PAD, SLOT_LINE)
 end
 
 ---------------------------------------------------------------------------
@@ -300,8 +306,12 @@ local function LayoutPack()
     -- and the name placed by its bottom line, a fixed gap over the row
     local _, size = frame.mode:GetFont()
     local nameH = math.floor((tonumber(size) or 16) + 0.5)
-    local top = math.floor((h - (nameH + NAME_GAP + STANCE)) / 2 + 0.5)
-    local rowY = -(top + nameH + NAME_GAP)
+    -- the row on the bag slots' line; centred as one block with the name when that does not fit
+    local rowTop = h - (SLOT_LINE - BAR) - STANCE / 2
+    if rowTop - NAME_GAP - nameH < MARGIN then
+        rowTop = math.floor((h - (nameH + NAME_GAP + STANCE)) / 2 + 0.5) + nameH + NAME_GAP
+    end
+    local rowY = -rowTop
     frame.mode:ClearAllPoints()
     frame.mode:SetPoint("BOTTOMLEFT", packArea, "TOPLEFT", MARGIN + 1, rowY + NAME_GAP)
     local x = MARGIN
@@ -369,6 +379,11 @@ local function FreeText()
     frame.free:SetText(string.format("|cffffd100Free:|r %d / %d", free, total))
     frame.freeHover.empty, frame.freeHover.vendor = free, vendor
     frame.freeHover:SetAllPoints(frame.free)
+    -- (owner, 0.1.369) the bank's own free slots on the icon, Settings > Free slots
+    if frame.bankCount then
+        local info = ns.BankFree()
+        frame.bankCount:Set(ns.db.showBankFree ~= false and info and info.free or nil, info and info.total, info and info.live)
+    end
 end
 
 -- what Pack Bags would move: worked out again, then the glows on both sides
@@ -515,6 +530,8 @@ local function PortraitButton(f)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Bank Buddy", 1, 1, 1)
+        local line = ns.FreeSlotText("bank", ns.BankFree())
+        if line then GameTooltip:AddLine(line, 1, 1, 1) end
         GameTooltip:AddLine("<Click to change the icon>", 0.1, 1, 0.1)
         GameTooltip:Show()
     end)
@@ -654,8 +671,6 @@ local function Create()
     inset:SetPoint("TOPLEFT", 0, -21)
     inset:SetPoint("BOTTOMRIGHT", 0, BAR)
     inset:SetFrameLevel(mid:GetFrameLevel())
-    local label = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    label:SetText("Your bags")   -- (placed on the slots below, once they are there)
     -- the eye: show what Pack Bags would move
     -- (owner, 0.1.352: beside the window's title, it is about the whole window; placed by Title)
     local eye = CreateFrame("Button", nil, f)
@@ -692,8 +707,7 @@ local function Create()
     eye:Paint()
     f.eye = eye
     f.free = mid:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    -- (owner, 0.1.270: on the title's line, the same baseline)
-    f.free:SetPoint("BOTTOMRIGHT", label, "BOTTOMLEFT", BAGS_W - 2 * PAD, 1)
+    f.free:SetJustifyH("RIGHT")   -- (placed beside the bag slots, LayoutBagSlots)
     f.freeHover = CreateFrame("Frame", nil, mid)
     f.freeHover:SetAllPoints(f.free)
     f.freeHover:EnableMouse(true)
@@ -709,8 +723,6 @@ local function Create()
     box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
     box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
-    -- (owner, 0.1.293: crowded on the slots) a fixed gap above the slots, from the words' bottom
-    label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 8)
     area = CreateFrame("Frame", nil, box)
     area:SetPoint("TOP", box, "TOP", 0, 0)
     local divider = mid:CreateTexture(nil, "ARTWORK")
@@ -778,6 +790,7 @@ local function Create()
         if f:IsVisible() then
             Preview()
             Update()
+            FreeText()
             f.eye:Paint()
             p:RefreshPockets()
         end
@@ -857,6 +870,8 @@ function ns.OpenBankBuddy()
     if not frame.portraitButton then
         frame.portraitButton = true
         PortraitButton(frame)
+        local tex = PortraitTexture()
+        if tex then frame.bankCount = ns.UI.FreeCount(frame, tex) end
     end
     Title()
     HideGameBags(true)

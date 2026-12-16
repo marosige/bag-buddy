@@ -136,6 +136,14 @@ local function Gear()
     return g
 end
 
+-- (owner, 0.1.369) your bags' free slots on the icon (Settings > Free slots)
+local counter
+local function Count()
+    if not (counter and bag:IsShown()) then return end
+    local free, total = ns.FreeSlots()
+    counter:Set(ns.db.showBagFree ~= false and free or nil, total, true)
+end
+
 ---------------------------------------------------------------------------
 
 function ns.SetupBagWindow(frame)
@@ -143,8 +151,16 @@ function ns.SetupBagWindow(frame)
     bag = frame
     if bag.UpdateName then hooksecurefunc(bag, "UpdateName", Title) end
     if bag.UpdateMiscellaneousFrames then hooksecurefunc(bag, "UpdateMiscellaneousFrames", Portrait) end
-    bag:HookScript("OnShow", function() Title() Portrait() Place() end)
+    bag:HookScript("OnShow", function() Title() Portrait() Place() Count() end)
     Gear()
+    local portrait = bag.GetPortrait and bag:GetPortrait()
+    if portrait then
+        counter = ns.UI.FreeCount(bag, portrait)
+        local events = CreateFrame("Frame")
+        events:RegisterEvent("BAG_UPDATE_DELAYED")
+        events:SetScript("OnEvent", Count)
+        ns.On("settings", Count)
+    end
     if UpdateContainerFrameAnchors then hooksecurefunc("UpdateContainerFrameAnchors", Place) end
     BackpackIcon()
 end

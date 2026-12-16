@@ -58,6 +58,10 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   target, a percentage of ordinary bag slots, for Pack Bags; Crafting has no such target. The target
   limits items taken from the bank, but cannot guarantee space when carried items already fill it.
   The bank's free count is actually empty slots; its tooltip separately estimates space after selling.
+  Free slots on the windows' icons (owner, 0.1.369; Settings > Free slots, each on or off): the bag
+  window's icon your bags only, Bank Buddy's icon your own bank only (its bought tabs, never the
+  warband bank), live at the bank, grey as last seen away from it, none when never seen. Two looks:
+  the game's "(27)" at the icon's foot, or Bag Buddy's bare "27" in its bottom right corner.
   Questing and Crafting take eligible vendor items along if space permits. Bag Buddy lives mostly in
   the bank: the usual run starts at a bank (pack), then a vendor (sell), then out.
 

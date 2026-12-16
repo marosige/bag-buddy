@@ -45,6 +45,61 @@ function ns.FreeSlots()
     return free, total
 end
 
+-- (pure) free and all slots of some bags: tabs = { {bag, size} }, items[bag][slot] = anything there
+function ns.CountFree(tabs, items)
+    local free, total = 0, 0
+    for _, tab in ipairs(tabs or {}) do
+        local size = tonumber(tab.size) or 0
+        total = total + size
+        local used = 0
+        for slot in pairs(items and items[tab.bag] or {}) do
+            if type(slot) == "number" and slot >= 1 and slot <= size then used = used + 1 end
+        end
+        free = free + size - used
+    end
+    return free, total
+end
+
+-- (owner, 0.1.369) a character's own bank's empty slots (key: nil = you), only the bought tabs of
+-- the character bank (never the warband bank's): yours at the bank as they are now (live = true),
+-- else as last seen (live = false), nil when never seen or its shape was not kept (the sizes would
+-- be guesses)
+function ns.BankFree(key)
+    key = key or ns.CharKey()
+    local character = Enum and Enum.BankType and Enum.BankType.Character
+    if key == ns.CharKey() and ns.BankOpen() and character ~= nil and ns.BankBags then
+        local ids, complete = ns.BankBags(character)
+        if complete and #ids > 0 then
+            local free, total = 0, 0
+            for _, bag in ipairs(ids) do
+                total = total + (C_Container.GetContainerNumSlots(bag) or 0)
+                free = free + (C_Container.GetContainerNumFreeSlots(bag) or 0)
+            end
+            return { free = free, total = total, live = true }
+        end
+    end
+    local shape = ns.db.bankTabs and ns.db.bankTabs[key]
+    local list = ns.db.bank and ns.db.bank[key]
+    if not (shape and shape.tabs and #shape.tabs > 0 and list) then return nil end
+    local items = {}
+    for _, rec in ipairs(list) do
+        items[rec.bag] = items[rec.bag] or {}
+        items[rec.bag][rec.slot] = true
+    end
+    local free, total = ns.CountFree(shape.tabs, items)
+    return { free = free, total = total, live = false }
+end
+
+-- (pure) the line for a tooltip: kind "bags" or "bank", info = { free, total, live }
+function ns.FreeSlotText(kind, info)
+    if not info then return nil end
+    if kind == "bank" then
+        return string.format(info.live == false and "Free bank slots when you last saw it: %d / %d"
+            or "Free bank slots: %d / %d", info.free, info.total)
+    end
+    return string.format("Free bag slots: %d / %d", info.free, info.total)
+end
+
 function ns.FindRoom()
     local list = {}
     for _, e in ipairs(ns.EvaluateCarried()) do

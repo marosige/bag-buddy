@@ -293,6 +293,13 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item
   from the bags after opening them from our bag: no "blocked" message (`/console taintLog 1`).
 
+- Free slots (0.1.369): the bag window's icon shows your bags' free slots, Bank Buddy's your own
+  bank's (switch to the warband page: the number stays your bank's). Away from the bank the number
+  is grey and its tooltip says "when you last saw it"; on a fresh character before any bank visit it
+  is not shown. Settings > Free slots: each can be turned off; "How free slots look" switches between
+  "(27)" at the icon's foot and "27" in its corner, at once in open windows. Bank Buddy at the bank:
+  no "Your bags" title at the top; "Free: n / m" right of your bag slots; the loadout row and Pack
+  Bags on the bag slots' line, the loadout's name above them, nothing cut off.
 - The bag window (0.1.368): the name Bag Buddy top centre in the game's gold, like any bag's; no
   icons after it. The gear left of the X opens the settings. Drag the title: the window moves and
   stays after closing and a `/reload`; Settings > Windows > Reset puts it back. A click on the icon

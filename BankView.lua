@@ -480,6 +480,10 @@ function Fill()
     window.empty:SetText(other and ("Visit the bank with " .. who .. " once to see it here.")
         or "Visit your bank once to see it here.")
     window.empty:SetShown(layout == nil)
+    if window.bankCount then
+        local info = ns.BankFree(view.key)
+        window.bankCount:Set(ns.db.showBankFree ~= false and info and info.free or nil, info and info.total, info and info.live)
+    end
     -- the bottom: what selling would leave you (left), the money (right), of the one you look at
     local money = ns.Purse and ns.Purse(key)
     window.money:SetShown(money ~= nil)
@@ -749,6 +753,24 @@ local function Create()
     f.empty = f.items:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     f.empty:SetPoint("CENTER", f, "CENTER", 0, 20)
     f.empty:SetText("Visit your bank once to see it here.")
+    -- (owner, 0.1.369) the bank's free slots on the icon, grey: as last seen, not now
+    local portrait = f.GetPortrait and f:GetPortrait()
+    if portrait then
+        f.bankCount = ns.UI.FreeCount(f, portrait)
+        local hover = CreateFrame("Frame", nil, f)
+        hover:SetAllPoints(portrait)
+        hover:SetFrameLevel(f.items:GetFrameLevel() + 6)
+        hover:SetScript("OnEnter", function(self)
+            local line = ns.FreeSlotText("bank", ns.BankFree(view.key))
+            if not line then return end
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText("Bank Buddy", 1, 1, 1)
+            GameTooltip:AddLine(line, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    ns.On("settings", function() if f:IsShown() then pcall(Fill) end end)
     f:Hide()
     return f
 end
