@@ -230,7 +230,9 @@ function ns.ForgetGearComparisons()
     gearComparisonCount = 0
 end
 
--- Only raw item stats are compared. Character effects, talents and weapon combinations are not inferred.
+-- The item's own stats against what it would replace (cached per exact link until your gear or the
+-- item data changes). Where it goes: its slots; a two-hander takes the main and the off hand; a
+-- one-hander or off-hand item against a worn two-hander takes that off; an empty slot is empty
 function ns.RawGearComparisons(link)
     if gearComparisons[link] then return gearComparisons[link] end
     local info = C_Item and C_Item.GetItemInfoInstant
@@ -239,7 +241,9 @@ function ns.RawGearComparisons(link)
     local _, _, _, loc, _, classID = info(link)
     local slots = (classID == 2 or classID == 4) and SLOTS[loc]
     if not slots then return nil end
-    if not stats or (InCombatLockdown and InCombatLockdown()) then return {}, "Raw item stats are unavailable." end
+    if InCombatLockdown and InCombatLockdown() then return {}, "Item stats show out of combat." end
+    local loading = "Item stats: the item's details are still loading."
+    if not stats then return {}, loading end
     local function ReadStats(itemLink)
         if C_Item and C_Item.IsItemDataCachedByID then
             local ok, id = pcall(info, itemLink)
@@ -251,16 +255,43 @@ function ns.RawGearComparisons(link)
         if ok and type(result) == "table" then return result end
     end
     local candidate = ReadStats(link)
-    if not candidate then return {}, "Raw item stats are unavailable." end
-    local out, complete = {}, true
-    for _, slot in ipairs(slots) do
-        local worn = GetInventoryItemLink("player", slot)
-        if worn then
-            local wornStats = ReadStats(worn)
-            local changes = ns.RawStatChanges(candidate, wornStats)
-            if not changes then complete = false end
-            table.insert(out, { slot = slot, link = worn, changes = changes })
+    if not candidate then return {}, loading end
+    local function Worn(slot) return GetInventoryItemLink("player", slot) end
+    local function TwoHanded(wornLink)
+        local ok, _, _, _, wornLoc = pcall(info, wornLink)
+        return ok and wornLoc == "INVTYPE_2HWEAPON"
+    end
+    local targets = {}
+    local hands = slots[1] == 16 or slots[1] == 17
+    if loc == "INVTYPE_2HWEAPON" then
+        targets[1] = { slot = 16, links = { Worn(16), Worn(17) } }
+    elseif hands and Worn(16) and TwoHanded(Worn(16)) then
+        targets[1] = { slot = 16, links = { Worn(16) } }
+    else
+        local empty = false
+        for _, slot in ipairs(slots) do
+            local worn = Worn(slot)
+            if worn then
+                table.insert(targets, { slot = slot, links = { worn } })
+            elseif not empty then
+                empty = true
+                table.insert(targets, { slot = slot, links = {} })
+            end
         end
+    end
+    local out, complete = {}, true
+    for _, target in ipairs(targets) do
+        local sum, known = {}, true
+        for _, wornLink in ipairs(target.links) do
+            local wornStats = ReadStats(wornLink)
+            if not wornStats then known = false break end
+            for key, value in pairs(wornStats) do
+                if type(value) == "number" then sum[key] = (sum[key] or 0) + value else sum[key] = value end
+            end
+        end
+        local changes = known and ns.RawStatChanges(candidate, sum) or nil
+        if not changes then complete = false end
+        table.insert(out, { slot = target.slot, link = target.links[1], links = target.links, changes = changes })
     end
     if complete then
         if gearComparisonCount >= 256 then ns.ForgetGearComparisons() end
@@ -270,25 +301,113 @@ function ns.RawGearComparisons(link)
     return out
 end
 
-function ns.AddRawGearComparison(tooltip, link)
-    local comparisons, unavailable = ns.RawGearComparisons(link)
-    if unavailable then tooltip:AddLine(unavailable, 0.7, 0.7, 0.7, true) end
-    for _, comparison in ipairs(comparisons or {}) do
-        tooltip:AddLine("Raw item stats vs " .. comparison.link .. " (slot " .. comparison.slot .. "):", 1, 0.82, 0, true)
-        if not comparison.changes then
-            tooltip:AddLine("Raw item stats are unavailable.", 0.7, 0.7, 0.7, true)
-        elseif #comparison.changes == 0 then
-            tooltip:AddLine("No raw stat differences.", 0.7, 0.7, 0.7, true)
-        else
-            for _, change in ipairs(comparison.changes) do
-                local label = _G[change.key] or change.key
-                tooltip:AddLine((change.value > 0 and "+" or "") .. change.value .. " " .. label, 1, 1, 1, true)
-            end
+-- (owner, 0.1.366: "Item stats", and what they do for this character: not "+5 Stamina" but the
+-- Health it brings) your stats now, read when a tooltip asks (a few calls, no scan)
+local STAT_INDEX = { ITEM_MOD_STRENGTH_SHORT = 1, ITEM_MOD_AGILITY_SHORT = 2, ITEM_MOD_STAMINA_SHORT = 3,
+    ITEM_MOD_INTELLECT_SHORT = 4 }
+local ARMOR_PER_AGILITY = 2   -- (the game's character sheet, Camelot PaperDollFrameStats.lua)
+function ns.StatState()
+    local _, class = UnitClass("player")
+    local s = { class = class, mana = class ~= "WARRIOR" and class ~= "ROGUE", effective = {} }
+    if UnitStat then
+        for index = 1, 4 do
+            local ok, _, effective = pcall(UnitStat, "player", index)
+            if ok and type(effective) == "number" then s.effective[index] = effective end
         end
     end
-    if comparisons and #comparisons > 0 then
-        tooltip:AddLine("Raw item stats only; other equipment and effects are not included.", 0.7, 0.7, 0.7, true)
+    if UnitHPPerStamina then
+        local ok, per = pcall(UnitHPPerStamina, "player")
+        if ok and type(per) == "number" then s.hpPerStamina = per end
     end
+    s.staminaBreak, s.intellectBreak, s.manaPerIntellect = _G.STAMINA_BREAK, _G.INTELLECT_BREAK, _G.MANA_PER_INTELLECT
+    s.attackPower, s.rangedAttackPower = _G.GetAttackPowerForStat, _G.GetRangedAttackPowerForStat
+    s.crit, s.spellCrit = _G.GetCritChanceFromStat, _G.GetSpellCritChanceFromStat
+    return s
+end
+
+-- pure: each changed stat as one line, with what the game's own formulas make of it at your stats
+-- now (the character sheet's: Health and Mana past the first 20 points, Attack Power, crit chance,
+-- Armor from Agility); returns the lines and whether any stat was worked out
+function ns.ItemStatLines(changes, s)
+    local lines, derived = {}, false
+    local function Signed(n) return (n > 0 and "+" or "") .. n end
+    local function Round(n) return n >= 0 and math.floor(n + 0.5) or -math.floor(-n + 0.5) end
+    local function Breaks(value, brk, per) return math.min(brk, value) + math.max(0, value - brk) * per end
+    local function Diff(fn, index, now, delta)
+        if type(fn) ~= "function" or not now then return nil end
+        local ok1, after = pcall(fn, index, now + delta)
+        local ok2, before = pcall(fn, index, now)
+        if ok1 and ok2 and type(after) == "number" and type(before) == "number" then return after - before end
+    end
+    local function Add(parts, value, label)
+        if value and Round(value) ~= 0 then table.insert(parts, Signed(Round(value)) .. " " .. label) end
+    end
+    local function Percent(parts, value, label)
+        if value and math.abs(value * 100) >= 0.005 then
+            table.insert(parts, string.format("%+.2f%% ", value * 100) .. label)
+        end
+    end
+    for _, c in ipairs(changes or {}) do
+        local raw = Signed(c.value) .. " " .. (_G[c.key] or c.key)
+        local index = STAT_INDEX[c.key]
+        local now = index and s and s.effective and s.effective[index]
+        local parts = {}
+        if index == 3 and now and s.hpPerStamina and s.staminaBreak then
+            Add(parts, Breaks(now + c.value, s.staminaBreak, s.hpPerStamina) - Breaks(now, s.staminaBreak, s.hpPerStamina),
+                "Health")
+        elseif index == 4 and now and s.mana then
+            if s.intellectBreak and s.manaPerIntellect then
+                Add(parts, Breaks(now + c.value, s.intellectBreak, s.manaPerIntellect)
+                    - Breaks(now, s.intellectBreak, s.manaPerIntellect), "Mana")
+            end
+            Percent(parts, Diff(s.spellCrit, 4, now, c.value), "Spell crit chance")
+        elseif index == 1 and now then
+            Add(parts, Diff(s.attackPower, 1, now, c.value), "Attack Power")
+        elseif index == 2 and now then
+            Add(parts, Diff(s.attackPower, 2, now, c.value), "Attack Power")
+            Add(parts, Diff(s.rangedAttackPower, 2, now, c.value), "Ranged Attack Power")
+            Percent(parts, Diff(s.crit, 2, now, c.value), "Crit chance")
+            Add(parts, c.value * ARMOR_PER_AGILITY, "Armor")
+        end
+        if #parts > 0 then
+            derived = true
+            table.insert(lines, table.concat(parts, ", ") .. " |cff999999(" .. raw .. ")|r")
+        else
+            table.insert(lines, raw)
+        end
+    end
+    return lines, derived
+end
+
+-- at the end of Bag Buddy's part of a gear tooltip: per slot it would take, the differences
+function ns.AddItemStats(tooltip, link)
+    local comparisons, unavailable = ns.RawGearComparisons(link)
+    if unavailable then
+        tooltip:AddLine(unavailable, 0.6, 0.6, 0.6, true)
+        return
+    end
+    if not comparisons or #comparisons == 0 then return end
+    local state = ns.StatState()
+    local derived = false
+    for _, comparison in ipairs(comparisons) do
+        local what = #comparison.links > 0 and ("vs " .. table.concat(comparison.links, " + ")) or "vs an empty slot"
+        if tooltip.AddDoubleLine then
+            tooltip:AddDoubleLine("Item stats", what, 1, 0.82, 0, 0.8, 0.8, 0.8)
+        else
+            tooltip:AddLine("Item stats " .. what, 1, 0.82, 0, true)
+        end
+        if not comparison.changes then
+            tooltip:AddLine("  Not known yet: the worn item's details are still loading.", 0.6, 0.6, 0.6, true)
+        elseif #comparison.changes == 0 then
+            tooltip:AddLine("  The same stats as what you wear.", 0.6, 0.6, 0.6, true)
+        else
+            local lines, any = ns.ItemStatLines(comparison.changes, state)
+            derived = derived or any
+            for _, line in ipairs(lines) do tooltip:AddLine("  " .. line, 1, 1, 1, true) end
+        end
+    end
+    tooltip:AddLine((derived and "Worked out from your stats now, as your character sheet counts them. " or "")
+        .. "Set bonuses and effects that change a stat by a percentage are not counted.", 0.6, 0.6, 0.6, true)
 end
 
 ---------------------------------------------------------------------------
@@ -1967,20 +2086,26 @@ local function OnItemTooltip(tooltip, data)
     local e = owner and owner.bagBuddyVerdict
     if not e and bag and slot then e = ns.PlaceOf(bag, slot) end
     if not e then return end
-    if info and info.itemID == (data and data.id) and info.hyperlink then
-        for _, carriedBag in ipairs(ns.CarriedBags()) do
-            if bag == carriedBag then ns.AddRawGearComparison(tooltip, info.hyperlink); break end
-        end
-    end
     if e.verdict then
         local what = e.discard and "|cffff4040Throw away|r" or "|cffff9a3cMaybe not needed|r"
         AddVerdict(tooltip, what, QuestWhy(e.verdict))
-        return
+    else
+        local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
+            or e.place == "send" and ("Send to " .. (e.sendName or "?"))
+            or ns.PLACE_TEXT[e.place]
+        AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", e.reason)
     end
-    local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
-        or e.place == "send" and ("Send to " .. (e.sendName or "?"))
-        or ns.PLACE_TEXT[e.place]
-    AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", e.reason)
+    -- (owner, 0.1.366) the item's stats last, after Bag Buddy's verdict
+    if info and info.itemID == (data and data.id) and info.hyperlink then
+        for _, carriedBag in ipairs(ns.CarriedBags()) do
+            if bag == carriedBag then
+                local from = (tonumber((tooltip:NumLines())) or 0) + 1
+                ns.AddItemStats(tooltip, info.hyperlink)
+                EvenFont(tooltip, from)
+                break
+            end
+        end
+    end
 end
 
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

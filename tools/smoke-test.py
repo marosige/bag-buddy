@@ -1262,7 +1262,53 @@ def main():
         noStats, why = ns.RawGearComparisons("candidate")
         assert(#noStats == 0 and why, "unloaded item data is not reported as zero stats")
         C_Item.IsItemDataCachedByID = nil
+        -- a two-hander replaces both hands; an off-hand item takes a worn two-hander off; empty is empty
+        local locs = {candidate2h="INVTYPE_2HWEAPON", shield="INVTYPE_SHIELD", staff="INVTYPE_2HWEAPON",
+            sword="INVTYPE_WEAPON", book="INVTYPE_HOLDABLE", ring="INVTYPE_FINGER"}
+        C_Item.GetItemInfoInstant = function(link) return 1, "", "", locs[link], 1, 2 end
+        C_Item.GetItemStats = function(link)
+            return ({candidate2h={STA=10}, shield={STA=4}, staff={STA=6}, sword={STA=2}, book={STA=1}, ring={STA=3}})[link]
+        end
+        local wornSlots = {[16]="sword", [17]="book"}
+        GetInventoryItemLink = function(_, slot) return wornSlots[slot] end
+        ns.ForgetGearComparisons()
+        result = ns.RawGearComparisons("candidate2h")
+        assert(#result == 1 and #result[1].links == 2 and result[1].changes[1].value == 7, "10 - (2 + 1)")
+        wornSlots = {[16]="staff"}
+        ns.ForgetGearComparisons()
+        result = ns.RawGearComparisons("shield")
+        assert(#result == 1 and result[1].links[1] == "staff" and result[1].changes[1].value == -2,
+            "a shield against a worn two-hander")
+        wornSlots = {}
+        ns.ForgetGearComparisons()
+        result = ns.RawGearComparisons("ring")
+        assert(#result == 1 and #result[1].links == 0 and result[1].changes[1].value == 3, "two empty ring slots: one empty")
+        ns.ForgetGearComparisons()
         C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink = instant, getStats, worn
+        -- what a stat does for you now, by the game's own formulas (Camelot PaperDollFrameStats.lua)
+        ITEM_MOD_STAMINA_SHORT, ITEM_MOD_INTELLECT_SHORT, ITEM_MOD_AGILITY_SHORT, ITEM_MOD_SPIRIT_SHORT =
+            "Stamina", "Intellect", "Agility", "Spirit"
+        local state = {class="MAGE", mana=true, effective={[2]=40, [3]=100, [4]=18},
+            hpPerStamina=10, staminaBreak=20, intellectBreak=20, manaPerIntellect=15,
+            attackPower=function(i, v) return 0 end, rangedAttackPower=function() return 0 end,
+            crit=function(i, v) return v / 2000 end, spellCrit=function(i, v) return v / 6000 end}
+        local lines, derived = ns.ItemStatLines({
+            {key="ITEM_MOD_STAMINA_SHORT", value=5}, {key="ITEM_MOD_INTELLECT_SHORT", value=4},
+            {key="ITEM_MOD_AGILITY_SHORT", value=-2}, {key="ITEM_MOD_SPIRIT_SHORT", value=1}}, state)
+        assert(derived and lines[1] == "+50 Health |cff999999(+5 Stamina)|r", lines[1])
+        -- 18 Intellect: 2 points below the break count 1 each, the 2 above it 15 each
+        assert(lines[2] == "+32 Mana, +0.07% Spell crit chance |cff999999(+4 Intellect)|r", lines[2])
+        assert(lines[3] == "-0.10% Crit chance, -4 Armor |cff999999(-2 Agility)|r", lines[3])
+        assert(lines[4] == "+1 Spirit", "no formula, the stat itself")
+        state.effective[3] = 12
+        lines = ns.ItemStatLines({{key="ITEM_MOD_STAMINA_SHORT", value=10}}, state)
+        assert(lines[1] == "+28 Health |cff999999(+10 Stamina)|r", "8 below the break, 2 above: " .. lines[1])
+        lines, derived = ns.ItemStatLines({{key="ITEM_MOD_STAMINA_SHORT", value=5}}, {effective={}})
+        assert(lines[1] == "+5 Stamina" and not derived, "no stats known: the item's own number, no Health guessed")
+        state.class, state.mana = "WARRIOR", false
+        lines = ns.ItemStatLines({{key="ITEM_MOD_INTELLECT_SHORT", value=4}}, state)
+        assert(lines[1] == "+4 Intellect", "no mana for a warrior")
+        ITEM_MOD_STAMINA_SHORT, ITEM_MOD_INTELLECT_SHORT, ITEM_MOD_AGILITY_SHORT, ITEM_MOD_SPIRIT_SHORT = nil, nil, nil, nil
     """, ns)
     lua.execute("""
         local ns = ...
@@ -1291,6 +1337,13 @@ def main():
         local text = table.concat(lines, "\\n")
         assert(text:find("+3 ITEM_MOD_STAMINA_SHORT", 1, true) and text:find("-2 ITEM_MOD_AGILITY_SHORT", 1, true),
             "own bag gear tooltip includes raw increases and decreases")
+        -- (owner, 0.1.366) "Item stats", after Bag Buddy's verdict, never "Raw"
+        local verdictAt, statsAt
+        for i, line in ipairs(lines) do
+            if line:find("Bag Buddy:", 1, true) then verdictAt = verdictAt or i end
+            if line:find("^Item stats") then statsAt = statsAt or i end
+        end
+        assert(verdictAt and statsAt and statsAt > verdictAt and not text:find("Raw", 1, true), text)
         assert(calls == 2)
         BB_ITEM_TOOLTIP(GameTooltip, {id=123})
         assert(calls == 2, "repeated hovers reuse the cached comparison")
@@ -1304,7 +1357,7 @@ def main():
         assert(calls == 4, "equipment changes invalidate the comparison")
         bag, lines = 99, {}
         BB_ITEM_TOOLTIP(GameTooltip, {id=123})
-        assert(not table.concat(lines, "\\n"):find("Raw item stats vs", 1, true), "non-bag items do not use bag comparisons")
+        assert(not table.concat(lines, "\\n"):find("Item stats", 1, true), "non-bag items do not use bag comparisons")
         ns.ForgetGearComparisons()
         GameTooltip, C_Container.GetContainerItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink =
             oldTooltip, oldInfo, oldInstant, oldStats, oldWorn
@@ -5438,7 +5491,7 @@ def main():
         local oldKey = view.key
         local oldWindow, windowIndex = up(slot, "window")
         local oldItem, oldAtlas, oldRaw, oldFull, oldBank, oldMenu, oldTip =
-            BB_NS.UI.ItemIcon, BB_NS.SetAtlas, BB_NS.AddRawGearComparison,
+            BB_NS.UI.ItemIcon, BB_NS.SetAtlas, BB_NS.AddItemStats,
             BB_NS.Full, BB_NS.BankOpen, BB_NS.PocketMenu, GameTooltip
         local function widget()
             local w = {scripts={}}
@@ -5455,7 +5508,7 @@ def main():
         end
         BB_NS.SetAtlas, BB_NS.Full, BB_NS.BankOpen = function() return false end, function() return true end, function() return false end
         local comparisons, selected, valid, selectedLink = 0
-        BB_NS.AddRawGearComparison = function() comparisons = comparisons + 1 end
+        BB_NS.AddItemStats = function() comparisons = comparisons + 1 end
         BB_NS.PocketMenu = function(_, _, key, current, link) selected, valid, selectedLink = key, current, link end
         GameTooltip = widget()
         local button = slot(1)
@@ -5472,7 +5525,7 @@ def main():
         assert(comparisons == 1, "own items compare against current worn gear")
         view.key = oldKey
         debug.setupvalue(slot, windowIndex, oldWindow)
-        BB_NS.UI.ItemIcon, BB_NS.SetAtlas, BB_NS.AddRawGearComparison =
+        BB_NS.UI.ItemIcon, BB_NS.SetAtlas, BB_NS.AddItemStats =
             oldItem, oldAtlas, oldRaw
         BB_NS.Full, BB_NS.BankOpen, BB_NS.PocketMenu, GameTooltip = oldFull, oldBank, oldMenu, oldTip
     """)

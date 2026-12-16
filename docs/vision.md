@@ -223,10 +223,15 @@ alone never make it sale or deletion material. Known level and learnable-skill r
 it in the bank; a complete explicit class restriction can identify gear for another class. The
 optional ten-item-level proximity rule remains a filter, not an appraisal. Lists and role tags name
 an item type and apply to all its variants; item facts and comparisons use the exact item link.
-Bag and saved-bank tooltips compare raw item stats with the equipped item. The available item-stat
-API does not provide exact post-swap character effects, so no health, mana, critical strike,
-armor or avoidance changes are inferred. Show effective stats only if an API can calculate them exactly:
-no talent reading, score, build advice or personal story. Collection may consider an alt's or
+Bag and saved-bank tooltips end with "Item stats" (owner, 0.1.366): the item's stats against what it
+would replace (its slots; a two-hander against both hands, an off-hand item against a worn
+two-hander, an empty slot as empty). A stat the game's character sheet turns into something is shown
+as that, worked out with the game's own formulas at your stats now: Stamina as Health
+(`UnitHPPerStamina`, the 20-point break), Intellect as Mana and spell crit chance, Strength and
+Agility as Attack Power, Agility also as crit chance and Armor; the stat itself in grey after it.
+Set bonuses and effects that change a stat by a percentage (some buffs, forms) are not counted, and
+the tooltip says so; dodge and regeneration are not shown, the game offers no formula for another
+value. No talent reading, score, build advice or personal story. Collection may consider an alt's or
 friend's class, level, multiple roles and professions. For an alt with explicitly selected roles,
 otherwise sale-eligible role-tagged gear naming their class and within their remembered level can be
 set aside; gear awaiting the player's own review is not sent automatically. This is not proof that

@@ -204,13 +204,19 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   The alt's recipient picker should offer your active character, but not the alt itself.
 - Open a highlighted-gear review, then change character, page or filters, close and reopen the saved
   bank, or approach a banker. The review must close, and an earlier Carry-list picker or new-list
-  name dialog must not add anything. Raw equipped comparisons are shown only for the logged-in
+  name dialog must not add anything. Item stats against worn gear are shown only for the logged-in
   character, not the selected alt; no filter claims that an item is wearable.
 - Inspect same-ID equipment variants with different links, stats or requirements. Their tooltips,
-  class filters and raw comparisons must reflect each variant, including after its data loads;
+  class filters and item stats must reflect each variant, including after its data loads;
   item-type lists and role tags explicitly cover all variants. Check light armor, unusual stats and
   equipment ten or more item levels below your worn item: none should be marked for sale or proposed
   for deletion for those reasons. A grey item used by an active quest must remain protected.
+- Item stats (0.1.366): hover bag gear with Stamina. "Item stats" must be the last part of Bag
+  Buddy's lines, "vs" the item it would replace, the Stamina as "+N Health (+n Stamina)". Note the
+  character sheet's Stamina tooltip ("Increases health by ..."), equip the item without any
+  percentage buff or form, and check the sheet changed by exactly N. Repeat with Intellect (Mana),
+  a two-hander while wearing a one-hander and an off hand, a shield while wearing a two-hander, and
+  a ring with both ring slots empty. In combat the section says it shows out of combat.
 - Drop gear onto a list and choose each available gear reason: required level, proximity to the
   equipped item, another listed class, and explicit role tags. Check a matching and nonmatching
   item, plus missing item or worn data: unknown facts must not become positive matches, and Clean Up
