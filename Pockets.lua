@@ -436,6 +436,24 @@ function ns.IsKept(itemID)
     return false
 end
 
+-- (owner, 0.1.356) is the item on any list of yours, by itself or by its category: then it is yours
+-- to decide, never thrown away (the X), whatever the list does with it
+function ns.OnAList(itemID)
+    if not ns.db then return false end
+    local anyGroups = false
+    for _, p in ipairs(ns.Pockets()) do
+        if p.items[itemID] then return true end
+        if next(p.groups) then anyGroups = true end
+    end
+    if not anyGroups then return false end
+    local group = ns.GroupOf(itemID)
+    if not group then return false end
+    for _, p in ipairs(ns.Pockets()) do
+        if p.groups[group] then return true end
+    end
+    return false
+end
+
 function ns.SetKept(itemID, keep)
     if keep then
         ns.OtherPocket("coffer").items[itemID] = true

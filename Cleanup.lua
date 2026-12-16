@@ -444,7 +444,7 @@ function ns.FindUnneeded(bags)
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
-            if info and info.itemID and not (ns.db and ns.IsKept(info.itemID))
+            if info and info.itemID and not (ns.db and ns.OnAList and ns.OnAList(info.itemID))
                 and not (note and note.verdict == "keep") then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))

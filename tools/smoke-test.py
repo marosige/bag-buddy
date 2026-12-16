@@ -583,6 +583,12 @@ def main():
     assert ns.IsKept(2589) and len(ns.PocketsOf("coffer")) == 1 and ns.OtherPocket("coffer")["items"][2589]
     ns.SetKept(2589, False)
     assert not ns.IsKept(2589)
+    # (owner, 0.1.356) on any list, never thrown away
+    assert not ns.OnAList(2589)
+    ns.PocketAdd(ns.OtherPocket("stash"), 2589)
+    assert ns.OnAList(2589), "on a Bank list: yours, not thrown away"
+    ns.PocketRemoveItem(ns.OtherPocket("stash"), 2589)
+    assert not ns.OnAList(2589)
     p = ns.NewPocket("pouch")
     assert not p.live["quest"] and ns.NewPocket("stash").live["raid"], "a Pouch lives nowhere at first"
     assert ns.PocketsOf("stash")[2]["fixed"] and not ns.PocketsOf("stash")[1]["fixed"], "the Other pocket comes last"
