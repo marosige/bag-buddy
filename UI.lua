@@ -51,6 +51,22 @@ function UI.Button(parent, text, width, height)
     return b
 end
 
+function UI.Slider(parent, width)
+    local s = CreateFrame("Slider", nil, parent)
+    s:SetSize(width, 16)
+    s:SetOrientation("HORIZONTAL")
+    s:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local track = s:CreateTexture(nil, "BACKGROUND")
+    track:SetPoint("LEFT", 0, 0)
+    track:SetPoint("RIGHT", 0, 0)
+    track:SetHeight(3)
+    track:SetColorTexture(0.55, 0.48, 0.3, 1)
+    s:SetMinMaxValues(0, 100)
+    s:SetValueStep(1)
+    if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+    return s
+end
+
 -- the minimal checkbox of the Settings panel (an old client: the classic one)
 function UI.Checkbox(parent)
     local ok, c = pcall(CreateFrame, "CheckButton", nil, parent, "MinimalCheckboxTemplate")
@@ -219,6 +235,105 @@ function UI.Window(name, title, width, height)
     if f.SetTitle then f:SetTitle(title) elseif f.TitleText then f.TitleText:SetText(title) end
     table.insert(UISpecialFrames, name)
     f.width = width
+    return f
+end
+
+-- A separate window follows its host, without changing the host's controls.
+function UI.CompanionFit(screenWidth, screenHeight, left, right, width, height)
+    if not (screenWidth and screenHeight and left and right and width and height)
+        or width <= 0 or height <= 0 then return nil end
+    local roomLeft = math.max(0, math.min(screenWidth, left))
+    local roomRight = math.max(0, screenWidth - math.max(0, right))
+    local onLeft = roomLeft > roomRight
+    local room = onLeft and roomLeft or roomRight
+    local scale = math.min(1, room / (width + 8), math.max(0, screenHeight - 16) / height)
+    if scale < 0.7 then return nil end
+    return onLeft, scale
+end
+
+function UI.FitScreen(frame, originalScale, extraWidth)
+    local current = frame:GetScale()
+    local parentScale = UIParent:GetEffectiveScale()
+    local base = frame:GetEffectiveScale() / current / parentScale * originalScale
+    local width = (frame:GetWidth() + (extraWidth or 0)) * base
+    local height = frame:GetHeight() * base
+    if width <= 0 or height <= 0 then return end
+    local factor = math.min(1, math.max(1, UIParent:GetWidth() - 16) / width,
+        math.max(1, UIParent:GetHeight() - 16) / height)
+    local scale = originalScale * factor
+    if math.abs(current - scale) > 0.0001 then frame:SetScale(scale) end
+end
+
+function UI.Companion(name, title, width, height, host, stop)
+    local f = UI.Window(name, title, width, height)
+    f:SetMovable(false)
+    f:SetScript("OnDragStart", nil)
+    f:SetScript("OnDragStop", nil)
+    f:SetClampedToScreen(true)
+    f:Hide()
+    f:HookScript("OnHide", function() if stop then stop() end end)
+    host:HookScript("OnHide", function() f:Hide() end)
+    function f:SetAvoidProvider(provider)
+        self.avoidProvider = provider
+        self:WatchAvoid()
+    end
+    function f:WatchAvoid()
+        local avoid = self.avoidProvider and self.avoidProvider()
+        if not avoid or avoid == self.watchedAvoid then return avoid end
+        self.watchedAvoid = avoid
+        for _, event in ipairs({ "OnShow", "OnHide", "OnSizeChanged" }) do
+            avoid:HookScript(event, function() if self:IsShown() then self:Place() end end)
+        end
+        return avoid
+    end
+    function f:Place()
+        local right, left = host:GetRight(), host:GetLeft()
+        local parentScale = UIParent:GetEffectiveScale()
+        local hostScale = host:GetEffectiveScale() / parentScale
+        local leftFrame, rightFrame = host, host
+        left, right = left and left * hostScale, right and right * hostScale
+        local avoid = self:WatchAvoid()
+        if avoid and avoid:IsShown() then
+            local scale = avoid:GetEffectiveScale() / parentScale
+            local avoidLeft, avoidRight = avoid:GetLeft(), avoid:GetRight()
+            if avoidLeft and (not left or avoidLeft * scale < left) then
+                left, leftFrame = avoidLeft * scale, avoid
+            end
+            if avoidRight and (not right or avoidRight * scale > right) then
+                right, rightFrame = avoidRight * scale, avoid
+            end
+        end
+        local ownScale = self:GetScale()
+        local baseScale = self:GetEffectiveScale() / ownScale / parentScale
+        local onLeft, fit = UI.CompanionFit(UIParent:GetWidth(), UIParent:GetHeight(),
+            left, right, self:GetWidth() * baseScale, self:GetHeight() * baseScale)
+        if not fit then
+            if self:IsShown() then self:Hide() end
+            ns.Print("there is no room beside this window; reduce the UI scale or move the window.")
+            return false
+        end
+        self:SetScale(fit)
+        self:ClearAllPoints()
+        local edge = onLeft and leftFrame or rightFrame
+        local hostTop, edgeTop = host:GetTop(), edge:GetTop()
+        local y = 0
+        if hostTop and edgeTop then
+            y = (hostTop * hostScale - edgeTop * edge:GetEffectiveScale() / parentScale) / (baseScale * fit)
+        end
+        if onLeft then
+            self:SetPoint("TOPRIGHT", edge, "TOPLEFT", -8, y)
+        else
+            self:SetPoint("TOPLEFT", edge, "TOPRIGHT", 8, y)
+        end
+        return true
+    end
+    host:HookScript("OnSizeChanged", function() if f:IsShown() then f:Place() end end)
+    host:HookScript("OnDragStop", function() if f:IsShown() then f:Place() end end)
+    if UIParent.HookScript then
+        UIParent:HookScript("OnSizeChanged", function() if f:IsShown() then f:Place() end end)
+    end
+    for _, event in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do pcall(f.RegisterEvent, f, event) end
+    f:HookScript("OnEvent", function() if f:IsShown() then f:Place() end end)
     return f
 end
 
@@ -556,13 +671,14 @@ function UI.BagSlot(parent, light)
         if light and self.bag then light(self.bag, false) end
     end)
     b:SetScript("OnDragStart", function(self)
+        if ns.InventoryBusy and ns.InventoryBusy() then return end
         if self.inv and PickupBagFromSlot then
             PickupBagFromSlot(self.inv)
-            if ns.BagDragged then ns.BagDragged(self.inv) end   -- (taking it off: BagSwap.lua)
         end
     end)
     local function Put(self)
         if not (self.inv and CursorHasItem()) then return end
+        if ns.InventoryBusy and ns.InventoryBusy() then return end
         -- (owner, 0.1.335) a bag dropped on a bag that still holds items: Bag Buddy swaps it
         if ns.SwapBagOnDrop and ns.SwapBagOnDrop(self.bag, self.inv) then return end
         if PutItemInBag then PutItemInBag(self.inv) end

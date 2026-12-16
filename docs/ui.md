@@ -30,6 +30,16 @@ A page that only shows things has no footer button. Small windows (the vendor's 
 window) use the same frame, portrait and bands, without tabs. One exception: **your bank** copies the
 game's own bank window (its background, slots, page tabs and bag slots), so it reads as the bank.
 
+The vendor, mailbox, auction house and trade keep their own controls untouched. Their separate companion
+uses `UI.Companion`, aligns beside its host on the side with room, stays on screen and hides with the
+host. It fits the available screen space and follows host resizing. At the mailbox, the open-letter
+window is part of the occupied area; request review replaces the recipient view, with Back to return.
+Closing a companion stops its work. Controls relevant to that place live there, not again in
+global settings.
+The mailbox recipient and request reviews scroll within the available screen height. A letter review
+distinguishes the current batch from later items; request permissions identify the sender and purpose
+and expose every requested material.
+
 ## 3. Say it once, briefly
 
 - No paragraphs on a page. The tab's name and at most one line say what the page is for.
@@ -66,3 +76,15 @@ line up between pages: the icon column, the name column, the value column.
   dropdown) in a column on the right, a soft highlight under the whole row on hover.
 - Every icon-only button has a tooltip; everything clickable has a hover highlight.
 - A change that needs a reload never reloads by itself: the footer shows "Reload to apply".
+# Settings audit
+
+Keep the mode, bag layout, item marks, tooltip advice, widget, minimap button
+and reversible game-setting requests global because they affect several views or the whole addon.
+Keep loadout amounts and category order on Packing. Bank preview and list marks use the bank's eyes;
+bag slots, keyring and header choices use the bag menu. Their saved values are unchanged. Vendor
+selling and auction options live only in their companion windows; no duplicate global controls.
+Live and saved Bank Buddy share the character header, gear filter menu and dungeon review. Selecting
+another character closes the live bank first; only the remembered view is editable for that character.
+The ribbon Rules home leads to compact lists. Each list has a full-width drop area; its choice menu
+names the item type and distinguishes known matches, nonmatches and unknown gear facts. Bound long
+list names and counts away from controls and expose their full text on hover.

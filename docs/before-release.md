@@ -2,7 +2,275 @@
 
 The owner's checklist for the big test at the end (owner, 0.1.340). Each item needs the game.
 
-## Auction scans per ruleset (0.1.338)
+## 1. Prepare for testing
+- After the changes have actually landed on main, use the main version in the existing game through
+  the usual update process. Back up the addon and saved variables first; preserve the player's
+  settings, approvals and custom artwork. Restart the game when updated assets require it. Confirm
+  Bag Buddy loads. Disable other bag addons only with the player's agreement and restore their
+  previous state afterwards.
+- An isolated test is optional: use a separate game copy and `_forever_` folder, with the candidate
+  addon as `Interface/AddOns/BagBuddy`. Do not overwrite or link over the existing installation or
+  its artwork. Fresh test settings have auto-sell off and no approvals; do not copy existing saved
+  variables into that test.
+- Before visiting a vendor, ensure auto-sell is already off. If its existing setting is unknown or
+  enabled, do not open a vendor in full mode for the inspection; use the isolated test instead.
+  Preserve the player's settings unless they explicitly choose to change them. Use ordinary items
+  for inspection only: do not press Sell, Delete, Swap, Send, Accept or Pack Bags in this pass.
+  Actual sales, deletion, attachment, trade and movement tests are separate, explicitly chosen
+  disposable-item tests. Tests below that change approvals, lists or settings belong in the isolated
+  test unless the player explicitly agrees; preserve and restore their existing choices.
+
+## 2. Companion windows and safety
+- With automatic vendor selling already off, open each host and verify its separate companion appears beside
+  it, stays on screen at both edges, and leaves the game's controls unchanged. Close with the host's
+  close button and Escape, and by walking away; the companion must close. Reopen each host and check
+  it returns. Also close the companion alone: no operation may continue. Repeat at small screen sizes,
+  different UI scales and after moving or resizing the host; controls and long values must remain
+  accessible. A full vendor total is available by hovering the shortened total.
+- With sale candidates in the bags, open the vendor and inspect the item names, counts, new/approved
+  status and value without pressing a sell button. Use Forget on an approved item and Forget approvals
+  on the whole list; reopening must preserve the removal for this character. Uncheck an item, change
+  the bags, and verify it remains unchecked. Forget approvals must clear the visible selections and
+  they must stay cleared after a refresh. With auto-sell off, no vendor sale happens on opening. If
+  the list omits items, check the chat warning and GUID support.
+- In the separate opt-in sale test, close and quickly reopen the vendor, close the companion before
+  the delayed work starts, and try a screen too narrow for a readable companion. No old visit or
+  hidden panel may sell. Only visible, previously approved items currently marked for a vendor may
+  be sold automatically.
+- In a separate opt-in disposable-item sale test, select a previously unapproved ordinary item and
+  press Approve & sell. A confirmed sale may add its type to this character's approvals; a rejected,
+  interrupted or unconfirmed first sale must not. Repeat with a changed stack, Keep protection,
+  changed rules, combat, a held cursor, and by closing the vendor companion before the next stack:
+  no later stack may be sold. Check another character has no inherited approval. If buyback or
+  money verification is unavailable, the queue must stop and say it could not verify the sale.
+- In Clean Up, inspect the deletion confirmation but cancel it. A stack without a readable item GUID
+  must not be selectable. In a separate disposable-item test only, change a selected stack or put it
+  on a list after opening the confirmation; confirming must not delete that stack. Separately start a
+  multi-item deletion and close Clean Up, enter combat or hold another item before the next step:
+  it must stop without clearing the cursor. If the game asks for confirmation, handle or cancel it
+  yourself; Bag Buddy must not dismiss it or claim an unconfirmed deletion.
+- At a mailbox, inspect the recipients without pressing Fill letter. In a separate explicit test,
+  fill but do not send a letter, change or close the host while filling, and check that filling
+  stops. Locked attachments must not occupy a planned slot or redirect the letter. With many
+  recipients or long names, scroll to the end and open a recipient: the current letter and later
+  items remain identifiable and the Back and Fill letter buttons stay visible on a short screen.
+  Open an inbox letter: neither the recipient panel nor request review should cover the mail frame or
+  the open letter. Open request review, use Back, then close it with Escape in a separate attempt;
+  no other companion should reopen after Escape, and the game's letter must remain untouched.
+- In the mailbox companion, prepare both kinds of request on empty addressed letters; a profession
+  request must contain only the chosen profession and a gear request only the chosen role. Check
+  that approving one role does not approve another. Check that nothing is sent and that a request
+  cannot be prepared on a letter containing text, attachments, money or COD. Scan a profession
+  first, then verify the request lists only materials for that profession's learned, non-grey recipes.
+  Accept a gear request, then tag a sellable item for that exact role: only equipment explicitly
+  listing the requester's class and within their stated level should be set aside for them.
+  Revoke that role and confirm it no longer matches; the displayed reason must ask you to check usability.
+  Open a received request,
+  cancel review, and verify it was not accepted. Accept one purpose, inspect the saved snapshot,
+  then forget it and verify other senders and purposes are unaffected. Change the open letter while
+  the confirmation is visible: accepting the stale confirmation must not import it. Check Forever's
+  sender, subject and message APIs. Accepted profession materials may be marked to send to that
+  sender; an unrelated item or profession must not be. Revocation must remove those suggestions.
+  On a profession request, leave future updates unchecked and accept: a later request still needs
+  acceptance. Then explicitly enable future updates for that sender and profession, open a later
+  letter and verify nothing changes until Apply update is pressed. Another sender, character,
+  profession or gear role must not inherit that permission. Turn it off in Accepted requests and
+  verify the next letter requires acceptance again. Review a long materials list, scroll to its end,
+  and verify every name or item ID is accessible. Change the open letter or close the mailbox while
+  reviewing: an old action must not change the stored request.
+- With a draft request, typed message, money, COD, another recipient or existing attachments, use
+  Fill letter: it must leave the draft unchanged. In a separate explicit fill-only test, change the
+  recipient, item stack or list rule while filling; no changed item may be attached. Edit the
+  letter while filling and check that the queue stops. Add, remove or replace an attachment while
+  filling: it must stop without clearing a held item or touching unrelated attachments. Change the
+  mail tab or close and reopen the mailbox during filling; the old queue must not resume.
+  An empty reply draft must not be filled or used for a request. After a reply, return to the inbox,
+  open a new empty Send Mail draft and check that both Fill letter and preparing a request work
+  separately, without sending. Repeat with an occupied subject, body, recipient, money, COD or
+  attachment; those drafts must remain unchanged. Check that ambiguous short names are refused and
+  a distinct explicit friend remains usable. Do not send a letter during this check.
+- Start a scan at the auction house, check waiting and progress, and close the host while it is
+  running. The scan must stop and the original auction controls must continue to work. Reopen and
+  check the server-limit display and local settings. In a separate scan, confirm that prices appear
+  only after a complete response; change market or close the window mid-scan and verify previous
+  prices remain. Check faction and neutral-market separation, the ruleset and the next day. Verify
+  the client provides count, buyout and item ID even when other listing information is missing, and
+  that a second pass and an unchanged result event behave as expected on Forever. With many listings,
+  watch responsiveness during reading, pricing, verification and saving. The mock measurements are
+  not client measurements.
+- With a willing partner, put separate disposable items on Send lists for that partner and another
+  person. Open trade without accepting: only the current partner's unlocked items should appear.
+  Check the optional price against vendor and filtered auction values; without an auction price it
+  must say unavailable, and it must not enter or send money. In a separate explicit test press
+  Fill trade, then cancel rather than accept; close the host during filling and verify it stops.
+  Verify the item GUID, partner name and trade-slot APIs on Forever, including a partner with a
+  surname and any realm-qualified name; if identity is ambiguous the addon must not fill.
+- In a separate fill-only test, use two disposable stacks and do not accept the trade. Verify the
+  first offer's link and count are visible before the second is picked up. Change, remove or replace
+  an offered stack, switch partners, close the window or hold a different cursor item: filling must
+  stop, the cursor must remain untouched, and the old confirmed-offer price must disappear. If the
+  client does not confirm a slot, it must time out without attempting the next item.
+- With more matching stacks than free trade slots, check Now and Later and verify the price covers
+  only Now. Include two differently priced items, and verify an unknown or inverted range makes the
+  total unavailable. Fill without accepting: while the game confirms the slots the price must not switch to
+  the remaining stacks; once confirmed it must describe only items Bag Buddy added. Change a stack
+  or a price before clicking Fill and verify the old display cannot authorize the replacement. Close the
+  companion alone and change bags: it must stay closed until the next trade.
+- In a separate movement test with disposable, recoverable items and two carried bags, leave enough
+  free slots, then drag a replacement onto Bag Buddy's bag slot. Check each original stack survives,
+  the intended bag is equipped and sorting follows. Repeat away from the bank with insufficient
+  room: nothing must move. With the character bank open and room only there, close it while moving:
+  the run must stop and report what may remain in the bank. Hold a different item on the cursor,
+  enter combat or change an item mid-run: the next move must not run or clear the cursor.
+  Try dragging a non-empty equipped bag onto an empty bag slot. If the game clears the cursor before
+  Bag Buddy's drop hook, the addon cannot verify or perform the removal; report that behavior rather
+  than retrying through an unrelated error. Check same-type bags with different item instances,
+  special and reagent slots, and a replacement stored inside the old bag. With the other bags full,
+  repeat with two empty character-bank slots: the replacement is equipped and both the old bag and
+  the displaced item return when they fit. Try a replacement taken directly from the bank, and
+  close the bank immediately after the swap: an interrupted run must identify the uncertain bag
+  location rather than claiming completion.
+- While one explicitly started inventory operation is running, try another addon operation: it must
+  be refused. After completion or interruption, a new operation must be possible. Confirm that
+  successful Pack Bags and bag changes can still start their intended follow-up sorts.
+- In a separate disposable-item movement test, verify Forever's cursor location both when the source
+  immediately empties and when it remains locked. Try a full and a partial stack of the same item,
+  then different item variants. Every count must survive, and a completed sort must leave the cursor
+  empty; if the client cannot prove an origin, the addon must stop and leave the cursor untouched.
+- Actual vendor sales require a later explicit player decision: use disposable items and verify
+  per-character approval, changed stacks, revoked approvals and opt-in auto-sell separately.
+
+## 3. Bank Buddy and the widget
+- At different UI scales and small screen sizes, inspect both live and saved banks, including their
+  side tabs and Filters. The whole interface should fit, including with a full bank. Open and close
+  the bank rapidly, then reopen it; the bags must not remain hidden and the game's bank width,
+  search, tabs, portrait, sort control and scale must be restored on close. Check the separate bank
+  icon with the widget on and off: it stays beside the bag bar and its active outline is visible at
+  the bank. Verify the free count is actually empty slots; the hover separately shows the possible
+  total after vendor sales. While a safe inventory operation runs, Pack Bags must be disabled and
+  become available again after it stops.
+- Away from a bank, click the eyed bank icon beside the backpack. The saved bank opens with the
+  right-hand lists, no Pack Bags button and no way to pick up a saved item. Edit a list, close and
+  reopen the view and check that the edit persists. Right-click a remembered item to put it on a
+  list without picking it up. Select another character if available; check their class icon,
+  coloured name and level, and the absence of an arrow when there are no alts. Add and delete an
+  alt's list and put a remembered item on it; switch back and verify the active character's lists
+  were not changed.
+- Drop items on both ends of a list's full-width target. Check the named item type, Bag Buddy
+  category and game type/subtype choices on recipes, scrolls, materials and gear against their
+  tooltips. Gear filter choices must say matches, does not match or unknown; an untagged role is
+  not inferred from stats. Choose one type, then a narrower subtype or exact item on another list
+  and verify it wins. Add both a broad type and a matching gear filter to the same Carry list and
+  check it wins a same-specificity Bank rule. Right-click an exact remembered item variant and
+  repeat without moving it. Use an alt with different saved items and tags: counts and gear facts
+  must not come from the active character. Missing saved bags or bank must show an unknown count.
+- With many lists, long names and recipients, check all actions remain accessible and full names
+  can be read on hover. Open rename, delete, move and new Send menus, then change character or
+  close and reopen the view before confirming; old actions must not change either character's
+  lists. Opening the new Send list's content choice must not cover the recipient picker.
+- Hover gear in your bags and a saved piece of your own gear with another piece worn in the same
+  slot. Compare the raw numbers to the game's item tooltips, including both ring or trinket slots;
+  equip another item and hover again to verify the comparison updates. The view must not claim
+  character-effective changes or compare an alt's items to your current equipment.
+- In the saved bank, assign two roles to a gear item via right-click. Select multiple class,
+  armor and role filters; matches stay bright,
+  unknown and nonmatching items dim. Class filters only match classes explicitly listed on the
+  item, and role tags must be isolated per character. Clear the filters and check all slots return
+  to normal. Start a dungeon gear list from an item and check it belongs to the selected character,
+  contains that item and lights only Dungeons & Raids; change its loadout icons and confirm they work.
+  Leave a character menu or dungeon review open during an unrelated redraw: it must remain usable.
+  Changing the displayed contents, character, page or filters must invalidate the old review.
+- Filter a saved-bank page, choose “Review highlighted gear on this page” and inspect the item types
+  and character name. Untick one, add the rest to a new or existing Carry list, and verify only those
+  types were added and Dungeons & Raids is lit. Change the selection after opening the list picker:
+  the old picker must not apply it. At a bank, choose Dungeons & Raids and preview Pack Bags: the
+  listed banked gear should be marked to move; do not press Pack Bags during the preview-only test.
+- Select an alt and choose multiple roles under Filters. With an otherwise sale-eligible item tagged
+  for one role, confirm only equipment listing that alt's class and within their remembered level is
+  suggested for them; equipment awaiting your review must not be sent automatically.
+  Remove one role: its matches must stop without removing the other role or changing another character.
+  The reason asks for a usability check, and no mail is sent by this test.
+- On a Send list add a friend as recipient, open Friend gear profiles and enter a class, approximate
+  level and two roles. Tag gear for one role: the pink letter and reason should appear only for a
+  matching listed class and known required level. Remove that role, then forget the profile: the
+  suggestion must disappear without changing another character's profiles. No mail is sent.
+- Use the same friend's name on your list and an alt's Send list, with different classes, levels and
+  roles. Editing and forgetting the alt's profile must not alter yours. Start entering the alt's level,
+  switch lists or remove that recipient, then accept the old dialog: neither profile should change.
+  The alt's recipient picker should offer your active character, but not the alt itself.
+- Open a highlighted-gear review, then change character, page or filters, close and reopen the saved
+  bank, or approach a banker. The review must close, and an earlier Carry-list picker or new-list
+  name dialog must not add anything. Raw equipped comparisons are shown only for the logged-in
+  character, not the selected alt; no filter claims that an item is wearable.
+- Inspect same-ID equipment variants with different links, stats or requirements. Their tooltips,
+  class filters and raw comparisons must reflect each variant, including after its data loads;
+  item-type lists and role tags explicitly cover all variants. Check light armor, unusual stats and
+  equipment ten or more item levels below your worn item: none should be marked for sale or proposed
+  for deletion for those reasons. A grey item used by an active quest must remain protected.
+- Drop gear onto a list and choose each available gear reason: required level, proximity to the
+  equipped item, another listed class, and explicit role tags. Check a matching and nonmatching
+  item, plus missing item or worn data: unknown facts must not become positive matches, and Clean Up
+  must not propose deletion while a possible list match is unknown. The list rows must fit in the
+  narrow bank panel with long names and several lists without overlapping controls.
+- With full bags inspect the loot companion in both modes, including a long list on a small screen
+  and with UI scaling: it must fit the screen and scroll with the mouse wheel. Close it
+  with Escape or close the loot window without pressing **Delete and loot**: nothing is deleted or
+  looted, and bag updates must not reopen it. The warning must say deletion is permanent and loot
+  is not guaranteed. Do not accept any game confirmation during this inspection.
+- Separately, only with disposable items, test selected and unticked rows and a full ordinary bag
+  alongside a specialized or reagent bag. Verify a compatible existing space is used without deletion,
+  and that an incompatible freed slot does not cause deletion. Change the proposed stack, protection,
+  or loot before its turn: processing must stop. Check that closing the loot window interrupts a run,
+  and that a game deletion/loot confirmation is left for the player, never accepted automatically.
+  Verify each deletion and loot completes before another deletion; delayed or rejected outcomes must
+  stop the run, which cannot guarantee a full swap. A new loot window must not continue an old run,
+  even for identical loot; moved or unreadable stacks must not count as deleted. Check bags and loot
+  before retrying.
+- At a bank, check that the icon opens the live Bank Buddy rather than the saved view, and that
+  leaving or closing the bank closes the live view. Check the icon does not cover the game's bag
+  slots with the widget on or off, including at a small screen size.
+- In the live bank, check the character header's class icon, colour, level and arrow. Apply the same
+  gear filters used in the saved view: matching bank-page items should glow without blocking native
+  item clicks or changing search results. Review the highlighted gear and add selected types to a
+  Carry list for Dungeons & Raids. Change page, bank type or filter, or close the bank with a picker
+  open: the review must close and the old picker must not edit a list.
+- Choose an alt from the live header. The live bank must close before their saved view opens, with
+  no live Pack Bags button or movable bank slots. Check their list edits stay on that alt; return to
+  the banker to open the live bank again.
+- In a separate controlled movement test, use inexpensive items and make a note of every stack and
+  count. At each bank type, compare the move preview with Pack Bags, including full and special bags.
+  During a later pack or bank sort, pick up an unrelated item, close the bank, change its type or
+  change loadout; each run must stop without clearing the cursor or reporting completion. Verify all
+  stack counts and places, and repeat with a locked item or a changed destination. If the client
+  cannot provide a stack GUID, packing or sorting must stop rather than guess its identity.
+- With both banks known, place better food in the other bank and compare its weaker counterpart's
+  tooltip, widget and preview before running a controlled pack on each active bank type. Repeat with
+  equal-strength stacks, an ignored bag and a Send list with two recipients. Only the selected,
+  usable bank and eligible bags may move. Change the other bank's contents or tab access during a
+  run: it must stop. Check that unavailable or partially loaded tabs do not replace the last complete
+  saved bank. Verify `CanViewBank`, `CanUseBank`, tab IDs, slot counts and bank-item restrictions on
+  Forever; these client behaviors are not established by the mock.
+- In a controlled Selling run, park an inexpensive Keep item, then check that the next pack returns
+  only that exact stack, not another stack or item variant with the same ID. Repeat after manually
+  merging or changing the parked stack: it must not guess or report a complete pack. After checking
+  both banks, `/bab forgetparked` clears the tracking without moving items. With no room, rejected bank items or a
+  full and partial stack of the same item on opposite sides, the preview must not promise an
+  impossible exchange and packing must report items left behind, not completion.
+- In the same controlled test, cause an unchanged quest-log refresh while a pack or sort is running:
+  it should continue. Change an objective or complete a quest during another run: it should stop,
+  leave the cursor alone and not report completion. Close the bank immediately after an item update,
+  then reopen the saved bank away from the banker: its last readable contents should be preserved.
+- Hover the widget's bottom-right handle and move into the panel above it. It remains open while
+  crossing a small gap and closes shortly after leaving both. Check that the task text fits, Sending
+  is pink and a bank-to-auction task shows its steps without selling or moving anything. With long
+  recipient names, large prices and many tasks, scroll through the entire tree and check its text is
+  readable, stays on screen and does not intercept clicks beside it. Move the pointer away and check
+  the tree closes without reopening; the short bar keeps the action readable and the full amount is
+  available in the tree and tooltip, including copper. Repeat with a narrow bar and move slowly
+  through the small gap, then leave from the scrolled content: the tree must close without blocking
+  nearby controls.
+
+## 4. Auction scans per ruleset (0.1.338)
 Auction scans are kept per faction and ruleset (`ns.AuctionKey()`, Auction.lua), shared by every
 character there. Forever gives an empty realm name, so the ruleset falls back to
 `C_GameRules.GetCurrentGameModeRecordID()`. Not known yet: whether that differs between rulesets
@@ -17,7 +285,7 @@ First reading (0.1.341, Munchies, Horde): `realm` and `normalizedRealm` empty, `
 `gameModeRecord` 15, `foreverPreset` 1, so `auctionKey` = "Horde mode 15". A character on another
 ruleset is still needed.
 
-## Every place that decides must agree (owner, 0.1.345)
+## 5. Every place that decides must agree (owner, 0.1.345)
 An item's fate (bags, bank, sell to a vendor or at auction, send, leave) is decided in several
 places. Each runs `ns.Decide` on its own list, and the answer depends on what else is on that list:
 "one of your best" holds only against the items decided with it. 0.1.343 and 0.1.344 fixed two of
@@ -26,15 +294,15 @@ keepers). Go through all of them with the same items and check they agree:
 
 | Where | File | Decides with |
 |---|---|---|
-| Pack Bags, Selling, Sending | Bank.lua `Read` | bags + open bank |
-| Marks, tooltips (`ns.PlaceOf`) | Rules.lua `Rebuild` | bags + open bank, else the remembered bank |
-| The sort | Sort.lua `ApplyPlaces` / `OtherSide` | its side + the other (bank open or remembered) |
-| "After selling" money | Money.lua | bags + remembered bank |
-| The widget | Widget.lua `State` | bags + remembered bank |
+| Pack Bags, Selling, Sending | Bank.lua `Read` | all bags + both banks, live when readable, otherwise remembered |
+| Marks, tooltips (`ns.PlaceOf`) | Rules.lua `Rebuild` | all bags + both banks, live when readable, otherwise remembered |
+| The sort | Sort.lua `ApplyPlaces` | the same decision order, including bags excluded from sorting |
+| "After selling" money | Money.lua | bags + open bank, else remembered bank |
+| The widget | Widget.lua `State` | bags + open bank, else remembered bank |
 | The remembered bank view | BankView.lua | bags + remembered bank |
-| `/bab debug` | Debug.lua | bags + remembered bank, every loadout |
-| The vendor's Sell button and list | Merchant.lua `ns.EvaluateCarried` | bags + remembered bank (0.1.349) |
-| Make Room, Clean Up's room list, the loot swap | MakeRoom.lua `ns.FindRoom` | bags + remembered bank (0.1.349) |
+| `/bab debug` | Debug.lua | bags + open bank, else remembered bank, every loadout |
+| The vendor's Sell button and list | Merchant.lua `ns.EvaluateCarried` | bags + open bank, else remembered bank |
+| Make Room, Clean Up's room list, the loot swap | MakeRoom.lua `ns.FindRoom` | bags + open bank, else remembered bank |
 
 The last two decided without the bank until 0.1.349 (the vendor kept the bandage the tooltip said to
 sell). Also check: the loadout (`ns.Context(mode)`) is the same everywhere, and the

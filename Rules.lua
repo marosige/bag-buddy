@@ -11,7 +11,6 @@ local ADDON, ns = ...
 local HEARTHSTONE = 6948
 local OUTDATED = 15   -- a consumable needing a level this far below yours is outdated
 local OUTDATED_SKILL = 75   -- one with no level but a skill (bandages): this far below your best one
-local CLEAR = 10      -- gear this many item levels below what you wear is clearly not needed (owner: sell only then)
 
 ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Keep in bank", sell = "Sell", stay = "Leave where it is", send = "Send",
     vendor = "Sell to vendor", auction = "Sell at auction" }
@@ -88,6 +87,15 @@ ns.GROUPS = {
 -- (owner, 0.1.272) what only another class can use ("Classes: Mage"): a category per class, so a list
 -- can send a friend's class everything for them
 ns.CLASS_TOKENS = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local CLASS_TOKEN = {}
+for _, token in ipairs(ns.CLASS_TOKENS) do CLASS_TOKEN[token] = true end
+
+function ns.CompleteClassRestriction(f)
+    if not (f and f.classes and #f.classes > 0) or f.classesComplete == false then return false end
+    for _, token in ipairs(f.classes) do if not CLASS_TOKEN[token] then return false end end
+    return true
+end
+
 do
     local at
     for i, g in ipairs(ns.GROUPS) do if g.key == "otherclass" then at = i end end
@@ -175,18 +183,6 @@ for class, list in pairs({ WARRIOR = "0 1 2 3 4 5 6 7 8 10 13 15 16 18", HUNTER 
 end
 local MANA_USER = { WARRIOR = false, ROGUE = false }
 local POWER_USERS = { rage = { WARRIOR = true, DRUID = true }, energy = { ROGUE = true, DRUID = true } }
--- armor subclass (1 cloth .. 4 plate) worn below level 40 and from 40
-local ARMOR = { MAGE = { 1, 1 }, PRIEST = { 1, 1 }, WARLOCK = { 1, 1 }, ROGUE = { 2, 2 }, DRUID = { 2, 2 },
-    HUNTER = { 2, 3 }, SHAMAN = { 2, 3 }, WARRIOR = { 3, 4 }, PALADIN = { 3, 4 } }
--- primary stats: wrong = has some of these and none of the right ones
-local STATS = {
-    physical = { right = { "STR", "AGI" }, wrong = { "INT", "SPI" } },
-    caster = { right = { "INT", "SPI" }, wrong = { "STR", "AGI" } },
-    hunter = { right = { "AGI", "INT" }, wrong = { "SPI" } },
-}
-local CLASS_STATS = { WARRIOR = "physical", ROGUE = "physical", HUNTER = "hunter", MAGE = "caster",
-    PRIEST = "caster", WARLOCK = "caster" }
-ns.HYBRID = { PALADIN = true, SHAMAN = true, DRUID = true }
 
 -- trade goods subclass -> group, and the professions that use it
 local MAT_GROUP = { [5] = "cloth", [6] = "leather", [7] = "metal", [8] = "meat", [9] = "herb", [10] = "elemental",
@@ -204,14 +200,106 @@ local SLOTS = {
     INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
 }
 
+function ns.RawStatChanges(candidate, worn)
+    if type(candidate) ~= "table" or type(worn) ~= "table" then return nil end
+    local keys, seen, out = {}, {}, {}
+    for key, value in pairs(candidate) do
+        if type(key) ~= "string" or type(value) ~= "number" then return nil end
+        seen[key] = true
+    end
+    for key, value in pairs(worn) do
+        if type(key) ~= "string" or type(value) ~= "number" then return nil end
+        seen[key] = true
+    end
+    for key in pairs(seen) do table.insert(keys, key) end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local a, b = candidate[key], worn[key]
+        if (a == nil or type(a) == "number") and (b == nil or type(b) == "number") then
+            local delta = (a or 0) - (b or 0)
+            if delta ~= 0 then table.insert(out, { key = key, value = delta }) end
+        end
+    end
+    return out
+end
+
+local gearComparisons, gearComparisonCount = {}, 0
+
+function ns.ForgetGearComparisons()
+    wipe(gearComparisons)
+    gearComparisonCount = 0
+end
+
+-- Only raw item stats are compared. Character effects, talents and weapon combinations are not inferred.
+function ns.RawGearComparisons(link)
+    if gearComparisons[link] then return gearComparisons[link] end
+    local info = C_Item and C_Item.GetItemInfoInstant
+    local stats = (C_Item and C_Item.GetItemStats) or GetItemStats
+    if not (link and info and GetInventoryItemLink) then return nil end
+    local _, _, _, loc, _, classID = info(link)
+    local slots = (classID == 2 or classID == 4) and SLOTS[loc]
+    if not slots then return nil end
+    if not stats or (InCombatLockdown and InCombatLockdown()) then return {}, "Raw item stats are unavailable." end
+    local function ReadStats(itemLink)
+        if C_Item and C_Item.IsItemDataCachedByID then
+            local ok, id = pcall(info, itemLink)
+            if not ok or not id then return nil end
+            local available, cached = pcall(C_Item.IsItemDataCachedByID, id)
+            if not available or cached ~= true then return nil end
+        end
+        local ok, result = pcall(stats, itemLink)
+        if ok and type(result) == "table" then return result end
+    end
+    local candidate = ReadStats(link)
+    if not candidate then return {}, "Raw item stats are unavailable." end
+    local out, complete = {}, true
+    for _, slot in ipairs(slots) do
+        local worn = GetInventoryItemLink("player", slot)
+        if worn then
+            local wornStats = ReadStats(worn)
+            local changes = ns.RawStatChanges(candidate, wornStats)
+            if not changes then complete = false end
+            table.insert(out, { slot = slot, link = worn, changes = changes })
+        end
+    end
+    if complete then
+        if gearComparisonCount >= 256 then ns.ForgetGearComparisons() end
+        gearComparisons[link] = out
+        gearComparisonCount = gearComparisonCount + 1
+    end
+    return out
+end
+
+function ns.AddRawGearComparison(tooltip, link)
+    local comparisons, unavailable = ns.RawGearComparisons(link)
+    if unavailable then tooltip:AddLine(unavailable, 0.7, 0.7, 0.7, true) end
+    for _, comparison in ipairs(comparisons or {}) do
+        tooltip:AddLine("Raw item stats vs " .. comparison.link .. " (slot " .. comparison.slot .. "):", 1, 0.82, 0, true)
+        if not comparison.changes then
+            tooltip:AddLine("Raw item stats are unavailable.", 0.7, 0.7, 0.7, true)
+        elseif #comparison.changes == 0 then
+            tooltip:AddLine("No raw stat differences.", 0.7, 0.7, 0.7, true)
+        else
+            for _, change in ipairs(comparison.changes) do
+                local label = _G[change.key] or change.key
+                tooltip:AddLine((change.value > 0 and "+" or "") .. change.value .. " " .. label, 1, 1, 1, true)
+            end
+        end
+    end
+    if comparisons and #comparisons > 0 then
+        tooltip:AddLine("Raw item stats only; other equipment and effects are not included.", 0.7, 0.7, 0.7, true)
+    end
+end
+
 ---------------------------------------------------------------------------
 -- Facts about an item, cached (ns.ForgetFacts clears them)
 ---------------------------------------------------------------------------
 
-local facts, refNames = {}, nil
+local facts, factCount, refNames = {}, 0, nil
 
 function ns.ForgetFacts()
     wipe(facts)
+    factCount = 0
 end
 
 local function SpellName(id)
@@ -256,15 +344,16 @@ end
 -- slot count of a bag
 local LIBRARY_LINE = "A fine addition to any library"   -- (the start of the line on every library book)
 
-local function ScanTooltip(itemID, f)
+local function ScanTooltip(itemID, link, f)
     local data
-    if C_TooltipInfo and C_TooltipInfo.GetItemByID then
-        local ok, result = pcall(C_TooltipInfo.GetItemByID, itemID)
+    local getTooltip = C_TooltipInfo and (link and C_TooltipInfo.GetHyperlink or not link and C_TooltipInfo.GetItemByID)
+    if getTooltip then
+        local ok, result = pcall(getTooltip, link or itemID)
         if ok then data = result end
     end
     local red = {}
     f.red = red
-    if not (data and data.lines) then return end
+    if not (data and data.lines and #data.lines > 0) then return not getTooltip end
     if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, data) end
     local slotsPattern = Pattern(CONTAINER_SLOTS or "%d Slot %s")
     local levelPrefix = ITEM_MIN_LEVEL and ITEM_MIN_LEVEL:match("^(.-)%%") or "Requires Level"
@@ -289,15 +378,17 @@ local function ScanTooltip(itemID, f)
         if i > 1 and type(text) == "string" and not f.classes then
             local prefix = (ITEM_CLASSES_ALLOWED or "Classes: %s"):match("^[^%%]*")
             if prefix ~= "" and text:find(prefix, 1, true) == 1 then
-                local tokens, byName = {}, {}
+                local tokens, byName, complete = {}, {}, true
                 for _, names in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
                     for token, name in pairs(names) do byName[name] = token end
                 end
                 for part in text:sub(#prefix + 1):gmatch("[^,]+") do
                     local name = part:match("^%s*(.-)%s*$")
-                    table.insert(tokens, byName[name] or name:upper())
+                    local token = byName[name]
+                    if not token or not CLASS_TOKEN[token] then complete = false end
+                    table.insert(tokens, token or name:upper())
                 end
-                if #tokens > 0 then f.classes = tokens end
+                if #tokens > 0 then f.classes, f.classesComplete = tokens, complete end
             end
         end
         -- an empty supply crate ("Waylaid Crate: ..."): its use line says to fill it
@@ -309,7 +400,9 @@ local function ScanTooltip(itemID, f)
             local _, points = text:match(skill)
             if points then f.skillReq = tonumber(points) end
         end
-        if i > 1 and type(text) == "string" and color and color.r and color.r > 0.9 and color.g < 0.3 and color.b < 0.3 then
+        if i > 1 and type(text) == "string" and color and type(color.r) == "number"
+            and type(color.g) == "number" and type(color.b) == "number"
+            and color.r > 0.9 and color.g < 0.3 and color.b < 0.3 then
             local name = skill and text:match(skill)
             if text == known then
                 red.known = true
@@ -327,48 +420,48 @@ local function ScanTooltip(itemID, f)
         end
         -- the weapon's type, on the right, is red while you lack the skill
         local right, rc = line.rightText, line.rightColor
-        if i > 1 and f.classID == 2 and type(right) == "string" and rc and rc.r and rc.r > 0.9 and rc.g < 0.3 and rc.b < 0.3 then
+        if i > 1 and f.classID == 2 and type(right) == "string" and rc and type(rc.r) == "number"
+            and type(rc.g) == "number" and type(rc.b) == "number"
+            and rc.r > 0.9 and rc.g < 0.3 and rc.b < 0.3 then
             red.weapon = right
         end
     end
+    return true
 end
-
-local STAT_KEYS = { STR = "ITEM_MOD_STRENGTH_SHORT", AGI = "ITEM_MOD_AGILITY_SHORT",
-    INT = "ITEM_MOD_INTELLECT_SHORT", SPI = "ITEM_MOD_SPIRIT_SHORT" }
 
 -- f = { itemID, name, quality, classID, subClassID, equipLoc, ilvl, reqLevel, price, maxStack,
 --       isReagent, spellID, kind, red, stats, slots (bag size), skillReq ("Requires First Aid (150)") }
 function ns.Facts(itemID, link)
-    local f = facts[itemID]
+    local cacheKey = link or itemID
+    local f = facts[cacheKey]
     if f then return f end
     f = { itemID = itemID, name = "", quality = 1, classID = 99, subClassID = 0, equipLoc = "", ilvl = 0,
         reqLevel = 0, price = 0, maxStack = 1, red = {}, stats = {} }
     if C_Item and C_Item.GetItemInfoInstant then
-        local _, _, _, loc, _, classID, sub = C_Item.GetItemInfoInstant(itemID)
+        local _, _, _, loc, _, classID, sub = C_Item.GetItemInfoInstant(link or itemID)
         f.classID, f.subClassID, f.equipLoc = classID or 99, sub or 0, loc or ""
     end
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     local name, _, quality, ilvl, minLevel, _, _, stack, loc, _, price, _, _, _, _, _, reagent = getInfo(link or itemID)
     if not name then return f end   -- not loaded yet: asked again next time
     f.name, f.quality, f.ilvl, f.reqLevel, f.maxStack = name, quality or 1, ilvl or 0, minLevel or 0, stack or 1
-    f.price, f.isReagent, f.equipLoc = price or 0, reagent and true or false, loc or f.equipLoc
+    f.reqLevelKnown = type(minLevel) == "number"
+    f.price, f.vendorPriceKnown, f.isReagent, f.equipLoc = price or 0, type(price) == "number",
+        reagent and true or false, loc or f.equipLoc
     local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
     if getSpell then
-        local spellName, spellID = getSpell(itemID)
+        local spellName, spellID = getSpell(link or itemID)
         f.spellID, f.spellName = spellID, spellName
     end
     f.kind = Kind(f.classID, f.subClassID, f.spellID, f.spellName)
     -- every item's: a library book is a "reagent" to the game (0.1.197 read only some kinds)
-    ScanTooltip(itemID, f)
-    if f.classID == 2 or f.classID == 4 then
-        local getStats = (C_Item and C_Item.GetItemStats) or GetItemStats
-        local itemLink = link or select(2, getInfo(itemID))
-        local stats = getStats and itemLink and getStats(itemLink) or {}
-        for short, key in pairs(STAT_KEYS) do
-            if (stats[key] or 0) > 0 then f.stats[short] = true end
-        end
+    local tooltipReady = ScanTooltip(itemID, link, f)
+    if not link and (f.classID == 2 or f.classID == 4) then f.classesComplete = false end
+    if tooltipReady then
+        if factCount >= 2048 then ns.ForgetFacts() end
+        facts[cacheKey] = f
+        factCount = factCount + 1
     end
-    facts[itemID] = f
     return f
 end
 
@@ -522,33 +615,45 @@ function ns.SetAHShare(value)
     ns.Fire("rulesChanged")
 end
 
-function ns.SetGearRole(role)
-    ns.db.gearRole = role
-    ns.Fire("rulesChanged")
-end
-
 local moneySeen = 0   -- your money when the places were last worked out
 
 function ns.Context(mode)
     mode = mode or ns.LoadoutMode()
     local _, class = UnitClass("player")
+    local level = UnitLevel("player")
     local profs, byName = ns.Professions()
-    local cache = {}
+    local cache, itemLevels, requiredLevels = {}, {}, {}
     moneySeen = GetMoney and GetMoney() or 0
     return {
         money = moneySeen,
         ahShare = ns.AHShare(),
         class = class or "WARRIOR",
-        level = UnitLevel("player") or 1,
+        level = level or 1,
+        gearFacts = true,
+        gearClass = class,
+        gearLevel = level,
         profs = profs,
         profByName = byName,
-        role = ns.db.gearRole or "both",
         mode = mode,
         pockets = ns.Pockets(),
         others = ns.SendTargets(),
+        gearTags = ns.db.gearRoles and ns.db.gearRoles[ns.CharKey()],
+        gearTagsByChar = ns.db.gearRoles,
         mats = ns.db.profMats[ns.CharKey()],
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
+        ItemLevel = function(link)
+            if itemLevels[link] == nil then itemLevels[link] = ItemLevel(link) or false end
+            return itemLevels[link] or nil
+        end,
+        RequiredLevel = function(link)
+            if requiredLevels[link] == nil then
+                local getInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
+                local level = getInfo and select(5, getInfo(link))
+                requiredLevels[link] = type(level) == "number" and level or false
+            end
+            return requiredLevels[link] or nil
+        end,
         Equipped = function(loc)
             if cache[loc] == nil then cache[loc] = ns.EquippedIlvl(loc) or false end
             return cache[loc] or nil
@@ -590,46 +695,24 @@ local function Gear(e, ctx)
     local f = e.f
     local group = f.classID == 2 and "weapon" or "armor"
     local red = f.red
+    local class, level = ctx.class, ctx.level
+    if ctx.gearFacts then class, level = ctx.gearClass, ctx.gearLevel end
     if f.equipLoc == "INVTYPE_BODY" or f.equipLoc == "INVTYPE_TABARD" then return group, "stay", "A shirt or tabard." end
+    if not f.equipLoc or f.equipLoc == "" then return group, "stay", "Equipment details unavailable." end
     if not SLOTS[f.equipLoc] then return group, "stay", "Not something you wear." end
-    -- a weapon skill you lack but can learn: kept in the bank while it is no worse than what you wear
-    local learn = f.classID == 2 and (red.weapon or red.other) and not red.restricted
-        and WEAPONS[ctx.class] and WEAPONS[ctx.class][f.subClassID]
-    local cant = red.other or red.weapon
-    if cant and not learn then return group, "sell", "You can't use it: " .. cant .. "." end
+    local learn = f.classID == 2 and red.weapon and not red.restricted
+        and WEAPONS[class] and WEAPONS[class][f.subClassID]
     local need, skillName = SkillLine(ctx, e)
-    if need == "missing" then return group, "sell", "Needs " .. skillName .. ", which you don't have." end
-    if need == "low" then return group, "bank", "Needs more " .. skillName .. " skill." end
-    if not learn and (red.level or (f.reqLevel or 0) > ctx.level) then
-        return group, "bank", "You can wear it from level " .. (f.reqLevel or 0) .. "."
-    end
-    -- owner: play it safe. Sold only when it is clearly not for you; when it is a question which is
-    -- better, it stays in your bags, top left, for you (or a gear addon) to look at
-    local worn = ctx.Equipped(f.equipLoc)
-    local ilvl = f.ilvl or 0
-    local compare = worn and ilvl > 0 and string.format(" Item level %d, you wear %d.", ilvl, worn) or ""
-    local armor = ARMOR[ctx.class]
-    if f.classID == 4 and armor and f.subClassID >= 1 and f.subClassID <= 4 and f.equipLoc ~= "INVTYPE_CLOAK" then
-        local best = armor[ctx.level >= 40 and 2 or 1]
-        if f.subClassID < best and worn and ilvl <= worn then return group, "sell", "Not your armor type." end
-    end
-    local kind = CLASS_STATS[ctx.class] or (ctx.role == "melee" and "physical") or (ctx.role == "caster" and "caster")
-    local rule = kind and STATS[kind]
-    if rule then
-        local right, wrong = false, false
-        for _, s in ipairs(rule.right) do if f.stats[s] then right = true end end
-        for _, s in ipairs(rule.wrong) do if f.stats[s] then wrong = true end end
-        if wrong and not right then return group, "sell", "Its stats are not for you." end
-    end
-    if worn and ilvl > 0 and ilvl <= worn - CLEAR and not f.effect then
-        return group, "sell", "Much weaker than what you wear." .. compare
+    if need then return group, "bank", "Requires " .. skillName .. " skill." end
+    if red.level or (level and (f.reqLevel or 0) > level) then
+        local reason = f.reqLevel and f.reqLevel > 0 and ("Requires level " .. f.reqLevel .. ".") or "Requires a higher level."
+        return group, "bank", reason
     end
     if learn then
-        if f.subClassID == 6 and ctx.level < 20 then return group, "bank", "You can learn polearms at level 20." end
+        if f.subClassID == 6 and level and level < 20 then return group, "bank", "You can learn polearms at level 20." end
         return group, "bank", "Learn it at a weapon master."
     end
-    if not worn then return group, "bags", "For a slot you have nothing in.", true end
-    return group, "bags", "Check if it's better." .. compare, true
+    return group, "bags", "Check this equipment.", true
 end
 
 -- what your camp recipes (camp chair, first aid kit ...) need, however grey they are: their
@@ -807,8 +890,8 @@ function ns.Judge(e, ctx)
     local f = e.f
     local id, class, sub = e.itemID, f.classID, f.subClassID
     if id == HEARTHSTONE then return "hearthstone", "bags", "Takes you home." end
-    if e.quality == 0 then return "junk", "sell", "Grey: only good for the vendor." end
     if e.quest then return "quest", "stay", "A quest item." end
+    if e.quality == 0 then return "junk", "sell", "Grey: only good for the vendor." end
     if f.book then return Book() end
     if f.crate then return "other", "bank", "A supply crate: fill it when you have the materials." end
     if f.locked then
@@ -816,9 +899,11 @@ function ns.Judge(e, ctx)
         return "lockbox", "stay", "Locked: a rogue can open it."
     end
     -- only for another class: its class's category
-    if f.classes then
+    local currentClass = ctx.class
+    if ctx.gearFacts then currentClass = ctx.gearClass end
+    if currentClass and ns.CompleteClassRestriction(f) then
         local mine = false
-        for _, token in ipairs(f.classes) do if token == ctx.class then mine = true end end
+        for _, token in ipairs(f.classes) do if token == currentClass then mine = true end end
         if not mine and ns.GROUP["for_" .. f.classes[1]] then
             local names = {}
             for _, token in ipairs(f.classes) do table.insert(names, ClassName(token)) end
@@ -1048,8 +1133,25 @@ function ns.SendTargets()
     local faction = mine and mine.faction or (UnitFactionGroup and UnitFactionGroup("player"))
     for key, c in pairs(db.chars or {}) do
         if key ~= me and c.realm == realm and c.faction and c.faction == faction then
+            local gear = {}
+            for role in pairs(ns.ProfileRoles(key)) do
+                gear[role] = { class = c.class, level = c.level }
+            end
             table.insert(list, { key = key, name = c.name or key, class = c.class, profs = c.profs,
-                mats = db.profMats and db.profMats[key] })
+                mats = db.profMats and db.profMats[key], gear = gear })
+        end
+    end
+    for _, target in ipairs(ns.CooperationTargets and ns.CooperationTargets() or {}) do
+        table.insert(list, target)
+    end
+    local profiles = db.friendProfiles and db.friendProfiles[me] or {}
+    for name, profile in pairs(profiles) do
+        if profile.class and profile.level then
+            local gear = {}
+            for role in pairs(profile.roles or {}) do
+                gear[role] = { class = profile.class, level = profile.level }
+            end
+            if next(gear) then table.insert(list, { key = name, name = name, gear = gear }) end
         end
     end
     table.sort(list, function(a, b) return a.name < b.name end)
@@ -1061,6 +1163,8 @@ function ns.SendTo(e, ctx)
     local lockbox = e.group == "lockbox" and e.place == "stay"
     if (e.place ~= "sell" and not lockbox) or e.yours or e.bound or e.quest or e.discard or (e.quality or 1) == 0 then return nil end
     local f = e.f
+    local equipment = f and (f.classID == 2 or f.classID == 4)
+    if equipment and e.check then return nil end
     local best, bestRank, bestWhy
     for _, o in ipairs(ctx.others or {}) do
         local rank, why
@@ -1069,8 +1173,9 @@ function ns.SendTo(e, ctx)
             local r = use == true and 2 or use == "later" and 1 or nil
             if r and (not rank or r > rank) then
                 rank = r
-                why = o.name .. (use == true and " uses it for " .. prof .. "."
-                    or " needs it for " .. prof .. " recipes to learn.")
+                why = o.requested and (o.name .. " requested it for " .. prof .. ".")
+                    or o.name .. (use == true and " uses it for " .. prof .. "."
+                        or " needs it for " .. prof .. " recipes to learn.")
             end
         end
         local skill = f and f.classID == 9 and f.red and f.red.skill
@@ -1078,8 +1183,33 @@ function ns.SendTo(e, ctx)
             rank, why = 3, o.name .. " can learn it: " .. skill .. "."
         end
         -- only for their class (owner, 0.1.272), a lockbox for a rogue
-        for _, token in ipairs(f and f.classes or {}) do
-            if o.class == token then rank, why = 3, o.name .. " can use it." end
+        for _, token in ipairs(ns.CompleteClassRestriction(f) and f.classes or {}) do
+            if o.class == token and not equipment then rank, why = 3, o.name .. "'s class is listed." end
+        end
+        local tags = ctx.gearTags and ctx.gearTags[e.itemID]
+        local targetTags = ctx.gearTagsByChar and ctx.gearTagsByChar[o.key]
+        targetTags = targetTags and targetTags[e.itemID]
+        local required
+        if (tags or targetTags) and equipment then
+            if ctx.RequiredLevel then
+                required = e.link and ctx.RequiredLevel(e.link)
+            elseif f.reqLevelKnown then
+                required = f.reqLevel
+            end
+        end
+        if (tags or targetTags) and equipment and f.name and f.name ~= ""
+            and type(required) == "number" then
+            for role, request in pairs(o.gear or {}) do
+                local tagged = (tags and tags[role]) or (targetTags and targetTags[role])
+                if tagged and type(request.level) == "number" and required <= request.level then
+                    for _, token in ipairs(ns.CompleteClassRestriction(f) and f.classes or {}) do
+                        if token == request.class and (not rank or rank < 2) then
+                            local context = o.requested and " requested gear tagged " or " matches gear tagged "
+                            rank, why = 2, o.name .. context .. role .. "; check usability."
+                        end
+                    end
+                end
+            end
         end
         if lockbox and o.class == "ROGUE" then rank, why = 3, o.name .. " can pick the lock." end
         if rank and (not bestRank or rank > bestRank) then best, bestRank, bestWhy = o, rank, why end
@@ -1092,8 +1222,8 @@ end
 ---------------------------------------------------------------------------
 
 -- one bag slot -> entry, or nil when it is empty
-function ns.ReadEntry(bag, slot)
-    local info = C_Container.GetContainerItemInfo(bag, slot)
+function ns.ReadEntry(bag, slot, info)
+    info = info or C_Container.GetContainerItemInfo(bag, slot)
     if not (info and info.itemID) then return nil end
     local f = ns.Facts(info.itemID, info.hyperlink)
     local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot)
@@ -1101,10 +1231,72 @@ function ns.ReadEntry(bag, slot)
         f = f, itemID = info.itemID, bag = bag, slot = slot, link = info.hyperlink, icon = info.iconFileID,
         count = info.stackCount or 1, quality = info.quality or f.quality or 1,
         bound = info.isBound and true or false, locked = info.isLocked and true or false,
-        quest = f.classID == 12 or (q ~= nil and (q.isQuestItem or q.questID ~= nil)) or false,
+        quest = f.classID == 12 or (q ~= nil and (q.isQuestItem or q.isActive or q.questID ~= nil)) or false,
         slots = f.slots,
     }
+    if not e.quest and e.quality == 0 and ns.QuestInUse then
+        e.quest = ns.QuestInUse(bag, slot, info.itemID, f.name) and true or false
+    end
     return e
+end
+
+local function SlotGUID(bag, slot)
+    return C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(bag, slot))
+end
+
+function ns.SlotIdentity(bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if not info then return false end
+    if not (info.itemID and type(info.stackCount) == "number" and info.stackCount > 0
+        and type(info.hyperlink) == "string" and info.hyperlink ~= "") then return nil end
+    if not (C_Item and C_Item.GetItemGUID and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return nil end
+    local ok, guid = pcall(SlotGUID, bag, slot)
+    if not (ok and type(guid) == "string" and guid ~= "") then return nil end
+    return { itemID = info.itemID, count = info.stackCount, link = info.hyperlink, guid = guid }
+end
+
+function ns.SameSlot(identity, bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if identity == false then return info == nil end
+    if not identity or not info or identity.itemID ~= info.itemID or identity.count ~= info.stackCount
+        or identity.link ~= info.hyperlink then return false end
+    if not (info.itemID and type(info.stackCount) == "number" and info.stackCount > 0
+        and type(info.hyperlink) == "string" and info.hyperlink ~= "") then return false end
+    if not (C_Item and C_Item.GetItemGUID and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return false end
+    local ok, guid = pcall(SlotGUID, bag, slot)
+    return ok and type(guid) == "string" and guid ~= "" and identity.guid == guid
+end
+
+function ns.CursorEmpty()
+    if not (GetCursorInfo and CursorHasItem) then return false end
+    local ok, kind = pcall(GetCursorInfo)
+    local checked, hasItem = pcall(CursorHasItem)
+    if not ok or not checked or kind ~= nil or hasItem then return false end
+    if C_Cursor and C_Cursor.GetCursorItem then
+        local read, location = pcall(C_Cursor.GetCursorItem)
+        if not read or location ~= nil then return false end
+    end
+    return true
+end
+
+function ns.CursorFromSlot(identity, bag, slot, replacement)
+    if not (type(identity) == "table" and type(identity.guid) == "string" and identity.guid ~= ""
+        and type(identity.count) == "number" and identity.count > 0
+        and type(identity.link) == "string" and identity.link ~= ""
+        and identity.itemID and GetCursorInfo and C_Cursor and C_Cursor.GetCursorItem) then return false end
+    local ok, kind, id, link = pcall(GetCursorInfo)
+    if not ok or kind ~= "item" or id ~= identity.itemID or link ~= identity.link then return false end
+    local read, location = pcall(C_Cursor.GetCursorItem)
+    if not read or not location then return false end
+    local located, matches = pcall(function()
+        if not (location.IsBagAndSlot and location.GetBagAndSlot and location:IsBagAndSlot()) then return false end
+        local sourceBag, sourceSlot = location:GetBagAndSlot()
+        return sourceBag == bag and sourceSlot == slot
+    end)
+    if not located or not matches then return false end
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    return info == nil or (info.isLocked and ns.SameSlot(identity, bag, slot))
+        or (replacement and ns.SameSlot(replacement, bag, slot)) or false
 end
 
 function ns.CarriedBags()
@@ -1121,6 +1313,12 @@ end
 
 -- what was in your bank the last time it was open: your own per character, the warband bank shared
 local KEPT = { "itemID", "bag", "slot", "link", "icon", "count", "quality", "bound", "quest" }
+
+local function CompleteBankItem(info)
+    return info and type(info.itemID) == "number" and info.itemID > 0
+        and type(info.stackCount) == "number" and info.stackCount > 0
+        and type(info.hyperlink) == "string" and info.hyperlink ~= ""
+end
 
 -- and its shape (db.bankTabs: the bags in order, their sizes, the bag slots; the bank view draws it)
 local function BankStores()
@@ -1149,24 +1347,30 @@ end
 function ns.RememberBank()
     if not (ns.db and ns.BankOpen() and ns.BankBags) then return end
     for _, store in ipairs(BankStores()) do
-        local list, slots, tabs = {}, 0, {}
-        for i, bag in ipairs(store.type and ns.BankBags(store.type) or {}) do
+        local list, slots, tabs, readable = {}, 0, {}, true
+        local bags, complete = {}, false
+        if ns.CanViewBank(store.type) then bags, complete = ns.BankBags(store.type) end
+        if not complete then readable = false end
+        for i, bag in ipairs(readable and bags or {}) do
             local n = C_Container.GetContainerNumSlots(bag) or 0
             slots = slots + n
             local tab = { bag = bag, size = n }
             if i > 1 then tab.icon, tab.link = BankBag(store.type, i) end
             tabs[i] = tab
             for slot = 1, n do
-                local e = ns.ReadEntry(bag, slot)
+                local info = C_Container.GetContainerItemInfo(bag, slot)
+                local e = CompleteBankItem(info) and ns.ReadEntry(bag, slot, info)
                 if e then
                     local rec = {}
                     for _, k in ipairs(KEPT) do rec[k] = e[k] end
                     table.insert(list, rec)
+                elseif info then
+                    readable = false
                 end
             end
         end
         -- (no slots: that bank has no tabs, or is not readable now: keep what was seen)
-        if slots > 0 then
+        if readable and slots > 0 then
             store.table[store.key] = list
             local max = C_Bank and C_Bank.FetchMaxNumBankTabs and C_Bank.FetchMaxNumBankTabs(store.type)
             -- (what the next bank bag costs, for the remembered view)
@@ -1290,6 +1494,71 @@ function ns.RememberedBank()
     return seen and entries or nil
 end
 
+function ns.DecisionBank(overrides)
+    local entries, seen, status = {}, {}, {}
+    for _, store in ipairs(BankStores()) do
+        local bags, complete = {}, false
+        if ns.CanViewBank(store.type) then bags, complete = ns.BankBags(store.type) end
+        local live = complete and not (#bags == 0 and store.table[store.key] ~= nil)
+        local bank = {}
+        if live then
+            for _, bag in ipairs(bags) do
+                if seen[bag] then live = false; break end
+                seen[bag] = true
+                for slot = 1, C_Container.GetContainerNumSlots(bag) do
+                    local key = bag .. ":" .. slot
+                    local entry = overrides and overrides[key]
+                    local info
+                    if entry == nil then
+                        info = C_Container.GetContainerItemInfo(bag, slot)
+                        if CompleteBankItem(info) then entry = ns.ReadEntry(bag, slot, info) end
+                    end
+                    if entry and type(entry.link) == "string" and entry.link ~= "" and entry.count > 0 then
+                        entry.decisionBankType, entry.bankLive = store.type, true
+                        table.insert(bank, entry)
+                    elseif info then
+                        live = false
+                        break
+                    end
+                end
+                if not live then break end
+            end
+        end
+        if not live then
+            bank = {}
+            for _, rec in ipairs(store.table[store.key] or {}) do
+                local e = {}
+                for _, k in ipairs(KEPT) do e[k] = rec[k] end
+                e.f = ns.Facts(rec.itemID, rec.link)
+                e.slots, e.locked, e.decisionBankType = e.f.slots, false, store.type
+                table.insert(bank, e)
+            end
+        end
+        if store.type ~= nil then status[store.type] = live end
+        for _, e in ipairs(bank) do table.insert(entries, e) end
+    end
+    return entries, status
+end
+
+function ns.DecisionEntries(overrides)
+    local entries = {}
+    for _, bag in ipairs(ns.CarriedBags()) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local key = bag .. ":" .. slot
+            local entry = overrides and overrides[key]
+            if entry == nil then
+                local info = C_Container.GetContainerItemInfo(bag, slot)
+                if info and not CompleteBankItem(info) then error("a carried item could not be read completely") end
+                if info then entry = ns.ReadEntry(bag, slot, info) end
+            end
+            if entry then table.insert(entries, entry) end
+        end
+    end
+    local bank, status = ns.DecisionBank(overrides)
+    for _, entry in ipairs(bank) do table.insert(entries, entry) end
+    return entries, status
+end
+
 -- every item of these bags (and of `extra`), decided together
 function ns.Evaluate(bags, ctx, extra)
     local entries = {}
@@ -1310,7 +1579,7 @@ function ns.EvaluateCarried()
     local bags = ns.CarriedBags()
     for _, b in ipairs(bags) do carried[b] = true end
     local list = {}
-    for _, e in ipairs(ns.Evaluate(bags, nil, ns.RememberedBank())) do
+    for _, e in ipairs(ns.Evaluate(bags, nil, ns.DecisionBank())) do
         if e.bag and carried[e.bag] then table.insert(list, e) end
     end
     return list
@@ -1348,7 +1617,7 @@ function ns.DiscardSet()
 end
 
 -- what the bags (and the open bank) decide, per "bag:slot", kept until something changes
-local places, dirty = {}, true
+local places, dirty, decided, discard = {}, true
 
 -- (owner, 0.1.343: the tooltip said "one of your best" of a bandage Selling sold, the better ones
 -- being in the bank) the bags are decided together with the bank, as Pack Bags decides them: the
@@ -1358,21 +1627,18 @@ local function Rebuild()
     local bags = ns.CarriedBags()
     local carried, live = {}, {}
     for _, b in ipairs(bags) do carried[b], live[b] = true, true end
-    local all = {}
-    for _, b in ipairs(bags) do table.insert(all, b) end
     local open = ns.BankOpen() and ns.BankBags
+    local bank = ns.DecisionBank()
     if open then
-        local types = Enum and Enum.BankType or {}
-        for _, t in ipairs({ types.Character, types.Account }) do
-            for _, b in ipairs(ns.BankBags(t)) do
-                table.insert(all, b)
-                live[b] = true
-            end
-        end
+        for _, e in ipairs(bank or {}) do if e.bankLive and e.bag then live[e.bag] = true end end
     end
     local verdicts = ns.QuestVerdicts()
-    for _, e in ipairs(ns.Evaluate(all, nil, not open and ns.RememberedBank() or nil)) do
-        if e.bag and live[e.bag] then   -- (the remembered bank only counts: its bags are not live)
+    decided, discard = ns.Evaluate(bags, nil, bank), {}
+    for itemID, verdict in pairs(verdicts) do
+        if verdict.confidence == "high" then discard[itemID] = true end
+    end
+    for _, e in ipairs(decided) do
+        if e.bag and live[e.bag] and (not e.decisionBankType or e.bankLive) then
             e.verdict = verdicts[e.itemID]
             e.discard = (e.verdict and e.verdict.confidence == "high") or nil
             if carried[e.bag] then
@@ -1383,6 +1649,12 @@ local function Rebuild()
         end
     end
     dirty = false
+end
+
+-- Read-only shared view for displays that use the same bags-and-bank context as PlaceOf.
+function ns.DecisionSnapshot()
+    if dirty then Rebuild() end
+    return decided, discard
 end
 
 function ns.PlaceOf(bag, slot)
@@ -1503,16 +1775,18 @@ end
 ---------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED",
+for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED",
     "ZONE_CHANGED_NEW_AREA",
     "LEARNED_SPELL_IN_TAB", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-    "PLAYERBANKSLOTS_CHANGED", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED", "PLAYER_MONEY" }) do
+    "PLAYERBANKSLOTS_CHANGED", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_MONEY" }) do
     pcall(events.RegisterEvent, events, event)
 end
-local scanQueued, refreshQueued, bagsChanged = false, false, true
-local readySeen = ""   -- the quests that wait to be handed in
+local scanQueued, refreshQueued, bagsChanged, bankOpened = false, false, true, false
+local questSeen
 events:SetScript("OnEvent", function(self, event, arg1)
-    if event == "BAG_UPDATE" then
+    if event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP"
+        or event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then ns.ForgetGearComparisons() end
+    if event == "BAG_UPDATE" or event == "ITEM_LOCK_CHANGED" then
         dirty = true   -- the game redraws its buttons now; the refresh follows the delayed event
         return
     end
@@ -1526,10 +1800,13 @@ events:SetScript("OnEvent", function(self, event, arg1)
         return
     end
     if event == "QUEST_LOG_UPDATE" then
-        -- fires all the time: only a quest getting finished (or not) changes a mark
-        local ok, ready = pcall(function() return ns.ReadyQuests() end)
-        if not ok or ready == readySeen then return end
-        readySeen = ready
+        local current = ns.QuestFingerprint()
+        if current and current == questSeen then return end
+        questSeen = current
+        ns.ForgetQuestLog()
+    elseif event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
+        questSeen = nil
+        ns.ForgetQuestLog()
     end
     if event == "NEW_RECIPE_LEARNED" then pcall(LearnedRecipe, arg1) end
     if event == "PLAYER_MONEY" then
@@ -1538,9 +1815,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
         if math.abs(now - moneySeen) <= moneySeen * 0.1 then return end
     end
     if event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "NEW_RECIPE_LEARNED"
-        or event == "LEARNED_SPELL_IN_TAB" then
+        or event == "LEARNED_SPELL_IN_TAB" or event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
         ns.ForgetFacts()
     end
+    if event == "BANKFRAME_OPENED" then bankOpened = true end
     if event == "BAG_UPDATE_DELAYED" or event == "PLAYERBANKSLOTS_CHANGED" then ns.RememberBank() end
     if event == "BAG_UPDATE_DELAYED" then bagsChanged = true end
     dirty = true
@@ -1548,7 +1826,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
     refreshQueued = true
     C_Timer.After(0.2, function()
         refreshQueued = false
-        ns.RememberBank()   -- (just opened: the bank can be read a moment later)
+        if bankOpened then
+            bankOpened = false
+            ns.RememberBank()   -- newly opened bank tabs can become readable later
+        end
         if bagsChanged then
             bagsChanged = false
             ns.RememberBags()
@@ -1668,9 +1949,9 @@ local function OnItemTooltip(tooltip, data)
     elseif owner and owner.GetBagID and owner.GetID then
         bag, slot = owner:GetBagID(), owner:GetID()
     end
-    local count = 1
+    local count, info = 1, nil
     if bag and slot then
-        local info = C_Container.GetContainerItemInfo(bag, slot)
+        info = C_Container.GetContainerItemInfo(bag, slot)
         count = info and info.stackCount or 1
     end
     if ns.ShowAHPrice() then AddPrices(tooltip, data and data.id, count) end
@@ -1679,6 +1960,11 @@ local function OnItemTooltip(tooltip, data)
     local e = owner and owner.bagBuddyVerdict
     if not e and bag and slot then e = ns.PlaceOf(bag, slot) end
     if not e then return end
+    if info and info.itemID == (data and data.id) and info.hyperlink then
+        for _, carriedBag in ipairs(ns.CarriedBags()) do
+            if bag == carriedBag then ns.AddRawGearComparison(tooltip, info.hyperlink); break end
+        end
+    end
     if e.verdict then
         local what = e.discard and "|cffff4040Throw away|r" or "|cffff9a3cMaybe not needed|r"
         AddVerdict(tooltip, what, QuestWhy(e.verdict))

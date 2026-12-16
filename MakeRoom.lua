@@ -6,8 +6,8 @@ throw away first when the bags are full. It follows where Bag Buddy says each it
   3 Sell at auction      worth more to players: think twice
   4 Keep in bank         you keep it, but not in your bags
 inside each, the cheapest bag slot first: a slot counts for the vendor value of the whole stack.
-Never listed: what you keep in your bags, quest items (the Clean Up window's quest sections have them),
-and what you chose to Keep (ns.SetKept).
+Never listed: what you keep in your bags, equipment banked for review or a requirement, quest items
+(the Clean Up window's quest sections have them), and what you chose to Keep (ns.SetKept).
 ]]
 
 local ADDON, ns = ...
@@ -17,6 +17,8 @@ function ns.RoomTier(e)
     if e.quest or e.group == "quest" or e.group == "hearthstone" then return nil end
     -- you keep it (even a grey item)
     if e.yours or e.place == "send" then return nil end
+    local gear = e.f and (e.f.classID == 2 or e.f.classID == 4)
+    if gear and e.quality ~= 0 and e.place ~= "sell" then return nil end
     if e.quality == 0 then return 1 end
     if e.place == "sell" then return e.sellTo == "ah" and 3 or 2 end
     if e.place == "bank" then return 4 end

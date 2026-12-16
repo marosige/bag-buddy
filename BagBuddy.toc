@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Bag Buddy
-## Notes: Every item gets a place - bags, bank or sell - from your class, level and professions. Sort, pack at the bank and sell at a vendor in one click.
+## Notes: Organize bags and banks with lists, packing and reviewed vendor sales.
 ## Author: marosige
-## Version: 0.1.359
+## Version: 0.1.360
 ## SavedVariables: BagBuddyDB
 ## OptionalDeps: Questie
 ## Category: Interface Enhancements
@@ -13,6 +13,7 @@ UI.lua
 Companion.lua
 Rules.lua
 Pockets.lua
+Gear.lua
 SortOrder.lua
 Options.lua
 PocketTab.lua
@@ -27,7 +28,9 @@ Bank.lua
 BagSwap.lua
 BankBuddy.lua
 Merchant.lua
+Cooperation.lua
 Mail.lua
+Trade.lua
 Widget.lua
 Auction.lua
 Money.lua

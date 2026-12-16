@@ -43,7 +43,7 @@ end
 ---------------------------------------------------------------------------
 
 local function Sig(e)
-    return e and (e.itemID .. ":" .. e.count) or ""
+    return e and ((e.link or e.itemID) .. ":" .. e.count) or ""
 end
 
 -- group, then gear: worn slot, item level, quality; anything else: subclass (high first), rare and
@@ -63,7 +63,8 @@ local function Less(x, y)
         if xl ~= yl then return xl > yl end
     end
     if x.itemID ~= y.itemID then return x.itemID > y.itemID end
-    return x.count > y.count
+    if x.count ~= y.count then return x.count > y.count end
+    return (x.link or "") < (y.link or "")
 end
 
 -- may this entry lie in position p? (the reagent bag takes crafting reagents only)
@@ -172,8 +173,9 @@ function ns.PlanSort(cur, n, pos)
     for i = 1, n do
         local e = cur[i]
         if e and e.maxStack > 1 and e.count < e.maxStack then
-            partial[e.itemID] = partial[e.itemID] or {}
-            table.insert(partial[e.itemID], i)
+            local stack = e.link or e.itemID
+            partial[stack] = partial[stack] or {}
+            table.insert(partial[stack], i)
         end
     end
     local ops = {}
@@ -218,7 +220,7 @@ function ns.PlanSort(cur, n, pos)
     local first, second, seen, after = {}, {}, {}, {}
     for i = 1, n do after[i] = cur[i] end
     local function Swap(a, b)
-        if not after[a] and not after[b] then return end   -- two empty slots
+        if Sig(after[a]) == Sig(after[b]) then return end
         if not after[a] then a, b = b, a end               -- pick up the one with an item
         table.insert(first, { a = a, b = b })
         after[a], after[b] = after[b], after[a]
@@ -274,7 +276,7 @@ function ns.PlanSort(cur, n, pos)
     local nextRound = {}
     for _, op in ipairs(second) do
         local a, b = op.a, op.b
-        if after[a] or after[b] then
+        if Sig(after[a]) ~= Sig(after[b]) then
             if not after[a] then a, b = b, a end
             table.insert(nextRound, { a = a, b = b, sa = Sig(after[a]), sb = Sig(after[b]) })
         end
@@ -334,11 +336,6 @@ local function ReadSlot(bag, slot)
     return e
 end
 
-local function SlotSig(s)
-    local info = C_Container.GetContainerItemInfo(s.bag, s.slot)
-    return info and info.itemID and (info.itemID .. ":" .. (info.stackCount or 1)) or ""
-end
-
 local function AutoSortDisabled(bag)
     if bag == 0 then
         return C_Container.GetBackpackAutosortDisabled and C_Container.GetBackpackAutosortDisabled()
@@ -361,9 +358,10 @@ local function BuildGroups(scope, bankType)
         local size = C_Container.GetContainerNumSlots(bag)
         if size and size > 0 and not AutoSortDisabled(bag) then
             local _, family = C_Container.GetContainerNumFreeSlots(bag)
+            if type(family) ~= "number" then error("a bag's family could not be read") end
             -- the reagent bag sorts together with the ordinary ones: reagents move between them
             local reagentOnly = scope ~= "bank" and bag == REAGENT_BAG
-            family = reagentOnly and 0 or family or 0
+            family = reagentOnly and 0 or family
             local g = byFamily[family]
             if not g then
                 g = { slots = {}, pos = {} }
@@ -391,22 +389,22 @@ local function QuestRank(e)
 end
 
 -- a decided entry's rank and tier in Bag Buddy's order
-local function Rank(e, discard)
+local function Rank(e, discard, ranks)
     local tier = TIER[e.place] or (e.sellTo == "ah" and 2 or 3)
     if e.quality == 0 then tier = 4 end
     -- quest items you can throw away: the very end, after the junk
     if discard[e.itemID] then tier = 5 end
-    local rank = ns.GroupRank(e.group) * 10
+    local rank = ns.GroupRank(e.group, ranks) * 10
     if e.group == "camping" then
         rank = rank + (CAMP_RANK[e.itemID] or 6)
     elseif e.group == "gathering" then
-        rank = ns.GroupRank("camping") * 10 + GATHERING_RANK
+        rank = ns.GroupRank("camping", ranks) * 10 + GATHERING_RANK
     elseif e.check then
         -- gear to look at (owner): top left, right after the quest items
-        rank = ns.GroupRank("quest") * 10 + 5
+        rank = ns.GroupRank("quest", ranks) * 10 + 5
     elseif e.f and (e.f.book or e.f.crate) then
         -- library books and supply crates (owner): together, after the gear to look at
-        rank = ns.GroupRank("quest") * 10 + 6
+        rank = ns.GroupRank("quest", ranks) * 10 + 6
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)
     end
@@ -417,10 +415,11 @@ end
 -- (discard = ns.DiscardSet(), read once for the whole window)
 function ns.SortAsBags(list, entryOf, discard)
     discard = discard or ns.DiscardSet()
+    local ranks = ns.GroupRanks()
     for _, row in ipairs(list) do
         local e = entryOf(row)
         local f = e.f
-        e.classRank, e.tier = Rank(e, discard)
+        e.classRank, e.tier = Rank(e, discard, ranks)
         e.ilvl, e.subClassID = f.ilvl, f.subClassID
         e.slotRank = (f.classID == 2 or f.classID == 4) and SLOT_ORDER[f.equipLoc] or 0
     end
@@ -436,42 +435,21 @@ local BANK_FIRST = { hearthstone = -40, camping = -30, gathering = -30, quest = 
 -- (owner, 0.1.344: a bandage the bank's better ones made a sale sorted with the bags' keepers) the
 -- other side counts too, as Pack Bags decides: for the bags the open bank (else the remembered one),
 -- for the bank the bags. Only decided, never moved
-local function OtherSide(scope)
-    local list = {}
-    local function Read(bags)
-        for _, bag in ipairs(bags) do
-            for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
-                local e = ns.ReadEntry(bag, slot)
-                if e then table.insert(list, e) end
-            end
-        end
-    end
-    if scope == "bank" then
-        Read(ns.CarriedBags())
-    elseif ns.BankOpen and ns.BankOpen() and ns.BankBags then
-        local types = Enum and Enum.BankType or {}
-        for _, t in ipairs({ types.Character, types.Account }) do Read(ns.BankBags(t)) end
-    else
-        for _, e in ipairs(ns.RememberedBank and ns.RememberedBank() or {}) do table.insert(list, e) end
-    end
-    return list
-end
-
 local function ApplyPlaces(groups, scope, layout)
-    local all = {}
+    local all, overrides = {}, {}
     for _, g in ipairs(groups) do
         for i = 1, #g.slots do
+            local slot = g.slots[i]
+            overrides[slot.bag .. ":" .. slot.slot] = g.cur[i] or false
             if g.cur[i] then table.insert(all, g.cur[i]) end
         end
     end
-    local decided = {}
-    for _, e in ipairs(all) do table.insert(decided, e) end
-    for _, e in ipairs(OtherSide(scope)) do table.insert(decided, e) end
-    ns.Decide(decided, ns.Context())
+    ns.Decide(ns.DecisionEntries(overrides), ns.Context())
     -- (the bank's too: they go last there, and Pack Bags takes them along to throw away)
     local discard = ns.DiscardSet()
+    local ranks = ns.GroupRanks()
     for _, e in ipairs(all) do
-        local rank, tier = Rank(e, discard)
+        local rank, tier = Rank(e, discard, ranks)
         if scope == "bank" then
             if tier == 1 then tier = 0 end
             -- top left of the bank: what you come back for
@@ -482,7 +460,7 @@ local function ApplyPlaces(groups, scope, layout)
         end
         if layout == "sell" and tier == 2 then
             -- a sell run: auction items from the top (after the Hearthstone), vendor items from the bottom
-            rank, tier = ns.GroupRank("hearthstone") * 10 + 9, 0
+            rank, tier = ns.GroupRank("hearthstone", ranks) * 10 + 9, 0
         end
         e.classRank, e.tier = rank, tier
     end
@@ -498,6 +476,40 @@ local function AnyLocked(groups)
     return false
 end
 
+local function ContextSlots(groups)
+    local bags, seen, sorted = {}, {}, {}
+    for _, group in ipairs(groups) do
+        for _, slot in ipairs(group.slots) do sorted[slot.bag .. ":" .. slot.slot] = true end
+    end
+    local function Add(list)
+        for _, bag in ipairs(list) do
+            if not seen[bag] then seen[bag] = true; table.insert(bags, bag) end
+        end
+    end
+    Add(ns.CarriedBags())
+    if ns.BankOpen() then
+        local types = Enum and Enum.BankType or {}
+        for _, bankType in ipairs({ types.Character, types.Account }) do
+            if ns.CanViewBank(bankType) then
+                local ids, complete = ns.BankBags(bankType)
+                if complete then Add(ids) end
+            end
+        end
+    end
+    local slots, contextBags = {}, {}
+    for _, bag in ipairs(bags) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            if not sorted[bag .. ":" .. slot] then
+                local identity = ns.SlotIdentity(bag, slot)
+                if identity == nil then return nil end
+                table.insert(slots, { bag = bag, slot = slot, identity = identity })
+                contextBags[bag] = true
+            end
+        end
+    end
+    return slots, contextBags
+end
+
 ---------------------------------------------------------------------------
 -- Running it
 ---------------------------------------------------------------------------
@@ -506,12 +518,17 @@ local run
 local driver = CreateFrame("Frame")
 
 local function Stop()
-    driver:SetScript("OnUpdate", nil)
+    local old = run
     run = nil
+    local stopped, err = pcall(driver.SetScript, driver, "OnUpdate", nil)
+    if old then ns.ReleaseInventoryAction(old.actionToken) end
+    if not stopped then
+        ns.Print("the sorting update could not be stopped; check your inventory.")
+        if geterrorhandler then pcall(geterrorhandler(), err) end
+    end
 end
 
 local function Abort(why)
-    ClearCursor()
     ns.Print("sorting stopped: " .. why)
     Stop()
 end
@@ -529,76 +546,199 @@ local function Finish()
     if done then done() end
 end
 
+local function ContextUnchanged(active)
+    if not active or not active.contextDirty then return true end
+    for _, slot in ipairs(active.contextSlots) do
+        local same = ns.SameSlot(slot.identity, slot.bag, slot.slot)
+        if run ~= active then return false end
+        if not same then return false end
+    end
+    active.contextDirty = false
+    return true
+end
+
 local function Exec(op)
+    local active = run
     local A, B = op.A, op.B
+    if not ns.SameSlot(op.source, A.bag, A.slot) or not ns.SameSlot(op.target, B.bag, B.slot) then
+        return false, "an item or destination changed"
+    end
+    if run ~= active then return false, "sorting was interrupted" end
     C_Container.PickupContainerItem(A.bag, A.slot)
+    if run ~= active then return false, "sorting was interrupted" end
+    if not ContextUnchanged(active) or (active and ns.BankDecisionSignature() ~= active.bankSignature) then
+        return false, "the other inventory changed; check your cursor"
+    end
+    if not ns.CursorFromSlot(op.source, A.bag, A.slot) or not ns.SameSlot(op.target, B.bag, B.slot) then
+        return false, "the pickup or destination could not be verified"
+    end
+    if run ~= active then return false, "sorting was interrupted" end
     C_Container.PickupContainerItem(B.bag, B.slot)
-    -- a swap leaves the other item on the cursor: put it where the first one came from
-    if CursorHasItem() then C_Container.PickupContainerItem(A.bag, A.slot) end
-    if CursorHasItem() then ClearCursor() end
+    if run ~= active then return false, "sorting was interrupted" end
+    if not ContextUnchanged(active) or (active and ns.BankDecisionSignature() ~= active.bankSignature) then
+        return false, "the other inventory changed; check your cursor"
+    end
+    if not ns.CursorEmpty() then
+        local returnsSource = op.merge or op.redistribute
+        local expected = returnsSource and op.source or op.target
+        local origin = returnsSource and A or B
+        local replacement = not returnsSource and op.source or nil
+        if not (expected and ns.CursorFromSlot(expected, origin.bag, origin.slot, replacement)
+            and ns.SameSlot(op.afterTarget, B.bag, B.slot) and ns.SameSlot(false, A.bag, A.slot)) then
+            return false, "the remaining cursor item could not be verified"
+        end
+        if run ~= active then return false, "sorting was interrupted" end
+        C_Container.PickupContainerItem(A.bag, A.slot)
+        if run ~= active then return false, "sorting was interrupted" end
+    end
+    if not ns.CursorEmpty() then return false, "a move left something on the cursor" end
+    return true
 end
 
 local function Plan()
     if run.passes >= MAX_PASSES then return Abort("too many passes") end
     local groups = BuildGroups(run.scope, run.bankType)
+    if AnyLocked(groups) then
+        run.groups, run.state, run.execAt = groups, "locked", GetTime()
+        return
+    end
     for _, g in ipairs(groups) do
-        g.cur = {}
-        for i, s in ipairs(g.slots) do g.cur[i] = ReadSlot(s.bag, s.slot) end
+        g.cur, g.expected = {}, {}
+        for i, s in ipairs(g.slots) do
+            g.cur[i] = ReadSlot(s.bag, s.slot)
+            g.expected[i] = ns.SlotIdentity(s.bag, s.slot)
+            if g.expected[i] == nil or (g.cur[i] and not g.expected[i])
+                or (not g.cur[i] and g.expected[i]) then
+                return Abort("an item could not be verified")
+            end
+        end
     end
     ApplyPlaces(groups, run.scope, run.layout)
     local queue, pending = {}, nil
     for _, g in ipairs(groups) do
         local ops, nextRound = ns.PlanSort(g.cur, #g.slots, g.pos)
+        local maxStacks = {}
+        for _, item in pairs(g.cur) do
+            if item then maxStacks[item.link or item.itemID] = item.maxStack end
+        end
+        local function Prepare(op)
+            local a, b = op.a, op.b
+            local source, target = g.expected[a], g.expected[b]
+            local redistribute = not op.merge and source and target and source.link == target.link
+                and source.itemID == target.itemID and source.count ~= target.count
+            if redistribute and source.count < target.count then
+                a, b, source, target = b, a, target, source
+            end
+            if redistribute and source.count ~= maxStacks[source.link or source.itemID] then return nil end
+            local move = { A = g.slots[a], B = g.slots[b], source = source, target = target,
+                merge = op.merge, redistribute = redistribute, group = g, a = a, b = b }
+            if op.merge then
+                local amount = math.min(source.count, maxStacks[target.link or target.itemID] - target.count)
+                local left = source.count - amount
+                move.afterSource = left > 0 and { itemID = source.itemID, count = left,
+                    link = source.link, guid = source.guid } or false
+                move.afterTarget = { itemID = target.itemID, count = target.count + amount,
+                    link = target.link, guid = target.guid }
+            elseif redistribute then
+                move.afterSource = { itemID = source.itemID, count = target.count, link = source.link, guid = source.guid }
+                move.afterTarget = { itemID = target.itemID, count = source.count, link = target.link, guid = target.guid }
+            else
+                move.afterSource, move.afterTarget = target, source
+            end
+            return move
+        end
         for _, op in ipairs(ops) do
-            table.insert(queue, { A = g.slots[op.a], B = g.slots[op.b] })
+            local move = Prepare(op)
+            if not move then return Abort("stack movement could not be planned safely") end
+            table.insert(queue, move)
+            g.expected[move.a], g.expected[move.b] = move.afterSource, move.afterTarget
         end
         for _, op in ipairs(nextRound or {}) do
+            local move = Prepare(op)
+            if not move then return Abort("stack movement could not be planned safely") end
             pending = pending or {}
-            table.insert(pending, { A = g.slots[op.a], B = g.slots[op.b], sa = op.sa, sb = op.sb })
+            table.insert(pending, move)
         end
     end
     run.groups = groups
+    if #queue > 0 then
+        run.contextSlots, run.contextBags = ContextSlots(groups)
+        if not run.contextSlots then return Abort("the other inventory could not be verified") end
+    end
     return queue, pending
 end
 
 local function Execute(queue)
-    for _, op in ipairs(queue) do Exec(op) end
-    run.moves = run.moves + #queue
+    local active = run
+    for _, op in ipairs(queue) do
+        if not ContextUnchanged(active) then
+            if run == active then Abort("the other inventory changed") end
+            return
+        end
+        local ok, why = Exec(op)
+        if run ~= active then return end
+        if not ok then return Abort(why) end
+    end
+    run.roundMoves = #queue
     run.passes = run.passes + 1
-    run.gotUpdate = false
     run.execAt = GetTime()
     run.state = "wait"
 end
 
 local function Step()
+    if InCombatLockdown() then return Abort("combat started") end
+    if not ns.CursorEmpty() then return Abort("the cursor is occupied or unavailable") end
+    if run.requiredMode and ns.LoadoutMode() ~= run.requiredMode then return Abort("the loadout changed") end
+    if run.requiredBank and (not ns.BankOpen() or ns.ActiveBankType() ~= run.requiredBank) then
+        return Abort("the active bank changed or closed")
+    end
+    if run.bankWasClosed and ns.BankOpen() then return Abort("the bank opened") end
+    if ns.BankDecisionSignature() ~= run.bankSignature then return Abort("bank access or tabs changed") end
+    if run.state == "locked" then
+        if not AnyLocked(run.groups) then
+            run.state = "plan"
+        elseif GetTime() - run.execAt > PASS_TIMEOUT * 3 then
+            Abort("items stay locked")
+        end
+        return
+    end
     if run.state == "plan" then
         local queue, pending = Plan()
         if not run then return end
+        if not queue then return end
         if #queue == 0 then return Finish() end
         run.pending = pending
         Execute(queue)
         return
     end
     local waited = GetTime() - run.execAt
-    if (run.gotUpdate or waited > PASS_TIMEOUT) and not AnyLocked(run.groups) then
-        if run.gotUpdate then
-            run.timeouts = 0
-        else
-            run.timeouts = run.timeouts + 1
-            if run.timeouts > 2 then return Abort("the server did not answer") end
+    if not AnyLocked(run.groups) then
+        for _, slot in ipairs(run.contextSlots) do
+            if not ns.SameSlot(slot.identity, slot.bag, slot.slot) then
+                return Abort("the other inventory changed")
+            end
         end
-        -- the planned second round goes ahead when the first did what it should; else plan again
+        local matches = true
+        for _, g in ipairs(run.groups) do
+            for i, slot in ipairs(g.slots) do
+                if not ns.SameSlot(g.expected[i], slot.bag, slot.slot) then
+                    matches = false
+                    break
+                end
+            end
+            if not matches then break end
+        end
+        if not matches then
+            if waited > PASS_TIMEOUT * 3 then return Abort("a move could not be confirmed") end
+            return
+        end
+        run.moves = run.moves + run.roundMoves
         local pending = run.pending
         run.pending = nil
         if pending then
             for _, op in ipairs(pending) do
-                if SlotSig(op.A) ~= op.sa or SlotSig(op.B) ~= op.sb then
-                    pending = nil
-                    break
-                end
+                op.group.expected[op.a], op.group.expected[op.b] = op.afterSource, op.afterTarget
             end
-        end
-        if pending then
             Execute(pending)
         else
             run.state = "plan"
@@ -610,22 +750,54 @@ end
 
 local function OnUpdate(self, elapsed)
     if not run then return end
-    run.acc = run.acc + elapsed
-    if run.acc < THROTTLE then return end
-    run.acc = 0
-    Step()
+    local active = run
+    local ok, err = pcall(function()
+        active.acc = active.acc + elapsed
+        if active.acc < THROTTLE then return end
+        active.acc = 0
+        Step()
+    end)
+    if not ok then
+        if run == active then Abort("an item operation failed; check your cursor") end
+        if geterrorhandler then geterrorhandler()(err) end
+    end
 end
 
-driver:RegisterEvent("BAG_UPDATE_DELAYED")
 driver:RegisterEvent("PLAYER_REGEN_DISABLED")
-driver:SetScript("OnEvent", function(self, event)
+driver:RegisterEvent("BANKFRAME_CLOSED")
+driver:RegisterEvent("BAG_UPDATE")
+driver:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
+driver:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+driver:RegisterEvent("PLAYER_LEVEL_UP")
+driver:RegisterEvent("SKILL_LINES_CHANGED")
+driver:RegisterEvent("QUEST_LOG_UPDATE")
+driver:RegisterEvent("QUEST_ACCEPTED")
+driver:RegisterEvent("QUEST_REMOVED")
+driver:RegisterEvent("QUEST_TURNED_IN")
+driver:SetScript("OnEvent", function(self, event, bag)
     if not run then return end
-    if event == "BAG_UPDATE_DELAYED" then
-        run.gotUpdate = true
-    elseif event == "PLAYER_REGEN_DISABLED" then
+    if event == "PLAYER_REGEN_DISABLED" then
         Abort("combat started")
+    elseif event == "BANKFRAME_CLOSED" and run.requiredBank then
+        Abort("the bank was closed")
+    elseif event == "BAG_UPDATE" and run.contextBags then
+        if bag == nil or bag == -1 or run.contextBags[bag] then run.contextDirty = true end
+    elseif event == "PLAYERBANKSLOTS_CHANGED" and run.contextBags then
+        run.contextDirty = true
+    elseif event == "QUEST_LOG_UPDATE" then
+        local current = ns.QuestFingerprint()
+        if not current or not run.questState or current ~= run.questState then
+            Abort("the character's item decisions changed")
+        end
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP"
+        or event == "SKILL_LINES_CHANGED" or event == "QUEST_ACCEPTED"
+        or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
+        Abort("the character's item decisions changed")
     end
 end)
+
+ns.On("rulesChanged", function() if run then Abort("the lists changed") end end)
+ns.On("decisionsChanged", function() if run then Abort("the character's item decisions changed") end end)
 
 function ns.IsSorting()
     return run ~= nil
@@ -633,14 +805,15 @@ end
 
 -- scope "bags" (default): the carried bags; "bank": the open bank (its character or warband tabs).
 -- layout "sell": the sell run's layout. onDone: called when it is done; quiet: no chat line.
-function ns.StartSort(scope, bankType, layout, onDone, quiet)
+function ns.StartSort(scope, bankType, layout, onDone, quiet, requiredBank, requiredMode)
     if run then return end
     scope = scope == "bank" and "bank" or "bags"
+    requiredMode = requiredMode or ns.LoadoutMode()
     if InCombatLockdown() then
         ns.Print("you can't sort in combat.")
         return
     end
-    if CursorHasItem() then
+    if not ns.CursorEmpty() then
         ns.Print("put down the item on your cursor first.")
         return
     end
@@ -650,8 +823,37 @@ function ns.StartSort(scope, bankType, layout, onDone, quiet)
             return
         end
         bankType = bankType or ns.ActiveBankType()
+        local _, complete = ns.BankBags(bankType)
+        if bankType == nil or not complete or not ns.CanViewBank(bankType) or not ns.CanUseBank(bankType) then
+            ns.Print("the active bank is not available for sorting.")
+            return
+        end
+        requiredBank = bankType
+    elseif ns.BankOpen() then
+        requiredBank = requiredBank or ns.ActiveBankType()
     end
-    run = { start = GetTime(), moves = 0, passes = 0, timeouts = 0, state = "plan", acc = THROTTLE,
-        scope = scope, bankType = bankType, layout = layout, onDone = onDone, quiet = quiet }
-    driver:SetScript("OnUpdate", OnUpdate)
+    if not ns.BankDecisionSignature() then
+        ns.Print("the bank tabs could not be verified.")
+        return
+    end
+    if requiredBank and (not ns.BankOpen() or ns.ActiveBankType() ~= requiredBank) then
+        ns.Print("the active bank changed or closed.")
+        return
+    end
+    local actionToken = ns.AcquireInventoryAction("sorting")
+    if not actionToken then return end
+    local ok, err = pcall(function()
+        local state = { start = GetTime(), moves = 0, passes = 0, state = "plan", acc = THROTTLE,
+            scope = scope, bankType = bankType, requiredBank = requiredBank, bankWasClosed = not ns.BankOpen(),
+            requiredMode = requiredMode, layout = layout, onDone = onDone, quiet = quiet, questState = ns.QuestFingerprint(),
+            actionToken = actionToken, bankSignature = ns.BankDecisionSignature() }
+        if not ns.OwnsInventoryAction(actionToken) then return end
+        run = state
+        driver:SetScript("OnUpdate", OnUpdate)
+    end)
+    if not ok then
+        if run and run.actionToken == actionToken then Abort("sorting could not start")
+        else ns.ReleaseInventoryAction(actionToken); ns.Print("sorting could not start.") end
+        if geterrorhandler then geterrorhandler()(err) end
+    end
 end

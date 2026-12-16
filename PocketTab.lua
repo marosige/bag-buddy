@@ -1,28 +1,53 @@
 --[[
-Bag Buddy - the pockets (full mode): the right side of Bank Buddy (owner, 0.1.245: only at the bank).
+Bag Buddy - the pockets (full mode): the right side of live and remembered Bank Buddy.
 Side tabs down the window's right edge switch between the kinds (each its own icon and colour); the
-list starts with the kind's line of what it is for, then its pockets. A pocket: its name (right-click
-or Edit: rename, a Hoard's owner, dissolve) and the loadouts it lives in (click an icon to light it),
-two slots to drop an item on (the item itself, or its category), then its contents (an item, or
-"All <category>", each with a cross). The footer makes a new one ("What you wear" for a Pouch).
+list starts with the kind's line of what it is for, then its pockets. Each list has a name,
+loadouts, one drop area and its contents.
 ]]
 
 local ADDON, ns = ...
 
 local panels = {}   -- every place that shows the pockets (Bank Buddy's right side)
-local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 34, 30, 56
+local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 30, 26, 46
 
-local function HaveCount(itemID)
-    local count = (C_Item and C_Item.GetItemCount) and C_Item.GetItemCount(itemID, true) or (GetItemCount and GetItemCount(itemID, true))
-    return tonumber(count) or 0
+local function CountItems(owner)
+    local counts = {}
+    if owner == ns.CharKey() then
+        return function(itemID)
+            if counts[itemID] == nil then
+                local count = (C_Item and C_Item.GetItemCount) and C_Item.GetItemCount(itemID, true)
+                    or (GetItemCount and GetItemCount(itemID, true))
+                counts[itemID] = tonumber(count) or false
+            end
+            return counts[itemID] or nil
+        end
+    end
+    local bags = ns.db.bags and ns.db.bags[owner]
+    local bank = ns.db.bank and ns.db.bank[owner]
+    if not (bags and bank) then return function() return nil end end
+    for _, list in ipairs({ bags, bank }) do
+        for _, item in ipairs(list) do
+            if item.itemID then
+                if type(item.count) ~= "number" then
+                    counts[item.itemID] = false
+                elseif counts[item.itemID] ~= false then
+                    counts[item.itemID] = (counts[item.itemID] or 0) + item.count
+                end
+            end
+        end
+    end
+    return function(itemID)
+        if counts[itemID] == false then return nil end
+        return counts[itemID] or 0
+    end
 end
 
 -- the item on the cursor, taken back to where it came from
 local function CursorItem()
-    local what, itemID = GetCursorInfo()
+    local what, itemID, link = GetCursorInfo()
     if what ~= "item" or not itemID then return nil end
     ClearCursor()
-    return itemID
+    return itemID, link
 end
 
 ---------------------------------------------------------------------------
@@ -47,10 +72,17 @@ local function Intro(parent)
 end
 
 local Refresh    -- (below)
--- the list the rename / delete popups act on (0.1.292: declared here, above the header that sets
--- it: further down, the header's "editing = p" set a global and the X did nothing)
-local editing
 local Badge      -- (below)
+
+local function PanelRequest(panel, p, anchor)
+    local owner, active = ns.PocketOwner(p), ns.CharKey()
+    local stamp = panel and panel.pocketEpoch
+    return function()
+        return panel and panel:IsVisible() and panel.pocketEpoch == stamp
+            and ns.CharKey() == active and (panel.characterKey or active) == owner
+            and ns.PocketExists(p, owner) and (not anchor or (anchor:IsVisible() and anchor.pocket == p))
+    end
+end
 
 local function Header(parent)
     local h = CreateFrame("Button", nil, parent)
@@ -66,7 +98,8 @@ local function Header(parent)
     h.name = ns.UI.Text(h, "GameFontNormal")
     h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
     h.owner = ns.UI.Text(h, "GameFontDisableSmall")
-    h.owner:SetPoint("LEFT", h.name, "RIGHT", 8, 0)
+    h.owner:SetWidth(52)
+    h.owner:SetText("Carry list")
     -- (owner, 0.1.291: the "..." menu is gone) a click on the name renames, the X deletes
     h.rename = CreateFrame("Button", nil, h)
     h.rename:SetPoint("TOPLEFT", h.name, "TOPLEFT", -2, 3)
@@ -75,11 +108,10 @@ local function Header(parent)
     h.rename:SetScript("OnClick", function()
         local p = h.pocket
         if p and not p.fixed then
-            editing = p
-            StaticPopup_Show("BAGBUDDY_RENAME_POCKET")
+            local request = { pocket = p, valid = PanelRequest(h.panel, p, h) }
+            StaticPopup_Show("BAGBUDDY_RENAME_POCKET", nil, nil, request)
         end
     end)
-    ns.UI.Tooltip(h.rename, { "Rename", "Click to give the list another name." })
     h.edit = CreateFrame("Button", nil, h)
     h.edit:SetSize(16, 16)
     h.edit:SetPoint("BOTTOMRIGHT", -8, 8)
@@ -88,8 +120,8 @@ local function Header(parent)
     h.edit:SetScript("OnClick", function()
         local p = h.pocket
         if p and not p.fixed then
-            editing = p
-            StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name)
+            local request = { pocket = p, valid = PanelRequest(h.panel, p, h) }
+            StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name, nil, request)
         end
     end)
     ns.UI.Tooltip(h.edit, { "Delete the list", "Its items stay where they are; Bag Buddy decides for them again." })
@@ -123,6 +155,19 @@ local function Header(parent)
                 tip:AddLine(on and "On for this loadout. Click: off."
                     or "Off for this loadout: Bag Buddy decides. Click: on.", 1, 1, 1, true)
             end
+            ns.UI.Tooltip(h.rename, function(tip)
+                if h.pocket then
+                    tip:SetText(h.pocket.name)
+                    tip:AddLine(h.mirror and "Carry list. Edit it on the Carry page."
+                        or "Click to rename the list.", 1, 1, 1, true)
+                end
+            end)
+            ns.UI.Tooltip(h, function(tip)
+                if h.pocket then
+                    tip:SetText(h.pocket.name)
+                    if h.mirror then tip:AddLine("Carry list. Edit it on the Carry page.", 1, 1, 1, true) end
+                end
+            end)
         end)
         b.key = l.key
         h.loadouts[i] = b
@@ -142,11 +187,14 @@ local function Recipients(parent)
     r.names:SetPoint("TOPLEFT", r.label, "TOPRIGHT", 8, 1)
     r.names:SetPoint("RIGHT", -8, 0)
     r.names:SetWordWrap(true)
+    if r.names.SetNonSpaceWrap then r.names:SetNonSpaceWrap(true) end
     if r.names.SetMaxLines then r.names:SetMaxLines(0) end
     r.note = ns.UI.Text(r, "GameFontDisableSmall")
     r.note:SetPoint("TOPLEFT", r.names, "BOTTOMLEFT", 0, -3)
     if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-    r:SetScript("OnClick", function(self) if self.pocket then ns.PickRecipients(self, self.pocket) end end)
+    r:SetScript("OnClick", function(self)
+        if self.pocket then ns.PickRecipients(self, self.pocket, PanelRequest(self.panel, self.pocket, self)) end
+    end)
     function r:Fill(p)
         self.pocket = p
         local to = {}
@@ -167,8 +215,7 @@ local function Recipients(parent)
 end
 
 -- (owner, 0.1.303) dragging a row onto another list's drop slot: the row's picture follows the
--- mouse; on release the slot under it takes it (ns.PocketMove). Items fit both slots, categories only
--- the category slot
+-- mouse; on release the drop area under it takes it (ns.PocketMove).
 local slots = {}
 local dragging, ghost
 
@@ -189,8 +236,68 @@ local function Ghost()
     return ghost
 end
 
-local function Fits(slot)
-    return dragging and (slot.asGroup or not dragging.content.group)
+local function Fits() return dragging ~= nil end
+
+function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after)
+    if valid and not valid() then return end
+    local owner, active = ns.PocketOwner(pocket), ns.CharKey()
+    local function Current()
+        return ns.CharKey() == active and ns.PocketExists(pocket, owner) and (not valid or valid())
+            and (not from or ns.PocketExists(from, owner))
+    end
+    if not Current() then return end
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        ns.Print("the item and category menu is unavailable; nothing was added.")
+        return
+    end
+    MenuUtil.CreateContextMenu(anchor, function(_, root)
+        local function Choose(group)
+            if not Current() then ns.Print("the item view changed; nothing was added.") return end
+            if from then
+                if not ns.PocketMove(from, pocket, { itemID = itemID, link = link }, group ~= nil, group) then
+                    ns.Print("the list changed; nothing was moved.")
+                    return
+                end
+            elseif group then
+                ns.PocketAddGroup(pocket, group)
+            else
+                ns.PocketAdd(pocket, itemID)
+            end
+            if after then after() end
+        end
+        local facts = ns.Facts(itemID, link)
+        local name = facts and facts.name or ("item " .. itemID)
+        root:CreateTitle(name)
+        root:CreateButton("All variants of " .. name, function() Choose(nil) end)
+        local group = owner == active and ns.GroupOf(itemID, link)
+        local definition = group and ns.GROUP[group]
+        if definition then
+            root:CreateButton("Bag Buddy category: " .. definition.label, function() Choose(group) end)
+        end
+        local categories = ns.NativePocketGroups(itemID, link)
+        if #categories == 0 then root:CreateTitle("Item type details are not available yet.") end
+        for _, category in ipairs(categories) do
+            local key = category.key
+            local label = key:match("^subclass:") and "Item subtype: " or "Item type: "
+            root:CreateButton(label .. category.label, function() Choose(key) end)
+        end
+        local classID = facts and facts.classID
+        if classID == 2 or classID == 4 then
+            local gear = root:CreateButton("Gear filters for this item")
+            gear:CreateTitle("Status for this item; filters apply to all matching gear.")
+            local saved = ns.db.chars and ns.db.chars[owner]
+            local ctx = owner == active and ns.Context() or {
+                gearFacts = true, gearClass = saved and saved.class, gearLevel = saved and saved.level,
+                gearTags = ns.db.gearRoles and ns.db.gearRoles[owner],
+            }
+            for _, rule in ipairs(ns.GEAR_POCKET_RULES) do
+                local key = rule.key
+                local matches = ns.GearPocketRuleMatches(key, itemID, facts, ctx, link)
+                local status = matches == nil and "Unknown" or (matches and "Matches" or "Does not match")
+                gear:CreateButton(status .. ": " .. rule.label, function() Choose(key) end)
+            end
+        end
+    end)
 end
 
 local function LightSlots(on)
@@ -204,7 +311,8 @@ end
 
 local function DragStart(row)
     if not (row.pocket and row.content) then return end
-    dragging = { from = row.pocket, content = row.content }
+    dragging = { from = row.pocket, content = row.content, row = row,
+        valid = PanelRequest(row.panel, row.pocket, row) }
     GameTooltip:Hide()
     local g = Ghost()
     g.icon:SetTexture(row.content.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
@@ -212,17 +320,29 @@ local function DragStart(row)
     LightSlots(true)
 end
 
-local function DragStop()
-    if not dragging then return end
-    local drag = dragging
+local function CancelDrag()
     LightSlots(false)
     dragging = nil
     if ghost then ghost:Hide() end
+end
+
+local function DragStop()
+    if not dragging then return end
+    local drag = dragging
+    CancelDrag()
+    if not drag.valid() or drag.row.content ~= drag.content then return end
     for _, slot in ipairs(slots) do
         local to = slot:GetParent().pocket
         if slot:IsVisible() and slot:IsMouseOver() and to then
-            if slot.asGroup or not drag.content.group then
-                ns.PocketMove(drag.from, to, drag.content, slot.asGroup)
+            local validTarget = PanelRequest(slot:GetParent().panel, to, slot:GetParent())
+            local function Valid()
+                return drag.valid() and drag.row.content == drag.content and validTarget()
+            end
+            if not Valid() then return end
+            if drag.content.group then
+                ns.PocketMove(drag.from, to, drag.content, true)
+            else
+                ns.ChoosePocketContent(slot, to, drag.content.itemID, drag.from, Valid, drag.content.link)
             end
             return
         end
@@ -232,15 +352,16 @@ end
 local function Row(parent, narrow)
     local row = ns.UI.Row(parent, ROW_H)
     row.narrow = narrow
-    row.item = ns.UI.ItemIcon(row, 24)
+    row.item = ns.UI.ItemIcon(row, 22)
     row.item:SetPoint("LEFT", 28, 0)
     row:Track(row.item)
     row.name = ns.UI.Text(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", row.item, "RIGHT", 8, 0)
-    row.name:SetPoint("RIGHT", narrow and -64 or -90, 0)
     row.have = ns.UI.Text(row, "GameFontDisableSmall")
     row.have:SetJustifyH("RIGHT")
+    row.have:SetWidth(narrow and 55 or 80)
     row.have:SetPoint("RIGHT", -34, 0)
+    row.name:SetPoint("RIGHT", row.have, "LEFT", -6, 0)
     row.remove = CreateFrame("Button", nil, row)
     row.remove:SetSize(16, 16)
     row.remove:SetPoint("RIGHT", -8, 0)
@@ -253,11 +374,21 @@ local function Row(parent, narrow)
         if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
     end)
     ns.UI.Tooltip(row.remove, { "Take it off the list" })
+    ns.UI.Tooltip(row, function(tip)
+        local c = row.content
+        if not c then return end
+        tip:SetText(c.label)
+        if c.itemID then
+            tip:AddLine(row.haveText or "", 1, 1, 1, true)
+        else
+            tip:AddLine("Every matching item of this category.", 1, 1, 1, true)
+        end
+    end)
     -- drag it onto another list's slot to move it there
     row:RegisterForDrag("LeftButton")
     row:SetScript("OnDragStart", DragStart)
     row:SetScript("OnDragStop", DragStop)
-    row:HookScript("OnHide", function() if dragging then DragStop() end end)
+    row:HookScript("OnHide", function() if dragging and dragging.row == row then CancelDrag() end end)
     row.item:RegisterForDrag("LeftButton")
     row.item:SetScript("OnDragStart", function() DragStart(row) end)
     row.item:SetScript("OnDragStop", DragStop)
@@ -315,51 +446,49 @@ Badge = function(parent, size)
     return f
 end
 
--- a slot to drop an item on (asGroup: its category): a frame in the pocket's colour around one faint
--- item, or around four small ones; beside it a white title and a grey line of what it does
-local function Slot(parent, title, sub, asGroup)
+-- One drop area for an item or an existing category.
+local function Slot(parent, title, sub)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(36, 36)
+    b:SetHeight(36)
+    b:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
     b.bg:SetColorTexture(0, 0, 0, 0.5)
-    if asGroup then
-        Grid(b, 36, 0.55)
-        Badge(b, 14)
-    else
-        local one = b:CreateTexture(nil, "ARTWORK", nil, 1)
-        one:SetPoint("TOPLEFT", 4, -4)
-        one:SetPoint("BOTTOMRIGHT", -4, 4)
-        one:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-        one:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        one:SetAlpha(0.55)
-    end
+    local one = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    one:SetSize(28, 28)
+    one:SetPoint("LEFT", 4, 0)
+    one:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    one:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    one:SetAlpha(0.55)
     b.border = b:CreateTexture(nil, "OVERLAY")
-    b.border:SetPoint("TOPLEFT", -2, 2)
-    b.border:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.border:SetSize(40, 40)
+    b.border:SetPoint("LEFT", -2, 0)
     b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b.title = ns.UI.Text(parent, "GameFontHighlight")
-    b.title:SetPoint("TOPLEFT", b, "TOPRIGHT", 10, -2)
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+    b.title = ns.UI.Text(b, "GameFontHighlight")
+    b.title:SetPoint("TOPLEFT", b, "TOPLEFT", 46, -2)
+    b.title:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -2)
     b.title:SetText(title)
-    b.sub = ns.UI.Text(parent, "GameFontDisableSmall")
+    b.sub = ns.UI.Text(b, "GameFontDisableSmall")
     b.sub:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -3)
+    b.sub:SetPoint("TOPRIGHT", b.title, "BOTTOMRIGHT", 0, -3)
     b.sub:SetText(sub)
     -- the pocket's colour on the frame
     function b:Tint(c)
         self.border:SetVertexColor(c[1], c[2], c[3], 1)
     end
     local function Take()
-        local itemID = CursorItem()
         local p = parent.pocket
-        if itemID and p then ns.PocketAdd(p, itemID, asGroup) end
+        if not p then return end
+        local valid = PanelRequest(parent.panel, p, parent)
+        if not valid() then return end
+        local itemID, link = CursorItem()
+        if itemID then ns.ChoosePocketContent(b, p, itemID, nil, valid, link) end
     end
     b:SetScript("OnReceiveDrag", Take)
     b:SetScript("OnClick", Take)
-    b.asGroup = asGroup
     table.insert(slots, b)
-    ns.UI.Tooltip(b, { title, asGroup and "Drop an item here: every item of its category goes on the list (all leather, all potions...). A category from another list moves here too."
-        or "Drop an item here: just this item goes on the list. An item from another list moves here too." })
+    ns.UI.Tooltip(b, { title, "Drop an item, then choose the item itself or a category. A category from another list moves here." })
     return b
 end
 
@@ -367,10 +496,8 @@ local function Drop(parent, narrow)
     local f = CreateFrame("Frame", nil, parent)
     f.height = DROP_H
     f:SetHeight(f.height)
-    f.item = Slot(f, narrow and "An item" or "Drop an item", "Just this item", false)
+    f.item = Slot(f, "Drop an item", "Choose an item or category")
     f.item:SetPoint("LEFT", narrow and 8 or 28, 0)
-    f.group = Slot(f, narrow and "Its category" or "Drop for its category", "Every item like it", true)
-    f.group:SetPoint("LEFT", f, "CENTER", narrow and 0 or -4, 0)
     return f
 end
 
@@ -389,10 +516,10 @@ local function Button1(dialog)
     return dialog.button1 or (dialog.GetButton1 and dialog:GetButton1()) or (dialog.ButtonContainer and dialog.ButtonContainer.Button1)
 end
 
-local function Make(name)
+local function Make(name, request)
     name = name and strtrim and strtrim(name) or name
-    if not (making and name and name ~= "") then return false end
-    local make = making
+    if not (request and making == request and name and name ~= "") then return false end
+    local make = request.done
     making = nil
     make(name)
     return true
@@ -415,9 +542,9 @@ StaticPopupDialogs["BAGBUDDY_NEW_POCKET"] = {
     end,
     OnAccept = function(self)
         local box = Box(self)
-        Make(box and box:GetText())
+        Make(box and box:GetText(), self.data)
     end,
-    OnHide = function() making = nil end,
+    OnHide = function(self) if making == self.data then making = nil end end,
     EditBoxOnTextChanged = function(self)
         -- (the box's dialog: its parent, or one up in newer clients)
         local parent = self:GetParent()
@@ -426,15 +553,19 @@ StaticPopupDialogs["BAGBUDDY_NEW_POCKET"] = {
         if b then b:SetEnabled((strtrim and strtrim(text) or text) ~= "") end
     end,
     EditBoxOnEnterPressed = function(self)
-        if Make(self:GetText()) then self:GetParent():Hide() end
+        local dialog = self:GetParent()
+        if Make(self:GetText(), dialog.data) then dialog:Hide() end
     end,
     EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
 }
 
 -- ask for the name, then make(name)
 function ns.AskPocketName(kindKey, make)
-    making = make
-    if not StaticPopup_Show("BAGBUDDY_NEW_POCKET", ns.POCKET_KIND[kindKey].label:lower()) then making = nil end
+    local request = { done = make }
+    making = request
+    if not StaticPopup_Show("BAGBUDDY_NEW_POCKET", ns.POCKET_KIND[kindKey].label:lower(), nil, request) then
+        if making == request then making = nil end
+    end
 end
 
 StaticPopupDialogs["BAGBUDDY_RENAME_POCKET"] = {
@@ -448,18 +579,21 @@ StaticPopupDialogs["BAGBUDDY_RENAME_POCKET"] = {
     hideOnEscape = true,
     OnShow = function(self)
         local box = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
-        if box and editing then
-            box:SetText(editing.name or "")
+        local request = self.data
+        if box and request and request.valid() then
+            box:SetText(request.pocket.name or "")
             box:HighlightText()
         end
     end,
     OnAccept = function(self)
         local box = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
-        if box and editing then ns.RenamePocket(editing, box:GetText()) end
+        local request = self.data
+        if box and request and request.valid() then ns.RenamePocket(request.pocket, box:GetText()) end
     end,
     EditBoxOnEnterPressed = function(self)
         local dialog = self:GetParent()
-        if editing then ns.RenamePocket(editing, self:GetText()) end
+        local request = dialog.data
+        if request and request.valid() then ns.RenamePocket(request.pocket, self:GetText()) end
         dialog:Hide()
     end,
     EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
@@ -472,7 +606,10 @@ StaticPopupDialogs["BAGBUDDY_DISSOLVE_POCKET"] = {
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
-    OnAccept = function() if editing then ns.DeletePocket(editing) end end,
+    OnAccept = function(self)
+        local request = self.data
+        if request and request.valid() then ns.DeletePocket(request.pocket) end
+    end,
 }
 
 -- whom a Send list goes to (owner, 0.1.269: picked when it is made): your other characters, or a
@@ -554,8 +691,8 @@ end
 -- whom a Send list goes to, for menus and headers: class icon, name in class colour, last level seen
 function ns.RecipientText(key, short)
     if not key then return "no one yet" end
-    local c
-    for _, o in ipairs(ns.OtherCharacters()) do if o.key == key then c = o end end
+    local saved = ns.db.chars and ns.db.chars[key]
+    local c = saved and { name = saved.name or key, class = saved.class, level = saved.level }
     if not c then
         local seen = ns.db.friendInfo and ns.db.friendInfo[key] or {}
         c = { name = key, class = seen.class, level = seen.level }
@@ -567,8 +704,16 @@ end
 
 -- the three ways to pick whom (owner, 0.1.281): your characters, your friends list, any name.
 -- add(text, key, name) adds one entry; asks for a typed name via done
-local function RecipientEntries(root, add, done, more)
+local function RecipientEntries(root, add, done, more, owner, current)
     local others = ns.OtherCharacters()
+    owner = owner or ns.CharKey()
+    if owner ~= ns.CharKey() then
+        local me = ns.db.chars and ns.db.chars[ns.CharKey()] or {}
+        table.insert(others, { key = ns.CharKey(), name = me.name or ns.FullName() })
+    end
+    local filtered = {}
+    for _, c in ipairs(others) do if c.key ~= owner then table.insert(filtered, c) end end
+    others = filtered
     if #others > 0 then
         root:CreateTitle("Your characters")
         for _, c in ipairs(others) do add(ns.RecipientText(c.key), c.key, c.name) end
@@ -585,24 +730,40 @@ local function RecipientEntries(root, add, done, more)
     if more then more(add) end
     root:CreateDivider()
     root:CreateButton("Any name...", function()
-        C_Timer.After(0, function() ns.AskFriend(function(name) done(name, name) end) end)
+        C_Timer.After(0, function()
+            if not current or current() then ns.AskFriend(function(name) done(name, name) end) end
+        end)
     end)
 end
 
 function ns.AskFriend(done)
-    making = done
-    if not StaticPopup_Show("BAGBUDDY_SEND_TO") then making = nil end
+    local request = { done = done }
+    making = request
+    if not StaticPopup_Show("BAGBUDDY_SEND_TO", nil, nil, request) then
+        if making == request then making = nil end
+    end
+end
+
+local function CurrentRecipientList(p, owner, anchor)
+    if not p or ns.PocketOwner(p) ~= owner then return false end
+    if anchor and anchor.pocket then
+        if anchor.pocket ~= p or (anchor.IsVisible and not anchor:IsVisible()) then return false end
+    end
+    for _, candidate in ipairs(ns.Pockets(owner)) do if candidate == p then return true end end
+    return false
 end
 
 -- whom a Send list goes to, as ticks (owner, 0.1.284: one or more; with several they share): your
 -- characters, your friends, and the names you typed
-function ns.RecipientChecks(root, p)
+function ns.RecipientChecks(root, p, anchor, valid)
+    local owner = ns.PocketOwner(p) or ns.CharKey()
+    local function Current() return (not valid or valid()) and CurrentRecipientList(p, owner, anchor) end
     local listed = {}
     RecipientEntries(root, function(text, key)
         listed[key] = true
         root:CreateCheckbox(text, function() return ns.HasPocketRecipient(p, key) end,
-            function() ns.SetPocketRecipient(p, key, not ns.HasPocketRecipient(p, key)) end)
-    end, function(key) ns.SetPocketRecipient(p, key, true) end, function(add)
+            function() if Current() and key ~= owner then ns.SetPocketRecipient(p, key, not ns.HasPocketRecipient(p, key)) end end)
+    end, function(key) if Current() and key ~= owner then ns.SetPocketRecipient(p, key, true) end end, function(add)
         local titled = false
         for _, key in ipairs(ns.PocketRecipients(p)) do
             if not listed[key] then
@@ -611,17 +772,105 @@ function ns.RecipientChecks(root, p)
                 add(ns.RecipientText(key), key)
             end
         end
-    end)
+    end, owner, Current)
+end
+
+StaticPopupDialogs["BAGBUDDY_FRIEND_LEVEL"] = {
+    text = "Approximate level for %s:",
+    button1 = OKAY or "Okay",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = 1,
+    maxLetters = 3,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    OnShow = function(self)
+        local box = Box(self)
+        local request = self.data
+        local profile = request and ns.FriendGearProfile(request.name, request.owner)
+        if box then box:SetText(profile and profile.level and tostring(profile.level) or "") box:SetFocus() end
+    end,
+    OnAccept = function(self, request)
+        if not (request and (not request.valid or request.valid())
+            and CurrentRecipientList(request.pocket, request.owner, request.anchor)
+            and ns.HasPocketRecipient(request.pocket, request.name)
+            and ns.FriendGearProfile(request.name, request.owner) == request.profile) then return end
+        local box = Box(self)
+        if not (box and ns.SetFriendGearProfile(request.name, "level", tonumber(box:GetText()), request.owner)) then
+            ns.Print("enter a whole level from 1 to 999.")
+        end
+    end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+}
+
+local function FriendGearMenus(root, p, anchor, valid)
+    local owner = ns.PocketOwner(p) or ns.CharKey()
+    local function Current(name)
+        return (not valid or valid()) and CurrentRecipientList(p, owner, anchor) and ns.HasPocketRecipient(p, name)
+    end
+    local names = {}
+    for _, name in ipairs(ns.PocketRecipients(p)) do
+        if not (ns.db.chars and ns.db.chars[name]) then table.insert(names, name) end
+    end
+    if #names == 0 then return end
+    local profiles = root:CreateButton("Friend gear profiles")
+    for _, name in ipairs(names) do
+        local person = profiles:CreateButton(ns.RecipientText(name))
+        local classMenu = person:CreateButton("Class")
+        for _, token in ipairs(ns.CLASS_TOKENS) do
+            local class = token
+            local label = (LOCALIZED_CLASS_NAMES_MALE or {})[class] or class
+            classMenu:CreateRadio(label, function()
+                local profile = ns.FriendGearProfile(name, owner)
+                return profile and profile.class == class
+            end, function() if Current(name) then ns.SetFriendGearProfile(name, "class", class, owner) end end)
+        end
+        local profile = ns.FriendGearProfile(name, owner)
+        local level = profile and profile.level
+        person:CreateButton(level and ("Approximate level: " .. level) or "Set approximate level...", function()
+            if Current(name) then
+                StaticPopup_Show("BAGBUDDY_FRIEND_LEVEL", name, nil,
+                    { name = name, owner = owner, pocket = p, anchor = anchor,
+                        profile = ns.FriendGearProfile(name, owner), valid = valid })
+            end
+        end)
+        local roles = person:CreateButton("Roles")
+        for _, role in ipairs(ns.GEAR_ROLES) do
+            local selected = role.key
+            roles:CreateCheckbox(role.label, function()
+                local current = ns.FriendGearProfile(name, owner)
+                return current and current.roles[selected] == true
+            end, function()
+                if not Current(name) then return end
+                local current = ns.FriendGearProfile(name, owner)
+                if current then
+                    ns.SetFriendGearRole(name, selected, not current.roles[selected], owner)
+                else
+                    ns.Print("set a class or approximate level first.")
+                end
+            end)
+        end
+        person:CreateButton("Forget profile", function()
+            if Current(name) then ns.ForgetFriendGearProfile(name, owner) end
+        end)
+    end
 end
 
 -- the ticks on their own, under an anchor (a new Send list asks right after its name)
-function ns.PickRecipients(anchor, p)
+function ns.PickRecipients(anchor, p, valid)
+    local owner = ns.PocketOwner(p) or ns.CharKey()
+    if valid and not valid() then return end
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
-        return ns.AskFriend(function(name) ns.SetPocketRecipient(p, name, true) end)
+        return ns.AskFriend(function(name)
+            if name ~= owner and (not valid or valid()) and CurrentRecipientList(p, owner, anchor) then
+                ns.SetPocketRecipient(p, name, true)
+            end
+        end)
     end
     MenuUtil.CreateContextMenu(anchor, function(_, root)
         root:CreateTitle("Send " .. p.name .. " to")
-        ns.RecipientChecks(root, p)
+        ns.RecipientChecks(root, p, anchor, valid)
+        FriendGearMenus(root, p, anchor, valid)
     end)
 end
 
@@ -639,34 +888,75 @@ end
 
 -- a new list of a kind; then after(p). (owner, 0.1.284) a Send list has a name of its own ("Mage
 -- things"), then asks whom
-function ns.NewPocketFor(kind, anchor, after)
+function ns.NewPocketFor(kind, anchor, after, key, valid)
+    if valid and not valid() then return end
     ns.AskPocketName(kind, function(name)
-        local p = ns.NewPocket(kind, name)
-        if after then after(p) end
-        if ns.POCKET_KIND[kind].picks and anchor then
-            C_Timer.After(0, function() ns.PickRecipients(anchor, p) end)
+        if valid and not valid() then ns.Print("the item view changed; no list was created.") return end
+        local p = ns.NewPocket(kind, name, key)
+        local deferred = after and after(p)
+        if ns.POCKET_KIND[kind].picks and anchor and not deferred then
+            C_Timer.After(0, function()
+                if (not valid or valid()) and ns.PocketExists(p, key or ns.CharKey()) then
+                    ns.PickRecipients(anchor, p, valid)
+                end
+            end)
         end
     end)
 end
 
 -- "Put into a pocket" (the Clean Up window's right-click): every pocket, then a new one of each kind
-function ns.PocketMenu(owner, itemID)
+function ns.PocketMenu(owner, itemID, key, valid, link, continuedValid)
     if not (MenuUtil and MenuUtil.CreateContextMenu and itemID) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("Put on a list")
         for _, k in ipairs(ns.POCKET_KINDS) do
-            for _, p in ipairs(ns.PocketsOf(k.key)) do
+            for _, p in ipairs(ns.PocketsOf(k.key, key)) do
+                local pocket = p
                 root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. ns.PocketKindText(k.key, p.name),
-                    function() ns.PocketAdd(p, itemID) end)
+                    function() C_Timer.After(0, function() ns.ChoosePocketContent(owner, pocket, itemID, nil, valid, link) end) end)
             end
         end
         root:CreateDivider()
         for _, k in ipairs(ns.POCKET_KINDS) do
             root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. " list", function()
                 C_Timer.After(0, function()
-                    ns.NewPocketFor(k.key, owner, function(p) ns.PocketAdd(p, itemID) end)
+                    if valid and not valid() then return end
+                    ns.NewPocketFor(k.key, owner, function(p)
+                        C_Timer.After(0, function()
+                            local current = continuedValid or valid
+                            ns.ChoosePocketContent(owner, p, itemID, nil, current, link, function()
+                                if k.picks then
+                                    C_Timer.After(0, function() ns.PickRecipients(owner, p, current) end)
+                                end
+                            end)
+                        end)
+                        return k.picks
+                    end, key, valid)
                 end)
             end)
+        end
+        local facts = ns.Facts(itemID, link)
+        if ns.GEAR_ROLES and facts and (facts.classID == 2 or facts.classID == 4) then
+            root:CreateDivider()
+            root:CreateButton("New dungeon gear list", function()
+                C_Timer.After(0, function()
+                    if valid and not valid() then return end
+                    ns.NewPocketFor("pouch", owner, function(p)
+                        ns.PocketAdd(p, itemID)
+                        ns.SetPocketLive(p, "raid", true)
+                    end, key, valid)
+                end)
+            end)
+            local roles = root:CreateButton("Gear roles (all variants)")
+            for _, role in ipairs(ns.GEAR_ROLES) do
+                local chosen = role.key
+                roles:CreateCheckbox(role.label, function() return ns.GearRoleTags(itemID, key)[chosen] == true end,
+                    function()
+                        if not valid or valid() then
+                            ns.SetGearRoleTag(itemID, chosen, not ns.GearRoleTags(itemID, key)[chosen], key)
+                        end
+                    end)
+            end
         end
     end)
 end
@@ -689,24 +979,35 @@ local GROUP_ICON = {
     mount = "Ability_Mount_RidingHorse", other = "INV_Misc_QuestionMark", junk = "INV_Misc_Bone_01",
 }
 
-local function GroupIcon(group, p)
-    for itemID in pairs(p.items) do
-        if ns.GroupOf(itemID) == group then return C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID) end
-    end
-    if C_Container and C_Container.GetContainerNumSlots then
-        for bag = 0, 5 do
-            for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-                local itemID = C_Container.GetContainerItemID(bag, slot)
-                if itemID and ns.GroupOf(itemID) == group then
-                    local icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)
-                    if icon then return icon end
-                end
-            end
-        end
+local function GroupIcon(group)
+    if group:match("^gear:") then return "Interface\\Icons\\INV_Chest_Chain" end
+    local class = group:match("^class:(%d+)$") or group:match("^subclass:(%d+):%d+$")
+    if class then
+        local icon = ({ ["2"] = "INV_Sword_04", ["4"] = "INV_Chest_Chain", ["7"] = "INV_Fabric_Linen_01" })[class]
+        return "Interface\\Icons\\" .. (icon or "INV_Misc_QuestionMark")
     end
     local path = "Interface\\Icons\\" .. (GROUP_ICON[group] or "INV_Misc_QuestionMark")
     if GetFileIDFromPath and not GetFileIDFromPath(path) then return "Interface\\Icons\\INV_Misc_QuestionMark" end
     return path
+end
+
+local function GroupLabel(group)
+    for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
+        if rule.key == group then return rule.label end
+    end
+    local g = ns.GROUP[group]
+    if g then return g.label end
+    local class, sub = group:match("^subclass:(%d+):(%d+)$")
+    if class then
+        local api = C_Item and C_Item.GetItemSubClassInfo
+        return (api and api(tonumber(class), tonumber(sub))) or ("item subtype " .. class .. ":" .. sub)
+    end
+    class = group:match("^class:(%d+)$")
+    if class then
+        local api = C_Item and C_Item.GetItemClassInfo
+        return (api and api(tonumber(class))) or ("item type " .. class)
+    end
+    return group
 end
 
 local function Contents(p)
@@ -719,9 +1020,10 @@ local function Contents(p)
     table.sort(out, function(a, b) return a.label < b.label end)
     local groups = {}
     for group in pairs(p.groups) do
-        local g = ns.GROUP[group]
-        table.insert(groups, { group = group, label = "All " .. (g and g.label or group):lower(),
-            icon = GroupIcon(group, p) })
+        local label = GroupLabel(group)
+        if not group:match("^gear:") then label = "All " .. label:lower() end
+        table.insert(groups, { group = group, label = label,
+            icon = GroupIcon(group) })
     end
     table.sort(groups, function(a, b) return a.label < b.label end)
     for _, g in ipairs(groups) do table.insert(out, g) end
@@ -865,7 +1167,7 @@ local function Home(window)
         local row = window.kindRows[i] or KindRow(window, entry)
         window.kindRows[i] = row
         local pockets, items = 0, 0
-        for _, p in ipairs(ns.PocketsOf(entry.key)) do
+        for _, p in ipairs(ns.PocketsOf(entry.key, window.characterKey)) do
             local n = 0
             for _ in pairs(p.items) do n = n + 1 end
             for _ in pairs(p.groups) do n = n + 1 end
@@ -922,7 +1224,13 @@ end
 Refresh = function(window)
     if not window:IsVisible() then return end
     local kind = window.kind
-    if window.tabsOn then ns.SetPocketKind(kind) end
+    if window.pocketLastKind ~= kind or window.pocketLastOwner ~= window.characterKey then
+        window.pocketEpoch = (window.pocketEpoch or 0) + 1
+        window.pocketLastKind, window.pocketLastOwner = kind, window.characterKey
+    end
+    if window.tabsOn then
+        ns.SetPocketKind((not window.characterKey or window.characterKey == ns.CharKey()) and kind or nil)
+    end
     for _, tab in ipairs(window.tabs) do tab:Paint() end
     if not kind then return Home(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
@@ -969,20 +1277,25 @@ Refresh = function(window)
     table.insert(frames, window.intro)
 
     local nh, nr, nd, nt = 0, 0, 0, 0
-    -- one list's header, drop slots and contents. mirror: a Carry list shown on the Bank page (owner,
+    local countItem = CountItems(window.characterKey or ns.CharKey())
+    -- One list's header, drop area and contents. mirror: a Carry list shown on the Bank page (owner,
     -- 0.1.324: its unlit loadouts bank it), lit where it is banked; renamed, deleted and filled on
     -- its own page
     local function List(p, mirror)
         local own = mirror and "pouch" or kind
         nh = nh + 1
         local h = window.headers:Get(nh)
-        h.pocket = p
+        h.pocket, h.panel = p, window
         ns.SetPocketIcon(h.icon, own)
+        h.mirror = mirror
         h.name:SetText(ns.PocketKindText(own, p.name))
-        h.owner:SetText(mirror and "Carry list" or "")   -- (owner, 0.1.334: the longer line was too much)
         h.edit:SetShown(not p.fixed and not mirror)
         h.rename:EnableMouse(not p.fixed and not mirror)
         local always = ns.PocketAlways(p)
+        local right = always and h.edit or h.loadouts[1]
+        h.owner:SetPoint("RIGHT", right, "LEFT", -4, 0)
+        h.owner:SetShown(mirror)
+        h.name:SetPoint("RIGHT", mirror and h.owner or right, "LEFT", -6, 0)
         for _, b in ipairs(h.loadouts) do
             b:SetShown(not always)
             local on = p.live[b.key] == true
@@ -994,40 +1307,41 @@ Refresh = function(window)
         if p.kind == "hoard" then
             nt = nt + 1
             local r = window.recips:Get(nt)
+            r.panel = window
             r:Fill(p)
             table.insert(frames, r)
         end
-        -- the drop slots first (owner, 0.1.241: under the contents they moved down with every drop)
+        -- The drop area stays under the header as contents change.
         if not mirror then
             nd = nd + 1
             local d = window.drops:Get(nd)
-            d.pocket = p
+            d.pocket, d.panel = p, window
             d.item:Tint(k.color)
-            d.group:Tint(k.color)
             table.insert(frames, d)
         end
         for _, c in ipairs(Contents(p)) do
             nr = nr + 1
             local row = window.rows:Get(nr)
-            row.pocket, row.content = p, c
+            row.pocket, row.content, row.panel = p, c, window
             ns.UI.SetItem(row.item, c.icon, c.quality, nil)
             row.badge:SetShown(c.group ~= nil)
             row.name:SetText(c.link or c.label)
-            local have = c.itemID and HaveCount(c.itemID)
-            row.have:SetText(have and (row.narrow and ("x" .. have) or ("You have " .. have)) or "")
+            local have = c.itemID and countItem(c.itemID)
+            row.have:SetText(c.itemID and (have and ("x" .. have) or "?") or "")
+            row.haveText = c.itemID and (have and ("Saved or carried: " .. have) or "Amount not known.") or nil
             table.insert(frames, row)
         end
     end
-    for _, p in ipairs(ns.PocketsOf(kind)) do List(p) end
+    for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
     -- (owner, 0.1.324) the Carry lists that bank something somewhere: only those with an unlit
     -- loadout and something in them
     if kind == "stash" then
-        for _, p in ipairs(ns.PocketsOf("pouch")) do
+        for _, p in ipairs(ns.PocketsOf("pouch", window.characterKey)) do
             local off = false
             for _, l in ipairs(ns.LOADOUTS) do
                 if not p.live[l.key] then off = true end
             end
-            if off and #Contents(p) > 0 then List(p, true) end
+            if off and (next(p.items) or next(p.groups)) then List(p, true) end
         end
     end
     window.headers:HideFrom(nh + 1)
@@ -1158,6 +1472,11 @@ end
 -- tabs, from the top (owner, 0.1.247: ours first, the bank's own page tabs under them; f.lastTab)
 function ns.PocketPanel(f, narrow, tabsOn)
     f.kind, f.narrow, f.tabsOn = nil, narrow, tabsOn   -- (nil: the home screen)
+    f.pocketEpoch = 0
+    f:HookScript("OnHide", function(self)
+        self.pocketEpoch = self.pocketEpoch + 1
+        if dragging and dragging.row.panel == self then CancelDrag() end
+    end)
     f.tabs = {}
     local above
     -- the home screen's tab first (owner, 0.1.253), then the kinds
@@ -1221,7 +1540,13 @@ function ns.PocketPanel(f, narrow, tabsOn)
     new:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up")
     new:SetPushedTexture("Interface\\Buttons\\UI-PlusButton-Down")
     new:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
-    new:SetScript("OnClick", function(self) ns.NewPocketFor(f.kind, self) end)
+    new:SetScript("OnClick", function(self)
+        local key, kind, epoch, active = f.characterKey, f.kind, f.pocketEpoch, ns.CharKey()
+        ns.NewPocketFor(kind, self, nil, key, function()
+            return f.characterKey == key and f.kind == kind and f:IsVisible()
+                and f.pocketEpoch == epoch and ns.CharKey() == active
+        end)
+    end)
     new:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.label or "New list")

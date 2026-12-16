@@ -1,217 +1,376 @@
---[[
-Bag Buddy - at a vendor (owner, 0.1.230): the game's own "Sell All Junk" button sells what Bag Buddy
-marked (ours in its place, same look; the game's stays, invisible and without the mouse), and
-bottom left "You get: <money>", what that sells for now, for everything Bag Buddy marked
-with a coin (grey junk, and what you would sell to a vendor). One item every 0.12 s, only what is still
-in its slot; first it shows the list with what you get (db.confirmSell). With db.autoSell it sells
-them by itself as soon as the vendor window opens.
-]]
-
+-- Vendor companion: the game's merchant window and its buttons remain untouched.
 local ADDON, ns = ...
 
-local BUYBACK_SLOTS = 12
+local window, host, windowHost
+local shown = {}
+local selection, blocked = {}, {}
 local ROW_H = 32
-local button, window, worthText
+local visit, visitOpen = 0, false
 
--- what in the carried bags goes to the vendor
+local function PlayerGUID()
+    if not UnitGUID then return nil end
+    local ok, guid = pcall(UnitGUID, "player")
+    if ok and type(guid) == "string" and guid ~= "" then return guid end
+    return nil
+end
+
+local function Approvals()
+    local key = PlayerGUID()
+    if not key then return nil end
+    ns.db.vendorApproved = ns.db.vendorApproved or {}
+    ns.db.vendorApproved[key] = ns.db.vendorApproved[key] or {}
+    return ns.db.vendorApproved[key]
+end
+
+local function NotOnAList(itemID, link)
+    if not ns.OnAList then return false end
+    local ok, onList = pcall(ns.OnAList, itemID, nil, link)
+    return ok and onList == false
+end
+
+-- A sale is tied to the exact stack shown, not just its item ID.
+function ns.VendorSnapshot(e, cleanup)
+    local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
+    local identity = ns.SlotIdentity(e.bag, e.slot)
+    local player = PlayerGUID()
+    if not info or info.isLocked or not identity or identity.itemID ~= e.itemID or not player then return nil end
+    local count = identity.count
+    if e.count and e.count ~= count then return nil end
+    if e.link and e.link ~= info.hyperlink then return nil end
+    local snap = { bag = e.bag, slot = e.slot, itemID = e.itemID, count = count,
+        link = info.hyperlink, icon = e.icon, quality = e.quality, name = e.name,
+        value = e.value or e.sell or 0, guid = identity.guid, character = ns.CharKey(), player = player }
+    if cleanup then
+        local verdict = ns.PlaceOf(e.bag, e.slot)
+        local note = ns.NOTES and ns.NOTES[e.itemID]
+        if not verdict or not NotOnAList(e.itemID, info.hyperlink) or (note and note.verdict == "keep") then return nil end
+        snap.cleanup, snap.place, snap.sellTo, snap.yours, snap.active =
+            true, verdict.place, verdict.sellTo, verdict.yours, verdict.active
+    end
+    return snap
+end
+
+function ns.VendorMatches(e)
+    if not e or e.character ~= ns.CharKey() or not e.player or e.player ~= PlayerGUID() then return false end
+    local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
+    local same = info and not info.isLocked and ns.SameSlot(e, e.bag, e.slot)
+    if not same then return false end
+    if e.cleanup or e.requireVendor then
+        local current = ns.PlaceOf(e.bag, e.slot)
+        if not current or current.itemID ~= e.itemID then return false end
+        local note = ns.NOTES and ns.NOTES[e.itemID]
+        if e.cleanup and (not NotOnAList(e.itemID, info.hyperlink) or current.place ~= e.place
+            or current.sellTo ~= e.sellTo or current.yours ~= e.yours
+            or current.active ~= e.active or (note and note.verdict == "keep")) then return false end
+        if e.requireVendor and (current.place ~= "sell" or current.sellTo ~= "vendor") then return false end
+    end
+    return true
+end
+
+function ns.VendorApproved(itemID)
+    local approvals = Approvals()
+    return approvals and approvals[itemID] == true or false
+end
+
+function ns.VendorCanSell(e)
+    if not ns.MerchantOpen() or InCombatLockdown() or not (ns.VendorApproved(e.itemID) or e.approvalPending)
+        or not ns.VendorMatches(e) then return false end
+    local current = ns.PlaceOf(e.bag, e.slot)
+    if not current or current.itemID ~= e.itemID or current.place ~= "sell" or current.sellTo ~= "vendor" then return false end
+    if not ns.OnProtectingList then return false end
+    local ok, protected = pcall(ns.OnProtectingList, e.itemID, e.link)
+    if not ok or protected ~= false then return false end
+    if not ns.CheckedQuestInUse or ns.CheckedQuestInUse(e.bag, e.slot, e.itemID, e.name) ~= false then return false end
+    if selection[e.guid] == false then return false end
+    if e.auto and not (ns.Full() and ns.db.autoSell and ns.AutoVendorVisible(e.visit)) then return false end
+    return true
+end
+
+function ns.ConfirmVendorSale(e)
+    if e.approvalPending and e.character == ns.CharKey() and selection[e.guid] ~= false
+        and e.player == PlayerGUID() and not blocked[e.itemID] then
+        local approvals = Approvals()
+        if not approvals then return end
+        approvals[e.itemID] = true
+        ns.MarkDirty()
+    end
+    e.approvalPending = nil
+end
+
 local function ToSell()
-    local list, worth = {}, 0
+    local list, unavailable = {}, 0
     for _, e in ipairs(ns.EvaluateCarried()) do
-        if e.sellTo == "vendor" and (e.f.price or 0) > 0 then
-            local value = e.f.price * e.count
-            table.insert(list, { bag = e.bag, slot = e.slot, itemID = e.itemID, value = value,
-                link = e.link, icon = e.icon, count = e.count, name = e.f.name, quality = e.quality })
-            worth = worth + value
+        if e.place == "sell" and e.sellTo == "vendor" and (e.f.price or 0) > 0 then
+            local snap = ns.VendorSnapshot({ bag = e.bag, slot = e.slot, itemID = e.itemID,
+                count = e.count, link = e.link, icon = e.icon, quality = e.quality,
+                name = e.f.name, value = e.f.price * e.count })
+            if snap then
+                snap.requireVendor = true
+                table.insert(list, snap)
+            else
+                unavailable = unavailable + 1
+            end
         end
     end
-    return list, worth
+    return list, unavailable
 end
 
-local function Update()
-    if not button then return end
-    local frame = _G.MerchantFrame
-    local buying = frame and frame:IsShown() and (frame.selectedTab or 1) == 1
-    button:SetShown(buying and true or false)
-    if not buying then
-        worthText:Hide()
-        if window then window:Hide() end
-        return
-    end
-    local list, worth = ToSell()
-    local can = #list > 0 and not ns.IsDeleting()
-    button:SetEnabled(can)
-    button.Icon:SetDesaturated(not can)
-    worthText:SetText("|cff808080You get:|r " .. ns.Money(worth))
-    -- (that corner holds a vendor's extra currencies when it asks for some)
-    local currencies = _G.MerchantExtraCurrencyInset
-    worthText:SetShown(not (currencies and currencies:IsShown()))
-end
-
----------------------------------------------------------------------------
--- The list you agree to before anything is sold (selling is our rule, not the game's). The Bag
--- Buddy frame without tabs (docs/ui.md): toolbar = what you get, body = the items, footer = the
--- setting to skip this list, Cancel and Sell
----------------------------------------------------------------------------
-
+local Render
 local function Row()
     local row = ns.UI.Row(window.content, ROW_H)
+    row.check = ns.UI.Checkbox(row)
+    row.check:SetPoint("LEFT", 0, 0)
+    row.check:SetScript("OnClick", function(self)
+        if row.entry then
+            selection[row.entry.guid] = self:GetChecked() and true or false
+            if selection[row.entry.guid] then blocked[row.entry.itemID] = nil end
+            Render(shown)
+        end
+    end)
     row.item = ns.UI.ItemIcon(row, 24)
-    row.item:SetPoint("LEFT", 6, 0)
+    row.item:SetPoint("LEFT", row.check, "RIGHT", 2, 0)
     row.item:EnableMouse(false)
-    row.name = ns.UI.Text(row, "GameFontHighlight")
-    row.name:SetPoint("LEFT", row.item, "RIGHT", 8, 0)
-    row.name:SetWidth(window.listWidth - 130)
-    row.value = ns.UI.Text(row, "GameFontHighlightSmall")
-    row.value:SetPoint("RIGHT", -8, 0)
-    row.value:SetJustifyH("RIGHT")
+    row.name = ns.UI.Text(row, "GameFontHighlightSmall")
+    row.name:SetPoint("LEFT", row.item, "RIGHT", 6, 0)
+    row.status = ns.UI.Button(row, "Forget", 60, 20)
+    row.status:SetPoint("RIGHT", -4, 0)
+    row.name:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
+    row.name:SetWordWrap(false)
+    row.status:SetScript("OnClick", function()
+        if row.itemID and ns.VendorApproved(row.itemID) then
+            local approvals = Approvals()
+            approvals[row.itemID] = nil
+            blocked[row.itemID] = true
+            for _, e in ipairs(shown) do
+                if e.itemID == row.itemID then selection[e.guid] = false end
+            end
+            Render(shown)
+        end
+    end)
     ns.UI.Tooltip(row, function(tip, self)
-        if self.link then tip:SetHyperlink(self.link) else tip:SetItemByID(self.itemID) end
+        if self.link then tip:SetHyperlink(self.link) end
     end)
     return row
 end
 
--- the first three times you sell with the button: say that Bag Buddy can do it by itself
-local TIPS = 3
-local function Tip()
-    if ns.db.autoSell or (ns.db.autoSellTips or 0) >= TIPS then return end
-    ns.db.autoSellTips = (ns.db.autoSellTips or 0) + 1
-    ns.Print("tip: I can sell these by myself as soon as you talk to a vendor."
-        .. " Turn it on on the Settings tab (/bab options).")
-end
-
-local function CreateSellWindow()
-    local f = ns.UI.Window("BagBuddySellWindow", "Bag Buddy - Sell these?", 380, 460)
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", _G.MerchantFrame, "TOPRIGHT", 16, 0)
-    f:SetFrameStrata("DIALOG")
-    ns.UI.Page(f)
-    f.rows = ns.UI.Pool(Row)
-    f.total = ns.UI.Text(f.toolbar, "GameFontHighlight")
-    f.total:SetPoint("LEFT", 6, 0)
-
-    f.ask = ns.UI.Checkbox(f.footer)
-    f.ask:SetPoint("LEFT", -6, 0)
-    f.ask:SetScale(0.85)
-    f.status:ClearAllPoints()
-    f.status:SetPoint("LEFT", f.ask, "RIGHT", 0, 0)
-    f.status:SetFontObject("GameFontHighlightSmall")
-    f.status:SetText("Always show this list")
-    f.ask:SetScript("OnClick", function(self) ns.db.confirmSell = self:GetChecked() and true or false end)
-
-    local sell = ns.UI.Button(f.footer, "Sell", 90, 22)
-    sell:SetPoint("RIGHT", 0, 0)
-    sell:SetScript("OnClick", function()
-        f:Hide()
-        ns.DeleteEntries(ToSell(), "sell")
-        Tip()
-    end)
-    local cancel = ns.UI.Button(f.footer, CANCEL or "Cancel", 90, 22)
-    cancel:SetPoint("RIGHT", sell, "LEFT", -6, 0)
-    cancel:SetScript("OnClick", function() f:Hide() end)
-    return f
-end
-
-local function ShowList(list, worth)
-    if not window then
-        local ok, result = pcall(CreateSellWindow)
-        if not ok then
-            window = nil
-            ns.Print("could not build the window: " .. tostring(result))
-            return
-        end
-    end
-    local frames = {}
-    for i, item in ipairs(list) do
+Render = function(list)
+    shown = list
+    local frames, worth, new, selected = {}, 0, 0, 0
+    for i, e in ipairs(list) do
         local row = window.rows:Get(i)
-        row.link, row.itemID = item.link, item.itemID
-        ns.UI.SetItem(row.item, item.icon, item.quality, item.count)
-        row.name:SetText(item.link or item.name or "")
-        row.value:SetText(ns.Money(item.value))
+        if selection[e.guid] == nil then
+            e.selected = not blocked[e.itemID]
+        else
+            e.selected = selection[e.guid]
+        end
+        row.link, row.itemID, row.entry = e.link, e.itemID, e
+        row.check:SetChecked(e.selected)
+        ns.UI.SetItem(row.item, e.icon, e.quality, e.count)
+        row.name:SetText(e.link or e.name or tostring(e.itemID))
+        local approved = ns.VendorApproved(e.itemID)
+        row.status:SetText(approved and "Forget" or "New")
+        row.status:SetEnabled(approved)
+        if e.selected then
+            selected = selected + 1
+            if not approved then new = new + 1 end
+            worth = worth + e.value
+        end
         table.insert(frames, row)
     end
     window.rows:HideFrom(#list + 1)
     ns.UI.Stack(window.content, frames)
-    window.empty:Hide()
-    window.total:SetText((#list == 1 and "1 item" or (#list .. " items")) .. ", you get " .. ns.Money(worth)
-        .. (#list > BUYBACK_SLOTS and "  |cffff8040(only 12 can be bought back)|r" or ""))
-    window.ask:SetChecked(ns.db.confirmSell)
-    window:Show()
+    window.empty:SetText("Nothing to sell.")
+    window.empty:SetShown(#list == 0)
+    window.totalText = selected .. " items, " .. ns.Money(worth)
+    window.total:SetText(window.totalText)
+    window.warning:SetShown(selected > 12)
+    window.sell:SetText(new > 0 and "Approve & sell" or "Sell shown")
+    window.sell:SetEnabled(selected > 0 and not ns.IsDeleting())
+    window.auto:SetChecked(ns.db.autoSell)
 end
 
-local function Sell()
-    local list, worth = ToSell()
-    if #list == 0 then return end
-    if ns.db.confirmSell then
-        ShowList(list, worth)
-    else
-        ns.DeleteEntries(list, "sell")
-        Tip()
-    end
-end
-
--- the vendor window just opened: sell without asking (the Settings tab turns this on)
-local function AutoSell()
-    if not (ns.db.autoSell and ns.MerchantOpen()) or ns.IsDeleting() then return end
-    local list = ToSell()
-    if #list > 0 then ns.DeleteEntries(list, "sell") end
-end
-
-local function Setup()
-    local frame = _G.MerchantFrame
-    if button or not frame then return end
-    -- the game's Sell All Junk button, with our sell (owner): ours in its place, the game's unseen
-    local junk = _G.MerchantSellAllJunkButton
-    button = CreateFrame("Button", "BagBuddySellButton", frame)
-    button:SetSize(36, 36)
-    if junk then
-        button:SetAllPoints(junk)
-        junk:SetAlpha(0)
-        junk:EnableMouse(false)
-    else
-        button:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -148, 33)
-    end
-    local slot = button:CreateTexture(nil, "BACKGROUND")
-    slot:SetTexture("Interface\\Buttons\\UI-EmptySlot")
-    slot:SetSize(64, 64)
-    slot:SetPoint("TOPLEFT", -13, 14)
-    button.Icon = button:CreateTexture(nil, "BORDER")
-    button.Icon:SetAllPoints()
-    if not ns.SetAtlas(button.Icon, "SpellIcon-256x256-SellJunk") then
-        button.Icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_02")
-    end
-    button:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
-    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-
-    -- what it sells for, bottom left (like "After selling:" on the bags)
-    worthText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    worthText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 12)
-    button:SetScript("OnClick", Sell)
-    button:SetScript("OnEnter", function(self)
-        local list, worth = ToSell()
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(_G.SELL_ALL_JUNK_ITEMS or "Sell All Junk Items")
-        GameTooltip:AddLine("What Bag Buddy marked with a coin: junk, and what you would sell anyway.", 1, 1, 1, true)
-        if #list > 0 then
-            -- what you get, the coins as on the game's Repair All tooltip (owner, 0.1.230)
-            local ok = _G.SetTooltipMoney and pcall(_G.SetTooltipMoney, GameTooltip, worth, nil, "")
-            if not ok then GameTooltip:AddLine(ns.Money(worth), 1, 1, 1) end
-            GameTooltip:AddLine(#list == 1 and "1 item" or (#list .. " items"), 0.5, 0.5, 0.5)
-        else
-            GameTooltip:AddLine("Nothing to sell.", 0.5, 0.5, 0.5)
-        end
-        GameTooltip:Show()
+local function Create()
+    local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 460, host, function()
+        if ns.StopSelling then ns.StopSelling() end
     end)
-    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    if type(_G.MerchantFrame_Update) == "function" then hooksecurefunc("MerchantFrame_Update", Update) end
-    frame:HookScript("OnShow", Update)
-    -- a moment later: the vendor's window and the bags are ready
-    frame:HookScript("OnShow", function() C_Timer.After(0.3, AutoSell) end)
-    frame:HookScript("OnHide", function() if window then window:Hide() end end)
+    window = f
+    ns.UI.Page(f)
+    f.rows = ns.UI.Pool(Row)
+    f.total = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
+    f.total:SetPoint("LEFT", 6, 0)
+    f.total:SetJustifyH("LEFT")
+    f.total:SetWordWrap(false)
+    f.warning = ns.UI.Text(f.body, "GameFontHighlightSmall")
+    f.warning:SetPoint("TOPLEFT", 8, -5)
+    f.warning:SetText("Only the last 12 sales can be bought back.")
+    f.scroll:ClearAllPoints()
+    f.scroll:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
+    f.scroll:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -22, 6)
+    f.auto = ns.UI.Checkbox(f.footer)
+    f.auto:SetPoint("LEFT", 0, 0)
+    f.auto:SetScript("OnClick", function(self) ns.db.autoSell = self:GetChecked() and true or false end)
+    ns.UI.Tooltip(f.auto, { "Sell approved items on vendor open", "Only items currently marked for a vendor are sold." })
+    f.status:SetPoint("LEFT", f.auto, "RIGHT", 0, 0)
+    f.status:SetText("Auto-sell approved")
+    f.sell = ns.UI.Button(f.footer, "Approve & sell", 120, 22)
+    f.sell:SetPoint("RIGHT", 0, 0)
+    f.status:SetPoint("RIGHT", f.sell, "LEFT", -5, 0)
+    f.status:SetWordWrap(false)
+    ns.UI.Tooltip(f.sell, { "Approve and sell the items shown",
+        "A new item is approved for this character only after its sale is confirmed. Auto-sell uses that list only when enabled." })
+    f.sell:SetScript("OnClick", function()
+        if not ns.MerchantOpen() or ns.IsDeleting() then return end
+        if InCombatLockdown() then
+            ns.Print("you can't sell in combat.")
+            return
+        end
+        local selected = {}
+        for _, e in ipairs(shown) do
+            if e.selected and not ns.VendorMatches(e) then
+                ns.Print("the list changed; review it again.")
+                return
+            end
+            if e.selected then table.insert(selected, e) end
+        end
+        for _, e in ipairs(selected) do e.approvalPending = not ns.VendorApproved(e.itemID) end
+        ns.DeleteEntries(selected, "sell")
+    end)
+    f.forget = ns.UI.Button(f.toolbar, "Forget approvals", 125, 22)
+    f.forget:SetPoint("RIGHT", 0, 0)
+    f.total:SetPoint("RIGHT", f.forget, "LEFT", -8, 0)
+    f.totalHit = CreateFrame("Frame", nil, f.toolbar)
+    f.totalHit:SetAllPoints(f.total)
+    f.totalHit:EnableMouse(true)
+    ns.UI.Tooltip(f.totalHit, function(tip) tip:SetText(f.totalText or "") end)
+    f.forget:SetScript("OnClick", function()
+        local approvals, player = Approvals(), PlayerGUID()
+        if not (approvals and player) then
+            ns.Print("the current character could not be identified; approvals were not changed.")
+            return
+        end
+        for itemID in pairs(approvals) do blocked[itemID] = true end
+        for _, e in ipairs(shown) do blocked[e.itemID], selection[e.guid] = true, false end
+        ns.db.vendorApproved[player] = {}
+        Render(shown)
+        ns.Print("vendor approvals cleared for this character.")
+    end)
+    return f
 end
 
-ns.On("loaded", function()
-    if not ns.Full() then return end
-    Setup()
-    ns.On("placesChanged", Update)
-    ns.On("itemsChanged", Update)
+local function VisitVisible(expected)
+    return visitOpen and visit == expected and window and windowHost == _G.MerchantFrame
+        and host == windowHost and host:IsShown() and window:IsVisible()
+end
+
+function ns.AutoVendorVisible(expected)
+    return VisitVisible(expected) and true or false
+end
+
+local function Show(list, expected)
+    host = _G.MerchantFrame
+    if not (host and host:IsShown()) then return end
+    if expected and (not visitOpen or visit ~= expected) then return false end
+    if window and windowHost ~= host then
+        ns.Print("the vendor window changed; reopen the vendor before selling.")
+        return false
+    end
+    if not window then
+        local ok, result = pcall(Create)
+        if not ok then
+            window = nil
+            ns.Print("could not build the vendor window: " .. tostring(result))
+            return
+        end
+        window = result
+        windowHost = host
+    end
+    Render(list)
+    if expected and (not visitOpen or visit ~= expected or host ~= _G.MerchantFrame or not host:IsShown()) then return false end
+    local placed = window:Place()
+    if not placed then
+        if not expected or (visitOpen and visit == expected) then window:Hide() end
+        return false
+    end
+    if expected and (not visitOpen or visit ~= expected or host ~= _G.MerchantFrame or not host:IsShown()) then return false end
+    window:Show()
+    return expected and VisitVisible(expected) or not expected and window:IsVisible() and host:IsShown()
+end
+
+function ns.RequestVendorSale(entries)
+    if not ns.MerchantOpen() then return end
+    local list, unavailable = {}, 0
+    for _, e in ipairs(entries) do
+        local snap = e.snapshot
+        if snap then snap.requireVendor = true end
+        if snap and not ns.VendorMatches(snap) then snap = nil end
+        if snap and snap.value > 0 then
+            table.insert(list, snap)
+        else
+            unavailable = unavailable + 1
+        end
+    end
+    if unavailable > 0 then ns.Print(unavailable .. " selected items are unavailable or changed; they were not added.") end
+    if #list == 0 then
+        ns.Print("nothing available to sell; the items may have changed.")
+        return
+    end
+    Show(list)
+end
+
+local function AutoSell(currentVisit)
+    if not VisitVisible(currentVisit)
+        or not (ns.Full() and ns.db.autoSell and ns.MerchantOpen()) or ns.IsDeleting() then return end
+    local approved = {}
+    for _, e in ipairs(shown) do
+        if e.selected and ns.VendorApproved(e.itemID) then
+            local copy = {}
+            for key, value in pairs(e) do copy[key] = value end
+            copy.auto, copy.visit = true, currentVisit
+            if ns.VendorCanSell(copy) then table.insert(approved, copy) end
+            if not VisitVisible(currentVisit) then return end
+        end
+    end
+    if #approved > 0 then ns.DeleteEntries(approved, "sell") end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("MERCHANT_SHOW")
+events:RegisterEvent("MERCHANT_CLOSED")
+events:SetScript("OnEvent", function(_, event)
+    if not ns.db then return end
+    if event == "MERCHANT_CLOSED" then
+        visit, visitOpen = visit + 1, false
+        local closed = visit
+        if ns.StopSelling then ns.StopSelling() end
+        if visit == closed and not visitOpen then
+            if window then window:Hide() end
+            selection, blocked = {}, {}
+        end
+    elseif ns.Full() and not visitOpen then
+        visit, visitOpen = visit + 1, true
+        local currentVisit = visit
+        C_Timer.After(0, function()
+            if visitOpen and visit == currentVisit and ns.MerchantOpen() then
+                local ok, visible = pcall(function()
+                    local list, unavailable = ToSell()
+                    if visit ~= currentVisit or not visitOpen then return false end
+                    if unavailable > 0 then ns.Print(unavailable .. " vendor items could not be identified and were omitted.") end
+                    return Show(list, currentVisit)
+                end)
+                if not ok then
+                    if visit == currentVisit and window then window:Hide() end
+                    ns.Print("the vendor window could not be shown; nothing was sold.")
+                    if geterrorhandler then geterrorhandler()(visible) end
+                elseif visible then
+                    AutoSell(currentVisit)
+                end
+            end
+        end)
+    end
+end)
+
+ns.On("itemsChanged", function()
+    if window and window:IsShown() and ns.MerchantOpen() then
+        if ns.Full() then Render(ToSell()) else window:Hide() end
+    end
 end)

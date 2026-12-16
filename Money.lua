@@ -22,18 +22,19 @@ function ns.SaleValue(e, ahPrice)
     return 0
 end
 
-local cache
-ns.On("placesChanged", function() cache = nil end)
+local cache, cacheSource
+ns.On("placesChanged", function() cache, cacheSource = nil, nil end)
 
 -- what selling would bring: in all, from the bags, from the bank
 function ns.Worth()
-    if not cache then
+    local entries = ns.DecisionSnapshot()
+    if not cache or cacheSource ~= entries then
         local carried = ns.CarriedBags()
         local mine = {}
         for _, b in ipairs(carried) do mine[b] = true end
         local bags, bank = 0, 0
         local parts = { bags = { vendor = 0, ah = 0 }, bank = { vendor = 0, ah = 0 } }
-        for _, e in ipairs(ns.Evaluate(carried, nil, ns.RememberedBank())) do
+        for _, e in ipairs(entries) do
             local v = ns.SaleValue(e, ns.AHPrice and ns.AHPrice(e.itemID))
             local where = mine[e.bag] and "bags" or "bank"
             if where == "bags" then bags = bags + v else bank = bank + v end
@@ -43,6 +44,7 @@ function ns.Worth()
             end
         end
         cache = { bags = bags, bank = bank, parts = parts }
+        cacheSource = entries
     end
     return cache.bags + cache.bank, cache.bags, cache.bank
 end

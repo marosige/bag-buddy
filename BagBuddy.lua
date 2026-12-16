@@ -1,7 +1,6 @@
 --[[
 Bag Buddy - core: saved variables, events, slash commands.
-Makes the game's own bags better (it does not replace them): every item has a place (bags, bank or
-sell), the sort follows it, Pack Bags at the bank and one click at a vendor do the rest.
+Improves the game's bags with item decisions, sorting, Pack Bags and reviewed vendor sales.
 ]]
 
 local ADDON, ns = ...
@@ -11,10 +10,8 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 -- account-wide saved variables; every setting has a default here
 ns.DEFAULTS = {
     loadoutMode = "quest",      -- "quest" (Questing), "raid" (Dungeons & Raids) or "craft" (Crafting), Rules.lua
-    gearRole = "both",          -- hybrid classes: "both", "melee" or "caster" gear
     ahShare = 0.1,              -- sell at auction when it pays this % of your money more than a vendor
-    autoSell = false,           -- sell what is marked with a coin as soon as a vendor window opens
-    confirmSell = true,         -- show the list of items before the vendor button sells them
+    autoSell = false,           -- sell previously approved vendor items when a vendor window opens
     showCoin = true,            -- the game's junk coin on items to sell to a vendor
     showMoves = true,           -- at the bank: a glow on what Pack Bags would move (owner, 0.1.250)
     showPocketItems = true,     -- at the bank: a border around the items of the open pocket kind
@@ -80,7 +77,7 @@ function ns.CharKey()
 end
 
 -- what was saved under the first name alone (up to 0.1.162) is yours: taken over once
-local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked" }
+local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked", "gearRoles", "profileRoles", "friendProfiles" }
 function ns.AdoptOldKey()
     local old, new = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?"), ns.CharKey()
     if old == new or not ns.db then return end
@@ -118,6 +115,45 @@ function ns.Fire(name, ...)
     for _, fn in ipairs(listeners[name] or {}) do fn(...) end
 end
 
+local inventoryAction
+
+local function ActionListenerError(err)
+    ns.Print("an inventory update failed; check the current operation.")
+    if geterrorhandler then pcall(geterrorhandler(), err) end
+end
+
+function ns.InventoryBusy()
+    return inventoryAction ~= nil
+end
+
+function ns.OwnsInventoryAction(token)
+    return token ~= nil and inventoryAction == token
+end
+
+function ns.AcquireInventoryAction(label)
+    if inventoryAction then
+        ns.Print("finish " .. inventoryAction.label .. " before starting " .. label .. ".")
+        return nil
+    end
+    local token = { label = label }
+    inventoryAction = token
+    local ok, err = pcall(ns.Fire, "inventoryAction")
+    if not ok then
+        if inventoryAction == token then inventoryAction = nil end
+        ActionListenerError(err)
+        return nil
+    end
+    return inventoryAction == token and token or nil
+end
+
+function ns.ReleaseInventoryAction(token)
+    if token and inventoryAction == token then
+        inventoryAction = nil
+        local ok, err = pcall(ns.Fire, "inventoryAction")
+        if not ok then ActionListenerError(err) end
+    end
+end
+
 ---------------------------------------------------------------------------
 -- Saved variables
 ---------------------------------------------------------------------------
@@ -126,7 +162,7 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles" }
 
 local function InitDB()
     BagBuddyDB = BagBuddyDB or {}
@@ -139,6 +175,7 @@ local function InitDB()
     for key, value in pairs(ns.DEFAULTS) do
         if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
     end
+    BagBuddyDB.gearRole = nil
     ns.db = BagBuddyDB
 end
 
@@ -163,6 +200,7 @@ local HELP = {
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
     { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
     { "/bab sellrun", "at the bank: pack for Selling (everything to sell into your bags, the rest into the bank)" },
+    { "/bab forgetparked", "forget parked stack tracking after checking both banks; moves nothing" },
     { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
     { "/bab why <item>", "what Bag Buddy knows about a quest item" },
     { "/bab debug", "save a snapshot of your items for finding a bug (then /reload)" },
@@ -189,6 +227,13 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.Pack("pack")
     elseif cmd == "sellrun" then
         ns.Pack("sell")
+    elseif cmd == "forgetparked" then
+        if ns.InventoryBusy() then
+            ns.Print("finish the current inventory operation first.")
+        else
+            wipe(ns.Parked())
+            ns.Print("parked stack tracking cleared; no items were moved.")
+        end
     elseif cmd == "mode" then
         ns.SetLoadoutMode(ns.NextLoadout())
         ns.Print("loadout: " .. ns.LoadoutLabel() .. ".")

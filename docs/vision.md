@@ -5,11 +5,9 @@ Owner's brief, 0.1.213. **This overrides every older rule** in `CLAUDE.md`, `doc
 Buddy started as: old settings and logic that do not serve this go.
 
 ## The idea
-The game's bags are a 2000s car with a manual gearbox. Bagnon-like addons are the 2010s car with
-driver assists: cruise control, lane keeping, a button to lock a slot. Bag Buddy is the self-driving
-one: it drives, its defaults are good, and you may tweak it a little (where to park, which mode to
-drive in: questing, raiding, crafting). There is no steering wheel. If you really dislike something
-you say so and it does it differently, but it does not let you customise much.
+Bag Buddy gives the player useful defaults and concise choices without a deep settings tree. It
+proposes and organizes, but the player decides when to act. Questing, raiding and crafting are the
+built-in ways to pack.
 
 It is published for other players, so it is not tailored to the owner: each player sets it up for
 themselves, with few settings. The fun ways to say what you want (pockets, the loot swap, the clean
@@ -20,36 +18,48 @@ copies the game's. Who wants that uses Bagnon.
 
 ## Two modes
 - **Sidekick mode** (owner, 0.1.222; with the game's bags or any bag addon): only the clean-up window (minimap
-  button) and the loot swap. No selling, no sorting, no locks; you set your bags up yourself. A small
-  "Try the full experience" button opens the setup wizard: which bag addons to turn off, and that an
-  AH addon (Auctionator...) and Bag Buddy each need their own scan (we suggest the game's auction
-  house with Bag Buddy's scan). Nothing else in this mode (owner): the rest is what other addons do.
-- **Full mode** (Bag Buddy runs the bags and the bank). **Things happen on your press.** Full
-  automation is a setting: opening the bank packs, opening the bags sorts, a vendor sells, each only
-  after you have left the bags alone for a while (default 10 s; 0 to never wait, or never). Even
-  without it Bag Buddy may tidy items stuck in the wrong place and suggests a throw-away when the bags
-  are so full you could not loot. You may always drag items wherever you like; Bag Buddy only puts
-  them in order on your press, or with full automation once you have left the bags alone.
+  button) and the loot swap. No automatic selling, sorting or locks; you set your bags up yourself.
+  The mode selector in Settings can switch to Bag Buddy mode, with confirmation if another bag addon
+  must be disabled. A setup wizard is a later idea, not implemented.
+- **Full mode** (Bag Buddy runs the bags and the bank). Packing, sorting, sending and deleting
+  happen on your press, never automatically. Only vendor auto-sell is an exception, explicitly
+  enabled and limited to items approved by this character that are still marked for the vendor.
+  Unknown items are never pre-approved. A manual vendor sale first shows the exact stacks; only a
+  confirmed first sale adds an item type to a revocable character-specific list. Changes, locked
+  stacks, uncertain protection or an unconfirmed outcome stop the queue. Clean Up uses the same
+  approval path. Never send or accept a trade
+  automatically.
+
+## Windows and local controls
+The bags and the bank are Bag Buddy's own experiences; Bank Buddy is the main hub. The widget is
+also ours. Elsewhere, including the mailbox, vendor, auction house and trade, leave the
+game's window and controls untouched. Open a separate native-looking companion beside its host,
+on the side with room, fitted to the screen. The mailbox's open-letter window counts as part of the
+host's occupied area; request review is a reversible subview rather than a second overlapping panel.
+The companion closes and stops its work when the host closes (including Escape and leaving the NPC);
+reopening the host opens it again. Settings for that place
+belong in its companion, not duplicated in global settings. Use events and bounded work, not
+continuous polling.
 
 ## One brain for all your characters
-Every character is scanned at login, even a level 1 one: race, class, main talent tree, professions
-and their skill. From then on it is part of Bag Buddy everywhere.
+Every character can contribute its class, level and professions to its remembered profile. Do not
+read talents. From then on the remembered information can be used by that player's characters.
 
-**Collections and sending**: keep materials for the future in the bank (herbs, leather, gems, soul
-shards, what disenchanting gives). Give a collection to another character of yours: at the bank it
-moves into your bags (several runs if they are too small) and is mailed. Or at any mailbox Bag Buddy
-offers "send this to X" for what you do not need and they do (split evenly when several need it).
-Every other character can collect for one (all cloth for your tailor): what they loot and do not need
-goes to their bank for them, until you send it.
+**Collections and sending**: keep materials for the future in the bank. Send lists can target
+characters or friends; at the mailbox, a button fills a letter and the player presses Send. Character
+profiles may carry several explicitly selected roles; broader collection remains planned.
+Only a suitable empty send draft may be filled; a reply or an ambiguous reply state is protected.
+An explicit new send draft is not blocked by a reply identifier retained by the client.
 
 ## Packing and order
 - Two orders: what you need (top left) and what you do not (bottom right). Your own category order.
 - Consumables (potions, food, drink): the best you have, in N slots (1, 2, 3, 4, any).
-- Loadouts (Questing, Dungeons & Raids, Crafting): each starts with at least N free slots, counting
-  the vendor run every start includes. The bank keeps junk too, so you run to a vendor less: a
-  pack fills empty slots with vendor trash from the bank, and a setting says how many slots stay free
-  after selling it. Bag Buddy lives mostly in the bank, where it knows everything: the ideal run
-  starts at a bank (pack), then a vendor (sell), then out.
+- Loadouts (Questing, Dungeons & Raids, Crafting): Questing and Dungeons & Raids have a free-space
+  target, a percentage of ordinary bag slots, for Pack Bags; Crafting has no such target. The target
+  limits items taken from the bank, but cannot guarantee space when carried items already fill it.
+  The bank's free count is actually empty slots; its tooltip separately estimates space after selling.
+  Questing and Crafting take eligible vendor items along if space permits. Bag Buddy lives mostly in
+  the bank: the usual run starts at a bank (pack), then a vendor (sell), then out.
 
 ## The bag window (full mode)
 - Only the combined backpack. It opens bottom right above the bag icon, as in vanilla on a 4:3
@@ -63,16 +73,15 @@ goes to their bank for them, until you send it.
   of the game; picked in a window like the macro icon picker (the game's own if it can be reused). (Built in 0.1.354.)
 - Setting "Show bag slots" (off by default): under the reagent bag a row with your bags, exactly the
   game's bag bar (the real one if possible), to rearrange your bags.
-- The key bag is always open, under the reagent bag (side by side when they fit).
+- The key bag can be shown under the reagent bag (side by side when they fit).
 - Left of the bag icon, where the game's bag bar was: the **Bag Buddy widget** (see below). Forever's
   bar (wow-ui-source `forever`, `Blizzard_MainMenuBarBagButtons/Camelot`): `MainMenuBarBackpackButton`,
   `BagSlotCluster` (the four bags), `CharacterReagentBag0Slot`, and `KeyRingButton` left of it (shown
   when `C_ActionBar.ShouldShowKeyring()`). A hunter has nothing extra there: a quiver or ammo pouch
   is a bag in one of the four slots, the ammo itself sits in the character window (`CharacterAmmoSlot`).
-- The view of bags you are not carrying (other characters, bank): the header switches tabs (backpack,
-  bank, guild bank: shown only, never counted, it changes too fast; Forever has guild banks, but
-  the owner is in no guild, so it cannot be tested yet) and characters (the text right of
-  the icon).
+- The remembered view has pages for the selected character's bank and, when available, the
+  warband bank. For another character it also has pages for their remembered bags, when available.
+  The header selects the character. Guild-bank viewing is not implemented.
 
 ## Bank Buddy (full mode)
 - Opening the bank opens one big **Bank Buddy** window where the game's bank is, as part of the UI.
@@ -85,46 +94,46 @@ goes to their bank for them, until you send it.
 - Left click on the icon: the header menu; right click: the settings. Header settings for the bank
   too (some only in the bags, some only in the bank, some in both, as is logical).
 
-## Pockets (the playful ruleset)
-Right side of Bank Buddy. A pocket's **kind** says what it is for (owner, 0.1.219): one kind takes
-things out of the bank, the others put things away. Bookmark tabs switch between the kinds; each kind
-has its own WoW-like icon in its own colour (to remember what it is for) and a short description at
-the top of its tab.
+Open Bank Buddy from anywhere with the separate, eyed bank Buddy icon beside the backpack. At a bank
+it is the live hub; leaving closes that live view. Away from the bank it shows remembered items and
+editable lists: no moves. The character chooser shows class icon, class-coloured name and level,
+with an arrow only for other characters. Choosing an alt closes the live bank first and opens their
+saved view. Gear filters and dungeon preparation are available in both views; list editing uses the
+selected character.
+
+## Lists (the playful ruleset)
+On the right of Bank Buddy, a list's **kind** says what happens to its contents. Bookmark tabs
+switch between kinds; each has its own icon, colour and short description.
 
 | Kind | Does | Colour |
 |---|---|---|
-| **Pouch** | takes it out of the bank into your bags, for the loadouts you tick | green |
-| **Stash** | puts it into the bank at every bank visit; you keep it but never carry it | blue |
-| **Hoard** | collects it in the bank for later, or for another of your characters | bronze |
-| **Coffer** | never sold, never thrown away; stays where it is | purple |
-| **Trade Bag** | always sold (vendor or auction), even what Bag Buddy would keep | gold |
+| **Carry** | bags for lit loadouts, bank for unlit loadouts | teal |
+| **Bank** | bank for lit loadouts; otherwise Bag Buddy decides | sand |
+| **Send** | collect for chosen characters or friends | rose |
+| **Keep** | never sold or thrown away; stays where it is | silver |
+| **Sell** | sell at a vendor or auction, even what Bag Buddy would keep | gold |
 
-- **Pouches** are many (the tab is a list you build): kits for a loadout or a purpose, e.g. a
-  leatherworking pouch for Crafting, bear tank gear for Dungeons & Raids, cat gear for Questing, a
-  PvP pouch. Packing takes a pouch out for its loadouts and puts it back for the others. A maker
-  helps in a few clicks: "What you wear now" (gear sets), "From a profession" (its tools and the
-  materials of recipes that still give skill), or empty (custom).
-- **The put-away kinds** are simpler: a list each, as is logical.
-- **Hoards** have an owner (whom you collect for): your other characters fill it with what they loot
-  and do not need, and a mailbox offers to send it (the one brain above).
-- **Contents**: two drop slots, one for the item itself, one for its category (all leather).
-- **Loadouts** (owner, 0.1.220): a loadout is the pockets switched on in it plus Bag Buddy's own
-  settings (free slots, consumable slots). Questing, Dungeons & Raids and Crafting are built in; you
-  can add your own (PvP, Fishing). Every kind can have many pockets. Each pocket's header carries the
-  loadouts' icons: click one to light it, the pocket lives in that loadout. No other cross rules.
-  A new Pouch lives in none until you tick one; the put-away kinds live in all (untick one by one).
-  A Pouch not living in the loadout goes back to the bank; a put-away pocket not living in it leaves
-  the item to Bag Buddy.
-- **Conflicts** (living pockets only): a pocket naming the item beats one naming its category; at the
-  same level a Pouch beats the put-away kinds (what you take, you carry). A Coffer only protects and
-  combines with any other.
-- One click: everything of a pocket into the bank, into the bags, or dissolve it. No sub-pockets: the
-  loadout ticks do that job.
-- In the bag view the pockets are discreet: a window beside the bags with tabs, a toggle (off by
-  default).
+- **Lists** are named by the player and can group a kit or purpose, such as a crafting kit.
+- **Send lists** choose one or more recipients. The mailbox offers to fill a letter, never to send it.
+- **Contents**: one full-width drop target; choose all variants of the item type, its Bag Buddy category, or the item's
+  type or subtype reported by the game. For gear, choose a factual level, item-level proximity,
+  explicit class restriction or player-assigned role instead. Unknown facts are not positive
+  matches and cannot authorize deletion. Show match, nonmatch or unknown for the dropped gear's
+  factual filters, and identify roles as player tags. A narrower item or subtype rule wins over a
+  broader type, including when both occur on one list. A saved character's lists use that character's
+  saved counts and tags; missing saved counts are unknown, not zero.
+- **Loadouts**: Questing, Dungeons & Raids and Crafting are built in. Carry and Bank lists show
+  their loadout icons. Send, Keep and Sell apply in every loadout.
+- **Conflicts**: an item rule beats a category rule; at the same specificity, an active Carry list
+  wins over put-away lists. Keep also protects the item.
 
-**Pockets are the only rule system** (owner, 0.1.216): they replace the Rules tab, group rules, item
-exceptions and the rule popup. Without a pocket Bag Buddy decides by itself. The consumable slot
+Retain the ribbon Rules home and compact submenus. A dungeon gear list starts as a Carry list active
+for Dungeons & Raids; its loadout icons remain editable. Review the saved-bank page's highlighted
+gear, choose the item types, then add them to a new or existing Carry list for that loadout. All
+copies of each chosen type follow the list. Further recipient filters are planned.
+
+**Lists are the only rule system**: they replace group rules, item exceptions and the old rule popup.
+Without a list Bag Buddy decides by itself. The consumable slot
 counts and your category order stay settings: they tune Bag Buddy's own choice, they are not rules.
 
 ## Clean-up (the hook for every player, both modes)
@@ -137,30 +146,105 @@ Questie's database is a dependency: set it on CurseForge with each release (READ
 and then that Questie is updated for the game's interface.
 
 ## Loot swap (both modes)
-When the bags are full, instead of "Inventory is full": "Swap it for <your cheapest item>?" with the
-reason on the item; one press throws it away and loots. With loot all (shift / auto loot): left what
-the mob has, a line, right what you would throw away for it. The best choice is preselected; OK,
-Cancel, or untick loot and the right side follows (loot one, throw one, skip the rest). No rules: the
-player thinks there. The same logic can be used elsewhere.
+When the bags are full, a companion beside the game's loot window shows the loot and what the player
+could throw away for it; the game's inventory-full warning stays. The worthwhile choices are
+preselected and can be unticked. **Delete and loot** warns that deletion is permanent and the loot
+may fail. It checks space and identities before each pair, then waits for the deletion and loot
+outcomes before considering the next pair. Cancel or close either window to stop.
 
 ## Swapping a bag (owner, 0.1.249: later; built in 0.1.335, BagSwap.lua)
-Changing a bag for another is a chore: empty it, swap it, fill the new one. Bag Buddy does it for
-you: drop the new bag on a bag slot (or pick "Swap this bag"), and it moves the old bag's items into
-your other bags if they fit, else into the bank (with the bank open, a bank bag can be swapped the
-same way), swaps the bag, then puts the items back. **It must work with only the bags** (no bank
-open): when the new bag is dropped on a slot away from the bank, the old bag's items go to the
-other bags as far as they fit, and Bag Buddy says what did not.
+Drop a new bag on one of Bag Buddy's carried-bag slots to replace a non-empty bag. It first plans
+space for every stack in the other bags, using the open character bank if needed. If all do not fit,
+nothing moves. It then verifies each exact item and the equipped bags, swaps the bag, brings back
+what it can from the bank and sorts the bags. It reports items left in the bank. Taking a non-empty
+bag off also requires a verified drag onto an empty bag slot; if the game clears the cursor before
+the addon's drop hook, Bag Buddy cannot safely take over that drop. The client behavior needs testing.
+
+Pack, sort, bag swapping, vendor sales, deletion, loot swapping and mail or trade filling cannot
+overlap. These operations stop on uncertain identities or outcomes; they never clear a cursor the
+player has picked up during a run. Their intentionally chained sorts start after the previous run
+releases control.
 
 ## The widget (full mode)
-Like a small quest tracker, not a phone widget: a terse to-do, priority colours as the quest log (red,
-yellow, green, grey), often empty. "Go to a bank and pack: few free slots", "Go and sell" (selling
+Like a small quest tracker, not a phone widget: a terse to-do, coloured by task type, often empty.
+"Go to a bank and pack: few free slots", "Go and sell" (selling
 first: more places to do it; the bank when the bags are full of useful things), "Scan the auction
 house: it has been a while" (in a city). Bag Buddy's own requests live here too (below).
 
+The widget uses colours by task type (pink for sending). Hovering its bottom-right
+handle expands a step tree upward, for example bank → Selling → auction → pack again. A small
+pointer-exit tolerance keeps it open while moving into the tree; it is not a tooltip. The narrow bar
+prioritizes the action; full names and amounts remain in the scrollable, screen-bounded tree and tooltip.
+
 ## Auction house
-Bag Buddy's own scan only; no code for other AH addons. The widget says when a scan is due. Full
-automation: the scan starts when you open the auction house, only when the price history is stale,
-and says to keep it open. Otherwise a button: secondary, not the red call to action.
+Bag Buddy's own scan only; no code for other auction addons. The widget says when a scan is due.
+A button in the auction companion starts the scan and shows waiting, progress and the server limit.
+Closing either window stops it. Incomplete or changed results, an unidentified market or a market
+change cancel the scan without replacing saved prices. Work is divided into small updates, and the
+results are checked again before an atomic save. Listings outside the selected price cluster and
+discarded days do not count towards the minimum sample; older scans without verified filtered counts
+contribute at most one listing per day. Prices are scoped to faction, ruleset and day; no automatic
+auction action.
+
+## Trade
+Beside the game's trade window, show only items for the current partner. A button fills trade slots;
+each pickup is checked and the link and count must be confirmed before the next item. Changed,
+incomplete or unconfirmed offers stop the run, without clearing the player's cursor. The player
+reviews and accepts the trade in the game. Never accept it for them. An optional requested
+price can be adjusted between the vendor value (zero for an unsellable item) and the filtered auction
+price. If either value is unknown for any item, or an item's auction price is below its vendor
+value, do not invent a range. The price is for the items fitting now, then for the confirmed items
+added by Bag Buddy, not the remaining stacks; changed prices must be reviewed before filling. It is
+not automatically entered or communicated; the player tells their partner. The partner and each
+displayed stack are checked again as the trade is filled.
+
+## Gear
+The live and saved bank can highlight equipment by class restrictions explicitly listed on the item, armor
+material and roles assigned by the player. Each
+filter accepts multiple selections; unknown data does not become a positive match. Role tags are
+stored for the selected character, not inferred from talents. The game's item-use API is not proof
+that equipment can be worn and is not offered as an equipability filter.
+Equipment is for the player to review: armor material, stats, role guesses or item-level difference
+alone never make it sale or deletion material. Known level and learnable-skill requirements may place
+it in the bank; a complete explicit class restriction can identify gear for another class. The
+optional ten-item-level proximity rule remains a filter, not an appraisal. Lists and role tags name
+an item type and apply to all its variants; item facts and comparisons use the exact item link.
+Bag and saved-bank tooltips compare raw item stats with the equipped item. The available item-stat
+API does not provide exact post-swap character effects, so no health, mana, critical strike,
+armor or avoidance changes are inferred. Show effective stats only if an API can calculate them exactly:
+no talent reading, score, build advice or personal story. Collection may consider an alt's or
+friend's class, level, multiple roles and professions. For an alt with explicitly selected roles,
+otherwise sale-eligible role-tagged gear naming their class and within their remembered level can be
+set aside; gear awaiting the player's own review is not sent automatically. This is not proof that
+the recipient can use it. A Send list recipient may also have an explicitly entered friend
+profile with a class, approximate level and several roles; it can be forgotten. Broader class
+usability and gear matching remain planned rather than guessed.
+
+## Cooperation
+
+Optional cooperation uses mail for gear and profession requests. The mailbox companion can prepare
+a plain-text request containing class, level and one chosen role, or one chosen profession, its rank and the materials
+of learned, non-grey recipes scanned for it, and review an
+opened request in a bounded, scrollable review. The recipient explicitly accepts each sender and purpose,
+separately per role and profession. Accepted snapshots can be viewed and revoked independently. Future
+profession updates require a new acceptance unless explicitly permitted for that character, sender and
+profession; even with permission, the player opens each letter and applies its update. The permission is
+revocable and does not apply to other professions or gear. Requests are never executable
+mail. No message is sent or acted upon automatically, and no data outside the accepted purpose is
+imported. An accepted profession request can direct its listed materials to that sender instead of
+selling them. An unscanned profession shares no guessed material list. Otherwise sale-eligible gear
+for an accepted role may be set aside when the player tagged that item for the role, its class restriction names the
+requester's class, and its required level does not exceed their stated level. This does not claim
+the recipient can use it; check usability. Broader gear matching remains planned. Several roles can be requested and approved separately;
+none is inferred from talents.
+Preparing a request or filling item mail requires a safe empty draft: never overwrite existing text,
+recipient, attachments, money or COD. The mailbox review separates what fits now from later items.
+A filling queue stops if the player edits its draft, the attachment set changes or a placement cannot
+be confirmed, and rechecks the destination, exact stack and current rules before each attachment.
+
+## Performance and consistency (planned audit)
+Measure large-bag sorting speed, CPU cost, consistent decisions across views, and UI proportions.
+Use bounded work and event-driven updates; do not trade safety for speed.
 
 ## The player's UI is theirs
 Bag Buddy never changes a game setting by itself. It asks with a widget quest ("turn off the game's
@@ -174,10 +258,6 @@ One look, built on the game's own UI. What we invent must look as if Blizzard ha
 
 ## Later: to consider after using it (owner, 0.1.352)
 Not for the first release. The owner uses the addon first, then decides whether these are wanted:
-- **Full automation** (see "Two modes"): the bank packs, the bags sort, a vendor sells by itself
-  after you have left the bags alone. Maybe not wanted at all.
 - **Your own loadouts** (PvP, Fishing) beside the three built in. Maybe not wanted at all.
-- **Collecting for your other characters** ("One brain"): what an alt loots and does not need goes
-  to its bank for a Send list. Not MVP: the Send lists do the job meanwhile.
 - **One click for a whole list**: all of it into the bank, into the bags, or dissolve it. Not MVP.
 - **"Try the full experience"** in Sidekick mode: the setup wizard. Not MVP.

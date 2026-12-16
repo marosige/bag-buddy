@@ -33,6 +33,65 @@ local base, wide                  -- the bank's own width (as the game sets it),
 local holders, buttons, bagSlots, loadouts = {}, {}, {}, {}
 local away                        -- a hidden parent for the game's bag windows while we show the bags
 local moved = {}                  -- the game's frames we gave that parent, and the parent they had
+local liveFilters = { classes = {}, armor = {}, roles = {} }
+local liveRevision = 0
+local liveEpoch, visit = 0, 0
+local active, original
+
+local function SavePoints(object, saveWidth)
+    if not (active and object and object.GetNumPoints and not original.points[object]) then return end
+    local saved = { points = {}, width = saveWidth and object:GetWidth() or nil }
+    for i = 1, object:GetNumPoints() do saved.points[i] = { object:GetPoint(i) } end
+    original.points[object] = saved
+end
+
+local function InvalidateLiveReview()
+    liveRevision = liveRevision + 1
+    ns.CloseDungeonReview()
+end
+
+local function ChangeLiveContext()
+    liveEpoch = liveEpoch + 1
+    InvalidateLiveReview()
+end
+
+function ns.RefreshBankGearMark(button, bag, slot)
+    local info = ns.BankOpen() and C_Container.GetContainerItemInfo(bag, slot)
+    local gear
+    if info and info.itemID then
+        local _, candidate = ns.BankGearMatch(info.itemID, info.hyperlink, ns.CharKey(), liveFilters)
+        gear = candidate
+    end
+    if gear and not button.bagBuddyGearMark then
+        local mark = button:CreateTexture(nil, "OVERLAY", nil, 6)
+        mark:SetAllPoints()
+        if not ns.SetAtlas(mark, "UI-QuestTitleHighlight") then mark:SetColorTexture(1, 0.82, 0, 0.25) end
+        button.bagBuddyGearMark = mark
+    end
+    if button.bagBuddyGearMark then button.bagBuddyGearMark:SetShown(gear and true or false) end
+end
+
+local function LiveGearEntries()
+    local entries, panel = {}, _G.BankPanel
+    if not (panel and panel:IsShown() and panel.EnumerateValidItems) then return entries end
+    local ok, iter, state, first = pcall(panel.EnumerateValidItems, panel)
+    if not ok then return entries end
+    for button in iter, state, first do
+        local bag = button.GetBankTabID and button:GetBankTabID()
+        local slot = button.GetContainerSlotID and button:GetContainerSlotID()
+        local info = bag and slot and C_Container.GetContainerItemInfo(bag, slot)
+        local gear
+        if info and info.itemID then
+            local _, candidate = ns.BankGearMatch(info.itemID, info.hyperlink, ns.CharKey(), liveFilters)
+            gear = candidate
+        end
+        if gear then
+            table.insert(entries, { itemID = info.itemID, link = info.hyperlink,
+                icon = info.iconFileID, quality = info.quality })
+        end
+    end
+    return entries
+end
 
 ---------------------------------------------------------------------------
 -- Your bags in the middle
@@ -278,14 +337,11 @@ local function Picker()
         GameTooltip:Show()
     end)
     pack:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- (owner, 0.1.327) greyed out until the packing and its sort are done
-    pack:SetScript("OnUpdate", function(self)
-        local busy = ns.PackBusy and ns.PackBusy() or false
-        if busy ~= self.busy then
-            self.busy = busy
-            self:SetEnabled(not busy)
-        end
-    end)
+    local function UpdatePack()
+        pack:SetEnabled(not ns.InventoryBusy())
+    end
+    ns.On("inventoryAction", UpdatePack)
+    UpdatePack()
     frame.pack = pack
     frame.LayoutPack = LayoutPack
     packArea:SetScript("OnSizeChanged", LayoutPack)
@@ -296,13 +352,12 @@ end
 -- The window
 ---------------------------------------------------------------------------
 
--- (owner, 0.1.304) what a vendor takes counts as free: selling empties it at once
 local function VendorSlots()
     local n = 0
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local e = ns.PlaceOf(bag, slot)
-            if e and e.place == "sell" and e.sellTo ~= "ah" then n = n + 1 end
+            if e and e.place == "sell" and e.sellTo == "vendor" then n = n + 1 end
         end
     end
     return n
@@ -311,7 +366,7 @@ end
 local function FreeText()
     local free, total = ns.FreeSlots()
     local vendor = VendorSlots()
-    frame.free:SetText(string.format("|cffffd100Free:|r %d / %d", free + vendor, total))
+    frame.free:SetText(string.format("|cffffd100Free:|r %d / %d", free, total))
     frame.freeHover.empty, frame.freeHover.vendor = free, vendor
     frame.freeHover:SetAllPoints(frame.free)
 end
@@ -330,7 +385,18 @@ local function Refresh()
     LayoutBagSlots()
     FreeText()
     frame.sell:Update()
+    frame.character:RefreshCharacter(nil)
     ns.RefreshBankBuddyTop()
+end
+
+local refreshPending = false
+local function QueueRefresh()
+    if refreshPending or not (frame and frame:IsVisible()) then return end
+    refreshPending = true
+    C_Timer.After(0.2, function()
+        refreshPending = false
+        Refresh()
+    end)
 end
 
 ns.RefreshBankBuddy = function()
@@ -344,7 +410,7 @@ end
 -- doubled) the width the game sets comes from its call; read from the frame only when it is not ours
 local widening
 local function Widen(given)
-    if widening then return end
+    if widening or not active then return end
     local w = tonumber(given) or tonumber((bank:GetWidth())) or 0
     if not wide or math.abs(w - wide) > 1 then base = w end
     if not base or base <= 0 then return end
@@ -358,29 +424,35 @@ local function Widen(given)
     -- the bank's own pieces that sat in its middle or on its right edge: back over its own part
     for _, region in ipairs({ bank:GetRegions() }) do
         if region.GetAtlas and region:GetAtlas() == "bank-divider" then
+            SavePoints(region)
             local scale = tonumber((region:GetScale())) or 1
             region:ClearAllPoints()
             region:SetPoint("BOTTOM", bank, "BOTTOMLEFT", base / 2 / scale, 220)
         end
     end
+    SavePoints(_G.BankItemSearchBox, true)
     if ns.PlaceBankSearch then ns.PlaceBankSearch(base) end
     local money = _G.BankPanel and _G.BankPanel.MoneyFrame
     if money then
+        SavePoints(money)
         money:ClearAllPoints()
         money:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", -3, 3)
     end
+    ns.UI.FitScreen(bank, original.scale, 80)
 end
 
 -- the bank's own page tabs under the pockets' kinds, a gap between (owner, 0.1.247): the game hangs
 -- its first one on the window's top right corner, the others on it
 local TAB_GAP = 32   -- (owner, 0.1.249: ours start 16 higher, the bank's stay where they were)
 BankTabsBelow = function()
+    if not active then return end
     local pool = bank.bankPageTabPool
     local last = frame and frame.pockets and frame.pockets.lastTab
     if not (pool and pool.EnumerateActive and last) then return end
     for tab in pool:EnumerateActive() do
         local _, relative = tab:GetPoint(1)
         if relative == bank then
+            SavePoints(tab)
             tab:ClearAllPoints()
             tab:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -TAB_GAP)
         end
@@ -389,6 +461,7 @@ end
 
 -- the title: Bank Buddy (owner: not changeable); our logo in the portrait ring
 local function Title()
+    if not active then return end
     local text = bank.GetTitleText and bank:GetTitleText() or bank.TitleText or _G.BankFrameTitleText
     if not text then return end
     local game = text:GetText()
@@ -409,9 +482,10 @@ local function PortraitTexture()
         or (bank.GetPortrait and bank:GetPortrait())
 end
 
--- (owner, 0.1.354) the icon you picked, else our logo; an icon goes into the ring as the game's own
+-- The chosen icon, or Bank Buddy's own icon.
 local function Portrait()
-    local icon = ns.db.bankIcon
+    if not active then return end
+    local icon = ns.db.bankIcon or "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
     if icon and bank.SetPortraitToAsset and pcall(bank.SetPortraitToAsset, bank, icon) then return end
     local tex = PortraitTexture()
     if tex and tex.SetTexture then
@@ -470,6 +544,39 @@ local function HideGameBags(on)
     end
 end
 
+local function RestoreBank()
+    if not active then return end
+    active = false
+    widening = true
+    if base then bank:SetWidth(base) end
+    bank:SetScale(original.scale)
+    bank:SetClampRectInsets((unpack or table.unpack)(original.clampInsets))
+    bank:SetClampedToScreen(original.clamped)
+    widening = false
+    for object, saved in pairs(original.points) do
+        object:ClearAllPoints()
+        for _, point in ipairs(saved.points) do object:SetPoint((unpack or table.unpack)(point, 1, 5)) end
+        if saved.width then object:SetWidth(saved.width) end
+    end
+    if original.sort then
+        original.sort:SetAlpha(original.sortAlpha)
+        original.sort:EnableMouse(original.sortMouse)
+    end
+    local tex = PortraitTexture()
+    if tex then
+        if original.portraitAtlas then
+            tex:SetAtlas(original.portraitAtlas)
+        else
+            tex:SetTexture(original.portrait)
+        end
+        if original.portraitCoords then
+            tex:SetTexCoord((unpack or table.unpack)(original.portraitCoords))
+        end
+    end
+    if bank.SetTitle and original.title then bank:SetTitle(original.title) end
+    original = nil
+end
+
 -- an inset like the bank's own (its border and the shadows along its edges)
 local function Inset(parent)
     local ok, inset = pcall(CreateFrame, "Frame", nil, parent, "NineSlicePanelTemplate")
@@ -488,6 +595,18 @@ local function Inset(parent)
     return inset
 end
 
+function ns.BrowseBankCharacter(key)
+    if not key or key == ns.CharKey() or not ns.BankOpen() then return end
+    if ns.PackBusy() or ns.InventoryBusy() then ns.Print("wait for the current inventory action to finish first."); return end
+    if not HideUIPanel then ns.Print("close the bank before viewing another character."); return end
+    InvalidateLiveReview()
+    ns.RememberBank()
+    HideUIPanel(_G.BankFrame)
+    if ns.BankOpen() then ns.Print("close the bank before viewing another character."); return end
+    HideGameBags(false)
+    ns.ShowItems(key, "char")
+end
+
 local function Create()
     local f = CreateFrame("Frame", "BagBuddyBankBuddy", bank)
     frame = f
@@ -498,13 +617,41 @@ local function Create()
     mid:SetPoint("TOPLEFT", 0, 0)
     mid:SetPoint("BOTTOMLEFT", 0, 0)
     mid:SetWidth(BAGS_W)
+    local character = ns.BankCharacterHeader(mid, ns.BrowseBankCharacter)
+    character:SetPoint("TOPLEFT", PAD, -2)
+    character:SetWidth(BAGS_W - 110)
+    character:RefreshCharacter(nil)
+    f.character = character
+    local filters = ns.UI.Button(mid, "Filters", 72, 22)
+    filters:SetPoint("TOPRIGHT", -PAD, -2)
+    filters:SetScript("OnClick", function(self)
+        local epoch, bankType, key = liveEpoch, ns.ActiveBankType(), ns.CharKey()
+        local function Current()
+            return f:IsShown() and ns.BankOpen() and liveEpoch == epoch
+                and ns.ActiveBankType() == bankType and ns.CharKey() == key
+        end
+        ns.BankGearFilterMenu(self, liveFilters, key, function()
+            InvalidateLiveReview()
+            ns.RefreshMarks()
+        end, function()
+            local entries = LiveGearEntries()
+            local revision = liveRevision
+            C_Timer.After(0, function()
+                local function ReviewCurrent() return Current() and revision == liveRevision end
+                if ReviewCurrent() then ns.OpenLiveDungeonReview(liveFilters, entries, ReviewCurrent) end
+            end)
+        end, Current)
+    end)
+    ns.UI.Tooltip(filters, { "Gear filters", "Highlight matching gear on this bank page. Class filters match only classes listed on the item." })
+    f.filters = filters
+    f:HookScript("OnHide", ChangeLiveContext)
     local inset = Inset(mid)
     inset:SetPoint("TOPLEFT", 0, -21)
     inset:SetPoint("BOTTOMRIGHT", 0, BAR)
     inset:SetFrameLevel(mid:GetFrameLevel())
     local label = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     label:SetText("Your bags")   -- (placed on the slots below, once they are there)
-    -- the eye: show what Pack Bags would move (the setting, Settings > At the bank)
+    -- the eye: show what Pack Bags would move
     -- (owner, 0.1.352: beside the window's title, it is about the whole window; placed by Title)
     local eye = CreateFrame("Button", nil, f)
     eye:SetSize(16, 16)
@@ -529,6 +676,11 @@ local function Create()
         GameTooltip:SetText("Show what Pack Bags moves")
         GameTooltip:AddLine(ns.db.showMoves and "On: a gold glow on what would go between your bags and the bank. Click: off."
             or "Off. Click: a gold glow on what would go between your bags and the bank.", 1, 1, 1, true)
+        if ns.db.showMoves then
+            GameTooltip:AddLine("Only planned moves glow; space or bank restrictions may leave items behind.", 1, 1, 1, true)
+            local note = ns.PackPreviewNote and ns.PackPreviewNote()
+            if note then GameTooltip:AddLine(note, 1, 0.6, 0.2, true) end
+        end
         GameTooltip:Show()
     end)
     eye:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -539,12 +691,13 @@ local function Create()
     f.free:SetPoint("BOTTOMRIGHT", label, "BOTTOMLEFT", BAGS_W - 2 * PAD, 1)
     f.freeHover = CreateFrame("Frame", nil, mid)
     f.freeHover:SetAllPoints(f.free)
+    f.freeHover:EnableMouse(true)
     f.freeHover:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Free bag slots")
         GameTooltip:AddDoubleLine("Empty", tostring(self.empty or 0), 1, 0.82, 0, 1, 1, 1)
         GameTooltip:AddDoubleLine("To sell at a vendor", tostring(self.vendor or 0), 1, 0.82, 0, 1, 1, 1)
-        GameTooltip:AddLine("A vendor empties those at once, so they count as free.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddDoubleLine("After selling", tostring((self.empty or 0) + (self.vendor or 0)), 1, 0.82, 0, 1, 1, 1)
         GameTooltip:Show()
     end)
     f.freeHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -599,19 +752,21 @@ local function Create()
         pcall(f.RegisterEvent, f, event)
     end
     f:SetScript("OnEvent", function(_, event)
+        if event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE" or event == "PLAYERBANKSLOTS_CHANGED" then
+            ChangeLiveContext()
+        end
         if event == "ITEM_LOCK_CHANGED" or event == "BAG_UPDATE_COOLDOWN" or event == "INVENTORY_SEARCH_UPDATE" then
             Update()
         elseif event == "PLAYER_MONEY" then
             f.sell:Update()
         else
-            Refresh()
+            QueueRefresh()
         end
     end)
     ns.On("placesChanged", function()
         if f:IsVisible() then
-            Preview()
-            Update()
-            f.sell:Update()
+            InvalidateLiveReview()
+            QueueRefresh()
         end
     end)
     ns.On("settings", function()
@@ -624,9 +779,8 @@ local function Create()
     end)
     ns.On("rulesChanged", function()
         if f:IsVisible() then
-            Preview()
-            Update()
-            ns.RefreshBankBuddyTop()
+            InvalidateLiveReview()
+            QueueRefresh()
         end
     end)
     return f
@@ -634,7 +788,7 @@ end
 
 function ns.OpenBankBuddy()
     bank = _G.BankFrame
-    if not bank then return end
+    if not (bank and ns.BankOpen()) then return end
     if not frame then
         local ok, err = pcall(Create)
         if not ok then
@@ -647,8 +801,44 @@ function ns.OpenBankBuddy()
         -- its size, ours follows
         hooksecurefunc(bank, "SetWidth", function(_, w) Widen(w) end)
         hooksecurefunc(bank, "SetSize", function(_, w) Widen(w) end)
-        if bank.RefreshPageTabs then hooksecurefunc(bank, "RefreshPageTabs", BankTabsBelow) end
+        if bank.RefreshPageTabs then
+            hooksecurefunc(bank, "RefreshPageTabs", function() BankTabsBelow(); ChangeLiveContext() end)
+        end
+        local panel = _G.BankPanel
+        if panel then
+            for _, method in ipairs({ "GenerateItemSlotsForSelectedTab", "Reset" }) do
+                if type(panel[method]) == "function" then hooksecurefunc(panel, method, ChangeLiveContext) end
+            end
+        end
+        if EventRegistry and EventRegistry.RegisterCallback then
+            for _, event in ipairs({ "BankPanelMixin.TriggerSetTabEffects", "BankPanelMixin.PageInfoChanged" }) do
+                EventRegistry:RegisterCallback(event, ChangeLiveContext, frame)
+            end
+        end
         bank:HookScript("OnShow", function() Portrait() Title() end)
+        bank:HookScript("OnHide", function()
+            visit = visit + 1
+            ChangeLiveContext()
+            HideGameBags(false)
+            RestoreBank()
+        end)
+        UIParent:HookScript("OnSizeChanged", function()
+            if active then ns.UI.FitScreen(bank, original.scale, 80) end
+        end)
+    end
+    if not active then
+        local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
+        local tex = PortraitTexture()
+        local title = bank.GetTitleText and bank:GetTitleText() or bank.TitleText or _G.BankFrameTitleText
+        original = { points = {}, scale = bank:GetScale(), sort = sort,
+            sortAlpha = sort and sort:GetAlpha(), sortMouse = sort and sort:IsMouseEnabled(),
+            portrait = tex and tex:GetTexture(), portraitAtlas = tex and tex:GetAtlas(),
+            portraitCoords = tex and { tex:GetTexCoord() }, title = title and title:GetText(),
+            clamped = bank:IsClampedToScreen(), clampInsets = { bank:GetClampRectInsets() } }
+        active = true
+        SavePoints(bank)
+        bank:SetClampRectInsets(-40, 40, 0, 0)
+        bank:SetClampedToScreen(true)
     end
     -- the game's sort button: Pack Bags is ours now (it stays in place, invisible and not clickable)
     local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
@@ -675,12 +865,24 @@ ns.On("loaded", function()
     local events = CreateFrame("Frame")
     events:RegisterEvent("BANKFRAME_OPENED")
     events:RegisterEvent("BANKFRAME_CLOSED")
+    for _, event in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do pcall(events.RegisterEvent, events, event) end
     events:SetScript("OnEvent", function(_, event)
         if event == "BANKFRAME_OPENED" then
+            visit = visit + 1
+            local currentVisit = visit
+            ns.CloseBankView()
             -- after the game has opened its bank (and its bags)
-            C_Timer.After(0, ns.OpenBankBuddy)
-        else
+            C_Timer.After(0, function()
+                if visit == currentVisit and ns.BankOpen() then ns.OpenBankBuddy() end
+            end)
+        elseif event == "BANKFRAME_CLOSED" then
+            visit = visit + 1
+            ChangeLiveContext()
             HideGameBags(false)
+            if frame then frame:Hide() end
+            RestoreBank()
+        elseif active then
+            ns.UI.FitScreen(bank, original.scale, 80)
         end
     end)
 end)

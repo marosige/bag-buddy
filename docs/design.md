@@ -37,7 +37,7 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 | Class reagents (runes, candles, shards, seeds, poisons ...) and ammo | Bags for your class, Sell for others |
 | Crafting tools (blacksmith hammer, spanners, runed rods, Philosopher's Stone, Flint and Tinder for the campfire kits) | Bank, Bags in the Crafting loadout, if it is your profession; else Sell |
 | Quest items | Bags (the Quest Items to Throw Away tab finds the ones you no longer need) |
-| Weapons and armor | Sell only when clearly not for you (see below); Bank if your level is too low or the skill not learned yet; else Bags (to check, top left) |
+| Weapons and armor | Review in Bags; Bank for a known level or skill requirement; a complete class restriction can identify gear for another class |
 | Recipes | Bags if you can learn it now, Bank if your skill is too low, else Sell |
 | Materials (cloth, leather, ore, herbs ...) | Bank (Bags in the Crafting loadout) if one of your professions uses it (and, once you opened its window, still gets skill points from it), else Sell |
 | Reagents of your camp recipes (and what you make those from) | Camp materials: needed for crafting only, so in the bank (all in the bags in the Crafting loadout; you can set an amount to carry) |
@@ -69,9 +69,9 @@ to tomorrow (kept within the days' range). Fewer than 3 auctions seen: no price,
 it. Tooltips show it as two lines of their own in place of the game's "Sell Price:" (name left, money right): "Vendor:" and "Auction:" (what you get after the cut), for the whole stack ("Auction x5:"), with Shift for one item;
 the Rules tab's item tooltips show both.
 
-A weapon type you have not learned but your class can (a druid and polearms) waits in the bank while it is no worse than what you wear; learn the skill and it is judged like any other weapon.
+A weapon type you have not learned but your class can (a druid and polearms) waits in the bank; learn the skill and it is reviewed like any other weapon.
 
-Gear is sold only when it is clearly not for you (you cannot use or learn it, wrong stats, or ten item levels below what you wear with no effect of its own). Anything you could argue about stays in your bags, top left, with "Check if it's better."
+Equipment is not sold or offered for deletion merely because of its armor material, stats or item-level difference. Inspect factual raw comparisons and decide yourself. The ten-level proximity rule is an optional filter.
 
 ## Three loadouts
 

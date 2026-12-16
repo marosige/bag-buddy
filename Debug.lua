@@ -69,17 +69,21 @@ end
 
 -- every item (bags, and the bank: open now or as last seen) with each loadout's verdict
 local function Items()
-    local bags, bankOpen = ns.CarriedBags(), ns.BankOpen()
-    if bankOpen then
-        local types = Enum and Enum.BankType or {}
-        for _, t in ipairs({ types.Character, types.Account }) do
-            for _, b in ipairs(ns.BankBags(t)) do table.insert(bags, b) end
-        end
+    local bankOpen = ns.BankOpen()
+    local initial, status = ns.DecisionEntries()
+    local remembered = false
+    for _, live in pairs(status) do
+        if not live and ns.RememberedBank() then remembered = true; break end
     end
-    local remembered = not bankOpen and ns.RememberedBank() or nil
     local slots, facts, order = {}, {}, {}
     for _, l in ipairs(ns.LOADOUTS) do
-        for _, e in ipairs(ns.Evaluate(bags, ns.Context(l.key), remembered)) do
+        local entries = {}
+        for _, original in ipairs(initial) do
+            local e = {}
+            for k, v in pairs(original) do e[k] = v end
+            table.insert(entries, e)
+        end
+        for _, e in ipairs(ns.Decide(entries, ns.Context(l.key))) do
             local key = e.bag .. ":" .. e.slot
             local rec = slots[key]
             if not rec then
@@ -105,7 +109,7 @@ local function Items()
             end
         end
     end
-    return { bankOpen = bankOpen, bankRemembered = remembered ~= nil, slots = order, facts = facts }
+    return { bankOpen = bankOpen, bankRemembered = remembered, slots = order, facts = facts }
 end
 
 function ns.DebugDump()

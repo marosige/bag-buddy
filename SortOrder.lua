@@ -35,12 +35,15 @@ function ns.GroupList()
 end
 
 -- rank of a group: smaller sorts first
-function ns.GroupRank(group)
+function ns.GroupRanks()
+    local ranks = {}
+    for i, key in ipairs(ns.GroupList()) do ranks[key] = i end
+    return ranks
+end
+
+function ns.GroupRank(group, ranks)
     local key = ns.GROUP[group] and (ns.GROUP[group].orderAs or group) or "other"
-    for i, k in ipairs(ns.GroupList()) do
-        if k == key then return i end
-    end
-    return 99
+    return (ranks or ns.GroupRanks())[key] or 99
 end
 
 -- swaps two groups' places

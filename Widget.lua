@@ -1,6 +1,6 @@
 --[[
 Bag Buddy - the widget (docs/vision.md, "The widget"; full mode). Like a small quest tracker, not a
-phone widget: a terse to-do in the quest log's colours (red, orange, yellow, green, grey), often empty.
+phone widget: a terse to-do coloured by task type, often empty.
 It sits left of the game's backpack button, where the bag slots were: with the widget on, the game's
 four bag slots, the reagent bag's and the keyring's are out of sight and take no clicks (owner,
 0.1.306: only the backpack; your bags are in the bag window's "Show bag slots"). Always there: "All
@@ -24,6 +24,7 @@ local SCAN_OLD = 3 * 24 * 3600    -- an auction scan older than this is stale
 local COLOURS = {
     red = { 1, 0.1, 0.1 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 0.82, 0 },
     green = { 0.25, 0.75, 0.25 }, grey = { 0.6, 0.6, 0.6 },
+    pink = { 1, 0.55, 0.75 }, blue = { 0.45, 0.75, 1 },
 }
 local GAME_COLOUR = { red = "impossible", orange = "verydifficult", yellow = "difficult",
     green = "standard", grey = "trivial" }
@@ -33,6 +34,25 @@ local function Colour(key)
     if game and game.r then return game.r, game.g, game.b end
     local c = COLOURS[key] or COLOURS.yellow
     return c[1], c[2], c[3]
+end
+
+local function TaskColour(task)
+    if task.key:match("^send:") then return "pink" end
+    if task.key == "bank" or task.key == "packed" or task.key == "repack" then return "blue" end
+    if task.key == "sell" or task.key == "auction" or task.key == "auctionrun" then return "orange" end
+    return task.colour
+end
+
+function ns.WidgetSteps(task)
+    if task.key == "auctionrun" then
+        return { "At the bank: pack for Selling", "At the auction house: sell the items",
+            "At the bank: pack your bags again" }
+    end
+    if task.key:match("^send:") and task.place == "bank" then
+        return { "At the bank: pack for Sending", "At the mailbox: fill a letter",
+            "Review it and press Send", "At the bank: pack your bags again" }
+    end
+    return {}
 end
 
 local function Days(seconds)
@@ -83,6 +103,28 @@ local function Coins(copper)
 end
 ns.WidgetCoins = Coins
 
+local function FullCoins(copper)
+    if not copper or copper <= 0 then return "" end
+    return "  |cffffffff" .. ns.Money(copper) .. "|r"
+end
+
+local ACTION = {
+    sell = "Sell", auction = "Auction", auctionrun = "Bank", bank = "Bank",
+    packed = "Bank", repack = "Pack", discard = "Review", room = "Clean",
+    scan = "Scan", library = "Books", librarybank = "Bank", combined = "Setup", done = "All set",
+}
+
+function ns.WidgetFit(task, width, measure)
+    local action = ACTION[task.key]
+    if task.key:match("^send:") then action = task.place == "bank" and "Bank" or "Send" end
+    if task.key == "auctionrun" and task.short and task.short:match("^Pack") then action = "Pack" end
+    action = action or "Setup"
+    for _, text in ipairs({ task.text, task.short or task.text, action }) do
+        if measure(text) <= width then return text end
+    end
+    return action
+end
+
 local PACKED_FOR_TOWN = { craft = "Crafting", sell = "Selling", mail = "Sending" }
 
 function ns.WidgetTasks(s)
@@ -97,6 +139,7 @@ function ns.WidgetTasks(s)
     if packed and not here.bank then
         Add({ key = "packed", colour = "red", place = "bank",
             text = "Packed for " .. packed .. ": back to a bank",
+            short = "Back to a bank",
             tip = "You left town with your bags packed for " .. packed .. ". What you take out questing or into "
                 .. "dungeons is in the bank: go back and pack for Questing or Dungeons & Raids." })
     elseif (s.packedFor == "sell" and vendor + ah == 0) or (s.packedFor == "mail" and (s.sendCarried or 0) == 0) then
@@ -104,6 +147,7 @@ function ns.WidgetTasks(s)
         local what = s.packedFor == "sell" and "All sold" or "All sent"
         Add({ key = "repack", colour = "orange", place = "bank",
             text = what .. ": pack your bags again",
+            short = "Pack your bags again",
             tip = "Your bags are still packed for " .. packed .. ". At the bank, pick Questing or Dungeons & Raids "
                 .. "and press Pack Bags: what you take out comes back into your bags." })
     end
@@ -114,21 +158,25 @@ function ns.WidgetTasks(s)
         if vendor > 0 and s.at ~= "vendor" then
             table.insert(ways, { key = "sell", place = "vendor",
                 text = full and "Bags full: go and sell" or "Go and sell: few free slots",
+                short = full and "Bags full: sell" or "Sell: bags nearly full",
                 tip = items(vendor) .. " things for a vendor. Any vendor will do." })
         end
         if ah > 0 and s.at ~= "auction" then
             table.insert(ways, { key = "auction", place = "auction",
                 text = full and "Bags full: sell at the auction house" or "Sell at the auction house: few free slots",
+                short = full and "Bags full: auction" or "Auction: bags nearly full",
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
         if s.bank > 0 and s.at ~= "bank" then
             table.insert(ways, { key = "bank", place = "bank",
                 text = full and "Bags full: go to a bank" or "Go to a bank and pack: few free slots",
+                short = full and "Bags full: bank" or "Bank: bags nearly full",
                 tip = items(s.bank) .. " things for the bank. Pack Bags puts them away." })
         end
         if s.discard > 0 then
             table.insert(ways, { key = "discard", open = "cleanup",
                 text = "Throw away " .. Plural(s.discard, "finished quest item", "finished quest items"),
+                short = "Review quest items: " .. s.discard,
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
         local pick
@@ -144,6 +192,7 @@ function ns.WidgetTasks(s)
         if s.discard > 0 then
             Add({ key = "discard", colour = "yellow", open = "cleanup",
                 text = "Throw away " .. Plural(s.discard, "finished quest item", "finished quest items"),
+                short = "Review quest items: " .. s.discard,
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
         if s.bank > 0 and here.bank and s.at ~= "bank" then
@@ -152,8 +201,8 @@ function ns.WidgetTasks(s)
         end
         if vendor > 0 and s.at ~= "vendor" and (here.vendor or vendor >= MANY_TO_SELL) then
             Add({ key = "sell", colour = "green", place = "vendor",
-                text = (here.vendor and "Sell at a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor")
-                    .. Coins(s.sellMoney),
+                text = here.vendor and "Sell at a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
+                short = "Sell: " .. Plural(vendor, "item", "items"), value = FullCoins(s.sellMoney),
                 tip = items(vendor) .. " things for a vendor." })
         end
         -- (owner, 0.1.321) what waits in the bank for the auction house: two steps, one line. Pack
@@ -164,14 +213,17 @@ function ns.WidgetTasks(s)
             local all = banked + ah
             Add({ key = "auctionrun", colour = low and "grey" or "green", place = "bank",
                 text = (s.at == "bank" and "Pack for Selling: " or "Bank, then auction: ")
-                    .. Plural(all, "item", "items") .. MoodText(s.ahMood) .. Coins((s.sellAHMoney or 0) + (s.bankAHMoney or 0)),
+                    .. Plural(all, "item", "items") .. MoodText(s.ahMood),
+                short = (s.at == "bank" and "Pack for Selling: " or "Bank, then auction: ") .. all,
+                value = FullCoins((s.sellAHMoney or 0) + (s.bankAHMoney or 0)),
                 tip = "1. At the bank: pick Selling and press Pack Bags. It takes out "
                     .. Plural(banked, "item", "items") .. " for the auction house.\n2. At the auction house: sell them"
                     .. (ah > 0 and (" and the " .. ah .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) })
         elseif ah > 0 and here.auction and s.at ~= "auction" then
             -- (owner, 0.1.313) whether it is a good time for it, from the scans
             Add({ key = "auction", colour = low and "grey" or "green", place = "auction",
-                text = "Sell at auction: " .. Plural(ah, "item", "items") .. MoodText(s.ahMood) .. Coins(s.sellAHMoney),
+                text = "Sell at auction: " .. Plural(ah, "item", "items") .. MoodText(s.ahMood),
+                short = "Auction: " .. Plural(ah, "item", "items"), value = FullCoins(s.sellAHMoney),
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
     end
@@ -182,12 +234,14 @@ function ns.WidgetTasks(s)
             if carried > 0 then
                 Add({ key = "send:" .. p.name, colour = "green", place = "mail",
                     text = "At a mailbox: " .. Plural(carried, "item", "items") .. " for " .. p.name,
-                    tip = "Bag Buddy fills the letter when you open a mailbox."
+                    short = "Send: " .. Plural(carried, "item", "items"),
+                    tip = "At a mailbox, use Fill letter, then review and send it yourself."
                         .. (banked > 0 and ("\n" .. Plural(banked, "more waits", "more wait") .. " in the bank: pack for Sending to send them together.") or "") })
             else
                 Add({ key = "send:" .. p.name, colour = "green", place = "bank",
                     text = "Bank, then mailbox: " .. Plural(banked, "item", "items") .. " for " .. p.name,
-                    tip = "1. At the bank: pick Sending and press Pack Bags. It takes them out.\n2. At a mailbox: Bag Buddy fills the letter." })
+                    short = "Bank, then send: " .. banked,
+                    tip = "1. At the bank: pick Sending and press Pack Bags. It takes them out.\n2. At a mailbox: use Fill letter, then review and send it yourself." })
             end
         end
     end
@@ -195,18 +249,20 @@ function ns.WidgetTasks(s)
         Add({ key = "scan", colour = "grey", place = "auction",
             text = s.scanAge and ("Scan the auction house: " .. Days(s.scanAge) .. " old") or "Scan the auction house",
             tip = s.scanAge and "Prices change: a new scan keeps selling right."
-                or "Bag Buddy knows no prices here yet. Scan Prices is beside the auction house's money." })
+                or "Bag Buddy knows no prices here yet. Use Scan Prices in the auction companion window." })
     end
     -- (owner, 0.1.350) in the librarian's city: hand in the books you carry, take out the banked ones
     local lib = s.library
     if lib and (lib.bags or 0) > 0 then
         Add({ key = "library", colour = "green",
             text = "Hand in " .. Plural(lib.bags, "library book", "library books") .. " to " .. lib.name,
+            short = "Library books: " .. lib.bags,
             tip = lib.name .. " is here in " .. lib.city .. ": hand them in there." })
     end
     if lib and (lib.bank or 0) > 0 then
         Add({ key = "librarybank", colour = "green", place = "bank",
             text = "Bank, then library: " .. Plural(lib.bank, "book", "books") .. " for " .. lib.name,
+            short = "Bank, then library: " .. lib.bank,
             tip = "1. At the bank: \"Take them out\" when Bag Buddy asks, then Pack Bags.\n2. Hand them in to "
                 .. lib.name .. " here in " .. lib.city .. "." })
     end
@@ -472,9 +528,8 @@ local function State()
     local carried = ns.CarriedBags()
     local mine = {}
     for _, b in ipairs(carried) do mine[b] = true end
-    local discard = ns.DiscardSet()
+    local entries, discard = ns.DecisionSnapshot()
     local ahItems = {}
-    local entries = ns.Evaluate(carried, nil, ns.RememberedBank())
     for _, e in ipairs(entries) do
         if not mine[e.bag] then
             -- the remembered bank: what waits there for the auction house
@@ -530,7 +585,7 @@ local function EvenLines()
     end
 end
 
-local widget, lines = nil, {}
+local widget, bankButton, lines = nil, nil, {}
 local Tiles   -- (below)
 
 local function Line(i)
@@ -550,7 +605,7 @@ local function Line(i)
     b:SetScript("OnEnter", function(self)
         if not self.task then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(self.task.text, Colour(self.task.colour))
+        GameTooltip:SetText(self.task.text .. (self.task.value or ""), Colour(TaskColour(self.task)))
         GameTooltip:AddLine(self.task.tip, 1, 1, 1, true)
         EvenLines()
         GameTooltip:Show()
@@ -558,7 +613,7 @@ local function Line(i)
     end)
     b:SetScript("OnLeave", function(self)
         GameTooltip:Hide()
-        if self.task then self.text:SetTextColor(Colour(self.task.colour)) end
+        if self.task then self.text:SetTextColor(Colour(TaskColour(self.task))) end
     end)
     b:SetScript("OnClick", function(self, mouse)
         local t = self.task
@@ -593,6 +648,52 @@ local function SlotButtons()
         if _G[name] then table.insert(list, _G[name]) end
     end
     return list
+end
+
+local function BankButton()
+    if bankButton or not _G.MainMenuBarBackpackButton then return end
+    bankButton = CreateFrame("Button", "BagBuddyBankButton", _G.MainMenuBarBackpackButton)
+    bankButton:SetSize(30, 30)
+    bankButton.active = bankButton:CreateTexture(nil, "BACKGROUND")
+    bankButton.active:SetPoint("TOPLEFT", -3, 3)
+    bankButton.active:SetPoint("BOTTOMRIGHT", 3, -3)
+    bankButton.active:SetColorTexture(1, 0.82, 0, 0.7)
+    bankButton.active:Hide()
+    bankButton:SetNormalTexture("Interface\\AddOns\\BagBuddy\\bankbuddy.tga")
+    bankButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    bankButton:SetScript("OnClick", function()
+        if ns.BankOpen() then
+            ns.CloseBankView()
+            ns.OpenBankBuddy()
+        else
+            ns.ToggleBankView()
+        end
+    end)
+    bankButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Bank Buddy")
+        GameTooltip:AddLine(ns.BankOpen() and "Your bank is open." or "View your last saved bank and edit your lists.",
+            1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    bankButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function AnchorBankButton(widgetOn)
+    BankButton()
+    if not bankButton then return end
+    local anchor = _G.MainMenuBarBackpackButton
+    if not widgetOn then
+        local left = anchor:GetLeft()
+        for _, b in ipairs(SlotButtons()) do
+            local x = b:IsShown() and b:GetLeft()
+            if x and (not left or x < left) then anchor, left = b, x end
+        end
+    end
+    bankButton:ClearAllPoints()
+    bankButton:SetPoint("RIGHT", anchor, "LEFT", -2, 0)
+    bankButton:SetAlpha(ns.BankOpen() and 1 or 0.8)
+    bankButton.active:SetShown(ns.BankOpen())
 end
 
 local hidden
@@ -644,12 +745,12 @@ end
 local GAP = 8
 local function Anchor(height)
     widget:ClearAllPoints()
-    local backpack = _G.MainMenuBarBackpackButton
+    local backpack = bankButton or _G.MainMenuBarBackpackButton
     local width = WIDTH
     if backpack and backpack:IsVisible() then
         local right = tonumber((backpack:GetLeft()))
         local left = SlotsLeft()
-        if left and right and right - left > 120 then width = right - left - GAP end
+        if left and right then width = math.max(100, right - left - GAP) end
         local h = tonumber((backpack:GetHeight())) or 0
         widget:SetSize(width, math.max(height, h))
         widget:SetPoint("BOTTOMRIGHT", backpack, "BOTTOMLEFT", -GAP, 0)
@@ -672,10 +773,54 @@ end
 local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do",
     tip = "Your bags are in order. Bag Buddy says here when they need something." }
 
+local function RefreshTree(tasks)
+    local tree = widget.tree
+    local content = tree.scroll.content
+    local width = math.max(1, (tonumber((widget:GetWidth())) or WIDTH) - 24)
+    tree:SetWidth(width + 24)
+    content:SetWidth(width)
+    local top = tonumber((widget:GetTop())) or 0
+    local scale = (tonumber((widget:GetEffectiveScale())) or 1) / (tonumber((UIParent:GetEffectiveScale())) or 1)
+    local screenHeight = tonumber((UIParent:GetHeight())) or 600
+    local room = math.max(1, (screenHeight - top * scale - 8) / scale)
+    local n = 0
+    local y = 8
+    local function Add(text, colour, indent)
+        n = n + 1
+        local line = tree.lines[n]
+        if not line then
+            line = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            line:SetJustifyH("LEFT")
+            line:SetJustifyV("TOP")
+            line:SetWordWrap(true)
+            line:SetNonSpaceWrap(true)
+            tree.lines[n] = line
+        end
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", content, "TOPLEFT", 4 + indent, -y)
+        line:SetWidth(math.max(1, width - indent - 8))
+        line:SetHeight(0)
+        line:SetText(text)
+        line:SetTextColor(Colour(colour))
+        line:Show()
+        local height = math.max(LINE_H, tonumber((line:GetStringHeight())) or LINE_H)
+        line:SetHeight(height)
+        y = y + height
+    end
+    for _, task in ipairs(tasks) do
+        Add("- " .. task.text .. (task.value or ""), TaskColour(task), 0)
+        for i, step in ipairs(ns.WidgetSteps(task)) do Add(i .. ". " .. step, "grey", 12) end
+    end
+    for i = n + 1, #tree.lines do tree.lines[i]:Hide() end
+    content:SetHeight(y + 8)
+    tree:SetHeight(math.min(room, y + 16))
+end
+
 function ns.RefreshWidget()
     if not widget then return end
     local on = ns.db.showWidget ~= false
     GameSlots(on)
+    AnchorBankButton(on)
     widget:SetShown(on)
     if not on then return end
     local tasks = ns.WidgetTasks(State())
@@ -692,18 +837,24 @@ function ns.RefreshWidget()
         local t = tasks[i]
         local b = Line(i)
         b.task = t
-        b.text:SetText(t.text)
-        b.text:SetTextColor(Colour(t.colour))
+        b.text:SetTextColor(Colour(TaskColour(t)))
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", widget, "TOPLEFT", 4, -top - (i - 1) * LINE_H)
-        -- (the last line leaves room for the "+N")
-        b:SetPoint("RIGHT", widget, "RIGHT", (i == shown and #rest > 0) and -30 or -4, 0)
+        b:SetPoint("RIGHT", widget, "RIGHT", i == shown and -30 or -4, 0)
+        local width = math.max(0, (tonumber((widget:GetWidth())) or WIDTH) - 4 - (i == shown and 30 or 4) - 14)
+        local function Measure(text)
+            b.text:SetText(text)
+            local unbounded = b.text.GetUnboundedStringWidth and b.text:GetUnboundedStringWidth()
+            return tonumber(unbounded) or tonumber((b.text:GetStringWidth())) or math.huge
+        end
+        b.text:SetText(ns.WidgetFit(t, width, Measure))
         b:Show()
     end
     for i = shown + 1, #lines do lines[i]:Hide() end
-    widget.more.rest, widget.more.all = rest, tasks
-    widget.more.text:SetText("+" .. #rest)
-    widget.more:SetShown(#rest > 0)
+    widget.more.text:SetText(#rest > 0 and ("+" .. #rest) or "^")
+    widget.more:Show()
+    widget.tasks = tasks
+    if widget.tree:IsShown() then RefreshTree(tasks) end
 end
 
 local pending
@@ -732,25 +883,84 @@ local function Create()
     border:SetPoint("TOPLEFT", -8, 8)
     border:SetPoint("BOTTOMRIGHT", 8, -8)
     if not ns.SetAtlas(border, "UI-HUD-ActionBar-Frame") then border:Hide() end
-    -- "+N": the tasks that did not fit
+    local tree = CreateFrame("Frame", nil, widget)
+    tree:SetPoint("BOTTOMRIGHT", widget, "TOPRIGHT", 0, 0)
+    tree:SetWidth(WIDTH)
+    tree:SetFrameStrata(widget:GetFrameStrata())
+    tree:SetFrameLevel((tonumber((widget:GetFrameLevel())) or 60) + 10)
+    tree:EnableMouse(true)
+    tree.lines = {}
+    local treeBack = tree:CreateTexture(nil, "BACKGROUND")
+    treeBack:SetAllPoints()
+    treeBack:SetColorTexture(0.08, 0.07, 0.05, 0.98)
+    tree:Hide()
+    widget.tree = tree
     local more = CreateFrame("Button", nil, widget)
     more:SetSize(26, LINE_H)
     more:SetPoint("BOTTOMRIGHT", -2, 3)
     more:SetFrameLevel((tonumber((widget:GetFrameLevel())) or 60) + 2)
     more.text = more:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     more.text:SetPoint("RIGHT", -2, 0)
-    more:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-        GameTooltip:SetText("Bag Buddy ToDo")
-        for _, t in ipairs(self.all or {}) do
-            local r, g, b = Colour(t.colour)
-            GameTooltip:AddLine("- " .. t.text, r, g, b, false)   -- (owner, 0.1.330: wide, one line each)
+    local generation, leaveTimer = 0, nil
+    local function CancelLeave()
+        if leaveTimer then leaveTimer:Cancel(); leaveTimer = nil end
+    end
+    local function Near(f)
+        if not GetCursorPosition then return false end
+        local x, y = GetCursorPosition()
+        local scale = tonumber((f:GetEffectiveScale())) or 1
+        local left, right = tonumber((f:GetLeft())), tonumber((f:GetRight()))
+        local bottom, top = tonumber((f:GetBottom())), tonumber((f:GetTop()))
+        if not (x and y and scale > 0 and left and right and bottom and top) then return false end
+        x, y = x / scale, y / scale
+        return x >= left - 3 and x <= right + 3 and y >= bottom - 3 and y <= top + 3
+    end
+    local LeaveTree
+    local function OpenTree()
+        generation = generation + 1
+        CancelLeave()
+        local wasShown = tree:IsShown()
+        if not tree.scroll then
+            tree.scroll = ns.UI.Scroll(tree, WIDTH - 24)
+            tree.scroll:SetPoint("TOPLEFT", 4, -4)
+            tree.scroll:SetPoint("BOTTOMRIGHT", -18, 4)
+            tree.scroll:EnableMouseWheel(true)
+            tree.scroll:SetScript("OnMouseWheel", function(self, delta)
+                local offset = (tonumber((self:GetVerticalScroll())) or 0) - delta * 36
+                local range = tonumber((self:GetVerticalScrollRange())) or 0
+                self:SetVerticalScroll(math.max(0, math.min(range, offset)))
+            end)
+            tree.scroll:SetScript("OnEnter", function() generation = generation + 1; CancelLeave() end)
+            tree.scroll:SetScript("OnLeave", function() LeaveTree() end)
         end
-        EvenLines()
-        GameTooltip:Show()
-    end)
-    more:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    more:Hide()
+        tree:Show()
+        RefreshTree(widget.tasks or { ALL_SET })
+        if not wasShown then tree.scroll:SetVerticalScroll(0) end
+    end
+    LeaveTree = function()
+        generation = generation + 1
+        CancelLeave()
+        local current = generation
+        local function Check()
+            leaveTimer = nil
+            if current ~= generation or not tree:IsShown() then return end
+            if widget:IsMouseOver() or tree:IsMouseOver() then return end
+            if Near(widget) or Near(tree) then
+                leaveTimer = C_Timer.NewTimer(0.1, Check)
+            else
+                tree:Hide()
+            end
+        end
+        leaveTimer = C_Timer.NewTimer(0.25, Check)
+    end
+    more:SetScript("OnEnter", OpenTree)
+    more:SetScript("OnLeave", LeaveTree)
+    tree:SetScript("OnEnter", OpenTree)
+    tree:SetScript("OnLeave", LeaveTree)
+    tree:HookScript("OnHide", function() generation = generation + 1 CancelLeave() end)
+    widget:EnableMouse(true)
+    widget:HookScript("OnLeave", LeaveTree)
+    widget:HookScript("OnHide", function() generation = generation + 1 CancelLeave() tree:Hide() end)
     widget.more = more
     -- an opaque floor in the stone's colour (the bar must not show through), the stone on it
     local floor = widget:CreateTexture(nil, "BACKGROUND", nil, -4)
@@ -772,6 +982,7 @@ ns.On("loaded", function()
     Create()
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "BAG_SLOT_FLAGS_UPDATED", "BAG_UPDATE_DELAYED",
+        "ADDON_LOADED",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
@@ -779,6 +990,7 @@ ns.On("loaded", function()
     events:SetScript("OnEvent", function(_, event)
         local place = PLACES[event]
         if place ~= nil then at = place or nil end
+        if event == "BANKFRAME_OPENED" then ns.CloseBankView() end
         Soon()
     end)
     ns.On("placesChanged", Soon)

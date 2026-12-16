@@ -12,6 +12,7 @@ local ADDON, ns = ...
 
 -- the game's bank window (Camelot): 480 wide, 460 high up to six rows, one row more = 47 higher
 local WIDTH, HEIGHT, ROW_H, MIN_ROWS = 480, 460, 47, 6
+local GAP, POCKETS_W = 40, 300
 local COLUMNS, PER_PAGE = 8, 88
 local SIZE, STEP, LEFT, TOP = 37, 50, 47, 63
 local PAGE_ICONS = {
@@ -20,10 +21,145 @@ local PAGE_ICONS = {
     warband = { "Interface\\Icons\\UI_Warbands" },
     bags = { "Interface\\Icons\\INV_Misc_Bag_08" },
 }
-local window
+local window, dungeonReview
+local viewRevision, viewEpoch = 0, 0
 -- whose items (a character key, nil = you), which place, which page
-local view = { which = "char", page = 1 }
+local view = { which = "char", page = 1, filters = { classes = {}, armor = {}, roles = {} } }
 local Fill
+
+local function CharacterLabel(c)
+    local label = ns.CharText and ns.CharText(c) or c.name
+    return label .. (c.level and (" |cff999999" .. c.level .. "|r") or "")
+end
+
+function ns.BankCharacterHeader(parent, selectCharacter)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(320, 24)
+    button.text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    button.text:SetPoint("LEFT")
+    button.text:SetPoint("RIGHT", button, "RIGHT", -18, 0)
+    button.text:SetJustifyH("LEFT")
+    button.text:SetWordWrap(false)
+    button.arrow = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    button.arrow:SetPoint("RIGHT")
+    button.arrow:SetText("|cffaaaaaa\226\150\190|r")
+    function button:RefreshCharacter(key)
+        local me = ns.CharKey()
+        local other = key and key ~= me
+        local character = ns.db.chars and ns.db.chars[key or me] or {}
+        local _, class = UnitClass("player")
+        local name = other and (character.name or key:match("^(.-)%-") or key) or ns.FullName()
+        local text = CharacterLabel({ name = name, class = not other and class or character.class,
+            level = (not other and UnitLevel and UnitLevel("player")) or character.level })
+        local others = ns.OtherCharacters()
+        local hasOthers = #others > 0
+        local signature, choices = { key or me, text }, {}
+        for _, c in ipairs(others) do
+            table.insert(choices, c.key .. "\001" .. CharacterLabel(c))
+        end
+        table.sort(choices)
+        for _, choice in ipairs(choices) do table.insert(signature, choice) end
+        signature = table.concat(signature, "\001")
+        if self.signature ~= signature then
+            self.signature = signature
+            self.revision = (self.revision or 0) + 1
+        end
+        self.text:SetText(text)
+        self.arrow:SetShown(hasOthers)
+        self:EnableMouse(hasOthers and MenuUtil and MenuUtil.CreateContextMenu and true or false)
+        return text
+    end
+    button:SetScript("OnClick", function(self)
+        if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+        local revision = self.revision
+        local function Select(key)
+            if self:IsVisible() and self.revision == revision then selectCharacter(key) end
+        end
+        MenuUtil.CreateContextMenu(self, function(_, root)
+            if root.SetScrollMode then root:SetScrollMode(math.min(500, UIParent:GetHeight() - 40)) end
+            local _, class = UnitClass("player")
+            local mine = ns.db.chars and ns.db.chars[ns.CharKey()] or {}
+            root:CreateButton(CharacterLabel({ name = ns.FullName(), class = class or mine.class,
+                level = (UnitLevel and UnitLevel("player")) or mine.level }), function() Select(nil) end)
+            for _, character in ipairs(ns.OtherCharacters()) do
+                local key = character.key
+                root:CreateButton(CharacterLabel(character), function() Select(key) end)
+            end
+        end)
+    end)
+    button:HookScript("OnHide", function(self) self.revision = (self.revision or 0) + 1 end)
+    return button
+end
+
+function ns.BankGearFilterMenu(button, filters, key, changed, review, valid)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        ns.Print("the gear filter menu is unavailable.")
+        return
+    end
+    MenuUtil.CreateContextMenu(button, function(_, root)
+        root:CreateTitle("Highlight matching gear")
+        local function Add(group, label, value, text)
+            group:CreateCheckbox(text, function() return filters[label][value] == true end, function()
+                if not valid() then return end
+                filters[label][value] = not filters[label][value] and true or nil
+                changed()
+            end)
+        end
+        local classes = root:CreateButton("Classes listed on item")
+        for _, class in ipairs(ns.CLASS_TOKENS) do
+            local token = class
+            local name = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token] or token
+            Add(classes, "classes", token, name)
+        end
+        local armor = root:CreateButton("Armor material")
+        for _, material in ipairs({ {1, "Cloth"}, {2, "Leather"}, {3, "Mail"}, {4, "Plate"} }) do
+            Add(armor, "armor", material[1], material[2])
+        end
+        local roles = root:CreateButton("Your gear roles")
+        for _, role in ipairs(ns.GEAR_ROLES) do Add(roles, "roles", role.key, role.label) end
+        if ns.db.chars and ns.db.chars[key] then
+            local profile = root:CreateButton("Roles for selected character")
+            for _, role in ipairs(ns.GEAR_ROLES) do
+                local selected = role.key
+                profile:CreateCheckbox(role.label, function() return ns.ProfileRoles(key)[selected] == true end,
+                    function()
+                        if not valid() then return end
+                        ns.SetProfileRole(key, selected, not ns.ProfileRoles(key)[selected])
+                        changed()
+                    end)
+            end
+        end
+        root:CreateDivider()
+        root:CreateButton("Review highlighted gear on this page...", function() if valid() then review() end end)
+        root:CreateButton("Clear filters", function()
+            if not valid() then return end
+            filters.classes, filters.armor, filters.roles = {}, {}, {}
+            changed()
+        end)
+    end)
+end
+
+function ns.BankGearMatch(itemID, link, key, filters)
+    if not ns.GearFiltersActive(filters) then return true, false end
+    local facts = ns.Facts(itemID, link)
+    local matches = ns.GearFilterMatches(facts, filters, ns.GearRoleTags(itemID, key))
+    local gear = facts and (facts.classID == 2 or facts.classID == 4)
+    return matches, matches and gear and true or false
+end
+
+local function InvalidateReview()
+    viewRevision = viewRevision + 1
+    if dungeonReview and dungeonReview:IsShown() then dungeonReview:Hide() end
+end
+
+function ns.CloseDungeonReview()
+    InvalidateReview()
+end
+
+local function ChangeView()
+    viewEpoch = viewEpoch + 1
+    InvalidateReview()
+end
 
 local function HideTooltip() GameTooltip:Hide() end
 
@@ -49,9 +185,21 @@ local function Slot(i)
         if not self.itemID then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
+        if not view.key and self.link then ns.AddRawGearComparison(GameTooltip, self.link) end
+        if ns.Full() then GameTooltip:AddLine("Right-click to put on a list.", 0.1, 1, 0.1, true) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", HideTooltip)
+    b:RegisterForClicks("RightButtonUp")
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" and self.itemID and ns.Full() then
+            local epoch, itemID, link, key = viewEpoch, self.itemID, self.link, view.key
+            ns.PocketMenu(self, itemID, key, function()
+                return window:IsShown() and not ns.BankOpen() and viewEpoch == epoch and view.key == key
+                    and self.itemID == itemID and self.link == link
+            end, link)
+        end
+    end)
     window.slots[i] = b
     return b
 end
@@ -108,6 +256,7 @@ local function PageTab(i)
     if ok and tab and tab.Icon and tab.SetCustomOnMouseUpHandler then
         tab:SetCustomOnMouseUpHandler(function(self, button, upInside)
             if button == "LeftButton" and upInside ~= false then
+                ChangeView()
                 view.which, view.page = self.which, self.page
                 Fill()
             end
@@ -120,6 +269,7 @@ local function PageTab(i)
         tab.Icon:SetAllPoints()
         tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         tab:SetScript("OnClick", function(self)
+            ChangeView()
             view.which, view.page = self.which, self.page
             Fill()
         end)
@@ -131,7 +281,7 @@ local function PageTab(i)
         tab:SetScript("OnLeave", HideTooltip)
     end
     if i == 1 then
-        tab:SetPoint("TOPLEFT", window, "TOPRIGHT", 0, -60)
+        tab:SetPoint("TOPLEFT", window, "TOPLEFT", WIDTH, -60)
     else
         tab:SetPoint("TOPLEFT", window.tabs[i - 1], "BOTTOMLEFT", 0, -2)
     end
@@ -192,6 +342,32 @@ local TITLES = {
     warband = function() return _G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank" end,
 }
 
+local function ViewMatchesSnapshot(key, which, page, filters)
+    local layout = ns.BankLayout(which, key)
+    local slots = {}
+    for _, tab in ipairs(layout and layout.tabs or {}) do
+        for slot = 1, (tab.size or 0) do table.insert(slots, { bag = tab.bag, slot = slot }) end
+    end
+    local first = (page - 1) * PER_PAGE
+    local shown = math.max(0, math.min(PER_PAGE, #slots - first))
+    local snapshot, matchesSnapshot = { key, which, tostring(page), tostring(shown) }, {}
+    local filtered = ns.GearFiltersActive(filters)
+    for i = 1, shown do
+        local s = slots[first + i]
+        local e = layout.items[s.bag] and layout.items[s.bag][s.slot]
+        for _, value in ipairs({ s.bag, s.slot, e and e.itemID or "", e and e.link or "",
+            e and e.count or "", e and e.icon or "", e and e.quality or "" }) do
+            table.insert(snapshot, string.format("%q", tostring(value)))
+        end
+        local matches, gear = true, false
+        if e and filtered then matches, gear = ns.BankGearMatch(e.itemID, e.link, key, filters) end
+        table.insert(matchesSnapshot, matches and "1" or "0")
+        table.insert(matchesSnapshot, gear and tostring(e.itemID) or "")
+    end
+    return window.snapshot == table.concat(snapshot, "\001")
+        and window.matchesSnapshot == table.concat(matchesSnapshot, "\001")
+end
+
 function Fill()
     ns.RememberBank()
     local me = ns.CharKey()
@@ -214,14 +390,38 @@ function Fill()
     view.page = math.min(math.max(1, view.page), Pages(layout))
     local first = (view.page - 1) * PER_PAGE
     local shown = math.max(0, math.min(PER_PAGE, #slots - first))
+    local snapshot, matchesSnapshot = { key, view.which, tostring(view.page), tostring(shown) }, {}
     -- (Bag Buddy's marks: only on your own items, decided for you)
     local verdicts = other and {} or Verdicts()
     for i = 1, shown do
         local s = slots[first + i]
         local e = layout.items[s.bag] and layout.items[s.bag][s.slot]
+        for _, value in ipairs({ s.bag, s.slot, e and e.itemID or "", e and e.link or "",
+            e and e.count or "", e and e.icon or "", e and e.quality or "" }) do
+            table.insert(snapshot, string.format("%q", tostring(value)))
+        end
         local b = Slot(i)
         b.itemID, b.link = e and e.itemID, e and e.link
+        b.gearCandidate = nil
         ns.UI.SetItem(b, e and e.icon, e and e.quality, e and e.count)
+        local matches = true
+        if e and ns.GearFiltersActive(view.filters) then
+            local gear
+            matches, gear = ns.BankGearMatch(e.itemID, e.link, key, view.filters)
+            if gear then
+                b.gearCandidate = { itemID = e.itemID, link = e.link, icon = e.icon, quality = e.quality }
+            end
+            table.insert(matchesSnapshot, matches and "1" or "0")
+            table.insert(matchesSnapshot, b.gearCandidate and tostring(b.gearCandidate.itemID) or "")
+            snapshot = table.concat(snapshot, "\001")
+            if window.snapshot and window.snapshot ~= snapshot then ChangeView() end
+            window.snapshot = snapshot
+            matchesSnapshot = table.concat(matchesSnapshot, "\001")
+            if window.matchesSnapshot and window.matchesSnapshot ~= matchesSnapshot then InvalidateReview() end
+            window.matchesSnapshot = matchesSnapshot
+        end
+
+        b:SetAlpha(matches and 1 or 0.25)
         ns.SetAtlas(b.frame, e and "bank-frame-bag-slotframe" or "bank-frame-item-slotframe")
         local verdict = e and verdicts[s.bag .. ":" .. s.slot] or nil
         b.bagBuddyVerdict = verdict   -- (the tooltip's "Bag Buddy:" line)
@@ -231,6 +431,7 @@ function Fill()
     for i = shown + 1, #window.slots do window.slots[i]:Hide() end
     local rows = math.ceil(shown / COLUMNS)
     window:SetHeight(HEIGHT + math.max(0, rows - MIN_ROWS) * ROW_H)
+    ns.UI.FitScreen(window, window.originalScale, 80)
 
     -- the bags: the first is the bank (or the backpack) itself, the rest are bag slots
     local tabs = layout and layout.tabs or {}
@@ -266,16 +467,14 @@ function Fill()
 
     -- the title: whose (as in the menu it was opened from; the warband bank is everyone's), what,
     -- and that it is a memory
-    local title = TITLES[view.which]()
-    if view.which ~= "warband" then
-        local c = other and ns.db.chars and ns.db.chars[key]
-        local _, class = UnitClass("player")
-        if other then class = c and c.class end
-        local name = other and who or ns.FullName()
-        title = (ns.CharText and ns.CharText({ name = name, class = class }) or name) .. " - " .. title
-    end
-    if layout and (other or not ns.BankOpen()) then title = title .. " - As you last saw it" end
+    local title = "Bank Buddy - " .. TITLES[view.which]() .. " - As you last saw it"
     if window.SetTitle then window:SetTitle(title) elseif window.TitleText then window.TitleText:SetText(title) end
+    local text = window.character:RefreshCharacter(view.key)
+    if window.pockets then
+        window.pockets.characterKey = view.key
+        window.pockets.owner:SetText("Lists: " .. text)
+        window.pockets:RefreshPockets()
+    end
     window.empty:SetText(other and ("Visit the bank with " .. who .. " once to see it here.")
         or "Visit your bank once to see it here.")
     window.empty:SetShown(layout == nil)
@@ -301,9 +500,144 @@ function Fill()
     end
 end
 
+local function OpenDungeonReview(expectedRevision, live)
+    if live then
+        if not live.valid() then return end
+    elseif not (window and window:IsShown()) or ns.BankOpen()
+        or (expectedRevision and expectedRevision ~= viewRevision) then return end
+    if not live and not ViewMatchesSnapshot(view.key or ns.CharKey(), view.which, view.page, view.filters) then
+        ns.Print("the bank view changed; review it again.")
+        return
+    end
+    local filters = live and live.filters or view.filters
+    if not ns.GearFiltersActive(filters) then
+        ns.Print("choose a gear filter before reviewing this page.")
+        return
+    end
+    local entries, seen = {}, {}
+    local slots = live and live.entries or window.slots
+    for _, slot in ipairs(slots) do
+        local e = live and slot or (slot:IsShown() and slot.gearCandidate)
+        if e and not seen[e.itemID] then
+            seen[e.itemID] = true
+            table.insert(entries, { itemID = e.itemID, link = e.link, icon = e.icon,
+                quality = e.quality, selected = true })
+        end
+    end
+    if #entries == 0 then ns.Print("no highlighted gear on this page to review."); return end
+    local key = live and ns.CharKey() or view.key or ns.CharKey()
+    local sourceRevision, which, page = viewRevision, view.which, view.page
+    local function SourceCurrent()
+        if live then return live.valid() end
+        return window and window:IsShown() and sourceRevision == viewRevision
+            and (view.key or ns.CharKey()) == key and view.which == which and view.page == page and not ns.BankOpen()
+            and ViewMatchesSnapshot(key, which, page, view.filters)
+    end
+    if not dungeonReview then
+        local f = ns.UI.Window("BagBuddyDungeonReview", "Dungeon gear", 430, 480)
+        ns.UI.Page(f)
+        f.note = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
+        f.note:SetPoint("LEFT", 0, 0)
+        f.note:SetWidth(350)
+        f.note:SetJustifyH("LEFT")
+        f.choose = ns.UI.Button(f.footer, "Choose Carry list", 150, 22)
+        f.choose:SetPoint("RIGHT", 0, 0)
+        f.rows = ns.UI.Pool(function()
+            local row = ns.UI.Row(f.content, 34)
+            row.check = ns.UI.Checkbox(row)
+            row.check:SetPoint("LEFT", 0, 0)
+            row.item = ns.UI.ItemIcon(row, 26)
+            row.item:SetPoint("LEFT", row.check, "RIGHT", 4, 0)
+            row.item:EnableMouse(false)
+            row.name = ns.UI.Text(row, "GameFontHighlightSmall")
+            row.name:SetPoint("LEFT", row.item, "RIGHT", 6, 0)
+            row.name:SetWidth(f.listWidth - 68)
+            row.name:SetJustifyH("LEFT")
+            row.check:SetScript("OnClick", function(self)
+                row.entry.selected = self:GetChecked() and true or false
+                f.revision = f.revision + 1
+            end)
+            return row
+        end)
+        f.choose:SetScript("OnClick", function(self)
+            local items = {}
+            for _, e in ipairs(f.entries) do if e.selected then table.insert(items, e.itemID) end end
+            if #items == 0 then ns.Print("select at least one gear item."); return end
+            if not (MenuUtil and MenuUtil.CreateContextMenu) then ns.Print("the Carry list menu is unavailable."); return end
+            local session, revision, owner, sourceRevision = f.session, f.revision, f.key, f.sourceRevision
+            local function Current()
+                return f:IsShown() and f.session == session and f.revision == revision
+                    and f.sourceRevision == sourceRevision and f.sourceCurrent()
+            end
+            local function Apply(p)
+                if not Current() or not ns.PocketAddDungeonItems(p, owner, items) then
+                    ns.Print("the review or Carry list changed; nothing was added.")
+                    return
+                end
+                f:Hide()
+                ns.Print("added the selected item types to " .. p.name .. " for Dungeons & Raids.")
+            end
+            MenuUtil.CreateContextMenu(self, function(_, root)
+                root:CreateTitle("Add selected item types and enable Dungeons & Raids")
+                for _, p in ipairs(ns.PocketsOf("pouch", owner)) do
+                    local target = p
+                    root:CreateButton(target.name, function() Apply(target) end)
+                end
+                root:CreateDivider()
+                root:CreateButton("New Carry list...", function()
+                    C_Timer.After(0, function()
+                        if not Current() then ns.Print("the review changed; nothing was added."); return end
+                        ns.AskPocketName("pouch", function(name)
+                            if not Current() then ns.Print("the review changed; nothing was added."); return end
+                            Apply(ns.NewPocket("pouch", name, owner))
+                        end)
+                    end)
+                end)
+            end)
+        end)
+        dungeonReview = f
+    end
+    local f = dungeonReview
+    f.session, f.revision, f.key, f.entries = (f.session or 0) + 1, 0, key, entries
+    f.sourceRevision, f.which, f.page = viewRevision, view.which, view.page
+    f.sourceCurrent = SourceCurrent
+    local character = ns.db.chars and ns.db.chars[key]
+    f.note:SetText("For " .. (character and character.name or ns.FullName()) .. ": all copies of each selected item type.")
+    local frames = {}
+    for i, e in ipairs(entries) do
+        local row = f.rows:Get(i)
+        row.entry = e
+        row.check:SetChecked(e.selected)
+        ns.UI.SetItem(row.item, e.icon, e.quality)
+        row.name:SetText(e.link or ("Item " .. e.itemID))
+        table.insert(frames, row)
+    end
+    f.rows:HideFrom(#entries + 1)
+    ns.UI.Stack(f.content, frames)
+    f.empty:Hide()
+    f:Show()
+end
+
+function ns.OpenLiveDungeonReview(filters, entries, valid)
+    OpenDungeonReview(nil, { filters = filters, entries = entries, valid = valid })
+end
+
 local function Create()
-    local f = ns.UI.Window("BagBuddyBankView", _G.BANK or "Bank", WIDTH, HEIGHT)
-    f:SetPoint("CENTER", -200, 0)
+    local f = ns.UI.Window("BagBuddyBankView", "Bank Buddy", WIDTH + (ns.Full() and GAP + POCKETS_W or 0), HEIGHT)
+    f.originalScale = f:GetScale()
+    f:HookScript("OnHide", ChangeView)
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", -20, 0)
+    f:SetClampedToScreen(true)
+    f:SetClampRectInsets(-40, 40, 0, 0)
+    UIParent:HookScript("OnSizeChanged", function()
+        if f:IsShown() then ns.UI.FitScreen(f, f.originalScale, 80) end
+    end)
+    for _, event in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do pcall(f.RegisterEvent, f, event) end
+    f:SetScript("OnEvent", function()
+        if f:IsShown() then ns.UI.FitScreen(f, f.originalScale, 80) end
+    end)
+    if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\AddOns\\BagBuddy\\bankbuddy.tga") end
 
     -- the bank's own look: its tiled background, an inset border, the shadows along its edges
     local bg = f:CreateTexture(nil, "BACKGROUND")
@@ -337,6 +671,47 @@ local function Create()
     f.items:SetFrameLevel(f:GetFrameLevel() + 3)
     f.slots, f.bags, f.tabs = {}, {}, {}
 
+    local character = ns.BankCharacterHeader(f.items, function(key) ns.ShowItems(key, "char") end)
+    character:SetPoint("TOPLEFT", f, "TOPLEFT", 64, -32)
+    f.character = character
+
+    if ns.Full() then
+        local filters = ns.UI.Button(f.items, "Filters", 72, 22)
+        filters:SetPoint("TOPRIGHT", f, "TOPLEFT", WIDTH - 10, -31)
+        filters:SetScript("OnClick", function(self)
+            local epoch, key = viewEpoch, view.key or ns.CharKey()
+            ns.BankGearFilterMenu(self, view.filters, view.key or ns.CharKey(), function()
+                InvalidateReview()
+                Fill()
+            end, function()
+                    local revision = viewRevision
+                    C_Timer.After(0, function() OpenDungeonReview(revision) end)
+            end, function()
+                return f:IsShown() and not ns.BankOpen() and epoch == viewEpoch and (view.key or ns.CharKey()) == key
+            end)
+        end)
+        ns.UI.Tooltip(filters, { "Gear filters", "Highlight matches; other items are dimmed. Class filters match only classes listed on the item. Assign roles by right-clicking gear." })
+        local p = CreateFrame("Frame", nil, f)
+        p:SetPoint("TOPRIGHT")
+        p:SetPoint("BOTTOMRIGHT")
+        p:SetWidth(POCKETS_W)
+        p.width = POCKETS_W
+        p.owner = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        p.owner:SetPoint("TOPLEFT", 6, -7)
+        p.owner:SetPoint("RIGHT", -8, 0)
+        p.owner:SetJustifyH("LEFT")
+        p.owner:SetWordWrap(false)
+        ns.UI.Page(p, {})
+        p.toolbar:Hide()
+        p.body:ClearAllPoints()
+        p.body:SetPoint("TOPLEFT", 0, -25)
+        p.body:SetPoint("BOTTOMRIGHT", -2, 10)
+        ns.PocketPanel(p, true, f)
+        ns.HookPockets()
+        p:SetScript("OnHide", function() ns.SetPocketKind(nil) end)
+        f.pockets = p
+    end
+
     -- the bottom: "Bag Slots:", the bags, the divider above them
     f.bagText = f.items:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     f.bagText:SetSize(120, 40)
@@ -356,7 +731,7 @@ local function Create()
     local ok2, border = pcall(CreateFrame, "Frame", nil, f.items, "ThinGoldEdgeTemplate")
     if not ok2 then border = CreateFrame("Frame", nil, f.items) end
     border:SetSize(178, 19)
-    border:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 7)
+    border:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", WIDTH - 184, 7)
     f.moneyBorder = border
     f.money = Money(f.items, "BagBuddyViewMoney")
     f.money:SetPoint("RIGHT", border, "RIGHT")
@@ -383,13 +758,23 @@ local function Open()
         window = result
     end
     window:Show()
+    if window.pockets then window.pockets:RefreshPockets() end
     local ok, err = pcall(Fill)
     if not ok then ns.Print("could not fill the window: " .. tostring(err)) end
     return true
 end
 
+function ns.CloseBankView()
+    if window then window:Hide() end
+end
+
 -- a character's items (key: nil = yours) at a place ("bags", "char" = the bank, "warband")
 function ns.ShowItems(key, which)
+    if ns.BankOpen() then
+        ns.Print("close the bank before opening a saved view.")
+        return
+    end
+    ChangeView()
     view.key = key ~= ns.CharKey() and key or nil
     view.which = which or (view.key and "bags" or "char")
     view.page = 1
@@ -405,6 +790,12 @@ function ns.ToggleBankView()
     ns.ShowItems(nil, "char")
 end
 
+local refreshPending = false
 ns.On("placesChanged", function()
-    if window and window:IsShown() then Fill() end
+    if refreshPending or not (window and window:IsShown()) then return end
+    refreshPending = true
+    C_Timer.After(0.1, function()
+        refreshPending = false
+        if window and window:IsShown() then Fill() end
+    end)
 end)

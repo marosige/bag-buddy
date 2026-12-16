@@ -8,7 +8,7 @@ cursor holds one stack. Checks: every file compiles; the rules for classes and p
 sort (locked slots untouched, nothing lost, stacks merged, order right, two rounds of moves);
 Make Room; Pack Bags and the sell run at the bank; the quest item review.
 """
-import functools, os, random, re, sys
+import functools, itertools, os, random, re, sys
 from lupa import LuaRuntime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,12 +19,15 @@ BAGS = {}       -- BAGS[bag][slot] = { itemID, count } or nil
 SIZES = { [0] = 16, [1] = 12, [2] = 8, [3] = 0, [4] = 0 }
 local cursor = nil   -- { itemID, count, bag, slot }
 local now = 0
+local nextGUID = 0
+ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag=bag, slot=slot } end }
 function GetTime() return now end
 function time() return 1765000000 + math.floor(now) end
 function AdvanceTime(dt) now = now + dt end
 NUM_BAG_SLOTS = 4
 Enum = { BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8,
-    ClassJunk = 16, ClassQuestItems = 32, ClassReagents = 64 } }
+    ClassJunk = 16, ClassQuestItems = 32, ClassReagents = 64 }, TooltipDataType = { Item = 1 } }
+TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) BB_ITEM_TOOLTIP = fn end }
 BAGFLAGS = {}   -- BAGFLAGS[bag] = flag
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) PRINTED[#PRINTED + 1] = m end }
 PRINTED = {}
@@ -42,9 +45,17 @@ function GetInventoryItemLink() return nil end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function hooksecurefunc() end
 function CursorHasItem() return cursor ~= nil end
+function GetCursorInfo()
+    if cursor then return "item", cursor.itemID, "item:" .. cursor.itemID end
+end
+C_Cursor = { GetCursorItem = function()
+    if not cursor then return nil end
+    return { IsBagAndSlot = function() return true end,
+        GetBagAndSlot = function() return cursor.bag, cursor.slot end }
+end }
 function ClearCursor()
     if cursor then
-        BAGS[cursor.bag][cursor.slot] = { itemID = cursor.itemID, count = cursor.count }
+        BAGS[cursor.bag][cursor.slot] = { itemID = cursor.itemID, count = cursor.count, guid = cursor.guid }
         cursor = nil
     end
 end
@@ -52,6 +63,8 @@ C_Timer = { After = function(_, f) end }
 C_Texture = { GetAtlasInfo = function() return nil end }
 ALL_FRAMES = {}
 EVENT_FRAMES = {}
+Minimap = { GetWidth = function() return 140 end, GetEffectiveScale = function() return 1 end,
+    GetCenter = function() return 0, 0 end }
 function CreateFrame(kind, name, parent)
     local f = { scripts = {}, events = {} }
     ALL_FRAMES[#ALL_FRAMES + 1] = f
@@ -91,12 +104,12 @@ C_Container = {
         if not cursor then
             if here then
                 BAGS[bag][slot] = nil
-                cursor = { itemID = here.itemID, count = here.count, bag = bag, slot = slot }
+                cursor = { itemID = here.itemID, count = here.count, guid = here.guid, bag = bag, slot = slot }
             end
             return
         end
         if not here then
-            BAGS[bag][slot] = { itemID = cursor.itemID, count = cursor.count }
+            BAGS[bag][slot] = { itemID = cursor.itemID, count = cursor.count, guid = cursor.guid }
             cursor = nil
         elseif here.itemID == cursor.itemID and ITEMS[here.itemID].stack > 1 then
             local room = ITEMS[here.itemID].stack - here.count
@@ -105,21 +118,33 @@ C_Container = {
             cursor.count = cursor.count - moved
             if cursor.count == 0 then cursor = nil end
         else
-            BAGS[bag][slot] = { itemID = cursor.itemID, count = cursor.count }
-            cursor = { itemID = here.itemID, count = here.count, bag = bag, slot = slot }
+            BAGS[bag][slot] = { itemID = cursor.itemID, count = cursor.count, guid = cursor.guid }
+            cursor = { itemID = here.itemID, count = here.count, guid = here.guid, bag = bag, slot = slot }
         end
     end,
     SortBags = function() ORIGINAL_SORT_CALLED = true end,
 }
 C_Item = {
-    GetItemInfoInstant = function(id) local d = ITEMS[id]; return id, "", "", d.loc or "", 0, d.class, d.sub end,
+    GetItemGUID = function(location)
+        local item = BAGS[location.bag] and BAGS[location.bag][location.slot]
+        if not item then return nil end
+        if not item.guid then nextGUID = nextGUID + 1; item.guid = "stack-" .. nextGUID end
+        return item.guid
+    end,
+    GetItemInfoInstant = function(x)
+        local id = type(x) == "string" and tonumber(x:match("item:(%d+)")) or x
+        local d = ITEMS[id]; return id, "", "", d.loc or "", 0, d.class, d.sub
+    end,
     GetItemInfo = function(x)
         local id = type(x) == "string" and tonumber(x:match("item:(%d+)")) or x
         local d = ITEMS[id]
         return d.name, "item:" .. id, d.quality, d.ilvl or 1, d.req or 1, "", "", d.stack, d.loc or "", 0,
             d.price or 10, d.class, d.sub, 0, 0, 0, d.reagent or false
     end,
-    GetItemSpell = function(id) local d = ITEMS[id]; if d and d.spell then return "Use", d.spell end end,
+    GetItemSpell = function(x)
+        local id = type(x) == "string" and tonumber(x:match("item:(%d+)")) or x
+        local d = ITEMS[id]; if d and d.spell then return "Use", d.spell end
+    end,
 }
 function ItemSnapshot()
     local out = {}
@@ -135,8 +160,7 @@ end
 
 TOC_FILES = [l.strip() for l in open(os.path.join(ROOT, "BagBuddy.toc")) if l.strip() and not l.startswith("#")]
 # loaded for the test (the rest only compiled: they need the game's frames)
-LOADED = ("BagBuddy.lua", "UI.lua", "Companion.lua", "BankView.lua", "Rules.lua", "Pockets.lua", "SortOrder.lua", "Marks.lua", "Sort.lua", "Notes.lua", "Tabs.lua",
-          "Cleanup.lua", "MakeRoom.lua", "Loot.lua", "Bank.lua", "BagSwap.lua", "BankBuddy.lua", "Merchant.lua", "Mail.lua", "Widget.lua", "Auction.lua", "Money.lua", "BagButton.lua", "BagWindow.lua", "ReagentBag.lua", "Options.lua", "PocketTab.lua", "Debug.lua")
+LOADED = tuple(TOC_FILES)
 
 
 def main():
@@ -201,6 +225,9 @@ def main():
         if fr.events["ADDON_LOADED"]:
             fr.scripts["OnEvent"](fr, "ADDON_LOADED", "BagBuddy")
     db = g.BagBuddyDB
+    assert db.autoSell is False and not ns.VendorApproved(999001), \
+        "fresh settings never automatically sell unapproved items"
+    assert ns.PocketAddDungeonItems is not None, "dungeon list application is registered at load"
 
     def plan(cur, n, pos):
         r = ns.PlanSort(cur, n, pos)
@@ -222,6 +249,17 @@ def main():
                     if fr.events["BAG_UPDATE_DELAYED"] and fr.scripts["OnEvent"] is not None:
                         fr.scripts["OnEvent"](fr, "BAG_UPDATE_DELAYED")
         raise AssertionError("never finished")
+
+    def one_frame():
+        g.AdvanceTime(0.3)
+        for frame in list(g.ALL_FRAMES.values()):
+            if frame.scripts["OnUpdate"] is not None:
+                frame.scripts["OnUpdate"](frame, 0.3)
+        if g.BAG_CHANGED:
+            g.BAG_CHANGED = False
+            for frame in g.EVENT_FRAMES.values():
+                if frame.events["BAG_UPDATE_DELAYED"] and frame.scripts["OnEvent"] is not None:
+                    frame.scripts["OnEvent"](frame, "BAG_UPDATE_DELAYED")
 
     # ------------------------------------------------------------------
     # the sort: nothing lost, assigned bags, stacks merged
@@ -246,7 +284,9 @@ def main():
     ns.StartSort("bags")
     steps = drive()
     after = snap()
-    assert total(before) == total(after), "items were lost or created"
+    assert total(before) == total(after), \
+        f"items were lost or created: before={total(before)} after={total(after)} cursor={g.GetCursorInfo()} messages={list(g.PRINTED.values())}"
+    assert ns.CursorEmpty(), "a completed sort must leave the cursor empty"
     for k in locks:
         assert slot_of(k) == locked_before[k], f"locked slot {k} changed"
     seq = []
@@ -268,6 +308,96 @@ def main():
             partial[e[0]] = partial.get(e[0], 0) + 1
     assert all(v <= 1 for v in partial.values()), f"partial stacks not merged: {partial}"
     print("ok: sort, %d items" % len(items))
+
+    # Exercise physical stack moves with stable GUIDs, not just the permutation planner.
+    g.BB_STACK_TEST_NS = ns
+    lua.execute("""
+        local function up(fn, wanted)
+            for i = 1, 50 do
+                local name, value = debug.getupvalue(fn, i)
+                if name == wanted then return value end
+                if not name then break end
+            end
+            error("missing " .. wanted)
+        end
+        local update = up(BB_STACK_TEST_NS.StartSort, "OnUpdate")
+        local step = up(update, "Step")
+        local execute = up(step, "Execute")
+        local exec = up(execute, "Exec")
+        local oldA, oldB = BAGS[0][1], BAGS[0][2]
+        local oldItem, oldOther = ITEMS[999001], ITEMS[999002]
+        ITEMS[999001] = {name="Stack", class=0, sub=0, quality=1, stack=5}
+        ITEMS[999002] = {name="Other", class=0, sub=0, quality=1, stack=1}
+        local function stack(id, count, guid) return {itemID=id, count=count, guid=guid} end
+        local function check(a, b, mode, left, right)
+            BAGS[0][1], BAGS[0][2] = a, b
+            local source = BB_STACK_TEST_NS.SlotIdentity(0, 1)
+            local target = BB_STACK_TEST_NS.SlotIdentity(0, 2)
+            local after = {itemID=target.itemID, count=right, link=target.link, guid=target.guid}
+            if mode == "swap" then after = source end
+            local ok, why = exec({A={bag=0,slot=1}, B={bag=0,slot=2}, source=source,
+                target=target, merge=mode=="merge", redistribute=mode=="redistribute", afterTarget=after})
+            assert(ok, tostring(why))
+            assert(BB_STACK_TEST_NS.CursorEmpty(), "stack move leaves no cursor item")
+            assert((left == 0 and not BAGS[0][1] or BAGS[0][1] and BAGS[0][1].count == left)
+                and BAGS[0][2].count == right,
+                "stack move preserves counts")
+        end
+        check(stack(999001,5,"full"), stack(999001,1,"partial"), "redistribute", 1, 5)
+        check(stack(999001,4,"source"), stack(999001,3,"target"), "merge", 2, 5)
+        check(stack(999001,2,"source"), stack(999001,3,"target"), "merge", 0, 5)
+        check(stack(999001,5,"source"), stack(999002,1,"target"), "swap", 1, 5)
+        BAGS[0][1], BAGS[0][2] = oldA, oldB
+        ITEMS[999001], ITEMS[999002] = oldItem, oldOther
+    """)
+    saved_bags = [g.BAGS[bag] for bag in range(5)]
+    saved_flags, saved_item = g.BAGFLAGS[2], g.ITEMS[999001]
+    for bag in range(5):
+        g.BAGS[bag] = lua.table()
+    g.BAGFLAGS[2] = None
+    g.ITEMS[999001] = lua.table(name="Stack", **{"class": 0}, sub=0, quality=1, stack=5)
+    g.BAGS[0][1] = lua.table(itemID=999001, count=1, guid="partial")
+    g.BAGS[0][2] = lua.table(itemID=999001, count=5, guid="full")
+    ns.ForgetFacts()
+    ns.StartSort("bags")
+    drive()
+    assert ns.CursorEmpty() and g.BAGS[0][1].count == 5 and g.BAGS[0][2].count == 1, \
+        "sorting reverses a partial/full stack pair without losing items"
+    for bag, old in enumerate(saved_bags):
+        g.BAGS[bag] = old
+    g.BAGFLAGS[2], g.ITEMS[999001] = saved_flags, saved_item
+    ns.ForgetFacts()
+    print("ok: physical stack redistribution and cursor conservation")
+
+    lua.execute("""
+        local oldInfo, oldGUID, oldLocation, oldCursor, oldHas, oldCursorInfo =
+            C_Container.GetContainerItemInfo, C_Item.GetItemGUID, ItemLocation, C_Cursor, CursorHasItem, GetCursorInfo
+        local source = {itemID=1, count=3, link="item:1", guid="original"}
+        local state, guid, origin = "absent", "original", 1
+        C_Container.GetContainerItemInfo = function()
+            if state == "absent" then return nil end
+            return {itemID=1, stackCount=3, hyperlink="item:1", isLocked=state=="locked"}
+        end
+        ItemLocation = {CreateFromBagAndSlot=function(_, bag, slot) return {bag=bag,slot=slot} end}
+        C_Item.GetItemGUID = function() return guid end
+        CursorHasItem = function() return true end
+        GetCursorInfo = function() return "item", 1, "item:1" end
+        C_Cursor = {GetCursorItem=function()
+            return {IsBagAndSlot=function() return true end, GetBagAndSlot=function() return 0,origin end}
+        end}
+        assert(BB_STACK_TEST_NS.CursorFromSlot(source,0,1), "an empty source with verified cursor origin is valid")
+        state = "locked"
+        assert(BB_STACK_TEST_NS.CursorFromSlot(source,0,1), "the locked original source is valid")
+        guid = "different"
+        assert(not BB_STACK_TEST_NS.CursorFromSlot(source,0,1), "a different locked stack is not the source")
+        guid, origin = "original", 2
+        assert(not BB_STACK_TEST_NS.CursorFromSlot(source,0,1), "the same link from another slot is not the source")
+        origin, source.guid = 1, ""
+        assert(not BB_STACK_TEST_NS.CursorFromSlot(source,0,1), "an empty identity cannot prove a pickup")
+        C_Container.GetContainerItemInfo, C_Item.GetItemGUID, ItemLocation, C_Cursor, CursorHasItem, GetCursorInfo =
+            oldInfo, oldGUID, oldLocation, oldCursor, oldHas, oldCursorInfo
+    """)
+    print("ok: cursor origin and locked source identity")
 
     # ------------------------------------------------------------------
     # any mess is sorted in two rounds of swaps, each slot at most once per round
@@ -296,6 +426,26 @@ def main():
             first, second = plan(ltab(cur), n, lpos)
             assert rounds < 2, "not sorted after two rounds"
     print("ok: two rounds of moves")
+
+    for order in set(itertools.permutations([1, 1, 2, 3, 4])):
+        cur = [dict(itemID=i, count=5, maxStack=5, quality=1, classRank=1, subClassID=0) for i in order]
+        first, second = plan(ltab(cur), len(cur), lua.table_from([lua.table(bag=0) for _ in cur]))
+        for ops in (first, second):
+            if ops is None: continue
+            for op in ops.values():
+                a, b = op.a - 1, op.b - 1
+                assert cur[a]["itemID"] != cur[b]["itemID"], "identical full stacks cannot be swapped"
+                cur[a], cur[b] = cur[b], cur[a]
+
+    g.BB_SORT_NS = ns
+    lua.execute("""
+        local variants = {
+            {itemID=1234, link="item:1234:one", count=3, maxStack=20, quality=1, classRank=1, subClassID=0},
+            {itemID=1234, link="item:1234:two", count=4, maxStack=20, quality=1, classRank=1, subClassID=0},
+        }
+        local ops = BB_SORT_NS.PlanSort(variants, 2, {{bag=0}, {bag=0}})
+        for _, op in ipairs(ops) do assert(not op.merge, "different item variants must not merge") end
+    """)
 
     # the reagent bag: filled with reagents, never with anything else
     for trial in range(300):
@@ -365,6 +515,24 @@ def main():
     e = item(quality=0, cls=15, price=5)
     assert decide(ctx(), e)[0] == ("junk", "sell") and e.sellTo == "vendor"
     assert one(ctx(), quest=True, cls=12) == ("quest", "stay")
+    assert one(ctx(), quest=True, quality=0, cls=4, loc="INVTYPE_CHEST") == ("quest", "stay"), "grey active quest gear stays protected"
+    lua.execute("""
+        local ns = ...
+        local oldInfo, oldQuest, oldInUse = C_Container.GetContainerItemInfo,
+            C_Container.GetContainerItemQuestInfo, ns.QuestInUse
+        ITEMS[998548] = {name="Quest gear", class=4, sub=1, quality=0, stack=1, loc="INVTYPE_CHEST"}
+        C_Container.GetContainerItemInfo = function()
+            return {itemID=998548, hyperlink="item:998548", quality=0, stackCount=1}
+        end
+        C_Container.GetContainerItemQuestInfo = function() return {isActive=true} end
+        assert(ns.ReadEntry(0, 1).quest, "the game's active flag protects grey gear")
+        C_Container.GetContainerItemQuestInfo = function() return {} end
+        ns.QuestInUse = function() return "progress" end
+        assert(ns.ReadEntry(0, 1).quest, "a quest-log match also protects grey gear")
+        C_Container.GetContainerItemInfo, C_Container.GetContainerItemQuestInfo, ns.QuestInUse = oldInfo, oldQuest, oldInUse
+        ITEMS[998548] = nil
+        ns.ForgetFacts()
+    """, ns)
     book = item(cls=5, price=0)
     book.f.book = True
     g.UnitFactionGroup = lua.eval("function() return 'Horde' end")
@@ -400,6 +568,80 @@ def main():
     assert ns.Facts(998544).skillReq == 150, ns.Facts(998544).skillReq
     lua.execute("ITEMS[998544], ITEM_MIN_SKILL, C_TooltipInfo = nil, nil, nil")
     ns.ForgetFacts()
+    lua.execute("""
+        local ns = ...
+        local oldInfo, oldTip, oldClasses = C_Item.GetItemInfo, C_TooltipInfo, LOCALIZED_CLASS_NAMES_MALE
+        ITEMS[998547] = {name="Variant", class=4, sub=1, quality=2, stack=1, loc="INVTYPE_CHEST", req=10}
+        LOCALIZED_CLASS_NAMES_MALE = {MAGE="Mage", WARRIOR="Warrior"}
+        local one, two, partial, pending = "item:998547:1", "item:998547:2", "item:998547:3", "item:998547:4"
+        local level, ready = 10, false
+        C_Item.GetItemInfo = function(link)
+            if link == one then
+                return "Variant", link, 2, 20, level, "", "", 1, "INVTYPE_CHEST", 0, 10, 4, 1
+            end
+            return oldInfo(link)
+        end
+        C_TooltipInfo = {
+            GetHyperlink=function(link)
+                if link == pending and not ready then return nil end
+                local restricted = link == one and "Mage" or link == partial and "Mage, Unknown" or "Warrior"
+                return {lines={{leftText="Variant"}, {leftText="Classes: " .. restricted}}}
+            end,
+            GetItemByID=function() return {lines={{leftText="Variant"}, {leftText="Classes: Mage"}}} end,
+        }
+        ns.ForgetFacts()
+        local first, second = ns.Facts(998547, one), ns.Facts(998547, two)
+        assert(first ~= second and first.classes[1] == "MAGE" and second.classes[1] == "WARRIOR",
+            "same-ID variants retain their own tooltip facts")
+        local context = {class="WARRIOR", level=30, profs={}, profByName={}}
+        local function place(f, link)
+            return select(2, ns.Judge({itemID=998547, link=link, f=f, quality=2}, context))
+        end
+        assert(place(first, one) == "sell" and place(second, two) == "bags")
+        assert(place(ns.Facts(998547, partial), partial) == "bags", "incomplete class lists cannot prove a restriction")
+        assert(place(ns.Facts(998547), nil) == "bags", "an ID-only tooltip cannot prove a variant restriction")
+        assert(not ns.Facts(998547, pending).classes)
+        ready = true
+        assert(ns.Facts(998547, pending).classes[1] == "WARRIOR", "late tooltip data is retried")
+        assert(ns.Facts(998547, one).reqLevel == 10)
+        level = 35
+        for _, frame in ipairs(ALL_FRAMES) do
+            if frame.events.GET_ITEM_INFO_RECEIVED and frame.events.BAG_UPDATE then
+                frame.scripts.OnEvent(frame, "GET_ITEM_INFO_RECEIVED", 998547)
+                break
+            end
+        end
+        assert(ns.Facts(998547, one).reqLevel == 35, "loaded item data invalidates cached variants")
+        local oldStats, oldWorn = C_Item.GetItemStats, GetInventoryItemLink
+        local stat = 8
+        C_Item.GetItemStats = function(link)
+            if link == one then return {AGI=stat} end
+            if link == two then return {AGI=5} end
+            return {AGI=2}
+        end
+        GetInventoryItemLink = function(_, slot) if slot == 5 then return "worn" end end
+        ns.ForgetGearComparisons()
+        assert(ns.RawGearComparisons(one)[1].changes[1].value == 6)
+        assert(ns.RawGearComparisons(two)[1].changes[1].value == 3, "raw comparisons use the exact link")
+        stat = 11
+        for _, frame in ipairs(ALL_FRAMES) do
+            if frame.events.ITEM_DATA_LOAD_RESULT and frame.events.BAG_UPDATE then
+                frame.scripts.OnEvent(frame, "ITEM_DATA_LOAD_RESULT", 998547)
+                break
+            end
+        end
+        assert(ns.RawGearComparisons(one)[1].changes[1].value == 9, "loaded data refreshes raw comparisons")
+        C_Item.GetItemStats, GetInventoryItemLink = oldStats, oldWorn
+        ns.ForgetGearComparisons()
+        local previousClass = CLASS
+        CLASS = "WARRIOR"
+        local before, other = ns.GroupOf(998547, one), ns.GroupOf(998547, two)
+        assert(before == "for_MAGE" and other == "armor", "category protection uses the concrete link")
+        CLASS = previousClass
+        C_Item.GetItemInfo, C_TooltipInfo, LOCALIZED_CLASS_NAMES_MALE = oldInfo, oldTip, oldClasses
+        ITEMS[998547] = nil
+        ns.ForgetFacts()
+    """, ns)
     # a library book is known by its tooltip, whatever kind of item the game calls it
     lua.execute("""
         ITEMS[998545] = { name = "Geomancy", class = 5, sub = 0, quality = 1, stack = 1 }
@@ -487,29 +729,33 @@ def main():
     assert crafting(itemID=6948, cls=15) == "bags" and crafting(itemID=211527, cls=15) == "bank", "the Hearthstone stays"
     assert crafting(itemID=279981, cls=0, sub=8) == "bank" and crafting(itemID=2901, cls=2, sub=14) == "bank"
     assert crafting(cls=0, sub=5, req=25) == "bank"
-    # armor type by class and level; cloaks are for everyone
+    # Armor material, stats and item-level differences do not decide whether to sell gear.
     chest = dict(cls=4, loc="INVTYPE_CHEST", ilvl=30)
-    assert one(ctx("WARRIOR", worn=30), sub=1, **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=3, **chest)[1] == "bags"
-    assert one(ctx("WARRIOR", level=45, worn=30), sub=3, **chest)[1] == "sell", "plate from 40"
+    assert one(ctx("WARRIOR", worn=30), sub=1, **chest)[1] == "bags" and one(ctx("WARRIOR"), sub=3, **chest)[1] == "bags"
+    assert one(ctx("WARRIOR", level=45, worn=30), sub=3, **chest)[1] == "bags"
     assert one(ctx("WARRIOR", worn=20), sub=1, **chest)[1] == "bags", "higher item level: for you to check"
-    assert one(ctx("HUNTER"), sub=2, **chest)[1] == "bags" and one(ctx("HUNTER", level=40, worn=30), sub=2, **chest)[1] == "sell"
+    assert one(ctx("HUNTER"), sub=2, **chest)[1] == "bags" and one(ctx("HUNTER", level=40, worn=30), sub=2, **chest)[1] == "bags"
     assert one(ctx("MAGE"), sub=1, cls=4, loc="INVTYPE_CLOAK", ilvl=30)[1] == "bags"
-    # stats; hybrids by the role setting
-    assert one(ctx("WARRIOR"), sub=4, stats=["INT"], **chest)[1] == "sell" and one(ctx("WARRIOR"), sub=4, stats=["STR", "INT"], **chest)[1] == "bags"
+    assert one(ctx("WARRIOR"), sub=4, stats=["INT"], **chest)[1] == "bags" and one(ctx("WARRIOR"), sub=4, stats=["STR", "INT"], **chest)[1] == "bags"
     assert one(ctx("DRUID"), sub=2, stats=["INT"], **chest)[1] == "bags"
-    assert one(ctx("DRUID", role="melee"), sub=2, stats=["INT"], **chest)[1] == "sell"
+    assert one(ctx("DRUID", role="melee"), sub=2, stats=["INT"], **chest)[1] == "bags"
     # against what you wear
-    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=20)[1] == "sell"
+    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=20)[1] == "bags"
     assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=27)[1] == "bags"
-    # sold only when clearly worse: 10 levels below, and with no effect of its own
     assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=21)[1] == "bags"
     doubt = item(cls=4, sub=2, loc="INVTYPE_CHEST", ilvl=20)
     doubt.f.effect = True
     decide(ctx(worn=30), doubt)
-    assert doubt.place == "bags" and doubt.check and "Check if it's better." in doubt.reason, doubt.reason
+    assert doubt.place == "bags" and doubt.check and "Check this equipment." in doubt.reason, doubt.reason
     assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=35)[1] == "bags"
     assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=35, req=40)[1] == "bank"
-    assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", red={"other": "Plate"})[1] == "sell"
+    future_gear = item(cls=4, sub=2, loc="INVTYPE_CHEST", ilvl=35, req=40)
+    decide(ctx(), future_gear)
+    assert ns.RoomTier(future_gear) is None, "gear banked for a requirement is not offered for deletion"
+    crafting_gear = item(cls=4, sub=2, loc="INVTYPE_CHEST", ilvl=20)
+    decide(ctx(mode="craft"), crafting_gear)
+    assert crafting_gear.place == "bank" and ns.RoomTier(crafting_gear) is None, "loadout parking does not make gear disposable"
+    assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", red={"other": "Unknown requirement"})[1] == "bags"
     # recipes
     assert one(ctx(), cls=9, red={"known": True})[1] == "sell"
     assert one(ctx(profs=["Tailoring"]), cls=9, red={"skill": "Tailoring"})[1] == "bank"
@@ -560,6 +806,70 @@ def main():
     e0 = cloth(); decide(ctx(), e0); grp = e0.group
     assert placed(cloth(), pockets=[pocket("stash", groups=[grp]), pocket("trade", [2589])]) == "sell"
     assert placed(cloth(), pockets=[pocket("trade", groups=[grp]), pocket("stash", [2589])]) == "bank"
+    assert placed(cloth(), pockets=[pocket("trade", groups=["class:7"]),
+                                    pocket("stash", groups=["subclass:7:5"])]) == "bank", "subtype beats type"
+    assert placed(cloth(), pockets=[pocket("stash", groups=["subclass:7:5"]),
+                                    pocket("trade", [2589])]) == "sell", "item beats subtype"
+    assert placed(item(itemID=2589, cls=7, sub=6), pockets=[pocket("stash", groups=["subclass:7:5"])]) == "sell"
+    native = lua.table_from([pocket("coffer", groups=["class:7"])])
+    assert tuple(ns.PocketOfKind(native, "coffer", 2589, grp, "quest", lua.table(classID=7, subClassID=5))) == (True, True)
+    tagged = item(itemID=2589, cls=4, sub=1, loc="INVTYPE_CHEST")
+    carry = pocket("pouch", groups=["class:4", "gear:role:healer"], live=["quest"])
+    bank = pocket("stash", groups=["subclass:4:1"])
+    ranked = ctx(pockets=[bank, carry])
+    ranked.gearTags = lua.table_from({2589: lua.table(healer=True)})
+    decide(ranked, tagged)
+    assert tagged.place == "bags", "the strongest matching rule in a list wins, regardless of iteration order"
+    assert ns.PocketLook(ranked.pockets, 2589, tagged.group, "quest", tagged.f, ranked)[:2] == ("pouch", True)
+    assert tuple(ns.PocketOfKind(ranked.pockets, "pouch", 2589, tagged.group, "quest", tagged.f, ranked)) == (True, True)
+    assert placed(item(itemID=2589, cls=4, sub=1), pockets=[carry, pocket("trade", [2589])]) == "sell"
+    assert placed(item(itemID=2589, cls=4, sub=1), pockets=[pocket("trade", [2589]), pocket("coffer", [2589])]) == "stay"
+    lua.execute("""
+        local ns = ...
+        local oldMenu, oldInstant, oldFacts, oldGroup = MenuUtil, C_Item.GetItemInfoInstant, ns.Facts, ns.GroupOf
+        local buttons = {}
+        MenuUtil = { CreateContextMenu = function(_, build)
+            build(nil, { CreateTitle = function() end, CreateButton = function(_, label, fn) buttons[label] = fn end })
+        end }
+        C_Item.GetItemInfoInstant = function() return 2589, "Trade Goods", "Cloth", "", 0, 7, 5 end
+        ns.Facts = function() return {name="Linen Cloth", classID=7, subClassID=5} end
+        ns.GroupOf = function() return nil end
+        local p = ns.NewPocket("stash", "Choice test")
+        ns.ChoosePocketContent({}, p, 2589)
+        assert(buttons["All variants of Linen Cloth"] and buttons["Item subtype: Cloth (Trade Goods)"] and buttons["Item type: Trade Goods"])
+        buttons["Item subtype: Cloth (Trade Goods)"]()
+        assert(p.groups["subclass:7:5"] and not p.groups["class:7"])
+        local choices = {}
+        MenuUtil = { CreateContextMenu = function(_, build)
+            build(nil, { CreateTitle = function() end, CreateButton = function(_, label)
+                if label == "Gear filters for this item" then
+                    return {CreateTitle=function() end, CreateButton=function(_, name, fn) choices[name] = fn end}
+                end
+            end })
+        end }
+        C_Item.GetItemInfoInstant = function() return 2589, "Armor", "Cloth", "", 0, 4, 1 end
+        ns.Facts = function() return {name="Cloth", classID=4, subClassID=1} end
+        ns.ChoosePocketContent({}, p, 2589)
+        choices["Unknown: Gear within 10 item levels of your lowest equipped match"]()
+        assert(p.groups["gear:near"], "the gear-reason menu adds the selected factual rule")
+        for _, example in ipairs({
+            {id=2589, class=7, sub=5, type="Trade Goods", subtype="Cloth"},
+            {id=5771, class=9, sub=2, type="Recipe", subtype="Tailoring"},
+            {id=3012, class=0, sub=4, type="Consumable", subtype="Scroll"},
+            {id=10045, class=4, sub=1, type="Armor", subtype="Cloth"},
+        }) do
+            C_Item.GetItemInfoInstant = function(link)
+                assert(link == "item:" .. example.id .. ":variant")
+                return example.id, example.type, example.subtype, "", 0, example.class, example.sub
+            end
+            local groups = ns.NativePocketGroups(example.id, "item:" .. example.id .. ":variant")
+            assert(groups[1].key == "subclass:" .. example.class .. ":" .. example.sub
+                and groups[2].key == "class:" .. example.class,
+                "categories come from the client data for the exact link")
+        end
+        ns.DeletePocket(p)
+        MenuUtil, C_Item.GetItemInfoInstant, ns.Facts, ns.GroupOf = oldMenu, oldInstant, oldFacts, oldGroup
+    """, ns)
     assert placed(cloth(), pockets=[pocket("stash", [2589]), pocket("pouch", [2589], live=["quest"])]) == "bags"
     assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["raid"]), pocket("stash", [2589])]) == "bank"
     # a Coffer only protects: with a Trade Bag it stays, with a Stash it goes to the bank
@@ -588,6 +898,12 @@ def main():
     ns.PocketAdd(ns.OtherPocket("stash"), 2589)
     assert ns.OnAList(2589), "on a Bank list: yours, not thrown away"
     ns.PocketRemoveItem(ns.OtherPocket("stash"), 2589)
+    lua.execute('ITEMS[2589] = { name="Linen Cloth", class=7, sub=5, quality=1, stack=20, price=1 }')
+    ns.PocketAddGroup(ns.OtherPocket("stash"), "class:7")
+    assert ns.OnAList(2589), "a native type filter also protects its items"
+    ns.PocketRemoveGroup(ns.OtherPocket("stash"), "class:7")
+    lua.execute("ITEMS[2589] = nil")
+    ns.ForgetFacts()
     assert not ns.OnAList(2589)
     p = ns.NewPocket("pouch")
     assert not p.live["quest"] and ns.NewPocket("stash").live["raid"], "a Pouch lives nowhere at first"
@@ -599,25 +915,260 @@ def main():
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction
     sp = lambda lst: ns.ScanPrice(lua.table_from([lua.table_from(x) for x in lst]))
-    assert sp([[1, 1], [100, 20], [105, 20], [500, 5]]) == (100, 4), sp([[1, 1], [100, 20], [105, 20], [500, 5]])
+    assert sp([[1, 1], [100, 20], [105, 20], [500, 5]]) == (100, 2)
+    assert sp([[100, 1], [105, 1], [100000, 1]]) == (100, 2), "the high outlier does not support the cheap price"
+    assert sp([[100, 1], [105, 1], [110, 1]])[1] == 3, "similar small listings support the price"
+    large = [[100 + ((i * 37) % 29), 1 + (i % 5)] for i in range(500)]
+    assert sp(large) == sp(sorted(large)), "incremental sorting is independent of listing order"
     assert sp([[50, 1]]) == (50, 1)
-    assert sp([[1, 1], [100000, 1], [110000, 1]]) == (100000, 3), "gear: one piece at 1c is a troll"
+    assert sp([[1, 1], [100000, 1], [110000, 1]]) == (100000, 2), "gear: one piece at 1c is a troll"
     assert sp([[100, 5], [110, 5], [300, 5], [310, 5]])[0] in (100, 105), sp([[100, 5], [110, 5], [300, 5], [310, 5]])
     assert sp([[2000, 1]] * 4 + [[15000, 1]] * 20)[0] == 2000, "a crowd of cheap ones is the market, not the jokes"
     est = lambda d, today=100: ns.EstimatePrice(lua.table_from({k: lua.table_from(v) for k, v in d.items()}), today)
     assert est({100: [200, 1]}) is None, "one auction seen: no price"
+    assert est({100: [200, 2], 99: [210, 0], 98: [900, 20]}) is None, \
+        "discarded days cannot supply the reliable sample"
     assert est({100: [200, 5]}) == 200
     assert est({100: [200, 5], 99: [210, 5], 98: [190, 5], 97: [900, 5]}) in range(195, 206), "an odd day is ignored"
     up = est({100: [300, 5], 99: [270, 5], 98: [240, 5], 97: [210, 5], 96: [180, 5]})
     assert 270 <= up <= 300, ("a rising price is followed, within what was seen", up)
     assert est({80: [200, 5]}) is None, "older than two weeks: forgotten"
+    lua.execute("""
+        local ns = ...
+        local old = {auction=ns.db.auction, asked=ns.db.auctionAsked, api=C_AuctionHouse, info=C_Item.GetItemInfo,
+            faction=UnitFactionGroup, realm=GetRealmName, map=C_Map, host=AuctionHouseFrame,
+            server=GetServerTime, clock=time, rules=C_GameRules}
+        local function up(fn, name)
+            for i = 1, 50 do
+                local k, v = debug.getupvalue(fn, i)
+                if not k then break end
+                if k == name then return v end
+            end
+            error("missing upvalue " .. name)
+        end
+        local function setUp(fn, name, value)
+            for i = 1, 50 do
+                local k = debug.getupvalue(fn, i)
+                if not k then break end
+                if k == name then debug.setupvalue(fn, i, value); return end
+            end
+            error("missing upvalue " .. name)
+        end
+        local driver, events = up(ns.ScanAuctions, "driver"), up(ns.ScanAuctions, "events")
+        local faction, realm, map, now, shown = "Horde", "AHTest", 1, 200 * 86400, true
+        local records, reads, total = {}, {}, 0
+        UnitFactionGroup = function() return faction end
+        GetRealmName = function() return realm end
+        GetServerTime, time = function() return now end, function() return now end
+        C_Map = {GetBestMapForUnit=function() return map end, GetMapInfo=function() return {parentMapID=0} end}
+        AuctionHouseFrame = {IsShown=function() return shown end}
+        C_AuctionHouse = {
+            ReplicateItems=function() end,
+            GetNumReplicateItems=function() return total end,
+            GetReplicateItemInfo=function(i)
+                assert(i >= 0 and i < total, "replicate indices are zero-based and exclusive at the end")
+                table.insert(reads, i)
+                local r = records[i + 1]
+                return "", nil, r.count, -1, false, 1, nil, 0, 0, r.buyout,
+                    0, nil, nil, nil, nil, 0, r.itemID, false
+            end,
+        }
+        ns.db.auction, ns.db.auctionAsked = {}, nil
+        local function begin(list)
+            records, total, reads = list, #list, {}
+            ns.db.auctionAsked = nil
+            ns.ScanAuctions()
+            assert(ns.IsScanningAuctions())
+            events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE")
+        end
+        local function tick() if driver.scripts.OnUpdate then driver.scripts.OnUpdate(driver, 0.1) end end
+        local function finish()
+            for i = 1, 20 do if not ns.IsScanningAuctions() then return end; tick() end
+            error("scan did not finish")
+        end
+        local list = {
+            {itemID=4775, count=2, buyout=240},
+            {itemID=4775, count=1, buyout=120},
+            {itemID=4775, count=1, buyout=120},
+            {itemID=4775, count=1, buyout=0},
+        }
+        begin(list); finish()
+        local days = ns.db.auction["Horde AHTest"].items[4775]
+        assert(#reads == 8 and reads[1] == 0 and reads[4] == 3 and reads[5] == 0 and reads[8] == 3
+            and days[200][1] == 120 and days[200][2] == 3 and days[200][3] == 2,
+            "partial metadata is accepted and both passes read exactly 0..N-1")
+        local original = days[200]
+        local store = ns.db.auction["Horde AHTest"]
+        local originalItems = store.items
+        begin(list); tick()
+        local previous = records[2]
+        records[2] = {itemID=4775, count=1, buyout=121}
+        finish()
+        assert(store.items == originalItems, "a same-length replacement cannot be committed")
+        records[2] = previous
+        begin(list); tick()
+        events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE")
+        assert(not ns.IsScanningAuctions() and store.items == originalItems,
+            "another result event cancels processing")
+        local readItem = C_AuctionHouse.GetReplicateItemInfo
+        begin(list)
+        C_AuctionHouse.GetReplicateItemInfo = function(i)
+            C_AuctionHouse.GetReplicateItemInfo = readItem
+            events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
+            begin(list)
+            return readItem(i)
+        end
+        tick()
+        assert(up(ns.IsScanningAuctions, "scan").state == "read",
+            "a cancelled scan cannot advance or stop its replacement")
+        events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
+        for i = 1, 2000 do store.items[100000 + i] = {[200]={100, 3, 2}} end
+        begin(list); tick()
+        for i = 1, 10 do
+            local s = up(ns.IsScanningAuctions, "scan")
+            if s and s.state == "save" then break end
+            tick()
+        end
+        assert(up(ns.IsScanningAuctions, "scan").state == "save")
+        events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
+        assert(store.items == originalItems and days[200] == original,
+            "closing while staging leaves all previous prices untouched")
+        for i = 1, 2000 do store.items[100000 + i] = nil end
+        begin(list); tick(); tick()
+        assert(up(ns.IsScanningAuctions, "scan").state == "verify")
+        events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
+        assert(store.items == originalItems, "closing before verification cannot publish the staged prices")
+        store.items[999999] = {invalid={100, 3, 2}}
+        begin(list); finish()
+        assert(store.items == originalItems and days[200] == original,
+            "a processing error leaves the previous history untouched")
+        store.items[999999] = nil
+        begin(list)
+        local getMap = C_Map.GetBestMapForUnit
+        C_Map.GetBestMapForUnit = function() error("map unavailable") end
+        tick()
+        C_Map.GetBestMapForUnit = getMap
+        assert(not ns.IsScanningAuctions() and store.items == originalItems,
+            "an API exception stops the current scan without committing")
+        ns.db.auctionAsked = nil
+        ns.ScanAuctions()
+        C_Map.GetBestMapForUnit = function() error("map unavailable") end
+        events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE")
+        C_Map.GetBestMapForUnit = getMap
+        assert(not ns.IsScanningAuctions() and store.items == originalItems,
+            "an exception while receiving results also stops the scan")
+        begin({list[1], {itemID=4775, count=1}, list[3]}); finish()
+        assert(days[200] == original, "missing critical fields cannot overwrite good data")
+        local many = {}
+        for i = 1, 1000 do many[i] = list[1] end
+        many[1001] = {itemID=4775, buyout=120}
+        begin(many); tick(); tick(); finish()
+        assert(days[200] == original, "a partial multi-batch result is never committed")
+        begin(list); tick(); total = total + 1; finish()
+        assert(days[200] == original, "changed result counts cannot be saved")
+        total = #list
+        begin(list); tick(); faction = "Alliance"; finish()
+        assert(days[200] == original and not ns.db.auction["Alliance AHTest"], "market changes cancel the scan")
+        faction = "Horde"
+        begin(list); tick(); map = 1434; finish()
+        assert(days[200] == original and not ns.db.auction["Neutral AHTest"],
+            "a neutral-market change cancels the scan")
+        map = 1
+        begin(list); tick(); now = now + 86400; finish()
+        assert(days[200] == original and not days[201], "a scan cannot cross a day boundary")
+        now = now - 86400
+        begin(list); events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
+        assert(not ns.IsScanningAuctions() and days[200] == original, "closing cancels without saving")
+        map = 1434
+        begin(list); finish()
+        assert(ns.db.auction["Neutral AHTest"].items[4775][200][1] == 120,
+            "neutral listings are stored separately")
+        map = 1
+        begin({{itemID=998555, count=1, buyout=100}, {itemID=998555, count=1, buyout=105},
+            {itemID=998555, count=1, buyout=100000}}); finish()
+        assert(ns.db.auction["Horde AHTest"].items[998555][200][2] == 2 and not ns.AHPrice(998555),
+            "a high outlier cannot produce a usable scanned price")
+        begin({{itemID=998555, count=1, buyout=100}, {itemID=998555, count=1, buyout=105},
+            {itemID=998555, count=1, buyout=110}}); finish()
+        assert(ns.AHPrice(998555) == 100, "a completed scan replaces the cached unknown price")
+        C_Item.GetItemInfo = function(id)
+            if id == 998553 then return "Quest", nil, 1, nil, nil, nil, nil, 1, nil, nil, 0, 12 end
+            return old.info(id)
+        end
+        ns.db.auction["Horde AHTest"].items[998553] =
+            {[200]={1, 20, 2}, [199]={200, 1, 2}, [198]={210, 1, 2}}
+        assert(ns.AHPrice(998553) == nil, "joke-price days cannot satisfy the minimum sample")
+        ns.db.auction["Horde AHTest"].items[998553][198][2] = 2
+        now = now + 86400
+        assert(ns.AHPrice(998553) ~= nil, "non-joke listings can establish a market")
+        now = now - 86400
+        ns.db.auction["Horde AHTest"].items[998554] = {[200]={300, 100}}
+        assert(ns.AHPrice(998554) == nil, "old unfiltered listing counts do not establish reliability")
+        ns.db.auction["Horde AHTest"].items[998554][200][3] = 1
+        now = now + 86400
+        assert(ns.AHPrice(998554) == nil, "the previous flawed counter remains unverified")
+        now = now + 86400
+        ns.db.auction["Horde AHTest"].items[998554][200][3] = 2
+        assert(ns.AHPrice(998554) == 300, "verified listing counts can establish reliability")
+        now = now - 2 * 86400
+        ns.db.auction["Horde AHTest"].items[998556] = {[200]={100, 100, 1}, [199]={110, 100, 1}}
+        assert(not ns.AuctionMood({[998556]=1}), "old inflated counts cannot establish a widget market")
+        ns.db.auction["Horde AHTest"].items[998556] =
+            {[200]={100, 3, 2}, [199]={100, 3, 2}, [198]={100, 3, 2}, [197]={100, 3, 2}}
+        assert(ns.AuctionMood({[998556]=1}) == "normal", "verified days can establish the widget mood")
+        ns.db.auction["Alliance AHTest"] = {items={[4775]={[200]={300, 3, 2}}}}
+        assert(ns.AHPrice(4775) == 120)
+        faction = "Alliance"
+        assert(ns.AHPrice(4775) == 300, "cached prices are scoped to faction and ruleset")
+        faction = nil
+        assert(ns.AHPrice(4775) == nil, "an unknown faction cannot use neutral or faction prices")
+        faction = "Alliance"
+        realm = "Another"
+        assert(ns.AHPrice(4775) == nil, "another ruleset cannot reuse the previous cache")
+        realm, faction = "AHTest", "Horde"
+        realm, C_GameRules = nil, nil
+        assert(ns.AuctionKey() == nil and ns.AHPrice(4775) == nil, "an unknown ruleset has no shared fallback")
+        ns.db.auctionAsked = nil
+        ns.ScanAuctions()
+        assert(not ns.IsScanningAuctions(), "an unknown ruleset cannot start a scan")
+        C_GameRules = {GetCurrentGameModeRecordID=function() return 0 end}
+        assert(not ns.AuctionKey(), "an invalid ruleset id is not a shared market")
+        C_GameRules.GetCurrentGameModeRecordID = function() return 15 end
+        assert(ns.AuctionKey() == "Horde mode 15", "a valid game-mode ruleset remains usable")
+        realm, C_GameRules = "AHTest", old.rules
+        now = now + 14 * 86400
+        assert(ns.AHPrice(4775) == nil, "cached prices expire when the day changes")
+        map = nil
+        ns.db.auctionAsked = nil
+        ns.ScanAuctions()
+        assert(not ns.IsScanningAuctions(), "an unknown market cannot start a scan")
+        map = 1
+        local update = up(ns.ScanAuctions, "UpdateButton")
+        local oldButton, oldWindow = up(update, "button"), up(update, "window")
+        local oldText, oldEnabled, oldNote = up(update, "buttonText"), up(update, "buttonEnabled"), up(update, "noteText")
+        local writes = 0
+        setUp(update, "button", {SetText=function() writes=writes+1 end, SetEnabled=function() end})
+        setUp(update, "window", {note={SetText=function() end}})
+        setUp(update, "buttonText", nil); setUp(update, "buttonEnabled", nil); setUp(update, "noteText", nil)
+        ns.db.auctionAsked = nil
+        ns.ScanAuctions()
+        for i = 1, 100 do driver.scripts.OnUpdate(driver, 0.001) end
+        assert(writes == 1, "an unchanged waiting display is not rewritten every frame")
+        events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
+        setUp(update, "button", oldButton); setUp(update, "window", oldWindow)
+        setUp(update, "buttonText", oldText); setUp(update, "buttonEnabled", oldEnabled); setUp(update, "noteText", oldNote)
+        ns.db.auction, ns.db.auctionAsked, C_AuctionHouse, C_Item.GetItemInfo = old.auction, old.asked, old.api, old.info
+        UnitFactionGroup, GetRealmName, C_Map, AuctionHouseFrame = old.faction, old.realm, old.map, old.host
+        GetServerTime, time, C_GameRules = old.server, old.clock, old.rules
+    """, ns)
     # vendor or auction house
     sold = lambda c, **kw: (lambda e: (decide(c, e), e.sellTo)[1])(item(**kw))
     armor = dict(itemID=900, cls=4, sub=1, loc="INVTYPE_CHEST", quality=2, price=100, req=1)
-    assert sold(ctx("WARRIOR", worn=30, ah={900: 1000}), **armor) == "ah"
-    assert sold(ctx("WARRIOR", worn=30, ah={900: 110}), **armor) == "vendor", "not worth the auction house"
-    assert sold(ctx("WARRIOR", worn=30, ah={900: 1000}), bound=True, **armor) == "vendor", "soulbound"
-    assert sold(ctx("WARRIOR", worn=30), **armor) == "ah", "no prices yet: by kind"
+    selling = [pocket("trade", [900])]
+    assert sold(ctx("WARRIOR", worn=30, ah={900: 1000}, pockets=selling), **armor) == "ah"
+    assert sold(ctx("WARRIOR", worn=30, ah={900: 110}, pockets=selling), **armor) == "vendor", "not worth the auction house"
+    assert sold(ctx("WARRIOR", worn=30, ah={900: 1000}, pockets=selling), bound=True, **armor) == "vendor", "soulbound"
+    assert sold(ctx("WARRIOR", worn=30, pockets=selling), **armor) == "ah", "no prices yet: by kind"
     cloth = dict(itemID=2589, cls=7, sub=5, price=13, stack=20)
     assert sold(ctx(ah={2589: 20}), count=1, **cloth) == "vendor", "a few copper more is not worth it"
     assert sold(ctx(ah={2589: 60}), count=20, **cloth) == "ah"
@@ -638,11 +1189,87 @@ def main():
     lua.execute("C_Item.GetItemInfoInstant = function() return 1, '', '', 'INVTYPE_WEAPON' end")
     assert ns.EquippedIlvl("INVTYPE_SHIELD") is None, "one-hander: the off hand is empty"
     lua.execute("GetInventoryItemLink, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo = SAVED_LINK, SAVED_INSTANT, SAVED_DETAIL")
+    lua.execute("""
+        local ns = ...
+        local changes = ns.RawStatChanges({ AGI=7, STA=3 }, { AGI=4, STR=2 })
+        assert(#changes == 3 and changes[1].key == "AGI" and changes[1].value == 3)
+        assert(changes[2].key == "STA" and changes[2].value == 3)
+        assert(changes[3].key == "STR" and changes[3].value == -2)
+        assert(ns.RawStatChanges(nil, {}) == nil and ns.RawStatChanges({ AGI="unknown" }, {}) == nil)
+        local instant, getStats, worn = C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink
+        C_Item.GetItemInfoInstant = function() return 1, "", "", "INVTYPE_FINGER", 1, 4 end
+        C_Item.GetItemStats = function(link)
+            if link == "candidate" then return { AGI=7 } end
+            if link == "ring1" then return { AGI=4 } end
+            return nil
+        end
+        GetInventoryItemLink = function(_, slot) return slot == 11 and "ring1" or "ring2" end
+        local result = ns.RawGearComparisons("candidate")
+        assert(#result == 2 and result[1].slot == 11 and result[1].changes[1].value == 3)
+        assert(result[2].slot == 12 and result[2].changes == nil, "missing stats are not guessed")
+        C_Item.GetItemStats = function() error("unavailable") end
+        local noStats, why = ns.RawGearComparisons("candidate")
+        assert(#noStats == 0 and why, "API failures are reported as unavailable")
+        C_Item.IsItemDataCachedByID = function() return false end
+        C_Item.GetItemStats = function() return {} end
+        noStats, why = ns.RawGearComparisons("candidate")
+        assert(#noStats == 0 and why, "unloaded item data is not reported as zero stats")
+        C_Item.IsItemDataCachedByID = nil
+        C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink = instant, getStats, worn
+    """, ns)
+    lua.execute("""
+        local ns = ...
+        local oldTooltip, oldInfo, oldInstant, oldStats, oldWorn = GameTooltip,
+            C_Container.GetContainerItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink
+        local oldCarried, oldPlace, oldFull, oldPrices = ns.CarriedBags, ns.PlaceOf, ns.Full, ns.ShowAHPrice
+        local oldSetting = ns.db.showTooltip
+        local bag, worn, calls = 0, "worn-a", 0
+        local owner = { GetBagID=function() return bag end, GetID=function() return 1 end }
+        local lines = {}
+        GameTooltip = { GetOwner=function() return owner end, NumLines=function() return #lines end,
+            AddLine=function(_, text) table.insert(lines, text) end }
+        C_Container.GetContainerItemInfo = function() return {itemID=123, stackCount=1, hyperlink="candidate"} end
+        C_Item.GetItemInfoInstant = function() return 123, "", "", "INVTYPE_HEAD", 1, 4 end
+        C_Item.GetItemStats = function(link)
+            calls = calls + 1
+            return link == "candidate" and {ITEM_MOD_STAMINA_SHORT=5, ITEM_MOD_AGILITY_SHORT=1}
+                or {ITEM_MOD_STAMINA_SHORT=2, ITEM_MOD_AGILITY_SHORT=3}
+        end
+        GetInventoryItemLink = function() return worn end
+        ns.CarriedBags, ns.PlaceOf = function() return {0} end,
+            function() return {itemID=123, place="bags", reason="Keep."} end
+        ns.Full, ns.ShowAHPrice, ns.db.showTooltip = function() return true end, function() return false end, true
+        ns.ForgetGearComparisons()
+        BB_ITEM_TOOLTIP(GameTooltip, {id=123})
+        local text = table.concat(lines, "\\n")
+        assert(text:find("+3 ITEM_MOD_STAMINA_SHORT", 1, true) and text:find("-2 ITEM_MOD_AGILITY_SHORT", 1, true),
+            "own bag gear tooltip includes raw increases and decreases")
+        assert(calls == 2)
+        BB_ITEM_TOOLTIP(GameTooltip, {id=123})
+        assert(calls == 2, "repeated hovers reuse the cached comparison")
+        local rulesEvents
+        for _, frame in ipairs(ALL_FRAMES) do
+            if frame.events.PLAYER_EQUIPMENT_CHANGED and frame.events.GET_ITEM_INFO_RECEIVED then rulesEvents = frame break end
+        end
+        worn = "worn-b"
+        rulesEvents.scripts.OnEvent(rulesEvents, "PLAYER_EQUIPMENT_CHANGED")
+        BB_ITEM_TOOLTIP(GameTooltip, {id=123})
+        assert(calls == 4, "equipment changes invalidate the comparison")
+        bag, lines = 99, {}
+        BB_ITEM_TOOLTIP(GameTooltip, {id=123})
+        assert(not table.concat(lines, "\\n"):find("Raw item stats vs", 1, true), "non-bag items do not use bag comparisons")
+        ns.ForgetGearComparisons()
+        GameTooltip, C_Container.GetContainerItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink =
+            oldTooltip, oldInfo, oldInstant, oldStats, oldWorn
+        ns.CarriedBags, ns.PlaceOf, ns.Full, ns.ShowAHPrice, ns.db.showTooltip =
+            oldCarried, oldPlace, oldFull, oldPrices, oldSetting
+    """, ns)
+    print("ok: bag tooltip raw gear comparison cache")
     # a weapon you can learn stays in the bank until it is worse than what you wear; one you can't is sold
     druid = ctx(cls="DRUID", level=30)
     assert one(druid, cls=2, sub=6, loc="INVTYPE_2HWEAPON", ilvl=200, red={"weapon": "Polearm"}) == ("weapon", "bank")
-    assert one(druid, cls=2, sub=8, loc="INVTYPE_2HWEAPON", ilvl=200, red={"other": "Two-Hand", "weapon": "Sword"}) == ("weapon", "sell")
-    assert one(druid, cls=2, sub=6, loc="INVTYPE_2HWEAPON", ilvl=200, red={"other": "Classes: Hunter", "restricted": True}) == ("weapon", "sell")
+    assert one(druid, cls=2, sub=8, loc="INVTYPE_2HWEAPON", ilvl=200, red={"other": "Two-Hand", "weapon": "Sword"}) == ("weapon", "bags")
+    assert one(druid, cls=2, sub=6, loc="INVTYPE_2HWEAPON", ilvl=200, red={"other": "Unknown", "restricted": True}) == ("weapon", "bags")
     # camp recipes: their materials, and what you make those from, are kept however grey they are
     recipes = lua.eval("""{ [1] = { out = 279979, reagents = { 2318 }, camp = true, prof = "Leatherworking" },
         [2] = { out = 279960, reagents = { 1251 }, camp = true, prof = "First Aid" },
@@ -763,6 +1390,26 @@ def main():
     # the nine "<Class> items" groups are one row of the order, and rank with it
     assert "for_MAGE" not in lst and "otherclass" in lst and ns.GroupRank("for_MAGE") == ns.GroupRank("otherclass")
     db.groupOrder = None
+    lua.globals().BB_BENCH_NS = ns
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local original, calls = ns.GroupList, 0
+        ns.GroupList = function() calls = calls + 1; return original() end
+        local entries = {}
+        for i = 1, 100 do
+            entries[i] = { itemID=i, count=1, quality=1, group="food", place="bags",
+                f={ classID=7, subClassID=0, ilvl=1 } }
+        end
+        ns.SortAsBags(entries, function(e) return e end, {})
+        assert(calls == 1, "one group order snapshot per list, not one per item")
+        ns.GroupList = original
+        local first = ns.GroupRanks()
+        ns.MoveGroup("food", "drink")
+        local second = ns.GroupRanks()
+        assert(first.food == second.drink and first.drink == second.food, "order changes apply next time")
+        ns.db.groupOrder = nil
+        assert(ns.GroupRanks().food == first.food, "reset restores default order")
+    """)
     print("ok: custom order")
 
     # a list of entries sorted the way the bags lie: the sleeping bag before the campfire kit
@@ -780,13 +1427,42 @@ def main():
         for b = 0, 6 do BAGS[b] = {} end
         BankFrame = { IsShown = function() return true end, GetActiveBankType = function() return 0 end }
         Enum.BankType = { Character = 0, Account = 1 }
-        C_Bank = { FetchPurchasedBankTabData = function(t) if t == 0 then return { { ID = 6 } } end return {} end }
+        C_Bank = {
+            FetchPurchasedBankTabData = function(t) if t == 0 then return { { ID = 6 } } end return {} end,
+            CanViewBank = function() return true end, CanUseBank = function() return true end,
+            IsItemAllowedInBankType = function() return true end,
+        }
         BAGS[0][1] = { itemID = 2589, count = 20 }   -- cloth, no profession: sell at the auction house
         BAGS[0][2] = { itemID = 4775, count = 1 }    -- junk
         BAGS[6][1] = { itemID = 929, count = 5 }     -- healing potions, wanted in the bags
         BAGS[6][2] = { itemID = 6948, count = 1 }
     """)
     ids = lambda bag: sorted(it.itemID for it in g.BAGS[bag].values() if it)
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local oldRemembered = ns.RememberedBank
+        local beforeBag, beforeBank = BAGS[0], BAGS[6]
+        ITEMS[998601] = {name="Weaker food", class=0, sub=5, quality=1, stack=20, ilvl=26, req=25}
+        ITEMS[998602] = {name="Better food", class=0, sub=5, quality=1, stack=20, ilvl=30, req=28}
+        BAGS[0] = {{itemID=998601, count=20}}
+        BAGS[6] = {{itemID=998602, count=20}}
+        ns.RememberedBank = function() return {} end
+        ns.ForgetFacts()
+        ns.MarkDirty()
+        local marked = ns.PlaceOf(0, 1)
+        local carried = ns.EvaluateCarried()
+        assert(#carried == 1 and marked.itemID == 998601 and marked.place == "bank"
+            and carried[1].place == marked.place,
+            "vendor and bag verdicts use the current open bank, not a stale snapshot")
+        local state = ns.WidgetState()
+        assert(state.bank == 1 and state.sell == 0 and state.sellAH == 0,
+            "the widget uses the same open-bank decision")
+        ns.RememberedBank = oldRemembered
+        BAGS[0], BAGS[6] = beforeBag, beforeBank
+        ITEMS[998601], ITEMS[998602] = nil, nil
+        ns.ForgetFacts()
+        ns.MarkDirty()
+    """)
     ns.Pack("pack")
     drive()
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
@@ -818,6 +1494,757 @@ def main():
     assert ids(0) == [929, 6948] and ids(6) == [2589, 4775], (ids(0), ids(6))
     lua.execute("SIZES[0], SIZES[6] = 6, 6")
     print("ok: full bags and bank swap")
+
+    # Interruptions must not turn a stale plan into a move or a successful pack.
+    lua.execute("""
+        BB_SAVED_BAGS, BB_SAVED_SIZES, BB_SAVED_BANK = BAGS, SIZES, BankFrame
+        BB_SAVED_FETCH = C_Bank.FetchPurchasedBankTabData
+        BB_SAVED_WARBAND = BB_BENCH_NS.db.warband
+        BB_SAVED_WARBAND_TABS = BB_BENCH_NS.db.bankTabs.warband
+        BB_SAVED_CHAR_BANK = BB_BENCH_NS.db.bank[BB_BENCH_NS.CharKey()]
+        BB_SAVED_CHAR_TABS = BB_BENCH_NS.db.bankTabs[BB_BENCH_NS.CharKey()]
+        BB_SAVED_PACKED = BB_BENCH_NS.db.packedFor[BB_BENCH_NS.CharKey()]
+    """)
+    def movement_tick():
+        g.AdvanceTime(0.2)
+        for fr in list(g.ALL_FRAMES.values()):
+            if fr.scripts["OnUpdate"] is not None:
+                fr.scripts["OnUpdate"](fr, 0.2)
+        if g.BAG_CHANGED:
+            g.BAG_CHANGED = False
+            for fr in g.EVENT_FRAMES.values():
+                if fr.events["BAG_UPDATE_DELAYED"] and fr.scripts["OnEvent"] is not None:
+                    fr.scripts["OnEvent"](fr, "BAG_UPDATE_DELAYED")
+
+    def movement_fixture():
+        lua.execute("""
+            SIZES = {[0]=4, [1]=0, [2]=0, [3]=0, [4]=0, [6]=4, [7]=4}
+            BAGS = {}
+            for b=0,7 do BAGS[b]={} end
+            BAGS[0][1] = {itemID=2589, count=20}
+            BAGS[0][2] = {itemID=4775, count=1}
+            BB_BANK_OPEN, BB_BANK_TYPE = true, 0
+            BankFrame = {IsShown=function() return BB_BANK_OPEN end,
+                GetActiveBankType=function() return BB_BANK_TYPE end}
+            C_Bank.FetchPurchasedBankTabData = function(t) return {{ID=t == 0 and 6 or 7}} end
+            BB_BENCH_NS.db.packedFor[BB_BENCH_NS.CharKey()] = "before"
+            BB_MOVES, BB_CLEARS = 0, 0
+            BB_REAL_PICKUP, BB_REAL_CLEAR = C_Container.PickupContainerItem, ClearCursor
+            C_Container.PickupContainerItem = function(...) BB_MOVES=BB_MOVES+1; return BB_REAL_PICKUP(...) end
+            ClearCursor = function(...) BB_CLEARS=BB_CLEARS+1; return BB_REAL_CLEAR(...) end
+        """)
+
+    def movement_restore():
+        lua.execute("C_Container.PickupContainerItem, ClearCursor = BB_REAL_PICKUP, BB_REAL_CLEAR")
+
+    # All consumers decide in bag, character-bank, account-bank order, including ignored bags.
+    for bank_type in (0, 1):
+        for strength in ("stronger", "equal"):
+            movement_fixture()
+            lua.execute(f"""
+                BB_BANK_TYPE = {bank_type}
+                SIZES[1] = 2
+                BAGFLAGS[1] = Enum.BagSlotFlags.DisableAutoSort
+                ITEMS[998601] = {{name="Food one", class=0, sub=5, quality=1, stack=20, ilvl=26, req=25}}
+                ITEMS[998602] = {{name="Food two", class=0, sub=5, quality=1, stack=20,
+                    ilvl={"30" if strength == "stronger" else "26"}, req={"28" if strength == "stronger" else "25"}}}
+                BAGS[0] = {{{{itemID=998601, count=20}}, {{itemID=2589, count=10}}}}
+                BAGS[1] = {{{{itemID=998601, count=20}}, {{itemID=2589, count=10}}}}
+                BAGS[6] = {{{{itemID=2589, count=10}}}}
+                BAGS[7] = {{{{itemID=998602, count=20}}, {{itemID=2589, count=10}}}}
+                if BB_BANK_TYPE == 1 then
+                    BAGS[6][2] = BAGS[7][1]
+                    BAGS[7][1], BAGS[7][2] = BAGS[7][2], nil
+                end
+                BB_BENCH_NS.ForgetFacts()
+                BB_TEST_SEND = BB_BENCH_NS.NewPocket("hoard", "Test")
+                BB_TEST_SEND.items[2589] = true
+                BB_TEST_SEND.to = {{"Alice", "Bob"}}
+                BB_ORIGINAL_DECIDE = BB_BENCH_NS.Decide
+                function BB_Record(entries)
+                    local rows = {{}}
+                    for _, e in ipairs(entries) do
+                        table.insert(rows, table.concat({{e.bag, e.slot, e.itemID, e.place, e.sendTo or "-"}}, ":"))
+                    end
+                    return table.concat(rows, "|")
+                end
+                local base = BB_BENCH_NS.DecisionEntries()
+                BB_ORIGINAL_DECIDE(base, BB_BENCH_NS.Context())
+                BB_EXPECTED = BB_Record(base)
+                BB_TEST_SNAPSHOT = {{}}
+                for _, bag in ipairs({{0, 1, 6, 7}}) do
+                    BB_TEST_SNAPSHOT[bag] = {{}}
+                    for slot, item in pairs(BAGS[bag]) do
+                        BB_TEST_SNAPSHOT[bag][slot] = {{itemID=item.itemID, count=item.count, guid=item.guid}}
+                    end
+                end
+                assert(base[1].bag == 0 and base[2].sendTo == "Alice" and base[4].sendTo == "Bob"
+                    and base[5].sendTo == "Alice" and base[7].sendTo == "Bob",
+                    "recipient rotation uses canonical inventory order")
+                assert(base[1].place == {"'bank'" if strength == "stronger" else "'bags'"},
+                    "the best food, and the first equal stack, decide the quota")
+                BB_CAPTURED = {{}}
+                BB_BENCH_NS.Decide = function(entries, ctx)
+                    local result = BB_ORIGINAL_DECIDE(entries, ctx)
+                    table.insert(BB_CAPTURED, BB_Record(entries))
+                    return result
+                end
+                BB_BENCH_NS.MarkDirty()
+            """)
+            for consumer in ("marks", "widget", "preview", "pack", "sell", "mail", "sort-bags", "sort-bank"):
+                lua.execute("""
+                    BB_CAPTURED = {}
+                    for bag, slots in pairs(BB_TEST_SNAPSHOT) do
+                        BAGS[bag] = {}
+                        for slot, item in pairs(slots) do
+                            BAGS[bag][slot] = {itemID=item.itemID, count=item.count, guid=item.guid}
+                        end
+                    end
+                    BB_BENCH_NS.MarkDirty()
+                """)
+                if consumer == "marks":
+                    ns.PlaceOf(0, 1)
+                elif consumer == "widget":
+                    ns.MarkDirty()
+                    ns.WidgetState()
+                elif consumer == "preview":
+                    ns.db.showMoves = True
+                    ns.UpdatePackPreview()
+                else:
+                    if consumer.startswith("sort"):
+                        ns.StartSort("bank" if consumer == "sort-bank" else "bags", bank_type if consumer == "sort-bank" else None)
+                    else:
+                        ns.Pack(consumer)
+                    movement_tick()
+                    for frame in list(g.EVENT_FRAMES.values()):
+                        if frame.events["BANKFRAME_CLOSED"] and frame.scripts["OnEvent"]:
+                            frame.scripts["OnEvent"](frame, "BANKFRAME_CLOSED")
+                assert any(row == g.BB_EXPECTED for row in g.BB_CAPTURED.values()), (bank_type, strength, consumer)
+            lua.execute("""
+                BB_BENCH_NS.Decide = BB_ORIGINAL_DECIDE
+                BB_BENCH_NS.DeletePocket(BB_TEST_SEND)
+                BAGFLAGS[1] = nil
+                ITEMS[998601], ITEMS[998602] = nil, nil
+                BB_BENCH_NS.ForgetFacts()
+            """)
+            movement_restore()
+
+    movement_fixture()
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        BAGS[7][1] = {itemID=929, count=2}
+        ns.RememberBank()
+        local saved = ns.db.warband
+        assert(saved and saved[1].itemID == 929)
+        local fetch = C_Bank.FetchPurchasedBankTabData
+        for _, malformed in ipairs({
+            {{ID=7}, {ID=7}}, {{ID=7}, {ID=8}}, {[1]={ID=7}, [3]={ID=8}},
+            {{ID=7}, {}},
+        }) do
+            C_Bank.FetchPurchasedBankTabData = function(t) if t == 1 then return malformed end return fetch(t) end
+            BAGS[7][1] = {itemID=1710, count=1}
+            ns.RememberBank()
+            assert(ns.db.warband == saved and ns.db.warband[1].itemID == 929,
+                "incomplete or duplicate tabs do not replace the last complete bank")
+            local _, complete = ns.BankBags(1)
+            assert(not complete, "invalid bank tab data is rejected")
+        end
+        C_Bank.FetchPurchasedBankTabData = function(t) if t == 1 then return {} end return fetch(t) end
+        local fallback, seen = ns.DecisionBank()
+        assert(not seen[1] and fallback[#fallback].itemID == 929,
+            "an unexpectedly empty tab list uses the previous bank")
+        C_Bank.FetchPurchasedBankTabData = fetch
+        local info = C_Container.GetContainerItemInfo
+        C_Container.GetContainerItemInfo = function(bag, slot)
+            if bag == 7 and slot == 1 then return {stackCount=1} end
+            return info(bag, slot)
+        end
+        ns.RememberBank()
+        assert(ns.db.warband == saved, "a partially readable slot preserves the last good bank")
+        local decisions, status = ns.DecisionBank()
+        assert(not status[1] and decisions[#decisions].itemID == 929 and not decisions[#decisions].bankLive,
+            "an unreadable bank contributes only its remembered snapshot")
+        C_Container.GetContainerItemInfo = info
+    """)
+    movement_restore()
+
+    for action in ("pack", "sort-bank"):
+        for access in ("unknown", "view", "use", "duplicates"):
+            movement_fixture()
+            lua.execute("""
+                BB_OLD_VIEW, BB_OLD_USE = C_Bank.CanViewBank, C_Bank.CanUseBank
+                BB_OLD_TABS = C_Bank.FetchPurchasedBankTabData
+            """)
+            if access == "unknown":
+                lua.execute("BankFrame.GetActiveBankType = function() return nil end")
+            elif access == "view":
+                lua.execute("C_Bank.CanViewBank = function(t) return t ~= 0 end")
+            elif access == "use":
+                lua.execute("C_Bank.CanUseBank = function(t) return t ~= 0 end")
+            else:
+                lua.execute("C_Bank.FetchPurchasedBankTabData = function() return {{ID=6}} end")
+            if action == "pack":
+                ns.Pack("pack")
+            else:
+                ns.StartSort("bank")
+            assert not ns.PackBusy() and g.BB_MOVES == 0, (action, access)
+            lua.execute("C_Bank.CanViewBank, C_Bank.CanUseBank, C_Bank.FetchPurchasedBankTabData = BB_OLD_VIEW, BB_OLD_USE, BB_OLD_TABS")
+            movement_restore()
+
+    for change in ("other-view", "other-use", "other-tabs", "other-item"):
+        movement_fixture()
+        lua.execute("""
+            BAGS[7][1] = {itemID=929, count=1}
+            BB_OLD_VIEW, BB_OLD_USE = C_Bank.CanViewBank, C_Bank.CanUseBank
+            BB_OLD_TABS = C_Bank.FetchPurchasedBankTabData
+        """)
+        ns.Pack("pack")
+        for _ in range(3):
+            movement_tick()
+        assert g.BB_MOVES == 0
+        if change == "other-view":
+            lua.execute("C_Bank.CanViewBank = function(t) return t ~= 1 end")
+        elif change == "other-use":
+            lua.execute("C_Bank.CanUseBank = function(t) return t ~= 1 end")
+        elif change == "other-tabs":
+            lua.execute("C_Bank.FetchPurchasedBankTabData = function(t) if t == 1 then return {{ID=7}, {ID=7}} end return BB_OLD_TABS(t) end")
+        else:
+            lua.execute("""
+                BAGS[7][1] = {itemID=1710, count=1}
+                for _, f in ipairs(ALL_FRAMES) do
+                    if f.events.BAG_UPDATE and f.scripts.OnEvent then f.scripts.OnEvent(f, "BAG_UPDATE", 7) end
+                end
+            """)
+        movement_tick()
+        assert not ns.PackBusy() and g.BB_MOVES == 0 and ns.db.packedFor[ns.CharKey()] == "before", change
+        lua.execute("C_Bank.CanViewBank, C_Bank.CanUseBank, C_Bank.FetchPurchasedBankTabData = BB_OLD_VIEW, BB_OLD_USE, BB_OLD_TABS")
+        movement_restore()
+
+    movement_fixture()
+    lua.execute("BB_OLD_ALLOWED = C_Bank.IsItemAllowedInBankType")
+    ns.Pack("pack")
+    for _ in range(3):
+        movement_tick()
+    lua.execute("C_Bank.IsItemAllowedInBankType = function() return false end")
+    movement_tick()
+    assert not ns.PackBusy() and g.BB_MOVES == 0, "bank restrictions are rechecked before pickup"
+    lua.execute("C_Bank.IsItemAllowedInBankType = BB_OLD_ALLOWED")
+    movement_restore()
+
+    movement_fixture()
+    lua.execute("""
+        BB_OLD_FREE = C_Container.GetContainerNumFreeSlots
+        C_Container.GetContainerNumFreeSlots = function(bag)
+            if bag == 0 then return 0, nil end
+            return BB_OLD_FREE(bag)
+        end
+    """)
+    ns.Pack("pack")
+    drive()
+    assert not ns.PackBusy() and g.BB_MOVES == 0 and ns.db.packedFor[ns.CharKey()] == "before", \
+        "an unknown bag family cannot be treated as a general-purpose destination"
+    lua.execute("C_Container.GetContainerNumFreeSlots = BB_OLD_FREE")
+    movement_restore()
+
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local function item(id, bank)
+            return {itemID=id, inBank=bank, group="other", order=id,
+                place=bank and "bags" or "bank", plain=true}
+        end
+        local intoX, intoY, outZ, outY = item(11, false), item(12, false), item(13, true), item(12, true)
+        local pairs = ns.PlanSwaps("pack", {intoX, intoY, outZ, outY}, "quest")
+        assert(#pairs == 2, "safe matching must not miss a possible pair")
+        for _, pair in ipairs(pairs) do assert(pair[1].itemID ~= pair[2].itemID) end
+        assert(#ns.PlanSwaps("pack", {intoY, outY}, "quest") == 0,
+            "identical full or partial stacks are not treated as an exchange")
+    """)
+
+    for parked_change in ("unchanged", "merged", "variant"):
+        movement_fixture()
+        lua.execute("""
+            local ns = BB_BENCH_NS
+            ITEMS[998603] = {name="Kept stack", class=15, sub=0, quality=1, stack=20}
+            ns.ForgetFacts()
+            BAGS[0] = {{itemID=998603, count=3, guid="parked-original"}}
+            BAGS[6], BAGS[7] = {}, {}
+            BB_OLD_PARKED = ns.db.parked[ns.CharKey()]
+            ns.db.parked[ns.CharKey()] = {}
+            BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
+            BB_KEEP_TEST.items[998603] = true
+        """)
+        ns.Pack("sell")
+        drive()
+        lua.execute("""
+            BB_PARKED_SLOT = nil
+            for slot, item in pairs(BAGS[6]) do
+                if item.guid == "parked-original" then BB_PARKED_SLOT = slot end
+            end
+            assert(BB_PARKED_SLOT and BB_BENCH_NS.Parked()["parked-original"],
+                "selling records the exact confirmed parked stack")
+            for slot = 1, SIZES[6] do
+                if not BAGS[6][slot] then BAGS[6][slot] = {itemID=998603, count=2, guid="different-stack"}; break end
+            end
+        """)
+        if parked_change == "merged":
+            lua.execute("BAGS[6][BB_PARKED_SLOT].count = 5")
+        elif parked_change == "variant":
+            lua.execute("""
+                BB_VARIANT_INFO = C_Container.GetContainerItemInfo
+                C_Container.GetContainerItemInfo = function(bag, slot)
+                    local info = BB_VARIANT_INFO(bag, slot)
+                    if info and bag == 6 and slot == BB_PARKED_SLOT then info.hyperlink = "item:998603:variant" end
+                    return info
+                end
+            """)
+        lua.execute("PRINTED = {}")
+        ns.Pack("pack")
+        drive()
+        carried = [item.guid for item in g.BAGS[0].values()]
+        if parked_change == "unchanged":
+            assert carried == ["parked-original"], "only the exact parked stack returns"
+        else:
+            assert not carried, f"{parked_change}: a changed parked stack cannot authorize a different return"
+            assert ns.db.packedFor[ns.CharKey()] == "sell", "an unconfirmed parked stack is not a completed pack"
+            assert any("parked stack remains" in message for message in g.PRINTED.values())
+            lua.execute('SlashCmdList["BAGBUDDY"]("forgetparked")')
+            assert not list(ns.Parked().values()) and g.BAGS[6][g.BB_PARKED_SLOT].count > 0, \
+                "explicitly forgetting tracking never moves an item"
+        if parked_change == "variant":
+            lua.execute("C_Container.GetContainerItemInfo = BB_VARIANT_INFO")
+        lua.execute("""
+            local ns = BB_BENCH_NS
+            ns.DeletePocket(BB_KEEP_TEST)
+            ns.db.parked[ns.CharKey()] = BB_OLD_PARKED
+            ITEMS[998603] = nil
+            ns.ForgetFacts()
+        """)
+        movement_restore()
+
+    for incomplete in ("no-space", "same-stack", "bank-refuses"):
+        movement_fixture()
+        lua.execute("""
+            PRINTED = {}
+            BB_OLD_ALLOWED = C_Bank.IsItemAllowedInBankType
+            BAGS[0], BAGS[6], BAGS[7] = {}, {}, {}
+            BB_BENCH_NS.db.showMoves = true
+        """)
+        if incomplete == "same-stack":
+            lua.execute("""
+                ITEMS[998604] = {name="Food", class=0, sub=5, quality=1, stack=20, ilvl=25, req=20}
+                BB_BENCH_NS.ForgetFacts()
+                SIZES[0], SIZES[6] = 1, 1
+                BAGS[0][1] = {itemID=998604, count=10}
+                BAGS[6][1] = {itemID=998604, count=20}
+            """)
+        elif incomplete == "no-space":
+            lua.execute("""
+                ITEMS[998604] = {name="Kept item", class=15, sub=0, quality=1, stack=1}
+                BB_BENCH_NS.ForgetFacts()
+                SIZES[6] = 1
+                BAGS[0][1], BAGS[6][1] = {itemID=2589, count=20}, {itemID=998604, count=1}
+                BB_FULL_KEEP = BB_BENCH_NS.NewPocket("coffer", "Keep in bank")
+                BB_FULL_KEEP.items[998604] = true
+            """)
+        else:
+            lua.execute("""
+                BAGS[0][1] = {itemID=2589, count=20}
+                C_Bank.IsItemAllowedInBankType = function() return false end
+            """)
+        ns.UpdatePackPreview()
+        assert not ns.WillMove(0, 1), f"{incomplete}: preview cannot promise an impossible move"
+        assert ns.PackPreviewNote() and "remain" in ns.PackPreviewNote(), \
+            f"{incomplete}: preview must disclose that items remain"
+        ns.Pack("pack")
+        drive()
+        assert g.BB_MOVES == 0 and ns.db.packedFor[ns.CharKey()] == "before", incomplete
+        assert any("still need moving" in message for message in g.PRINTED.values()), incomplete
+        lua.execute("""
+            C_Bank.IsItemAllowedInBankType = BB_OLD_ALLOWED
+            if BB_FULL_KEEP then BB_BENCH_NS.DeletePocket(BB_FULL_KEEP); BB_FULL_KEEP = nil end
+            ITEMS[998604] = nil
+            BB_BENCH_NS.ForgetFacts()
+        """)
+        movement_restore()
+
+    movement_fixture()
+    lua.execute("""
+        BB_BENCH_NS.db.showMoves = true
+        PRINTED = {}
+        BB_PREVIEW_INFO = C_Container.GetContainerItemInfo
+        C_Container.GetContainerItemInfo = function() error("bank read failed") end
+        BB_BENCH_NS.UpdatePackPreview()
+        BB_BENCH_NS.UpdatePackPreview()
+        assert(#PRINTED == 1 and PRINTED[1]:find("preview is unavailable", 1, true),
+            "a preview error is surfaced once rather than silently ignored or spammed")
+        assert(BB_BENCH_NS.PackPreviewNote():find("unavailable", 1, true))
+        C_Container.GetContainerItemInfo = BB_PREVIEW_INFO
+    """)
+    movement_restore()
+
+    for action in ("pack", "sort"):
+        movement_fixture()
+        lua.execute("""
+            BAGS[7][1] = {itemID=929, count=1}
+            BAGS[0][1], BAGS[0][2] = {itemID=4775, count=1}, {itemID=2589, count=20}
+            BB_INTERRUPTED_MOVES = 0
+            C_Container.PickupContainerItem = function(...)
+                BB_INTERRUPTED_MOVES = BB_INTERRUPTED_MOVES + 1
+                BB_REAL_PICKUP(...)
+                if BB_INTERRUPTED_MOVES == 1 then
+                    BAGS[7][1] = {itemID=1710, count=1}
+                    for _, f in ipairs(ALL_FRAMES) do
+                        if f.events.BAG_UPDATE and f.scripts.OnEvent then f.scripts.OnEvent(f, "BAG_UPDATE", 7) end
+                    end
+                end
+            end
+        """)
+        if action == "pack":
+            ns.Pack("pack")
+        else:
+            ns.StartSort("bags")
+        drive()
+        assert g.BB_INTERRUPTED_MOVES == 1 and g.CursorHasItem() and not ns.InventoryBusy(), \
+            f"{action}: a synchronous other-bank change stops before placing the cursor item"
+        lua.execute("local bag, slot = C_Cursor.GetCursorItem():GetBagAndSlot(); BB_REAL_PICKUP(bag, slot)")
+        assert not g.CursorHasItem(), "the test restores the held item"
+        movement_restore()
+
+    for interruption in ("occupied", "count", "identity", "other-slot", "bank-type", "closed", "cursor",
+                         "loadout", "rules", "pickup-fails"):
+        movement_fixture()
+        lua.execute("BB_SAVED_MODE = BB_BENCH_NS.LoadoutMode")
+        if interruption == "identity":
+            lua.execute("""
+                BB_TEST_OLD_LOCATION, BB_TEST_OLD_GUID = ItemLocation, C_Item.GetItemGUID
+                ItemLocation = {CreateFromBagAndSlot=function(_, bag, slot) return {bag=bag, slot=slot} end}
+                C_Item.GetItemGUID = function(location)
+                    local item = BAGS[location.bag][location.slot]
+                    return item and item.guid
+                end
+                BAGS[0][1].guid, BAGS[0][2].guid = "first", "other"
+            """)
+        ns.Pack("pack")
+        for _ in range(3):
+            movement_tick()  # swap phase, then the planned move into the bank
+        assert g.BB_MOVES == 0, interruption
+        if interruption == "occupied":
+            lua.execute("BAGS[6][1] = {itemID=4775, count=1}")
+        elif interruption == "count":
+            lua.execute("BAGS[0][1].count = 19")
+        elif interruption == "identity":
+            lua.execute('BAGS[0][1].guid = "replacement"')
+        elif interruption == "other-slot":
+            lua.execute("BAGS[0][2].count = 2")
+            for fr in list(g.EVENT_FRAMES.values()):
+                if fr.events["BAG_UPDATE"] and fr.scripts["OnEvent"] is not None:
+                    fr.scripts["OnEvent"](fr, "BAG_UPDATE", 0)
+        elif interruption == "bank-type":
+            g.BB_BANK_TYPE = 1
+        elif interruption == "closed":
+            g.BB_BANK_OPEN = False
+        elif interruption == "loadout":
+            lua.execute('BB_BENCH_NS.LoadoutMode = function() return BB_SAVED_MODE() == "raid" and "quest" or "raid" end')
+        elif interruption == "rules":
+            ns.Fire("rulesChanged")
+        elif interruption == "pickup-fails":
+            lua.execute("C_Container.PickupContainerItem = function() end")
+        else:
+            lua.execute("BB_REAL_PICKUP(0, 2)")
+        movement_tick()
+        assert not ns.PackBusy(), interruption
+        assert g.BB_MOVES == 0 and g.BB_CLEARS == 0, interruption
+        assert ns.db.packedFor[ns.CharKey()] == "before", interruption
+        if interruption == "cursor":
+            assert g.CursorHasItem(), "player's cursor was disturbed"
+            lua.execute("BB_REAL_PICKUP(0, 2)")
+        if interruption == "identity":
+            lua.execute("ItemLocation, C_Item.GetItemGUID = BB_TEST_OLD_LOCATION, BB_TEST_OLD_GUID")
+        lua.execute("BB_BENCH_NS.LoadoutMode = BB_SAVED_MODE")
+        movement_restore()
+
+    for event in ("BANKFRAME_CLOSED", "PLAYER_REGEN_DISABLED"):
+        movement_fixture()
+        ns.Pack("pack")
+        for fr in list(g.EVENT_FRAMES.values()):
+            if fr.events[event] and fr.scripts["OnEvent"] is not None:
+                fr.scripts["OnEvent"](fr, event)
+        assert not ns.PackBusy() and g.BB_MOVES == 0 and g.BB_CLEARS == 0
+        assert ns.db.packedFor[ns.CharKey()] == "before"
+        movement_restore()
+
+    for action in ("pack", "sort"):
+        movement_fixture()
+        lua.execute("""
+            BB_OLD_FINGERPRINT = BB_BENCH_NS.QuestFingerprint
+            BB_BENCH_NS.QuestFingerprint = function() error("fingerprint unavailable") end
+        """)
+        if action == "pack":
+            ns.Pack("pack")
+        else:
+            ns.StartSort("bags")
+        assert not ns.InventoryBusy() and not ns.PackBusy(), f"{action}: startup errors release the token"
+        lua.execute("BB_BENCH_NS.QuestFingerprint = BB_OLD_FINGERPRINT")
+        movement_restore()
+
+    movement_fixture()
+    ns.Pack("pack")
+    for _ in range(3):
+        movement_tick()
+    lua.execute('C_Container.PickupContainerItem = function() error("pickup error") end')
+    movement_tick()
+    assert not ns.InventoryBusy() and not ns.PackBusy(), "a packing pickup exception releases its token"
+    movement_restore()
+
+    movement_fixture()
+    ns.Pack("pack")
+    for _ in range(3):
+        movement_tick()
+    lua.execute("""
+        C_Container.PickupContainerItem = function(...)
+            BB_REAL_PICKUP(...)
+            for _, f in ipairs(ALL_FRAMES) do
+                if f.events.BANKFRAME_CLOSED and f.scripts.OnEvent then f.scripts.OnEvent(f, "BANKFRAME_CLOSED") end
+            end
+            BB_OTHER_ACTION = BB_BENCH_NS.AcquireInventoryAction("another operation")
+        end
+    """)
+    movement_tick()
+    assert g.BB_OTHER_ACTION and ns.InventoryBusy() and g.CursorHasItem(), \
+        "interrupted packing preserves the new token and the cursor"
+    ns.ReleaseInventoryAction(g.BB_OTHER_ACTION)
+    lua.execute("BB_REAL_PICKUP(0, 1)")
+    movement_restore()
+
+    movement_fixture()
+    lua.execute("""
+        BB_TEST_OLD_LOCATION, BB_TEST_OLD_GUID = ItemLocation, C_Item.GetItemGUID
+        ItemLocation = {CreateFromBagAndSlot=function(_, bag, slot) return {bag=bag, slot=slot} end}
+        C_Item.GetItemGUID = function() return nil end
+    """)
+    ns.Pack("pack")
+    for _ in range(3):
+        movement_tick()
+    assert not ns.PackBusy() and g.BB_MOVES == 0, "missing stack identity must stop the plan"
+    lua.execute("ItemLocation, C_Item.GetItemGUID = BB_TEST_OLD_LOCATION, BB_TEST_OLD_GUID")
+    movement_restore()
+
+    # A locked/delayed server update cannot start the next queued move.
+    movement_fixture()
+    lua.execute("""
+        BAGS[0][2] = {itemID=2589, count=10}
+        BB_REAL_INFO = C_Container.GetContainerItemInfo
+        BB_DELAY = false
+        C_Container.GetContainerItemInfo = function(bag, slot)
+            if BB_DELAY and bag == 0 and slot == 1 then
+                return {itemID=2589, stackCount=20, hyperlink="item:2589", quality=1, isLocked=true}
+            end
+            if BB_DELAY and bag == 6 and slot == 1 then return nil end
+            return BB_REAL_INFO(bag, slot)
+        end
+        C_Container.PickupContainerItem = function(...)
+            BB_MOVES = BB_MOVES + 1
+            BB_REAL_PICKUP(...)
+            if BB_MOVES == 2 then BB_DELAY = true end
+        end
+    """)
+    ns.Pack("pack")
+    for _ in range(3):
+        movement_tick()
+    movement_tick()
+    first_moves = g.BB_MOVES
+    for _ in range(3):
+        movement_tick()
+    assert first_moves == 2 and g.BB_MOVES == first_moves, "next move ran before confirmation"
+    g.BB_DELAY = False
+    drive()
+    assert not g.CursorHasItem() and ns.db.packedFor[ns.CharKey()] != "before"
+    lua.execute("C_Container.GetContainerItemInfo = BB_REAL_INFO")
+    movement_restore()
+
+    # A bank sort cannot continue a dependent round after a bank switch or cursor pickup.
+    for interruption in ("bank-type", "closed", "cursor", "other-inventory"):
+        movement_fixture()
+        lua.execute("""
+            BAGS[6][1] = {itemID=929, count=5}
+            BAGS[6][2] = {itemID=6948, count=1}
+            BB_SORT_DONE = false
+            BB_BENCH_NS.StartSort("bank", 0, nil, function() BB_SORT_DONE=true end, true)
+        """)
+        movement_tick()
+        before = g.BB_MOVES
+        assert before > 0, "bank sort did not start"
+        if interruption == "bank-type":
+            g.BB_BANK_TYPE = 1
+        elif interruption == "closed":
+            g.BB_BANK_OPEN = False
+        elif interruption == "other-inventory":
+            lua.execute("BAGS[0][1].count = 19")
+        else:
+            lua.execute("BB_REAL_PICKUP(0, 2)")
+        movement_tick()
+        assert not ns.IsSorting() and not g.BB_SORT_DONE
+        assert g.BB_MOVES == before and g.BB_CLEARS == 0
+        if interruption == "cursor":
+            assert g.CursorHasItem()
+            lua.execute("BB_REAL_PICKUP(0, 2)")
+        movement_restore()
+    movement_fixture()
+    lua.execute("""
+        BAGS[0] = {}
+        BAGS[6][1] = {itemID=6948, count=1}
+        BB_BENCH_NS.Pack("pack")
+    """)
+    for _ in range(100):
+        movement_tick()
+        if ns.IsSorting():
+            break
+    assert ns.IsSorting(), "pack did not reach its dependent sort"
+    g.BB_BANK_OPEN = False
+    movement_tick()
+    assert not ns.PackBusy() and ns.db.packedFor[ns.CharKey()] == "before", "interrupted sort completed pack"
+    movement_restore()
+
+    # Preview describes the same accessible-bank transfers, including full and special bags.
+    lua.execute("BB_SAVED_SHOW_MOVES = BB_BENCH_NS.db.showMoves; BB_SAVED_FREE = C_Container.GetContainerNumFreeSlots")
+    for bank_type in (0, 1):
+        for scenario in ("partial", "full", "special"):
+            movement_fixture()
+            g.BB_BANK_TYPE = bank_type
+            active, inactive = (6, 7) if bank_type == 0 else (7, 6)
+            g.SIZES[0] = 2 if scenario == "full" else 4
+            g.SIZES[active] = 2 if scenario == "full" else 4
+            lua.execute(f"""
+                BAGS[0][1] = {{itemID=2589, count=20}}
+                BAGS[0][2] = {{itemID=4775, count=1}}
+                BAGS[{active}][1] = {{itemID=929, count=5}}
+                BAGS[{active}][2] = {{itemID=6948, count=1}}
+                BAGS[{inactive}][1] = {{itemID=1710, count=1}}
+                BB_BENCH_NS.db.showMoves = true
+            """)
+            if scenario == "special":
+                lua.execute("""
+                    SIZES[1] = 2
+                    BAGS[1][1], BAGS[0][1] = BAGS[0][1], nil
+                    C_Container.GetContainerNumFreeSlots = function(bag)
+                        return 0, bag == 1 and 1 or 0
+                    end
+                """)
+            else:
+                lua.execute("C_Container.GetContainerNumFreeSlots = BB_SAVED_FREE")
+            before = {(bag, slot): g.BAGS[bag][slot].itemID
+                      for bag in (0, 1, active, inactive) for slot in range(1, g.SIZES[bag] + 1)
+                      if g.BAGS[bag][slot] is not None}
+            counts_before = {g.BAGS[bag][slot].itemID: g.BAGS[bag][slot].count for bag, slot in before}
+            lua.execute(f"""
+                BB_INITIAL_SIDE, BB_CROSSED = {{}}, {{}}
+                for _, bag in ipairs({{0, 1, {active}, {inactive}}}) do
+                    for _, item in pairs(BAGS[bag]) do BB_INITIAL_SIDE[item.itemID] = bag end
+                end
+                local pickup = C_Container.PickupContainerItem
+                C_Container.PickupContainerItem = function(bag, slot)
+                    local before = BAGS[bag][slot]
+                    pickup(bag, slot)
+                    local after = BAGS[bag][slot]
+                    if after and after ~= before and (BB_INITIAL_SIDE[after.itemID] >= 6) ~= (bag >= 6) then
+                        BB_CROSSED[after.itemID] = true
+                    end
+                end
+            """)
+            ns.UpdatePackPreview()
+            previewed = {item_id: bool(ns.WillMove(bag, slot)) for (bag, slot), item_id in before.items()}
+            ns.Pack("pack")
+            drive()
+            after = {g.BAGS[bag][slot].itemID: bag
+                     for bag in (0, 1, active, inactive) for slot in range(1, g.SIZES[bag] + 1)
+                     if g.BAGS[bag][slot] is not None}
+            assert set(after) == set(before.values()), "packing changed item totals"
+            counts_after = {g.BAGS[bag][slot].itemID: g.BAGS[bag][slot].count
+                            for bag in (0, 1, active, inactive) for slot in range(1, g.SIZES[bag] + 1)
+                            if g.BAGS[bag][slot] is not None}
+            assert counts_after == counts_before, "packing changed stack counts"
+            for item_id in before.values():
+                assert previewed[item_id] == bool(g.BB_CROSSED[item_id]), (bank_type, scenario, item_id)
+            assert after[1710] == inactive, "inactive bank was modified"
+            movement_restore()
+    lua.execute("BB_BENCH_NS.db.showMoves = BB_SAVED_SHOW_MOVES; C_Container.GetContainerNumFreeSlots = BB_SAVED_FREE")
+    lua.execute("""
+        BB_OLD_QUEST_LOG = C_QuestLog
+        BB_QUEST_TEXT, BB_QUEST_READY = "Find the old token", false
+        C_QuestLog = {
+            GetNumQuestLogEntries = function() return 1 end,
+            GetInfo = function() return {questID=42, title="The quest"} end,
+            GetQuestObjectives = function() return {{text=BB_QUEST_TEXT}} end,
+            IsComplete = function() return BB_QUEST_READY end,
+        }
+        BB_BENCH_NS.ForgetQuestLog()
+        assert(BB_BENCH_NS.QuestLogMention("old token"), "prime the one-second log cache")
+    """)
+    def quest_event(event):
+        for frame in list(g.EVENT_FRAMES.values()):
+            if frame.events[event] and frame.scripts["OnEvent"] is not None:
+                frame.scripts["OnEvent"](frame, event)
+
+    for action in ("pack", "sort"):
+        for change in ("objective", "complete", "unreadable", "accepted", "index"):
+            movement_fixture()
+            lua.execute('BB_QUEST_TEXT, BB_QUEST_READY = "Find the old token", false')
+            if action == "pack":
+                ns.Pack("pack")
+            else:
+                ns.StartSort("bags")
+            quest_event("QUEST_LOG_UPDATE")
+            assert ns.PackBusy(), (action, "unchanged quest event stopped the run")
+            movement_tick()
+            assert ns.PackBusy(), (action, "run did not continue after an unchanged event")
+            moves_before_change = g.BB_MOVES
+            if change == "objective":
+                lua.execute('BB_QUEST_TEXT = "Find the new token"')
+            elif change == "complete":
+                g.BB_QUEST_READY = True
+            elif change == "unreadable":
+                lua.execute("BB_QUEST_OBJECTIVES = C_QuestLog.GetQuestObjectives; C_QuestLog.GetQuestObjectives = nil")
+            if change == "index":
+                ns.Fire("decisionsChanged")
+            else:
+                quest_event("QUEST_ACCEPTED" if change == "accepted" else "QUEST_LOG_UPDATE")
+            assert not ns.PackBusy() and g.BB_MOVES == moves_before_change, (action, change)
+            if change == "objective":
+                assert ns.QuestLogMention("new token"), "changed objectives must invalidate the cached log immediately"
+            if change == "unreadable":
+                lua.execute("C_QuestLog.GetQuestObjectives = BB_QUEST_OBJECTIVES")
+            movement_restore()
+    lua.execute("C_QuestLog = BB_OLD_QUEST_LOG; BB_BENCH_NS.ForgetQuestLog(); BB_BENCH_NS.MarkDirty()")
+    print("ok: unchanged quest updates continue; changed or unreadable quests stop safely")
+    lua.execute("""
+        local oldInfo, oldLocation, oldGUID = C_Container.GetContainerItemInfo, ItemLocation, C_Item.GetItemGUID
+        local info = {itemID=4775, stackCount=1, hyperlink="item:4775"}
+        C_Container.GetContainerItemInfo = function() return info end
+        ItemLocation = {CreateFromBagAndSlot=function() return {} end}
+        C_Item.GetItemGUID = function() return "stack-guid" end
+        local identity = BB_BENCH_NS.SlotIdentity(0, 1)
+        assert(BB_BENCH_NS.SameSlot(identity, 0, 1), "unchanged stack identity")
+        info.stackCount = 0
+        assert(not BB_BENCH_NS.SameSlot({itemID=4775, count=0, link="item:4775", guid="stack-guid"}, 0, 1),
+            "an invalid count is not an identity")
+        info.stackCount, info.hyperlink = 1, ""
+        assert(not BB_BENCH_NS.SameSlot({itemID=4775, count=1, link="", guid="stack-guid"}, 0, 1),
+            "an empty link is not an identity")
+        info.hyperlink = "item:4775"
+        C_Item.GetItemGUID = function() return nil end
+        assert(not BB_BENCH_NS.SameSlot(identity, 0, 1), "an unreadable GUID must fail closed")
+        C_Container.GetContainerItemInfo, ItemLocation, C_Item.GetItemGUID = oldInfo, oldLocation, oldGUID
+    """)
+    lua.execute("""
+        BAGS, SIZES, BankFrame = BB_SAVED_BAGS, BB_SAVED_SIZES, BB_SAVED_BANK
+        C_Bank.FetchPurchasedBankTabData = BB_SAVED_FETCH
+        BB_BENCH_NS.db.warband = BB_SAVED_WARBAND
+        BB_BENCH_NS.db.bankTabs.warband = BB_SAVED_WARBAND_TABS
+        BB_BENCH_NS.db.bank[BB_BENCH_NS.CharKey()] = BB_SAVED_CHAR_BANK
+        BB_BENCH_NS.db.bankTabs[BB_BENCH_NS.CharKey()] = BB_SAVED_CHAR_TABS
+        BB_BENCH_NS.db.packedFor[BB_BENCH_NS.CharKey()] = BB_SAVED_PACKED
+    """)
+    print("ok: pack and sort interruptions, cursor ownership, delayed confirmation")
 
     # what you'd sell to a vendor: left in the bank for a raid, taken along questing and crafting
     def plan_pack(phase, mode):
@@ -852,6 +2279,13 @@ def main():
     assert ns.SendTo(entry(bound=True), sctx) is None and ns.SendTo(entry(place="bank"), sctx) is None
     assert ns.SendTo(entry(yours=True), sctx) is None and ns.SendTo(entry(quality=0), sctx) is None
     assert ns.SendTo(entry(itemID=7), sctx) is None
+    own_gear = entry(itemID=900, place="bags", check=True,
+                     f=lua.table(classID=4, classes=lua.table_from(["MAGE"]), red=lua.table()))
+    assert ns.SendTo(own_gear, sctx) is None, "gear awaiting the player's review is not sent automatically"
+    own_gear.place = "sell"
+    gear_target = lua.table(others=lua.table_from([lua.table(key="Alt", name="Alt",
+        mats=lua.table(Tailoring=lua.table_from({900: True})))]))
+    assert ns.SendTo(own_gear, gear_target) is None, "a review flag also prevents collection if another decision is stale"
     recipe = entry(itemID=99, f=lua.table(classID=9, red=lua.table(skill="Tailoring")))
     assert "can learn" in ns.SendTo(recipe, sctx)[2]
     # only for another class: that class's category, sent to a character of that class; a lockbox
@@ -881,9 +2315,15 @@ def main():
     chars = lua.table_from({"Alt Stone-Realm": lua.table(name="Alt Stone"), "Old-Realm": lua.table(name="Old", short="Old")})
     assert ns.MailName("Alt Stone-Realm", chars) == "Alt" and ns.MailName("Old-Realm", chars) == "Old"
     assert ns.MailName("Bob", chars) == "Bob"
+    ambiguous = lua.table_from({"Alt Stone-Realm": lua.table(name="Alt Stone", short="Alt"),
+                                "Alt Hill-Realm": lua.table(name="Alt Hill", short="Alt")})
+    assert ns.MailName("Alt Stone-Realm", ambiguous) is None and ns.MailName("Alt", ambiguous) is None
+    assert ns.MailName("Friend", ambiguous) == "Friend" and ns.MailName("Alt-OtherRealm", ambiguous) == "Alt-OtherRealm"
     ents = lua.table_from([lua.table(place="send", sendTo="Bob", sendName="Bob", itemID=1),
                            lua.table(place="send", sendTo="Alt Stone-Realm", sendName="Alt Stone", itemID=2),
                            lua.table(place="send", sendTo="Alt Stone-Realm", sendName="Alt Stone", itemID=3),
+                           lua.table(place="send", sendTo="Alt Stone-Realm", sendName="Alt Stone", locked=True, itemID=6),
+                           lua.table(place="send", sendTo="Locked", locked=True, itemID=7),
                            lua.table(place="send", sendTo="Bob", bound=True, itemID=4),
                            lua.table(place="sell", itemID=5)])
     mp = list(ns.MailPlan(ents, chars).values())
@@ -1051,6 +2491,26 @@ def main():
     assert found(), "automatic again: listed"
     print("ok: notes and keep")
 
+    g.BB_NS = ns
+    lua.execute("""
+        local oldFingerprint, oldInfo = BB_NS.QuestFingerprint, C_Container.GetContainerItemQuestInfo
+        local env = BB_NS.env
+        local oldMention, oldStart, oldRelated = env.logMention, env.startQuest, env.relatedQuests
+        BB_NS.QuestFingerprint = function() return nil end
+        assert(BB_NS.CheckedQuestInUse(0, 1, 7001, "Old Note") == nil, "unreadable quest log is not safe")
+        BB_NS.QuestFingerprint = function() return "readable" end
+        env.logMention, env.startQuest, env.relatedQuests = function() end, function() end, function() return {} end
+        C_Container.GetContainerItemQuestInfo = function() error("unavailable") end
+        assert(BB_NS.CheckedQuestInUse(0, 1, 7001, "Old Note") == nil, "unreadable quest flags are not safe")
+        C_Container.GetContainerItemQuestInfo = function() return {isActive=true} end
+        assert(BB_NS.CheckedQuestInUse(0, 1, 7001, "Old Note") == "progress")
+        C_Container.GetContainerItemQuestInfo = function() return {} end
+        assert(BB_NS.CheckedQuestInUse(0, 1, 7001, "Old Note") == false)
+        BB_NS.QuestFingerprint, C_Container.GetContainerItemQuestInfo = oldFingerprint, oldInfo
+        env.logMention, env.startQuest, env.relatedQuests = oldMention, oldStart, oldRelated
+    """)
+    print("ok: checked quest protection")
+
     # a quest item you can surely throw away: a red X, and the very end of the bags (after the junk)
     ns.NOTES[victim] = lua.table(verdict="junk", note="Worthless: test")
     lua.execute("BAGS[0][2] = { itemID = 4775, count = 1 }; BAGS[0][3] = { itemID = 6948, count = 1 }")
@@ -1112,8 +2572,11 @@ def main():
 
     # a full auction house scan, as the game answers it (indexes from 0)
     lua.execute("""
+        BB_AH_OLD_MAP, BB_AH_OLD_FACTION = C_Map, UnitFactionGroup
+        C_Map = {GetBestMapForUnit=function() return 1 end, GetMapInfo=function() return {parentMapID=0} end}
+        UnitFactionGroup = function() return "Horde" end
         ITEMS[9001] = { name = "Silk", class = 7, sub = 5, quality = 1, stack = 20, price = 38 }
-        AUCTIONS = { [0] = { 9001, 20, 2000 }, { 9001, 20, 2100 }, { 9001, 5, 5000 }, { 9001, 1, 1 } }
+        AUCTIONS = { [0] = { 9001, 20, 2000 }, { 9001, 20, 2100 }, { 9001, 5, 525 }, { 9001, 1, 1 } }
         AuctionHouseFrame = { IsShown = function() return true end }
         C_AuctionHouse = {
             ReplicateItems = function() REPLICATE_ASKED = true end,
@@ -1132,17 +2595,33 @@ def main():
     for fr in g.EVENT_FRAMES.values():
         if fr.events["REPLICATE_ITEM_LIST_UPDATE"] and fr.scripts["OnEvent"] is not None:
             fr.scripts["OnEvent"](fr, "REPLICATE_ITEM_LIST_UPDATE")
+            break
     assert ns.ScanProgress() == 0 and ns.ScanText() == "Scanning: 0%"
     steps = []
     while ns.IsScanningAuctions():
         for fr in [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]:
             fr.scripts["OnUpdate"](fr, 0.1)
         steps.append(ns.ScanProgress())
-    assert steps[0] == 90 and steps[-1] is None, steps
+    assert steps[0] == 45 and steps[-1] is None, steps
     assert not ns.IsScanningAuctions()
     assert ns.AHPrice(9001) == 100, ns.AHPrice(9001)
     assert any("4 auctions, 1 items" in m for m in g.PRINTED.values()), list(g.PRINTED.values())[-2:]
     assert ns.ScanWait() > 0 and ns.ScanText() == "Server limit: 15 min", ns.ScanText()
+    ns.ScanAuctions()
+    assert not ns.IsScanningAuctions(), "the server limit also applies to direct scan requests"
+    db.auctionAsked = None
+    ns.ScanAuctions()
+    for fr in g.EVENT_FRAMES.values():
+        if fr.events["REPLICATE_ITEM_LIST_UPDATE"] and fr.scripts["OnEvent"] is not None:
+            fr.scripts["OnEvent"](fr, "REPLICATE_ITEM_LIST_UPDATE")
+            break
+    for fr in [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]:
+        fr.scripts["OnUpdate"](fr, 0.1)
+    assert ns.ScanProgress() == 45
+    for fr in g.EVENT_FRAMES.values():
+        if fr.events["AUCTION_HOUSE_CLOSED"] and fr.scripts["OnEvent"] is not None:
+            fr.scripts["OnEvent"](fr, "AUCTION_HOUSE_CLOSED")
+    assert not ns.IsScanningAuctions(), "closing also stops the summarizing phase"
     # what a vendor sells is never worth more at the auction house (limited stock does not count)
     lua.execute("""
         GetMerchantNumItems = function() return 2 end
@@ -1153,6 +2632,7 @@ def main():
     ns.LearnVendor()
     assert ns.AHPrice(9001) == 60 and ns.db.vendorSold[9002] is None, ns.AHPrice(9001)
     lua.execute("GetMerchantNumItems, GetMerchantItemID, C_MerchantFrame = nil, nil, nil")
+    lua.execute("C_Map, UnitFactionGroup = BB_AH_OLD_MAP, BB_AH_OLD_FACTION")
     g.AuctionHouseFrame, g.C_AuctionHouse = None, None
     print("ok: auction house scan")
 
@@ -1168,6 +2648,12 @@ def main():
             if k == "IsShown" or k == "IsMouseOver" then return function() return true end end
             if k == "GetText" then return function() return "" end end
             if k == "GetFrameLevel" then return function() return 1 end end
+            if k == "GetScale" or k == "GetEffectiveScale" then return function() return 1 end end
+            if k == "GetWidth" then return function() return 480 end end
+            if k == "GetHeight" then return function() return 460 end end
+            if k == "GetNumPoints" then return function() return 0 end end
+            if k == "GetClampRectInsets" then return function() return 0, 0, 0, 0 end end
+            if k == "IsClampedToScreen" then return function() return false end end
             if k:match("^%u") then return widget() end
         end, __call = function() return widget() end }) end
         local oldCreateFrame = CreateFrame
@@ -1198,8 +2684,16 @@ def main():
             rawset(f, "GetBankTabID", false)
             rawset(f, "GetContainerSlotID", false)
             rawset(f, "GetBagID", function() return 0 end)
+            rawset(f, "GetScale", function() return 1 end)
+            rawset(f, "GetEffectiveScale", function() return 1 end)
+            rawset(f, "GetWidth", function() return 480 end)
+            rawset(f, "GetHeight", function() return 460 end)
+            rawset(f, "GetNumPoints", function() return 0 end)
             return f
         end
+        UIParent = CreateFrame()
+        UIParent.GetWidth = function() return 1600 end
+        UIParent.GetHeight = function() return 900 end
     """)
     ns.OpenBankBuddy()
     ns.ShowPocketKind("hoard")
@@ -1215,10 +2709,18 @@ def main():
     ns.OpenOrder()
     ns.SetKept(2589, False)
     ns.ShowWelcome()
+    lua.execute("""
+        BB_REMOTE_MOVES = 0
+        BB_REMOTE_PICKUP = C_Container.PickupContainerItem
+        C_Container.PickupContainerItem = function(...) BB_REMOTE_MOVES = BB_REMOTE_MOVES + 1 end
+    """)
     ns.ToggleBankView()
     ns.Fire("placesChanged")   # (the mock's windows are always shown: this fills the bank view)
     ns.ShowItems("Alt-Realm")          # another character: its bags, no marks
     ns.ShowItems(None, "warband")
+    ns.CloseBankView()
+    assert g.BB_REMOTE_MOVES == 0, "remembered view must never move items"
+    lua.execute("C_Container.PickupContainerItem = BB_REMOTE_PICKUP")
     money, bags, bank = ns.Purse()
     assert money is not None and bags is not None and bank is not None
     assert ns.Purse("Nobody-Realm") is None
@@ -1402,9 +2904,14 @@ def main():
     lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")
     db.recipes = db.recipes or lua.table()
     db.recipes["Tester-Realm"] = lua.table(x=1)
+    db.vendorApproved = lua.table_from({"Tester-Realm": lua.table_from({4775: True})})
+    db.cooperation = lua.table_from({"Tester-Realm": lua.table_from({"Bob": lua.table_from({"x": True})})})
     ns.AdoptOldKey()
     assert db.recipes["Tester Smith-Realm"].x == 1 and db.recipes["Tester-Realm"] is None
+    assert db.vendorApproved["Tester Smith-Realm"] is None and db.cooperation["Tester Smith-Realm"] is None, \
+        "first-name migration must not transfer approvals or cooperation permissions"
     db.recipes["Tester Smith-Realm"] = None
+    db.vendorApproved, db.cooperation = None, None
     lua.execute("NameUtil = nil")
     # quest items: ready to hand in, then in progress, then the rest
     real = ns.QuestInUse
@@ -1451,6 +2958,12 @@ def main():
     trend = ns.PriceMood(days, 101)
     assert trend[2] == "trend" and trend[0] > 0, trend
     assert ns.PriceMood(lua.table_from({100: lua.table(10, 5)}), 101) is None, "one day: no mood"
+    outliers = lua.table_from({100: lua.table(10, 3, 2), 99: lua.table(10, 3, 2),
+                               98: lua.table(10, 3, 2), 97: lua.table(1000, 3, 2)})
+    assert ns.PriceMood(outliers, 100, None, True) is None, \
+        "a discarded historical day cannot provide the third comparison day"
+    outliers[96] = lua.table(10, 3, 2)
+    assert ns.PriceMood(outliers, 100, None, True)[0] == 1, "mood uses the same accepted days as the estimate"
     assert tasks(sell=12, discard=1) == [("discard", "yellow"), ("sell", "green")]
     assert tasks(sell=12, at="vendor") == []
     town = ("bank", "auction", "mail", "vendor")
@@ -1463,10 +2976,30 @@ def main():
         [("bank", "green"), ("sell", "green"), ("auction", "green"), ("scan", "grey"), ("discard", "yellow")], \
         tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
+    assert list(ns.WidgetSteps(lua.table(key="auctionrun")).values()) == [
+        "At the bank: pack for Selling", "At the auction house: sell the items",
+        "At the bank: pack your bags again"]
+    assert list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[2] == "Review it and press Send"
+    assert len(ns.WidgetSteps(lua.table(key="send:Ann", place="mail"))) == 0
     assert tasks(here=town, scanAge=3600) == []
     coin = lambda n, kind: "%d|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t" % (n, kind)
     assert ns.WidgetCoins(12345) == "  |cffffffff" + coin(1, "Gold") + " " + coin(23, "Silver") + "|r", ns.WidgetCoins(12345)
     assert ns.WidgetCoins(250) == "  |cffffffff" + coin(2, "Silver") + " " + coin(50, "Copper") + "|r" and ns.WidgetCoins(0) == ""
+    lua.execute("""
+        local width = function(text)
+            local n = 0
+            for i = 1, #text do n = n + (text:sub(i, i) == "i" and 3 or 8) end
+            return n
+        end
+        local task = {key="send:Longname", place="mail", text="At a mailbox: 5 items for Longname",
+            short="Send: 5 items"}
+        assert(BB_BENCH_NS.WidgetFit(task, 52, width) == "Send")
+        assert(BB_BENCH_NS.WidgetFit(task, 130, width) == "Send: 5 items")
+        assert(BB_BENCH_NS.WidgetFit(task, 400, width) == task.text)
+        local tasks = BB_BENCH_NS.WidgetTasks({free=20, sell=2, sellAH=0, bank=0, discard=0,
+            send={}, here={vendor=true}, sellMoney=12345})
+        assert(tasks[1].value:find("45|TInterface", 1, true), "detailed money includes copper")
+    """)
     # (owner, 0.1.335) bag swap: the old bag's items into free slots they fit, special bags and the bank last
     it = lambda fam=0, reag=False: lua.table_from({"family": fam, "reagent": reag})
     sl = lambda bag, fam=0, reag=False, bank=False: lua.table_from({"bag": bag, "family": fam, "reagent": reag, "bank": bank})
@@ -1478,6 +3011,300 @@ def main():
     assert left == 2, "a plain item fits neither a reagent bag nor a special bag"
     moves, left = ns.PlanBagEmpty(lua.table_from([it(), it()]), lua.table_from([sl(9, bank=True), sl(1)]))
     assert [m.to.bag for m in moves.values()] == [1, 9] and left == 0
+    moves, left = ns.PlanBagEmpty(lua.table_from([it(reag=True), it()]),
+        lua.table_from([sl(0), sl(5, reag=True)]))
+    assert left == 0 and [m.to.bag for m in moves.values()] == [5, 0], "reassign the reagent to preserve the normal slot"
+    lua.execute("""
+        local ns = ...
+        local old = {
+            bags=BAGS, sizes=SIZES, full=ns.Full, bank=ns.BankOpen, sort=ns.StartSort, unit=UnitGUID,
+            bankType=ns.ActiveBankType, bankBags=ns.BankBags, print=ns.Print,
+            bankView=ns.CanViewBank, bankUse=ns.CanUseBank, bankSignature=ns.BankDecisionSignature,
+            info=C_Container.GetContainerItemInfo, free=C_Container.GetContainerNumFreeSlots,
+            pickup=C_Container.PickupContainerItem, invID=GetInventoryItemID, invLink=GetInventoryItemLink,
+            invSlot=C_Container.ContainerIDToInventoryID, guid=C_Item.GetItemGUID,
+            family=C_Item.GetItemFamily, equipLoc=ItemLocation.CreateFromEquipmentSlot,
+            cursor=C_Cursor, cursorHas=CursorHasItem, cursorInfo=GetCursorInfo, clear=ClearCursor,
+            put=PutItemInBag, pickupBag=PickupBagFromSlot, combat=InCombatLockdown,
+        }
+        ITEMS[998550] = {name="Bag", class=1, sub=0, quality=1, stack=1}
+        ITEMS[998551] = {name="Item", class=7, sub=5, quality=1, stack=1}
+        ITEMS[998552] = {name="Other", class=7, sub=5, quality=1, stack=1}
+        local bag, cursor, equipment, blocked, delayed, pending, sorts, clears
+        local function Stack(id, guid)
+            return {itemID=id, guid=guid, count=1, link="item:" .. id}
+        end
+        local function Reset(newInside)
+            BAGS = {[0]={}, [1]={}}
+            SIZES = {[0]=4, [1]=3, [2]=0, [3]=0, [4]=0, [5]=0}
+            equipment = Stack(998550, "old-bag")
+            BAGS[1][1] = Stack(998551, "old-item")
+            bag = Stack(998550, "new-bag")
+            if newInside then BAGS[1][2] = bag else BAGS[0][1] = bag end
+            cursor = {item=bag, bag=newInside and 1 or 0, slot=newInside and 2 or 1}
+            blocked, delayed, pending, sorts, clears = false, false, nil, 0, 0
+        end
+        ns.Full, ns.BankOpen, ns.StartSort = function() return true end, function() return false end,
+            function() sorts = sorts + 1 end
+        UnitGUID, InCombatLockdown = function() return "player-guid" end, function() return false end
+        C_Container.ContainerIDToInventoryID = function(id) return 20 + id end
+        C_Container.GetContainerItemInfo = function(b, s)
+            local x = BAGS[b] and BAGS[b][s]
+            if not x then return nil end
+            return {itemID=x.itemID, stackCount=x.count, hyperlink=x.link, quality=1, isLocked=x.locked}
+        end
+        C_Container.GetContainerNumFreeSlots = function(b) return 0, 0 end
+        GetInventoryItemID = function(_, inv) return inv == 21 and equipment and equipment.itemID end
+        GetInventoryItemLink = function(_, inv) return inv == 21 and equipment and equipment.link end
+        ItemLocation.CreateFromEquipmentSlot = function(_, inv) return {equipment=inv} end
+        C_Item.GetItemGUID = function(loc)
+            local x = loc.equipment and equipment or (BAGS[loc.bag] and BAGS[loc.bag][loc.slot])
+            return x and x.guid
+        end
+        C_Item.GetItemFamily = function() return 0 end
+        CursorHasItem = function() return cursor ~= nil end
+        GetCursorInfo = function()
+            if cursor then return "item", cursor.item.itemID, cursor.item.link end
+        end
+        C_Cursor = {GetCursorItem=function()
+            if not cursor then return nil end
+            return {
+                IsBagAndSlot=function() return cursor.bag ~= nil end,
+                GetBagAndSlot=function() return cursor.bag, cursor.slot end,
+                IsEquipmentSlot=function() return cursor.inv ~= nil end,
+                GetEquipmentSlot=function() return cursor.inv end,
+            }
+        end}
+        ClearCursor = function() clears = clears + 1; cursor = nil end
+        C_Container.PickupContainerItem = function(b, s)
+            if blocked then return end
+            if not cursor then
+                local x = BAGS[b][s]
+                if x then BAGS[b][s] = nil; cursor = {item=x, bag=b, slot=s} end
+            elseif not BAGS[b][s] then
+                if delayed then
+                    pending, cursor = {bag=b, slot=s, item=cursor.item}, nil
+                else
+                    BAGS[b][s], cursor = cursor.item, nil
+                end
+            end
+        end
+        PickupBagFromSlot = function(inv)
+            if equipment then cursor, equipment = {item=equipment, inv=inv}, nil end
+        end
+        PutItemInBag = function()
+            local displaced = equipment
+            equipment = cursor.item
+            BAGS[cursor.bag][cursor.slot], cursor = displaced, nil
+        end
+        local function Tick(dt)
+            for _, f in ipairs(ALL_FRAMES) do
+                if f.events.BANKFRAME_CLOSED and f.events.PLAYER_REGEN_DISABLED and f.scripts.OnUpdate then
+                    f.scripts.OnUpdate(f, dt or 0.2)
+                end
+            end
+        end
+        local function Drive()
+            for i = 1, 80 do if not ns.BagSwapBusy() then return end; Tick() end
+            error("bag swap did not finish")
+        end
+        Reset(true)
+        assert(ns.SwapBagOnDrop(1, 21) and ns.BagSwapBusy())
+        assert(ns.InventoryBusy(), "the swap owns the shared inventory action")
+        ns.StartSort = old.sort
+        ns.StartSort("bags")
+        assert(not ns.IsSorting(), "sorting is excluded during a swap")
+        ns.BankOpen = function() return true end
+        ns.Pack()
+        assert(not ns.PackBusy(), "packing is excluded during a swap")
+        ns.BankOpen = function() return false end
+        ns.StartSort = function() sorts = sorts + 1 end
+        Drive()
+        assert(equipment.guid == "new-bag" and sorts == 1, "same-ID bags are confirmed by GUID and sorted afterward")
+        assert(BAGS[0][1].guid == "old-item" or BAGS[0][2].guid == "old-item")
+        assert(not ns.InventoryBusy(), "the successful swap releases its action")
+        Reset(false)
+        assert(ns.SwapBagOnDrop(1, 21))
+        BAGS[0][2] = Stack(998552, "interloper")
+        Tick()
+        assert(not ns.BagSwapBusy() and equipment.guid == "old-bag" and BAGS[1][1].guid == "old-item")
+        assert(not ns.InventoryBusy() and clears == 1, "an occupied destination stops without clearing a later cursor")
+        Reset(false)
+        assert(ns.SwapBagOnDrop(1, 21))
+        cursor = {item=Stack(998552, "player-cursor")}
+        Tick()
+        assert(not ns.BagSwapBusy() and cursor.item.guid == "player-cursor" and clears == 1,
+            "an unrelated cursor is never cleared")
+        Reset(false)
+        assert(ns.SwapBagOnDrop(1, 21))
+        BAGS[1][1].locked = true
+        Tick(7)
+        assert(not ns.BagSwapBusy() and BAGS[1][1].guid == "old-item", "a locked stack times out")
+        Reset(false)
+        assert(ns.SwapBagOnDrop(1, 21))
+        blocked = true
+        Tick()
+        assert(not ns.BagSwapBusy() and BAGS[1][1].guid == "old-item", "a refused pickup stops")
+        Reset(false)
+        assert(ns.SwapBagOnDrop(1, 21))
+        BAGS[1][1] = Stack(998551, "replacement")
+        Tick()
+        assert(not ns.BagSwapBusy() and BAGS[1][1].guid == "replacement", "same-ID replacements stop the queue")
+        Reset(false)
+        assert(ns.SwapBagOnDrop(1, 21))
+        InCombatLockdown = function() return true end
+        Tick()
+        assert(not ns.BagSwapBusy() and equipment.guid == "old-bag", "combat interrupts the swap")
+        InCombatLockdown = function() return false end
+        Reset(false)
+        assert(ns.SwapBagOnDrop(1, 21))
+        delayed = true
+        Tick()
+        assert(pending and ns.BagSwapBusy())
+        Tick()
+        assert(ns.BagSwapBusy() and equipment.guid == "old-bag", "pending moves do not advance")
+        BAGS[pending.bag][pending.slot], pending, delayed = pending.item, nil, false
+        Drive()
+        assert(equipment.guid == "new-bag" and not ns.InventoryBusy(), "confirmed delayed moves can continue")
+        Reset(false)
+        cursor = {item=equipment, inv=21}
+        assert(ns.TakeOffBagOnDrop(0, 4))
+        Drive()
+        assert(not equipment and BAGS[0][4].guid == "old-bag", "taking off verifies the equipped instance")
+        Reset(false)
+        BAGS[0][2], BAGS[0][3], BAGS[0][4] =
+            Stack(998552, "filler-2"), Stack(998552, "filler-3"), Stack(998552, "filler-4")
+        assert(ns.SwapBagOnDrop(1, 21) and not ns.BagSwapBusy() and clears == 0,
+            "a full bankless inventory never starts a partial swap")
+        Reset(false)
+        BAGS[0][2], BAGS[0][3], BAGS[0][4] =
+            Stack(998552, "filler-2"), Stack(998552, "filler-3"), Stack(998552, "filler-4")
+        BAGS[20], SIZES[20] = {}, 1
+        local bankOpen, messages = true, {}
+        ns.BankOpen = function() return bankOpen end
+        ns.ActiveBankType = function() return Enum.BankType.Character end
+        ns.BankBags = function() return {20}, true end
+        ns.CanViewBank, ns.CanUseBank = function() return bankOpen end, function() return bankOpen end
+        ns.BankDecisionSignature = function() return bankOpen and "available" or "closed" end
+        ns.Print = function(message) table.insert(messages, message) end
+        local allowed = C_Bank.IsItemAllowedInBankType
+        C_Bank.IsItemAllowedInBankType = function() return false end
+        assert(ns.SwapBagOnDrop(1, 21) and not ns.BagSwapBusy() and clears == 0,
+            "a rejected bank destination cannot start a bag swap")
+        C_Bank.IsItemAllowedInBankType = allowed
+        assert(ns.SwapBagOnDrop(1, 21))
+        ns.CanUseBank = function() return false end
+        Tick()
+        assert(not ns.BagSwapBusy() and not BAGS[20][1], "lost bank access stops a bag swap")
+        ns.CanUseBank = function() return bankOpen end
+        Reset(false)
+        BAGS[0][2], BAGS[0][3], BAGS[0][4] =
+            Stack(998552, "filler-2"), Stack(998552, "filler-3"), Stack(998552, "filler-4")
+        BAGS[20], SIZES[20] = {}, 1
+        assert(ns.SwapBagOnDrop(1, 21))
+        Tick(); Tick()
+        assert(BAGS[20][1] and BAGS[20][1].guid == "old-item")
+        bankOpen = false
+        for _, f in ipairs(ALL_FRAMES) do
+            if f.events.BANKFRAME_CLOSED and f.events.PLAYER_REGEN_DISABLED and f.scripts.OnEvent then
+                f.scripts.OnEvent(f, "BANKFRAME_CLOSED")
+            end
+        end
+        assert(not ns.BagSwapBusy() and not ns.InventoryBusy() and #messages >= 2,
+            "bank closure stops the swap and reports the banked stack")
+        Reset(true)
+        for i = 1, 4 do BAGS[0][i] = Stack(998552, "filler-" .. i) end
+        BAGS[20], SIZES[20], bankOpen = {}, 2, true
+        assert(ns.SwapBagOnDrop(1, 21))
+        delayed = true
+        Tick()
+        assert(pending and ns.BagSwapBusy(), "the bank move waits for confirmation")
+        BAGS[pending.bag][pending.slot], pending, delayed = pending.item, nil, false
+        Drive()
+        assert(equipment.guid == "new-bag" and sorts == 1 and not ns.InventoryBusy())
+        local found = {}
+        for _, slots in pairs(BAGS) do
+            for _, item in pairs(slots) do found[item.guid] = (found[item.guid] or 0) + 1 end
+        end
+        assert(found["old-bag"] == 1 and found["old-item"] == 1 and not found["new-bag"],
+            "the displaced old bag and original item return from the bank exactly once")
+        assert(not BAGS[20][1] and not BAGS[20][2], "no item is left in the bank")
+        Reset(true)
+        for i = 1, 4 do BAGS[0][i] = Stack(998552, "filler-" .. i) end
+        BAGS[20], SIZES[20], bankOpen, messages = {}, 2, true, {}
+        assert(ns.SwapBagOnDrop(1, 21))
+        for i = 1, 20 do if equipment.guid == "new-bag" then break end; Tick() end
+        assert(equipment.guid == "new-bag" and ns.BagSwapBusy())
+        bankOpen = false
+        Tick()
+        assert(not ns.BagSwapBusy() and sorts == 0 and not ns.InventoryBusy())
+        assert(table.concat(messages, " "):find("bag change was not confirmed", 1, true),
+            "an interrupted bank replacement reports the displaced bag as uncertain")
+        Reset(false)
+        BAGS[20], SIZES[20], bankOpen = {[1]=bag}, 2, true
+        BAGS[0][1] = nil
+        cursor = {item=bag, bag=20, slot=1}
+        assert(ns.SwapBagOnDrop(1, 21))
+        bankOpen = false
+        Tick()
+        assert(not ns.BagSwapBusy() and equipment.guid == "old-bag" and not ns.InventoryBusy(),
+            "a swap sourced from the bank stops if it closes even without bank-bound moves")
+        Reset(false)
+        BAGS[20], SIZES[20], bankOpen = {[1]=bag}, 2, true
+        BAGS[0][1] = nil
+        cursor = {item=bag, bag=20, slot=1}
+        assert(ns.SwapBagOnDrop(1, 21))
+        Drive()
+        assert(equipment.guid == "new-bag" and sorts == 1 and not BAGS[20][1],
+            "the displaced bag returns after a swap sourced from the bank")
+        local oldFound
+        for _, item in pairs(BAGS[0]) do if item.guid == "old-bag" then oldFound = true end end
+        assert(oldFound, "the old bag is not left behind")
+        Reset(false)
+        BAGS[5], SIZES[5] = {}, 1
+        cursor = {item=equipment, inv=21}
+        assert(ns.TakeOffBagOnDrop(5, 1) and not ns.BagSwapBusy() and clears == 0,
+            "a reagent slot cannot receive the old bag")
+        SIZES[2], BAGS[2] = 1, {}
+        C_Container.GetContainerNumFreeSlots = function(b) return 0, b == 2 and 1 or 0 end
+        assert(ns.TakeOffBagOnDrop(2, 1) and not ns.BagSwapBusy() and clears == 0,
+            "an incompatible specialty slot cannot receive the old bag")
+        C_Container.GetContainerNumFreeSlots = function() return 0, 0 end
+        ns.BankOpen, ns.ActiveBankType, ns.BankBags, ns.Print = old.bank, old.bankType, old.bankBags, old.print
+        ns.CanViewBank, ns.CanUseBank, ns.BankDecisionSignature = old.bankView, old.bankUse, old.bankSignature
+        Reset(false)
+        local cursorAPI = C_Cursor
+        C_Cursor = nil
+        assert(ns.SwapBagOnDrop(1, 21) and not ns.BagSwapBusy() and clears == 0,
+            "unknown cursor location cannot fall through to a native full-bag swap")
+        C_Cursor = cursorAPI
+        local clearDrag = ClearCursor
+        ClearCursor = function() error("cursor unavailable") end
+        assert(ns.SwapBagOnDrop(1, 21) and not ns.InventoryBusy(),
+            "a cursor API error cannot leak the inventory action")
+        ClearCursor = clearDrag
+        Reset(false)
+        assert(ns.SwapBagOnDrop(1, 21))
+        local pickup = C_Container.PickupContainerItem
+        C_Container.PickupContainerItem = function() error("pickup unavailable") end
+        Tick()
+        assert(not ns.BagSwapBusy() and not ns.InventoryBusy(), "a move API error stops and releases the action")
+        C_Container.PickupContainerItem = pickup
+        Reset(false)
+        C_Item.GetItemGUID = function() return "" end
+        assert(ns.SwapBagOnDrop(1, 21) and not ns.BagSwapBusy() and clears == 0,
+            "an unreadable GUID never starts or clears the drag")
+        BAGS, SIZES, ns.Full, ns.BankOpen, ns.StartSort, UnitGUID = old.bags, old.sizes, old.full, old.bank, old.sort, old.unit
+        C_Container.GetContainerItemInfo, C_Container.GetContainerNumFreeSlots, C_Container.PickupContainerItem =
+            old.info, old.free, old.pickup
+        GetInventoryItemID, GetInventoryItemLink, C_Container.ContainerIDToInventoryID = old.invID, old.invLink, old.invSlot
+        C_Item.GetItemGUID, C_Item.GetItemFamily, ItemLocation.CreateFromEquipmentSlot = old.guid, old.family, old.equipLoc
+        C_Cursor, CursorHasItem, GetCursorInfo, ClearCursor = old.cursor, old.cursorHas, old.cursorInfo, old.clear
+        PutItemInBag, PickupBagFromSlot, InCombatLockdown = old.put, old.pickupBag, old.combat
+        ITEMS[998550], ITEMS[998551], ITEMS[998552] = nil, nil, nil
+        ns.ForgetFacts()
+    """, ns)
+    print("ok: verified bag swaps and operation exclusion")
     # (owner, 0.1.332) Bag Buddy's own requests come after the rest, yellow
     ask = lua.table_from({"key": "ignore:0", "text": "Let Bag Buddy sort your Backpack", "tip": "x"})
     assert tasks(asks=lua.table_from([ask]), sell=12, scanAge=3600) == [("sell", "green"), ("ignore:0", "yellow")]
@@ -1523,12 +3350,34 @@ def main():
     assert st.free >= 0 and st.sell >= 0, st
     ns.WidgetTasks(st)
     # a list's row dragged onto another list's slot: items to either slot, categories to the category one
-    a = lua.table(items=lua.table_from({5: True}), groups=lua.table_from({"food": True}))
-    b = lua.table(items=lua.table(), groups=lua.table())
+    a = ns.NewPocket("stash", "Source")
+    b = ns.NewPocket("stash", "Target")
+    a["items"][5], a.groups["food"] = True, True
     assert not ns.PocketMove(a, b, lua.table(group="food"), False), "a category only on a category slot"
     assert ns.PocketMove(a, b, lua.table(group="food"), True) and b.groups["food"] and not a.groups["food"]
     assert ns.PocketMove(a, b, lua.table(itemID=5), False) and b["items"][5] and not a["items"][5]
     assert not ns.PocketMove(b, b, lua.table(itemID=5), False), "the same list"
+    assert not ns.PocketMove(a, b, lua.table(itemID=5), False), "a stale source cannot be moved"
+    a["items"][5] = True
+    ns.DeletePocket(b)
+    assert not ns.PocketMove(a, b, lua.table(itemID=5), False) and a["items"][5], "a deleted target cannot consume the source"
+    ns.DeletePocket(a)
+    g.BB_NS = ns
+    lua.execute("""
+        local me, alt = BB_NS.CharKey(), "Alt-Realm"
+        local mine = BB_NS.NewPocket("pouch", "Mine")
+        local theirs = BB_NS.NewPocket("pouch", "Alt list", alt)
+        BB_NS.PocketAdd(theirs, 4775)
+        assert(theirs.items[4775] and not mine.items[4775])
+        assert(not BB_NS.PocketMove(theirs, mine, { itemID=4775 }, false), "never move a rule between characters")
+        assert(theirs.items[4775] and not mine.items[4775])
+        BB_NS.DeletePocket(theirs)
+        for _, p in ipairs(BB_NS.Pockets(alt)) do assert(p ~= theirs) end
+        local found = false
+        for _, p in ipairs(BB_NS.Pockets(me)) do if p == mine then found = true end end
+        assert(found, "editing an alt must not change the active character's lists")
+        BB_NS.DeletePocket(mine)
+    """)
     # under the bags: the reagent bag, the key bag under it (beside it when both fit a row), the bag slots
     def parts(r, k, n):
         lst, h = ns.BagSections(r, k, n)
@@ -1554,8 +3403,2759 @@ def main():
     db.level = None
     print("ok: the combined bag's title bar")
 
+    # Companions choose the roomier side and stop when their host hides.
+    g.BB_NS = ns
+    lua.execute("""
+        local ui = BB_NS.UI
+        local oldWindow, oldParent = ui.Window, UIParent
+        local screenWidth, screenHeight = 1000, 600
+        UIParent = { GetWidth = function() return screenWidth end, GetHeight = function() return screenHeight end,
+            GetEffectiveScale = function() return 1 end }
+        local stopped, hooks = 0, {}
+        local host = {
+            GetLeft = function() return 700 end, GetRight = function() return 900 end, GetTop = function() return 550 end,
+            GetEffectiveScale = function() return 1 end,
+            HookScript = function(_, event, fn) hooks[event] = fn end,
+        }
+        ui.Window = function()
+            local f = { width = 300, hooks = {} }
+            function f:SetMovable() end
+            function f:SetScript() end
+            function f:SetClampedToScreen() end
+            function f:Hide() if self.hooks.OnHide then self.hooks.OnHide() end end
+            function f:HookScript(event, fn) self.hooks[event] = fn end
+            function f:ClearAllPoints() end
+            function f:SetPoint(point, relative) self.point, self.relative = point, relative end
+            function f:GetScale() return self.scale or 1 end
+            function f:GetEffectiveScale() return self.scale or 1 end
+            function f:SetScale(scale) self.scale = scale end
+            function f:GetWidth() return 300 end
+            function f:GetHeight() return 200 end
+            function f:IsShown() return true end
+            return f
+        end
+        local f = ui.Companion("Mock", "Mock", 300, 200, host, function() stopped = stopped + 1 end)
+        f:Place()
+        assert(f.point == "TOPRIGHT", "the left side has more room")
+        local left, scale = ui.CompanionFit(1000, 400, 100, 800, 300, 600)
+        assert(left == nil and scale == nil, "unreadably small companion windows are refused")
+        local avoidHooks = {}
+        local avoid = {shown=true, GetLeft=function() return 500 end, GetRight=function() return 980 end,
+            GetTop=function() return 530 end, GetEffectiveScale=function() return 1 end,
+            IsShown=function(self) return self.shown end,
+            HookScript=function(_, event, fn) avoidHooks[event]=fn end}
+        f:SetAvoidProvider(function() return avoid end)
+        f:Place()
+        assert(f.point == "TOPRIGHT" and f.relative == avoid, "the open letter is included in the host bounds")
+        avoid.shown = false
+        avoidHooks.OnHide()
+        assert(f.relative == host, "closing the letter repositions the companion without closing it")
+        screenWidth, screenHeight = 400, 250
+        ui.FitScreen(f, 1.3, 80)
+        assert(f.scale < 1.1 and f.scale > 0.9, "a large bank and its tabs fit a smaller screen")
+        screenWidth, screenHeight = 1000, 600
+        ui.FitScreen(f, 1.3, 80)
+        assert(math.abs(f.scale - 1.3) < 0.001, "the original scale returns on a larger screen")
+        hooks.OnHide()
+        assert(stopped == 1, "hiding the host stops the companion")
+        ui.Window, UIParent = oldWindow, oldParent
+    """)
+    print("ok: companion placement and host close")
+
+    # Vendor sales require approval and the exact unlocked stack, including at execution time.
+    lua.execute("""
+        BB_OLD_INFO = C_Container.GetContainerItemInfo
+        BB_OLD_GUID = C_Item.GetItemGUID
+        BB_OLD_USE = C_Container.UseContainerItem
+        BB_OLD_GETCURSOR = GetCursorInfo
+        GetCursorInfo = function() if BB_CURSOR_KIND then return BB_CURSOR_KIND end end
+        BB_OLD_MONEY, BB_OLD_BUYCOUNT, BB_OLD_BUYINFO, BB_OLD_BUYLINK =
+            GetMoney, GetNumBuybackItems, GetBuybackItemInfo, GetBuybackItemLink
+        BB_OLD_PLACE = nil
+        BB_VENDOR_OPEN, BB_LOCKED, BB_GUID, BB_COUNT, BB_PRESENT = true, false, "stack-a", 3, true
+        BB_BUYBACK, BB_MONEY, BB_SALE_BEHAVIOUR = {}, 1000, "instant"
+        BB_SALES = 0
+        MerchantFrame = { IsShown = function() return BB_VENDOR_OPEN end }
+        ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag=bag, slot=slot } end }
+        C_Item.GetItemGUID = function() return BB_GUID end
+        C_Container.GetContainerItemInfo = function(bag, slot)
+            if bag ~= 0 or slot ~= 1 or not BB_PRESENT then return nil end
+            return { itemID=4775, stackCount=BB_COUNT, hyperlink="item:4775", isLocked=BB_LOCKED or BB_CURSOR }
+        end
+        GetMoney = function() return BB_MONEY end
+        GetNumBuybackItems = function() return #BB_BUYBACK end
+        GetBuybackItemInfo = function(i)
+            local b = BB_BUYBACK[i]
+            return "item", 1, b.value, b.count
+        end
+        GetBuybackItemLink = function(i) return BB_BUYBACK[i].link end
+        C_Container.UseContainerItem = function()
+            BB_SALES = BB_SALES + 1
+            if BB_SALE_BEHAVIOUR ~= "instant" then return end
+            BB_PRESENT = false
+            BB_MONEY = BB_MONEY + 30
+            table.insert(BB_BUYBACK, {link="item:4775", value=30, count=3})
+        end
+    """)
+    old_place = ns.PlaceOf
+    old_protected, old_checked_quest = ns.OnProtectingList, ns.CheckedQuestInUse
+    g.BB_PROTECTED, g.BB_QUEST = False, False
+    ns.OnProtectingList = lua.eval("function() return BB_PROTECTED end")
+    ns.CheckedQuestInUse = lua.eval("function() return BB_QUEST end")
+    ns.PlaceOf = lua.eval("function() return { itemID=4775, place='sell', sellTo='vendor' } end")
+    snap = ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775, count=3, link="item:4775", value=30))
+    assert snap and not ns.VendorCanSell(snap), "unknown items are not approved"
+    lua.execute("""
+        BB_LOCATION = ItemLocation.CreateFromBagAndSlot
+        ItemLocation.CreateFromBagAndSlot = function() error("unavailable") end
+    """)
+    assert not ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775)), "location errors fail closed"
+    lua.execute("ItemLocation.CreateFromBagAndSlot = BB_LOCATION")
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    drive()
+    assert g.BB_SALES == 0
+    db.vendorApproved = lua.table_from({g.UnitGUID("player"): lua.table_from({4775: True})})
+    assert ns.VendorCanSell(snap)
+    held = ns.AcquireInventoryAction("another operation")
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    drive()
+    assert g.BB_SALES == 0 and ns.InventoryBusy(), "vendor sales cannot overlap another operation"
+    ns.DeleteEntries(lua.table_from([snap]))
+    drive()
+    assert ns.InventoryBusy(), "deletion cannot overlap another operation"
+    ns.ReleaseInventoryAction(held)
+    for field in ("BB_PROTECTED", "BB_QUEST"):
+        setattr(g, field, True)
+        assert not ns.VendorCanSell(snap), f"{field} protects the item"
+        setattr(g, field, None)
+        assert not ns.VendorCanSell(snap), f"unknown {field} fails closed"
+        setattr(g, field, False)
+    old_key = ns.CharKey
+    ns.CharKey = lua.eval("function() return 'another-character' end")
+    assert not ns.VendorMatches(snap), "a snapshot is bound to the character who reviewed it"
+    ns.CharKey = old_key
+    old_player_guid = g.UnitGUID
+    g.UnitGUID = lua.eval("function() return 'Player-other' end")
+    assert not ns.VendorMatches(snap) and not ns.VendorApproved(4775), \
+        "identical display names cannot share a character's sale approval"
+    g.UnitGUID = lua.eval("function() return nil end")
+    assert not ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775)) and not ns.VendorApproved(4775), \
+        "an unknown player identity cannot create or use an approval"
+    g.UnitGUID = old_player_guid
+    ns.OnProtectingList = lua.eval("function() error('unreadable list') end")
+    assert not ns.VendorCanSell(snap), "a list lookup error cannot authorize a sale"
+    ns.OnProtectingList = lua.eval("function() return BB_PROTECTED end")
+    old_on_list = ns.OnAList
+    g.BB_ON_LIST = False
+    ns.OnAList = lua.eval("function() return BB_ON_LIST end")
+    cleanup = ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775, count=3, link="item:4775", value=30), True)
+    assert cleanup and ns.VendorCanSell(cleanup)
+    g.BB_ON_LIST = True
+    assert not ns.VendorCanSell(cleanup), "a newly listed item is protected from a stale cleanup sale"
+    g.BB_ON_LIST = False
+    ns.PlaceOf = lua.eval("function() return { itemID=4775, place='stay', yours=true } end")
+    assert not ns.VendorCanSell(cleanup), "a changed verdict invalidates a cleanup sale"
+    ns.PlaceOf = lua.eval("function() return { itemID=4775, place='sell', sellTo='vendor' } end")
+    ns.OnAList = old_on_list
+    g.BB_LOCKED = True
+    assert not ns.VendorCanSell(snap)
+    g.BB_LOCKED = False
+    g.BB_GUID = "different-stack"
+    assert not ns.VendorCanSell(snap), "a different stack of the same item is not the shown stack"
+    g.BB_GUID = "stack-a"
+    g.BB_GUID = ""
+    assert not ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775)), "empty GUID is never an identity"
+    g.BB_GUID = "stack-a"
+    g.BB_COUNT = 4
+    assert not ns.VendorCanSell(snap)
+    g.BB_COUNT = None
+    assert not ns.VendorCanSell(snap), "unknown stack counts cannot be sold"
+    assert not ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775)), "unknown stack counts cannot be approved"
+    g.BB_COUNT = 3
+    snap.auto, snap.requireVendor = True, True
+    old_auto_visible = ns.AutoVendorVisible
+    ns.AutoVendorVisible = lua.eval("function() return true end")
+    db.autoSell = False
+    assert not ns.VendorCanSell(snap)
+    db.autoSell = True
+    assert ns.VendorCanSell(snap)
+    ns.PlaceOf = lua.eval("function() return { itemID=4775, place='bank' } end")
+    assert not ns.VendorCanSell(snap), "prior approval cannot override the current verdict"
+    ns.PlaceOf = lua.eval("function() return { itemID=4775, place='sell', sellTo='vendor' } end")
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    g.BB_VENDOR_OPEN = False
+    drive()
+    assert g.BB_SALES == 0, "closing the merchant stops the queued sale"
+    g.BB_VENDOR_OPEN = True
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    g.BB_GUID = "different-stack"
+    drive()
+    assert g.BB_SALES == 0, "a changed stack is not sold after queuing"
+    g.BB_GUID = "stack-a"
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    db.vendorApproved[g.UnitGUID("player")][4775] = None
+    drive()
+    assert g.BB_SALES == 0, "revoked approval cannot be used by a queued sale"
+    db.vendorApproved[g.UnitGUID("player")][4775] = True
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    drive()
+    assert g.BB_SALES == 1, "an approved, unchanged vendor stack can be sold"
+    g.BB_PRESENT = True
+    snap.auto = False
+    ns.AutoVendorVisible = old_auto_visible
+    db.vendorApproved[g.UnitGUID("player")][4775] = None
+    snap.approvalPending = True
+    g.BB_SALE_BEHAVIOUR = "reject"
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    drive()
+    assert g.BB_SALES == 2 and not ns.VendorApproved(4775), "an unconfirmed first sale grants no persistent approval"
+    assert not ns.IsDeleting(), "an unconfirmed sale times out instead of being retried"
+    snap.approvalPending = True
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    one_frame()
+    assert ns.IsDeleting() and not ns.VendorApproved(4775), "the queue waits for the server instead of claiming a sale"
+    g.BB_PRESENT = False
+    g.BB_MONEY += 30
+    lua.execute('table.insert(BB_BUYBACK, {link="item:4775", value=30, count=3})')
+    drive()
+    assert g.BB_SALES == 3 and ns.VendorApproved(4775), "a delayed confirmed first sale grants approval"
+    g.BB_PRESENT = True
+    db.vendorApproved[g.UnitGUID("player")][4775] = None
+    snap.approvalPending = True
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    one_frame()
+    ns.StopSelling()
+    g.BB_PRESENT = False
+    g.BB_MONEY += 30
+    lua.execute('table.insert(BB_BUYBACK, {link="item:4775", value=30, count=3})')
+    drive()
+    assert not ns.VendorApproved(4775), "late confirmation after closing does not grant approval"
+    g.BB_PRESENT = True
+    snap.approvalPending = True
+    ns.DeleteEntries(lua.table_from([snap]), "sell")
+    one_frame()
+    g.BB_GUID = "replacement"
+    one_frame()
+    assert not ns.IsDeleting() and not ns.VendorApproved(4775), \
+        "a changed slot stops an in-flight action without granting approval"
+    g.BB_GUID = "stack-a"
+    g.BB_SALE_BEHAVIOUR = "instant"
+    # Explicit deletion is also bound to the displayed stack and its current protection.
+    lua.execute("""
+        BB_OLD_PICKUP, BB_OLD_CURSOR, BB_OLD_DELETE, BB_OLD_CURSOR_API =
+            C_Container.PickupContainerItem, CursorHasItem, DeleteCursorItem, C_Cursor
+        BB_DELETES, BB_CURSOR, BB_DELETE_MODE = 0, false, "instant"
+        C_Container.PickupContainerItem = function() BB_CURSOR = true end
+        CursorHasItem = function() return BB_CURSOR end
+        C_Cursor = {GetCursorItem=function()
+            if BB_CURSOR then return {IsBagAndSlot=function() return true end, GetBagAndSlot=function() return 0,1 end} end
+        end}
+        GetCursorInfo = function()
+            if BB_CURSOR_KIND then return BB_CURSOR_KIND end
+            if BB_CURSOR then return "item", 4775, "item:4775" end
+        end
+        DeleteCursorItem = function()
+            if BB_DELETE_MODE == "dialog" then return end
+            BB_DELETES = BB_DELETES + 1; BB_CURSOR = false; BB_PRESENT = false
+            if BB_DELETE_MODE == "instant" then BAG_CHANGED = true end
+        end
+    """)
+    ns.OnAList = lua.eval("function() return BB_ON_LIST end")
+    g.BB_ON_LIST = False
+    cleanup = ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775, count=3, link="item:4775"), True)
+    g.BB_CLEANUP_SNAPSHOT = cleanup
+    old_matches = ns.VendorMatches
+    ns.VendorMatches = lua.eval('function() error("verification unavailable") end')
+    ns.DeleteEntries(lua.table_from([cleanup]))
+    assert not ns.IsDeleting() and not ns.InventoryBusy() and g.BB_DELETES == 0, \
+        "deletion setup errors release their action"
+    ns.VendorMatches = old_matches
+    lua.execute("""
+        local ui = BB_NS.UI
+        local oldCreate, oldPopup = BB_NS.CreateWindow, StaticPopup_Show
+        local oldUI, cleanupIndex, oldWindow = {}, nil, nil
+        for i=1,20 do
+            local name, value = debug.getupvalue(BB_NS.OpenCleanup, i)
+            if name == "window" then cleanupIndex, oldWindow = i, value; break end
+        end
+        assert(cleanupIndex)
+        for _, name in ipairs({"Pool", "Text", "Dropdown", "Checkbox", "Tooltip", "ColumnTitle", "Button", "CopyBox"}) do
+            oldUI[name] = ui[name]
+        end
+        local function widget()
+            local w = {scripts={}, visible=true}
+            function w:Place() return true end
+            function w:SetScript(name, fn) self.scripts[name]=fn end
+            function w:IsShown() return self.visible end
+            function w:IsVisible() return self.visible end
+            function w:Show() self.visible=true end
+            function w:Hide() self.visible=false; if self.scripts.OnHide then self.scripts.OnHide() end end
+            return setmetatable(w, {__index=function(_, key)
+                if key == "want" then return nil end
+                return function() end
+            end})
+        end
+        BB_NS.CreateWindow = function()
+            BB_CLEANUP_WIN=widget()
+            BB_CLEANUP_WIN.visible=false
+            BB_CLEANUP_WIN.toolbar, BB_CLEANUP_WIN.columns, BB_CLEANUP_WIN.footer = widget(), widget(), widget()
+            BB_CLEANUP_WIN.listWidth = 300
+            return BB_CLEANUP_WIN
+        end
+        ui.Pool = function() return widget() end
+        ui.Text, ui.Checkbox, ui.Button, ui.CopyBox = widget, widget, widget, widget
+        ui.Dropdown = function() return nil end
+        ui.Tooltip, ui.ColumnTitle = function() end, function() end
+        debug.setupvalue(BB_NS.OpenCleanup, cleanupIndex, nil)
+        BB_NS.OpenCleanup()
+        local request
+        StaticPopup_Show = function(_, _, _, data) request=data; return {} end
+        BB_NS.ConfirmCleanupDeletion({BB_CLEANUP_SNAPSHOT}, 0)
+        BB_NS.DeleteEntries({BB_CLEANUP_SNAPSHOT})
+        BB_CLEANUP_WIN:Hide()
+        assert(not BB_NS.IsDeleting() and BB_DELETES == 0,
+            "closing Clean Up stops its deletion queue: " .. tostring(BB_NS.IsDeleting()) .. "/" .. tostring(BB_DELETES)
+            .. "/" .. tostring(BB_CLEANUP_WIN.scripts.OnHide) .. "/" .. tostring(PRINTED[#PRINTED]))
+        StaticPopupDialogs.BAGBUDDY_DELETE.OnAccept(nil, request)
+        assert(not BB_NS.IsDeleting(), "a hidden review invalidates its old confirmation")
+        BB_CLEANUP_WIN:Show()
+        local salesBeforeHide = BB_SALES
+        BB_CLEANUP_SNAPSHOT.approvalPending, BB_CLEANUP_SNAPSHOT.value, BB_CLEANUP_SNAPSHOT.requireVendor = true, 30, true
+        BB_NS.DeleteEntries({BB_CLEANUP_SNAPSHOT}, "sell")
+        assert(BB_NS.IsDeleting(), "a reviewed cleanup sale can be queued")
+        BB_CLEANUP_WIN:Hide()
+        assert(not BB_NS.IsDeleting() and BB_SALES == salesBeforeHide, "closing Clean Up stops its queued vendor sale")
+        debug.setupvalue(BB_NS.OpenCleanup, cleanupIndex, oldWindow)
+        for name, old in pairs(oldUI) do ui[name]=old end
+        BB_NS.CreateWindow, StaticPopup_Show = oldCreate, oldPopup
+    """)
+    for field, changed in (("BB_GUID", "different-stack"), ("BB_COUNT", 4), ("BB_ON_LIST", True)):
+        ns.DeleteEntries(lua.table_from([cleanup]))
+        setattr(g, field, changed)
+        drive()
+        assert g.BB_DELETES == 0, f"{field} changed: do not delete"
+        setattr(g, field, {"BB_GUID": "stack-a", "BB_COUNT": 3, "BB_ON_LIST": False}[field])
+    ns.DeleteEntries(lua.table_from([cleanup]))
+    ns.NOTES[4775] = lua.table(verdict="keep")
+    drive()
+    assert g.BB_DELETES == 0, "a newly protected item must not be deleted"
+    ns.NOTES[4775] = None
+    for field in ("BB_QUEST",):
+        ns.DeleteEntries(lua.table_from([cleanup]))
+        setattr(g, field, True)
+        drive()
+        assert g.BB_DELETES == 0, "a newly active quest must stop deletion"
+        setattr(g, field, False)
+    old_combat = g.InCombatLockdown
+    ns.DeleteEntries(lua.table_from([cleanup]))
+    g.InCombatLockdown = lua.eval("function() return true end")
+    drive()
+    assert g.BB_DELETES == 0, "combat must stop a running deletion"
+    g.InCombatLockdown = old_combat
+    ns.DeleteEntries(lua.table_from([cleanup]))
+    g.BB_CURSOR = True
+    drive()
+    assert g.BB_DELETES == 0 and g.BB_CURSOR, "a player's held item is left alone"
+    g.BB_CURSOR = False
+    ns.DeleteEntries(lua.table_from([cleanup]))
+    g.BB_CURSOR_KIND = "spell"
+    drive()
+    assert g.BB_DELETES == 0 and g.BB_CURSOR_KIND == "spell", "non-item cursor contents are not replaced"
+    g.BB_CURSOR_KIND = None
+    g.BB_DELETE_MODE = "dialog"
+    ns.DeleteEntries(lua.table_from([cleanup]))
+    drive()
+    assert g.BB_DELETES == 0 and g.BB_CURSOR and not ns.IsDeleting(), \
+        "a game confirmation must stop the queue without clearing its cursor"
+    g.BB_CURSOR, g.BB_DELETE_MODE = False, "delay"
+    ns.DeleteEntries(lua.table_from([cleanup]))
+    one_frame()
+    assert g.BB_DELETES == 1 and ns.IsDeleting(), "deletion waits for a bag update"
+    g.BAG_CHANGED = True
+    drive()
+    assert g.BB_DELETES == 1 and not ns.IsDeleting(), "an explicitly deleted stack can be confirmed"
+    lua.execute("""
+        local ui = BB_NS.UI
+        BB_OLD_UI, BB_OLD_EVALUATE = {}, BB_NS.EvaluateCarried
+        for _, name in ipairs({ "Companion", "Page", "Pool", "Row", "Checkbox", "ItemIcon",
+            "Text", "Button", "Tooltip", "SetItem", "Stack" }) do BB_OLD_UI[name] = ui[name] end
+        local function widget()
+            local w = { scripts = {}, visible = true }
+            function w:Place() return true end
+            function w:SetScript(name, fn) self.scripts[name] = fn end
+            function w:SetChecked(v) self.checked = v end
+            function w:GetChecked() return self.checked end
+            function w:Show() self.visible = true end
+            function w:Hide() self.visible = false; if self.stop then self.stop() end end
+            function w:IsShown() return self.visible end
+            function w:IsVisible() return self.visible end
+            return setmetatable(w, { __index = function() return function() end end })
+        end
+        ui.Companion = function(_, _, _, _, _, stop) BB_TESTWIN = widget(); BB_TESTWIN.stop = stop; return BB_TESTWIN end
+        ui.Page = function(f)
+            f.content, f.toolbar, f.footer, f.body, f.scroll, f.empty, f.status =
+                widget(), widget(), widget(), widget(), widget(), widget(), widget()
+            f.listWidth = 300
+        end
+        ui.Pool = function(make)
+            local pool = { rows = {} }
+            function pool:Get(i) self.rows[i] = self.rows[i] or make(); return self.rows[i] end
+            function pool:HideFrom() end
+            return pool
+        end
+        ui.Row = function() return widget() end
+        ui.Checkbox = function() return widget() end
+        ui.ItemIcon = function() return widget() end
+        ui.Text = function() return widget() end
+        ui.Button = function() return widget() end
+        ui.Tooltip, ui.SetItem, ui.Stack = function() end, function() end, function() end
+        C_Container.GetContainerItemInfo = function(_, slot)
+            if BB_UI_SOLD and BB_UI_SOLD[slot] then return nil end
+            if slot > 2 then return nil end
+            return { itemID=slot == 1 and 4775 or 7001, stackCount=1, hyperlink="item:" .. (slot == 1 and 4775 or 7001) }
+        end
+        C_Item.GetItemGUID = function(location) return "stack-" .. location.slot end
+        BB_NS.PlaceOf = function(_, slot)
+            return { itemID=slot == 1 and 4775 or 7001, place="sell", sellTo="vendor" }
+        end
+        BB_NS.EvaluateCarried = function()
+            return {
+                { bag=0, slot=1, itemID=4775, count=1, link="item:4775", place="sell", sellTo="vendor", f={price=10} },
+                { bag=0, slot=2, itemID=7001, count=1, link="item:7001", place="sell", sellTo="vendor", f={price=10} },
+            }
+        end
+        local entries = BB_NS.EvaluateCarried()
+        for _, e in ipairs(entries) do e.value=10; e.snapshot=BB_NS.VendorSnapshot(e, true) end
+        BB_NS.RequestVendorSale(entries)
+        local rows = BB_TESTWIN.rows.rows
+        assert(rows[1].check.checked and rows[2].check.checked)
+        rows[1].check:SetChecked(false)
+        rows[1].check.scripts.OnClick(rows[1].check)
+        BB_NS.Fire("itemsChanged")
+        assert(not rows[1].check.checked and rows[2].check.checked, "an omitted item stays omitted after refresh")
+        rows[1].check:SetChecked(true)
+        rows[1].check.scripts.OnClick(rows[1].check)
+        BB_SALES = 0
+        BB_UI_SOLD, BB_BUYBACK, BB_MONEY = {}, {}, 1000
+        C_Container.UseContainerItem = function(_, slot)
+            BB_SALES = BB_SALES + 1
+            BB_UI_SOLD[slot] = true
+            BB_MONEY = BB_MONEY + 10
+            table.insert(BB_BUYBACK, {link="item:" .. (slot == 1 and 4775 or 7001), value=10, count=1})
+        end
+        BB_TESTWIN.sell.scripts.OnClick()
+        BB_TESTWIN:Hide()
+        assert(not BB_NS.IsDeleting() and BB_SALES == 0, "closing the vendor companion stops queued sales")
+        BB_NS.RequestVendorSale(entries)
+        BB_TESTWIN.sell.scripts.OnClick()
+        rows[2].check:SetChecked(false)
+        rows[2].check.scripts.OnClick(rows[2].check)
+        for i = 1, 4 do
+            for _, f in ipairs(ALL_FRAMES) do
+                if f.scripts.OnUpdate then f.scripts.OnUpdate(f, 1) end
+            end
+        end
+        assert(BB_SALES == 1, "an item unchecked after queuing is not sold")
+        assert(BB_NS.VendorApproved(4775) and not BB_NS.VendorApproved(7001),
+            "only the confirmed sale grants approval, not the skipped row")
+        BB_TESTWIN.forget.scripts.OnClick()
+        assert(not rows[1].check.checked and not rows[2].check.checked, "forget clears all selections")
+        BB_NS.Fire("itemsChanged")
+        assert(not rows[1].check.checked and not rows[2].check.checked, "forget survives a refresh")
+        local oldAfter, callbacks = C_Timer.After, {}
+        C_Timer.After = function(_, fn) table.insert(callbacks, fn) end
+        local merchantEvents
+        for _, frame in ipairs(ALL_FRAMES) do
+            if frame.events.MERCHANT_SHOW and frame.events.MERCHANT_CLOSED then merchantEvents=frame; break end
+        end
+        assert(merchantEvents)
+        local function event(name) merchantEvents.scripts.OnEvent(merchantEvents, name) end
+        local function flush()
+            local pending = callbacks; callbacks = {}
+            for _, fn in ipairs(pending) do fn() end
+        end
+        BB_UI_SOLD, BB_SALES, BB_BUYBACK, BB_MONEY = {}, 0, {}, 1000
+        BB_NS.db.autoSell = true
+        BB_NS.db.vendorApproved[UnitGUID("player")] = {[4775]=true}
+        event("MERCHANT_CLOSED"); event("MERCHANT_SHOW"); event("MERCHANT_SHOW")
+        assert(#callbacks == 1, "duplicate open schedules only one auto-sale")
+        event("MERCHANT_CLOSED"); event("MERCHANT_SHOW")
+        local oldCallback = callbacks[1]
+        oldCallback()
+        assert(BB_SALES == 0 and not BB_NS.IsDeleting(), "a prior visit cannot sell")
+        callbacks = {callbacks[2]}
+        local place = BB_TESTWIN.Place
+        BB_TESTWIN.Place = function() return false end
+        flush()
+        assert(BB_SALES == 0 and not BB_NS.IsDeleting(), "failed placement never sells")
+        BB_TESTWIN.Place = place
+        event("MERCHANT_CLOSED"); event("MERCHANT_SHOW"); flush()
+        assert(BB_NS.IsDeleting(), "a readable current visit may queue approved items")
+        BB_TESTWIN:Hide()
+        assert(not BB_NS.IsDeleting() and BB_SALES == 0, "hiding the panel stops the queued auto-sale")
+        event("MERCHANT_CLOSED"); event("MERCHANT_SHOW"); flush()
+        for i = 1, 4 do
+            for _, f in ipairs(ALL_FRAMES) do if f.scripts.OnUpdate then f.scripts.OnUpdate(f, 1) end end
+        end
+        assert(BB_SALES == 1 and BB_UI_SOLD[1] and not BB_UI_SOLD[2],
+            "automatic selling touches only shown and previously approved items")
+        event("MERCHANT_CLOSED")
+        local evaluate = BB_NS.EvaluateCarried
+        BB_NS.EvaluateCarried = function() error("inventory unavailable") end
+        event("MERCHANT_SHOW"); flush()
+        assert(not BB_NS.IsDeleting() and BB_SALES == 1, "an inventory read error never starts automatic sales")
+        event("MERCHANT_CLOSED")
+        BB_NS.EvaluateCarried = function() event("MERCHANT_CLOSED"); return evaluate() end
+        event("MERCHANT_SHOW"); flush()
+        assert(not BB_NS.IsDeleting() and not BB_TESTWIN.visible and BB_SALES == 1,
+            "closing during rendering cannot reopen or sell from the old visit")
+        BB_NS.EvaluateCarried = evaluate
+        C_Timer.After = oldAfter
+        for name, old in pairs(BB_OLD_UI) do ui[name] = old end
+        BB_NS.EvaluateCarried = BB_OLD_EVALUATE
+    """)
+    ns.OnAList = old_on_list
+    ns.OnProtectingList, ns.CheckedQuestInUse = old_protected, old_checked_quest
+    lua.execute("""
+        C_Container.PickupContainerItem, CursorHasItem, DeleteCursorItem, C_Cursor =
+            BB_OLD_PICKUP, BB_OLD_CURSOR, BB_OLD_DELETE, BB_OLD_CURSOR_API
+        GetCursorInfo = BB_OLD_GETCURSOR
+    """)
+    ns.PlaceOf = old_place
+    db.autoSell = False
+    lua.execute("""
+        C_Container.GetContainerItemInfo = BB_OLD_INFO
+        C_Item.GetItemGUID = BB_OLD_GUID
+        C_Container.UseContainerItem = BB_OLD_USE
+        GetMoney, GetNumBuybackItems, GetBuybackItemInfo, GetBuybackItemLink =
+            BB_OLD_MONEY, BB_OLD_BUYCOUNT, BB_OLD_BUYINFO, BB_OLD_BUYLINK
+        MerchantFrame, ItemLocation = nil, nil
+    """)
+    print("ok: vendor sale safety")
+
+    # Trade is explicitly filled and tied to the displayed partner and exact stack.
+    lua.execute("""
+        local ui = BB_NS.UI
+        local oldUI, oldEvaluate, oldPlace, oldPrice = {}, BB_NS.EvaluateCarried, BB_NS.PlaceOf, BB_NS.AHPrice
+        for _, name in ipairs({ "Companion", "Page", "Pool", "Row", "ItemIcon", "Checkbox", "Slider",
+            "Text", "Button", "Tooltip", "SetItem", "Stack" }) do oldUI[name] = ui[name] end
+        local oldInfo, oldGUID, oldPickup = C_Container.GetContainerItemInfo, C_Item.GetItemGUID, C_Container.PickupContainerItem
+        local oldTicker, oldAfter, oldUnitGUID, oldGetUnitName = C_Timer.NewTicker, C_Timer.After, UnitGUID, GetUnitName
+        local oldCursor, oldCursorInfo, oldClear, oldTradeInfo, oldTradeLink, oldClick, oldHook =
+            CursorHasItem, GetCursorInfo, ClearCursor, GetTradePlayerItemInfo, GetTradePlayerItemLink, ClickTradeButton, hooksecurefunc
+        local oldCursorAPI = C_Cursor
+        local oldMax = MAX_TRADABLE_ITEMS
+        local function widget()
+            local w = { scripts = {}, visible = true }
+            function w:Place() return true end
+            function w:SetScript(name, fn) self.scripts[name] = fn end
+            function w:Show() self.visible = true end
+            function w:Hide() self.visible = false; if self.onHide then self.onHide() end end
+            function w:IsShown() return self.visible end
+            function w:SetValue(v) self.value = v end
+            function w:GetValue() return self.value end
+            function w:GetChecked() return self.checked end
+            function w:SetText(value) self.text = value end
+            return setmetatable(w, { __index = function(_, k)
+                if k == "batchLow" or k == "batchHigh" or k == "priceLow" or k == "priceHigh" then return nil end
+                return function() end
+            end })
+        end
+        ui.Companion = function(_, _, _, _, host, stop)
+            BB_TRADE_WIN = widget()
+            BB_TRADE_WIN.onHide = stop
+            host.onHide = function() BB_TRADE_WIN:Hide() end
+            return BB_TRADE_WIN
+        end
+        ui.Page = function(f) f.content, f.toolbar, f.footer, f.empty, f.body, f.scroll = widget(), widget(), widget(), widget(), widget(), widget() end
+        ui.Pool = function(make)
+            local p = { rows = {} }
+            function p:Get(i) self.rows[i] = self.rows[i] or make(); return self.rows[i] end
+            function p:HideFrom() end
+            return p
+        end
+        ui.Row, ui.ItemIcon, ui.Text, ui.Button, ui.Checkbox, ui.Slider = widget, widget, widget, widget, widget, widget
+        ui.Tooltip, ui.SetItem, ui.Stack = function() end, function() end, function() end
+        BB_TRADE_NAME, BB_TRADE_GUID, BB_STACK_GUID, BB_TRADE_OPEN = "Bob", "bob-guid", "stack-a", true
+        BB_TRADE_LOCKED, BB_TRADE_RECIPIENT, BB_TRADE_CURSOR, BB_TRADED = false, "Bob", false, 0
+        TradeFrame = { IsShown = function() return BB_TRADE_OPEN end }
+        UnitGUID = function() return BB_TRADE_GUID end
+        GetUnitName = function() return BB_TRADE_NAME end
+        ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag=bag, slot=slot } end }
+        C_Item.GetItemGUID = function() return BB_STACK_GUID end
+        BB_TRADE_BAGS = {}
+        C_Container.GetContainerItemInfo = function(_, slot)
+            if BB_TRADE_BAGS[slot] == false then return nil end
+            return { itemID=4775, stackCount=3, hyperlink="item:4775",
+                isLocked=BB_TRADE_LOCKED or (BB_TRADE_LOCKED_SOURCE and BB_TRADE_CURSOR and slot == BB_TRADE_SOURCE) }
+        end
+        C_Container.PickupContainerItem = function(_, slot)
+            if not BB_TRADE_REJECT_PICKUP then
+                if not BB_TRADE_LOCKED_SOURCE then BB_TRADE_BAGS[slot] = false end
+                BB_TRADE_CURSOR, BB_TRADE_SOURCE = true, slot
+                if BB_TRADE_OCCUPY_SLOT then BB_TRADE_SLOTS[1] = true end
+            end
+        end
+        CursorHasItem = function() return BB_TRADE_CURSOR end
+        C_Cursor = {GetCursorItem=function()
+            if BB_TRADE_CURSOR then return {IsBagAndSlot=function() return true end,
+                GetBagAndSlot=function() return 0, BB_TRADE_WRONG_ORIGIN and 99 or BB_TRADE_SOURCE end} end
+        end}
+        GetCursorInfo = function()
+            if BB_TRADE_CURSOR then return "item", BB_TRADE_WRONG_CURSOR and 9999 or 4775, "item:4775" end
+        end
+        BB_TRADE_CLEARS = 0
+        ClearCursor = function() BB_TRADE_CLEARS = BB_TRADE_CLEARS + 1; BB_TRADE_CURSOR = false end
+        BB_TRADE_SLOTS = {}
+        MAX_TRADABLE_ITEMS = 2
+        GetTradePlayerItemInfo = function(slot)
+            local offered = BB_TRADE_SLOTS[slot]
+            if offered then
+                if type(offered) == "table" then return offered.name, nil, offered.count, nil, nil, false end
+                return "Item", nil, 3, nil, nil, false
+            end
+        end
+        GetTradePlayerItemLink = function(slot)
+            local offered = BB_TRADE_SLOTS[slot]
+            if type(offered) == "table" then return offered.link end
+            if offered then return "item:4775" end
+        end
+        BB_PLACED = {}
+        ClickTradeButton = function(slot)
+            BB_TRADED = BB_TRADED + 1; BB_TRADE_CURSOR = false
+            if BB_TRADE_LOCKED_SOURCE then BB_TRADE_BAGS[BB_TRADE_SOURCE] = false end
+            table.insert(BB_PLACED, slot)
+            if not BB_DELAY_TRADE then BB_TRADE_SLOTS[slot] = true end
+        end
+        hooksecurefunc = function(name, hook)
+            local original = _G[name]
+            _G[name] = function(...) local result = original(...); hook(...); return result end
+        end
+        C_Timer.NewTicker = function(_, fn)
+            BB_TRADE_TICKER = { fn=fn }
+            function BB_TRADE_TICKER:Cancel() self.cancelled = true end
+            return BB_TRADE_TICKER
+        end
+        local entry = { bag=0, slot=1, itemID=4775, count=3, link="item:4775",
+            place="send", sendTo="Bob", f={name="Item", price=0, vendorPriceKnown=true} }
+        BB_NS.AHPrice = function() return 20 end
+        BB_NS.EvaluateCarried = function() return { entry } end
+        BB_NS.PlaceOf = function()
+            return { itemID=4775, place="send", sendTo=BB_TRADE_RECIPIENT }
+        end
+        local plan = BB_NS.TradePlan({ entry, { place="send", sendTo="Eve" },
+            { place="send", sendTo="Bob", locked=true }, { place="send", sendTo="Bob", bound=true } }, "Bob", {})
+        assert(#plan == 1, "only unlocked, unbound items for this partner")
+        local ambiguous = {["Bob One-Realm"]={name="Bob One", short="Bob"},
+            ["Bob Two-Realm"]={name="Bob Two", short="Bob"}}
+        assert(#BB_NS.TradePlan({entry}, "Bob", ambiguous) == 0,
+            "an ambiguous short-name friend is not matched to a trade partner")
+        assert(#BB_NS.TradePlan({{place="send", sendTo="Friend"}}, "Friend", ambiguous) == 1,
+            "an unambiguous explicitly named friend remains usable")
+        local low, high = BB_NS.TradePriceRange(plan, BB_NS.AHPrice)
+        assert(low == 0 and high == 60, "unsellable items start at zero and stack prices are totalled")
+        assert(not BB_NS.TradePriceRange(plan, function() return nil end), "unknown auction prices are unavailable")
+        entry.f.vendorPriceKnown = false
+        assert(not BB_NS.TradePriceRange(plan, BB_NS.AHPrice), "unknown vendor values are not treated as zero")
+        entry.f.vendorPriceKnown = true
+        entry.f.price = 30
+        assert(not BB_NS.TradePriceRange(plan, BB_NS.AHPrice), "an inverted price range is unavailable")
+        entry.f.price = 0
+        BB_NS.RefreshTrade()
+        assert(BB_TRADED == 0, "opening the trade never fills it")
+        local function fill() BB_TRADE_WIN.fill.scripts.OnClick() end
+        local held = BB_NS.AcquireInventoryAction("another operation")
+        fill()
+        assert(not BB_TRADE_TICKER and BB_NS.InventoryBusy(), "trade cannot start during another operation")
+        BB_NS.ReleaseInventoryAction({})
+        assert(BB_NS.InventoryBusy(), "only the owning token can release the action")
+        BB_NS.ReleaseInventoryAction(held)
+        local makeTicker = C_Timer.NewTicker
+        C_Timer.NewTicker = function() error("ticker unavailable") end
+        fill()
+        assert(not BB_NS.InventoryBusy(), "a trade ticker failure releases the action")
+        C_Timer.NewTicker = makeTicker
+        fill()
+        local brokenTimer = BB_TRADE_TICKER
+        brokenTimer.Cancel = function() error("cancel failed") end
+        TradeFrame.onHide()
+        assert(not BB_NS.InventoryBusy(), "a trade timer cancellation error releases the action")
+        brokenTimer.fn()
+        assert(BB_TRADED == 0, "a failed-to-cancel stale trade timer is inert")
+        C_Timer.After = function(_, fn) fn() end
+        for _, f in ipairs(ALL_FRAMES) do
+            if f.events.TRADE_SHOW and f.scripts.OnEvent then f.scripts.OnEvent(f, "TRADE_SHOW") end
+        end
+        BB_TRADE_TICKER = nil
+        BB_STACK_GUID = "other-stack"; fill(); assert(not BB_TRADE_TICKER, "a changed displayed stack cannot be queued")
+        BB_STACK_GUID = "stack-a"
+        fill(); BB_STACK_GUID = "other-stack"; BB_TRADE_TICKER.fn(); assert(BB_TRADED == 0)
+        BB_STACK_GUID = "stack-a"; BB_TRADE_TICKER.fn()
+        fill(); BB_TRADE_RECIPIENT = "Eve"; BB_TRADE_TICKER.fn(); assert(BB_TRADED == 0)
+        BB_TRADE_RECIPIENT = "Bob"; BB_TRADE_TICKER.fn()
+        fill(); BB_TRADE_GUID = "other-guid"; BB_TRADE_TICKER.fn(); assert(BB_TRADED == 0)
+        BB_TRADE_GUID = "bob-guid"
+        BB_NS.RefreshTrade()
+        fill(); local staleTrade = BB_TRADE_TICKER
+        TradeFrame.onHide(); assert(staleTrade.cancelled, "host close cancels filling")
+        BB_NS.RefreshTrade(); assert(not BB_TRADE_WIN.visible, "a hidden companion stays hidden")
+        C_Timer.After = function(_, fn) fn() end
+        for _, f in ipairs(ALL_FRAMES) do
+            if f.events.TRADE_SHOW and f.scripts.OnEvent then f.scripts.OnEvent(f, "TRADE_SHOW") end
+        end
+        fill(); staleTrade.fn()
+        assert(BB_TRADED == 0, "an old trade timer cannot advance a new filling")
+        BB_TRADE_TICKER.fn(); assert(BB_TRADED == 1, "the unchanged item can be placed")
+        BB_NS.RefreshTrade()
+        assert(BB_TRADE_WIN.pricePending, "an unconfirmed item has no price")
+        BB_TRADE_TICKER.fn()
+        BB_NS.RefreshTrade()
+        assert(BB_TRADE_WIN.priceScope == "Added by Bag Buddy" and BB_TRADE_WIN.priceHigh == 60,
+            "the shown price is for confirmed added items, not the remaining bags")
+        BB_TRADE_TICKER.fn()
+        BB_TRADE_SLOTS, BB_TRADE_BAGS = {}, {}
+        BB_NS.EvaluateCarried = function()
+            local list = {}
+            for i = 1, 5 do
+                list[i] = { bag=0, slot=i, itemID=4775, count=3, link="item:4775",
+                    place="send", sendTo="Bob", f={ name="Item", price=0, vendorPriceKnown=true } }
+            end
+            return list
+        end
+        BB_NS.RefreshTrade()
+        assert(#BB_TRADE_WIN.batch == 2 and BB_TRADE_WIN.priceHigh == 120,
+            "the next price includes only items fitting the two free trade slots")
+        BB_DELAY_TRADE, BB_PLACED = true, {}
+        fill()
+        BB_TRADE_TICKER.fn(); BB_TRADE_TICKER.fn()
+        assert(BB_PLACED[1] == 1 and not BB_PLACED[2], "the next item waits for confirmation")
+        BB_NS.RefreshTrade()
+        assert(BB_TRADE_WIN.pricePending, "unconfirmed offers cannot be priced as the new remainder")
+        BB_TRADE_SLOTS[1] = true
+        BB_TRADE_TICKER.fn(); BB_TRADE_TICKER.fn()
+        assert(BB_PLACED[2] == 2, "the next empty slot is used only after confirmation")
+        AdvanceTime(7); BB_TRADE_TICKER.fn()
+        assert(BB_TRADE_TICKER.cancelled and not BB_NS.InventoryBusy(), "an unconfirmed trade times out")
+        local function visit()
+            BB_TRADE_SLOTS, BB_TRADE_BAGS, BB_PLACED = {}, {}, {}
+            BB_TRADE_CURSOR, BB_DELAY_TRADE, BB_TRADE_GUID = false, false, "bob-guid"
+            for _, f in ipairs(ALL_FRAMES) do
+                if f.events.TRADE_SHOW and f.scripts.OnEvent then f.scripts.OnEvent(f, "TRADE_SHOW") end
+            end
+            BB_NS.RefreshTrade()
+        end
+        visit()
+        BB_NS.EvaluateCarried = function()
+            return {
+                {bag=0, slot=1, itemID=4775, count=3, link="item:4775", place="send", sendTo="Bob",
+                    f={name="Item", price=30, vendorPriceKnown=true}},
+                {bag=0, slot=2, itemID=4775, count=3, link="item:4775", place="send", sendTo="Bob",
+                    f={name="Item", price=0, vendorPriceKnown=true}},
+            }
+        end
+        BB_NS.RefreshTrade()
+        assert(#BB_TRADE_WIN.batch == 2 and BB_TRADE_WIN.priceHigh == nil,
+            "one inverted item makes the entire mixed preview unavailable")
+        fill()
+        for i = 1, 5 do BB_TRADE_TICKER.fn() end
+        BB_NS.RefreshTrade()
+        assert(BB_TRADE_WIN.priceScope == "Added by Bag Buddy" and BB_TRADE_WIN.priceHigh == nil,
+            "the identical confirmed mixed batch remains unavailable")
+        visit()
+        BB_NS.EvaluateCarried = function()
+            return {
+                {bag=0, slot=1, itemID=4775, count=3, link="item:4775", place="send", sendTo="Bob",
+                    f={name="Item", price=10, vendorPriceKnown=true}},
+                {bag=0, slot=2, itemID=4775, count=3, link="item:4775", place="send", sendTo="Bob",
+                    f={name="Item", price=0, vendorPriceKnown=true}},
+            }
+        end
+        BB_NS.RefreshTrade()
+        local previewLow, previewHigh = BB_TRADE_WIN.priceLow, BB_TRADE_WIN.priceHigh
+        assert(previewLow == 30 and previewHigh == 120)
+        BB_NS.AHPrice = function() return 21 end
+        BB_TRADE_TICKER = nil
+        fill()
+        assert(not BB_TRADE_TICKER and BB_TRADE_WIN.priceHigh == 126,
+            "changed prices require review before filling")
+        BB_NS.AHPrice = function() return 20 end
+        BB_NS.RefreshTrade()
+        fill()
+        for i = 1, 5 do BB_TRADE_TICKER.fn() end
+        BB_NS.RefreshTrade()
+        assert(BB_TRADE_WIN.priceLow == previewLow and BB_TRADE_WIN.priceHigh == previewHigh,
+            "the confirmed mixed batch has exactly the previewed total")
+        BB_NS.EvaluateCarried = function()
+            local list = {}
+            for i = 1, 5 do
+                list[i] = { bag=0, slot=i, itemID=4775, count=3, link="item:4775",
+                    place="send", sendTo="Bob", f={ name="Item", price=0, vendorPriceKnown=true } }
+            end
+            return list
+        end
+        visit(); BB_TRADE_LOCKED_SOURCE = true
+        fill(); BB_TRADE_TICKER.fn(); BB_TRADE_TICKER.fn()
+        assert(#BB_PLACED == 1, "a locked original source is verified before offering")
+        BB_TRADE_LOCKED_SOURCE = false
+        visit(); BB_TRADE_WRONG_ORIGIN = true
+        fill(); BB_TRADE_TICKER.fn()
+        assert(#BB_PLACED == 0 and BB_TRADE_CURSOR and not BB_NS.InventoryBusy(),
+            "an identical cursor item from another source is not offered")
+        BB_TRADE_WRONG_ORIGIN = false
+        visit()
+        local pickup = C_Container.PickupContainerItem
+        C_Container.PickupContainerItem = function() error("pickup failed") end
+        fill(); BB_TRADE_TICKER.fn()
+        assert(#BB_PLACED == 0 and not BB_NS.InventoryBusy(), "pickup errors release the trade action")
+        C_Container.PickupContainerItem = function(bag, slot)
+            pickup(bag, slot)
+            TradeFrame.onHide()
+            BB_FOREIGN_TOKEN = BB_NS.AcquireInventoryAction("another operation")
+        end
+        visit(); fill(); BB_TRADE_TICKER.fn()
+        assert(#BB_PLACED == 0 and BB_FOREIGN_TOKEN and BB_NS.InventoryBusy(),
+            "an interrupted trade cannot click or release a newer operation")
+        BB_NS.ReleaseInventoryAction(BB_FOREIGN_TOKEN)
+        BB_FOREIGN_TOKEN = nil
+        C_Container.PickupContainerItem = pickup
+        visit()
+        BB_TRADE_REJECT_PICKUP = true
+        fill(); BB_TRADE_TICKER.fn()
+        assert(#BB_PLACED == 0 and not BB_NS.InventoryBusy(), "a refused pickup cannot click a trade slot")
+        BB_TRADE_REJECT_PICKUP = false
+        visit(); BB_TRADE_WRONG_CURSOR = true
+        fill(); BB_TRADE_TICKER.fn()
+        assert(#BB_PLACED == 0 and BB_TRADE_CURSOR and BB_TRADE_CLEARS == 0 and not BB_NS.InventoryBusy(),
+            "an unknown cursor is preserved without clicking a trade slot")
+        BB_TRADE_WRONG_CURSOR = false
+        visit(); BB_TRADE_OCCUPY_SLOT = true
+        fill(); BB_TRADE_TICKER.fn()
+        assert(#BB_PLACED == 0 and BB_TRADE_CURSOR and BB_TRADE_CLEARS == 0 and not BB_NS.InventoryBusy(),
+            "a newly occupied trade slot is not clicked")
+        BB_TRADE_OCCUPY_SLOT = false
+        visit(); BB_DELAY_TRADE = true
+        fill(); BB_TRADE_TICKER.fn()
+        BB_TRADE_SLOTS[1] = {name="Item", count=3, link="item:9999"}
+        BB_TRADE_TICKER.fn()
+        assert(BB_TRADE_TICKER.cancelled and not BB_NS.InventoryBusy(), "a different offer stops filling")
+        visit(); BB_DELAY_TRADE = true
+        fill(); BB_TRADE_TICKER.fn()
+        BB_TRADE_SLOTS[1] = {name="Item", count=3}
+        BB_TRADE_TICKER.fn(); BB_NS.RefreshTrade()
+        assert(not BB_TRADE_TICKER.cancelled and BB_TRADE_WIN.pricePending, "a missing link is not confirmation")
+        AdvanceTime(7); BB_TRADE_TICKER.fn()
+        assert(BB_TRADE_TICKER.cancelled and not BB_NS.InventoryBusy(), "incomplete offers time out")
+        visit()
+        fill(); BB_TRADE_TICKER.fn(); BB_TRADE_TICKER.fn()
+        assert(BB_TRADE_WIN.priceHigh == 60, "six API returns confirm the offer")
+        BB_TRADE_SLOTS[1] = {name="Item", count=2, link="item:4775"}
+        BB_NS.RefreshTrade()
+        assert(not BB_NS.InventoryBusy() and BB_TRADE_WIN.priceScope ~= "Added by Bag Buddy",
+            "a manually changed offer invalidates the run and its price")
+        visit(); BB_DELAY_TRADE = true
+        fill(); BB_TRADE_TICKER.fn()
+        ClickTradeButton(1)
+        assert(BB_TRADE_TICKER.cancelled and not BB_NS.InventoryBusy(),
+            "a manual trade click invalidates a pending offer even with the same link")
+        visit()
+        fill(); BB_TRADE_TICKER.fn(); BB_TRADE_TICKER.fn()
+        for _, f in ipairs(ALL_FRAMES) do
+            if f.events.TRADE_PLAYER_ITEM_CHANGED and f.scripts.OnEvent then
+                f.scripts.OnEvent(f, "TRADE_PLAYER_ITEM_CHANGED", 1)
+            end
+        end
+        assert(not BB_NS.InventoryBusy() and BB_TRADE_WIN.priceScope ~= "Added by Bag Buddy",
+            "a later same-link trade-slot event invalidates a confirmed offer")
+        visit()
+        BB_TRADE_GUID = ""
+        BB_NS.RefreshTrade()
+        assert(not BB_TRADE_WIN.visible and not BB_NS.InventoryBusy(), "an empty partner GUID is not trusted")
+        for name, old in pairs(oldUI) do ui[name] = old end
+        BB_NS.EvaluateCarried, BB_NS.PlaceOf, BB_NS.AHPrice = oldEvaluate, oldPlace, oldPrice
+        C_Container.GetContainerItemInfo, C_Item.GetItemGUID, C_Container.PickupContainerItem = oldInfo, oldGUID, oldPickup
+        C_Timer.NewTicker, C_Timer.After, UnitGUID, GetUnitName = oldTicker, oldAfter, oldUnitGUID, oldGetUnitName
+        CursorHasItem, GetCursorInfo, ClearCursor, GetTradePlayerItemInfo, GetTradePlayerItemLink, ClickTradeButton, hooksecurefunc =
+            oldCursor, oldCursorInfo, oldClear, oldTradeInfo, oldTradeLink, oldClick, oldHook
+        C_Cursor = oldCursorAPI
+        MAX_TRADABLE_ITEMS = oldMax
+        TradeFrame, ItemLocation = nil, nil
+    """)
+    print("ok: trade partner and stack safety")
+
+    # Each popup accepts only its own still-current displayed deletion request.
+    lua.execute("""
+        local oldShow, oldDelete = StaticPopup_Show, BB_NS.DeleteEntries
+        local dialogs, calls = {}, {}
+        StaticPopup_Show = function(which, _, _, data)
+            table.insert(dialogs, { which=which, data=data })
+            return {}
+        end
+        BB_NS.DeleteEntries = function(entries) table.insert(calls, entries) end
+        local first, second = { {itemID=1} }, { {itemID=2} }
+        BB_NS.ConfirmCleanupDeletion(first, 0)
+        BB_NS.ConfirmCleanupDeletion(second, 5)
+        StaticPopupDialogs[dialogs[1].which].OnAccept(nil, dialogs[1].data)
+        assert(#calls == 0, "an old popup must not accept a replacement list")
+        StaticPopupDialogs[dialogs[2].which].OnAccept(nil, dialogs[2].data)
+        assert(#calls == 1 and calls[1] == second)
+        StaticPopupDialogs[dialogs[2].which].OnAccept(nil, dialogs[2].data)
+        assert(#calls == 1, "a confirmation is single use")
+        BB_NS.ConfirmCleanupDeletion(first, 0)
+        local last = dialogs[3]
+        StaticPopupDialogs[last.which].OnHide(nil, last.data)
+        StaticPopupDialogs[last.which].OnAccept(nil, last.data)
+        assert(#calls == 1, "closing a confirmation invalidates it")
+        StaticPopup_Show, BB_NS.DeleteEntries = oldShow, oldDelete
+    """)
+    print("ok: deletion confirmation identity")
+
+    # Requests are plain data, scoped to a character, sender and purpose, and never sent automatically.
+    lua.execute("""
+        local parse = BB_NS.ParseCooperationRequest
+        local gear = "Bag Buddy request v1\\ngear|MAGE|40|tank"
+        local prof = "Bag Buddy request v1\\nprofession|164:100|123,456"
+        assert(parse(gear).purpose == "gear:tank" and parse(prof).rank == 100)
+        assert(not parse(gear .. "\\n/run bad()") and not parse("Bag Buddy request v1\\ngear|INVALID|40|tank"))
+        assert(not parse("Bag Buddy request v1\\ngear|MAGE|40|tank,healer"), "roles are accepted separately")
+        assert(not parse("Bag Buddy request v1\\nprofession|999:1|0")
+            and not parse("Bag Buddy request v1\\nprofession|164:1|123,123"))
+        local oldKey, oldShow, oldProfs, oldPlayerGUID = BB_NS.CharKey, StaticPopup_Show, BB_NS.Professions, UnitGUID
+        local oldName, oldSubject, oldBody = SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox
+        local oldMail, oldSend, oldOpen, oldInbox = MailFrame, SendMailFrame, OpenMailFrame, InboxFrame
+        local oldHeader, oldText, oldHas, oldClass, oldLevel, oldInboxCount =
+            GetInboxHeaderInfo, GetInboxText, HasSendMailItem, UnitClass, UnitLevel, GetInboxNumItems
+        local oldMoney, oldCOD, oldMoneyRead = SendMailMoney, SendMailCODButton, MoneyInputFrame_GetCopper
+        local oldMenu, oldParent = MenuUtil, UIParent
+        local oldSuspend, oldFinish = BB_NS.SuspendMailForRequest, BB_NS.FinishMailRequest
+        BB_NS.SuspendMailForRequest, BB_NS.FinishMailRequest = function() return true end, function() end
+        local ui, oldUI = BB_NS.UI, {}
+        for _, name in ipairs({"Companion", "Scroll", "Text", "Checkbox", "Button"}) do oldUI[name] = ui[name] end
+        local function widget()
+            local w = {scripts={}, visible=true}
+            function w:Place() return true end
+            function w:SetScript(name, fn) self.scripts[name]=fn end
+            function w:HookScript(name, fn) self.scripts[name]=fn end
+            function w:Show() self.visible=true end
+            function w:Hide() self.visible=false; if self.scripts.OnHide then self.scripts.OnHide() end end
+            function w:IsShown() return self.visible end
+            function w:SetShown(v) self.visible=not not v end
+            function w:SetChecked(v) self.checked=not not v end
+            function w:GetChecked() return self.checked end
+            function w:SetText(v) self.text=v end
+            function w:SetHeight(v) self.height=v end
+            function w:GetStringHeight() return math.max(18, math.ceil(#(self.text or "") / 28) * 18) end
+            function w:CreateFontString() return widget() end
+            return setmetatable(w, {__index=function() return function() end end})
+        end
+        ui.Companion = function() BB_COOP_WIN=widget(); return BB_COOP_WIN end
+        ui.Scroll = function() local s=widget(); s.content=widget(); return s end
+        ui.Text, ui.Checkbox, ui.Button = widget, widget, widget
+        UIParent = {GetEffectiveScale=function() return 1 end, GetHeight=function() return 600 end}
+        local function box(text)
+            return { text=text, GetText=function(self) return self.text end, SetText=function(self, v) self.text=v end }
+        end
+        BB_COOP_KEY, BB_COOP_SENDER, BB_COOP_BODY = "one", "Bob", gear
+        BB_NS.CharKey = function() return BB_COOP_KEY end
+        UnitGUID = function() return BB_COOP_GUID or BB_COOP_KEY end
+        MailFrame, SendMailFrame, OpenMailFrame = {IsShown=function() return true end, HookScript=function() end},
+            {IsShown=function() return true end}, {IsShown=function() return true end}
+        InboxFrame = {openMailID=1}
+        GetInboxNumItems = function() return 1 end
+        SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox = box("Bob"), box(""), box("")
+        BB_COOP_COPPER, BB_COOP_COD = 0, false
+        SendMailMoney = {}
+        SendMailCODButton = { GetChecked=function() return BB_COOP_COD end }
+        MoneyInputFrame_GetCopper = function() return BB_COOP_COPPER end
+        HasSendMailItem = function() return false end
+        SendMailFrame.sendMode, SendMailFrame.replyMailID = "reply", 1
+        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(SendMailBodyEditBox.text == "", "a reply draft is not overwritten")
+        SendMailFrame.sendMode, SendMailFrame.replyMailID = nil, 1
+        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(SendMailBodyEditBox.text == "", "a reply identifier protects even an empty draft")
+        UnitClass, UnitLevel = function() return "Mage", "MAGE" end, function() return 40 end
+        SendMailFrame.sendMode = "send"
+        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(SendMailBodyEditBox.text == gear, "a new send draft may retain the previous reply identifier")
+        SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "", ""
+        BB_COOP_COPPER = 1
+        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(SendMailBodyEditBox.text == "", "a request must not inherit money")
+        BB_COOP_COPPER, BB_COOP_COD = 0, true
+        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(SendMailBodyEditBox.text == "", "a request must not inherit COD")
+        BB_COOP_COD = false
+        HasSendMailItem = function() return true end
+        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(SendMailBodyEditBox.text == "", "a request must not inherit attachments")
+        HasSendMailItem = function() return false end
+        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(SendMailBodyEditBox.text == gear and SendMailSubjectEditBox.text == "Bag Buddy request")
+        SendMailFrame.replyMailID = nil
+        SendMailBodyEditBox.text = "existing"
+        BB_NS.PrepareCooperationRequest("gear", "tank")
+        assert(SendMailBodyEditBox.text == "existing", "existing letters are never overwritten")
+        SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "", ""
+        BB_NS.Professions = function()
+            return { [164]={name="Blacksmithing", rank=100}, [197]={name="Tailoring", rank=75} }
+        end
+        BB_NS.db.profMats.one = { Blacksmithing = { [123]=true, [456]=true, [777]="later" },
+            Tailoring = { [999]=true } }
+        BB_NS.PrepareCooperationRequest("profession", 164)
+        assert(SendMailBodyEditBox.text == prof, "only the selected profession's learned materials are shared")
+        GetInboxHeaderInfo = function() return nil, nil, BB_COOP_SENDER, "Bag Buddy request", 0, 0,
+            nil, 0, nil, nil, nil, true, false end
+        GetInboxText = function() return BB_COOP_BODY end
+        local currentRequest
+        for i=1,30 do
+            local name, value = debug.getupvalue(BB_NS.ReviewCooperationRequest, i)
+            if name == "CurrentRequest" then currentRequest=value; break end
+        end
+        assert(currentRequest and currentRequest(), "a visible in-range letter can be reviewed")
+        for _, invalid in ipairs({0, -1, 1.5, 2}) do
+            InboxFrame.openMailID = invalid
+            assert(not currentRequest(), "invalid inbox indexes never identify an open request")
+        end
+        InboxFrame.openMailID = 1
+        OpenMailFrame.IsShown = function() return false end
+        assert(not currentRequest(), "a closed letter cannot be reviewed")
+        OpenMailFrame.IsShown = function() return true end
+        BB_NS.db.cooperation = nil
+        BB_NS.ReviewCooperationRequest()
+        local stale = BB_COOP_WIN.apply.scripts.OnClick
+        assert(BB_NS.db.cooperation == nil, "reading does not accept a request")
+        BB_COOP_BODY = prof
+        stale()
+        assert(BB_NS.db.cooperation == nil, "a changed message cannot be accepted")
+        BB_COOP_BODY = gear
+        BB_NS.ReviewCooperationRequest()
+        BB_COOP_WIN.apply.scripts.OnClick()
+        assert(BB_NS.db.cooperation.one.Bob["gear:tank"].class == "MAGE"
+            and not BB_NS.db.cooperation.one.Bob["gear:healer"] and not BB_NS.db.cooperation.one.Bob["profession:164"])
+        BB_COOP_BODY = prof
+        BB_NS.ReviewCooperationRequest()
+        BB_COOP_WIN.apply.scripts.OnClick()
+        assert(BB_NS.db.cooperation.one.Bob["profession:164"].rank == 100
+            and not BB_NS.db.cooperation.one.Bob["profession:197"], "one profession grants no other permission")
+        assert(not BB_NS.db.cooperation.one.Bob["profession:164"].allowUpdates,
+            "a one-time acceptance never grants future updates")
+        local oldItemInfo = C_Item.GetItemInfo
+        C_Item.GetItemInfo = function(id) return string.rep("Long material ", 8) .. id end
+        local ids = {}
+        for i=1,64 do ids[i]=i end
+        BB_COOP_BODY = "Bag Buddy request v1\\nprofession|164:100|" .. table.concat(ids, ",")
+        BB_NS.ReviewCooperationRequest()
+        assert(#BB_COOP_WIN.lines >= 64 and BB_COOP_WIN.scroll.content.height > BB_COOP_WIN.height
+            and BB_COOP_WIN.height <= 584, "all 64 long materials fit in a bounded scrollable review")
+        local oldMailAction = BB_COOP_WIN.apply.scripts.OnClick
+        InboxFrame.openMailID = 2
+        oldMailAction()
+        assert(BB_NS.db.cooperation.one.Bob["profession:164"].materials[123],
+            "a stale review cannot accept a different open letter")
+        InboxFrame.openMailID = 1
+        C_Item.GetItemInfo, BB_COOP_BODY = oldItemInfo, prof
+        local targets = BB_NS.CooperationTargets()
+        assert(#targets == 1 and targets[1].mats.Blacksmithing[123] and targets[1].mats.Blacksmithing[456]
+            and not targets[1].mats.Tailoring, "accepted materials are scoped to one profession")
+        local matches = 0
+        for _, candidate in ipairs(BB_NS.SendTargets()) do if candidate.key == "Bob" then matches = matches + 1 end end
+        assert(matches == 1, "an accepted sender appears once regardless of known alts")
+        local item = { itemID=123, place="sell", quality=1, f={classID=7} }
+        local target, _, why = BB_NS.SendTo(item, { others=targets })
+        assert(target == "Bob" and why:find("requested it for Blacksmithing", 1, true))
+        item.itemID = 999
+        assert(not BB_NS.SendTo(item, { others=targets }), "unrequested materials do not match")
+        local armor = { itemID=999, place="sell", quality=1,
+            f={name="Armor", classID=4, reqLevel=40, reqLevelKnown=true, classes={"MAGE"}} }
+        local gearContext = {others=targets, gearTags={[999]={tank=true}}}
+        target, _, why = BB_NS.SendTo(armor, gearContext)
+        assert(target == "Bob" and why:find("check usability", 1, true), "explicit matching gear is proposed")
+        gearContext.gearTags[999] = {healer=true}
+        assert(not BB_NS.SendTo(armor, gearContext), "an unaccepted role is not matched")
+        gearContext.gearTags[999] = {tank=true}
+        armor.f.reqLevel = 41
+        assert(not BB_NS.SendTo(armor, gearContext), "gear above the requested level is not matched")
+        armor.f.reqLevel, armor.f.classes = 40, {"WARRIOR"}
+        assert(not BB_NS.SendTo(armor, gearContext), "a different listed class is not matched")
+        armor.f.classes, armor.f.reqLevelKnown = {"MAGE"}, false
+        assert(not BB_NS.SendTo(armor, gearContext), "an unknown required level is not guessed")
+        armor.f.reqLevelKnown = true
+        armor.f.classes, armor.bound = {"MAGE"}, true
+        assert(not BB_NS.SendTo(armor, gearContext), "bound gear is never proposed for sending")
+        armor.bound = nil
+        local oldChars, oldProfiles = BB_NS.db.chars, BB_NS.db.profileRoles
+        BB_NS.db.chars = {one={realm="Realm", faction="Horde"},
+            ["Alt-Realm"]={name="Alt", realm="Realm", faction="Horde", class="MAGE", level=40} }
+        BB_NS.db.profileRoles = nil
+        BB_NS.SetProfileRole("Alt-Realm", "tank", true)
+        BB_NS.SetProfileRole("Alt-Realm", "healer", true)
+        assert(BB_NS.ProfileRoles("Alt-Realm").tank and BB_NS.ProfileRoles("Alt-Realm").healer
+            and not BB_NS.ProfileRoles("one").tank, "each character has independently chosen roles")
+        local function altTarget()
+            for _, candidate in ipairs(BB_NS.SendTargets()) do
+                if candidate.key == "Alt-Realm" then return candidate end
+            end
+        end
+        local altContext = { others={altTarget()}, gearTags={[999]={tank=true}} }
+        assert(BB_NS.SendTo(armor, altContext) == "Alt-Realm", "tagged gear matches a chosen alt role")
+        altContext.gearTags = nil
+        altContext.gearTagsByChar = {["Alt-Realm"]={[999]={tank=true}}}
+        assert(BB_NS.SendTo(armor, altContext) == "Alt-Realm", "gear tagged for the selected alt also matches")
+        altContext.gearTagsByChar = {["Other-Realm"]={[999]={tank=true}}}
+        assert(not BB_NS.SendTo(armor, altContext), "another alt's item tags do not leak across characters")
+        altContext.gearTagsByChar = {["Alt-Realm"]={[999]={tank=true}}}
+        BB_NS.SetProfileRole("Alt-Realm", "tank", false)
+        altContext.others = {altTarget()}
+        assert(not BB_NS.SendTo(armor, altContext), "removing one role stops that gear match")
+        assert(BB_NS.ProfileRoles("Alt-Realm").healer, "other roles remain selected")
+        local oldFriends = BB_NS.db.friendProfiles
+        BB_NS.db.friendProfiles = nil
+        assert(BB_NS.SetFriendGearProfile("Friend", "class", "MAGE"))
+        assert(BB_NS.SetFriendGearProfile("Friend", "level", 40))
+        assert(not BB_NS.SetFriendGearProfile("Friend", "level", -1))
+        BB_NS.SetFriendGearRole("Friend", "tank", true)
+        BB_NS.SetFriendGearRole("Friend", "healer", true)
+        local friend
+        for _, candidate in ipairs(BB_NS.SendTargets()) do
+            if candidate.key == "Friend" then friend = candidate end
+        end
+        local friendContext = {others={friend}, gearTags={[999]={tank=true}}}
+        assert(BB_NS.SendTo(armor, friendContext) == "Friend", "the explicitly profiled friend matches")
+        BB_NS.SetFriendGearRole("Friend", "tank", false)
+        friend = nil
+        for _, candidate in ipairs(BB_NS.SendTargets()) do
+            if candidate.key == "Friend" then friend = candidate end
+        end
+        friendContext.others = {friend}
+        assert(not BB_NS.SendTo(armor, friendContext), "a removed friend role stops matching")
+        assert(BB_NS.FriendGearProfile("Friend").roles.healer, "the other friend role is preserved")
+        BB_NS.ForgetFriendGearProfile("Friend")
+        assert(not BB_NS.FriendGearProfile("Friend"), "friend profiles can be revoked")
+        BB_NS.db.friendProfiles = oldFriends
+        BB_NS.db.chars, BB_NS.db.profileRoles = oldChars, oldProfiles
+        BB_COOP_BODY = gear
+        BB_COOP_KEY = "one"
+        BB_NS.ReviewCooperationRequest()
+        local oldApply = BB_COOP_WIN.apply.scripts.OnClick
+        BB_COOP_KEY = "two"
+        oldApply()
+        assert(not BB_NS.db.cooperation.two, "permissions are character-specific")
+        local buttons = {}
+        MenuUtil = { CreateContextMenu=function(_, build)
+            build(nil, { CreateTitle=function() end, CreateButton=function(_, name, fn) buttons[name]=fn end })
+        end }
+        BB_COOP_KEY = "one"
+        BB_NS.CooperationPermissions({})
+        local oldMenuItem = buttons["Bob - Blacksmithing"]
+        oldMenuItem()
+        assert(not BB_COOP_WIN.updates:GetChecked(), "old one-time grants have updates off")
+        BB_COOP_WIN.updates:SetChecked(true)
+        BB_COOP_WIN.apply.scripts.OnClick()
+        assert(BB_NS.db.cooperation.one.Bob["profession:164"].allowUpdates, "future updates are explicitly scoped")
+        oldMenuItem()
+        assert(not BB_COOP_WIN.visible, "a stale menu cannot open an outdated permission")
+        BB_COOP_BODY = "Bag Buddy request v1\\nprofession|164:101|123,456"
+        BB_NS.ReviewCooperationRequest()
+        local oldOwnerAction = BB_COOP_WIN.apply.scripts.OnClick
+        BB_COOP_GUID = "other-guid"
+        oldOwnerAction()
+        assert(not BB_NS.db.cooperation["other-guid"], "a same-named character cannot apply an old review")
+        BB_NS.ReviewCooperationRequest()
+        assert(BB_COOP_WIN.apply.text == "Accept" and not BB_COOP_WIN.updates:GetChecked(),
+            "characters with the same displayed name cannot share a permission")
+        BB_COOP_GUID = nil
+        BB_COOP_KEY = "two"
+        BB_NS.ReviewCooperationRequest()
+        assert(BB_COOP_WIN.apply.text == "Accept" and not BB_COOP_WIN.updates:GetChecked(),
+            "permission does not extend to another character")
+        BB_COOP_KEY = "one"
+        BB_NS.ReviewCooperationRequest()
+        assert(BB_COOP_WIN.apply.text == "Apply update"
+            and BB_NS.db.cooperation.one.Bob["profession:164"].rank == 100,
+            "an allowed update still requires an explicit action on the opened letter")
+        BB_COOP_WIN.apply.scripts.OnClick()
+        assert(BB_NS.db.cooperation.one.Bob["profession:164"].rank == 101
+            and BB_NS.db.cooperation.one.Bob["profession:164"].allowUpdates)
+        BB_COOP_BODY = "Bag Buddy request v1\\nprofession|197:75|999"
+        BB_NS.ReviewCooperationRequest()
+        assert(BB_COOP_WIN.apply.text == "Accept" and not BB_COOP_WIN.updates:GetChecked(),
+            "permission does not extend to another profession")
+        local staleUpdate = BB_COOP_WIN.apply.scripts.OnClick
+        BB_COOP_BODY = prof
+        BB_NS.ReviewCooperationRequest()
+        staleUpdate()
+        assert(not BB_NS.db.cooperation.one.Bob["profession:197"], "an old review cannot apply to a new one")
+        BB_COOP_SENDER = "Alice"
+        BB_NS.ReviewCooperationRequest()
+        assert(BB_COOP_WIN.apply.text == "Accept" and not BB_COOP_WIN.updates:GetChecked(),
+            "permission does not extend to another sender")
+        BB_COOP_SENDER = "Bob"
+        BB_COOP_BODY = gear
+        BB_NS.ReviewCooperationRequest()
+        assert(BB_COOP_WIN.apply.text == "Accept" and not BB_COOP_WIN.updates.visible,
+            "gear cannot inherit profession update permissions")
+        buttons = {}
+        BB_NS.CooperationPermissions({})
+        buttons["Bob - Blacksmithing"]()
+        BB_COOP_WIN.updates:SetChecked(false)
+        BB_COOP_WIN.apply.scripts.OnClick()
+        assert(not BB_NS.db.cooperation.one.Bob["profession:164"].allowUpdates, "future permission can be revoked")
+        BB_COOP_BODY = prof
+        BB_NS.ReviewCooperationRequest()
+        assert(BB_COOP_WIN.apply.text == "Accept", "revoked updates require acceptance again")
+        buttons = {}
+        BB_NS.CooperationPermissions({})
+        buttons["Bob - gear: Tank"]()
+        BB_COOP_WIN.forget.scripts.OnClick()
+        assert(not BB_NS.db.cooperation.one.Bob["gear:tank"] and BB_NS.db.cooperation.one.Bob["profession:164"],
+            "revocation removes only the chosen purpose")
+        gearContext.others = BB_NS.CooperationTargets()
+        assert(not BB_NS.SendTo(armor, gearContext), "revoked gear requests no longer collect")
+        buttons = {}
+        BB_NS.CooperationPermissions({})
+        buttons["Bob - Blacksmithing"]()
+        BB_COOP_WIN.forget.scripts.OnClick()
+        assert(#BB_NS.CooperationTargets() == 0, "revocation removes the requested materials")
+        BB_NS.CharKey, StaticPopup_Show, BB_NS.Professions, UnitGUID = oldKey, oldShow, oldProfs, oldPlayerGUID
+        BB_NS.db.profMats.one = nil
+        SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox = oldName, oldSubject, oldBody
+        MailFrame, SendMailFrame, OpenMailFrame, InboxFrame = oldMail, oldSend, oldOpen, oldInbox
+        GetInboxHeaderInfo, GetInboxText, HasSendMailItem, UnitClass, UnitLevel = oldHeader, oldText, oldHas, oldClass, oldLevel
+        GetInboxNumItems = oldInboxCount
+        SendMailMoney, SendMailCODButton, MoneyInputFrame_GetCopper = oldMoney, oldCOD, oldMoneyRead
+        MenuUtil, UIParent = oldMenu, oldParent
+        BB_NS.SuspendMailForRequest, BB_NS.FinishMailRequest = oldSuspend, oldFinish
+        for name, old in pairs(oldUI) do ui[name] = old end
+        BB_NS.db.cooperation = nil
+    """)
+    print("ok: cooperation request consent")
+
+    # Filling item mail must not overwrite drafts or use stale stacks or destinations.
+    lua.execute("""
+        local ui = BB_NS.UI
+        local oldUI, oldBags, oldPlace = {}, BB_NS.CarriedBags, BB_NS.PlaceOf
+        for _, name in ipairs({ "Companion", "Row", "Text", "Button", "Tooltip", "Scroll" }) do oldUI[name] = ui[name] end
+        local oldInfo, oldCount, oldPickup, oldGUID = C_Container.GetContainerItemInfo,
+            C_Container.GetContainerNumSlots, C_Container.PickupContainerItem, C_Item.GetItemGUID
+        local oldTimer, oldAfter, oldCursor, oldAttach, oldClear = C_Timer.NewTicker, C_Timer.After, CursorHasItem, ClickSendMailItemButton, ClearCursor
+        local oldCursorInfo, oldCursorAPI = GetCursorInfo, C_Cursor
+        local oldMail, oldSend, oldName, oldSubject, oldBody = MailFrame, SendMailFrame,
+            SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox
+        local oldMoney, oldCOD, oldMoneyRead, oldHas, oldLocation = SendMailMoney,
+            SendMailCODButton, MoneyInputFrame_GetCopper, HasSendMailItem, ItemLocation
+        local oldGetSend, oldGetSendLink, oldHook, oldParent = GetSendMailItem, GetSendMailItemLink, hooksecurefunc, UIParent
+        local oldMax = ATTACHMENTS_MAX_SEND
+        local function widget()
+            local w = { scripts={}, visible=true }
+            function w:Place() return true end
+            function w:SetScript(name, fn) self.scripts[name] = fn end
+            function w:Show() self.visible=true end
+            function w:Hide()
+                local wasVisible = self.visible
+                self.visible=false
+                if wasVisible and self.onHide then self.onHide() end
+            end
+            function w:IsShown() return self.visible end
+            function w:CreateTexture() return widget() end
+            function w:SetShown(v) self.visible = not not v end
+            function w:SetText(v) self.text = v end
+            function w:SetHeight(v) self.height = v end
+            return setmetatable(w, { __index=function() return function() end end })
+        end
+        ui.Companion = function(_, _, _, _, _, stop) BB_MAILWIN = widget(); BB_MAILWIN.onHide = stop; return BB_MAILWIN end
+        ui.Row, ui.Text, ui.Button, ui.Tooltip = widget, widget, widget, function() end
+        ui.Scroll = function() local s=widget(); s.content=widget(); return s end
+        UIParent = {GetEffectiveScale=function() return 1 end, GetHeight=function() return 600 end}
+        local function box(text)
+            return { text=text, GetText=function(self) return self.text end, SetText=function(self, v) self.text=v end }
+        end
+        BB_MAIL_OPEN = true
+        MailFrame, SendMailFrame = {IsShown=function() return BB_MAIL_OPEN end, HookScript=function() end},
+            {IsShown=function() return true end, HookScript=function(self, _, fn) self.onHide=fn end}
+        SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox = box(""), box(""), box("")
+        BB_MAIL_MONEY, BB_MAIL_COD, BB_MAIL_ATTACH, BB_MAIL_CURSOR, BB_MAIL_TARGET = 0, false, 0, false, "Bob"
+        BB_MAIL_GUIDS = { "stack-1", "stack-2" }
+        SendMailMoney, SendMailCODButton = {}, {GetChecked=function() return BB_MAIL_COD end}
+        MoneyInputFrame_GetCopper = function() return BB_MAIL_MONEY end
+        HasSendMailItem = function(i) return i <= BB_MAIL_ATTACH end
+        BB_MAIL_ITEM_COUNT = 3
+        GetSendMailItem = function(i) if i <= BB_MAIL_ATTACH then return "Item", 4775, 1, BB_MAIL_ITEM_COUNT end end
+        GetSendMailItemLink = function(i) if i <= BB_MAIL_ATTACH then return "item:4775" end end
+        C_Container.GetContainerNumSlots = function() return 2 end
+        C_Container.GetContainerItemInfo = function()
+            return {itemID=4775, stackCount=3, hyperlink="item:4775", isLocked=BB_MAIL_CURSOR}
+        end
+        ItemLocation = {CreateFromBagAndSlot=function(_, bag, slot) return {bag=bag,slot=slot} end}
+        C_Item.GetItemGUID = function(location) return BB_MAIL_GUIDS[location.slot] end
+        BB_NS.CarriedBags = function() return {0} end
+        BB_NS.PlaceOf = function(bag, slot)
+            return {bag=bag, slot=slot, itemID=4775, count=3, link="item:4775",
+                place="send", sendTo=BB_MAIL_TARGET, sendName=BB_MAIL_TARGET, f={name="Item"}}
+        end
+        C_Container.PickupContainerItem = function(_, slot) BB_MAIL_CURSOR, BB_MAIL_SOURCE = true, slot end
+        CursorHasItem = function() return BB_MAIL_CURSOR end
+        GetCursorInfo = function() if BB_MAIL_CURSOR then return "item", 4775, "item:4775" end end
+        C_Cursor = {GetCursorItem=function()
+            if BB_MAIL_CURSOR then return {IsBagAndSlot=function() return true end,
+                GetBagAndSlot=function() return 0, BB_MAIL_WRONG_ORIGIN and 99 or BB_MAIL_SOURCE end} end
+        end}
+        ClearCursor = function() BB_MAIL_CURSOR = false end
+        ClickSendMailItemButton = function()
+            if not BB_MAIL_DELAY then BB_MAIL_ATTACH = BB_MAIL_ATTACH + 1 end
+            BB_MAIL_CURSOR = false
+            SendMailFrame.previousItem = "Item"; SendMailSubjectEditBox:SetText("Item")
+        end
+        hooksecurefunc = function(name, hook)
+            local original = _G[name]
+            _G[name] = function(...) local result=original(...); hook(...); return result end
+        end
+        C_Timer.NewTicker = function(_, fn)
+            BB_MAIL_TICKER = {fn=fn}
+            function BB_MAIL_TICKER:Cancel() self.cancelled=true end
+            return BB_MAIL_TICKER
+        end
+        BB_NS.RefreshMail()
+        ATTACHMENTS_MAX_SEND = 1
+        BB_NS.RefreshMail()
+        BB_MAILWIN.rows[1].scripts.OnClick(BB_MAILWIN.rows[1])
+        assert(BB_MAILWIN.itemRows[1].section.text == "This letter" and
+            BB_MAILWIN.itemRows[2].section.text == "Later letter", "review separates current and later batches")
+        BB_MAILWIN.back.scripts.OnClick()
+        ATTACHMENTS_MAX_SEND = oldMax
+        local function fill() BB_MAILWIN.rows[1].fill.scripts.OnClick() end
+        local held = BB_NS.AcquireInventoryAction("another operation")
+        fill()
+        assert(not BB_MAIL_TICKER and BB_NS.InventoryBusy(), "mail cannot start during another operation")
+        BB_NS.ReleaseInventoryAction(held)
+        local makeTicker = C_Timer.NewTicker
+        C_Timer.NewTicker = function() error("ticker unavailable") end
+        fill()
+        assert(not BB_NS.InventoryBusy(), "a mail ticker failure releases the action")
+        C_Timer.NewTicker = makeTicker
+        fill()
+        local brokenTimer = BB_MAIL_TICKER
+        brokenTimer.Cancel = function() error("cancel failed") end
+        SendMailFrame.onHide()
+        assert(not BB_NS.InventoryBusy(), "a mail timer cancellation error releases the action")
+        brokenTimer.fn()
+        assert(BB_MAIL_ATTACH == 0, "a failed-to-cancel stale mail timer is inert")
+        BB_MAIL_TICKER = nil
+        SendMailNameEditBox.text, SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "Bob", "Bag Buddy request", "request"
+        fill()
+        assert(not BB_MAIL_TICKER and SendMailBodyEditBox.text == "request", "request drafts are not overwritten")
+        SendMailSubjectEditBox.text, SendMailBodyEditBox.text, BB_MAIL_MONEY = "", "", 1
+        fill(); assert(not BB_MAIL_TICKER, "money drafts are not mixed with item filling")
+        BB_MAIL_MONEY, BB_MAIL_COD = 0, true
+        fill(); assert(not BB_MAIL_TICKER, "COD drafts are not mixed with item filling")
+        BB_MAIL_COD, SendMailNameEditBox.text = false, "Eve"
+        fill(); assert(not BB_MAIL_TICKER and SendMailNameEditBox.text == "Eve", "other recipients are preserved")
+        SendMailNameEditBox.text = "Bob"
+        SendMailFrame.sendMode, SendMailFrame.replyMailID = "reply", 1
+        fill(); assert(not BB_MAIL_TICKER and BB_MAIL_ATTACH == 0, "an empty reply is never filled")
+        SendMailFrame.sendMode, SendMailFrame.replyMailID = nil, 1
+        fill(); assert(not BB_MAIL_TICKER and BB_MAIL_ATTACH == 0, "a reply identifier protects an empty draft")
+        SendMailFrame.sendMode, BB_MAIL_MONEY = "send", 1
+        fill(); assert(not BB_MAIL_TICKER, "a stale reply identifier does not bypass money protection")
+        BB_MAIL_MONEY, BB_MAIL_COD = 0, true
+        fill(); assert(not BB_MAIL_TICKER, "a stale reply identifier does not bypass COD protection")
+        BB_MAIL_COD, BB_MAIL_ATTACH = false, 1
+        fill(); assert(not BB_MAIL_TICKER, "a stale reply identifier does not bypass attachment protection")
+        BB_MAIL_ATTACH, SendMailNameEditBox.text = 0, "Eve"
+        fill(); assert(not BB_MAIL_TICKER and SendMailNameEditBox.text == "Eve", "a different recipient stays protected")
+        SendMailNameEditBox.text, SendMailBodyEditBox.text = "Bob", "existing"
+        fill(); assert(not BB_MAIL_TICKER and SendMailBodyEditBox.text == "existing", "an existing body stays protected")
+        SendMailBodyEditBox.text, SendMailSubjectEditBox.text = "", "existing"
+        fill(); assert(not BB_MAIL_TICKER and SendMailSubjectEditBox.text == "existing", "an existing subject stays protected")
+        SendMailSubjectEditBox.text = ""
+        SendMailFrame.sendMode, SendMailNameEditBox.text = "send", ""
+        fill()
+        assert(BB_MAIL_TICKER and SendMailNameEditBox.text == "Bob", "a new send draft accepts the recipient")
+        BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_ATTACH == 1, "a new send draft can be filled despite the previous reply identifier")
+        SendMailFrame.onHide()
+        BB_MAIL_TICKER, BB_MAIL_ATTACH = nil, 0
+        SendMailSubjectEditBox.text, SendMailFrame.previousItem = "", nil
+        SendMailFrame.sendMode, SendMailFrame.replyMailID = nil, nil
+        BB_MAIL_WRONG_ORIGIN = true
+        fill(); BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_ATTACH == 0 and BB_MAIL_CURSOR and not BB_NS.InventoryBusy(),
+            "an identical cursor item from another source is not attached")
+        BB_MAIL_CURSOR, BB_MAIL_WRONG_ORIGIN = false, false
+        local pickup = C_Container.PickupContainerItem
+        C_Container.PickupContainerItem = function() error("pickup failed") end
+        fill(); BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_ATTACH == 0 and not BB_NS.InventoryBusy(), "a mail pickup failure releases its action")
+        C_Container.PickupContainerItem = function(bag, slot)
+            pickup(bag, slot)
+            SendMailFrame.onHide()
+            BB_FOREIGN_MAIL = BB_NS.AcquireInventoryAction("another operation")
+        end
+        fill(); BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_ATTACH == 0 and BB_FOREIGN_MAIL and BB_NS.InventoryBusy(),
+            "an interrupted mail pickup cannot attach or release a newer operation")
+        BB_NS.ReleaseInventoryAction(BB_FOREIGN_MAIL)
+        BB_FOREIGN_MAIL, BB_MAIL_CURSOR = nil, false
+        C_Container.PickupContainerItem = pickup
+        fill(); BB_MAIL_TARGET = "Eve"; BB_MAIL_TICKER.fn(); assert(BB_MAIL_ATTACH == 0, "a changed destination is not attached")
+        BB_MAIL_TICKER.fn(); BB_MAIL_TICKER.fn()
+        BB_MAIL_TARGET = "Bob"; BB_NS.RefreshMail()
+        fill(); BB_MAIL_GUIDS[1] = "replacement"; BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_ATTACH == 0, "a replacement stack is not attached")
+        BB_MAIL_TICKER.fn(); BB_MAIL_TICKER.fn()
+        BB_MAIL_ATTACH, BB_MAIL_GUIDS[1] = 0, "stack-1"
+        SendMailSubjectEditBox.text, SendMailFrame.previousItem = "", nil
+        BB_NS.RefreshMail()
+        fill(); BB_MAIL_TICKER.fn(); assert(BB_MAIL_ATTACH == 1)
+        SendMailBodyEditBox.text = "new text"
+        BB_MAIL_TICKER.fn(); assert(BB_MAIL_ATTACH == 1 and BB_MAIL_TICKER.cancelled, "editing stops the queue")
+        BB_MAIL_ATTACH, SendMailBodyEditBox.text, SendMailSubjectEditBox.text, SendMailFrame.previousItem = 0, "", "", nil
+        BB_NS.RefreshMail()
+        fill()
+        local stale = BB_MAIL_TICKER
+        stale.fn(); assert(BB_MAIL_ATTACH == 1)
+        BB_MAIL_ATTACH = 0
+        ClickSendMailItemButton()
+        assert(stale.cancelled and BB_MAIL_ATTACH == 1, "an external same-count replacement stops filling")
+        local count = BB_MAIL_ATTACH
+        stale.fn()
+        assert(BB_MAIL_ATTACH == count, "a stale ticker cannot add another item")
+        BB_MAIL_ATTACH, BB_MAIL_DELAY = 0, true
+        SendMailSubjectEditBox.text, SendMailFrame.previousItem = "", nil
+        BB_NS.RefreshMail()
+        fill(); BB_MAIL_TICKER.fn(); BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_ATTACH == 0 and not BB_MAIL_TICKER.cancelled, "wait for server confirmation")
+        AdvanceTime(4); BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_TICKER.cancelled and BB_MAIL_ATTACH == 0, "missing confirmation times out")
+        BB_MAIL_DELAY = false
+        SendMailSubjectEditBox.text, SendMailFrame.previousItem = "", nil
+        BB_NS.RefreshMail()
+        fill(); BB_MAIL_TICKER.fn()
+        BB_MAIL_ITEM_COUNT = 4
+        BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_TICKER.cancelled and BB_MAIL_ATTACH == 1, "changed attachments stop filling")
+        BB_MAIL_ITEM_COUNT, BB_MAIL_ATTACH = 3, 0
+        SendMailSubjectEditBox.text, SendMailFrame.previousItem = "", nil
+        BB_NS.RefreshMail()
+        fill(); BB_MAIL_CURSOR = true; BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_TICKER.cancelled and BB_MAIL_CURSOR, "a player's cursor is not cleared")
+        BB_MAIL_CURSOR = false
+        fill()
+        local oldTick = BB_MAIL_TICKER
+        SendMailFrame.onHide()
+        assert(oldTick.cancelled, "changing mail pages stops filling")
+        oldTick.fn()
+        assert(BB_MAIL_ATTACH == 0, "a stale page callback is harmless")
+        SendMailSubjectEditBox.text, SendMailFrame.previousItem = "", nil
+        BB_NS.RefreshMail()
+        fill(); BB_MAIL_TICKER.fn(); BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_ATTACH == 2, "the next item waits for the previous attachment to be confirmed")
+        BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_TICKER.cancelled, "the queue finishes only after the final confirmation")
+        BB_MAIL_ATTACH = 0
+        SendMailSubjectEditBox.text, SendMailFrame.previousItem = "", nil
+        BB_NS.RefreshMail()
+        fill(); BB_MAIL_TICKER.fn()
+        BB_MAIL_ATTACH = 0
+        AdvanceTime(4); BB_MAIL_TICKER.fn()
+        assert(BB_MAIL_TICKER.cancelled, "a removed or unconfirmed attachment stops the queue")
+        local events
+        for _, frame in ipairs(ALL_FRAMES) do if frame.events.MAIL_SHOW then events = frame; break end end
+        assert(events and events.scripts.OnEvent)
+        local jobs = {}
+        C_Timer.After = function(_, fn) table.insert(jobs, fn) end
+        for i = 1, 100 do events.scripts.OnEvent(events, "BAG_UPDATE_DELAYED") end
+        assert(#jobs == 1, "mail update storms schedule only one refresh")
+        BB_MAILWIN:Hide()
+        jobs[1]()
+        assert(not BB_MAILWIN.visible, "a queued refresh cannot reopen the manually closed companion")
+        jobs = {}
+        events.scripts.OnEvent(events, "MAIL_SHOW")
+        assert(#jobs == 1)
+        jobs[1]()
+        assert(BB_MAILWIN.visible, "the next mailbox visit opens the companion again")
+        assert(BB_NS.SuspendMailForRequest() and not BB_MAILWIN.visible, "request review replaces the recipient view")
+        BB_NS.RefreshMail()
+        assert(not BB_MAILWIN.visible, "updates cannot reopen recipients over request review")
+        BB_NS.FinishMailRequest(true)
+        assert(BB_MAILWIN.visible, "Back restores the recipient view")
+        assert(BB_NS.SuspendMailForRequest())
+        BB_NS.FinishMailRequest(false)
+        BB_NS.RefreshMail()
+        assert(not BB_MAILWIN.visible, "closing request review does not reopen recipients")
+        jobs = {}
+        events.scripts.OnEvent(events, "MAIL_SHOW")
+        local oldVisit = jobs[1]
+        BB_MAIL_OPEN = false
+        events.scripts.OnEvent(events, "MAIL_CLOSED")
+        BB_MAIL_OPEN = true
+        events.scripts.OnEvent(events, "MAIL_SHOW")
+        oldVisit()
+        assert(not BB_MAILWIN.visible, "a prior mailbox visit cannot reopen the panel")
+        jobs[2]()
+        assert(BB_MAILWIN.visible, "the current mailbox visit can open it")
+        for name, old in pairs(oldUI) do ui[name] = old end
+        BB_NS.CarriedBags, BB_NS.PlaceOf = oldBags, oldPlace
+        C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots, C_Container.PickupContainerItem, C_Item.GetItemGUID = oldInfo, oldCount, oldPickup, oldGUID
+        C_Timer.NewTicker, C_Timer.After, CursorHasItem, ClickSendMailItemButton, ClearCursor = oldTimer, oldAfter, oldCursor, oldAttach, oldClear
+        GetCursorInfo, C_Cursor = oldCursorInfo, oldCursorAPI
+        MailFrame, SendMailFrame, SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox = oldMail, oldSend, oldName, oldSubject, oldBody
+        SendMailMoney, SendMailCODButton, MoneyInputFrame_GetCopper, HasSendMailItem, ItemLocation = oldMoney, oldCOD, oldMoneyRead, oldHas, oldLocation
+        GetSendMailItem, GetSendMailItemLink, hooksecurefunc, UIParent = oldGetSend, oldGetSendLink, oldHook, oldParent
+        ATTACHMENTS_MAX_SEND = oldMax
+    """)
+    print("ok: mail draft and queued attachment safety")
+
+    # Gear filters combine selections without inventing class restrictions or usability.
+    lua.execute("""
+        local f = { classID=4, subClassID=2, classes={"MAGE", "DRUID"} }
+        local filters = { classes={MAGE=true, ROGUE=true}, armor={[2]=true, [3]=true},
+            roles={healer=true, tank=true} }
+        local matches = BB_NS.GearFilterMatches
+        assert(matches(f, filters, {healer=true}, true), "OR within each filter, AND across filters")
+        assert(not matches(f, filters, {melee=true}, true), "role tags are explicit")
+        assert(not matches({classID=4, subClassID=2}, filters, {healer=true}, true),
+            "unknown class restrictions are not guessed")
+        assert(not matches({classID=7, subClassID=2, classes={"MAGE"}}, filters, {healer=true}, true),
+            "non-gear is dimmed while filtering")
+        assert(matches(nil, {classes={}, armor={}, roles={}}, nil, nil), "clearing filters restores everything")
+        local me = BB_NS.CharKey()
+        BB_NS.SetGearRoleTag(12345, "tank", true, me)
+        BB_NS.SetGearRoleTag(12345, "healer", true, "Other-Realm")
+        assert(BB_NS.GearRoleTags(12345, me).tank and not BB_NS.GearRoleTags(12345, me).healer)
+        assert(BB_NS.GearRoleTags(12345, "Other-Realm").healer and not BB_NS.GearRoleTags(12345, "Other-Realm").tank,
+            "role tags are scoped to the selected character")
+        BB_NS.SetGearRoleTag(12345, "tank", false, me)
+        BB_NS.SetGearRoleTag(12345, "healer", false, "Other-Realm")
+        local oldMenu, oldFacts, oldPockets, oldNew, oldAfter = MenuUtil, BB_NS.Facts, BB_NS.PocketsOf, BB_NS.NewPocketFor, C_Timer.After
+        local buttons, made = {}, nil
+        MenuUtil = { CreateContextMenu=function(_, build)
+            local root = { CreateTitle=function() end, CreateDivider=function() end }
+            function root:CreateButton(text, fn)
+                buttons[text] = fn
+                return { CreateCheckbox=function() end }
+            end
+            build(nil, root)
+        end }
+        BB_NS.Facts, BB_NS.PocketsOf = function() return {classID=4} end, function() return {} end
+        BB_NS.NewPocketFor = function(kind, _, done, key)
+            made = { kind=kind, key=key, items={}, groups={}, live={} }
+            done(made)
+        end
+        C_Timer.After = function(_, fn) fn() end
+        BB_NS.PocketMenu({}, 12345, "Other-Realm")
+        buttons["New dungeon gear list"]()
+        assert(made.key == "Other-Realm" and made.kind == "pouch" and made.items[12345]
+            and made.live.raid and not made.live.quest, "the selected character gets a dungeon-loadout list")
+        MenuUtil, BB_NS.Facts, BB_NS.PocketsOf, BB_NS.NewPocketFor, C_Timer.After = oldMenu, oldFacts, oldPockets, oldNew, oldAfter
+    """)
+    print("ok: gear filter intersections and character roles")
+
+    lua.execute("""
+        local ns = BB_NS
+        local oldChars, oldProfiles = ns.db.chars, ns.db.friendProfiles
+        local oldFriends, oldOthers, oldMenu, oldShow = ns.Friends, ns.OtherCharacters, MenuUtil, StaticPopup_Show
+        local me, alt = ns.CharKey(), "Alt-Realm"
+        ns.db.chars = {[me]={name="Me", class="PRIEST"}, [alt]={name="Alt", class="MAGE"}}
+        ns.db.friendProfiles = nil
+        ns.Friends = function() return {} end
+        ns.OtherCharacters = function() return {{key=alt, name="Alt", class="MAGE"}} end
+        local mine = ns.NewPocket("hoard", "Mine", me)
+        local theirs = ns.NewPocket("hoard", "Alt list", alt)
+        ns.SetPocketRecipient(mine, "Friend", true)
+        ns.SetPocketRecipient(theirs, "Friend", true)
+        ns.SetFriendGearProfile("Friend", "class", "PRIEST", me)
+        ns.SetFriendGearProfile("Friend", "level", 20, me)
+        ns.SetFriendGearRole("Friend", "tank", true, me)
+        local popup
+        StaticPopup_Show = function(_, _, _, data) popup=data; return {} end
+        local function node()
+            local n = {buttons={}, checks={}, radios={}}
+            function n:CreateTitle() end
+            function n:CreateDivider() end
+            function n:CreateButton(label, fn)
+                local child = node()
+                child.click = fn
+                self.buttons[label] = child
+                return child
+            end
+            function n:CreateCheckbox(label, get, set) self.checks[label] = {get=get, set=set} end
+            function n:CreateRadio(label, get, set) self.radios[label] = {get=get, set=set} end
+            return n
+        end
+        local root
+        MenuUtil = {CreateContextMenu=function(_, build) root=node(); build(nil, root) end}
+        local anchor = {pocket=theirs, IsVisible=function() return true end}
+        ns.PickRecipients(anchor, theirs)
+        local seesMe, seesAlt = false, false
+        for label in pairs(root.checks) do
+            seesMe = seesMe or label:find("Me", 1, true) ~= nil
+            seesAlt = seesAlt or label:find("Alt", 1, true) ~= nil
+        end
+        assert(seesMe and not seesAlt, "recipient choices exclude the list owner, not the logged-in character")
+        local names = root.buttons["Friend gear profiles"].buttons
+        local person
+        for label, child in pairs(names) do if label:find("Friend", 1, true) then person=child end end
+        assert(person, "the selected alt's friend profile is available")
+        person.buttons["Class"].radios.MAGE.set()
+        person.buttons["Set approximate level..."].click()
+        local first = popup
+        local dialog = {data=first, editBox={GetText=function() return "40" end}}
+        StaticPopupDialogs.BAGBUDDY_FRIEND_LEVEL.OnAccept(dialog, first)
+        person.buttons.Roles.checks.Healer.set()
+        person.buttons.Roles.checks.Tank.set()
+        assert(ns.FriendGearProfile("Friend", alt).class == "MAGE"
+            and ns.FriendGearProfile("Friend", alt).level == 40
+            and ns.FriendGearProfile("Friend", alt).roles.healer
+            and ns.FriendGearProfile("Friend", alt).roles.tank)
+        assert(ns.FriendGearProfile("Friend", me).class == "PRIEST"
+            and ns.FriendGearProfile("Friend", me).level == 20
+            and ns.FriendGearProfile("Friend", me).roles.tank,
+            "same-named friend profiles are isolated by list owner")
+        anchor.pocket = mine
+        StaticPopupDialogs.BAGBUDDY_FRIEND_LEVEL.OnAccept(
+            {data=first, editBox={GetText=function() return "99" end}}, first)
+        person.buttons["Forget profile"].click()
+        assert(ns.FriendGearProfile("Friend", alt).level == 40 and ns.FriendGearProfile("Friend", me),
+            "stale alt controls cannot edit either character")
+        anchor.pocket = theirs
+        person.buttons["Forget profile"].click()
+        assert(not ns.FriendGearProfile("Friend", alt) and ns.FriendGearProfile("Friend", me),
+            "forgetting the alt's profile leaves the active character intact")
+        ns.SetFriendGearProfile("Friend", "class", "WARRIOR", alt)
+        StaticPopupDialogs.BAGBUDDY_FRIEND_LEVEL.OnAccept(
+            {data=first, editBox={GetText=function() return "99" end}}, first)
+        assert(not ns.FriendGearProfile("Friend", alt).level,
+            "an old level dialog cannot edit a replacement profile")
+        local accepted
+        ns.AskFriend(function(name) accepted = "old:" .. name end)
+        local oldRequest = popup
+        ns.AskFriend(function(name) accepted = "new:" .. name end)
+        local newRequest = popup
+        local oldDialog = {data=oldRequest, editBox={GetText=function() return "Friend" end}}
+        local newDialog = {data=newRequest, editBox={GetText=function() return "Friend" end}}
+        StaticPopupDialogs.BAGBUDDY_SEND_TO.OnAccept(oldDialog)
+        assert(not accepted, "a replaced name dialog cannot accept the new request")
+        StaticPopupDialogs.BAGBUDDY_SEND_TO.OnAccept(newDialog)
+        assert(accepted == "new:Friend")
+        local current = true
+        local count = #ns.PocketsOf("pouch", alt)
+        ns.NewPocketFor("pouch", nil, nil, alt, function() return current end)
+        local listRequest = popup
+        current = false
+        StaticPopupDialogs.BAGBUDDY_NEW_POCKET.OnAccept(
+            {data=listRequest, editBox={GetText=function() return "Stale" end}})
+        assert(#ns.PocketsOf("pouch", alt) == count,
+            "a stale item-view name dialog cannot create a list")
+        ns.DeletePocket(mine)
+        ns.DeletePocket(theirs)
+        ns.db.chars, ns.db.friendProfiles = oldChars, oldProfiles
+        ns.Friends, ns.OtherCharacters, MenuUtil, StaticPopup_Show = oldFriends, oldOthers, oldMenu, oldShow
+    """)
+    print("ok: friend profile ownership and stale dialogs")
+
+    lua.execute("""
+        local ns = BB_NS
+        local function up(fn, wanted)
+            for i = 1, 80 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local refresh = up(ns.RefreshPockets, "Refresh")
+        local layout = up(refresh, "Layout")
+        local countItems = up(layout, "CountItems")
+        local contents = up(layout, "Contents")
+        local oldBags, oldBank = ns.db.bags, ns.db.bank
+        ns.db.bags = {Alt={{itemID=2589,count=3},{itemID=2589,count=4}}}
+        ns.db.bank = {Alt={{itemID=2589,count=8}}}
+        assert(countItems("Alt")(2589) == 15 and countItems("Alt")(999) == 0)
+        ns.db.bank.Alt[2] = {itemID=2589}
+        assert(countItems("Alt")(2589) == nil, "an unreadable saved stack count is not guessed")
+        ns.db.bank.Alt = nil
+        assert(countItems("Alt")(2589) == nil, "missing alt bank data is unknown")
+        ns.db.bags, ns.db.bank = oldBags, oldBank
+
+        local oldContext, oldSlots = ns.Context, C_Container.GetContainerNumSlots
+        local contexts, scans = 0, 0
+        ns.Context = function() contexts=contexts+1; return oldContext() end
+        C_Container.GetContainerNumSlots = function(...) scans=scans+1; return oldSlots(...) end
+        local many = {items={}, groups={food=true, ["class:7"]=true, ["subclass:4:1"]=true}}
+        for i = 1, 100 do contents(many) end
+        assert(contexts == 0 and scans == 0, "redrawing category icons does not build contexts or scan bags")
+        ns.Context, C_Container.GetContainerNumSlots = oldContext, oldSlots
+
+        local oldCreate, oldText, oldDivider, oldTip = CreateFrame, ns.UI.Text, ns.UI.Divider, ns.UI.Tooltip
+        local oldRow, oldIcon = ns.UI.Row, ns.UI.ItemIcon
+        local oldPopup, oldCursor, oldClear, oldChoose, oldGameTip = StaticPopup_Show, GetCursorInfo, ClearCursor, ns.ChoosePocketContent, GameTooltip
+        local function widget(parent)
+            local w = {scripts={}, points={}, visible=true, parent=parent}
+            function w:SetScript(name, fn) self.scripts[name] = fn end
+            function w:HookScript(name, fn) self.scripts[name] = fn end
+            function w:IsVisible() return self.visible end
+            function w:GetParent() return self.parent end
+            function w:GetFrameLevel() return 1 end
+            function w:CreateTexture() return widget(self) end
+            function w:SetPoint(point, ...) self.points[point] = {...} end
+            return setmetatable(w, {__index=function() return function() end end})
+        end
+        CreateFrame = function(_, _, parent) return widget(parent) end
+        GameTooltip = widget()
+        ns.UI.Text, ns.UI.Divider, ns.UI.Tooltip = function(parent) return widget(parent) end,
+            function(parent) return widget(parent) end, function() end
+        ns.UI.Row, ns.UI.ItemIcon = function(parent) return widget(parent) end, function(parent) return widget(parent) end
+        local popup
+        StaticPopup_Show = function(_, _, _, data) popup=data; return {} end
+        local owner = ns.CharKey()
+        local p = ns.NewPocket("stash", "Original")
+        local other = ns.NewPocket("stash", "Other")
+        local panel = {pocketEpoch=1, IsVisible=function() return true end}
+        local header = up(ns.PocketPanel, "Header")(widget())
+        header.panel, header.pocket = panel, p
+        header.rename.scripts.OnClick()
+        local rename = popup
+        header.edit.scripts.OnClick()
+        local delete = popup
+        StaticPopupDialogs.BAGBUDDY_RENAME_POCKET.OnAccept({data=rename, editBox={GetText=function() return "Renamed" end}})
+        assert(p.name == "Renamed", "rename and delete keep independent requests")
+        header.pocket = other
+        StaticPopupDialogs.BAGBUDDY_DISSOLVE_POCKET.OnAccept({data=delete})
+        assert(ns.PocketExists(p, owner) and ns.PocketExists(other, owner), "a recycled header cannot delete either list")
+        header.pocket = p
+        header.rename.scripts.OnClick()
+        local old = popup
+        panel.pocketEpoch = panel.pocketEpoch + 1
+        StaticPopupDialogs.BAGBUDDY_RENAME_POCKET.OnAccept({data=old, editBox={GetText=function() return "Stale" end}})
+        assert(p.name == "Renamed", "a closed and reopened panel invalidates the old dialog")
+
+        local dropped, cleared
+        GetCursorInfo = function() return "item", 2589, "item:2589:variant" end
+        ClearCursor = function() cleared=true end
+        ns.ChoosePocketContent = function(_, pocket, id, _, valid, link)
+            assert(valid() and pocket == p)
+            dropped = {id=id, link=link}
+        end
+        local drop = up(ns.PocketPanel, "Drop")(widget(), true)
+        drop.panel, drop.pocket = panel, p
+        assert(drop.item.points.RIGHT, "the drop button extends to the right edge")
+        drop.item.scripts.OnClick()
+        assert(cleared and dropped.id == 2589 and dropped.link == "item:2589:variant",
+            "the full drop area preserves the exact item link")
+        local row = up(ns.PocketPanel, "Row")(widget(), true)
+        p.items[2589] = true
+        row.panel, row.pocket, row.content = panel, p, {itemID=2589, link="item:2589:variant"}
+        drop.pocket = other
+        drop.item.IsMouseOver = function() return true end
+        dropped = nil
+        row.scripts.OnDragStart(row)
+        row.scripts.OnHide(row)
+        row.scripts.OnDragStop(row)
+        assert(not dropped and p.items[2589] and not other.items[2589], "hiding a dragged row cancels its drop")
+        local moveValid
+        ns.ChoosePocketContent = function(_, _, _, _, valid) moveValid=valid end
+        row.scripts.OnDragStart(row)
+        row.scripts.OnDragStop(row)
+        assert(moveValid and moveValid(), "a visible drop may open the choice")
+        drop.pocket = p
+        assert(not moveValid(), "a recycled target invalidates the delayed choice")
+        drop.item.visible = false
+        ns.DeletePocket(p); ns.DeletePocket(other)
+        CreateFrame, ns.UI.Text, ns.UI.Divider, ns.UI.Tooltip = oldCreate, oldText, oldDivider, oldTip
+        ns.UI.Row, ns.UI.ItemIcon = oldRow, oldIcon
+        StaticPopup_Show, GetCursorInfo, ClearCursor, ns.ChoosePocketContent, GameTooltip = oldPopup, oldCursor, oldClear, oldChoose, oldGameTip
+    """)
+    print("ok: list editor ownership, stale dialogs, links and redraw work")
+
+    lua.execute("""
+        local ns = BB_NS
+        local oldMenu, oldPopup, oldAfter, oldFacts, oldGroup, oldInstant, oldPick, oldFire =
+            MenuUtil, StaticPopup_Show, C_Timer.After, ns.Facts, ns.GroupOf, C_Item.GetItemInfoInstant, ns.PickRecipients, ns.Fire
+        local owner, alt, jobs, current, rowCurrent = ns.CharKey(), "ChoiceAlt-Realm", {}, true, true
+        local oldRoles = ns.db.gearRoles
+        ns.db.gearRoles = {[owner]={[2589]={healer=true}}, [alt]={[2589]={tank=true}}}
+        local menu, popup, seenLink, picks
+        local function node()
+            local n = {buttons={}}
+            function n:CreateTitle() end
+            function n:CreateDivider() end
+            function n:CreateButton(label, fn)
+                local child = node()
+                child.click = fn
+                self.buttons[label] = child
+                return child
+            end
+            function n:CreateCheckbox() end
+            return n
+        end
+        MenuUtil = {CreateContextMenu=function(_, build) menu=node(); build(nil, menu) end}
+        ns.Fire = function(event) if event == "rulesChanged" then rowCurrent=false end end
+        StaticPopup_Show = function(_, _, _, data) popup=data; return {} end
+        C_Timer.After = function(_, fn) jobs[#jobs+1] = fn end
+        ns.Facts = function(_, link) seenLink=link; return {name="Variant", classID=4, subClassID=1} end
+        ns.GroupOf = function() error("an alt must not use the active character's classification") end
+        C_Item.GetItemInfoInstant = function(link)
+            assert(link == "item:2589:variant", "the native categories use the exact link")
+            return 2589, "Armor", "Cloth", "", 0, 4, 1
+        end
+        ns.PickRecipients = function(_, p, valid)
+            assert(not valid or valid())
+            picks = p
+        end
+        ns.PocketMenu({}, 2589, alt, function() return current and rowCurrent end,
+            "item:2589:variant", function() return current end)
+        local create
+        for label, button in pairs(menu.buttons) do
+            if label:find("New ", 1, true) and label:find("Send", 1, true) then create=button.click end
+        end
+        assert(create)
+        create(); table.remove(jobs, 1)()
+        StaticPopupDialogs.BAGBUDDY_NEW_POCKET.OnAccept({data=popup, editBox={GetText=function() return "For a friend" end}})
+        assert(#jobs == 1 and not picks and not rowCurrent,
+            "the recipient picker cannot race the content choice, even when the source row refreshes")
+        table.remove(jobs, 1)()
+        assert(seenLink == "item:2589:variant" and menu.buttons["All variants of Variant"])
+        local gear = menu.buttons["Gear filters for this item"]
+        assert(gear.buttons["Matches: Gear you tagged Tank"] and
+            gear.buttons["Does not match: Gear you tagged Healer"] and
+            gear.buttons["Unknown: Gear within 10 item levels of your lowest equipped match"],
+            "alt filters use the alt's tags and never the active character's equipped gear")
+        local list
+        for _, p in ipairs(ns.PocketsOf("hoard", alt)) do if p.name == "For a friend" then list=p end end
+        assert(list and not list.items[2589])
+        menu.buttons["All variants of Variant"].click()
+        assert(list.items[2589] and #jobs == 1 and not picks)
+        table.remove(jobs, 1)()
+        assert(picks == list and ns.PocketOwner(list) == alt and not ns.PocketExists(list, owner))
+        current = false
+        local choose = menu.buttons["All variants of Variant"].click
+        list.items[2589] = nil
+        choose()
+        assert(not list.items[2589], "an obsolete content choice cannot edit the list")
+        ns.DeletePocket(list)
+        ns.db.gearRoles = oldRoles
+        MenuUtil, StaticPopup_Show, C_Timer.After, ns.Facts, ns.GroupOf, C_Item.GetItemInfoInstant, ns.PickRecipients, ns.Fire =
+            oldMenu, oldPopup, oldAfter, oldFacts, oldGroup, oldInstant, oldPick, oldFire
+    """)
+    print("ok: item-origin alt context and sequential Send choices")
+
+    lua.execute("""
+        local function up(fn, wanted)
+            for i = 1, 50 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local open = up(BB_NS.ShowItems, "Open")
+        local create = up(open, "Create")
+        local fill = up(create, "Fill")
+        local slot = up(fill, "Slot")
+        local view = up(slot, "view")
+        local oldKey = view.key
+        local oldWindow, windowIndex = up(slot, "window")
+        local oldItem, oldAtlas, oldRaw, oldFull, oldBank, oldMenu, oldTip =
+            BB_NS.UI.ItemIcon, BB_NS.SetAtlas, BB_NS.AddRawGearComparison,
+            BB_NS.Full, BB_NS.BankOpen, BB_NS.PocketMenu, GameTooltip
+        local function widget()
+            local w = {scripts={}}
+            function w:SetScript(name, fn) self.scripts[name] = fn end
+            return setmetatable(w, {__index=function() return function() end end})
+        end
+        local main = {slots={}, items={}, IsShown=function() return true end}
+        debug.setupvalue(slot, windowIndex, main)
+        BB_NS.UI.ItemIcon = function()
+            local w = widget()
+            w.count = widget()
+            w.CreateTexture = function() return widget() end
+            return w
+        end
+        BB_NS.SetAtlas, BB_NS.Full, BB_NS.BankOpen = function() return false end, function() return true end, function() return false end
+        local comparisons, selected, valid, selectedLink = 0
+        BB_NS.AddRawGearComparison = function() comparisons = comparisons + 1 end
+        BB_NS.PocketMenu = function(_, _, key, current, link) selected, valid, selectedLink = key, current, link end
+        GameTooltip = widget()
+        local button = slot(1)
+        button.itemID, button.link = 1234, "item:1234"
+        view.key = "Alt-Realm"
+        button.scripts.OnEnter(button)
+        assert(comparisons == 0, "alt items never compare against the logged-in character's gear")
+        button.scripts.OnClick(button, "RightButton")
+        assert(selected == "Alt-Realm" and valid() and selectedLink == "item:1234",
+            "saved-item actions target the selected character and preserve the item link")
+        view.key = nil
+        assert(not valid(), "an old saved-item menu cannot act after switching character")
+        button.scripts.OnEnter(button)
+        assert(comparisons == 1, "own items compare against current worn gear")
+        view.key = oldKey
+        debug.setupvalue(slot, windowIndex, oldWindow)
+        BB_NS.UI.ItemIcon, BB_NS.SetAtlas, BB_NS.AddRawGearComparison =
+            oldItem, oldAtlas, oldRaw
+        BB_NS.Full, BB_NS.BankOpen, BB_NS.PocketMenu, GameTooltip = oldFull, oldBank, oldMenu, oldTip
+    """)
+    print("ok: selected-character item actions and comparison context")
+
+    lua.execute("""
+        local function up(fn, wanted)
+            for i = 1, 50 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local open = up(BB_NS.ShowItems, "Open")
+        local create = up(open, "Create")
+        local review = up(create, "OpenDungeonReview")
+        local view = up(review, "view")
+        local oldViewKey, oldFilters, oldWhich, oldPage = view.key, view.filters, view.which, view.page
+        local oldWindow, windowIndex = up(review, "window")
+        local oldReview, reviewIndex = up(review, "dungeonReview")
+        local snapshotCheck, snapshotIndex = up(review, "ViewMatchesSnapshot")
+        local ui, oldUI = BB_NS.UI, {}
+        for _, name in ipairs({"Window", "Page", "Pool", "Row", "Checkbox", "ItemIcon", "Text", "Button", "SetItem", "Stack"}) do
+            oldUI[name] = ui[name]
+        end
+        local oldMenu = MenuUtil
+        local oldBankOpen, oldAfter, oldAsk = BB_NS.BankOpen, C_Timer.After, BB_NS.AskPocketName
+        local fill = up(create, "Fill")
+        local invalidate = up(up(fill, "ChangeView"), "InvalidateReview")
+        local bankOpen = false
+        BB_NS.BankOpen = function() return bankOpen end
+        local function widget()
+            local w = {scripts={}, visible=true}
+            function w:SetScript(name, fn) self.scripts[name]=fn end
+            function w:SetChecked(v) self.checked=v end
+            function w:GetChecked() return self.checked end
+            function w:Show() self.visible=true end
+            function w:Hide() self.visible=false end
+            function w:IsShown() return self.visible end
+            return setmetatable(w, {__index=function() return function() end end})
+        end
+        local main = widget()
+        main.slots = {
+            {IsShown=function() return true end, gearCandidate={itemID=1234, link="item:1234"}},
+            {IsShown=function() return true end, gearCandidate={itemID=1234, link="item:1234"}},
+            {IsShown=function() return true end, gearCandidate={itemID=5678, link="item:5678"}},
+            {IsShown=function() return false end, gearCandidate={itemID=9999}},
+        }
+        debug.setupvalue(review, windowIndex, main)
+        debug.setupvalue(review, reviewIndex, nil)
+        local oldLayout, oldFiltered, oldMatch = BB_NS.BankLayout, BB_NS.GearFiltersActive, BB_NS.BankGearMatch
+        local item = {itemID=1234, link="item:1234", count=1, icon=10, quality=2}
+        BB_NS.BankLayout = function() return {tabs={{bag=7,size=1}}, items={[7]={[1]=item}}} end
+        BB_NS.GearFiltersActive = function() return true end
+        BB_NS.BankGearMatch = function() return true, true end
+        local key = BB_NS.CharKey()
+        local snapshot = {key, "char", "1", "1"}
+        for _, v in ipairs({7, 1, 1234, "item:1234", 1, 10, 2}) do
+            table.insert(snapshot, string.format("%q", tostring(v)))
+        end
+        main.snapshot, main.matchesSnapshot = table.concat(snapshot, "\\001"), "1\\0011234"
+        assert(snapshotCheck(key, "char", 1, {}), "unchanged bank data keeps the review valid")
+        item.link = "item:1234:variant"
+        assert(not snapshotCheck(key, "char", 1, {}), "a changed item invalidates actions before redraw")
+        item.link = "item:1234"
+        BB_NS.BankGearMatch = function() return false, false end
+        assert(not snapshotCheck(key, "char", 1, {}), "new item facts invalidate a stale selection")
+        BB_NS.BankLayout, BB_NS.GearFiltersActive, BB_NS.BankGearMatch = oldLayout, oldFiltered, oldMatch
+        debug.setupvalue(review, snapshotIndex, function() return true end)
+        view.key, view.filters = nil, {classes={MAGE=true}, armor={}, roles={}}
+        ui.Window = function() BB_DUNGEON = widget(); BB_DUNGEON.session = 0; return BB_DUNGEON end
+        ui.Page = function(f) f.toolbar, f.footer, f.content, f.empty, f.listWidth = widget(), widget(), widget(), widget(), 360 end
+        ui.Row, ui.Checkbox, ui.ItemIcon, ui.Text, ui.Button = widget, widget, widget, widget, widget
+        ui.SetItem, ui.Stack = function() end, function() end
+        ui.Pool = function(build)
+            local p = {frames={}}
+            function p:Get(i) self.frames[i] = self.frames[i] or build(); return self.frames[i] end
+            function p:HideFrom() end
+            return p
+        end
+        local actions = {}
+        MenuUtil = {CreateContextMenu=function(_, build)
+            build(nil, {CreateTitle=function() end, CreateDivider=function() end,
+                CreateButton=function(_, name, fn) actions[name]=fn end})
+        end}
+        local key = BB_NS.CharKey()
+        local pocket = BB_NS.NewPocket("pouch", "Smoke dungeon", key)
+        review()
+        assert(#BB_DUNGEON.entries == 2, "review deduplicates item types and excludes hidden slots")
+        BB_DUNGEON.choose.scripts.OnClick(BB_DUNGEON.choose)
+        BB_DUNGEON.rows.frames[1].check:SetChecked(false)
+        BB_DUNGEON.rows.frames[1].check.scripts.OnClick(BB_DUNGEON.rows.frames[1].check)
+        actions["Smoke dungeon"]()
+        assert(not pocket.items[1234] and not pocket.live.raid, "stale review selection cannot be applied")
+        BB_DUNGEON.choose.scripts.OnClick(BB_DUNGEON.choose)
+        actions["Smoke dungeon"]()
+        assert(not pocket.items[1234] and pocket.items[5678] and pocket.live.raid,
+            "only reviewed selected items are added to the chosen raid Carry list")
+        local e = {itemID=5678, group="armor", inBank=true, f={classID=4}}
+        assert(BB_NS.ApplyPockets(e, {pockets=BB_NS.Pockets(key), mode="raid"}))
+        local moves = BB_NS.PlanPack("take", {e}, {bags=10, bank=10, keepFree=0}, "raid")
+        assert(e.place == "bags" and #moves == 1 and moves[1] == e, "raid Pack Bags takes the selected bank item")
+        assert(not BB_NS.PocketAddDungeonItems(pocket, "Other-Realm", {1234}), "the wrong character cannot edit the list")
+        local function pending()
+            review()
+            BB_DUNGEON.choose.scripts.OnClick(BB_DUNGEON.choose)
+            return actions["Smoke dungeon"], actions["New Carry list..."]
+        end
+        local apply = pending()
+        view.key = "Other-Realm"
+        apply()
+        assert(not pocket.items[1234], "switching character invalidates a prior picker")
+        view.key = nil
+        apply = pending()
+        view.page = view.page + 1
+        apply()
+        assert(not pocket.items[1234], "switching pages invalidates a prior picker")
+        view.page = view.page - 1
+        apply = pending()
+        invalidate()
+        main:Hide()
+        main:Show()
+        apply()
+        assert(not pocket.items[1234], "closing and reopening the view invalidates the review")
+        apply = pending()
+        bankOpen = true
+        apply()
+        assert(not pocket.items[1234], "opening the live bank invalidates the review")
+        bankOpen = false
+        local newList
+        C_Timer.After = function(_, fn) fn() end
+        BB_NS.AskPocketName = function(_, done) newList = done end
+        local _, startNew = pending()
+        startNew()
+        assert(newList, "the new-list name dialog opened")
+        invalidate()
+        local before = #BB_NS.PocketsOf("pouch", key)
+        newList("Stale list")
+        assert(#BB_NS.PocketsOf("pouch", key) == before,
+            "a stale new-list dialog cannot create a list or add gear")
+        bankOpen = true
+        local live = true
+        local liveFilters = {classes={MAGE=true}, armor={}, roles={}}
+        BB_NS.OpenLiveDungeonReview(liveFilters, {{itemID=1234, link="item:1234"}}, function()
+            return live and bankOpen
+        end)
+        BB_DUNGEON.choose.scripts.OnClick(BB_DUNGEON.choose)
+        live = false
+        actions["Smoke dungeon"]()
+        assert(not pocket.items[1234], "stale live-bank review cannot add an item")
+        live = true
+        BB_NS.OpenLiveDungeonReview(liveFilters, {{itemID=1234, link="item:1234"}}, function()
+            return live and bankOpen
+        end)
+        BB_DUNGEON.choose.scripts.OnClick(BB_DUNGEON.choose)
+        actions["Smoke dungeon"]()
+        assert(pocket.items[1234] and pocket.live.raid, "live review uses the same Carry-list path")
+        BB_NS.OpenLiveDungeonReview(liveFilters, {{itemID=5678, link="item:5678"}}, function()
+            return live and bankOpen
+        end)
+        BB_NS.CloseDungeonReview()
+        assert(not BB_DUNGEON:IsShown(), "closing or refreshing the live bank closes its review")
+        bankOpen = false
+        BB_NS.DeletePocket(pocket)
+        for name, old in pairs(oldUI) do ui[name] = old end
+        MenuUtil = oldMenu
+        view.key, view.filters, view.which, view.page = oldViewKey, oldFilters, oldWhich, oldPage
+        BB_NS.BankOpen, C_Timer.After, BB_NS.AskPocketName = oldBankOpen, oldAfter, oldAsk
+        debug.setupvalue(review, windowIndex, oldWindow)
+        debug.setupvalue(review, reviewIndex, oldReview)
+        debug.setupvalue(review, snapshotIndex, snapshotCheck)
+    """)
+    print("ok: reviewed dungeon gear to raid pack")
+
+    lua.execute("""
+        local oldBank, oldHide, oldOpen, oldBusy, oldRemember, oldShow =
+            BankFrame, HideUIPanel, BB_NS.BankOpen, BB_NS.PackBusy, BB_NS.RememberBank, BB_NS.ShowItems
+        local open, busy, hides, shown, remembered = true, true, 0, nil, 0
+        BankFrame = {}
+        BB_NS.BankOpen = function() return open end
+        BB_NS.PackBusy = function() return busy end
+        BB_NS.RememberBank = function() remembered=remembered+1 end
+        BB_NS.ShowItems = function(key, page) shown={key=key, page=page, bankOpen=open} end
+        HideUIPanel = function() hides=hides+1; open=false end
+        BB_NS.BrowseBankCharacter("Alt-Realm")
+        assert(hides == 0 and not shown, "character switching cannot interrupt packing")
+        busy = false
+        BB_NS.BrowseBankCharacter("Alt-Realm")
+        assert(hides == 1 and remembered == 1 and shown.key == "Alt-Realm" and shown.page == "char"
+            and not shown.bankOpen, "an alt opens only after the live bank closes")
+        open, shown = true, nil
+        HideUIPanel = function() hides=hides+1 end
+        BB_NS.BrowseBankCharacter("Alt-Realm")
+        assert(not shown, "a failed bank close cannot expose a saved view over live controls")
+        BankFrame, HideUIPanel, BB_NS.BankOpen, BB_NS.PackBusy, BB_NS.RememberBank, BB_NS.ShowItems =
+            oldBank, oldHide, oldOpen, oldBusy, oldRemember, oldShow
+    """)
+    print("ok: live-bank character switch closes live controls")
+
+    lua.execute("""
+        local eventFrame
+        for _, frame in ipairs(ALL_FRAMES) do
+            local fn = frame.events.BANKFRAME_OPENED and frame.scripts.OnEvent
+            if fn then
+                for i = 1, 20 do
+                    local name = debug.getupvalue(fn, i)
+                    if not name then break end
+                    if name == "visit" then eventFrame = frame; break end
+                end
+            end
+            if eventFrame then break end
+        end
+        assert(eventFrame, "bank visit handler exists")
+        local oldAfter, oldOpen, oldClose, oldBankOpen = C_Timer.After, BB_NS.OpenBankBuddy,
+            BB_NS.CloseBankView, BB_NS.BankOpen
+        local jobs, opens, bankOpen = {}, 0, true
+        C_Timer.After = function(_, fn) table.insert(jobs, fn) end
+        BB_NS.OpenBankBuddy = function() opens=opens+1 end
+        BB_NS.CloseBankView = function() end
+        BB_NS.BankOpen = function() return bankOpen end
+        local event = eventFrame.scripts.OnEvent
+        event(eventFrame, "BANKFRAME_OPENED")
+        bankOpen = false
+        event(eventFrame, "BANKFRAME_CLOSED")
+        bankOpen = true
+        event(eventFrame, "BANKFRAME_OPENED")
+        jobs[1]()
+        assert(opens == 0, "a delayed open from an earlier bank visit is ignored")
+        jobs[2]()
+        assert(opens == 1, "the current bank visit can open")
+        event(eventFrame, "BANKFRAME_OPENED")
+        bankOpen = false
+        jobs[3]()
+        assert(opens == 1, "a hidden bank cannot be opened by its delayed callback")
+        C_Timer.After, BB_NS.OpenBankBuddy, BB_NS.CloseBankView, BB_NS.BankOpen =
+            oldAfter, oldOpen, oldClose, oldBankOpen
+        local transitions = {}
+        BB_NS.On("inventoryAction", function() table.insert(transitions, BB_NS.InventoryBusy()) end)
+        local token = BB_NS.AcquireInventoryAction("testing")
+        BB_NS.ReleaseInventoryAction({})
+        BB_NS.ReleaseInventoryAction(token)
+        assert(#transitions == 2 and transitions[1] and not transitions[2],
+            "the shared lock emits exactly the acquire and release transitions")
+    """)
+    print("ok: bank visit and inventory lock lifecycle")
+
+    lua.execute("""
+        local function up(fn, wanted)
+            for i = 1, 50 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local restore = up(BB_NS.OpenBankBuddy, "RestoreBank")
+        local oldActive, activeIndex = up(restore, "active")
+        local oldBank, bankIndex = up(restore, "bank")
+        local oldOriginal, originalIndex = up(restore, "original")
+        local oldBase, baseIndex = up(restore, "base")
+        local portrait = {SetTexture=function(self, v) self.texture=v end,
+            SetTexCoord=function(self, ...) self.coords={...} end}
+        local bank = {portrait=portrait, SetWidth=function(self, v) self.width=v end,
+            SetScale=function(self, v) self.scale=v end, SetTitle=function(self, v) self.title=v end,
+            SetClampedToScreen=function(self, v) self.clamped=v end,
+            SetClampRectInsets=function(self, ...) self.insets={...} end}
+        local sort = {SetAlpha=function(self, v) self.alpha=v end,
+            EnableMouse=function(self, v) self.mouse=v end}
+        local search = {ClearAllPoints=function(self) self.points={} end,
+            SetPoint=function(self, ...) self.points[#self.points+1]={...} end,
+            SetWidth=function(self, v) self.width=v end}
+        local original = {scale=1.2, sort=sort, sortAlpha=0.8, sortMouse=true,
+            portrait=123, portraitCoords={0, 1, 0, 1}, title="Bank",
+            clamped=false, clampInsets={1, 2, 3, 4},
+            points={[search]={width=160, points={{"TOPLEFT", bank, "TOPLEFT", 10, -20}}}}}
+        debug.setupvalue(restore, activeIndex, true)
+        debug.setupvalue(restore, bankIndex, bank)
+        debug.setupvalue(restore, originalIndex, original)
+        debug.setupvalue(restore, baseIndex, 560)
+        restore()
+        assert(bank.width == 560 and bank.scale == 1.2 and bank.title == "Bank"
+            and bank.clamped == false and bank.insets[1] == 1 and bank.insets[4] == 4)
+        assert(search.width == 160 and search.points[1][1] == "TOPLEFT"
+            and search.points[1][4] == 10 and search.points[1][5] == -20)
+        assert(sort.alpha == 0.8 and sort.mouse and portrait.texture == 123 and portrait.coords[2] == 1,
+            "closing restores game-owned bank controls and geometry")
+        restore()
+        debug.setupvalue(restore, activeIndex, oldActive)
+        debug.setupvalue(restore, bankIndex, oldBank)
+        debug.setupvalue(restore, originalIndex, oldOriginal)
+        debug.setupvalue(restore, baseIndex, oldBase)
+    """)
+    print("ok: live-bank geometry restoration")
+
+    lua.execute("""
+        local function up(fn, wanted)
+            for i = 1, 50 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local refresh = up(BB_NS.OpenBankBuddy, "Refresh")
+        local freeText = up(refresh, "FreeText")
+        local oldFrame, frameIndex = up(freeText, "frame")
+        local oldFree, oldPlace, oldCount = BB_NS.FreeSlots, BB_NS.PlaceOf, C_Container.GetContainerNumSlots
+        local frame = {free={SetText=function(self, value) self.text=value end},
+            freeHover={SetAllPoints=function() end}}
+        debug.setupvalue(freeText, frameIndex, frame)
+        BB_NS.FreeSlots = function() return 1, 3 end
+        C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 3 or 0 end
+        BB_NS.PlaceOf = function(_, slot)
+            return {place="sell", sellTo=slot == 1 and "vendor" or slot == 2 and "ah" or nil}
+        end
+        freeText()
+        assert(frame.free.text:find("1 / 3", 1, true) and frame.freeHover.empty == 1
+            and frame.freeHover.vendor == 1, "unsold or unclassified items are not free slots")
+        BB_NS.FreeSlots, BB_NS.PlaceOf, C_Container.GetContainerNumSlots = oldFree, oldPlace, oldCount
+        debug.setupvalue(freeText, frameIndex, oldFrame)
+    """)
+    print("ok: actual free space and sale estimate")
+
+    lua.execute("""
+        local oldCreate, oldMenu, oldOthers, oldText, oldLevel =
+            CreateFrame, MenuUtil, BB_NS.OtherCharacters, BB_NS.CharText, UnitLevel
+        local root
+        local function widget()
+            local w = {scripts={}, visible=true, revision=0}
+            function w:SetScript(name, fn) self.scripts[name]=fn end
+            function w:HookScript(name, fn) self.scripts[name]=fn end
+            function w:IsVisible() return self.visible end
+            function w:CreateFontString() return widget() end
+            return setmetatable(w, {__index=function() return function() end end})
+        end
+        CreateFrame = function() return widget() end
+        local altLevel = 40
+        local liveLevel = 50
+        UnitLevel = function() return liveLevel end
+        BB_NS.OtherCharacters = function() return {{key="Alt-Realm", name="Alt", class="MAGE", level=altLevel}} end
+        BB_NS.CharText = function(c) return c.name end
+        MenuUtil = {CreateContextMenu=function(_, build)
+            root = {buttons={}}
+            function root:CreateButton(label, fn) self.buttons[label] = fn end
+            build(nil, root)
+        end}
+        local chosen
+        local header = BB_NS.BankCharacterHeader({}, function(key) chosen=key end)
+        assert(header:RefreshCharacter(nil):find("50", 1, true), "the live level is shown in the header")
+        header.scripts.OnClick(header)
+        local alt
+        for label, fn in pairs(root.buttons) do if label:find("Alt", 1, true) then alt=fn end end
+        assert(alt, "the shared character header offers the alt")
+        alt()
+        assert(chosen == "Alt-Realm")
+        chosen = nil
+        header:RefreshCharacter(nil)
+        alt()
+        assert(chosen == "Alt-Realm", "a neutral redraw keeps the character menu usable")
+        chosen = nil
+        liveLevel = 51
+        header:RefreshCharacter(nil)
+        alt()
+        assert(not chosen, "changed character data invalidates an older menu")
+        CreateFrame, MenuUtil, BB_NS.OtherCharacters, BB_NS.CharText, UnitLevel =
+            oldCreate, oldMenu, oldOthers, oldText, oldLevel
+    """)
+    print("ok: shared character menu and stale selection")
+
+    lua.execute("""
+        local oldMenu, oldOpen, oldInfo, oldMatch, oldAtlas =
+            MenuUtil, BB_NS.BankOpen, C_Container.GetContainerItemInfo, BB_NS.BankGearMatch, BB_NS.SetAtlas
+        local nodes
+        local function node()
+            local n = {buttons={}, checks={}}
+            function n:CreateTitle() end
+            function n:CreateDivider() end
+            function n:CreateButton(label, fn)
+                local child = node()
+                child.click = fn
+                self.buttons[label] = child
+                return child
+            end
+            function n:CreateCheckbox(label, get, set) self.checks[label] = {get=get, set=set} end
+            return n
+        end
+        MenuUtil = {CreateContextMenu=function(_, build) nodes=node(); build(nil, nodes) end}
+        local filters = {classes={}, armor={}, roles={}}
+        local valid, changes, reviews = true, 0, 0
+        BB_NS.BankGearFilterMenu({}, filters, BB_NS.CharKey(),
+            function() changes=changes+1 end, function() reviews=reviews+1 end, function() return valid end)
+        nodes.buttons["Armor material"].checks.Leather.set()
+        assert(filters.armor[2] and changes == 1, "shared filter menu changes the selected material")
+        nodes.buttons["Armor material"].checks.Cloth.set()
+        assert(filters.armor[1] and filters.armor[2] and changes == 2, "multiple filters remain selectable")
+        valid = false
+        nodes.buttons["Armor material"].checks.Cloth.set()
+        nodes.buttons["Review highlighted gear on this page..."].click()
+        assert(filters.armor[1] and changes == 2 and reviews == 0, "stale filter menu cannot act")
+        local mark = {SetAllPoints=function() end, SetColorTexture=function() end}
+        function mark:SetShown(value) self.shown=value end
+        local button = {CreateTexture=function() return mark end}
+        BB_NS.BankOpen = function() return true end
+        C_Container.GetContainerItemInfo = function() return {itemID=1234, hyperlink="item:1234"} end
+        BB_NS.BankGearMatch = function(id, link, key)
+            assert(id == 1234 and link == "item:1234" and key == BB_NS.CharKey())
+            return true, true
+        end
+        BB_NS.SetAtlas = function() return false end
+        BB_NS.RefreshBankGearMark(button, 6, 1)
+        assert(mark.shown, "live matching gear gets a highlight without replacing the item button")
+        BB_NS.BankOpen = function() return false end
+        BB_NS.RefreshBankGearMark(button, 6, 1)
+        assert(not mark.shown, "the live highlight clears when the bank is closed")
+        MenuUtil, BB_NS.BankOpen, C_Container.GetContainerItemInfo, BB_NS.BankGearMatch, BB_NS.SetAtlas =
+            oldMenu, oldOpen, oldInfo, oldMatch, oldAtlas
+    """)
+    print("ok: shared bank filter menu and live highlights")
+
+    lua.execute("""
+        local matches = BB_NS.GearPocketRuleMatches
+        local f = {name="Armor", classID=4, subClassID=1, reqLevel=40, reqLevelKnown=true,
+            equipLoc="INVTYPE_CHEST", classes={"MAGE"}}
+        local ctx = {level=40, class="PRIEST", gearTags={[1234]={healer=true}},
+            ItemLevel=function() return 50 end, Equipped=function() return 40 end}
+        assert(matches("gear:level", 1234, f, ctx, "item:1234"))
+        assert(matches("gear:near", 1234, f, ctx, "item:1234"), "the 10-level boundary is included")
+        ctx.ItemLevel = function() return 51 end
+        assert(not matches("gear:near", 1234, f, ctx, "item:1234"))
+        assert(matches("gear:otherclass", 1234, f, ctx, "item:1234"))
+        f.classes = {"MAGE", "UNKNOWN"}
+        assert(matches("gear:otherclass", 1234, f, ctx, "item:1234") == nil,
+            "an incomplete class list cannot prove other-class-only gear")
+        f.classes = {"MAGE"}
+        assert(matches("gear:role:healer", 1234, f, ctx, "item:1234"))
+        assert(not matches("gear:role:tank", 1234, f, ctx, "item:1234"))
+        ctx.gearFacts = true
+        assert(matches("gear:level", 1234, f, ctx, "item:1234") == nil
+            and matches("gear:otherclass", 1234, f, ctx, "item:1234") == nil,
+            "missing player level or class is not replaced by a guessed default")
+        ctx.gearFacts = nil
+        f.reqLevelKnown = false
+        assert(matches("gear:level", 1234, f, ctx, "item:1234") == nil, "unknown required level is not guessed")
+        ctx.RequiredLevel = function(link) return link == "item:1234:variant" and 41 or 40 end
+        assert(not matches("gear:level", 1234, f, ctx, "item:1234:variant"),
+            "required-level rules read the exact item variant")
+        assert(matches("gear:level", 1234, f, ctx, nil) == nil,
+            "a missing link cannot authorize a variant-specific rule")
+        ctx.RequiredLevel = nil
+        f.reqLevelKnown, f.classes = true, nil
+        assert(matches("gear:otherclass", 1234, f, ctx, "item:1234") == nil, "unknown class is not guessed")
+        assert(matches("gear:near", 1234, f, ctx, nil) == nil, "unknown link is not guessed")
+        assert(not matches("gear:level", 1234, {classID=7}, ctx, "item:1234"), "filters apply only to gear")
+        f.classes = {"MAGE"}
+        ctx.ItemLevel = function() return 50 end
+        local p = BB_NS.NewPocket("pouch", "Gear facts", BB_NS.CharKey())
+        BB_NS.PocketAddGroup(p, "gear:near")
+        BB_NS.SetPocketLive(p, "raid", true)
+        local e = {itemID=1234, link="item:1234", group="armor", inBank=true, f=f}
+        ctx.pockets, ctx.mode = BB_NS.Pockets(), "raid"
+        assert(BB_NS.ApplyPockets(e, ctx) and e.place == "bags")
+        assert(BB_NS.PocketOfKind(ctx.pockets, "pouch", 1234, "armor", "raid", f, ctx, e.link),
+            "bank marks use the same gear-rule context")
+        assert(#BB_NS.PlanPack("take", {e}, {bags=10, bank=10, keepFree=0}, "raid") == 1,
+            "factual gear-list matches reach the raid packing plan")
+        local oldFacts, oldGroup, oldContext, oldInfo = BB_NS.Facts, BB_NS.GroupOf, BB_NS.Context, C_Item.GetItemInfo
+        BB_NS.Facts, BB_NS.GroupOf = function() return f end, function() return "armor" end
+        local contextCalls = 0
+        BB_NS.Context = function() contextCalls = contextCalls + 1 return ctx end
+        C_Item.GetItemInfo = function() return nil, "item:1234" end
+        ctx.ItemLevel = function() return nil end
+        local cache = {}
+        assert(BB_NS.OnAList(1234, cache) and BB_NS.OnAList(1234, cache),
+            "unverifiable dynamic list matches are protected from deletion")
+        assert(contextCalls == 1, "one cleanup scan reuses its dynamic-rule context")
+        ctx.ItemLevel = function(link) return link == "item:1234:variant" and 50 or 80 end
+        assert(BB_NS.OnAList(1234, cache, "item:1234:variant"),
+            "protection uses the exact stack link, not a generic item link")
+        assert(not BB_NS.OnAList(1234, cache, "item:1234:other"),
+            "an exact known nonmatch need not be protected")
+        local oldPockets = BB_NS.Pockets
+        local sellOnly = {kind="trade", items={}, groups={["gear:near"]=true}}
+        BB_NS.Pockets = function() return {sellOnly} end
+        assert(BB_NS.OnProtectingList(1234, "item:1234:variant") == false,
+            "an explicit Sell list alone is not protection against selling")
+        BB_NS.Pockets = function() return {sellOnly, {kind="coffer", items={}, groups={["gear:near"]=true}}} end
+        ctx.ItemLevel = function() return nil end
+        assert(BB_NS.OnProtectingList(1234, "item:1234:variant"),
+            "an uncertain Keep-list match cannot authorize a sale")
+        BB_NS.Pockets = oldPockets
+        BB_NS.Facts, BB_NS.GroupOf, BB_NS.Context = oldFacts, oldGroup, oldContext
+        C_Item.GetItemInfo = oldInfo
+        BB_NS.DeletePocket(p)
+    """)
+    print("ok: factual gear list rules")
+
+    lua.execute("""
+        local listeners
+        for i = 1, 10 do
+            local name, value = debug.getupvalue(BB_NS.Fire, i)
+            if name == "listeners" then listeners = value break end
+        end
+        assert(listeners, "event listeners are available")
+        local callback, pendingIndex, windowIndex
+        for _, fn in ipairs(listeners.placesChanged or {}) do
+            for i = 1, 20 do
+                local name = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == "refreshPending" then callback, pendingIndex = fn, i end
+            end
+            if callback then
+                for i = 1, 20 do
+                    local name = debug.getupvalue(callback, i)
+                    if not name then break end
+                    if name == "window" then windowIndex = i break end
+                end
+                break
+            end
+        end
+        assert(callback and windowIndex, "bank refresh listener is registered")
+        local _, oldWindow = debug.getupvalue(callback, windowIndex)
+        local _, oldPending = debug.getupvalue(callback, pendingIndex)
+        local shown, jobs, oldAfter = true, {}, C_Timer.After
+        debug.setupvalue(callback, windowIndex, { IsShown=function() return shown end })
+        debug.setupvalue(callback, pendingIndex, false)
+        C_Timer.After = function(_, fn) table.insert(jobs, fn) end
+        for i = 1, 100 do callback() end
+        assert(#jobs == 1, "bank update storms schedule only one refresh")
+        shown = false
+        jobs[1]()
+        debug.setupvalue(callback, windowIndex, oldWindow)
+        debug.setupvalue(callback, pendingIndex, oldPending)
+        C_Timer.After = oldAfter
+    """)
+    print("ok: bank refresh coalescing")
+
+    # Loot swaps are explicit, sequential, and wait for both server outcomes.
+    lua.execute("""
+        local function up(fn, wanted)
+            for i = 1, 50 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local create = up(BB_NS.RefreshLootSwap, "CreateWindow")
+        local preserve = up(BB_NS.RefreshLootSwap, "PreserveSelection")
+        local keptLoot = {slot=1, link="item:201", count=1}
+        local old = {{loot=keptLoot, ticked=true, throw={guid="one"}},
+                     {loot={slot=2, link="item:202", count=1}, ticked=false}}
+        local fresh = {{loot=keptLoot, ticked=true}, {loot=old[2].loot, ticked=true}}
+        preserve(old, fresh, {{guid="one"}, {guid="two"}})
+        assert(fresh[1].ticked and not fresh[2].ticked, "refresh keeps an unticked row unticked")
+        fresh = {{loot=keptLoot, ticked=true}}
+        preserve(old, fresh, {{guid="replacement"}})
+        assert(not fresh[1].ticked, "a changed proposed deletion requires selection again")
+        fresh = {{loot=keptLoot, ticked=true}}
+        preserve(old, fresh, {{guid="one", count=2}})
+        assert(not fresh[1].ticked, "a changed stack count requires selection again")
+        local swap = up(create, "Swap")
+        local oldWindow, windowIndex = up(swap, "window")
+        local height = up(BB_NS.RefreshLootSwap, "WindowHeight")
+        local oldParent = UIParent
+        UIParent = {GetHeight=function() return 260 end, GetEffectiveScale=function() return 1 end}
+        assert(height({GetEffectiveScale=function() return 1 end}, 20) == 244,
+            "loot window fits a short UIParent")
+        assert(height({GetEffectiveScale=function() return 2 end}, 20) == 122,
+            "loot window height respects effective scale")
+        UIParent = oldParent
+        local oldCompanion, oldScroll = BB_NS.UI.Companion, BB_NS.UI.Scroll
+        BB_NS.UI.Companion = function() return CreateFrame("Frame") end
+        BB_NS.UI.Scroll = function()
+            local f = CreateFrame("Frame")
+            f.content = CreateFrame("Frame")
+            f.EnableMouseWheel = function(_, enabled) f.wheelEnabled = enabled end
+            return f
+        end
+        local actualWindow = create()
+        local scroll = actualWindow.scroll
+        local offset = 0
+        scroll.GetVerticalScroll = function() return offset end
+        scroll.GetVerticalScrollRange = function() return 70 end
+        scroll.SetVerticalScroll = function(_, value) offset = value end
+        assert(scroll.wheelEnabled and scroll.scripts.OnMouseWheel, "loot list handles the mouse wheel")
+        scroll.scripts.OnMouseWheel(scroll, -2)
+        assert(offset == 70, "wheel scrolling clamps to the bottom")
+        scroll.scripts.OnMouseWheel(scroll, 2)
+        assert(offset == 0, "wheel scrolling clamps to the top")
+        BB_NS.UI.Companion, BB_NS.UI.Scroll = oldCompanion, oldScroll
+        debug.setupvalue(swap, windowIndex, {swap={SetEnabled=function() end}, Hide=function() end})
+        local oldRows, rowsIndex = up(swap, "rows")
+        local runner = up(swap, "runner")
+        local stop = up(create, "Stop")
+        local events
+        for _, frame in ipairs(ALL_FRAMES) do
+            if frame.events.LOOT_OPENED then events = frame; break end
+        end
+        local oldHost, oldType = LootFrame, GetLootSlotType
+        local oldLink, oldInfo, oldLoot = GetLootSlotLink, GetLootSlotInfo, LootSlot
+        local oldCursor, oldDelete = GetCursorInfo, DeleteCursorItem
+        local oldSize, oldFree = C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots
+        local oldBag, oldPickup = C_Container.GetContainerItemInfo, C_Container.PickupContainerItem
+        local oldMax = C_Item.GetItemMaxStackSizeByID
+        local oldFamily, oldItemInfo, oldInstant = C_Item.GetItemFamily, C_Item.GetItemInfo, C_Item.GetItemInfoInstant
+        local oldNumLoot, oldPrice = GetNumLootItems, BB_NS.AHPrice
+        local oldIdentity, oldSame, oldPlayer, oldChar, oldCursorAPI =
+            BB_NS.SlotIdentity, BB_NS.SameSlot, UnitGUID, BB_NS.CharKey, C_Cursor
+        local oldPopup = StaticPopup1
+        local oldBit = bit
+        bit = {band=function(a,b) if a == b then return a else return 0 end end}
+        assert(#BB_NS.LootFit({{itemID=1, count=1, maxStack=20, family=4}},
+            {special={[4]=1}}) == 0, "matching special bag fits")
+        assert(#BB_NS.LootFit({{itemID=1, count=1, maxStack=20, family=2}},
+            {special={[4]=1}}) == 1, "other special bags do not fit")
+        bit = oldBit
+        local oldMatches, oldDirty, oldCombat = BB_NS.VendorMatches, BB_NS.MarkDirty, InCombatLockdown
+        local oldQuest = BB_NS.CheckedQuestInUse
+        local shown, cursor, bags, loot, family, deleted, looted, pending
+        local lootFamily, lootReagent, player, character
+        LootFrame = { IsShown=function() return shown end }
+        GetLootSlotType = function(slot) return loot[slot] and 1 end
+        GetLootSlotLink = function(slot) return loot[slot] and loot[slot].link end
+        GetLootSlotInfo = function(slot)
+            local l = loot[slot]
+            if l then return 1, "Loot", l.count, nil, 1, false end
+        end
+        LootSlot = function(slot) looted[#looted + 1] = slot end
+        GetCursorInfo = function() if cursor then return cursor.kind, cursor.id, cursor.link end end
+        C_Cursor = {GetCursorItem=function()
+            if cursor and cursor.kind == "item" then
+                return {IsBagAndSlot=function() return true end, GetBagAndSlot=function() return 0, pending end}
+            end
+        end}
+        C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end
+        C_Container.GetContainerNumFreeSlots = function(bag)
+            if bag ~= 0 then return 0, 0 end
+            return (bags[1] and 0 or 1) + (bags[2] and 0 or 1), family
+        end
+        C_Container.GetContainerItemInfo = function(_, slot) return bags[slot] end
+        C_Container.PickupContainerItem = function(_, slot)
+            local item = bags[slot]
+            if item then cursor = {kind="item", id=item.itemID, link=item.hyperlink}; pending = slot; item.isLocked = true end
+        end
+        DeleteCursorItem = function() deleted = deleted + 1; cursor = nil end
+        C_Item.GetItemMaxStackSizeByID = function() return 20 end
+        C_Item.GetItemFamily = function() return lootFamily end
+        C_Item.GetItemInfoInstant = function(link) return tonumber(link:match("item:(%d+)")) end
+        C_Item.GetItemInfo = function()
+            return "Item", nil, nil, nil, nil, nil, nil, 20, nil, nil, 1, nil, nil, nil, nil, nil, lootReagent
+        end
+        GetNumLootItems = function() return 3 end
+        BB_NS.AHPrice = nil
+        BB_NS.SlotIdentity = function(_, slot)
+            local item = bags[slot]
+            if not item then return false end
+            if item.unknown then return nil end
+            return {guid=item.guid}
+        end
+        BB_NS.SameSlot = function(identity, _, slot)
+            local item = bags[slot]
+            return item and item.guid == identity.guid and item.itemID == identity.itemID
+                and item.hyperlink == identity.link and item.stackCount == identity.count
+        end
+        UnitGUID = function() return player end
+        BB_NS.CharKey = function() return character end
+        BB_NS.VendorMatches = function(t)
+            local item = bags[t.slot]
+            return item and item.itemID == t.itemID and item.hyperlink == t.link
+                and item.stackCount == t.count and item.guid == t.guid and not item.protected
+        end
+        BB_NS.MarkDirty = function() end
+        BB_NS.CheckedQuestInUse = function() return false end
+        InCombatLockdown = function() return false end
+        local function item(id, count)
+            return {itemID=id, stackCount=count or 1, hyperlink="item:"..id, guid="guid:"..id}
+        end
+        local function target(slot, id)
+            return {slot=slot, itemID=id, link="item:"..id, count=1, maxStack=20, family=0}
+        end
+        local function candidate(slot, id)
+            return {bag=0, slot=slot, itemID=id, link="item:"..id, count=1, guid="guid:"..id}
+        end
+        local function reset()
+            stop()
+            shown, cursor, family, deleted, looted, pending = true, nil, 0, 0, {}, nil
+            lootFamily, lootReagent, player, character = 0, false, "player-one", "character-one"
+            bags = {item(101), item(102)}
+            loot = {target(1,201), target(2,202), target(3,203)}
+            debug.setupvalue(swap, rowsIndex, {
+                {ticked=true, throw=candidate(1,101), loot=loot[1]},
+                {ticked=false, throw=candidate(2,102), loot=loot[3]},
+                {ticked=true, throw=candidate(2,102), loot=loot[2]},
+            })
+        end
+        local function tick(dt)
+            if runner.scripts.OnUpdate then runner.scripts.OnUpdate(runner, dt or 0.1) end
+        end
+        local function event(name, arg) events.scripts.OnEvent(events, name, arg) end
+        local function start()
+            swap()
+            assert(runner.scripts.OnUpdate, "loot runner starts only after the explicit action")
+        end
+        local function deletedConfirmed()
+            bags[pending] = nil
+            event("BAG_UPDATE_DELAYED")
+            tick()
+        end
+        local function lootConfirmed(slot, bagSlot, id)
+            bags[bagSlot] = item(id)
+            loot[slot] = nil
+            event("LOOT_SLOT_CLEARED", slot)
+            tick()
+        end
+        local lootItems = up(BB_NS.RefreshLootSwap, "LootItems")
+        reset(); lootFamily = nil
+        local unreadableLoot, unreadable = lootItems()
+        assert(#unreadableLoot == 0 and unreadable, "unknown family is reported, not guessed")
+        lootFamily, lootReagent = 0, nil
+        unreadableLoot, unreadable = lootItems()
+        assert(#unreadableLoot == 0 and unreadable, "unknown reagent data is reported, not guessed")
+        lootReagent = false
+        assert(#lootItems() == 3, "known non-reagent loot remains available")
+        reset(); tick(); assert(deleted == 0 and #looted == 0, "no action without click")
+        local testWindow = up(swap, "window")
+        local enable = testWindow.swap.SetEnabled
+        testWindow.swap.SetEnabled = function() error("button unavailable") end
+        swap()
+        assert(not BB_NS.InventoryBusy() and deleted == 0 and #looted == 0,
+            "loot setup errors release their action")
+        testWindow.swap.SetEnabled = enable
+        reset()
+        local held = BB_NS.AcquireInventoryAction("another operation")
+        swap()
+        assert(not runner.scripts.OnUpdate and deleted == 0 and BB_NS.InventoryBusy(),
+            "loot swapping cannot overlap another operation")
+        BB_NS.ReleaseInventoryAction(held)
+        bags[1] = item(999); start(); tick()
+        assert(deleted == 0 and #looted == 0, "replacement stack")
+        reset(); loot[1] = target(1,999); start(); tick()
+        assert(deleted == 0 and #looted == 0, "changed loot")
+        reset(); loot[1] = target(1,201); loot[1].count = nil; start(); tick()
+        assert(deleted == 0 and #looted == 0, "unknown quantity")
+        reset(); bags[1].protected = true; start(); tick()
+        assert(deleted == 0, "new protection")
+        reset(); BB_NS.CheckedQuestInUse = function() return nil end; start(); tick()
+        assert(deleted == 0, "unreadable quest state stops deletion")
+        reset(); BB_NS.CheckedQuestInUse = function() return "progress" end; start(); tick()
+        assert(deleted == 0, "newly active quest stops deletion")
+        BB_NS.CheckedQuestInUse = function() return false end
+        reset(); cursor = {kind="spell", id=55}; start(); tick()
+        assert(deleted == 0 and cursor.kind == "spell", "player cursor is untouched")
+        reset(); family = 1; start(); tick()
+        assert(deleted == 0 and #looted == 0, "incompatible specialized slot")
+        reset(); lootFamily = nil; start(); tick()
+        assert(deleted == 0 and #looted == 0, "unknown loot family never causes deletion")
+        reset(); lootReagent = nil; start(); tick()
+        assert(deleted == 0 and #looted == 0, "unknown reagent status never causes deletion")
+        reset(); start(); player = "player-two"; tick()
+        assert(deleted == 0 and #looted == 0, "changed player stops before deletion")
+        reset(); start(); character = "character-two"; tick()
+        assert(deleted == 0 and #looted == 0, "changed character stops before deletion")
+        reset(); player = nil; swap()
+        assert(not runner.scripts.OnUpdate and deleted == 0, "unknown player cannot start")
+        reset(); loot[1].count = 21; start(); tick()
+        assert(deleted == 0 and #looted == 0, "one deleted stack cannot fit multi-slot loot")
+        reset(); bags[1] = nil; start(); tick()
+        assert(deleted == 0 and looted[1] == 1, "existing space is used without deletion")
+        reset(); bags[1] = item(201, 5); start(); tick()
+        assert(deleted == 0 and looted[1] == 1, "existing matching stack is used without deletion")
+        reset(); StaticPopup1 = {IsShown=function() return true end}; start(); tick()
+        assert(deleted == 0 and #looted == 0, "an existing dialog is never accepted")
+        StaticPopup1 = nil
+        reset()
+        DeleteCursorItem = function()
+            deleted = deleted + 1; cursor = nil
+            StaticPopup1 = {IsShown=function() return true end}
+        end
+        start(); tick()
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate,
+            "a deletion confirmation dialog stops without being accepted")
+        DeleteCursorItem = function() deleted = deleted + 1; cursor = nil end
+        StaticPopup1 = nil
+        reset(); start(); tick()
+        assert(deleted == 1 and #looted == 0, "first delete requested only")
+        tick(1); assert(deleted == 1 and #looted == 0, "wait for deletion confirmation")
+        deletedConfirmed(); assert(looted[1] == 1 and deleted == 1, "loot after confirmed deletion")
+        tick(1); assert(deleted == 1, "wait for loot confirmation before another deletion")
+        event("LOOT_SLOT_CLEARED", 1); tick()
+        assert(deleted == 1, "cleared event alone is not a successful loot")
+        lootConfirmed(1, 1, 201); tick()
+        assert(deleted == 2 and #looted == 1, "second selected pair follows confirmed loot")
+        deletedConfirmed(); lootConfirmed(2, 2, 202); tick()
+        assert(deleted == 2 and #looted == 2 and looted[2] == 2, "unticked row is never processed")
+        reset(); start(); tick(); tick(9)
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate, "rejected deletion times out")
+        reset(); start(); tick(); bags[1] = nil; bags[2] = item(101)
+        event("BAG_UPDATE_DELAYED"); tick()
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate,
+            "moved deleted stack is not considered deleted")
+        reset(); start(); tick(); bags[1] = nil; bags[2].unknown = true
+        event("BAG_UPDATE_DELAYED"); tick()
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate,
+            "unreadable remaining stack identity prevents confirmation")
+        reset(); start(); tick(); lootReagent = nil; bags[1] = nil
+        event("BAG_UPDATE_DELAYED"); tick()
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate,
+            "loot facts becoming unknown after deletion stop the run")
+        reset(); start(); tick(); player = "player-two"; bags[1] = nil
+        event("BAG_UPDATE_DELAYED"); tick()
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate,
+            "player change during deletion stops the run")
+        reset(); start(); tick(); deletedConfirmed()
+        bags[1], loot[1], character = item(201), nil, "character-two"
+        event("LOOT_SLOT_CLEARED", 1); tick()
+        assert(deleted == 1 and #looted == 1 and not runner.scripts.OnUpdate,
+            "character change during loot confirmation stops before the next pair")
+        reset(); start(); tick()
+        local oldRefresh = BB_NS.RefreshLootSwap
+        BB_NS.RefreshLootSwap = function() end
+        event("LOOT_OPENED")
+        BB_NS.RefreshLootSwap = oldRefresh
+        tick()
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate,
+            "new loot session stops even for identical loot")
+        reset(); start(); tick(); deletedConfirmed(); tick(9)
+        assert(deleted == 1 and #looted == 1 and not runner.scripts.OnUpdate, "rejected loot times out")
+        reset(); start(); tick(); shown = false; tick()
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate, "host closure stops work")
+        local dismissed = up(BB_NS.RefreshLootSwap, "dismissed")
+        assert(dismissed, "host closure dismisses the companion for this loot window")
+        local oldCount = GetNumLootItems
+        local fakeWindow = up(swap, "window")
+        local reopened = false
+        fakeWindow.Show = function() reopened = true end
+        GetNumLootItems = function() return 2 end
+        shown = true
+        event("BAG_UPDATE_DELAYED")
+        assert(not reopened, "bag events cannot reopen a dismissed companion")
+        GetNumLootItems = oldCount
+        reset(); start(); tick(); loot[1] = target(1,999); deletedConfirmed()
+        assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate, "changed loot after deletion stops")
+        stop()
+        debug.setupvalue(swap, rowsIndex, oldRows)
+        debug.setupvalue(swap, windowIndex, oldWindow)
+        LootFrame, GetLootSlotType = oldHost, oldType
+        GetLootSlotLink, GetLootSlotInfo, LootSlot = oldLink, oldInfo, oldLoot
+        GetCursorInfo, DeleteCursorItem = oldCursor, oldDelete
+        C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots = oldSize, oldFree
+        C_Container.GetContainerItemInfo, C_Container.PickupContainerItem = oldBag, oldPickup
+        C_Item.GetItemMaxStackSizeByID = oldMax
+        C_Item.GetItemFamily, C_Item.GetItemInfo = oldFamily, oldItemInfo
+        C_Item.GetItemInfoInstant, GetNumLootItems, BB_NS.AHPrice = oldInstant, oldNumLoot, oldPrice
+        BB_NS.SlotIdentity, BB_NS.SameSlot, UnitGUID, BB_NS.CharKey, C_Cursor =
+            oldIdentity, oldSame, oldPlayer, oldChar, oldCursorAPI
+        StaticPopup1 = oldPopup
+        BB_NS.VendorMatches, BB_NS.MarkDirty, InCombatLockdown = oldMatches, oldDirty, oldCombat
+        BB_NS.CheckedQuestInUse = oldQuest
+    """)
+    print("ok: sequential loot swap safety")
+
     for m in g.PRINTED.values():
         print("  chat:", m)
 
 
-main()
+if __name__ == "__main__":
+    main()

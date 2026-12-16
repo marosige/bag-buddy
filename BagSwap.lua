@@ -1,16 +1,8 @@
---[[
-Bag Buddy - swapping a bag (owner, 0.1.335; docs/vision.md "Swapping a bag"), and taking one off
-(0.1.336: drag a bag that holds items onto an empty slot of your bags).
-
-Drop a new bag on a bag slot whose bag still holds items (Bank Buddy's row, the bag window's "Show
-bag slots"): the game would refuse it. Bag Buddy moves the old bag's items into your other bags (and
-the open bank's free slots when the bags are too full), swaps the bags, brings back what went to the
-bank, and sorts. Nothing moves when the items do not fit: it says how many.
-]]
-
+-- Moving a full equipped bag requires confirmed, instance-specific item moves.
 local ADDON, ns = ...
 
-local STEP, SETTLE, TIMEOUT = 0.1, 0.4, 6
+local STEP, TIMEOUT = 0.1, 6
+local REAGENT_BAG = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
 
 local function Band(a, b)
     if bit and bit.band then return bit.band(a, b) end
@@ -22,16 +14,14 @@ local function Band(a, b)
     return r
 end
 
--- (pure) can this item go into that free slot? dest: family (the bag's, 0 = anything), reagent (the
--- reagent bag: reagents only); item: family (GetItemFamily), reagent
 function ns.SwapFits(item, dest)
+    if dest.bank and item.bankAllowed == false then return false end
     if dest.reagent then return item.reagent == true end
     if (dest.family or 0) ~= 0 then return Band(item.family or 0, dest.family) ~= 0 end
     return true
 end
 
--- (pure) where the old bag's items go: each item a free slot it fits, special bags and the bank
--- last. Returns { {item, to} }, how many found no place
+-- Maximum matching, preferring carried slots without sacrificing a feasible special-bag placement.
 function ns.PlanBagEmpty(items, free)
     local order = {}
     for i, d in ipairs(free) do
@@ -42,347 +32,544 @@ function ns.PlanBagEmpty(items, free)
         if a.rank ~= b.rank then return a.rank < b.rank end
         return a.i < b.i
     end)
-    local used, moves, left = {}, {}, 0
-    for _, item in ipairs(items) do
-        local placed = false
-        for k, o in ipairs(order) do
-            if not used[k] and ns.SwapFits(item, o.d) then
-                used[k] = true
-                table.insert(moves, { item = item, to = o.d })
-                placed = true
-                break
+    local assigned = {}
+    local function Assign(index, bank, visited)
+        for _, occupied in ipairs({ false, true }) do
+            for k, o in ipairs(order) do
+                if not visited[k] and (bank or not o.d.bank) and ns.SwapFits(items[index], o.d)
+                    and (assigned[k] ~= nil) == occupied then
+                    visited[k] = true
+                    if not assigned[k] or Assign(assigned[k], bank, visited) then
+                        assigned[k] = index
+                        return true
+                    end
+                end
             end
         end
-        if not placed then left = left + 1 end
+        return false
+    end
+    local left = 0
+    for i in ipairs(items) do
+        if not Assign(i, false, {}) and not Assign(i, true, {}) then left = left + 1 end
+    end
+    local destinations, moves = {}, {}
+    for k, i in pairs(assigned) do destinations[i] = order[k].d end
+    for i, item in ipairs(items) do
+        if destinations[i] then table.insert(moves, { item = item, to = destinations[i] }) end
     end
     return moves, left
 end
 
----------------------------------------------------------------------------
--- Reading the bags
----------------------------------------------------------------------------
+local function Cursor()
+    if not (CursorHasItem and GetCursorInfo) then return nil end
+    local ok, kind, id, link = pcall(GetCursorInfo)
+    if not ok then return nil end
+    if ns.CursorEmpty() then return false end
+    if kind == nil then return nil end
+    return { kind = kind, itemID = id, link = link }
+end
 
-local REAGENT_BAG = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
+local function CursorIs(item)
+    local c = Cursor()
+    return type(c) == "table" and c.kind == "item" and c.itemID == item.itemID and c.link == item.link
+end
 
-local function GUID(bag, slot)
-    if not (C_Item and C_Item.GetItemGUID and ItemLocation) then return nil end
-    local ok, guid = pcall(C_Item.GetItemGUID, ItemLocation:CreateFromBagAndSlot(bag, slot))
-    return ok and type(guid) == "string" and guid or nil
+local function CursorLocation()
+    if not (C_Cursor and C_Cursor.GetCursorItem) then return nil end
+    local ok, loc = pcall(C_Cursor.GetCursorItem)
+    if ok then return loc end
+end
+
+local function CursorBagSlot(bag, slot)
+    local loc = CursorLocation()
+    if not (loc and loc.IsBagAndSlot and loc.GetBagAndSlot) then return false end
+    local ok, match = pcall(function()
+        if not loc:IsBagAndSlot() then return false end
+        local b, s = loc:GetBagAndSlot()
+        return b == bag and s == slot
+    end)
+    return ok and match
+end
+
+local function CursorEquipment(inv)
+    local loc = CursorLocation()
+    if not (loc and loc.IsEquipmentSlot and loc.GetEquipmentSlot) then return false end
+    local ok, match = pcall(function() return loc:IsEquipmentSlot() and loc:GetEquipmentSlot() == inv end)
+    return ok and match
+end
+
+local function Equipped(inv)
+    if not (GetInventoryItemID and GetInventoryItemLink and C_Item and C_Item.GetItemGUID
+        and ItemLocation and ItemLocation.CreateFromEquipmentSlot) then return nil end
+    local ok, id, link, guid = pcall(function()
+        local itemID = GetInventoryItemID("player", inv)
+        local itemLink = GetInventoryItemLink("player", inv)
+        if not itemID then
+            assert(not itemLink)
+            return nil
+        end
+        local location = ItemLocation:CreateFromEquipmentSlot(inv)
+        return itemID, itemLink, C_Item.GetItemGUID(location)
+    end)
+    if not ok then return nil end
+    if not id then return false end
+    if type(link) ~= "string" or link == "" or type(guid) ~= "string" or guid == "" then return nil end
+    return { itemID = id, link = link, guid = guid, count = 1 }
+end
+
+local function SameEquipped(expected, inv)
+    local actual = Equipped(inv)
+    if actual == false then return expected == false end
+    return type(actual) == "table" and type(expected) == "table" and actual.guid == expected.guid
+        and actual.itemID == expected.itemID and actual.link == expected.link
 end
 
 local function Item(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot)
-    if not info or not info.itemID then return nil end
-    local reagent = select(17, C_Item.GetItemInfo(info.itemID))
-    return { bag = bag, slot = slot, itemID = info.itemID, guid = GUID(bag, slot),
-        family = C_Item.GetItemFamily and C_Item.GetItemFamily(info.itemID) or 0,
-        reagent = reagent == true, locked = info.isLocked }
+    if not info then return false end
+    local identity = ns.SlotIdentity(bag, slot)
+    if not identity or not C_Item.GetItemFamily or not C_Item.GetItemInfo then return nil end
+    local ok, family, reagent = pcall(function()
+        return C_Item.GetItemFamily(identity.link), select(17, C_Item.GetItemInfo(identity.link))
+    end)
+    if not ok or type(family) ~= "number" or type(reagent) ~= "boolean" then return nil end
+    identity.bag, identity.slot, identity.family, identity.reagent = bag, slot, family, reagent
+    return identity
 end
 
 local function Slots(bag)
-    return C_Container.GetContainerNumSlots(bag) or 0
+    local n = C_Container.GetContainerNumSlots(bag)
+    if type(n) == "number" and n >= 0 then return n end
 end
 
-local function BankBags()
-    if not (ns.BankOpen and ns.BankOpen() and Enum and Enum.BankType) then return {} end
-    return ns.BankBags(Enum.BankType.Character)
+local function CharacterBank()
+    if not (ns.BankOpen and ns.BankOpen() and ns.ActiveBankType and Enum and Enum.BankType
+        and ns.ActiveBankType() == Enum.BankType.Character and ns.BankBags
+        and ns.CanViewBank(Enum.BankType.Character) and ns.CanUseBank(Enum.BankType.Character)) then return {} end
+    local bags, complete = ns.BankBags(Enum.BankType.Character)
+    return complete and bags or {}
 end
 
--- free slots outside the bag being swapped
-local function FreeSlots(skip, withBank)
+local function SourceBank(bag)
+    for _, carried in ipairs(ns.CarriedBags()) do
+        if carried == bag then return false end
+    end
+    if not (ns.BankOpen() and ns.ActiveBankType and ns.BankBags) then return nil end
+    local bank = ns.ActiveBankType()
+    local bags, complete = ns.BankBags(bank)
+    if not (complete and ns.CanViewBank(bank) and ns.CanUseBank(bank)) then return nil end
+    for _, id in ipairs(bags) do
+        if id == bag then return bank end
+    end
+end
+
+local function FreeSlots(skip, withBank, reserved)
     local free = {}
     local function Add(bag, bank)
+        local count = Slots(bag)
         local _, family = C_Container.GetContainerNumFreeSlots(bag)
-        for slot = 1, Slots(bag) do
-            if not C_Container.GetContainerItemInfo(bag, slot) then
-                table.insert(free, { bag = bag, slot = slot, family = tonumber(family) or 0,
+        if not count or type(family) ~= "number" then return false end
+        for slot = 1, count do
+            if not (reserved and reserved.bag == bag and reserved.slot == slot)
+                and not C_Container.GetContainerItemInfo(bag, slot) then
+                table.insert(free, { bag = bag, slot = slot, family = family,
                     reagent = bag == REAGENT_BAG, bank = bank })
             end
         end
+        return true
     end
     for _, bag in ipairs(ns.CarriedBags()) do
-        if bag ~= skip then Add(bag, false) end
+        if bag ~= skip and not Add(bag, false) then return nil end
     end
     if withBank then
-        for _, bag in ipairs(BankBags()) do Add(bag, true) end
+        for _, bag in ipairs(CharacterBank()) do if not Add(bag, true) then return nil end end
     end
     return free
 end
 
-local function Find(guid, itemID)
-    local bags = {}
-    for _, bag in ipairs(ns.CarriedBags()) do table.insert(bags, bag) end
-    for _, bag in ipairs(BankBags()) do table.insert(bags, bag) end
-    for _, bag in ipairs(bags) do
-        for slot = 1, Slots(bag) do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info and info.itemID == itemID and (not guid or GUID(bag, slot) == guid) then
-                return bag, slot, info.isLocked
-            end
-        end
-    end
-end
-
-local function Used(bag)
-    local n = 0
-    for slot = 1, Slots(bag) do
-        if C_Container.GetContainerItemInfo(bag, slot) then n = n + 1 end
-    end
-    return n
-end
-
----------------------------------------------------------------------------
--- The run: empty the old bag, swap, bring back from the bank, sort
----------------------------------------------------------------------------
-
 local run
 local driver = CreateFrame("Frame")
 
+local function BankStillValid(active)
+    return not active.bank or (ns.BankOpen() and ns.ActiveBankType() == active.bank
+        and ns.CanViewBank(active.bank) and ns.CanUseBank(active.bank)
+        and ns.BankDecisionSignature() == active.bankSignature)
+end
+
 local function Stop(why)
-    driver:SetScript("OnUpdate", nil)
-    if why then
-        ClearCursor()
-        ns.Print("bag swap stopped: " .. why)
-    end
+    local old = run
     run = nil
-end
-
--- one move from a queue: the item (found again by its GUID) into its free slot
-local function MoveOne(queue)
-    local m = queue[1]
-    if not m then return true end
-    local bag, slot, locked = Find(m.item.guid, m.item.itemID)
-    if not bag then table.remove(queue, 1) return false end
-    if locked then return false end
-    if C_Container.GetContainerItemInfo(m.to.bag, m.to.slot) then table.remove(queue, 1) return false end
-    C_Container.PickupContainerItem(bag, slot)
-    C_Container.PickupContainerItem(m.to.bag, m.to.slot)
-    if CursorHasItem() then ClearCursor() end
-    table.remove(queue, 1)
-    return false
-end
-
-local function Finish()
-    local left = run.left or 0
-    Stop()
-    if left > 0 then
-        ns.Print(left .. (left == 1 and " item stays" or " items stay") .. " in the bank: no room in your bags.")
+    local stopped, err = pcall(driver.SetScript, driver, "OnUpdate", nil)
+    if old then ns.ReleaseInventoryAction(old.actionToken) end
+    if not stopped then
+        ns.Print("the bag swap update could not be stopped; check your inventory.")
+        if geterrorhandler then pcall(geterrorhandler(), err) end
     end
+    if why then ns.Print("bag swap stopped: " .. why .. ". Check your bags and cursor.") end
+    if old then
+        for _, m in ipairs(old.banked) do
+            local replacementPending = old.put and old.phase == "swap" and old.newAtBank
+                and old.new and m.item.guid == old.new.guid
+            if not m.returned and not replacementPending then
+                if ns.BankOpen() and ns.SameSlot(m.item, m.to.bag, m.to.slot) then
+                    ns.Print("still in the bank: " .. m.item.link .. " x" .. m.item.count
+                        .. " (tab " .. m.to.bag .. ", slot " .. m.to.slot .. ").")
+                else
+                    ns.Print("check the bank for " .. m.item.link .. " x" .. m.item.count
+                        .. " (last seen at tab " .. m.to.bag .. ", slot " .. m.to.slot .. ").")
+                end
+            end
+            if why and old.put and old.phase == "swap" and old.newAtBank then
+                ns.Print("the bag change was not confirmed; check the equipped bag and " .. old.old.link
+                    .. " at bank tab " .. old.new.bag .. ", slot " .. old.new.slot .. ".")
+            end
+        end
+        if why and old.pending and old.pending.to.bank then
+            ns.Print("the last move to the bank was not confirmed; check " .. old.pending.item.link .. ".")
+        end
+    end
+end
+
+local function BeginBack()
+    if run.new and run.bank and SourceBank(run.new.bag) == run.bank then
+        local oldBag = Item(run.new.bag, run.new.slot)
+        if not oldBag or oldBag.guid ~= run.old.guid then return Stop("the replaced bag could not be verified") end
+        local recorded
+        for _, m in ipairs(run.banked) do
+            if m.item.guid == run.new.guid then
+                m.item, recorded = oldBag, true
+                break
+            end
+        end
+        if not recorded then
+            table.insert(run.banked, {item=oldBag, to={bag=oldBag.bag, slot=oldBag.slot, bank=true}})
+        end
+    end
+    local items = {}
+    for _, m in ipairs(run.banked) do
+        if not ns.SameSlot(m.item, m.to.bag, m.to.slot) then return Stop("a banked item changed") end
+        table.insert(items, m.item)
+    end
+    local free = FreeSlots(nil, false)
+    if not free then return Stop("bag space could not be read") end
+    local moves, left = ns.PlanBagEmpty(items, free)
+    run.phase, run.queue, run.next, run.left = "back", moves, 1, left
+    run.since = run.clock
+end
+
+local function Complete()
+    local left = run.left
+    local takingOff = run.target ~= nil
+    Stop()
+    ns.Print(takingOff and "bag taken off." or "bag swapped.")
+    if left > 0 then ns.Print(left .. " item stack(s) remain in the bank.") end
     if ns.StartSort then ns.StartSort("bags") end
 end
 
--- (a queue done: true once the game has had a moment to settle)
-local function Settled()
-    run.doneAt = run.doneAt or run.time
-    return run.time - run.doneAt >= SETTLE
+local function MoveOne()
+    local active = run
+    local m = run.queue[run.next]
+    if not m then return true end
+    if run.pending then
+        local source = ns.SameSlot(false, m.item.bag, m.item.slot)
+        local target = ns.SameSlot(m.item, m.to.bag, m.to.slot)
+        if source and target then
+            m.item.bag, m.item.slot = m.to.bag, m.to.slot
+            if run.new and run.new.guid == m.item.guid then
+                run.new.bag, run.new.slot = m.to.bag, m.to.slot
+                run.newAtBank = m.to.bank and run.bank or nil
+            end
+            if run.phase == "empty" and m.to.bank then table.insert(run.banked, m) end
+            if run.phase == "back" then
+                for _, banked in ipairs(run.banked) do if banked.item.guid == m.item.guid then banked.returned = true end end
+            end
+            run.pending, run.next, run.since = nil, run.next + 1, run.clock
+        elseif run.clock - run.since >= TIMEOUT then
+            Stop("the item move was not confirmed")
+        elseif not ns.SameSlot(m.item, m.item.bag, m.item.slot) and not source then
+            Stop("the source item changed")
+        elseif not ns.SameSlot(false, m.to.bag, m.to.slot) and not target then
+            Stop("the destination changed")
+        end
+        return false
+    end
+    local info = C_Container.GetContainerItemInfo(m.item.bag, m.item.slot)
+    if info and info.isLocked then
+        if run.clock - run.since >= TIMEOUT then Stop("an item stayed locked") end
+        return false
+    end
+    local unchanged = ns.SameSlot(m.item, m.item.bag, m.item.slot) and ns.SameSlot(false, m.to.bag, m.to.slot)
+    if run ~= active then return false end
+    if not unchanged then
+        Stop("an item or destination changed")
+        return false
+    end
+    if m.to.bank then
+        local ok, allowed = pcall(function()
+            return C_Bank.IsItemAllowedInBankType(run.bank, ItemLocation:CreateFromBagAndSlot(m.item.bag, m.item.slot))
+        end)
+        if run ~= active then return false end
+        if not ok or allowed ~= true then Stop("the bank cannot accept an item"); return false end
+    end
+    C_Container.PickupContainerItem(m.item.bag, m.item.slot)
+    if run ~= active then return false end
+    local picked = ns.CursorFromSlot(m.item, m.item.bag, m.item.slot)
+        and ns.SameSlot(false, m.to.bag, m.to.slot)
+    if run ~= active then return false end
+    if not picked then
+        Stop("the pickup or destination could not be verified"); return false
+    end
+    local bankValid = BankStillValid(active)
+    if run ~= active then return false end
+    if not bankValid then Stop("the bank closed or changed"); return false end
+    if run ~= active then return false end
+    C_Container.PickupContainerItem(m.to.bag, m.to.slot)
+    if run ~= active then return false end
+    if Cursor() ~= false then Stop("the game did not place the item"); return false end
+    run.pending, run.since = m, run.clock
+    return false
 end
 
 local function Step()
+    local active = run
     if InCombatLockdown() then return Stop("combat started") end
-    if run.time > run.limit then return Stop("the game did not answer in time") end
-    if run.phase == "empty" then
-        if MoveOne(run.queue) and Settled() and Used(run.bag) == 0 then
-            run.phase, run.limit, run.doneAt = run.target and "off" or "swap", run.time + TIMEOUT, nil
+    if Cursor() ~= false then return Stop("the cursor is occupied or unavailable") end
+    if not UnitGUID or UnitGUID("player") ~= run.player or ns.CharKey() ~= run.character then
+        return Stop("the character changed")
+    end
+    local bankValid = BankStillValid(active)
+    if run ~= active then return end
+    if not bankValid then return Stop("the bank closed or changed") end
+    if run.phase == "empty" or run.phase == "back" then
+        if run.phase == "empty" and not SameEquipped(run.old, run.inv) then return Stop("the equipped bag changed") end
+        if not MoveOne() or not run then return end
+        if run.phase == "back" then return Complete() end
+        for slot = 1, Slots(run.bag) do
+            if C_Container.GetContainerItemInfo(run.bag, slot) then return Stop("the old bag is not empty") end
         end
-    elseif run.phase == "off" then
-        -- (owner, 0.1.336) the emptied bag into the slot it was dropped on
-        if not run.put then
-            if C_Container.GetContainerItemInfo(run.target.bag, run.target.slot) then
-                return Stop("that slot is taken now")
+        run.phase, run.since = run.target and "off" or "swap", run.clock
+    elseif run.phase == "swap" or run.phase == "off" then
+        if run.put then
+            local installed = run.phase == "swap" and SameEquipped(run.new, run.inv)
+                or run.phase == "off" and SameEquipped(false, run.inv)
+            local target = run.phase == "swap" and run.new or run.target
+            if installed and ns.SameSlot(run.old, target.bag, target.slot) then return BeginBack() end
+            if run.clock - run.since >= TIMEOUT then return Stop("the bag change was not confirmed") end
+            return
+        end
+        if not SameEquipped(run.old, run.inv) then return Stop("the equipped bag changed") end
+        if run.phase == "swap" then
+            if not ns.SameSlot(run.new, run.new.bag, run.new.slot) then return Stop("the new bag changed") end
+            local info = C_Container.GetContainerItemInfo(run.new.bag, run.new.slot)
+            if info.isLocked then
+                if run.clock - run.since >= TIMEOUT then return Stop("the new bag stayed locked") end
+                return
             end
-            if PickupBagFromSlot then PickupBagFromSlot(run.inv) end
+            C_Container.PickupContainerItem(run.new.bag, run.new.slot)
+            if run ~= active then return end
+            local picked = ns.CursorFromSlot(active.new, active.new.bag, active.new.slot)
+            if run ~= active then return end
+            if not picked then
+                return Stop("the new bag could not be verified on the cursor")
+            end
+            local bankValid = BankStillValid(active)
+            if run ~= active then return end
+            if not bankValid then return Stop("the bank closed or changed") end
+            if run ~= active then return end
+            run.put = true
+            PutItemInBag(run.inv)
+        else
+            if not ns.SameSlot(false, run.target.bag, run.target.slot) then return Stop("the destination changed") end
+            PickupBagFromSlot(run.inv)
+            if run ~= active then return end
+            local picked = CursorIs(active.old) and CursorEquipment(active.inv)
+                and ns.SameSlot(false, active.target.bag, active.target.slot)
+            if run ~= active then return end
+            if not picked then
+                return Stop("the old bag or destination could not be verified")
+            end
+            if run ~= active then return end
             C_Container.PickupContainerItem(run.target.bag, run.target.slot)
-            if CursorHasItem() then
-                ClearCursor()
-                return Stop("the game did not take the bag off")
-            end
-            run.put = true
-        elseif not GetInventoryItemID("player", run.inv) then
-            local banked = 0
-            for _, m in ipairs(run.moved) do
-                if m.to.bank then banked = banked + 1 end
-            end
-            ns.Print("bag taken off: " .. (run.oldName or "the bag") .. "."
-                .. (banked > 0 and (" " .. banked .. (banked == 1 and " item went" or " items went") .. " to the bank.") or ""))
-            Stop()
-            if ns.StartSort then ns.StartSort("bags") end
         end
-    elseif run.phase == "swap" then
-        if not run.put then
-            local bag, slot, locked = Find(run.newGUID, run.newID)
-            if not bag then return Stop("the new bag is gone") end
-            if locked then return end
-            C_Container.PickupContainerItem(bag, slot)
-            if PutItemInBag then PutItemInBag(run.inv) end
-            if CursorHasItem() then
-                ClearCursor()
-                ns.Print("the game did not take that bag there: your items come back.")
-                run.failed = true
-            end
-            run.put = true
-        elseif run.failed or GetInventoryItemID("player", run.inv) == run.newID then
-            -- what went to the bank comes back into the bags (the new one included)
-            local items = {}
-            for _, m in ipairs(run.moved) do
-                if m.to.bank then table.insert(items, m.item) end
-            end
-            local moves, left = ns.PlanBagEmpty(items, FreeSlots(nil, false))
-            run.queue, run.left, run.phase = moves, left, "back"
-            run.limit = run.time + TIMEOUT + #moves * STEP
-            if not run.failed then
-                ns.Print("bag swapped: " .. (run.oldName or "the old bag") .. " for " .. (run.newName or "the new one") .. ".")
-            end
-        end
-    elseif run.phase == "back" then
-        if MoveOne(run.queue) and Settled() then Finish() end
+        if run ~= active then return end
+        if Cursor() ~= false then return Stop("the game did not place the bag") end
+        run.put, run.since = true, run.clock
     end
 end
 
 local function OnUpdate(_, elapsed)
     if not run then return end
-    run.time = run.time + elapsed
-    run.wait = (run.wait or 0) - elapsed
+    run.clock, run.wait = run.clock + elapsed, run.wait - elapsed
     if run.wait > 0 then return end
     run.wait = STEP
-    Step()
+    local active = run
+    local ok, err = pcall(Step)
+    if not ok then
+        if run == active then Stop("an item operation failed") end
+        if geterrorhandler then geterrorhandler()(err) end
+    end
 end
 
--- start a swap: bag = the bag id whose slot takes the new bag (the cursor holds it)
-local function Start(bag, inv, newBag, newSlot)
-    local new = Item(newBag, newSlot)
-    if not new then return false end
-    local items = {}
-    for slot = 1, Slots(bag) do
-        local it = Item(bag, slot)
-        if it then table.insert(items, it) end
-    end
-    local moves, left = ns.PlanBagEmpty(items, FreeSlots(bag, true))
-    if left > 0 then
-        ns.Print("bag swap: " .. left .. (left == 1 and " item does not" or " items do not")
-            .. " fit anywhere else" .. ((ns.BankOpen and ns.BankOpen()) and "" or " (at the bank they would go there)")
-            .. ". Make room first.")
+local function Start(bag, inv, new, target)
+    if InCombatLockdown() or ns.InventoryBusy() then return true end
+    if not (UnitGUID and ns.CharKey and ClearCursor and (target and PickupBagFromSlot or not target and PutItemInBag)) then
+        ns.Print("bag swap is unavailable: identity verification is missing.")
         return true
     end
-    ClearCursor()
-    run = {
-        bag = bag, inv = inv, phase = "empty", queue = {}, moved = moves, time = 0,
-        limit = TIMEOUT + #moves * STEP, newGUID = new.guid, newID = new.itemID,
-        oldName = C_Container.GetBagName and C_Container.GetBagName(bag),
-        newName = C_Item.GetItemInfo(new.itemID),
-    }
-    for _, m in ipairs(moves) do table.insert(run.queue, m) end
-    driver:SetScript("OnUpdate", OnUpdate)
-    return true
-end
-
--- a bag slot received what is on the cursor: true when Bag Buddy takes over (a bag dropped on a bag
--- that still holds items), false to let the game do it
-function ns.SwapBagOnDrop(bag, inv)
-    if not (ns.Full and ns.Full()) or run or not bag or bag == 0 then return false end
-    if InCombatLockdown() or (ns.PackBusy and ns.PackBusy()) then return false end
-    if not (C_Cursor and C_Cursor.GetCursorItem) then return false end
-    local loc = C_Cursor.GetCursorItem()
-    if not (loc and loc.IsBagAndSlot and loc:IsBagAndSlot()) then return false end
-    local fromBag, fromSlot = loc:GetBagAndSlot()
-    local info = C_Container.GetContainerItemInfo(fromBag, fromSlot)
-    if not (info and info.itemID) then return false end
-    local classID = select(6, C_Item.GetItemInfoInstant(info.itemID))
-    if classID ~= (Enum.ItemClass and Enum.ItemClass.Container or 1) then return false end
-    if not GetInventoryItemID("player", inv) or Used(bag) == 0 then return false end
-    return Start(bag, inv, fromBag, fromSlot)
-end
-
--- (owner, 0.1.336) an equipped bag dragged off its slot and dropped on an empty slot of your bags:
--- the game refuses a bag that holds items. Bag Buddy moves them into your other bags (the open bank
--- too), not into the slot it was dropped on, then puts the bag there and sorts. Called after the
--- game's own handler, with the bag still on the cursor
-function ns.TakeOffBagOnDrop(toBag, toSlot, inv)
-    if not (ns.Full and ns.Full()) or run or not toBag then return false end
-    if InCombatLockdown() or (ns.PackBusy and ns.PackBusy()) then return false end
-    if not inv then
-        if not (CursorHasItem() and C_Cursor and C_Cursor.GetCursorItem) then return false end
-        local loc = C_Cursor.GetCursorItem()
-        if not (loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot()) then return false end
-        inv = loc:GetEquipmentSlot()
+    local player, old, size = UnitGUID("player"), Equipped(inv), Slots(bag)
+    if type(player) ~= "string" or player == "" or type(old) ~= "table" or not size then
+        ns.Print("bag swap is unavailable: the equipped bag could not be verified.")
+        return true
     end
-    local bag
-    for _, b in ipairs(ns.CarriedBags()) do
-        if b ~= 0 and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(b) == inv then bag = b end
-    end
-    if not bag or bag == toBag or Used(bag) == 0 then return false end
-    if C_Container.GetContainerItemInfo(toBag, toSlot) then return false end
     local items = {}
-    for slot = 1, Slots(bag) do
-        local it = Item(bag, slot)
-        if it then table.insert(items, it) end
+    local sourceBank = new and SourceBank(new.bag)
+    if new and sourceBank == nil then
+        ns.Print("bag swap: the dragged bag's inventory is unavailable.")
+        return true
     end
-    local free = {}
-    for _, d in ipairs(FreeSlots(bag, true)) do
-        if not (d.bag == toBag and d.slot == toSlot) then table.insert(free, d) end
+    if target then
+        local carried = SourceBank(target.bag) == false
+        local count = Slots(target.bag)
+        local _, family = C_Container.GetContainerNumFreeSlots(target.bag)
+        local ok, itemFamily, reagent = pcall(function()
+            return C_Item.GetItemFamily(old.link), select(17, C_Item.GetItemInfo(old.link))
+        end)
+        if not carried or not count or target.slot < 1 or target.slot > count or type(family) ~= "number"
+            or not ok or type(itemFamily) ~= "number" or type(reagent) ~= "boolean"
+            or not ns.SwapFits({family=itemFamily, reagent=reagent},
+                {family=family, reagent=target.bag == REAGENT_BAG}) then
+            ns.Print("bag swap: the destination cannot hold the old bag.")
+            return true
+        end
+    end
+    for slot = 1, size do
+        local item = Item(bag, slot)
+        if item == nil then ns.Print("bag swap: an item could not be verified."); return true end
+        if item then table.insert(items, item) end
+    end
+    local free = FreeSlots(bag, true, target)
+    if not free then ns.Print("bag swap: available space could not be verified."); return true end
+    local bankSpace = false
+    for _, slot in ipairs(free) do if slot.bank then bankSpace = true; break end end
+    if bankSpace then
+        for _, item in ipairs(items) do
+            local ok, allowed = pcall(function()
+                return C_Bank.IsItemAllowedInBankType(Enum.BankType.Character,
+                    ItemLocation:CreateFromBagAndSlot(item.bag, item.slot))
+            end)
+            item.bankAllowed = ok and allowed == true
+        end
     end
     local moves, left = ns.PlanBagEmpty(items, free)
-    ClearCursor()
-    if left > 0 then
-        ns.Print("taking the bag off: " .. left .. (left == 1 and " item does not" or " items do not")
-            .. " fit anywhere else" .. ((ns.BankOpen and ns.BankOpen()) and "" or " (at the bank they would go there)")
-            .. ". Make room first.")
+    if left > 0 then ns.Print("bag swap: " .. left .. " item stack(s) do not fit elsewhere."); return true end
+    local bank = sourceBank or nil
+    for _, move in ipairs(moves) do if move.to.bank then bank = Enum.BankType.Character end end
+    local bankSignature = bank and ns.BankDecisionSignature()
+    if bank and not bankSignature then
+        ns.Print("bag swap: the bank tabs could not be verified.")
         return true
     end
-    run = { bag = bag, inv = inv, target = { bag = toBag, slot = toSlot }, phase = "empty", queue = {},
-        moved = moves, time = 0, limit = TIMEOUT + #moves * STEP,
-        oldName = C_Container.GetBagName and C_Container.GetBagName(bag) }
-    for _, m in ipairs(moves) do table.insert(run.queue, m) end
-    driver:SetScript("OnUpdate", OnUpdate)
+    local token = ns.AcquireInventoryAction("swapping a bag")
+    if not token then return true end
+    local ok, err = pcall(function()
+        local dragged = new and CursorIs(new) and CursorBagSlot(new.bag, new.slot)
+            or target and CursorIs(old) and CursorEquipment(inv)
+        if not ns.OwnsInventoryAction(token) then return end
+        if not dragged then
+            ns.ReleaseInventoryAction(token)
+            ns.Print("bag swap: the dragged bag changed; check your cursor.")
+            return
+        end
+        ClearCursor()
+        if not ns.OwnsInventoryAction(token) then return end
+        if Cursor() ~= false or not SameEquipped(old, inv) or (new and not ns.SameSlot(new, new.bag, new.slot)) then
+            ns.ReleaseInventoryAction(token)
+            ns.Print("bag swap: the dragged bag could not be restored; check your cursor.")
+            return
+        end
+        local state = { bag=bag, inv=inv, old=old, new=new, target=target, player=player, character=ns.CharKey(),
+            newAtBank=sourceBank or nil,
+            phase="empty", queue=moves, next=1, banked={}, bank=bank, bankSignature=bankSignature,
+            actionToken=token, clock=0, wait=0, since=0 }
+        if not ns.OwnsInventoryAction(token) then return end
+        run = state
+        driver:SetScript("OnUpdate", OnUpdate)
+    end)
+    if not ok then
+        if run and run.actionToken == token then Stop("the bag swap could not start")
+        else ns.ReleaseInventoryAction(token); ns.Print("bag swap could not start; check your cursor.") end
+        if geterrorhandler then geterrorhandler()(err) end
+    end
     return true
 end
 
--- (owner, 0.1.337: the game says "Can't put non-empty bags in other bags" and takes the bag back
--- before our hooks run) the bag dragged last from one of our bag slots, and the item slot under the
--- mouse when that error comes
-local dragged
-function ns.BagDragged(inv)
-    dragged = inv and { inv = inv, at = GetTime() } or nil
+function ns.SwapBagOnDrop(bag, inv)
+    if not (ns.Full and ns.Full()) or not bag or bag == 0 then return false end
+    if not GetInventoryItemID("player", inv) or not Slots(bag) or Slots(bag) == 0 then return false end
+    local occupied = false
+    for slot = 1, Slots(bag) do if C_Container.GetContainerItemInfo(bag, slot) then occupied = true break end end
+    if not occupied then return false end
+    local loc = CursorLocation()
+    if not (loc and loc.IsBagAndSlot and loc.GetBagAndSlot) then
+        ns.Print("bag swap: the dragged bag's location is unavailable.")
+        return true
+    end
+    local ok, fromBag, fromSlot = pcall(function()
+        if not loc:IsBagAndSlot() then return nil end
+        return loc:GetBagAndSlot()
+    end)
+    if not ok or not fromBag or not fromSlot then
+        ns.Print("bag swap: the dragged bag's location could not be verified.")
+        return true
+    end
+    local info = C_Container.GetContainerItemInfo(fromBag, fromSlot)
+    if not (info and info.itemID and C_Item and C_Item.GetItemInfoInstant) then
+        ns.Print("bag swap: the dragged item's data is unavailable.")
+        return true
+    end
+    local classID = select(6, C_Item.GetItemInfoInstant(info.hyperlink or info.itemID))
+    if not classID then
+        ns.Print("bag swap: the dragged item's type is unavailable.")
+        return true
+    end
+    if classID ~= (Enum.ItemClass and Enum.ItemClass.Container or 1) then return false end
+    local item = Item(fromBag, fromSlot)
+    if not item then
+        ns.Print("bag swap: the dragged bag's identity or data is unavailable.")
+        return true
+    end
+    if not CursorIs(item) or not CursorBagSlot(fromBag, fromSlot) then
+        ns.Print("bag swap: the dragged bag could not be verified.")
+        return true
+    end
+    return Start(bag, inv, item)
 end
 
-local function SlotUnderMouse()
-    local focus
-    if GetMouseFoci then
-        local list = GetMouseFoci()
-        focus = list and list[1]
-    elseif GetMouseFocus then
-        focus = GetMouseFocus()
+function ns.TakeOffBagOnDrop(toBag, toSlot, inv)
+    if not (ns.Full and ns.Full()) or not toBag or not toSlot then return false end
+    local loc = CursorLocation()
+    if not (loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot()) then return false end
+    local cursorInv = loc:GetEquipmentSlot()
+    if inv and inv ~= cursorInv then return false end
+    inv = cursorInv
+    local bag
+    for _, b in ipairs(ns.CarriedBags()) do
+        if b ~= 0 and C_Container.ContainerIDToInventoryID
+            and C_Container.ContainerIDToInventoryID(b) == inv then bag = b end
     end
-    for _ = 1, 3 do
-        if not focus then return nil end
-        if focus.GetBagID and focus.GetID and not focus.GetBankTabID then
-            local ok, bag = pcall(focus.GetBagID, focus)
-            if ok and bag then return bag, focus:GetID() end
-        end
-        focus = focus.GetParent and focus:GetParent()
-    end
+    if not bag or bag == toBag or not Slots(bag) or Slots(bag) == 0
+        or C_Container.GetContainerItemInfo(toBag, toSlot) then return false end
+    local old = Equipped(inv)
+    if type(old) ~= "table" or not CursorIs(old) or not CursorEquipment(inv) then return false end
+    return Start(bag, inv, nil, {bag=toBag, slot=toSlot})
 end
 
-local function BagInBagError(message)
-    if type(message) ~= "string" then return false end
-    if _G.ERR_BAG_IN_BAG and message == _G.ERR_BAG_IN_BAG then return true end
-    return message:lower():find("non%-empty bag") ~= nil
-end
-
-local errors = CreateFrame("Frame")
-errors:RegisterEvent("UI_ERROR_MESSAGE")
-errors:SetScript("OnEvent", function(_, _, _, message)
-    if not BagInBagError(message) then return end
-    local inv
-    if CursorHasItem() and C_Cursor and C_Cursor.GetCursorItem then
-        local loc = C_Cursor.GetCursorItem()
-        if loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot() then inv = loc:GetEquipmentSlot() end
-    end
-    if not inv and dragged and GetTime() - dragged.at < 10 then inv = dragged.inv end
-    local bag, slot = SlotUnderMouse()
-    if inv and bag and ns.TakeOffBagOnDrop(bag, slot, inv) then
-        dragged = nil
-        if UIErrorsFrame and UIErrorsFrame.Clear then UIErrorsFrame:Clear() end
-    end
+driver:RegisterEvent("BANKFRAME_CLOSED")
+driver:RegisterEvent("PLAYER_REGEN_DISABLED")
+driver:SetScript("OnEvent", function(_, event)
+    if not run then return end
+    if event == "PLAYER_REGEN_DISABLED" then Stop("combat started")
+    elseif event == "BANKFRAME_CLOSED" and run.bank then Stop("the bank closed") end
 end)
 
 function ns.BagSwapBusy() return run ~= nil end

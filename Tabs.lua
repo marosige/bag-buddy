@@ -1,7 +1,7 @@
 --[[
 Bag Buddy - the Bag Buddy window is windows of the same size joined by icon tabs down the right side,
 like the game's own side tabs: Clean Up, Packing (only when Bag Buddy runs the bags), Settings. The
-pockets are only at the bank (owner, 0.1.245: Bank Buddy). A tab hides this window and opens the other one
+lists are in live and remembered Bank Buddy views. A tab hides this window and opens the other one
 in the same place.
 ]]
 

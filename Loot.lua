@@ -4,8 +4,8 @@ no room for, a small window beside it offers a swap: on the left what the mob ha
 you would throw away for it (your cheapest things: quest items you surely don't need, then junk, then
 what you would sell, then what belongs in the bank; never anything you keep, and nothing rare).
 The best choice is ticked: an item goes for loot that is worth more, a quest item always. Untick a
-loot row and the right side follows (loot one, throw one, skip the rest). "Swap" throws the ticked
-ones' partners away and loots them; nothing happens without the press. No rules: you think there.
+loot row and the right side follows (loot one, throw one, skip the rest). "Delete and loot" processes
+the selected pairs in order; a deletion cannot be undone and loot may still fail.
 ]]
 
 local ADDON, ns = ...
@@ -30,8 +30,9 @@ function ns.LootFit(loot, space)
     for _, l in ipairs(loot) do
         local count = l.count or 1
         -- first onto stacks you have
-        local onto = math.min(room[l.itemID] or 0, count)
-        room[l.itemID] = (room[l.itemID] or 0) - onto
+        local key = l.link or l.itemID
+        local onto = math.min(room[key] or 0, count)
+        room[key] = (room[key] or 0) - onto
         count = count - onto
         while count > 0 do
             -- a special bag of its kind (quiver, soul bag, ...), the reagent bag, then any bag
@@ -50,7 +51,7 @@ function ns.LootFit(loot, space)
             end
             -- a new stack takes up to its size, the rest of it fills the next slot
             local stack = math.max(l.maxStack or 1, 1)
-            room[l.itemID] = (room[l.itemID] or 0) + math.max(stack - count, 0)
+            room[key] = (room[key] or 0) + math.max(stack - count, 0)
             count = count - stack
         end
         if count > 0 then table.insert(out, l) end
@@ -95,17 +96,19 @@ end
 ---------------------------------------------------------------------------
 
 local function MaxStack(itemID)
-    return (C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(itemID))
-        or select(8, C_Item.GetItemInfo(itemID)) or 1
+    local size = (C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(itemID))
+        or select(8, C_Item.GetItemInfo(itemID))
+    if type(size) == "number" and size > 0 then return size end
 end
 
 local function Space()
     local space = { free = 0, reagent = 0, special = {}, room = {} }
     for bag = 0, REAGENT_BAG do
-        local n = C_Container.GetContainerNumSlots(bag) or 0
+        local n = C_Container.GetContainerNumSlots(bag)
+        if type(n) ~= "number" then return nil end
         if n > 0 then
             local free, family = C_Container.GetContainerNumFreeSlots(bag)
-            free = free or 0
+            if type(free) ~= "number" or type(family) ~= "number" then return nil end
             if bag == REAGENT_BAG then
                 space.reagent = free
             elseif family and family ~= 0 then
@@ -115,9 +118,14 @@ local function Space()
             end
             for slot = 1, n do
                 local info = C_Container.GetContainerItemInfo(bag, slot)
-                if info and info.itemID then
-                    local left = MaxStack(info.itemID) - (info.stackCount or 1)
-                    if left > 0 then space.room[info.itemID] = (space.room[info.itemID] or 0) + left end
+                if info then
+                    if not info.itemID then return nil end
+                    local max = MaxStack(info.itemID)
+                    if not max or type(info.stackCount) ~= "number" or info.stackCount < 1
+                        or type(info.hyperlink) ~= "string" or info.hyperlink == "" then return nil end
+                    if info.isLocked then return nil end
+                    local left = max - info.stackCount
+                    if left > 0 then space.room[info.hyperlink] = (space.room[info.hyperlink] or 0) + left end
                 end
             end
         end
@@ -131,57 +139,112 @@ local function LootValue(itemID, count)
     return math.max(price, ah or 0) * (count or 1)
 end
 
+local function LootFacts(itemID)
+    if not (C_Item.GetItemFamily and C_Item.GetItemInfo) then return nil end
+    local ok, family, reagent = pcall(function()
+        return C_Item.GetItemFamily(itemID), select(17, C_Item.GetItemInfo(itemID))
+    end)
+    if not ok or type(family) ~= "number" or type(reagent) ~= "boolean"
+        or (family ~= 0 and not (bit and bit.band)) then return nil end
+    return family, reagent
+end
+
 local function LootItems()
-    local loot = {}
+    local loot, unreadable = {}, false
     for slot = 1, (GetNumLootItems() or 0) do
         if GetLootSlotType(slot) == LOOT_ITEM then
             local texture, name, quantity, currencyID, quality, locked, isQuestItem = GetLootSlotInfo(slot)
             local link = GetLootSlotLink(slot)
             local itemID = link and C_Item.GetItemInfoInstant(link)
-            if itemID and not locked and not currencyID then
+            local maxStack = itemID and MaxStack(itemID)
+            local family, reagent
+            if itemID then family, reagent = LootFacts(itemID) end
+            if itemID and type(link) == "string" and type(quantity) == "number" and quantity > 0
+                and maxStack and maxStack > 0 and family ~= nil and reagent ~= nil and not locked and not currencyID then
                 table.insert(loot, {
                     slot = slot, itemID = itemID, link = link, name = name, icon = texture,
                     count = quantity or 1, quality = quality, quest = isQuestItem or false,
-                    maxStack = MaxStack(itemID),
-                    family = C_Item.GetItemFamily and C_Item.GetItemFamily(itemID) or 0,
-                    reagent = select(17, C_Item.GetItemInfo(itemID)) or false,
+                    maxStack = maxStack,
+                    family = family, reagent = reagent,
                     value = LootValue(itemID, quantity),
                 })
+            elseif not currencyID then
+                unreadable = true
             end
         end
     end
-    return loot
+    return loot, unreadable
 end
 
 -- your cheapest things, cheapest first (the Clean Up window's sure quest items, then Make Room's order)
 local function Candidates()
-    local list, seen = {}, {}
+    local list, seen, unavailable = {}, {}, 0
     local function Add(e, sure)
         local key = e.bag .. ":" .. e.slot
         if seen[key] or (e.quality or 1) > MAX_THROW_QUALITY then return end
+        local snapshot = ns.VendorSnapshot and ns.VendorSnapshot(e, true)
+        if not snapshot then unavailable = unavailable + 1; return end
         seen[key] = true
-        table.insert(list, {
-            bag = e.bag, slot = e.slot, itemID = e.itemID, link = e.link, icon = e.icon,
-            count = e.count or 1, quality = e.quality, value = e.value or e.sell or 0,
-            reason = e.reason, sure = sure,
-        })
+        snapshot.reason, snapshot.sure = e.reason, sure
+        table.insert(list, snapshot)
     end
     local ok, quests = pcall(ns.FindUnneeded)
     for _, e in ipairs(ok and quests or {}) do
         if e.confidence == "high" then Add(e, true) end
     end
     local ok2, room = pcall(ns.FindRoom)
+    if not ok or not ok2 then return {}, unavailable, true end
     for _, e in ipairs(ok2 and room or {}) do Add(e, false) end
-    return list
+    return list, unavailable
 end
 
 ---------------------------------------------------------------------------
 -- The window beside the loot window: a row per loot without room, Swap / Cancel
 ---------------------------------------------------------------------------
 
-local ROW_H, WIDTH = 44, 460
-local window, rows, cands = nil, {}, {}
+local ROW_H, WIDTH, MAX_ROWS = 44, 460, 6
+local window, rows, cands, unavailable = nil, {}, {}, 0
 local dismissed = false   -- Cancel: not again until the next loot window
+local reviewed = false
+local reportedUnreadable = false
+
+local function ReportUnreadable()
+    if reportedUnreadable then return end
+    reportedUnreadable = true
+    ns.Print("some loot or bag information could not be verified; review it again before deleting anything.")
+end
+
+local function SameCandidate(a, b)
+    return a and b and a.guid == b.guid and a.character == b.character and a.player == b.player
+        and a.bag == b.bag and a.slot == b.slot
+        and a.itemID == b.itemID and a.link == b.link and a.count == b.count
+        and a.place == b.place and a.sellTo == b.sellTo and a.yours == b.yours and a.active == b.active
+end
+
+local function PreserveSelection(previous, fresh, candidates)
+    local old = {}
+    for _, row in ipairs(previous) do
+        local l = row.loot
+        old[l.slot .. ":" .. l.link .. ":" .. l.count] = row
+    end
+    for _, row in ipairs(fresh) do
+        local l = row.loot
+        local prior = old[l.slot .. ":" .. l.link .. ":" .. l.count]
+        row.prior = prior
+        row.ticked = prior and prior.ticked or false
+    end
+    local changed
+    repeat
+        changed = false
+        ns.AssignSwap(fresh, candidates)
+        for _, row in ipairs(fresh) do
+            if row.ticked and not SameCandidate(row.prior.throw, row.throw) then
+                row.ticked, changed = false, true
+            end
+        end
+    until not changed
+    for _, row in ipairs(fresh) do row.prior = nil end
+end
 
 local function Half(row, x)
     local icon = ns.UI.ItemIcon(row, 32)
@@ -189,15 +252,15 @@ local function Half(row, x)
     row:Track(icon)
     local name = ns.UI.Text(row, "GameFontHighlightSmall")
     name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 6, -1)
-    name:SetWidth(150)
+    name:SetWidth(x > 200 and 126 or 150)
     local line = ns.UI.Text(row, "GameFontDisableSmall")
     line:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
-    line:SetWidth(150)
+    line:SetWidth(x > 200 and 126 or 150)
     return icon, name, line
 end
 
 local function BuildRow(i)
-    local row = ns.UI.Row(window.body, ROW_H)
+    local row = ns.UI.Row(window.content, ROW_H)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
     row:SetPoint("RIGHT")
     row.check = ns.UI.Checkbox(row)
@@ -210,11 +273,12 @@ local function BuildRow(i)
     row.arrow:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
     row.throwIcon, row.throwName, row.throwLine = Half(row, 250)
     row.check:SetScript("OnClick", function(self)
+        if window.busy then self:SetChecked(row.data and row.data.ticked); return end
         if row.data then row.data.ticked = self:GetChecked() and true or false end
         ns.AssignSwap(rows, cands)
         ns.RefreshLootSwap(true)
     end)
-    row:SetScript("OnClick", function() row.check:Click() end)
+    row:SetScript("OnClick", function() if not window.busy then row.check:Click() end end)
     ns.UI.Tooltip(row.lootIcon, function(tip)
         if row.data then tip:SetLootItem(row.data.loot.slot) end
     end)
@@ -245,7 +309,7 @@ local function Fill(row, data)
     row:Show()
 end
 
-local Swap   -- (below)
+local Swap, Stop   -- (below)
 
 local function Close()
     if not window then return end
@@ -255,7 +319,10 @@ local function Close()
 end
 
 local function CreateWindow()
-    local f = ns.UI.Window("BagBuddyLootSwap", "Bags Full", WIDTH, 140)
+    local f = ns.UI.Companion("BagBuddyLootSwap", "Bags Full", WIDTH, 200, LootFrame, function()
+        if window and not window.auto then dismissed = true end
+        if Stop then Stop() end
+    end)
     window = f
     f.question = ns.UI.Text(f, "GameFontHighlight")
     f.question:SetPoint("TOPLEFT", 64, -34)
@@ -267,29 +334,51 @@ local function CreateWindow()
     f.right = ns.UI.Text(f, "GameFontNormalSmall")
     f.right:SetPoint("TOPLEFT", 268, -64)
     f.right:SetText("Throw away")
-    f.body = CreateFrame("Frame", nil, f)
-    f.body:SetPoint("TOPLEFT", 12, -80)
-    f.body:SetPoint("RIGHT", -12, 0)
+    f.scroll = ns.UI.Scroll(f, WIDTH - 38)
+    f.scroll:SetPoint("TOPLEFT", 12, -80)
+    f.scroll:SetPoint("BOTTOMRIGHT", -22, 42)
+    f.scroll:EnableMouseWheel(true)
+    f.scroll:SetScript("OnMouseWheel", function(self, delta)
+        local offset = (tonumber((self:GetVerticalScroll())) or 0) - delta * ROW_H
+        local range = tonumber((self:GetVerticalScrollRange())) or 0
+        self:SetVerticalScroll(math.max(0, math.min(range, offset)))
+    end)
+    f.content = f.scroll.content
     f.rowFrames = {}
-    f.swap = ns.UI.Button(f, "Swap", 110, 22)
+    f.swap = ns.UI.Button(f, "Delete and loot", 150, 22)
     f.swap:SetPoint("BOTTOMRIGHT", -130, 12)
     f.swap:SetScript("OnClick", function() Swap() end)
     f.cancel = ns.UI.Button(f, CANCEL or "Cancel", 110, 22)
     f.cancel:SetPoint("BOTTOMRIGHT", -14, 12)
     f.cancel:SetScript("OnClick", function() dismissed = true; f:Hide() end)
-    -- (Esc counts as Cancel; our own hiding does not)
-    f:SetScript("OnHide", function() if not f.auto then dismissed = true end end)
     return f
+end
+
+local function WindowHeight(frame, count)
+    local parentScale = tonumber((UIParent:GetEffectiveScale())) or 1
+    if parentScale <= 0 then parentScale = 1 end
+    local scale = (tonumber((frame:GetEffectiveScale())) or 1) / parentScale
+    if scale <= 0 then scale = 1 end
+    local available = math.max(0, (tonumber((UIParent:GetHeight())) or 600) - 16) / scale
+    return math.min(available, 124 + math.min(count, MAX_ROWS) * ROW_H)
 end
 
 -- keep = only redraw (a tick changed), else read the loot and the bags again
 function ns.RefreshLootSwap(keep)
     if not keep then
-        if dismissed or (window and window.busy) then return end
-        local need = ns.LootFit(LootItems(), Space())
+        if dismissed or not LootFrame or not LootFrame:IsShown() or (window and window.busy) then return end
+        local space = Space()
+        if not space then ReportUnreadable(); return Close() end
+        local loot, unreadable = LootItems()
+        if unreadable then ReportUnreadable() end
+        local need = ns.LootFit(loot, space)
         if #need == 0 then return Close() end
-        cands = Candidates()
-        rows = ns.PlanSwap(need, cands)
+        local failed
+        cands, unavailable, failed = Candidates()
+        if failed then ReportUnreadable() end
+        local fresh = ns.PlanSwap(need, cands)
+        if reviewed then PreserveSelection(rows, fresh, cands) end
+        rows = fresh
     end
     if not window then
         local ok, err = pcall(CreateWindow)
@@ -307,79 +396,233 @@ function ns.RefreshLootSwap(keep)
     local n = 0
     for _, r in ipairs(rows) do if r.ticked then n = n + 1 end end
     -- one item: the question says it all
-    local first = rows[1]
-    if #rows == 1 and first.throw then
-        window.question:SetText("Swap it for " .. (first.throw.link or "your cheapest item") .. "?")
-    elseif #cands == 0 then
-        window.question:SetText("No room, and nothing to throw away.")
+    if #cands == 0 then
+        window.question:SetText(unavailable > 0 and "No verified items can be swapped."
+            or "No room, and nothing to throw away.")
     else
-        window.question:SetText(#rows == 1 and "No room for this." or ("No room for " .. #rows .. " items."))
+        window.question:SetText("Permanently deletes selected items. Loot is not guaranteed.")
     end
-    window.swap:SetText(n > 1 and ("Swap (" .. n .. ")") or "Swap")
+    window.swap:SetText(n > 1 and ("Delete and loot (" .. n .. ")") or "Delete and loot")
     window.swap:SetEnabled(n > 0)
-    window:SetHeight(80 + #rows * ROW_H + 44)
-    window:ClearAllPoints()
-    if LootFrame and LootFrame:IsShown() then
-        window:SetPoint("TOPLEFT", LootFrame, "TOPRIGHT", 8, 0)
-    else
-        window:SetPoint("CENTER")
-    end
+    window.content:SetHeight(math.max(1, #rows * ROW_H))
+    window:SetHeight(WindowHeight(window, #rows))
+    if not window:Place() then return end
     window:Show()
+    reviewed = true
 end
 
 ---------------------------------------------------------------------------
--- The swap: throw the partners away one by one, then loot
+-- Each deletion and loot must be observed before the next pair starts.
 ---------------------------------------------------------------------------
 
 local runner = CreateFrame("Frame")
+local run
+local TIMEOUT = 8
+local lootSession = 0
 
-local function Stop()
-    runner:SetScript("OnUpdate", nil)
+Stop = function()
+    local old = run
+    run = nil
+    local stopped, err = pcall(runner.SetScript, runner, "OnUpdate", nil)
     if window then window.busy = nil end
-    Close()
+    if old then ns.ReleaseInventoryAction(old.actionToken) end
+    if not stopped then
+        ns.Print("the loot update could not be stopped; check your inventory.")
+        if geterrorhandler then pcall(geterrorhandler(), err) end
+    end
+end
+
+local function Abort()
+    dismissed = true
+    Stop()
+    ns.Print("the loot swap stopped; check your bags and loot before trying again.")
+    if not run then Close() end
+end
+
+local function DialogOpen()
+    for i = 1, (STATICPOPUP_NUMDIALOGS or 4) do
+        local dialog = _G["StaticPopup" .. i]
+        if dialog and dialog.IsShown and dialog:IsShown() then return true end
+    end
+    return false
+end
+
+local function LootMatches(loot)
+    if not loot or GetLootSlotType(loot.slot) ~= LOOT_ITEM or GetLootSlotLink(loot.slot) ~= loot.link then return false end
+    local _, _, quantity, currencyID, _, locked = GetLootSlotInfo(loot.slot)
+    return not locked and not currencyID and type(quantity) == "number" and quantity == loot.count
+end
+
+local function RefreshLootFacts(loot)
+    local family, reagent = LootFacts(loot.itemID)
+    if family == nil or reagent == nil then return false end
+    loot.family, loot.reagent = family, reagent
+    return true
+end
+
+local function PlayerIdentity()
+    if not UnitGUID or not ns.CharKey then return nil end
+    local ok, guid = pcall(UnitGUID, "player")
+    local keyOK, key = pcall(ns.CharKey)
+    if not ok or type(guid) ~= "string" or guid == ""
+        or not keyOK or type(key) ~= "string" or key == "" then return nil end
+    return guid, key
+end
+
+local function DeletedStackAbsent(t)
+    if not ns.SlotIdentity or type(t.guid) ~= "string" or t.guid == "" then return nil end
+    for bag = 0, REAGENT_BAG do
+        local n = C_Container.GetContainerNumSlots(bag)
+        if type(n) ~= "number" then return nil end
+        for slot = 1, n do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info then
+                local ok, identity = pcall(ns.SlotIdentity, bag, slot)
+                if not ok or type(identity) ~= "table" or type(identity.guid) ~= "string"
+                    or identity.guid == "" then return nil end
+                if identity.guid == t.guid then
+                    if bag ~= t.bag or slot ~= t.slot then return false end
+                    return nil
+                end
+                if bag == t.bag and slot == t.slot then return nil end
+            end
+        end
+    end
+    return true
+end
+
+local function CountLink(link)
+    local count = 0
+    for bag = 0, REAGENT_BAG do
+        local n = C_Container.GetContainerNumSlots(bag)
+        if type(n) ~= "number" then return nil end
+        for slot = 1, n do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info then
+                if type(info.hyperlink) ~= "string" or info.hyperlink == ""
+                    or type(info.stackCount) ~= "number" or info.stackCount < 1 then return nil end
+                if info.hyperlink == link then count = count + info.stackCount end
+            end
+        end
+    end
+    return count
+end
+
+-- Simulate exactly the slot that would be freed, including the lost partial stack.
+local function FitsAfterDelete(loot, t, space)
+    local max = MaxStack(t.itemID)
+    local _, family = C_Container.GetContainerNumFreeSlots(t.bag)
+    if not max or type(family) ~= "number" then return false end
+    local remaining = math.max(max - t.count, 0)
+    space.room[t.link] = math.max((space.room[t.link] or 0) - remaining, 0)
+    if t.bag == REAGENT_BAG then
+        space.reagent = space.reagent + 1
+    elseif family ~= 0 then
+        space.special[family] = (space.special[family] or 0) + 1
+    else
+        space.free = space.free + 1
+    end
+    return #ns.LootFit({ loot }, space) == 0
+end
+
+local function StartLoot(loot)
+    local active = run
+    local matches = LootMatches(loot) and RefreshLootFacts(loot)
+    if run ~= active then return end
+    if not matches then return Abort() end
+    local space = Space()
+    if run ~= active then return end
+    if not space or #ns.LootFit({ loot }, space) ~= 0 then return Abort() end
+    local before = CountLink(loot.link)
+    if not before then return Abort() end
+    if run ~= active then return end
+    run.phase, run.elapsed, run.before, run.cleared = "loot", 0, before, false
+    LootSlot(loot.slot)
+    if run == active and DialogOpen() then Abort() end
 end
 
 Swap = function()
-    local throws, loots = {}, {}
+    if run or not window or not LootFrame or not LootFrame:IsShown() then return end
+    local player, character = PlayerIdentity()
+    if not player then return Abort() end
+    local selected = {}
     for _, r in ipairs(rows) do
         if r.ticked and r.throw then
-            table.insert(throws, r.throw)
-            table.insert(loots, r.loot.slot)
+            table.insert(selected, { loot = r.loot, throw = r.throw })
         end
     end
-    if #throws == 0 then return end
+    if #selected == 0 then return end
+    local actionToken = ns.AcquireInventoryAction("swapping loot")
+    if not actionToken then return end
+    run = { pairs = selected, index = 1, phase = "next", elapsed = 0,
+        player = player, character = character, session = lootSession, actionToken = actionToken }
+    local active = run
+    local started, startError = pcall(function()
     window.busy = true
     window.swap:SetEnabled(false)
-    local acc, wait = 0, 0
+    if run ~= active then return end
     runner:SetScript("OnUpdate", function(_, elapsed)
-        acc = acc + elapsed
-        if acc < 0.25 then return end
-        acc = 0
-        if GetNumLootItems() == 0 then return Stop() end   -- (the loot window closed)
-        local t = throws[1]
-        if t then
-            -- only what is still in that slot
-            local info = C_Container.GetContainerItemInfo(t.bag, t.slot)
-            if info and info.itemID == t.itemID and not info.isLocked and not CursorHasItem() then
-                C_Container.PickupContainerItem(t.bag, t.slot)
-                if CursorHasItem() then DeleteCursorItem() end
-                table.remove(throws, 1)
-            elseif not info or info.itemID ~= t.itemID then
-                table.remove(throws, 1)   -- (gone already)
-            end
+        if run ~= active then return end
+        local ok, err = pcall(function()
+        if not LootFrame or not LootFrame:IsShown() then
+            dismissed = true
+            Stop()
+            if not run then Close() end
             return
         end
-        -- the slots are free once the server says so
-        wait = wait + 1
-        if wait < 2 then return end
-        local slot = table.remove(loots, 1)
-        if slot then
-            LootSlot(slot)
-        else
-            dismissed = true   -- (what you left unticked stays left)
-            return Stop()
+        local playerNow, characterNow = PlayerIdentity()
+        if playerNow ~= run.player or characterNow ~= run.character or run.session ~= lootSession then return Abort() end
+        if InCombatLockdown() or DialogOpen() or not ns.CursorEmpty() then return Abort() end
+        run.elapsed = run.elapsed + elapsed
+        if run.elapsed > TIMEOUT then return Abort() end
+        local pair = run.pairs[run.index]
+        if not pair then dismissed = true; Stop(); if not run then Close() end; return end
+        local loot, t = pair.loot, pair.throw
+        if run.phase == "next" then
+            if not LootMatches(loot) or not RefreshLootFacts(loot) then return Abort() end
+            local space = Space()
+            if not space then return Abort() end
+            if #ns.LootFit({ loot }, space) == 0 then return StartLoot(loot) end
+            ns.MarkDirty()
+            if not (ns.VendorMatches and ns.VendorMatches(t))
+                or not ns.CheckedQuestInUse
+                or ns.CheckedQuestInUse(t.bag, t.slot, t.itemID, t.name) ~= false then return Abort() end
+            if not FitsAfterDelete(loot, t, space) then return Abort() end
+            if run ~= active then return end
+            C_Container.PickupContainerItem(t.bag, t.slot)
+            if run ~= active then return end
+            local picked = ns.CursorFromSlot(t, t.bag, t.slot)
+            if run ~= active then return end
+            if not picked then return Abort() end
+            if run ~= active then return end
+            run.phase, run.elapsed, run.bagUpdated = "delete", 0, false
+            DeleteCursorItem()
+            if run == active and DialogOpen() then return Abort() end
+        elseif run.phase == "delete" then
+            if not LootMatches(loot) or not RefreshLootFacts(loot) then return Abort() end
+            if run.bagUpdated then
+                if DeletedStackAbsent(t) ~= true then return Abort() end
+                local space = Space()
+                if not space or #ns.LootFit({ loot }, space) ~= 0 then return Abort() end
+                StartLoot(loot)
+            end
+        elseif run.phase == "loot" and run.cleared then
+            local count = CountLink(loot.link)
+            if count and count >= run.before + loot.count then
+                run.index, run.phase, run.elapsed = run.index + 1, "next", 0
+            end
+        end
+        end)
+        if not ok then
+            if run == active then Abort() end
+            if geterrorhandler then geterrorhandler()(err) end
         end
     end)
+    end)
+    if not started then
+        if run == active then Abort() end
+        if geterrorhandler then geterrorhandler()(startError) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -391,14 +634,33 @@ events:RegisterEvent("LOOT_OPENED")
 events:RegisterEvent("LOOT_SLOT_CLEARED")
 events:RegisterEvent("LOOT_CLOSED")
 events:RegisterEvent("BAG_UPDATE_DELAYED")
-events:SetScript("OnEvent", function(_, event)
+events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+events:SetScript("OnEvent", function(_, event, ...)
     if not ns.db then return end
     if event == "LOOT_OPENED" then
+        if run then Abort() end
+        lootSession = lootSession + 1
+        local session = lootSession
         dismissed = false
+        reviewed = false
+        reportedUnreadable = false
         ns.RefreshLootSwap()
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0, function()
+                if session == lootSession then ns.RefreshLootSwap() end
+            end)
+        end
     elseif event == "LOOT_CLOSED" then
+        lootSession = lootSession + 1
+        dismissed = true
         Stop()
-        dismissed = false
+        Close()
+    elseif run then
+        if event == "BAG_UPDATE_DELAYED" and run.phase == "delete" then run.bagUpdated = true end
+        if event == "LOOT_SLOT_CLEARED" and run.phase == "loot" then
+            local slot = select(1, ...)
+            if slot == run.pairs[run.index].loot.slot then run.cleared = true end
+        end
     elseif GetNumLootItems and (GetNumLootItems() or 0) > 0 then
         ns.RefreshLootSwap()
     end

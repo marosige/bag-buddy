@@ -10,7 +10,7 @@ and the bank's search box over its items.
   and go round again while anything moved.
   After a sell run or a Crafting pack your Hearthstone, camp things, tools and active quest items lie
   at the top left of the bank.
-Items are only moved into empty slots, never sold or deleted. What
+Items move into empty slots or by checked swaps, never sold or deleted. What
 Bag Buddy has no rule for ("Leave where it is") is never moved, except that Selling parks it in the
 bank and the next pack brings it back (owner, 0.1.340).
 ]]
@@ -30,7 +30,7 @@ local STEPS = { "swap", 1, 2 }
 local ROUNDS = 3
 
 -- (owner, 0.1.340) what Selling put away from the bags that Bag Buddy otherwise leaves where it is:
--- { [itemID] = true } per character, taken back out by the next pack
+-- Exact stack identities are kept per character; old item-ID-only records are not sufficient.
 function ns.Parked()
     local db = ns.db
     db.parked = db.parked or {}
@@ -39,11 +39,14 @@ function ns.Parked()
     return db.parked[key]
 end
 
-local function Moved(e, action)
+local function Moved(e, identity, action)
     if e.place ~= "stay" then return end
     local parked = ns.Parked()
-    if not e.inBank and action == "sell" then parked[e.itemID] = true
-    elseif e.inBank and e.parked then parked[e.itemID] = nil end
+    if not e.inBank and action == "sell" then
+        parked[identity.guid] = { link = identity.link, count = identity.count }
+    elseif e.inBank and e.parked then
+        parked[identity.guid] = nil
+    end
 end
 
 -- a sell run instead of Pack Bags (this visit only; Bank Buddy's picker)
@@ -85,7 +88,7 @@ function ns.PlanPack(phase, items, room, mode)
         elseif phase == "fetch" then
             go = e.inBank and e.place == "sell"
         end
-        if go and not e.refused then table.insert(list, e) end
+        if go and not e.refused and not e.decisionOnly then table.insert(list, e) end
     end
     -- what matters most first: the loadout's groups in order; for a sell run, auction items first
     table.sort(list, function(a, b)
@@ -114,8 +117,34 @@ function ns.PlanSwaps(action, items, mode)
     for _, e in ipairs(ns.PlanPack(phases[2], items, ENDLESS, mode)) do
         if e.plain ~= false then table.insert(out, e) end
     end
-    local pairs_ = {}
-    for i = 1, math.min(#into, #out) do pairs_[i] = { into[i], out[i] } end
+    local pairs_, used, assigned = {}, {}, {}
+    local function Compatible(a, b)
+        return a.itemID ~= b.itemID
+    end
+    local function Match(a, seen)
+        for i, b in ipairs(out) do
+            if not seen[i] and not assigned[i] and Compatible(a, b) then
+                seen[i], assigned[i] = true, a
+                return true
+            end
+        end
+        for i, b in ipairs(out) do
+            if not seen[i] and Compatible(a, b) then
+                seen[i] = true
+                if Match(assigned[i], seen) then
+                    assigned[i] = a
+                    return true
+                end
+            end
+        end
+    end
+    for _, a in ipairs(into) do Match(a, {}) end
+    for i, b in ipairs(out) do
+        if assigned[i] then
+            used[i] = true
+            table.insert(pairs_, { assigned[i], b })
+        end
+    end
     -- Pack Bags with full bags: what you only take along to get rid of makes way for what the
     -- loadout carries, still in the bank
     if action == "pack" and #out > #into then
@@ -123,18 +152,22 @@ function ns.PlanSwaps(action, items, mode)
         for _, e in ipairs(into) do going[e] = true end
         for _, e in ipairs(items) do
             local rubbish = e.discard or (e.place == "sell" and e.sellTo ~= "ah")
-            if not e.inBank and rubbish and not going[e] and e.plain ~= false and not e.refused then
+            if not e.inBank and rubbish and not going[e] and e.plain ~= false and not e.refused and not e.decisionOnly then
                 table.insert(spare, e)
             end
         end
         local n = #pairs_
-        for i = #into + 1, #out do
+        for i = 1, #out do
             local wanted = out[i]
-            if wanted.discard or (wanted.place == "sell" and wanted.sellTo ~= "ah") then break end
-            local give = table.remove(spare)
-            if not give then break end
-            n = n + 1
-            pairs_[n] = { give, wanted }
+            if not used[i] and not (wanted.discard or (wanted.place == "sell" and wanted.sellTo ~= "ah")) then
+                for j = #spare, 1, -1 do
+                    if Compatible(spare[j], wanted) then
+                        n = n + 1
+                        pairs_[n] = { table.remove(spare, j), wanted }
+                        break
+                    end
+                end
+            end
         end
     end
     return pairs_
@@ -146,23 +179,32 @@ end
 
 -- every item of the bags and of this bank, decided together, and the empty slots of both sides
 local function Read(bankType)
-    local entries, empty = {}, { [false] = {}, [true] = {} }
-    local total = 0
+    local entries, status = ns.DecisionEntries()
+    if not status[bankType] then error("the active bank could not be read completely") end
+    local empty = { [false] = {}, [true] = {} }
+    local total, bySlot = 0, {}
+    for _, e in ipairs(entries) do
+        if not e.decisionBankType or e.bankLive then bySlot[e.bag .. ":" .. e.slot] = e end
+        e.inBank = e.decisionBankType ~= nil
+        e.decisionOnly = e.inBank and (not e.bankLive or e.decisionBankType ~= bankType) or nil
+    end
     for _, side in ipairs({ { false, ns.CarriedBags() }, { true, ns.BankBags(bankType) } }) do
         local bank, bags = side[1], side[2]
         for _, bag in ipairs(bags) do
-            local size = C_Container.GetContainerNumSlots(bag) or 0
+            local size = C_Container.GetContainerNumSlots(bag)
             local _, family = C_Container.GetContainerNumFreeSlots(bag)
+            if type(size) ~= "number" or size < 0 or type(family) ~= "number" then
+                error("a bag's capacity or family could not be read")
+            end
             -- quivers, herb bags, the reagent bag: nothing is put into them here
-            local plain = (family or 0) == 0 and (bank or bag <= (NUM_BAG_SLOTS or 4))
+            local plain = family == 0 and (bank or bag <= (NUM_BAG_SLOTS or 4))
             if not bank and plain then total = total + size end
             for slot = 1, size do
                 do
-                    local e = ns.ReadEntry(bag, slot)
+                    local e = bySlot[bag .. ":" .. slot]
                     if e then
                         e.inBank = bank
                         e.plain = plain
-                        table.insert(entries, e)
                     elseif plain then
                         table.insert(empty[bank], { bag = bag, slot = slot })
                     end
@@ -173,33 +215,75 @@ local function Read(bankType)
     ns.Decide(entries, ns.Context())
     local discard = ns.DiscardSet()
     local parked = ns.Parked()
+    local hasParked = next(parked) ~= nil
     for _, e in ipairs(entries) do
         e.discard = discard[e.itemID]
-        e.parked = e.inBank and parked[e.itemID] or nil
+        local identity
+        if hasParked and e.inBank and not e.decisionOnly then
+            identity = ns.SlotIdentity(e.bag, e.slot)
+            if not identity then error("a bank item's identity could not be verified") end
+        end
+        local saved = identity and parked[identity.guid]
+        e.parked = saved and saved.link == identity.link and saved.count == identity.count or nil
+        e.parkedGUID = e.parked and identity.guid or nil
         e.active = (e.quest and not e.discard and ns.QuestInUse
             and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
     end
     -- the warband bank takes only items that are not bound to you
-    if C_Bank and C_Bank.IsItemAllowedInBankType and ItemLocation then
-        for _, e in ipairs(entries) do
-            if not e.inBank then
-                local ok, allowed = pcall(C_Bank.IsItemAllowedInBankType, bankType,
-                    ItemLocation:CreateFromBagAndSlot(e.bag, e.slot))
-                e.refused = ok and allowed == false
+    for _, e in ipairs(entries) do
+        if not e.inBank then
+            if C_Bank and C_Bank.IsItemAllowedInBankType and ItemLocation and ItemLocation.CreateFromBagAndSlot then
+                local ok, allowed = pcall(function()
+                    return C_Bank.IsItemAllowedInBankType(bankType,
+                        ItemLocation:CreateFromBagAndSlot(e.bag, e.slot))
+                end)
+                e.refused = not ok or allowed ~= true
+            else
+                e.refused = true
             end
         end
     end
     return entries, empty, total
 end
 
+local function Remaining(entries, action, mode)
+    local refused = {}
+    for _, e in ipairs(entries) do
+        refused[e] = e.refused
+        e.refused = nil
+    end
+    local phases = PHASES[action]
+    local remaining = #ns.PlanPack(phases[1], entries, ENDLESS, mode)
+        + #ns.PlanPack(phases[2], entries, ENDLESS, mode)
+    for _, e in ipairs(entries) do e.refused = refused[e] end
+    return remaining
+end
+
+local function ParkedRemaining(action, entries, moved)
+    if action ~= "pack" then return false end
+    local returned = {}
+    for _, e in ipairs(entries) do
+        if e.parkedGUID and moved and moved[e] and not e.inBank then returned[e.parkedGUID] = true end
+    end
+    for guid, record in pairs(ns.Parked()) do
+        if type(guid) == "string" and type(record) == "table" and not returned[guid] then return true end
+    end
+    return false
+end
+
 local run
 local driver = CreateFrame("Frame")
 
 local function Stop(why)
-    driver:SetScript("OnUpdate", nil)
+    local old = run
     run = nil
+    local stopped, err = pcall(driver.SetScript, driver, "OnUpdate", nil)
+    if old then ns.ReleaseInventoryAction(old.actionToken) end
+    if not stopped then
+        ns.Print("the packing update could not be stopped; check your inventory.")
+        if geterrorhandler then pcall(geterrorhandler(), err) end
+    end
     if why then
-        ClearCursor()
         ns.Print("packing stopped: " .. why)
     end
 end
@@ -213,32 +297,48 @@ end
 
 local function Done()
     local action, bankType, out, back = run.action, run.bankType, run.out, run.back
+    local mode, owner = run.mode, ns.CharKey()
+    local entries = Read(bankType)
+    local remaining = Remaining(entries, action, mode)
+    if remaining > 0 then
+        return Stop(string.format("%d items still need moving; check space and bank restrictions", remaining))
+    end
+    if ParkedRemaining(action, entries) then
+        return Stop("a parked stack remains or cannot be identified; check both banks, then use /bab forgetparked if needed")
+    end
     Stop()
-    ns.db.packedFor = ns.db.packedFor or {}
-    ns.db.packedFor[ns.CharKey()] = action == "pack" and ns.LoadoutMode() or action
-    ns.Fire("placesChanged")
-    if out + back > 0 then
-        ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
+    local function Complete()
+        ns.db.packedFor = ns.db.packedFor or {}
+        ns.db.packedFor[owner] = action == "pack" and mode or action
+        ns.Fire("placesChanged")
+        if out + back > 0 then
+            ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
+        end
+        if action == "mail" then
+            ns.Print("Sending: what you send is in your bags. At a mailbox, use Fill letter.")
+        elseif action == "sell" then
+            ns.Print("Selling: auction items are at the top of your bags, vendor items at the bottom. Pack Bags when you come back.")
+        end
     end
-    if action == "pack" or action == "mail" then
-        ns.StartSort("bags", nil, nil, function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
-        if action == "mail" then ns.Print("Sending: what you send is in your bags. At a mailbox, Bag Buddy fills the letters.") end
-    else
-        ns.StartSort("bags", nil, "sell", function() ns.StartSort("bank", bankType, nil, nil, true) end, true)
-        ns.Print("Selling: auction items are at the top of your bags, vendor items at the bottom. Pack Bags when you come back.")
-    end
+    ns.StartSort("bags", nil, action == "sell" and "sell" or nil, function()
+        ns.StartSort("bank", bankType, nil, Complete, true, bankType, mode)
+    end, true, bankType, mode)
 end
 
 -- what Pack Bags (or the sell run) would move now, without moving anything (owner, 0.1.250: Bank
 -- Buddy shows it): the two phases planned one after the other, the first one's items on their new
 -- side for the second. Returns { ["bag:slot"] = true } or nil
-local preview
+local preview, previewError, previewNote
 function ns.UpdatePackPreview()
-    preview = nil
+    preview, previewNote = nil, nil
     if run or not ns.BankOpen() or not (ns.db and ns.db.showMoves) then return end
     local ok, err = pcall(function()
         local action = selling or "pack"
-        local entries, empty, total = Read(ns.ActiveBankType())
+        local bankType = ns.ActiveBankType()
+        local _, complete = ns.BankBags(bankType)
+        if bankType == nil or not complete or not ns.CanViewBank(bankType) or not ns.CanUseBank(bankType)
+            or not ns.BankDecisionSignature() then error("the active bank is not available") end
+        local entries, empty, total = Read(bankType)
         local room = { bags = #empty[false], bank = #empty[true],
             keepFree = math.ceil(total * ns.FreePercent() / 100) }
         local mode = ns.LoadoutMode()
@@ -261,15 +361,61 @@ function ns.UpdatePackPreview()
         end
         local after = { bags = room.bags + toBank, bank = room.bank - toBank, keepFree = room.keepFree }
         for _, e in ipairs(ns.PlanPack(phases[2], entries, after, mode)) do
-            if not moved[e] then out[e.bag .. ":" .. e.slot] = true end
+            if not moved[e] then
+                moved[e] = true
+                out[e.bag .. ":" .. e.slot] = true
+                e.inBank = not e.inBank
+            end
+        end
+        if Remaining(entries, action, mode) > 0 or ParkedRemaining(action, entries, moved) then
+            previewNote = "Some items may remain; check space, bank restrictions and parked stacks."
         end
         preview = out
     end)
-    if not ok then preview = nil end
+    if not ok then
+        preview = nil
+        previewNote = "Preview unavailable; check bank access."
+        if not previewError then
+            ns.Print("the packing preview is unavailable; check bank access and try again.")
+            if geterrorhandler then pcall(geterrorhandler(), err) end
+        end
+        previewError = true
+    else
+        previewError = false
+    end
+end
+
+function ns.PackPreviewNote()
+    return previewNote
 end
 
 function ns.WillMove(bag, slot)
     return preview ~= nil and bag ~= nil and preview[bag .. ":" .. tostring(slot)] == true
+end
+
+local function CaptureInventory(bankType)
+    local inventory, bankBags = {}, {}
+    local sides = { { ns.CarriedBags(), false } }
+    local types = Enum and Enum.BankType or {}
+    for _, t in ipairs({ types.Character, types.Account }) do
+        if ns.CanViewBank(t) then
+            local bags, complete = ns.BankBags(t)
+            if complete then table.insert(sides, { bags, true }) end
+        end
+    end
+    for _, side in ipairs(sides) do
+        for _, bag in ipairs(side[1]) do
+            if inventory[bag] then return nil end
+            inventory[bag] = {}
+            if side[2] then bankBags[bag] = true end
+            for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+                local identity = ns.SlotIdentity(bag, slot)
+                if identity == nil then return nil end
+                inventory[bag][slot] = identity
+            end
+        end
+    end
+    return inventory, bankBags
 end
 
 local function Plan()
@@ -286,7 +432,7 @@ local function Plan()
     local entries, empty, total = Read(run.bankType)
     run.queue = {}
     if step == "swap" then
-        for _, pair in ipairs(ns.PlanSwaps(run.action, entries, ns.LoadoutMode())) do
+        for _, pair in ipairs(ns.PlanSwaps(run.action, entries, run.mode)) do
             local a, b = pair[1], pair[2]
             table.insert(run.queue, { from = a, to = { bag = b.bag, slot = b.slot }, with = b })
         end
@@ -294,23 +440,97 @@ local function Plan()
         local moves = ns.PlanPack(PHASES[run.action][step], entries, {
             bags = #empty[false], bank = #empty[true],
             keepFree = math.ceil(total * ns.FreePercent() / 100),
-        }, ns.LoadoutMode())
+        }, run.mode)
         for _, e in ipairs(moves) do
             local to = table.remove(empty[not e.inBank], 1)
             if not to then break end
             table.insert(run.queue, { from = e, to = to })
         end
     end
-    run.planned = #run.queue
-    run.moves = run.moves + #run.queue
+    run.inventory, run.bankBags = nil, nil
+    if #run.queue > 0 then
+        run.inventory, run.bankBags = CaptureInventory(run.bankType)
+        if not run.inventory then return Stop("the inventory could not be verified") end
+    end
+    run.dirty = {}
+    for _, move in ipairs(run.queue) do
+        move.source = run.inventory[move.from.bag][move.from.slot]
+        move.target = run.inventory[move.to.bag][move.to.slot]
+        if not move.source or move.target == nil or (move.with and not move.target)
+            or (not move.with and move.target ~= false) then
+            return Stop("an item or destination could not be verified")
+        end
+    end
+    run.nextMove, run.planned = 1, 0
+end
+
+local function ConfirmMove()
+    local move = run.pending
+    local source = C_Container.GetContainerItemInfo(move.from.bag, move.from.slot)
+    local target = C_Container.GetContainerItemInfo(move.to.bag, move.to.slot)
+    local locked = (source and source.isLocked) or (target and target.isLocked)
+    local sourceExpected = move.with and move.target or false
+    if not locked and ns.SameSlot(sourceExpected, move.from.bag, move.from.slot)
+        and ns.SameSlot(move.source, move.to.bag, move.to.slot) then
+        local e = move.from
+        Moved(e, move.source, run.action)
+        if move.with then
+            Moved(move.with, move.target, run.action)
+            run.out, run.back = run.out + 1, run.back + 1
+        elseif e.inBank then
+            run.back = run.back + 1
+        else
+            run.out = run.out + 1
+        end
+        run.inventory[move.from.bag][move.from.slot] = sourceExpected
+        run.inventory[move.to.bag][move.to.slot] = move.source
+        run.moves, run.planned = run.moves + 1, run.planned + 1
+        run.pending, run.locked = nil, 0
+    else
+        run.locked = (run.locked or 0) + STEP
+        if run.locked > TIMEOUT then return Stop("a move could not be confirmed") end
+    end
+end
+
+local function OtherInventoryUnchanged(active, move)
+    for bag in pairs(active.dirty) do
+        if bag ~= move.from.bag and bag ~= move.to.bag then
+            local slots = active.inventory[bag]
+            if (C_Container.GetContainerNumSlots(bag) or 0) ~= #slots then return false end
+            for slot, identity in ipairs(slots) do
+                local same = ns.SameSlot(identity, bag, slot)
+                if run ~= active or not same then return false end
+            end
+            active.dirty[bag] = nil
+        end
+    end
+    return true
 end
 
 local function Step()
+    local active = run
     if not ns.BankOpen() then return Stop("the bank was closed") end
+    if ns.ActiveBankType() ~= run.bankType then return Stop("the active bank changed") end
+    if not ns.CanViewBank(run.bankType) or not ns.CanUseBank(run.bankType)
+        or ns.BankDecisionSignature() ~= run.bankSignature then
+        return Stop("bank access or tabs changed")
+    end
+    if ns.LoadoutMode() ~= run.mode then return Stop("the loadout changed") end
     if InCombatLockdown() then return Stop("combat started") end
-    if CursorHasItem() then return Stop("there is an item on the cursor") end
+    if not ns.CursorEmpty() then return Stop("the cursor is occupied or unavailable") end
+    if run.pending then return ConfirmMove() end
     if not run.queue then return Plan() end
-    local move = table.remove(run.queue, 1)
+    for bag in pairs(run.dirty) do
+        local slots = run.inventory[bag]
+        if (C_Container.GetContainerNumSlots(bag) or 0) ~= #slots then
+            return Stop("the inventory changed")
+        end
+        for slot, identity in ipairs(slots) do
+            if not ns.SameSlot(identity, bag, slot) then return Stop("the inventory changed") end
+        end
+        run.dirty[bag] = nil
+    end
+    local move = run.queue[run.nextMove]
     if not move then
         run.queue = nil
         run.phase = run.phase + 1
@@ -319,49 +539,122 @@ local function Step()
     end
     local e = move.from
     local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
-    if not info or info.itemID ~= e.itemID then return end
     local other = move.with and C_Container.GetContainerItemInfo(move.to.bag, move.to.slot)
-    if move.with and (not other or other.itemID ~= move.with.itemID) then return end
-    if info.isLocked or (other and other.isLocked) then
+    if (info and info.isLocked) or (other and other.isLocked) then
         run.locked = (run.locked or 0) + STEP
         if run.locked > TIMEOUT then return Stop("items stay locked") end
-        table.insert(run.queue, 1, move)
         return
+    end
+    local unchanged = ns.SameSlot(move.source, e.bag, e.slot) and ns.SameSlot(move.target, move.to.bag, move.to.slot)
+    if run ~= active then return end
+    if not unchanged then
+        return Stop("an item or destination changed")
+    end
+    local goingIn = not e.inBank and e or (move.with and not move.with.inBank and move.with)
+    if goingIn then
+        if not (C_Bank and C_Bank.IsItemAllowedInBankType and ItemLocation and ItemLocation.CreateFromBagAndSlot) then
+            return Stop("the bank's item restrictions could not be verified")
+        end
+        local ok, allowed = pcall(C_Bank.IsItemAllowedInBankType, run.bankType,
+            ItemLocation:CreateFromBagAndSlot(goingIn.bag, goingIn.slot))
+        if run ~= active then return end
+        if not ok or allowed ~= true then return Stop("the bank does not accept an item") end
     end
     run.locked = 0
     C_Container.PickupContainerItem(e.bag, e.slot)
+    if run ~= active then return end
+    if not OtherInventoryUnchanged(active, move) then
+        if run == active then Stop("the other inventory changed; check your cursor") end
+        return
+    end
+    local picked = ns.CursorFromSlot(move.source, e.bag, e.slot)
+        and ns.SameSlot(move.target, move.to.bag, move.to.slot)
+    if run ~= active then return end
+    if not picked then
+        return Stop("the pickup or destination could not be verified")
+    end
+    if not ns.CanViewBank(run.bankType) or not ns.CanUseBank(run.bankType)
+        or ns.BankDecisionSignature() ~= run.bankSignature then
+        return Stop("bank access or tabs changed; check your cursor")
+    end
+    if run ~= active then return end
     C_Container.PickupContainerItem(move.to.bag, move.to.slot)
-    if move.with then
-        -- (a swap: the other item is on the cursor now, into the first one's slot)
-        if CursorHasItem() then C_Container.PickupContainerItem(e.bag, e.slot) end
-        if CursorHasItem() then
-            ClearCursor()
-        else
-            run.out, run.back = run.out + 1, run.back + 1
-            Moved(e, run.action)
-            Moved(move.with, run.action)
+    if run ~= active then return end
+    if not OtherInventoryUnchanged(active, move) then
+        if run == active then Stop("the other inventory changed; check your cursor") end
+        return
+    end
+    if not ns.CursorEmpty() then
+        local exchanged = move.with and ns.CursorFromSlot(move.target, move.to.bag, move.to.slot, move.source)
+            and ns.SameSlot(move.source, move.to.bag, move.to.slot)
+            and ns.SameSlot(false, e.bag, e.slot)
+        if run ~= active then return end
+        if not exchanged then
+            return Stop("the exchange could not be verified; check your cursor")
         end
-        return
+        if run ~= active then return end
+        C_Container.PickupContainerItem(e.bag, e.slot)
+        if run ~= active then return end
     end
-    if CursorHasItem() then
-        ClearCursor()
-        return
-    end
-    Moved(e, run.action)
-    if e.inBank then
-        run.back = run.back + 1
-    else
-        run.out = run.out + 1
-    end
+    if not ns.CursorEmpty() then return Stop("a move left something on the cursor") end
+    run.pending, run.nextMove = move, run.nextMove + 1
+    ConfirmMove()
 end
 
 local function OnUpdate(self, elapsed)
     if not run then return end
-    run.wait = run.wait - elapsed
-    if run.wait > 0 then return end
-    run.wait = STEP
-    Step()
+    local active = run
+    local ok, err = pcall(function()
+        active.wait = active.wait - elapsed
+        if active.wait > 0 then return end
+        active.wait = STEP
+        Step()
+    end)
+    if not ok then
+        if run == active then Stop("an item operation failed; check your cursor") end
+        if geterrorhandler then geterrorhandler()(err) end
+    end
 end
+
+driver:RegisterEvent("BANKFRAME_CLOSED")
+driver:RegisterEvent("PLAYER_REGEN_DISABLED")
+driver:RegisterEvent("BAG_UPDATE")
+driver:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
+driver:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+driver:RegisterEvent("PLAYER_LEVEL_UP")
+driver:RegisterEvent("SKILL_LINES_CHANGED")
+driver:RegisterEvent("QUEST_LOG_UPDATE")
+driver:RegisterEvent("QUEST_ACCEPTED")
+driver:RegisterEvent("QUEST_REMOVED")
+driver:RegisterEvent("QUEST_TURNED_IN")
+driver:SetScript("OnEvent", function(_, event, bag)
+    if not run then return end
+    if event == "BANKFRAME_CLOSED" then
+        Stop("the bank was closed")
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        Stop("combat started")
+    elseif run.inventory and event == "BAG_UPDATE" then
+        if run.inventory[bag] then
+            run.dirty[bag] = true
+        elseif bag == nil or bag == -1 then
+            for id in pairs(run.inventory) do run.dirty[id] = true end
+        end
+    elseif run.inventory and event == "PLAYERBANKSLOTS_CHANGED" then
+        for id in pairs(run.bankBags) do run.dirty[id] = true end
+    elseif event == "QUEST_LOG_UPDATE" then
+        local current = ns.QuestFingerprint()
+        if not current or not run.questState or current ~= run.questState then
+            Stop("the character's item decisions changed")
+        end
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP"
+        or event == "SKILL_LINES_CHANGED" or event == "QUEST_ACCEPTED"
+        or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
+        Stop("the character's item decisions changed")
+    end
+end)
+
+ns.On("rulesChanged", function() if run then Stop("the lists changed") end end)
+ns.On("decisionsChanged", function() if run then Stop("the character's item decisions changed") end end)
 
 local tipShown = false
 
@@ -378,16 +671,36 @@ function ns.Pack(action)
         ns.Print("open the bank first.")
         return
     end
+    local bankType = ns.ActiveBankType()
+    local _, complete = ns.BankBags(bankType)
+    if bankType == nil or not complete or not ns.CanViewBank(bankType) or not ns.CanUseBank(bankType)
+        or not ns.BankDecisionSignature() then
+        ns.Print("the active bank is not available for packing.")
+        return
+    end
     if InCombatLockdown() then
         ns.Print("you can't do this in combat.")
         return
     end
-    if not tipShown and not ns.ProfessionsScanned() then
-        tipShown = true
-        ns.Print("tip: open your profession windows once, so Bag Buddy knows which materials your recipes still need.")
+    local actionToken = ns.AcquireInventoryAction("packing")
+    if not actionToken then return end
+    local ok, err = pcall(function()
+        if not tipShown and not ns.ProfessionsScanned() then
+            tipShown = true
+            ns.Print("tip: open your profession windows once, so Bag Buddy knows which materials your recipes still need.")
+        end
+        local state = { action = action, phase = 1, round = 1, moves = 0, bankType = bankType,
+            mode = ns.LoadoutMode(), wait = 0, out = 0, back = 0, questState = ns.QuestFingerprint(),
+            actionToken = actionToken, bankSignature = ns.BankDecisionSignature() }
+        if not ns.OwnsInventoryAction(actionToken) then return end
+        run = state
+        driver:SetScript("OnUpdate", OnUpdate)
+    end)
+    if not ok then
+        if run and run.actionToken == actionToken then Stop("packing could not start")
+        else ns.ReleaseInventoryAction(actionToken); ns.Print("packing could not start.") end
+        if geterrorhandler then geterrorhandler()(err) end
     end
-    run = { action = action, phase = 1, round = 1, moves = 0, bankType = ns.ActiveBankType(), wait = 0, out = 0, back = 0 }
-    driver:SetScript("OnUpdate", OnUpdate)
 end
 
 ---------------------------------------------------------------------------
@@ -398,7 +711,6 @@ end
 -- visit only; the loadout is the saved one. (`selling` is declared at the top)
 local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Selling"
 local MAIL_RUN = "|TInterface\\Icons\\INV_Letter_15:14|t Sending"
-local picker
 
 -- the search box over the bank's items (owner: as wide as their six middle columns, 6 x 37 and 5
 -- gaps of 13, centred; its left border is drawn 5 outside the box). The window is wider than the
@@ -479,25 +791,15 @@ function ns.PlaceBankSearch(width)
     search:SetPoint("CENTER", bank, "TOPLEFT", width / 2 + BORDER / 2, searchY - 10)
 end
 
-local function Setup()
-    if picker or not _G.BankFrame then return end
-    picker = true
-    ns.PlaceBankSearch()
-end
-
 ns.On("loaded", function()
     if not ns.Full() then return end
-    Setup()
     local events = CreateFrame("Frame")
-    events:RegisterEvent("BANKFRAME_OPENED")
     events:RegisterEvent("BANKFRAME_CLOSED")
     events:SetScript("OnEvent", function(_, event)
         if event == "BANKFRAME_CLOSED" then
             selling = false
             preview = nil
             ShowMode()
-        else
-            C_Timer.After(0, Setup)
         end
     end)
     ns.On("rulesChanged", ShowMode)

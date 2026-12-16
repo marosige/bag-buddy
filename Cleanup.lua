@@ -113,8 +113,11 @@ function ns.IndexItems(ids)
     queue, qpos = {}, 0
     for q in pairs(db.QuestPointers) do table.insert(queue, q) end
     indexer:SetScript("OnUpdate", function(self)
+        if not Indexing() then self:SetScript("OnUpdate", nil); return end
         if not ns.StepIndex(6) then
             self:SetScript("OnUpdate", nil)
+            ns.ForgetQuestLog()
+            ns.Fire("decisionsChanged")
             ns.RefreshCleanup()
             -- now sure about more quest items: their marks in the bags
             ns.MarkDirty()
@@ -326,6 +329,54 @@ local function Ready(q)
     return check and check(q) and true or false
 end
 
+function ns.ForgetQuestLog()
+    logSnapshot, logTime = nil, -10
+end
+
+-- Only an exact, readable log can prove that a noisy update did not change item decisions.
+function ns.QuestFingerprint()
+    local log = C_QuestLog
+    local ready = log and (log.IsComplete or log.ReadyForTurnIn)
+    if not (log and log.GetNumQuestLogEntries and log.GetInfo and log.GetQuestObjectives and ready) then return nil end
+    local ok, signature = pcall(function()
+        local parts = {}
+        local function Add(value)
+            local s = tostring(value)
+            parts[#parts + 1] = #s .. ":" .. s
+        end
+        local count = log.GetNumQuestLogEntries()
+        assert(type(count) == "number" and count >= 0)
+        Add(count)
+        for i = 1, count do
+            local info = log.GetInfo(i)
+            assert(type(info) == "table" and (info.isHeader == nil or type(info.isHeader) == "boolean"))
+            Add(info.isHeader and "header" or "quest")
+            if not info.isHeader then
+                assert(type(info.questID) == "number")
+                assert(info.title == nil or type(info.title) == "string")
+                local complete = ready(info.questID)
+                assert(type(complete) == "boolean")
+                local objectives = log.GetQuestObjectives(info.questID)
+                assert(type(objectives) == "table")
+                for key in pairs(objectives) do
+                    assert(type(key) == "number" and key >= 1 and key <= #objectives and key % 1 == 0)
+                end
+                Add(info.questID)
+                Add(info.title or "")
+                Add(complete)
+                Add(#objectives)
+                for _, objective in ipairs(objectives) do
+                    assert(type(objective) == "table")
+                    assert(objective.text == nil or type(objective.text) == "string")
+                    Add(objective.text or "")
+                end
+            end
+        end
+        return table.concat(parts)
+    end)
+    return ok and signature or nil
+end
+
 -- the finished quests in your log, as one string: it changes when a mark must (Rules.lua)
 function ns.ReadyQuests()
     local ids = {}
@@ -337,9 +388,10 @@ end
 
 -- does a quest in your log use this item right now? (the game's mark, the log's text, Questie)
 -- "turnin" when such quests only wait to be handed in, "progress" when one is still being done
-function ns.QuestInUse(bag, slot, itemID, name)
+local function ReadQuestInUse(bag, slot, itemID, name)
     local ok, state = pcall(function()
-        local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
+        assert(C_Container.GetContainerItemQuestInfo)
+        local q = C_Container.GetContainerItemQuestInfo(bag, slot) or {}
         local env = ns.env
         local used, ids = q.isActive and true or false, {}
         local mention, mentioned = env.logMention(name, itemID)
@@ -362,7 +414,18 @@ function ns.QuestInUse(bag, slot, itemID, name)
         end
         return #ids > 0 and "turnin" or "progress"
     end)
-    return ok and state or false
+    if not ok then return nil end
+    return state
+end
+
+function ns.CheckedQuestInUse(bag, slot, itemID, name)
+    if not ns.QuestFingerprint() then return nil end
+    ns.ForgetQuestLog()
+    return ReadQuestInUse(bag, slot, itemID, name)
+end
+
+function ns.QuestInUse(bag, slot, itemID, name)
+    return ReadQuestInUse(bag, slot, itemID, name) or false
 end
 
 function ns.JudgeItem(it, env)
@@ -434,7 +497,7 @@ end
 -- bags: which to look in (default your bags; the open bank too for the marks: ns.QuestVerdicts)
 function ns.FindUnneeded(bags)
     -- 1) the candidates: quest items, and items that start a quest
-    local cands, ids = {}, {}
+    local cands, ids, listCache = {}, {}, {}
     if not bags then
         bags = {}
         for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(bags, bag) end
@@ -444,7 +507,7 @@ function ns.FindUnneeded(bags)
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
-            if info and info.itemID and not (ns.db and ns.OnAList and ns.OnAList(info.itemID))
+            if info and info.itemID and not (ns.db and ns.OnAList and ns.OnAList(info.itemID, listCache, info.hyperlink))
                 and not (note and note.verdict == "keep") then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))
@@ -578,52 +641,172 @@ end
 ---------------------------------------------------------------------------
 
 local deleter = CreateFrame("Frame")
-local queue, deleted, mode, earned = nil, 0, "delete", 0
+local queue, deleted, mode, earned, pendingAction = nil, 0, "delete", 0, nil
+local ACTION_TIMEOUT = 4
 
 function ns.MerchantOpen() return MerchantFrame ~= nil and MerchantFrame:IsShown() end
 
-local function Finish()
-    deleter:SetScript("OnUpdate", nil)
-    if mode == "sell" then
-        ns.Print(string.format("sold %d item%s for %s.", deleted, deleted == 1 and "" or "s", ns.Money(earned)))
-    else
-        ns.Print(string.format("deleted %d item%s.", deleted, deleted == 1 and "" or "s"))
+local function Finish(reason)
+    local oldQueue, oldPending, oldMode, oldDeleted, oldEarned = queue, pendingAction, mode, deleted, earned
+    queue, pendingAction = nil, nil
+    local stopped, err = pcall(deleter.SetScript, deleter, "OnUpdate", nil)
+    if oldQueue then ns.ReleaseInventoryAction(oldQueue.actionToken) end
+    if not stopped then
+        ns.Print("the item update could not be stopped; check your inventory.")
+        if geterrorhandler then pcall(geterrorhandler(), err) end
     end
-    queue = nil
+    if reason then ns.Print(reason) end
+    if oldPending then
+        ns.Print("the last action could not be confirmed; check your items and the game window.")
+        oldPending.entry.approvalPending = nil
+    end
+    if oldMode == "sell" and oldDeleted > 0 then
+        ns.Print(string.format("sold %d item%s for %s.", oldDeleted, oldDeleted == 1 and "" or "s", ns.Money(oldEarned)))
+    elseif oldMode == "delete" and oldDeleted > 0 then
+        ns.Print(string.format("deleted %d item%s.", oldDeleted, oldDeleted == 1 and "" or "s"))
+    end
+    for _, e in ipairs(oldQueue or {}) do e.approvalPending = nil end
     ns.Fire("itemsChanged")
+end
+
+local function Buyback()
+    if not (GetNumBuybackItems and GetBuybackItemInfo and GetBuybackItemLink) then return nil end
+    local ok, items = pcall(function()
+        local count = GetNumBuybackItems()
+        assert(type(count) == "number" and count >= 0 and count <= 12)
+        local result = {}
+        for i = 1, count do
+            local _, _, price, quantity = GetBuybackItemInfo(i)
+            local link = GetBuybackItemLink(i)
+            assert(type(link) == "string" and link ~= "" and type(price) == "number"
+                and type(quantity) == "number" and quantity > 0)
+            local key = link .. "\0" .. price .. "\0" .. quantity
+            result[key] = (result[key] or 0) + 1
+        end
+        return result
+    end)
+    if ok then return items end
+    return nil
+end
+
+local function StillCarried(guid)
+    for _, bag in ipairs(ns.CarriedBags()) do
+        local slots = C_Container.GetContainerNumSlots(bag)
+        if type(slots) ~= "number" then return nil end
+        for slot = 1, slots do
+            local identity = ns.SlotIdentity(bag, slot)
+            if identity == nil then return nil end
+            if identity and identity.guid == guid then return true end
+        end
+    end
+    return false
+end
+
+local function ConfirmAction()
+    local active, action, e = queue, pendingAction, pendingAction.entry
+    local source = C_Container.GetContainerItemInfo(e.bag, e.slot)
+    local carried = StillCarried(e.guid)
+    if queue ~= active or pendingAction ~= action then return end
+    local same = not source or ns.SameSlot(e, e.bag, e.slot)
+    if queue ~= active or pendingAction ~= action then return end
+    if not same then
+        return Finish("the item slot changed; no further items were touched.")
+    end
+    if carried == nil or (not source and carried) then
+        return Finish("the item could not be verified in the bags; no further items were touched.")
+    end
+    if not source and carried == false then
+        if mode == "delete" and action.updated then
+            deleted = deleted + 1
+            pendingAction = nil
+            return
+        elseif mode == "sell" then
+            local buyback, money = Buyback(), GetMoney and GetMoney()
+            if queue ~= active or pendingAction ~= action then return end
+            local key = e.link .. "\0" .. e.value .. "\0" .. e.count
+            if buyback and type(money) == "number" and money == action.money + e.value
+                and (buyback[key] or 0) > (action.buyback[key] or 0) then
+                deleted, earned = deleted + 1, earned + e.value
+                if ns.ConfirmVendorSale then ns.ConfirmVendorSale(e) end
+                pendingAction = nil
+                return
+            end
+        end
+    end
+    if GetTime() - action.started >= ACTION_TIMEOUT then
+        Finish("the action timed out; no further items were touched.")
+    end
 end
 
 local function DeleteStep()
     if not queue then return end
-    local e = table.remove(queue, 1)
-    if not e then return Finish() end
-    if mode == "sell" then
-        if not ns.MerchantOpen() then
-            ns.Print("the vendor window was closed.")
-            queue = {}
-            return Finish()
-        end
-        -- only what is still in that slot (the whole stack goes to the vendor; it can be bought back)
-        local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
-        if info and info.itemID == e.itemID and not info.isLocked then
-            C_Container.UseContainerItem(e.bag, e.slot)
-            deleted = deleted + 1
-            earned = earned + (e.value or e.sell or 0)
-        end
-        return
+    local active = queue
+    if ns.CharKey() ~= queue.character or not UnitGUID or UnitGUID("player") ~= queue.player then
+        return Finish("the character changed; the action stopped.")
     end
-    -- the bags may have changed since the list was made: delete only what is still in that slot
-    local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
-    if info and info.itemID == e.itemID and not info.isLocked and not CursorHasItem() then
-        C_Container.PickupContainerItem(e.bag, e.slot)
-        if CursorHasItem() then
-            DeleteCursorItem()
-            deleted = deleted + 1
+    if InCombatLockdown() then return Finish("combat started; the action stopped.") end
+    if not ns.CursorEmpty() then return Finish("the cursor is occupied or unavailable; the action stopped. Check the game window.") end
+    if mode == "sell" and not ns.MerchantOpen() then return Finish("the vendor window was closed.") end
+    if pendingAction then return ConfirmAction() end
+    local e = queue[1]
+    if not e then return Finish() end
+    ns.MarkDirty()
+    local safeQuest = ns.CheckedQuestInUse and ns.CheckedQuestInUse(e.bag, e.slot, e.itemID, e.name) == false
+    local same = safeQuest and ns.VendorMatches and ns.VendorMatches(e)
+    if queue ~= active then return end
+    if not same then
+        return Finish("an item changed or is protected; the action stopped.")
+    end
+    if queue ~= active then return end
+    if mode == "sell" then
+        local sellable = ns.VendorCanSell and ns.VendorCanSell(e)
+        if queue ~= active then return end
+        if not sellable then
+            return Finish("an item is no longer approved for sale; the action stopped.")
         end
+        local buyback, money = Buyback(), GetMoney and GetMoney()
+        if not buyback or type(money) ~= "number" then
+            return Finish("vendor sale verification is unavailable; no further items were touched.")
+        end
+        if queue ~= active then return end
+        table.remove(queue, 1)
+        pendingAction = {entry=e, buyback=buyback, money=money, started=GetTime()}
+        if queue ~= active then return end
+        C_Container.UseContainerItem(e.bag, e.slot)
+    else
+        if not e.cleanup then return Finish("the deletion is no longer valid.") end
+        C_Container.PickupContainerItem(e.bag, e.slot)
+        if queue ~= active then return end
+        local picked = ns.CursorFromSlot(e, e.bag, e.slot)
+        if queue ~= active then return end
+        if not picked then
+            return Finish("the item could not be verified on the cursor; deletion stopped.")
+        end
+        if queue ~= active then return end
+        table.remove(queue, 1)
+        pendingAction = {entry=e, started=GetTime(), updated=false}
+        DeleteCursorItem()
+        if queue ~= active then return end
+        if not ns.CursorEmpty() then return Finish("deletion needs attention; check the game window and cursor.") end
     end
 end
 
 function ns.IsDeleting() return queue ~= nil end
+
+function ns.StopSelling()
+    if queue and mode == "sell" then
+        Finish("vendor sale stopped.")
+    end
+end
+
+local function StopCleanupActions()
+    if queue and (mode == "delete" or queue.fromCleanup) then Finish("the Clean Up action stopped.") end
+end
+
+deleter:RegisterEvent("BAG_UPDATE_DELAYED")
+deleter:SetScript("OnEvent", function()
+    if pendingAction then pendingAction.updated = true end
+end)
 
 -- what = "delete" (default) or "sell" (needs the vendor window open; items without a value stay)
 function ns.DeleteEntries(entries, what)
@@ -637,17 +820,45 @@ function ns.DeleteEntries(entries, what)
         ns.Print("open a vendor window first.")
         return
     end
-    queue, deleted, earned = {}, 0, 0
-    for _, e in ipairs(entries) do
-        if mode == "delete" or (e.value or e.sell or 0) > 0 then table.insert(queue, e) end
-    end
-    local acc = 0
-    deleter:SetScript("OnUpdate", function(self, elapsed)
-        acc = acc + elapsed
-        if acc < (mode == "sell" and 0.12 or 0.25) then return end
-        acc = 0
-        DeleteStep()
+    local actionToken = ns.AcquireInventoryAction(mode == "sell" and "selling" or "deleting")
+    if not actionToken then return end
+    local active = {player=entries[1].player, actionToken=actionToken}
+    queue, deleted, earned = active, 0, 0
+    local ok, err = pcall(function()
+        active.character = ns.CharKey()
+        if queue ~= active then return end
+        for _, e in ipairs(entries) do
+            if e.cleanup then active.fromCleanup = true end
+            local safe = (mode == "delete" and e.cleanup and ns.VendorMatches and ns.VendorMatches(e))
+                or (mode == "sell" and (e.value or e.sell or 0) > 0 and ns.VendorCanSell and ns.VendorCanSell(e))
+            if queue ~= active then return end
+            if safe then
+                table.insert(active, e)
+            else
+                for _, entry in ipairs(entries) do entry.approvalPending = nil end
+                return Finish("an item changed or is protected; nothing further was started.")
+            end
+        end
+        if #active == 0 then return Finish("nothing is currently safe to process.") end
+        local acc = 0
+        deleter:SetScript("OnUpdate", function(self, elapsed)
+            if queue ~= active then return end
+            local ran, failure = pcall(function()
+                acc = acc + elapsed
+                if acc < (mode == "sell" and 0.12 or 0.25) then return end
+                acc = 0
+                DeleteStep()
+            end)
+            if not ran then
+                if queue == active then Finish("the action failed; check your items and cursor.") end
+                if geterrorhandler then geterrorhandler()(failure) end
+            end
+        end)
     end)
+    if not ok then
+        if queue == active then Finish("the action could not start; check your items.") end
+        if geterrorhandler then geterrorhandler()(err) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -661,7 +872,6 @@ end
 ---------------------------------------------------------------------------
 
 ns.WANT_FREE = { 0, 2, 4, 6, 8, 10, 12, 15, 20, 25, 30 }
-local BUYBACK_SLOTS = 12   -- a vendor gives back only the last 12 sales
 local SECTIONS = {
     { title = "Quests you finished", icon = "Interface\\RaidFrame\\ReadyCheck-Ready" },
     { title = "Quests not in your log", icon = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
@@ -671,7 +881,11 @@ local SECTIONS = {
 local window, entries = nil, {}
 local checked = {}   -- "bag:slot:itemID" -> true
 
-local function Key(e) return e.bag .. ":" .. e.slot .. ":" .. e.itemID end
+local function Key(e)
+    local snap = e.snapshot
+    return e.bag .. ":" .. e.slot .. ":" .. e.itemID .. ":" .. (snap and snap.guid or "unavailable")
+        .. ":" .. (e.count or 1)
+end
 
 -- which section a quest entry belongs to
 local function Section(e)
@@ -720,7 +934,7 @@ end
 local function CheckedEntries()
     local out = {}
     for _, e in ipairs(entries) do
-        if checked[Key(e)] then table.insert(out, e) end
+        if e.snapshot and checked[Key(e)] then table.insert(out, e) end
     end
     return out
 end
@@ -743,7 +957,33 @@ function ns.CleanUpSplit(chosen, atVendor)
     return sell, delete, gain, loss
 end
 
-local pending = {}   -- what the confirmation popup acts on
+local confirmation
+
+function ns.ConfirmCleanupDeletion(entries, loss)
+    local request = { entries = entries }
+    confirmation = request
+    local popup
+    if loss > 0 then
+        popup = StaticPopup_Show("BAGBUDDY_DELETE_LOSS", #entries, ns.Money(loss), request)
+    else
+        popup = StaticPopup_Show("BAGBUDDY_DELETE", #entries, nil, request)
+    end
+    if not popup then
+        confirmation = nil
+        ns.Print("could not show the deletion confirmation.")
+    end
+end
+
+local function AcceptDeletion(_, request)
+    if request and request == confirmation then
+        confirmation = nil
+        ns.DeleteEntries(request.entries)
+    end
+end
+
+local function CancelDeletion(_, request)
+    if request == confirmation then confirmation = nil end
+end
 
 local function Fit(button, text)
     button:SetText(text)
@@ -801,7 +1041,7 @@ local function Row()
     table.insert(window.link.rows, row)
     row.check:SetScript("OnClick", function(self)
         local e = row.entry
-        if e then checked[Key(e)] = self:GetChecked() and true or nil end
+        if e and e.snapshot then checked[Key(e)] = self:GetChecked() and true or nil end
         window.touched = true
         UpdateButton()
     end)
@@ -810,12 +1050,23 @@ local function Row()
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
-            if row.entry and ns.Full() then ns.PocketMenu(self, row.entry.itemID) end
+            if row.entry and ns.Full() then
+                local entry, active, epoch = row.entry, ns.CharKey(), window.pocketEpoch
+                local function CurrentItem()
+                    if not (window:IsShown() and window.pocketEpoch == epoch and ns.CharKey() == active) then return false end
+                    local info = C_Container.GetContainerItemInfo(entry.bag, entry.slot)
+                    return info and info.itemID == entry.itemID and info.hyperlink == entry.link
+                        and (info.stackCount or 1) == (entry.count or 1) and not info.isLocked
+                end
+                ns.PocketMenu(self, entry.itemID, nil, function()
+                    return CurrentItem() and row.entry == entry and row:IsVisible()
+                end, entry.link, CurrentItem)
+            end
             return
         end
-        row.check:Click()
+        if row.entry and row.entry.snapshot then row.check:Click() end
     end)
-    row.item:SetScript("OnClick", function() row.check:Click() end)
+    row.item:SetScript("OnClick", function() if row.entry and row.entry.snapshot then row.check:Click() end end)
     ns.UI.Tooltip(row.item, function(tip)
         local e = row.entry
         if not e then return end
@@ -866,8 +1117,10 @@ local function Fill(row, e)
     row.line[1]:SetText(lines[1] or "")
     row.line[2]:SetText(lines[2] or "")
     if unsure then table.insert(lines, "Not certain: double-check it on Wowhead (hover, then Ctrl+C).") end
+    if not e.snapshot then table.insert(lines, "This stack could not be identified; it cannot be selected.") end
     row.more = table.concat(lines, "\n")
     row.check:SetChecked(checked[Key(e)] and true or false)
+    row.check:SetEnabled(e.snapshot ~= nil)
 end
 
 function ns.RefreshCleanup()
@@ -876,10 +1129,11 @@ function ns.RefreshCleanup()
     entries = ns.CleanUpList()
     local fresh = {}
     for _, e in ipairs(entries) do
+        e.snapshot = ns.VendorSnapshot and ns.VendorSnapshot(e, true)
         local k = Key(e)
-        if checked[k] ~= nil then
+        if e.snapshot and checked[k] ~= nil then
             fresh[k] = true
-        elseif e.section == 1 and e.confidence == "high" and not window.touched then
+        elseif e.snapshot and e.section == 1 and e.confidence == "high" and not window.touched then
             fresh[k] = true   -- (only the sure ones are ticked at first)
         end
     end
@@ -913,6 +1167,7 @@ end
 local function CreateWindow()
     local f = ns.CreateWindow("BagBuddyCleanupWindow", "Bag Buddy", "cleanup", { columns = true })
     window = f
+    f.pocketEpoch = 0
     f.rows = ns.UI.Pool(Row)
     f.headers = ns.UI.Pool(function() return ns.UI.SectionHeader(f.content) end)
 
@@ -941,7 +1196,7 @@ local function CreateWindow()
     f.all:SetScript("OnClick", function(self)
         checked = {}
         if self:GetChecked() then
-            for _, e in ipairs(entries) do checked[Key(e)] = true end
+            for _, e in ipairs(entries) do if e.snapshot then checked[Key(e)] = true end end
         end
         f.touched = true
         ns.RefreshCleanup()
@@ -961,27 +1216,30 @@ local function CreateWindow()
     f.sell:SetScript("OnClick", function()
         local sell = ns.CleanUpSplit(CheckedEntries(), ns.MerchantOpen())
         if #sell == 0 then return end
-        pending = sell
-        -- the vendor gives back only the last 12 sales: ask when more than that would go
-        if #sell > BUYBACK_SLOTS then
-            StaticPopup_Show("BAGBUDDY_SELL_CLEANUP", #sell)
-        else
-            ns.DeleteEntries(sell, "sell")
-        end
+        if ns.RequestVendorSale then ns.RequestVendorSale(sell) end
     end)
     f.delete:SetScript("OnClick", function()
-        local _, delete, _, loss = ns.CleanUpSplit(CheckedEntries(), ns.MerchantOpen())
-        if #delete == 0 then return end
-        pending = delete
-        if loss > 0 then
-            StaticPopup_Show("BAGBUDDY_DELETE_LOSS", #delete, ns.Money(loss))
-        else
-            StaticPopup_Show("BAGBUDDY_DELETE", #delete)
+        local _, selected = ns.CleanUpSplit(CheckedEntries(), ns.MerchantOpen())
+        local delete, loss = {}, 0
+        for _, e in ipairs(selected) do
+            if e.snapshot and ns.VendorMatches(e.snapshot) then
+                table.insert(delete, e.snapshot)
+                loss = loss + (e.snapshot.value or 0)
+            else
+                ns.Print("an item changed or is protected; it was not selected for deletion.")
+            end
         end
+        if #delete == 0 then return end
+        ns.ConfirmCleanupDeletion(delete, loss)
     end)
 
     f:SetScript("OnShow", function() f.touched = false; ns.RefreshCleanup() end)
-    f:SetScript("OnHide", function() f.link:ClearFocus() end)
+    f:SetScript("OnHide", function()
+        f.pocketEpoch = (f.pocketEpoch or 0) + 1
+        f.link:ClearFocus()
+        confirmation = nil
+        StopCleanupActions()
+    end)
     f:RegisterEvent("BAG_UPDATE_DELAYED")
     f:RegisterEvent("MERCHANT_SHOW")
     f:RegisterEvent("MERCHANT_CLOSED")
@@ -996,7 +1254,9 @@ StaticPopupDialogs["BAGBUDDY_DELETE"] = {
     timeout = 0,
     whileDead = false,
     hideOnEscape = true,
-    OnAccept = function() ns.DeleteEntries(pending) end,
+    OnAccept = AcceptDeletion,
+    OnCancel = CancelDeletion,
+    OnHide = CancelDeletion,
 }
 
 StaticPopupDialogs["BAGBUDDY_DELETE_LOSS"] = {
@@ -1006,17 +1266,9 @@ StaticPopupDialogs["BAGBUDDY_DELETE_LOSS"] = {
     timeout = 0,
     whileDead = false,
     hideOnEscape = true,
-    OnAccept = function() ns.DeleteEntries(pending) end,
-}
-
-StaticPopupDialogs["BAGBUDDY_SELL_CLEANUP"] = {
-    text = "Sell %d items? The vendor can only give back the last 12.",
-    button1 = "Sell",
-    button2 = CANCEL or "Cancel",
-    timeout = 0,
-    whileDead = false,
-    hideOnEscape = true,
-    OnAccept = function() ns.DeleteEntries(pending, "sell") end,
+    OnAccept = AcceptDeletion,
+    OnCancel = CancelDeletion,
+    OnHide = CancelDeletion,
 }
 
 function ns.OpenCleanup()

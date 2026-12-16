@@ -23,18 +23,64 @@ function ns.ActiveBankType()
         local ok, t = pcall(frame.GetActiveBankType, frame)
         if ok and t ~= nil then return t end
     end
-    return Enum and Enum.BankType and Enum.BankType.Character
 end
 
 -- bag ids of the bought tabs of a bank
 function ns.BankBags(bankType)
     local ids = {}
-    if C_Bank and C_Bank.FetchPurchasedBankTabData and bankType ~= nil then
-        for _, tab in ipairs(C_Bank.FetchPurchasedBankTabData(bankType) or {}) do
-            if tab.ID then table.insert(ids, tab.ID) end
+    if not (C_Bank and C_Bank.FetchPurchasedBankTabData and bankType ~= nil) then return ids, false end
+    local ok, tabs = pcall(C_Bank.FetchPurchasedBankTabData, bankType)
+    if not ok or type(tabs) ~= "table" then return ids, false end
+    local seen, count = {}, 0
+    for k in pairs(tabs) do
+        if type(k) ~= "number" or k < 1 or k % 1 ~= 0 then return {}, false end
+        count = count + 1
+    end
+    for i = 1, count do
+        local tab = tabs[i]
+        local id = type(tab) == "table" and tab.ID
+        if type(id) ~= "number" or id % 1 ~= 0 or seen[id] then return {}, false end
+        local size = C_Container.GetContainerNumSlots(id)
+        if type(size) ~= "number" or size <= 0 or size % 1 ~= 0 then return {}, false end
+        seen[id] = true
+        ids[i] = id
+    end
+    return ids, true
+end
+
+local function BankAccess(method, bankType)
+    if not (ns.BankOpen() and bankType ~= nil and C_Bank and C_Bank[method]) then return false end
+    local ok, allowed = pcall(C_Bank[method], bankType)
+    return ok and allowed == true
+end
+
+function ns.CanViewBank(bankType)
+    return BankAccess("CanViewBank", bankType)
+end
+
+function ns.CanUseBank(bankType)
+    return BankAccess("CanUseBank", bankType)
+end
+
+function ns.BankDecisionSignature()
+    if not ns.BankOpen() then return "closed" end
+    local types = Enum and Enum.BankType or {}
+    if types.Character == nil or types.Account == nil then return nil end
+    local parts, seen = {}, {}
+    for _, bankType in ipairs({ types.Character, types.Account }) do
+        local view, use = ns.CanViewBank(bankType), ns.CanUseBank(bankType)
+        local bags, complete = {}, false
+        if view then bags, complete = ns.BankBags(bankType) end
+        table.insert(parts, tostring(bankType) .. ":" .. tostring(view) .. ":" .. tostring(use) .. ":" .. tostring(complete))
+        if view and complete then
+            for _, bag in ipairs(bags) do
+                if seen[bag] then return nil end
+                seen[bag] = true
+                table.insert(parts, tostring(bag) .. ":" .. tostring(C_Container.GetContainerNumSlots(bag)))
+            end
         end
     end
-    return ids
+    return table.concat(parts, "|")
 end
 
 -- the top left corner: the game's junk coin on what you would sell to a vendor (the game itself
@@ -78,6 +124,7 @@ local function Mark(button)
     holder.mail:SetSize(15, 15)
     holder.mail:SetTexture("Interface\\Icons\\INV_Letter_15")
     holder.mail:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    holder.mail:SetVertexColor(1, 0.55, 0.75)
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(15, 15)
@@ -161,7 +208,7 @@ function ns.ShowPocketBorder(button, e)
     local kind = ns.pocketKind
     local found, live
     if kind and e and ns.PocketOfKind then
-        found, live = ns.PocketOfKind(ns.Pockets(), kind, e.itemID, e.group, ns.LoadoutMode())
+        found, live = ns.PocketOfKind(ns.Pockets(), kind, e.itemID, e.group, ns.LoadoutMode(), e.f, e.pocketContext, e.link)
     end
     local f = button.bagBuddyPocket
     if not f then
@@ -246,6 +293,7 @@ local function RefreshButton(button)
         hooksecurefunc(button, "SetMatchesSearch", Dim)
     end
     Dim(button)
+    if button.GetBankTabID and ns.RefreshBankGearMark then ns.RefreshBankGearMark(button, bag, slot) end
 end
 ns.RefreshOneButton = RefreshButton
 

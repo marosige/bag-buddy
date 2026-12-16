@@ -11,9 +11,6 @@ of each consumable group; the category order (a window of its own). What you kee
 
 local ADDON, ns = ...
 
-local SWORD, STAFF = "|TInterface\\Icons\\INV_Sword_04:14|t ", "|TInterface\\Icons\\INV_Staff_13:14|t "
-local ROLES = { { "both", SWORD .. STAFF .. "Melee and caster" }, { "melee", SWORD .. "Melee" },
-    { "caster", STAFF .. "Caster" } }
 local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
 local AMOUNTS = { 0, 1, 2, 3, 4, 6, -1 }
 -- the groups with an amount, in the Packing tab's order
@@ -27,10 +24,6 @@ local SETTINGS = {
         about = function() return "Where each item goes, in its corner" end },
     bagStart = { full = true, label = "Your bags start",
         about = function() return "Where the first slot is" end },
-    showBagSlots = { full = true, label = "Show bag slots",
-        about = function() return "Your bags under the last row, to swap one" end },
-    showKeyring = { full = true, label = "Show keyring",
-        about = function() return "Your keys under the reagent bag" end },
     showWidget = { full = true, label = "To-do beside the backpack",
         about = function() return "In place of the game's bag slots: what your bags need" end },
     showTooltip = { full = true, label = "Advice in tooltips",
@@ -42,20 +35,6 @@ local SETTINGS = {
         about = function() return "Pack Bags leaves this much empty" end },
     order = { full = true, label = "Category order",
         about = function() return "From the top left of your bags" end },
-    autoSell = { full = true, label = "Sell on vendor open",
-        about = function() return "Sells what has a coin, without asking" end },
-    confirmSell = { full = true, label = "Show the list first",
-        about = function() return "Before the Sell button sells" end },
-    ahShare = { full = true, label = "Sell at auction from",
-        about = function() return "How much more than a vendor it has to pay" end },
-    showAHPrice = { full = true, label = "Auction price in tooltips",
-        about = function() return "Scan Prices stays either way: selling uses the prices" end },
-    gearRole = { full = true, hybrid = true, label = "Which gear is yours",
-        about = function() return "Your class can do both" end },
-    showMoves = { full = true, label = "Show what Pack Bags moves",
-        about = function() return "A gold glow on it, in Bank Buddy (the eye there too)" end },
-    showPocketItems = { full = true, label = "Show what is on a list",
-        about = function() return "A ring in its colour, for the rule tab you open" end },
     farewell = { full = true, label = "Farewell",
         when = function() return ns.db.farewell or (ns.GameChanges and next(ns.GameChanges()) ~= nil) end,
         about = function() return "The to-do lists the game settings Bag Buddy changed, to put back" end },
@@ -72,11 +51,7 @@ for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. 
 -- the two pages: their window, the sentence at the top and their sections
 local PAGES = {
     settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
-        { title = "Your bags", keys = { "bagStart", "showBagSlots", "showKeyring", "showCoin", "showTooltip", "showWidget" } },
-        { title = "At the bank", keys = { "showMoves", "showPocketItems" } },
-        { title = "At the vendor", keys = { "autoSell", "confirmSell", "ahShare" } },
-        { title = "Auction house", keys = { "showAHPrice" } },
-        { title = "Your gear", keys = { "gearRole" } },
+        { title = "Your bags", keys = { "bagStart", "showCoin", "showTooltip", "showWidget" } },
         { title = "Other", keys = { "showMinimapButton", "farewell" } },
     } },
     packing = { window = "BagBuddyPackingWindow", top = "What Pack Bags carries for each loadout.", sections = {
@@ -96,21 +71,12 @@ local GROUP_ICON = {
     campmats = "INV_TradeskillItem_01",
 }
 local ICONS = {
-    showAHPrice = { "Interface\\Icons\\INV_Misc_Coin_02" },
     showCoin = Coin,
     bagStart = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Bag_08" },
-    ahShare = { "Interface\\Icons\\INV_Misc_Coin_02" },
-    gearRole = { "Interface\\Icons\\INV_Sword_04" },
     showTooltip = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" },
-    autoSell = { "Interface\\GossipFrame\\VendorGossipIcon", Coin },
-    confirmSell = { "Interface\\Icons\\INV_Misc_Note_01" },
     showMinimapButton = { "Interface\\AddOns\\BagBuddy\\icon.tga" },
-    showMoves = { "Interface\\Icons\\Spell_Holy_MindVision" },
     showWidget = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     farewell = { "Interface\\Icons\\INV_Letter_15" },
-    showKeyring = { "Interface\\Icons\\ui-hud-actionbar-keyring", "Interface\\Icons\\INV_Misc_Key_03" },
-    showBagSlots = { "Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag", "Interface\\Icons\\INV_Misc_Bag_08" },
-    showPocketItems = { "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
     packFor = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     free = { "Interface\\Icons\\INV_Misc_Bag_08" },
     order = { "Interface\\Icons\\INV_Misc_Note_01" },
@@ -135,29 +101,12 @@ local function Shown(key, mode)
     local c = SETTINGS[key]
     if c.full and mode ~= "full" then return false end
     if c.when and not c.when() then return false end
-    if c.hybrid then
-        local _, class = UnitClass("player")
-        return ns.HYBRID[class] == true
-    end
     return true
 end
 
 ---------------------------------------------------------------------------
 -- The controls that are not a checkbox
 ---------------------------------------------------------------------------
-
-local function AHShareDropdown(parent)
-    return ns.UI.Dropdown(parent, 170, function(_, root)
-        local money = GetMoney and GetMoney() or 0
-        for _, n in ipairs(ns.AH_SHARES) do
-            root:CreateRadio(n .. "% of your money (" .. ns.Money(ns.AHMinGain(money, n)) .. ")",
-                function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
-        end
-    end, function()
-        local money = GetMoney and GetMoney() or 0
-        return ns.AHShare() .. "%  (" .. ns.Money(ns.AHMinGain(money, ns.AHShare())) .. ")"
-    end)
-end
 
 -- who runs your bags (owner, 0.1.235: everything depends on it, so not a row of the list but a header
 -- over it; 0.1.236: Sidekick left, Bag Buddy right, no arrow but something nobler): one box in the
@@ -265,19 +214,6 @@ local function BagStartDropdown(parent)
     end, function()
         for _, m in ipairs(STARTS) do
             if m[1] == (ns.db.bagStart or "topleft") then return m[2] end
-        end
-    end)
-end
-
-local function GearDropdown(parent)
-    return ns.UI.Dropdown(parent, 170, function(_, root)
-        for _, r in ipairs(ROLES) do
-            root:CreateRadio(r[2], function() return (ns.db.gearRole or "both") == r[1] end,
-                function() ns.SetGearRole(r[1]) end)
-        end
-    end, function()
-        for _, r in ipairs(ROLES) do
-            if r[1] == (ns.db.gearRole or "both") then return r[2] end
         end
     end)
 end
@@ -517,12 +453,8 @@ local function Create(page)
         for _, key in ipairs(section.keys) do
             local c = SETTINGS[key]
             local row = ns.UI.SettingRow(f.content, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end)
-            if key == "ahShare" then
-                Add(row, AHShareDropdown(row))
-            elseif key == "bagStart" then
+            if key == "bagStart" then
                 Add(row, BagStartDropdown(row))
-            elseif key == "gearRole" then
-                Add(row, GearDropdown(row))
             elseif key == "packFor" then
                 Add(row, PackForDropdown(row, Pending))
             elseif key == "free" then

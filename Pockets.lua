@@ -123,10 +123,21 @@ end
 
 -- Which pocket decides an item in a loadout: returns the deciding pocket (or nil), whether it lives
 -- in the loadout, and the living Coffer naming it (or nil).
-function ns.PocketVerdict(pockets, itemID, group, mode)
+local function GroupLevel(p, group, facts, ctx, itemID, link)
+    if group and p.groups[group] then return 2 end
+    if facts and facts.classID ~= nil and facts.subClassID ~= nil
+        and p.groups["subclass:" .. facts.classID .. ":" .. facts.subClassID] then return 2 end
+    for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
+        if p.groups[rule.key] and ns.GearPocketRuleMatches(rule.key, itemID, facts, ctx, link) == true then return 2 end
+    end
+    if facts and facts.classID ~= nil and p.groups["class:" .. facts.classID] then return 1 end
+    return nil
+end
+
+function ns.PocketVerdict(pockets, itemID, group, mode, facts, ctx, link)
     local best, bestRank, bestLive, coffer
     for _, p in ipairs(pockets or {}) do
-        local level = p.items[itemID] and 2 or (group and p.groups[group]) and 1 or nil
+        local level = p.items[itemID] and 3 or GroupLevel(p, group, facts, ctx, itemID, link)
         if level then
             local live = p.live[mode] == true or ns.PocketAlways(p)
             if p.kind == "coffer" then
@@ -151,7 +162,8 @@ local function Quote(p) return "\"" .. (p.name or "?") .. "\"" end
 -- What a pocket makes of a decided entry (pure): sets e.place, e.reason, e.yours. Returns true when a
 -- pocket spoke. names(key) = a character's name, for a Hoard's owner
 function ns.ApplyPockets(e, ctx, names)
-    local p, live, coffer = ns.PocketVerdict(ctx.pockets, e.itemID, e.group, ctx.mode)
+    e.pocketContext = ctx
+    local p, live, coffer = ns.PocketVerdict(ctx.pockets, e.itemID, e.group, ctx.mode, e.f, ctx, e.link)
     e.sendList = nil
     if not (p or coffer) then return false end
     if p then
@@ -199,19 +211,19 @@ end
 -- How an item looks while you arrange pockets (owner, 0.1.241): the colour of the pocket that decides
 -- it (else of its Coffer), and the other kinds naming it as small marks. Returns main kind or nil,
 -- whether that pocket lives in the loadout, { other kinds } (pure)
-function ns.PocketLook(pockets, itemID, group, mode)
-    local p, live, coffer = ns.PocketVerdict(pockets, itemID, group, mode)
+function ns.PocketLook(pockets, itemID, group, mode, facts, ctx, link)
+    local p, live, coffer = ns.PocketVerdict(pockets, itemID, group, mode, facts, ctx, link)
     local main = p or coffer
     if not main then
         -- named only by pockets living elsewhere: the first one, faint
         for _, q in ipairs(pockets or {}) do
-            if q.items[itemID] or (group and q.groups[group]) then return q.kind, false, {} end
+            if q.items[itemID] or GroupLevel(q, group, facts, ctx, itemID, link) then return q.kind, false, {} end
         end
         return nil
     end
     local others, seen = {}, { [main.kind] = true }
     for _, q in ipairs(pockets or {}) do
-        if not seen[q.kind] and (q.items[itemID] or (group and q.groups[group])) then
+        if not seen[q.kind] and (q.items[itemID] or GroupLevel(q, group, facts, ctx, itemID, link)) then
             seen[q.kind] = true
             table.insert(others, q.kind)
         end
@@ -221,10 +233,10 @@ end
 
 -- does a pocket of this kind hold the item (itself or its category)? found, and whether one of those
 -- lives in the loadout (pure; Bank Buddy's border around them)
-function ns.PocketOfKind(pockets, kind, itemID, group, mode)
+function ns.PocketOfKind(pockets, kind, itemID, group, mode, facts, ctx, link)
     local found, live = false, false
     for _, p in ipairs(pockets or {}) do
-        if p.kind == kind and (p.items[itemID] or (group and p.groups[group])) then
+        if p.kind == kind and (p.items[itemID] or GroupLevel(p, group, facts, ctx, itemID, link)) then
             found = true
             if p.live[mode] or ns.PocketAlways(p) then live = true end
         end
@@ -248,8 +260,9 @@ local function Live(kind)
     return live
 end
 
-local function Store()
-    local key = ns.CharKey()
+local owners = setmetatable({}, { __mode = "k" })
+local function Store(key)
+    key = key or ns.CharKey()
     ns.db.pockets = ns.db.pockets or {}
     local s = ns.db.pockets[key]
     if not s then
@@ -270,17 +283,31 @@ local function Store()
             s.next = s.next + 1
         end
     end
+    for _, p in ipairs(s.list) do owners[p] = key end
     return s
 end
 
-function ns.Pockets()
-    return Store().list
+function ns.Pockets(key)
+    return Store(key).list
+end
+
+function ns.PocketOwner(p)
+    return owners[p]
+end
+
+function ns.PocketExists(p, key)
+    if not p or not key or owners[p] ~= key then return false end
+    local store = ns.db and ns.db.pockets and ns.db.pockets[key]
+    for _, candidate in ipairs(store and store.list or {}) do
+        if candidate == p then return true end
+    end
+    return false
 end
 
 -- the kind's pockets, its Other last
-function ns.PocketsOf(kind)
+function ns.PocketsOf(kind, key)
     local out, other = {}, nil
-    for _, p in ipairs(ns.Pockets()) do
+    for _, p in ipairs(ns.Pockets(key)) do
         if p.kind == kind then
             if p.fixed then other = p else table.insert(out, p) end
         end
@@ -298,21 +325,22 @@ end
 local function Changed() ns.Fire("rulesChanged") end
 
 -- a new pocket: a Pouch lives in no loadout until you tick one, the put-away kinds in all
-function ns.NewPocket(kind, name)
-    local s = Store()
+function ns.NewPocket(kind, name, key)
+    local s = Store(key)
     local live = Live(kind)
-    local n = #ns.PocketsOf(kind)
+    local n = #ns.PocketsOf(kind, key)
     local p = { id = s.next, kind = kind, name = name or (ns.POCKET_KIND[kind].label .. " " .. n),
         items = {}, groups = {}, live = live }
     s.next = s.next + 1
     table.insert(s.list, p)
+    owners[p] = key or ns.CharKey()
     Changed()
     return p
 end
 
 function ns.DeletePocket(p)
     if p.fixed then return end
-    local list = Store().list
+    local list = Store(owners[p]).list
     for i, q in ipairs(list) do
         if q == p then table.remove(list, i) break end
     end
@@ -349,13 +377,31 @@ function ns.SetPocketRecipient(p, key, on)
 end
 
 -- Bag Buddy's group of an item (for "its category"), from its facts as if it were in your bags
-function ns.GroupOf(itemID)
+function ns.GroupOf(itemID, link)
     local ok, group = pcall(function()
-        local f = ns.Facts(itemID)
-        local e = { itemID = itemID, f = f, count = 1, quality = f.quality or 1, bound = false, slots = 1 }
+        local f = ns.Facts(itemID, link)
+        local e = { itemID = itemID, link = link, f = f, count = 1, quality = f.quality or 1, bound = false, slots = 1 }
         return (ns.Judge(e, ns.Context()))
     end)
     return ok and group or nil
+end
+
+function ns.NativePocketGroups(itemID, link)
+    if not (C_Item and C_Item.GetItemInfoInstant) then return {} end
+    local _, className, subName, _, _, classID, subID = C_Item.GetItemInfoInstant(link or itemID)
+    local out = {}
+    if type(classID) ~= "number" or type(className) ~= "string" or className == "" then return out end
+    if type(subID) == "number" and type(subName) == "string" and subName ~= "" then
+        table.insert(out, { key = "subclass:" .. classID .. ":" .. subID, label = subName .. " (" .. className .. ")" })
+    end
+    table.insert(out, { key = "class:" .. classID, label = className })
+    return out
+end
+
+function ns.PocketAddGroup(p, group)
+    if not (p and group) then return end
+    p.groups[group] = true
+    Changed()
 end
 
 -- add an item, or (asGroup) its category; returns what was added: "item" / group key / nil
@@ -368,22 +414,44 @@ function ns.PocketAdd(p, itemID, asGroup)
         Changed()
         return group
     end
+
     p.items[itemID] = true
     Changed()
     return "item"
 end
 
+function ns.PocketAddDungeonItems(p, key, items)
+    if not p or p.kind ~= "pouch" or type(items) ~= "table" or #items == 0 then return false end
+    local found = false
+    for _, candidate in ipairs(ns.PocketsOf("pouch", key)) do
+        if candidate == p then found = true break end
+    end
+    if not found then return false end
+    for _, itemID in ipairs(items) do
+        if type(itemID) ~= "number" or itemID < 1 or itemID ~= math.floor(itemID) then return false end
+    end
+    for _, itemID in ipairs(items) do p.items[itemID] = true end
+    p.live.raid = true
+    Changed()
+    return true
+end
+
 -- (owner, 0.1.303) a row of one list dragged onto another list's drop slot: c = { itemID } or
 -- { group }; asGroup = the category slot. A category goes only on a category slot; an item on the item
 -- slot moves as itself, on the category slot its category goes. Returns true when anything moved
-function ns.PocketMove(from, to, c, asGroup)
+function ns.PocketMove(from, to, c, asGroup, chosenGroup)
     if not (from and to and c) then return nil end
+    local owner = owners[from]
+    if not (owner and ns.PocketExists(from, owner) and ns.PocketExists(to, owner)) then return nil end
+    if c.group and not from.groups[c.group] then return nil end
+    if c.itemID and not from.items[c.itemID] then return nil end
+    if not (c.group or c.itemID) then return nil end
     if c.group then
         if not asGroup or from == to then return nil end
         to.groups[c.group] = true
         from.groups[c.group] = nil
     elseif asGroup then
-        local group = ns.GroupOf(c.itemID)
+        local group = chosenGroup or (owner == ns.CharKey() and ns.GroupOf(c.itemID, c.link))
         if not group then return nil end
         to.groups[group] = true
         from.items[c.itemID] = nil
@@ -438,20 +506,52 @@ end
 
 -- (owner, 0.1.356) is the item on any list of yours, by itself or by its category: then it is yours
 -- to decide, never thrown away (the X), whatever the list does with it
-function ns.OnAList(itemID)
-    if not ns.db then return false end
-    local anyGroups = false
-    for _, p in ipairs(ns.Pockets()) do
-        if p.items[itemID] then return true end
-        if next(p.groups) then anyGroups = true end
+local function OnList(itemID, cache, link, protecting)
+    if not ns.db then return nil end
+    local anyGroups, gearRules = false, false
+    local pockets = cache and cache.pockets or ns.Pockets()
+    if cache then cache.pockets = pockets end
+    for _, p in ipairs(pockets) do
+        local relevant = not protecting or p.kind ~= "trade"
+        if relevant and p.items[itemID] then return true end
+        if relevant and next(p.groups) then anyGroups = true end
+        if relevant and not gearRules then
+            for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
+                if p.groups[rule.key] then gearRules = true break end
+            end
+        end
     end
     if not anyGroups then return false end
-    local group = ns.GroupOf(itemID)
-    if not group then return false end
-    for _, p in ipairs(ns.Pockets()) do
-        if p.groups[group] then return true end
+    local group = ns.GroupOf(itemID, link)
+    local facts = ns.Facts(itemID, link)
+    if not group or not facts or type(facts.name) ~= "string" or facts.name == ""
+        or type(facts.classID) ~= "number" or facts.classID == 99
+        or type(facts.subClassID) ~= "number" then return true end
+    local ctx
+    if gearRules and (facts.classID == 2 or facts.classID == 4) then
+        ctx = cache and cache.context or ns.Context()
+        if cache then cache.context = ctx end
+    end
+    for _, p in ipairs(pockets) do
+        local relevant = not protecting or p.kind ~= "trade"
+        if relevant and GroupLevel(p, group, facts, ctx, itemID, link) then return true end
+        if relevant and ctx then
+            for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
+                if p.groups[rule.key] and ns.GearPocketRuleMatches(rule.key, itemID, facts, ctx, link) == nil then
+                    return true
+                end
+            end
+        end
     end
     return false
+end
+
+function ns.OnAList(itemID, cache, link)
+    return OnList(itemID, cache, link, false)
+end
+
+function ns.OnProtectingList(itemID, link)
+    return OnList(itemID, nil, link, true)
 end
 
 function ns.SetKept(itemID, keep)
