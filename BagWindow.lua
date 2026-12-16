@@ -43,7 +43,9 @@ local function BackpackIcon()
         backpackHooked = true
         hooksecurefunc(button, "UpdateTextures", BackpackIcon)
     end
-    icon:SetTexture(ns.db.bagIcon or ns.UI.PORTRAIT)
+    -- (owner, 0.1.359: the round portrait was too small there) our logo as the bag alone
+    local pick = ns.db.bagIcon
+    icon:SetTexture((not pick or pick == ns.UI.PORTRAIT) and ns.UI.BACKPACK or pick)
 end
 ns.BackpackIcon = BackpackIcon
 

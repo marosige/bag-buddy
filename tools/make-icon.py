@@ -7,6 +7,10 @@
 The window portrait is the same picture zoomed out (the round frame crops the corners):
     render icon/BagBuddy_portrait.svg the same way, flatten on #1c1c1e -> portrait.tga (same 18-byte header as icon.tga, rows bottom-up;
     newer ImageMagick marks a flipped TGA as top-down, check with `xxd -l 18`)
+
+The action bar's backpack (backpack.tga, 0.1.359): icon/BagBuddy_backpack.svg is the icon without the
+stone, the grain and the border. Its alpha at 128x128, cropped to the bag (466x466+29+33 of 512),
+applied to BagBuddy_icon_512.png cropped the same way; bottom-up rows, descriptor 0x08.
 """
 import os, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")

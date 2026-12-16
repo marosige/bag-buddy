@@ -10,6 +10,9 @@ local UI = {}
 ns.UI = UI
 
 UI.PORTRAIT = "Interface\\AddOns\\BagBuddy\\portrait.tga"
+-- (owner, 0.1.359) the logo's bag alone, clear around it, sized like the game's backpack icon
+-- (tools/make-icon.py: icon/BagBuddy_backpack.svg)
+UI.BACKPACK = "Interface\\AddOns\\BagBuddy\\backpack.tga"
 UI.GOLD = { 1, 0.82, 0 }
 -- the colour of each place (docs/ui.md: colour means something)
 UI.PLACE_COLOR = { bags = "ffffffff", bank = "ff66ccff", vendor = "ffffd100", auction = "ffff9a3c",
