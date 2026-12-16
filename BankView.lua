@@ -480,6 +480,14 @@ function Fill()
     local rows = math.ceil(shown / COLUMNS)
     window:SetHeight(HEIGHT + math.max(0, rows - MIN_ROWS) * ROW_H)
     ns.UI.FitScreen(window, window.originalScale, 80)
+    -- (after the scale: the point is in the window's own units)
+    if not window.moving then
+        if not (ns.SetBankPoint and ns.SetBankPoint(window)) and window.bankPointSet then
+            window:ClearAllPoints()
+            window:SetPoint("CENTER", -20, 0)
+        end
+        window.bankPointSet = ns.db.bankPoint ~= nil
+    end
 
     -- the bags: the first is the bank (or the backpack) itself, the rest are bag slots
     local tabs = layout and layout.tabs or {}
@@ -698,6 +706,18 @@ local function Create()
     f:HookScript("OnHide", function() if ns.RefreshBankButton then ns.RefreshBankButton() end end)
     f:ClearAllPoints()
     f:SetPoint("CENTER", -20, 0)
+    -- (owner, 0.1.371) dragged: kept with the bank's window (db.bankPoint, BankBuddy.lua)
+    f:SetScript("OnDragStart", function(self)
+        self.moving = true
+        self:StartMoving()
+    end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        self.moving = nil
+        if self.SetUserPlaced then pcall(self.SetUserPlaced, self, false) end
+        if ns.BankPointOf then ns.db.bankPoint = ns.BankPointOf(self) end
+        if ns.SetBankPoint then ns.SetBankPoint(self) end
+    end)
     f:SetClampedToScreen(true)
     f:SetClampRectInsets(-40, 40, 0, 0)
     UIParent:HookScript("OnSizeChanged", function()
@@ -880,6 +900,14 @@ end
 
 function ns.CloseBankView()
     if window then window:Hide() end
+end
+
+-- (Settings > Windows: Reset) back in the middle of the screen
+function ns.ResetBankViewPosition()
+    if not window then return end
+    window:ClearAllPoints()
+    window:SetPoint("CENTER", -20, 0)
+    window.bankPointSet = false
 end
 
 function ns.BankViewShown()

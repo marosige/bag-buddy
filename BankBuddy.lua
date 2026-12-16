@@ -444,6 +444,74 @@ ns.RefreshBankBuddy = function()
     if frame and frame:IsVisible() then Update() end
 end
 
+-- (owner, 0.1.371: "both windows movable") where you left Bank Buddy: its top left in UIParent's
+-- units (db.bankPoint), shared by the bank's window and the saved view; nil = where the game puts it
+function ns.BankPointOf(f)
+    local scale = tonumber((f:GetEffectiveScale())) or 1
+    local parent = tonumber((UIParent:GetEffectiveScale())) or 1
+    local left, top = tonumber((f:GetLeft())), tonumber((f:GetTop()))
+    if not (left and top) then return end
+    return { x = left * scale / parent, y = top * scale / parent }
+end
+
+function ns.SetBankPoint(f)
+    local p = ns.db.bankPoint
+    if not p then return false end
+    local k = (tonumber((UIParent:GetEffectiveScale())) or 1) / (tonumber((f:GetEffectiveScale())) or 1)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p.x * k, p.y * k)
+    return true
+end
+
+-- after the game places its bank (the panel layout sets its point when panels open or close)
+local placing
+local function PlaceBank()
+    if placing or not active or bank.bagBuddyMoving or not ns.db.bankPoint then return end
+    placing = true
+    ns.SetBankPoint(bank)
+    placing = false
+end
+
+function ns.ResetBankPosition()
+    ns.db.bankPoint = nil
+    -- the game's own place, as it had set it when the bank opened
+    local saved = active and original and original.points[bank]
+    if saved then
+        placing = true
+        bank:ClearAllPoints()
+        for _, point in ipairs(saved.points) do bank:SetPoint((unpack or table.unpack)(point, 1, 5)) end
+        placing = false
+    end
+    if ns.ResetBankViewPosition then ns.ResetBankViewPosition() end
+end
+
+-- the title drags it (a frame of ours over the bank's title bar: at the bank only)
+local function DragBar(f)
+    local d = CreateFrame("Frame", nil, f)
+    d:SetPoint("TOPLEFT", bank, "TOPLEFT", 60, 0)
+    d:SetPoint("TOPRIGHT", bank, "TOPRIGHT", -28, 0)
+    d:SetHeight(22)
+    d:SetFrameLevel(f:GetFrameLevel() + 15)   -- (under the eye beside the title)
+    d:EnableMouse(true)
+    d:RegisterForDrag("LeftButton")
+    d:SetScript("OnDragStart", function()
+        if InCombatLockdown() or not active then return end
+        bank:SetMovable(true)
+        bank.bagBuddyMoving = true
+        bank:StartMoving()
+    end)
+    d:SetScript("OnDragStop", function()
+        if not bank.bagBuddyMoving then return end
+        bank:StopMovingOrSizing()
+        bank.bagBuddyMoving = nil
+        -- (the game's layout cache would keep it otherwise; ours is in the settings)
+        if bank.SetUserPlaced then pcall(bank.SetUserPlaced, bank, false) end
+        ns.db.bankPoint = ns.BankPointOf(bank)
+        PlaceBank()
+    end)
+    return d
+end
+
 -- the bank grows by our part; the game sets its width again (switching between the bank and the
 -- warband bank, a page tab), so this follows every resize (only the frame's width: the panel layout
 -- keeps the game's)
@@ -480,6 +548,7 @@ local function Widen(given)
         money:SetPoint("BOTTOMRIGHT", bank, "BOTTOMRIGHT", -3, 3)
     end
     ns.UI.FitScreen(bank, original.scale, 80)
+    PlaceBank()   -- (after the scale: the point is in the bank's own units)
 end
 
 -- the bank's own page tabs under the pockets' kinds, a gap between (owner, 0.1.247): the game hangs
@@ -621,6 +690,8 @@ local function RestoreBank()
         end
     end
     if bank.SetTitle and original.title then bank:SetTitle(original.title) end
+    if bank.SetMovable then bank:SetMovable(original.movable and true or false) end
+    bank.bagBuddyMoving = nil
     original = nil
 end
 
@@ -857,6 +928,7 @@ function LivePieces(on)
     frame.sell:SetShown(on)
     frame.eye:SetShown(on)
     if frame.portraitButton then frame.portraitButton:SetShown(on) end
+    if frame.dragBar then frame.dragBar:SetShown(on) end
     if frame.bankCount and not on then frame.bankCount:Set(nil) end
 end
 
@@ -909,6 +981,8 @@ function ns.OpenBankBuddy()
         -- its size, ours follows
         hooksecurefunc(bank, "SetWidth", function(_, w) Widen(w) end)
         hooksecurefunc(bank, "SetSize", function(_, w) Widen(w) end)
+        -- (owner, 0.1.371) where you left it, again after every place the game gives it
+        hooksecurefunc(bank, "SetPoint", PlaceBank)
         if bank.RefreshPageTabs then
             hooksecurefunc(bank, "RefreshPageTabs", function() BankTabsBelow(); ChangeLiveContext() end)
         end
@@ -931,7 +1005,10 @@ function ns.OpenBankBuddy()
             RestoreBank()
         end)
         UIParent:HookScript("OnSizeChanged", function()
-            if active then ns.UI.FitScreen(bank, original.scale, 80) end
+            if active then
+                ns.UI.FitScreen(bank, original.scale, 80)
+                PlaceBank()
+            end
         end)
     end
     if not active then
@@ -947,6 +1024,7 @@ function ns.OpenBankBuddy()
         SavePoints(bank)
         bank:SetClampRectInsets(-40, 40, 0, 0)
         bank:SetClampedToScreen(true)
+        original.movable = bank:IsMovable()
     end
     -- the game's sort button: Pack Bags is ours now (it stays in place, invisible and not clickable)
     local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
@@ -960,6 +1038,7 @@ function ns.OpenBankBuddy()
     if not frame.portraitDone then
         frame.portraitDone = true
         frame.portraitButton = PortraitButton(frame)
+        frame.dragBar = DragBar(frame)
         local tex = PortraitTexture()
         if tex then frame.bankCount = ns.UI.FreeCount(frame, tex) end
     end
@@ -1014,6 +1093,7 @@ ns.On("loaded", function()
             RestoreBank()
         elseif active then
             ns.UI.FitScreen(bank, original.scale, 80)
+            PlaceBank()
         end
     end)
 end)

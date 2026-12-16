@@ -293,6 +293,12 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item
   from the bags after opening them from our bag: no "blocked" message (`/console taintLog 1`).
 
+- Moving Bank Buddy (0.1.371): at the bank drag the title bar (not the icon, not the eye): it moves
+  and stays there while other windows open beside it (the character window, a vendor); close and
+  reopen the bank: same place. Away from the bank the saved view opens at the same top left; drag
+  it, then open the bank: the live one follows. Settings > Windows > "Bank Buddy window" > Reset:
+  the bank opens where the game puts it again, the saved view in the middle. Nothing jumps while
+  dragging, also when an item is looted meanwhile.
 - Bank Buddy away from the bank (0.1.370): the bank icon beside the backpack opens your bank as you
   last saw it in the same window as at the bank: the bank's part left with "View only: visit a
   banker to move items" and a lock at its top, your bags in the middle (use an item, drag one, swap

@@ -47,6 +47,8 @@ local SETTINGS = {
         about = function() return "The game's (27) under the icon, or Bag Buddy's 27 in its corner" end },
     bagPoint = { full = true, label = "Bag Buddy window",
         about = function() return "Drag its title to move it; Reset puts it back" end },
+    bankPoint = { full = true, label = "Bank Buddy window",
+        about = function() return "Drag its title to move it, at the bank or away; Reset puts it back" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
 }
@@ -62,7 +64,7 @@ local PAGES = {
     settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
         { title = "Your bags", keys = { "bagStart", "showCoin", "showTooltip", "showWidget" } },
         { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
-        { title = "Windows", keys = { "bagPoint" } },
+        { title = "Windows", keys = { "bagPoint", "bankPoint" } },
         { title = "Other", keys = { "showMinimapButton", "farewell" } },
     } },
     packing = { window = "BagBuddyPackingWindow", top = "What Pack Bags carries for each loadout.", sections = {
@@ -92,6 +94,7 @@ local ICONS = {
     free = { "Interface\\Icons\\INV_Misc_Bag_08" },
     order = { "Interface\\Icons\\INV_Misc_Note_01" },
     bagPoint = { "Interface\\AddOns\\BagBuddy\\backpack.tga" },
+    bankPoint = { "Interface\\AddOns\\BagBuddy\\bankbuddy.tga" },
     showBagFree = { "Interface\\AddOns\\BagBuddy\\backpack.tga" },
     showBankFree = { "Interface\\AddOns\\BagBuddy\\bankbuddy.tga" },
     freeStyle = { "Interface\\Icons\\INV_Misc_Bag_08" },
@@ -498,10 +501,10 @@ local function Create(page)
                 local open = ns.UI.Button(row, "Change", 120, 22)
                 open:SetScript("OnClick", ns.OpenOrder)
                 row:Control(open)
-            elseif key == "bagPoint" then
+            elseif key == "bagPoint" or key == "bankPoint" then
                 local reset = ns.UI.Button(row, _G.RESET or "Reset", 120, 22)
                 reset:SetScript("OnClick", function(self)
-                    ns.ResetBagPosition()
+                    if key == "bagPoint" then ns.ResetBagPosition() else ns.ResetBankPosition() end
                     self:SetEnabled(false)
                 end)
                 row:Control(reset)

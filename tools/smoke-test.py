@@ -5980,6 +5980,66 @@ def main():
 
     lua.execute("""
         local function up(fn, wanted)
+            for i = 1, 60 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local function Win(scale, left, top)
+            local w = {points = {}, scale = scale, left = left, top = top}
+            function w:GetEffectiveScale() return self.scale end
+            function w:GetLeft() return self.left end
+            function w:GetTop() return self.top end
+            function w:ClearAllPoints() self.points = {} end
+            function w:SetPoint(...) table.insert(self.points, {...}) end
+            return w
+        end
+        local oldUIScale, oldPoint = UIParent.GetEffectiveScale, BB_NS.db.bankPoint
+        UIParent.GetEffectiveScale = function() return 1 end
+        -- kept in UIParent's units, set in the window's own (the bank is scaled to fit)
+        local a = Win(0.8, 100, 500)
+        BB_NS.db.bankPoint = BB_NS.BankPointOf(a)
+        assert(math.abs(BB_NS.db.bankPoint.x - 80) < 1e-6 and math.abs(BB_NS.db.bankPoint.y - 400) < 1e-6)
+        local b = Win(0.5)
+        assert(BB_NS.SetBankPoint(b))
+        local p = b.points[1]
+        assert(p[1] == "TOPLEFT" and p[3] == "BOTTOMLEFT" and math.abs(p[4] - 160) < 1e-6 and math.abs(p[5] - 800) < 1e-6,
+            "the same place on screen at another scale")
+        -- the bank's own window: again after the game places it, never while you drag it
+        local widen = up(BB_NS.OpenBankBuddy, "Widen")
+        local placeBank = up(widen, "PlaceBank")
+        local bank, bankI = up(placeBank, "bank")
+        local active, activeI = up(placeBank, "active")
+        local live = Win(1)
+        debug.setupvalue(placeBank, bankI, live)
+        debug.setupvalue(placeBank, activeI, true)
+        placeBank()
+        assert(live.points[1] and math.abs(live.points[1][4] - 80) < 1e-6, "the bank goes where you left it")
+        live.points, live.bagBuddyMoving = {}, true
+        placeBank()
+        assert(#live.points == 0, "not while it is dragged")
+        live.bagBuddyMoving = nil
+        debug.setupvalue(placeBank, activeI, false)
+        placeBank()
+        assert(#live.points == 0, "only while it is Bank Buddy")
+        -- Reset: the setting gone, the saved view back in the middle
+        local resetView = 0
+        local oldView = BB_NS.ResetBankViewPosition
+        BB_NS.ResetBankViewPosition = function() resetView = resetView + 1 end
+        BB_NS.ResetBankPosition()
+        assert(BB_NS.db.bankPoint == nil and resetView == 1)
+        assert(not BB_NS.SetBankPoint(b), "no point: the game's place")
+        BB_NS.ResetBankViewPosition = oldView
+        debug.setupvalue(placeBank, bankI, bank)
+        debug.setupvalue(placeBank, activeI, active)
+        UIParent.GetEffectiveScale, BB_NS.db.bankPoint = oldUIScale, oldPoint
+    """)
+    print("ok: Bank Buddy keeps where you dragged it, at the bank and away, and Reset forgets it")
+
+    lua.execute("""
+        local function up(fn, wanted)
             for i = 1, 50 do
                 local name, value = debug.getupvalue(fn, i)
                 if not name then break end

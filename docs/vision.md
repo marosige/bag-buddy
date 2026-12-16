@@ -104,6 +104,8 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
 - Bottom right your money in the bank's black framed box; bottom left what you would have after
   selling (maybe a better name).
 - A click on the icon picks the icon (owner, 0.1.368: no menus, no right-click).
+- It moves (owner, 0.1.371: both windows movable): drag its title, at the bank or away; it opens
+  where you left it, both views in the same place. Settings > Windows > "Bank Buddy window": Reset.
 
 Open Bank Buddy from anywhere with the separate, eyed bank Buddy icon beside the backpack. At a bank
 it is the live hub; leaving closes that live view. Away from the bank it shows remembered items and
