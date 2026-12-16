@@ -392,8 +392,16 @@ local function Title()
     local text = bank.GetTitleText and bank:GetTitleText() or bank.TitleText or _G.BankFrameTitleText
     if not text then return end
     local game = text:GetText()
-    if game == "Bank Buddy" or (game and game:find("^Bank Buddy %- ")) then return end
-    text:SetText((not game or game == "" or game == _G.BANK) and "Bank Buddy" or ("Bank Buddy - " .. game))
+    if not (game == "Bank Buddy" or (game and game:find("^Bank Buddy %- "))) then
+        text:SetText((not game or game == "" or game == _G.BANK) and "Bank Buddy" or ("Bank Buddy - " .. game))
+    end
+    -- the eye right of the words (the title is centred over the whole window)
+    local eye = frame and frame.eye
+    if eye then
+        local w = tonumber((text:GetStringWidth())) or 80
+        eye:ClearAllPoints()
+        eye:SetPoint("LEFT", text, "CENTER", w / 2 + 6, 0)
+    end
 end
 
 local function Portrait()
@@ -465,10 +473,10 @@ local function Create()
     local label = mid:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     label:SetText("Your bags")   -- (placed on the slots below, once they are there)
     -- the eye: show what Pack Bags would move (the setting, Settings > At the bank)
-    local eye = CreateFrame("Button", nil, mid)
-    eye:SetSize(20, 20)
-    -- (owner, 0.1.293: it sat higher than the words) on the words' bottom line
-    eye:SetPoint("BOTTOMLEFT", label, "BOTTOMRIGHT", 8, -2)
+    -- (owner, 0.1.352: beside the window's title, it is about the whole window; placed by Title)
+    local eye = CreateFrame("Button", nil, f)
+    eye:SetSize(16, 16)
+    eye:SetFrameLevel(f:GetFrameLevel() + 20)
     eye.tex = eye:CreateTexture(nil, "ARTWORK")
     eye.tex:SetAllPoints()
     eye.tex:SetTexture("Interface\\Icons\\Spell_Holy_MindVision")

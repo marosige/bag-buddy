@@ -171,3 +171,13 @@ setup says so too.
 
 ## Look
 One look, built on the game's own UI. What we invent must look as if Blizzard had made it.
+
+## Later: to consider after using it (owner, 0.1.352)
+Not for the first release. The owner uses the addon first, then decides whether these are wanted:
+- **Full automation** (see "Two modes"): the bank packs, the bags sort, a vendor sells by itself
+  after you have left the bags alone. Maybe not wanted at all.
+- **Your own loadouts** (PvP, Fishing) beside the three built in. Maybe not wanted at all.
+- **Collecting for your other characters** ("One brain"): what an alt loots and does not need goes
+  to its bank for a Send list. Not MVP: the Send lists do the job meanwhile.
+- **One click for a whole list**: all of it into the bank, into the bags, or dissolve it. Not MVP.
+- **"Try the full experience"** in Sidekick mode: the setup wizard. Not MVP.
