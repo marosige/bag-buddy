@@ -63,14 +63,17 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
 
 ## The bag window (full mode)
 - Only the combined backpack. It opens bottom right above the bag icon, as in vanilla on a 4:3
-  screen. Movable, but locked by default: unlock in the icon's menu (maybe a small unlock icon too).
-- Header, like the macOS menu bar: the icon top left (the "apple logo"), the name **Bag Buddy** (not
-  changeable: it is the addon's small advert), then a strip of icons, the X at the right end.
-- Icon **left click**: the bag menu. **Right click**: always the Bag Buddy settings window.
-- Each bag setting can sit in the menu, in the header strip (as an icon, a toggle or a popup), both
-  or neither: the player chooses.
+  screen. Movable by its title, no lock (owner, 0.1.368); Settings > Windows puts it back.
+- Header as the game draws a bag's (owner, 0.1.368): the icon top left, the name **Bag Buddy** top
+  centre in the game's own font and colour (not changeable: it is the addon's small advert), a gear
+  for the settings left of the X. No strip of icons and no menus: the loadout, Clean Up and your bank
+  are Bank Buddy's and the bag bar's work.
+- Beside the search box, in the place of the game's cleanup button: **Sort Bags** in the game's own
+  look, Bag Buddy's sort of the bags only (bank open or not), and **Clean Up** left of it, which
+  opens the Clean Up window (what you can throw away or sell to make room; nothing goes until you
+  choose). The search box ends left of them.
 - The icon: Bag Buddy's (default), the game's backpack, your best bag, any bag of the game, any icon
-  of the game; picked in a window like the macro icon picker (the game's own if it can be reused). (Built in 0.1.354.)
+  of the game; a click on the icon picks it. (Built in 0.1.354.)
 - **Bag Buddy's bag bar** (owner, 0.1.367: "a bar of my own, exactly where the bags were, replacing it
   completely"): our own frame and buttons on the game's bag bar's corner, in its look. From the right:
   Bag Buddy's bag (opens the bags as the game's backpack does), Bank Buddy's, your four bags, the
@@ -96,8 +99,7 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   bag of the game, any icon. The name Bank Buddy is not changeable.
 - Bottom right your money in the bank's black framed box; bottom left what you would have after
   selling (maybe a better name).
-- Left click on the icon: the header menu; right click: the settings. Header settings for the bank
-  too (some only in the bags, some only in the bank, some in both, as is logical).
+- A click on the icon picks the icon (owner, 0.1.368: no menus, no right-click).
 
 Open Bank Buddy from anywhere with the separate, eyed bank Buddy icon beside the backpack. At a bank
 it is the live hub; leaving closes that live view. Away from the bank it shows remembered items and

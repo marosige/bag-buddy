@@ -1,54 +1,91 @@
 --[[
-Bag Buddy - the Pack Bags button: our icon in the place of the game's cleanup button on the bags (the
-bank's is Bank Buddy's, BankBuddy.lua). Click: Pack Bags (with the bank open) or Sort Bags (without it: what goes to the bank
-ends up at the bottom). Right-click: the Bag Buddy window, or the bank's menu.
-The search box stays the game's, where and as wide as the game puts it (owner). The loadout is
-picked in the button's right-click menu (owner: it is what the sorting is for).
-Owner: with Bag Buddy running the bags the game's bag menu has nothing
-left that makes sense (which bag takes what, what the cleanup skips), so the combined bag's icon and
-title open our menu instead: settings, then you and your other characters with their
-bags and banks. And Bag Buddy wants the combined bag.
+Bag Buddy - the bag window's buttons (owner, 0.1.368). Beside the search box, in the place of the
+game's cleanup button: "Sort Bags" in the game's own look (its picture, its size) sorts your bags as
+Bag Buddy does, bags only, bank open or not; left of it "Clean Up" opens the Clean Up window (what
+you can throw away or sell to make room: nothing goes until you choose). The search box ends left of
+them. The combined bag's icon and title take no clicks of the game's (its bag menu has nothing that
+makes sense with Bag Buddy): ours over them. The icon opens the icon picker; the title drags the
+window. No right-click menus: the gear in the header opens the settings (BagWindow.lua). And Bag
+Buddy wants the combined bag.
 ]]
 
 local ADDON, ns = ...
 
-local ICON_PATH = "Interface\\AddOns\\BagBuddy\\icon.tga"
-local SIZE = 28
+local W, H = 28, 26   -- (the game's cleanup button)
 
-local function Tooltip(self)
+local function Tip(self, title, line)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    -- (Pack Bags only does that with the bank open: without it the button sorts)
-    GameTooltip:SetText(ns.BankOpen() and "Pack Bags" or "Sort Bags")
-    if ns.BankOpen() then
-        GameTooltip:AddLine(ns.PackTooltip(), 1, 1, 1, true)
-        GameTooltip:AddLine("Right-click: switch loadout and pack, or Selling.", 0.7, 0.7, 0.7, true)
-    else
-        GameTooltip:AddLine("Sorts your bags. What belongs in the bank goes to the bottom.", 1, 1, 1, true)
-        GameTooltip:AddLine("Right-click: switch loadout and sort, clean up.", 0.7, 0.7, 0.7, true)
-    end
+    GameTooltip:SetText(title, 1, 1, 1)
+    GameTooltip:AddLine(line, nil, nil, nil, true)
     GameTooltip:Show()
 end
 
--- our button lies on the game's cleanup button and follows it (shown with it, moved with it); the
--- game's own is left in place, invisible and not clickable
-local function Replace(sortButton, name)
-    local b = CreateFrame("Button", name, sortButton)
-    sortButton:SetAlpha(0)
-    sortButton:EnableMouse(false)
+local function Hilight(b)
+    local hover = b:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    hover:SetBlendMode("ADD")
+    hover:SetSize(24, 23)
+    hover:SetPoint("CENTER")
+end
+
+-- Sort Bags: the game's cleanup button's own pictures on our button, on top of it; the game's stays
+-- in place, invisible and not clickable
+local function SortButton(game)
+    local b = CreateFrame("Button", "BagBuddySortButton", game)
+    game:SetAlpha(0)
+    game:EnableMouse(false)
     b:SetIgnoreParentAlpha(true)
-    b:SetSize(SIZE, SIZE)   -- where the game's button is, only the picture is ours
-    b:SetPoint("CENTER", sortButton, "CENTER")
-    b:SetFrameLevel(sortButton:GetFrameLevel() + 2)
+    b:SetSize(W, H)
+    b:SetPoint("CENTER", game, "CENTER")
+    b:SetFrameLevel((tonumber((game:GetFrameLevel())) or 1) + 2)
+    local up, down = b:CreateTexture(nil, "ARTWORK"), b:CreateTexture(nil, "ARTWORK")
+    up:SetAllPoints()
+    down:SetAllPoints()
+    if ns.SetAtlas(up, "bags-button-autosort-up") and ns.SetAtlas(down, "bags-button-autosort-down") then
+        b:SetNormalTexture(up)
+        b:SetPushedTexture(down)
+    else
+        up:SetTexture("Interface\\Icons\\INV_Pet_Broom")
+        up:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        down:Hide()
+    end
+    Hilight(b)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetScript("OnClick", function()
+        if SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 then PlaySound(SOUNDKIT.UI_BAG_SORTING_01) end
+        ns.StartSort("bags")
+    end)
+    b:SetScript("OnEnter", function(self)
+        Tip(self, "Sort Bags", "Bag Buddy sorts your bags: what you reach for first top left, what goes to the bank, the vendor or the trash at the end.")
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+-- Clean Up: an item's square as the game's action buttons draw it, the crate in it
+local function CleanUpButton(parent, sort)
+    local b = CreateFrame("Button", "BagBuddyCleanUpButton", parent)
+    b:SetSize(W, H)
+    b:SetPoint("RIGHT", sort, "LEFT", -2, 0)
+    b:SetFrameLevel(tonumber((sort:GetFrameLevel())) or 3)
+    b:SetIgnoreParentAlpha(true)
     local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture(ICON_PATH)
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 2, -2) icon:SetPoint("BOTTOMRIGHT", 0, 0) end)
-    b:SetScript("OnMouseUp", function() icon:SetPoint("TOPLEFT", 1, -1) icon:SetPoint("BOTTOMRIGHT", -1, 1) end)
-    b:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
-    b:SetScript("OnEnter", Tooltip)
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER")
+    icon:SetTexture("Interface\\Icons\\INV_Crate_01")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local rim = b:CreateTexture(nil, "OVERLAY")
+    rim:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+    rim:SetSize(36, 36)
+    rim:SetPoint("CENTER")
+    Hilight(b)
+    b:SetScript("OnMouseDown", function() icon:SetPoint("CENTER", 1, -1) end)
+    b:SetScript("OnMouseUp", function() icon:SetPoint("CENTER", 0, 0) end)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetScript("OnClick", function() ns.OpenBest() end)
+    b:SetScript("OnEnter", function(self)
+        Tip(self, "Clean Up", "What you can throw away or sell when you need room, for example to pack at the bank. Nothing goes until you choose.")
+    end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return b
 end
@@ -70,121 +107,73 @@ end
 
 ns.CharText = CharText
 
-local BAGS_TEXT = "|TInterface\\Icons\\INV_Misc_Bag_08:14|t Bags"
-local BANK_TEXT = "|TInterface\\Minimap\\Tracking\\Banker:16|t Bank"
-
--- the menu under the combined bag's icon: settings, then every character with what you
--- can look into (no submenus: owner)
-function ns.BagMenuOpen(owner)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.OpenWindow("settings") end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        if root.SetScrollMode then root:SetScrollMode(500) end
-        root:CreateButton("Bag Buddy settings", function() ns.OpenWindow("settings") end)
-        if ns.PickBagIcon then root:CreateButton("Change icon...", function() ns.PickBagIcon() end) end
-        -- (vision: the bag window: locked where the game opens it; unlock to move it by its title)
-        if ns.BagLocked then
-            root:CreateCheckbox("Lock the bag window", function() return ns.BagLocked() end,
-                function() ns.SetBagLocked(not ns.BagLocked()) end)
-            if ns.db.bagPoint then
-                root:CreateButton("Put it back", function() ns.ResetBagPosition() end)
-            end
-        end
-        -- (vision: the player picks what sits in the header strip)
-        if ns.BAG_STRIP then
-            root:CreateDivider()
-            root:CreateTitle("In the header")
-            for _, e in ipairs(ns.BAG_STRIP) do
-                root:CreateCheckbox(e.label, function() return ns.InBagStrip(e.key) end,
-                    function() ns.SetInBagStrip(e.key, not ns.InBagStrip(e.key)) end)
-            end
-        end
-        root:CreateDivider()
-        local _, class = UnitClass("player")
-        root:CreateTitle(CharText({ name = ns.FullName(), class = class }))
-        root:CreateButton(BANK_TEXT, function() ns.ShowItems(nil, "char") end)
-        if ns.BankLayout("warband") then
-            root:CreateButton(_G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank", function() ns.ShowItems(nil, "warband") end)
-        end
-        for _, c in ipairs(ns.OtherCharacters()) do
-            root:CreateDivider()
-            root:CreateTitle(CharText(c))
-            if ns.BankLayout("bags", c.key) then
-                root:CreateButton(BAGS_TEXT, function() ns.ShowItems(c.key, "bags") end)
-            end
-            if ns.BankLayout("char", c.key) then
-                root:CreateButton(BANK_TEXT, function() ns.ShowItems(c.key, "char") end)
-            end
-        end
-    end)
-end
-
-local menuButtons
-
--- as the game's tooltip on a bag's icon: the name, its key, then what the clicks do (green, as the
--- game's "<Click for Bag Settings>")
-local function MenuTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("Bag Buddy", 1, 1, 1)
-    local key = GetBindingKey and GetBindingKey("OPENALLBAGS")
-    key = key or (GetBindingKey and GetBindingKey("TOGGLEBACKPACK"))
-    if key then GameTooltip:AppendText(" |cffffd100(" .. key .. ")|r") end
-    GameTooltip:AddLine("<Click for the bag menu>", 0.1, 1, 0.1)
-    GameTooltip:AddLine("<Right-click for Bag Buddy settings>", 0.1, 1, 0.1)
-    if self.drags and ns.BagLocked and not ns.BagLocked() then
-        GameTooltip:AddLine("<Drag to move the window>", 0.1, 1, 0.1)
-    end
-    GameTooltip:Show()
-end
-
 -- the combined bag's icon and title (a button that passes its clicks to the icon) open the game's
 -- bag menu: they take no clicks (only EnableMouse: nothing of the game's is written, so nothing is
--- tainted), and buttons of ours in their place open our menu
+-- tainted), and buttons of ours lie over them: the icon picks the icon, the title moves the window
+local header = {}
+
 local function TakeBagMenu(frame)
-    if menuButtons or not frame.PortraitButton then return end
+    if header.portrait or not frame.PortraitButton then return end
     frame.PortraitButton:EnableMouse(false)
     for _, child in ipairs({ frame:GetChildren() }) do
         if child.routeToSibling == "PortraitButton" then child:EnableMouse(false) end
     end
-    menuButtons = {}
-    local function Over(region, lit)
-        if not region then return end
-        local b = CreateFrame("Button", nil, frame)
-        b:SetAllPoints(region)
-        local title = frame.TitleContainer
-        b:SetFrameLevel((title and title:GetFrameLevel() or frame:GetFrameLevel()) + 2)
-        if lit then b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD") end
-        -- (vision: left click the menu, right click always the settings)
-        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        b:SetScript("OnClick", function(self, mouse)
-            if mouse == "RightButton" then ns.OpenWindow("settings") else ns.BagMenuOpen(self) end
-        end)
-        if not lit and ns.BagDragStart then
-            -- the title moves the window while it is unlocked
-            b.drags = true
-            b:RegisterForDrag("LeftButton")
-            b:SetScript("OnDragStart", function() GameTooltip:Hide() ns.BagDragStart() end)
-            b:SetScript("OnDragStop", function() ns.BagDragStop() end)
-            b:SetScript("OnHide", function() ns.BagDragStop() end)
-        end
-        b:SetScript("OnEnter", MenuTooltip)
-        b:SetScript("OnLeave", HideTooltip)
-        table.insert(menuButtons, b)
+    local title = frame.TitleContainer
+    local level = (tonumber((title or frame):GetFrameLevel()) or 1) + 2
+    local portrait = CreateFrame("Button", nil, frame)
+    portrait:SetAllPoints(frame.PortraitButton)
+    portrait:SetFrameLevel(level)
+    portrait:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+    portrait:RegisterForClicks("LeftButtonUp")
+    portrait:SetScript("OnClick", function() GameTooltip:Hide() if ns.PickBagIcon then ns.PickBagIcon() end end)
+    portrait:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("Bag Buddy", 1, 1, 1)
+        GameTooltip:AddLine("<Click to change the icon>", 0.1, 1, 0.1)
+        GameTooltip:Show()
+    end)
+    portrait:SetScript("OnLeave", HideTooltip)
+    header.portrait = portrait
+    if title then
+        local drag = CreateFrame("Button", nil, frame)
+        drag:SetAllPoints(title)
+        drag:SetFrameLevel(level)
+        drag:RegisterForDrag("LeftButton")
+        drag:SetScript("OnDragStart", function() ns.BagDragStart() end)
+        drag:SetScript("OnDragStop", function() ns.BagDragStop() end)
+        drag:SetScript("OnHide", function() ns.BagDragStop() end)
+        header.title = drag
     end
-    Over(frame.PortraitButton, true)
-    Over(frame.TitleContainer)
 end
 
-local bagButton
+-- the search box ends left of Clean Up (the game sets its place again each time: after it)
+local function FitSearch(box)
+    if not (box and header.cleanup) then return end
+    -- (with a gamepad the game shows no cleanup button and widens the box itself)
+    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return end
+    -- (its top is 3 below the cleanup button's, as the game places them)
+    box:SetPoint("TOPRIGHT", header.cleanup, "TOPLEFT", -8, -3)
+end
 
--- the combined bag when Bag Buddy runs it: our menu under its icon and title
-function ns.SetupCombinedBag(frame)
+-- the combined bag when Bag Buddy runs it: our buttons on its icon, title and cleanup button
+function ns.SetupCombinedBag(frame, sort)
     TakeBagMenu(frame)
+    if sort and not header.sort then
+        header.sort = SortButton(sort)
+        header.cleanup = CleanUpButton(sort, header.sort)
+        if frame.SetSearchBoxPoint then hooksecurefunc(frame, "SetSearchBoxPoint", function(_, box) FitSearch(box) end) end
+        FitSearch(_G.BagItemSearchBox)
+    end
 end
+
+-- (for the smoke test)
+function ns.BagHeaderButtons() return header end
 
 ns.On("loaded", function()
     if not ns.Full() then return end
-    local sort = _G.BagItemAutoSortButton
-    if _G.ContainerFrameCombinedBags then ns.SetupCombinedBag(_G.ContainerFrameCombinedBags) end
+    if _G.ContainerFrameCombinedBags then
+        ns.SetupCombinedBag(_G.ContainerFrameCombinedBags, _G.BagItemAutoSortButton)
+    end
     -- separate bags: one line, the first time the backpack opens, how to combine them (the game's own
     -- menu entry: setting its "combinedBags" from here would run the game's bag code tainted)
     local backpack, told = _G.ContainerFrame1, false
@@ -196,8 +185,5 @@ ns.On("loaded", function()
             ns.Print("Bag Buddy runs the combined bag. Click the backpack's icon (top left) and choose "
                 .. (_G.BAG_COMMAND_CONVERT_TO_COMBINED or "Convert to combined bag") .. ".")
         end)
-    end
-    if sort then
-        bagButton = Replace(sort, "BagBuddyBagButton")
     end
 end)

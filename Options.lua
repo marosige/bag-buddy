@@ -38,6 +38,8 @@ local SETTINGS = {
     farewell = { full = true, label = "Farewell",
         when = function() return ns.db.farewell or (ns.GameChanges and next(ns.GameChanges()) ~= nil) end,
         about = function() return "The to-do lists the game settings Bag Buddy changed, to put back" end },
+    bagPoint = { full = true, label = "Bag Buddy window",
+        about = function() return "Drag its title to move it; Reset puts it back" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
 }
@@ -52,6 +54,7 @@ for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. 
 local PAGES = {
     settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
         { title = "Your bags", keys = { "bagStart", "showCoin", "showTooltip", "showWidget" } },
+        { title = "Windows", keys = { "bagPoint" } },
         { title = "Other", keys = { "showMinimapButton", "farewell" } },
     } },
     packing = { window = "BagBuddyPackingWindow", top = "What Pack Bags carries for each loadout.", sections = {
@@ -80,6 +83,7 @@ local ICONS = {
     packFor = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     free = { "Interface\\Icons\\INV_Misc_Bag_08" },
     order = { "Interface\\Icons\\INV_Misc_Note_01" },
+    bagPoint = { "Interface\\AddOns\\BagBuddy\\backpack.tga" },
 }
 for group, icon in pairs(GROUP_ICON) do ICONS["amount:" .. group] = { "Interface\\Icons\\" .. icon } end
 
@@ -465,6 +469,14 @@ local function Create(page)
                 local open = ns.UI.Button(row, "Change", 120, 22)
                 open:SetScript("OnClick", ns.OpenOrder)
                 row:Control(open)
+            elseif key == "bagPoint" then
+                local reset = ns.UI.Button(row, _G.RESET or "Reset", 120, 22)
+                reset:SetScript("OnClick", function(self)
+                    ns.ResetBagPosition()
+                    self:SetEnabled(false)
+                end)
+                row:Control(reset)
+                row.reset = reset
             else
                 local box = row:Control(ns.UI.Checkbox(row))
                 box:SetChecked(ns.db[key])
@@ -487,6 +499,11 @@ local function Create(page)
 
     f:SetScript("OnShow", function()
         for key, box in pairs(boxes) do box:SetChecked(ns.db[key]) end
+        for _, section in ipairs(sections) do
+            for _, row in ipairs(section.rows) do
+                if row.reset then row.reset:SetEnabled(ns.db[row.key] ~= nil) end
+            end
+        end
         Pending()
     end)
     ns.On("rulesChanged", function()

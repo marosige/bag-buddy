@@ -18,12 +18,10 @@ ns.DEFAULTS = {
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
-    bagLocked = true,           -- the bag window stays where the game opens it (unlock: the icon's menu)
     showWidget = true,
     farewell = false,           -- the to-do lists the game settings Bag Buddy changed, to put back          -- the to-do left of the game's bag bar (docs/vision.md, the widget)
     showKeyring = false,        -- the keys under your bags: the keyring button on Bag Buddy's bar shows them
-    bagStrip = { loadout = true, cleanup = true, bank = true },   -- the icons in the bag window's header
-    bagPoint = nil,             -- where you moved it: { x, y } bottom left in UIParent's units
+    bagPoint = nil,             -- where you moved the bag window: { x, y } bottom left in UIParent's units
     bagStart = "topleft",       -- where the combined bag starts: "topleft" (Bag Buddy) or "game" (bottom right)
     wantFree = 10,              -- Clean Up lists your cheapest things until this many bag slots would be free
     minimapAngle = 215,         -- where the minimap button sits, in degrees

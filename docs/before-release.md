@@ -293,6 +293,13 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item
   from the bags after opening them from our bag: no "blocked" message (`/console taintLog 1`).
 
+- The bag window (0.1.368): the name Bag Buddy top centre in the game's gold, like any bag's; no
+  icons after it. The gear left of the X opens the settings. Drag the title: the window moves and
+  stays after closing and a `/reload`; Settings > Windows > Reset puts it back. A click on the icon
+  opens the icon picker; no right-click does anything. Sort Bags looks like the game's own button and
+  sorts the bags only, also with the bank open; Clean Up opens the Clean Up window and changes
+  nothing. The search box ends left of Clean Up and still filters.
+
 ## 4. Auction scans per ruleset (0.1.338)
 Auction scans are kept per faction and ruleset (`ns.AuctionKey()`, Auction.lua), shared by every
 character there. Forever gives an empty realm name, so the ruleset falls back to

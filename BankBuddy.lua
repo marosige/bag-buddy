@@ -503,21 +503,22 @@ local function PickIcon()
         end)
 end
 
--- (vision: Bank Buddy: left click on the icon the menu, right click the settings)
+-- (owner, 0.1.368: no right-click menus) a click on the icon picks the icon
 local function PortraitButton(f)
     local tex = PortraitTexture()
     if not tex then return end
     local b = CreateFrame("Button", nil, f)
     b:SetAllPoints(tex)
     b:SetFrameLevel(f:GetFrameLevel() + 30)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnClick", function(self, button)
-        if button == "RightButton" or not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.OpenWindow("settings") end
-        MenuUtil.CreateContextMenu(self, function(_, root)
-            root:CreateButton("Bag Buddy settings", function() ns.OpenWindow("settings") end)
-            root:CreateButton("Change icon...", PickIcon)
-        end)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetScript("OnClick", function() GameTooltip:Hide() PickIcon() end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("Bank Buddy", 1, 1, 1)
+        GameTooltip:AddLine("<Click to change the icon>", 0.1, 1, 0.1)
+        GameTooltip:Show()
     end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 -- the game's bag windows out of sight while the bags are here (and back afterwards)

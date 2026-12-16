@@ -3015,10 +3015,41 @@ def main():
         ContainerFrameCombinedBags, TITLE_ROUTER = combined, router
     """)
     db.level = "full"
-    ns.SetupCombinedBag(g.ContainerFrameCombinedBags)
+    lua.execute("""
+        BB_SORT, BB_SEARCH = CreateFrame(), CreateFrame()
+        BB_SEARCH.SetPoint = function(self, ...) BB_SEARCH_POINT = { ... } end
+        BagItemSearchBox = BB_SEARCH
+    """)
+    ns.SetupCombinedBag(g.ContainerFrameCombinedBags, g.BB_SORT)
     combined = g.ContainerFrameCombinedBags
     assert combined.PortraitButton.mouse is False and g.TITLE_ROUTER.mouse is False, "no game bag menu"
-    # the menu under the bag's icon: settings, you, then others with their bags and bank
+    # (owner, 0.1.368) no bag menu: the icon picks the icon, the title moves the window; beside the
+    # search box Sort Bags (bags only, bank open or not) and Clean Up (opens the window)
+    header = ns.BagHeaderButtons()
+    assert header.portrait and header.title and header.sort and header.cleanup, list(header.keys())
+    assert ns.BagMenuOpen is None and ns.BAG_STRIP is None and ns.BagLocked is None, "the menu, strip and lock are gone"
+    assert list(header.portrait.scripts.keys()) and header.title.scripts["OnClick"] is None, "the title only drags"
+    lua.execute("BB_TIP, GameTooltip = GameTooltip, setmetatable({}, { __index = function() return function() end end })")
+    picked = []
+    real_pick, ns.PickBagIcon = ns.PickBagIcon, lambda: picked.append(1)
+    header.portrait.scripts["OnClick"](header.portrait, "LeftButton")
+    ns.PickBagIcon = real_pick
+    assert picked == [1], "the icon opens the icon picker"
+    started, real_sort = [], ns.StartSort
+    ns.StartSort = lambda *a: started.append(a[0])
+    opened, ns.BankOpen = ns.BankOpen, lambda: True
+    header.sort.scripts["OnClick"](header.sort, "LeftButton")
+    ns.BankOpen, ns.StartSort = opened, real_sort
+    assert started == ["bags"], "Sort Bags sorts the bags only, also at the bank"
+    best, real_best = [], ns.OpenBest
+    ns.OpenBest = lambda *a: best.append(1)
+    header.cleanup.scripts["OnClick"](header.cleanup, "LeftButton")
+    ns.OpenBest = real_best
+    assert best == [1], "Clean Up opens the Clean Up window"
+    lua.execute("BB_NS_HEADER = ...", header)
+    assert lua.eval("BB_SEARCH_POINT[1] == 'TOPRIGHT' and BB_SEARCH_POINT[2] == BB_NS_HEADER.cleanup"), \
+        "the search box ends left of Clean Up"
+    lua.execute("BagItemSearchBox, BB_SEARCH_POINT, BB_NS_HEADER, GameTooltip = nil, nil, nil, BB_TIP")
     lua.execute("""
         MENU = {}
         local root = {}
@@ -3030,12 +3061,7 @@ def main():
         MenuUtil = { CreateContextMenu = function(owner, fill) fill(owner, root) end }
         MenuResponse = { Close = 1 }
     """)
-    ns.BagMenuOpen(None)
-    menu = list(g.MENU.values())
-    assert menu[0] == "Bag Buddy settings" and any("Alt" in m for m in menu), menu
-    assert not any(l.label in m for m in menu for l in ns.LOADOUTS.values()), menu
-    # the button's right-click, bank closed: make room, then what to sort for
-    lua.execute("MENU = {}")
+    # Bank Buddy's Pack Bags right-click, bank closed: make room, then what to sort for
     opened, ns.BankOpen = ns.BankOpen, lambda: False
     ns.PackClick(None, "RightButton")
     ns.BankOpen = opened
@@ -3051,20 +3077,8 @@ def main():
     assert ns.LoadoutMode() == "raid" and started == ["bags"], (ns.LoadoutMode(), started)
     ns.SetLoadoutMode(was)
     ns.BankOpen, ns.StartSort = opened, real_sort
-    # the bag window's header strip: the icons you pick, in order, after the name
+    # the bag window: its name where the game writes it, a gear for the settings, moved by its title
     ns.SetupBagWindow(combined)
-    ns.RefreshBagStrip()
-    shown = lambda: [e.key for e in ns.BAG_STRIP.values() if ns.InBagStrip(e.key)]
-    assert shown() == ["loadout", "cleanup", "bank"], shown()
-    ns.SetInBagStrip("lock", True)
-    ns.SetInBagStrip("bank", False)
-    assert shown() == ["loadout", "cleanup", "lock"], shown()
-    lua.execute("MENU = {}")
-    ns.BagMenuOpen(None)
-    menu = list(g.MENU.values())
-    assert "In the header" in menu and "Lock the bag window" in menu, menu
-    ns.SetInBagStrip("lock", False)
-    ns.SetInBagStrip("bank", True)
     lua.execute("MenuUtil, MENU = nil, nil")
     # things saved under the first name alone move to the whole name
     lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")
