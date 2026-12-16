@@ -107,7 +107,11 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
 
 Open Bank Buddy from anywhere with the separate, eyed bank Buddy icon beside the backpack. At a bank
 it is the live hub; leaving closes that live view. Away from the bank it shows remembered items and
-editable lists: no moves. The character chooser shows class icon, class-coloured name and level,
+editable lists: no moves. For your own bank it looks as at the bank (owner, 0.1.370): your bags in
+the middle (usable; the bag window closes while they are here), the lists and the loadouts on the
+right, "Sort Backpack" in place of Pack Bags (Selling and Sending need the bank), and "View only:
+visit a banker to move items" with a lock where the bank's search box sits. Another character's
+saved view is the bank's part and their lists. The character chooser shows class icon, class-coloured name and level,
 with an arrow only for other characters. Choosing an alt closes the live bank first and opens their
 saved view. Gear filters and dungeon preparation are available in both views; list editing uses the
 selected character.

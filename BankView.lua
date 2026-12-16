@@ -6,6 +6,9 @@ you last saw it (or holds now, when it is open). Every item sits in its own slot
 to a row, 88 to a page, the pages as side tabs (another character's bags, then the bank, then the
 warband bank), the bags along the bottom, Bag Buddy's marks on your own items. Look only: no search,
 no sort button, nothing can be moved.
+Your own bank (owner, 0.1.370: "it should look the same as at the bank"): Bank Buddy's middle and
+right beside it (BankBuddy.lua, ns.HostBankBuddy), your bags usable there, and "View only" where the
+bank's search box sits.
 ]]
 
 local ADDON, ns = ...
@@ -26,6 +29,42 @@ local viewRevision, viewEpoch = 0, 0
 -- whose items (a character key, nil = you), which place, which page
 local view = { which = "char", page = 1, filters = { classes = {}, armor = {}, roles = {} } }
 local Fill
+
+-- (owner, 0.1.370) your own bank: beside Bank Buddy's middle and right, as at the bank; another
+-- character's: the bank's part and their lists
+local function Place(hub)
+    local w = window
+    w:SetWidth(WIDTH + (hub and ns.BANK_BUDDY_EXTRA or (ns.Full() and GAP + POCKETS_W or 0)))
+    if w.pockets then
+        w.pockets:SetShown(not hub)
+        for _, tab in ipairs(w.pockets.tabs or {}) do tab:SetShown(not hub) end
+    end
+    local pad = ns.BANK_BUDDY_PAD or 14
+    w.character:ClearAllPoints()
+    if hub then
+        w.character:SetPoint("TOPLEFT", hub.mid, "TOPLEFT", pad, -2)
+        w.character:SetWidth(hub.midWidth - 110)
+    else
+        w.character:SetPoint("TOPLEFT", w, "TOPLEFT", 64, -32)
+        w.character:SetWidth(320)
+    end
+    if w.filters then
+        w.filters:ClearAllPoints()
+        if hub then
+            w.filters:SetPoint("TOPRIGHT", hub.mid, "TOPRIGHT", -pad, -2)
+        else
+            w.filters:SetPoint("TOPRIGHT", w, "TOPLEFT", WIDTH - 10, -31)
+        end
+    end
+    w.viewOnly:SetShown(hub ~= nil)
+    -- your money: bottom right of the window, as at the bank (the game's own coin box goes there)
+    w.moneyBorder:ClearAllPoints()
+    if hub then
+        w.moneyBorder:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -6, 7)
+    else
+        w.moneyBorder:SetPoint("BOTTOMLEFT", w, "BOTTOMLEFT", WIDTH - 184, 7)
+    end
+end
 
 local function CharacterLabel(c)
     local label = ns.CharText and ns.CharText(c) or c.name
@@ -281,7 +320,7 @@ local function PageTab(i)
         tab:SetScript("OnLeave", HideTooltip)
     end
     if i == 1 then
-        tab:SetPoint("TOPLEFT", window, "TOPLEFT", WIDTH, -60)
+        tab:SetPoint("TOPLEFT", window, "TOPLEFT", WIDTH, -60)   -- (moved under Bank Buddy's lists: Fill)
     else
         tab:SetPoint("TOPLEFT", window.tabs[i - 1], "BOTTOMLEFT", 0, -2)
     end
@@ -381,6 +420,13 @@ function Fill()
         layout = ns.BankLayout(view.which, key)
     end
     local carried = view.which == "bags"
+    local wantHub = ns.Full() and not other and not ns.BankOpen() and ns.HostBankBuddy ~= nil
+    -- (the view's own lists away first: their hiding clears the open kind Bank Buddy's lists set)
+    if wantHub and window.pockets then window.pockets:Hide() end
+    local hub = wantHub and ns.HostBankBuddy(window, WIDTH) or nil
+    if not hub and window.hub and ns.HostBankBuddy then ns.HostBankBuddy(nil) end
+    window.hub = hub
+    Place(hub)
 
     -- the slots in the bank's order: bag after bag, slot after slot
     local slots = {}
@@ -466,13 +512,23 @@ function Fill()
         tab:Show()
     end
     for i = #list + 1, #window.tabs do window.tabs[i]:Hide() end
+    -- (as at the bank: the bank's page tabs under the lists' kinds, a gap between)
+    local firstTab = window.tabs[1]
+    if firstTab then
+        firstTab:ClearAllPoints()
+        if hub and hub.lastTab then
+            firstTab:SetPoint("TOPLEFT", hub.lastTab, "BOTTOMLEFT", 0, -32)
+        else
+            firstTab:SetPoint("TOPLEFT", window, "TOPLEFT", WIDTH, -60)
+        end
+    end
 
     -- the title: whose (as in the menu it was opened from; the warband bank is everyone's), what,
     -- and that it is a memory
     local title = "Bank Buddy - " .. TITLES[view.which]() .. " - As you last saw it"
     if window.SetTitle then window:SetTitle(title) elseif window.TitleText then window.TitleText:SetText(title) end
     local text = window.character:RefreshCharacter(view.key)
-    if window.pockets then
+    if window.pockets and not hub then
         window.pockets.characterKey = view.key
         window.pockets.owner:SetText("Lists: " .. text)
         window.pockets:RefreshPockets()
@@ -632,6 +688,11 @@ local function Create()
     local f = ns.UI.Window("BagBuddyBankView", "Bank Buddy", WIDTH + (ns.Full() and GAP + POCKETS_W or 0), HEIGHT)
     f.originalScale = f:GetScale()
     f:HookScript("OnHide", ChangeView)
+    -- (Bank Buddy's middle and right go back to the bank's window)
+    f:HookScript("OnHide", function()
+        f.hub = nil
+        if ns.HostBankBuddy then ns.HostBankBuddy(nil) end
+    end)
     -- (the bank bag beside the backpack is lit while it is open)
     f:HookScript("OnShow", function() if ns.RefreshBankButton then ns.RefreshBankButton() end end)
     f:HookScript("OnHide", function() if ns.RefreshBankButton then ns.RefreshBankButton() end end)
@@ -687,6 +748,7 @@ local function Create()
     if ns.Full() then
         local filters = ns.UI.Button(f.items, "Filters", 72, 22)
         filters:SetPoint("TOPRIGHT", f, "TOPLEFT", WIDTH - 10, -31)
+        f.filters = filters
         filters:SetScript("OnClick", function(self)
             local epoch, key = viewEpoch, view.key or ns.CharKey()
             ns.BankGearFilterMenu(self, view.filters, view.key or ns.CharKey(), function()
@@ -730,8 +792,33 @@ local function Create()
     local divider = f.items:CreateTexture(nil, "ARTWORK")
     if ns.SetAtlas(divider, "bank-divider", true) then
         divider:SetScale(0.48)
-        divider:SetPoint("BOTTOM", f, "BOTTOM", 0, 220)
+        -- (centred on the bank's part, as Bank Buddy puts the bank's own)
+        divider:SetPoint("BOTTOM", f, "BOTTOMLEFT", WIDTH / 2 / 0.48, 220)
     end
+    -- (owner, 0.1.370: "show on the bank that it cannot be changed now") where the bank's search box
+    -- sits: a lock and two words; the why in its tooltip
+    local lock = CreateFrame("Frame", nil, f.items)
+    lock:SetSize(WIDTH - 160, 24)
+    lock:SetPoint("TOP", f, "TOPLEFT", WIDTH / 2, -31)
+    lock.text = lock:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    lock.text:SetPoint("CENTER", 10, 0)
+    lock.text:SetText("View only: visit a banker to move items")
+    lock.icon = lock:CreateTexture(nil, "ARTWORK")
+    lock.icon:SetSize(16, 16)
+    lock.icon:SetPoint("RIGHT", lock.text, "LEFT", -5, 0)
+    if not ns.SetAtlas(lock.icon, "bankslot-icon-lock") then
+        lock.icon:SetTexture("Interface\\Buttons\\LockButton-Locked-Up")
+    end
+    lock:EnableMouse(true)
+    lock:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Your bank as you last saw it")
+        GameTooltip:AddLine("Items in the bank move only at a banker. Your bags in the middle and your lists work as usual.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    lock:SetScript("OnLeave", HideTooltip)
+    lock:Hide()
+    f.viewOnly = lock
 
     if ns.SellAllWidget then
         f.worth = ns.SellAllWidget(f.items)
@@ -751,7 +838,7 @@ local function Create()
     f.cost = Money(f.items, "BagBuddyViewCost")
     f.cost:SetPoint("LEFT", f.costText, "RIGHT", 8, 0)
     f.empty = f.items:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-    f.empty:SetPoint("CENTER", f, "CENTER", 0, 20)
+    f.empty:SetPoint("CENTER", f, "LEFT", WIDTH / 2, 20)
     f.empty:SetText("Visit your bank once to see it here.")
     -- (owner, 0.1.369) the bank's free slots on the icon, grey: as last seen, not now
     local portrait = f.GetPortrait and f:GetPortrait()

@@ -293,6 +293,14 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item
   from the bags after opening them from our bag: no "blocked" message (`/console taintLog 1`).
 
+- Bank Buddy away from the bank (0.1.370): the bank icon beside the backpack opens your bank as you
+  last saw it in the same window as at the bank: the bank's part left with "View only: visit a
+  banker to move items" and a lock at its top, your bags in the middle (use an item, drag one, swap
+  a bag), the lists right with their tabs on the edge and the bank's pages under them, the loadouts
+  and "Sort Backpack" under the lists (Selling and Sending grey, their tooltip says why). An open bag
+  window disappears while it shows and comes back when it closes; the Bag Buddy button is unlit
+  meanwhile. Pick an alt in the character menu: the old view (bank part and their lists); pick
+  yourself again: the full window. Open the bank while it is shown: the live Bank Buddy takes over.
 - Free slots (0.1.369): the bag window's icon shows your bags' free slots, Bank Buddy's your own
   bank's (switch to the warband page: the number stays your bank's). Away from the bank the number
   is grey and its tooltip says "when you last saw it"; on a fresh character before any bank visit it

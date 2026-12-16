@@ -719,12 +719,18 @@ local hider, bar, bagButton, keyButton
 local barSlots = {}
 local editing, pendingBar = false, false
 
--- Bag Buddy's bag window: the game's combined bag (or its backpack alone) is open
+-- Bag Buddy's bag window: the game's combined bag (or its backpack alone) is on screen (0.1.370: not
+-- while Bank Buddy shows your bags and the window waits out of sight, BankBuddy.lua)
+local function OnScreen(f)
+    if f.IsVisible then return f:IsVisible() and true or false end
+    return f:IsShown() == true
+end
+
 function ns.BagWindowShown()
     local combined = _G.ContainerFrameCombinedBags
-    if combined and combined:IsShown() then return true end
+    if combined and OnScreen(combined) then return true end
     local first = _G.ContainerFrame1
-    return first ~= nil and first:IsShown() == true and first.GetID and first:GetID() == 0 or false
+    return first ~= nil and OnScreen(first) and first.GetID and first:GetID() == 0 or false
 end
 
 local function Lights()

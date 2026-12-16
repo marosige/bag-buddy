@@ -5815,6 +5815,171 @@ def main():
 
     lua.execute("""
         local function up(fn, wanted)
+            for i = 1, 60 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local function Rec(extra)
+            local r = extra or {}
+            r.points, r.shown = {}, r.shown
+            function r:SetParent(p) self.parent = p end
+            function r:GetParent() return self.parent end
+            function r:SetShown(on) self.shown = on and true or false end
+            function r:Show() self.shown = true end
+            function r:Hide() self.shown = false end
+            function r:IsShown() return self.shown end
+            function r:IsVisible() return false end
+            function r:ClearAllPoints() self.points = {} end
+            function r:SetPoint(...) table.insert(self.points, {...}) end
+            function r:SetFrameStrata(v) self.strata = v end
+            function r:GetFrameStrata() return self.strata or "MEDIUM" end
+            function r:SetFrameLevel(v) self.level = v end
+            function r:GetFrameLevel() return self.level or 1 end
+            function r:SetWidth(w) self.width = w end
+            function r:SetEnabled(on) self.enabled = on end
+            function r:SetText(t) self.text = t end
+            return r
+        end
+        -- Bank Buddy's side: the middle and right move into the saved view and back
+        local host = BB_NS.HostBankBuddy
+        local frame, frameI = up(host, "frame")
+        local bank, bankI = up(host, "bank")
+        local active, activeI = up(host, "active")
+        local hosted, hostedI = up(host, "hosted")
+        local top = BB_NS.RefreshBankBuddyTop
+        local loadouts, loadI = up(top, "loadouts")
+        local oldCombined, oldOpen, oldRefreshPockets = ContainerFrameCombinedBags, BB_NS.BankOpen
+        local tab = Rec()
+        local pockets = Rec({tabs = {tab}, lastTab = tab})
+        local refreshed = 0
+        function pockets:RefreshPockets() refreshed = refreshed + 1 end
+        local fake = Rec({character = Rec(), filters = Rec(), sell = Rec(), eye = Rec(), pockets = pockets,
+            mode = Rec(), pack = Rec()})
+        local fakeBank = Rec({level = 10, strata = "HIGH"})
+        local view = Rec({level = 3, strata = "HIGH"})
+        local bags = Rec({shown = true, parent = UIParent})
+        ContainerFrameCombinedBags = bags
+        debug.setupvalue(host, frameI, fake)
+        debug.setupvalue(host, bankI, fakeBank)
+        debug.setupvalue(host, activeI, false)
+        debug.setupvalue(host, hostedI, nil)
+        BB_NS.BankOpen = function() return false end
+        local hub = BB_NS.HostBankBuddy(view, 480)
+        assert(hub and hub.mid and hub.midWidth == 434 and hub.lastTab == tab, "the view gets the middle to line up with")
+        assert(fake.parent == view and fake.shown and fake.points[1][2] == view and fake.points[1][4] == 480,
+            "the middle and right sit beside the view's bank part")
+        assert(not fake.character.shown and not fake.filters.shown and not fake.sell.shown and not fake.eye.shown,
+            "the bank window's own pieces stay out of the view")
+        assert(bags.parent ~= UIParent and bags.parent ~= nil, "the bag window waits out of sight while the bags are here")
+        assert(pockets.tabsOn == view and tab.parent == view and tab.points[1][2] == view and tab.points[1][3] == "TOPRIGHT",
+            "the lists' kinds move to the view's right edge")
+        assert(refreshed == 1)
+        local again = BB_NS.HostBankBuddy(view, 480)
+        assert(again and refreshed == 1, "hosting again changes nothing")
+        -- the packing row: Sort Backpack, no runs away from the bank
+        local quest, sell = Rec({key = "quest", icon = Rec()}), Rec({key = "sell", icon = Rec()})
+        function quest:Paint(on) self.checked = on end
+        function sell:Paint(on) self.checked = on end
+        function quest.icon:SetDesaturated(v) self.grey = v end
+        function sell.icon:SetDesaturated(v) self.grey = v end
+        function quest.icon:SetAlpha() end
+        function sell.icon:SetAlpha() end
+        local oldMode = BB_NS.LoadoutMode
+        BB_NS.LoadoutMode = function() return "quest" end
+        debug.setupvalue(top, loadI, {quest, sell})
+        fake.LayoutPack = nil
+        BB_NS.RefreshBankBuddyTop()
+        assert(fake.pack.text == "Sort Backpack" and quest.enabled and not sell.enabled and sell.icon.grey
+            and quest.checked and not sell.checked, "away from the bank only the bags sort")
+        BB_NS.BankOpen = function() return true end
+        BB_NS.RefreshBankBuddyTop()
+        assert(fake.pack.text == "Pack Bags" and sell.enabled, "at the bank Pack Bags and the runs")
+        assert(BB_NS.HostBankBuddy(Rec(), 480) == nil and fake.parent == view, "an open bank hosts nothing new")
+        BB_NS.BankOpen = function() return false end
+        BB_NS.HostBankBuddy(nil)
+        assert(fake.parent == fakeBank and not fake.shown and bags.parent == UIParent
+            and pockets.tabsOn == fakeBank and tab.parent == fakeBank, "closing the view gives it all back")
+        debug.setupvalue(host, activeI, true)
+        assert(BB_NS.HostBankBuddy(view, 480) == nil, "at the bank it stays in the bank's window")
+        debug.setupvalue(host, frameI, frame)
+        debug.setupvalue(host, bankI, bank)
+        debug.setupvalue(host, activeI, active)
+        debug.setupvalue(host, hostedI, hosted)
+        debug.setupvalue(top, loadI, loadouts)
+        BB_NS.LoadoutMode, BB_NS.BankOpen, ContainerFrameCombinedBags = oldMode, oldOpen, oldCombined
+
+        -- the view's side: your own bank hosts it, another character's does not
+        local open = up(BB_NS.ShowItems, "Open")
+        local create = up(open, "Create")
+        local fill = up(create, "Fill")
+        local vw = up(fill, "view")
+        local oldLayout, oldHost, oldFull, oldKey = BB_NS.BankLayout, BB_NS.HostBankBuddy, BB_NS.Full, vw.key
+        local calls = {}
+        local mid = Rec()
+        local lastTab = Rec()
+        BB_NS.HostBankBuddy = function(h, left)
+            table.insert(calls, {host = h, left = left})
+            if h then return {mid = mid, midWidth = 434, lastTab = lastTab} end
+        end
+        BB_NS.BankOpen, BB_NS.Full = function() return false end, function() return true end
+        BB_NS.BankLayout = function() return {tabs={{bag=7, size=4}}, items={}} end
+        BB_NS.ShowItems(nil, "char")
+        local window = up(fill, "window")
+        for _, name in ipairs({"SetWidth"}) do window[name] = Rec()[name] end
+        window.viewOnly, window.moneyBorder, window.character = Rec(), Rec(), window.character
+        window.pockets.SetShown = Rec().SetShown
+        local oldTabShown = {}
+        for i, t in ipairs(window.pockets.tabs) do oldTabShown[i] = rawget(t, "SetShown"); t.SetShown = Rec().SetShown end
+        local oldCharPoint = window.character.SetPoint
+        window.character.ClearAllPoints, window.character.SetPoint = Rec().ClearAllPoints, Rec().SetPoint
+        window.character.points = {}
+        local oldTabs = window.tabs
+        window.tabs = {}
+        for i = 1, 3 do
+            local t = Rec({Icon = Rec()})
+            function t.Icon:SetTexture() end
+            function t:SetChecked() end
+            window.tabs[i] = t
+        end
+        calls = {}
+        fill()
+        assert(calls[1] and calls[1].host == window and calls[1].left == 480, "your own bank hosts Bank Buddy")
+        assert(window.tabs[1].points[1][2] == lastTab and window.tabs[1].points[1][3] == "BOTTOMLEFT",
+            "the bank's pages under the lists' kinds, as at the bank")
+        assert(window.width == 480 + BB_NS.BANK_BUDDY_EXTRA and window.viewOnly.shown and not window.pockets.shown
+            and not window.pockets.tabs[1].shown, "as wide as at the bank, View only, the view's own lists away")
+        assert(window.character.points[1][2] == mid, "whose bank: at the top of the middle, as at the bank")
+        assert(window.moneyBorder.points[1][1] == "BOTTOMRIGHT", "your money bottom right")
+        vw.key = "Alt-Realm"
+        calls = {}
+        fill()
+        assert(calls[1] and calls[1].host == nil, "another character's bank gives the middle back")
+        assert(window.width == 480 + 340 and not window.viewOnly.shown and window.pockets.shown,
+            "another character: the bank's part and their lists")
+        assert(window.tabs[1].points[1][2] == window, "their pages beside the bank's part")
+        vw.key = nil
+        fill()
+        assert(window.viewOnly.shown)
+        BB_NS.BankOpen = function() return true end
+        calls = {}
+        fill()
+        assert(#calls == 1 and calls[1].host == nil and not window.viewOnly.shown,
+            "with the bank open the middle goes back to the bank's window")
+        window.character.SetPoint = oldCharPoint
+        window.tabs = oldTabs
+        for i, t in ipairs(window.pockets.tabs) do t.SetShown = oldTabShown[i] end
+        BB_NS.BankOpen = function() return false end
+        BB_NS.HostBankBuddy = oldHost
+        BB_NS.CloseBankView()
+        BB_NS.BankLayout, BB_NS.Full, BB_NS.BankOpen, vw.key = oldLayout, oldFull, oldOpen, oldKey
+    """)
+    print("ok: Bank Buddy away from the bank: your bags in the saved view, Sort Backpack, View only")
+
+    lua.execute("""
+        local function up(fn, wanted)
             for i = 1, 50 do
                 local name, value = debug.getupvalue(fn, i)
                 if not name then break end

@@ -1509,6 +1509,20 @@ local function SideTab(f, parent, entry)
     return tab
 end
 
+-- (owner, 0.1.370: Bank Buddy away from the bank lives in the saved view) the kinds' tabs move to
+-- another window's right edge
+function ns.PocketTabsOn(f, host)
+    if not (f and host and f.tabs and f.tabs[1]) then return end
+    f.tabsOn = host
+    for _, tab in ipairs(f.tabs) do
+        tab:SetParent(host)
+        if tab.SetFrameStrata then tab:SetFrameStrata(host:GetFrameStrata()) end
+        tab:SetFrameLevel((tonumber((host:GetFrameLevel())) or 0) + 1)
+    end
+    f.tabs[1]:ClearAllPoints()
+    f.tabs[1]:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, -44)
+end
+
 -- the pockets in a page (f: content and footer, as ns.UI.Page makes them); narrow: Bank Buddy's
 -- right side (shorter words, smaller buttons); tabsOn: the window whose right edge gets the kinds'
 -- tabs, from the top (owner, 0.1.247: ours first, the bank's own page tabs under them; f.lastTab)
