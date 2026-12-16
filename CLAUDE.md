@@ -16,9 +16,13 @@ request and leaves acceptance to the player. Historical descriptions below of ve
 and global settings are superseded.
 
 **Current bank and list rule:** the remembered bank edits the selected character's lists without
-moving items. A single drop target offers the item, its Bag Buddy category, and game item type or
-subtype; its full width accepts drops and the menu reports matching, nonmatching or unknown gear
-facts. Item rules cover all variants, while the link identifies the instance being inspected.
+moving items. A single drop target offers, on axes that do not mix (owner, 0.1.361, `ns.PocketChoices`):
+the item (all variants); its Bag Buddy category and the broader one it sits in (`ns.CategoryParent`:
+the bags' order, `ns.SORT_GROUPS`; one-child parents and the catch-all left out; key `parent:<id>`);
+for gear only (not tools, `ns.IsTool`) the game's subtype as the gear type ("Polearms", "Cloth
+armor"; "Miscellaneous" left out; never the game's class, Bag Buddy's categories cover it) and the
+gear filters; roles only as the player tagged the item. Its full width accepts drops and the gear
+filters report matching, nonmatching or unknown facts. Item rules cover all variants, while the link identifies the instance being inspected.
 Use the list owner's saved counts and role tags, never the active character's context for an alt;
 missing saved counts are unknown. Historical references below to two drop slots are superseded. Gear tooltips compare only
 raw item stats with the player's worn items, never inferred effective stats. The saved bank supports

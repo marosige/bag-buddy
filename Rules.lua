@@ -31,7 +31,7 @@ end
 -- camp, then food, drink, healing and mana potions, then quest items: ready to hand in, in progress)
 ns.SORT_GROUPS = {
     { key = "hearthstone", label = "Hearthstone" },
-    { key = "camping", label = "Sleeping bag, campfire, camp, gathering tools" },
+    { key = "camping", label = "Sleeping bag, campfire, camp, gathering tools", short = "Camp and gathering tools" },
     { key = "food", label = "Food and drink" },
     { key = "potions", label = "Potions and bandages" },
     { key = "quest", label = "Quest items, crates and writs" },
@@ -782,6 +782,13 @@ local function Tool(e, ctx)
         if ctx.mode == "craft" then return "crafting", "bags", ProfName(ctx, prof) .. " needs it." end
         return "crafting", "bank", "Only needed when you craft."
     end
+end
+
+-- (context-free) a gathering or crafting tool, whatever the game's type says (a fishing pole is a
+-- weapon to the game): never offered as gear
+function ns.IsTool(itemID, f)
+    if f and f.classID == 2 and f.subClassID == 20 then return true end
+    return GATHERING[itemID] ~= nil or CRAFTING_TOOLS[itemID] ~= nil
 end
 
 -- Library books (owner): every one says so on its tooltip. Any class hands them in to the

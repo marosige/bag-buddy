@@ -130,6 +130,8 @@ local function GroupLevel(p, group, facts, ctx, itemID, link)
     for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
         if p.groups[rule.key] and ns.GearPocketRuleMatches(rule.key, itemID, facts, ctx, link) == true then return 2 end
     end
+    local parent = ns.CategoryParent and ns.CategoryParent(group)
+    if parent and p.groups[parent.key] then return 1 end
     if facts and facts.classID ~= nil and p.groups["class:" .. facts.classID] then return 1 end
     return nil
 end
@@ -386,15 +388,90 @@ function ns.GroupOf(itemID, link)
     return ok and group or nil
 end
 
-function ns.NativePocketGroups(itemID, link)
-    if not (C_Item and C_Item.GetItemInfoInstant) then return {} end
-    local _, className, subName, _, _, classID, subID = C_Item.GetItemInfoInstant(link or itemID)
-    local out = {}
-    if type(classID) ~= "number" or type(className) ~= "string" or className == "" then return out end
-    if type(subID) == "number" and type(subName) == "string" and subName ~= "" then
-        table.insert(out, { key = "subclass:" .. classID .. ":" .. subID, label = subName .. " (" .. className .. ")" })
+-- (owner, 0.1.361) the categories' tree: Bag Buddy's category, then the broader one it sits in (the
+-- bags' order, ns.SORT_GROUPS; the per-class categories under "Items for other classes"). A broader
+-- one holding a single category, or the catch-all, says nothing new and is left out
+local parents
+local function Parents()
+    if parents then return parents end
+    parents = {}
+    local sorts = {}
+    for _, sg in ipairs(ns.SORT_GROUPS) do sorts[sg.key] = sg end
+    local children, order = {}, {}
+    for _, g in ipairs(ns.GROUPS) do
+        if not g.order then   -- (the Category Order window's own row is no item's category)
+            local id = g.orderAs or g.sort
+            if not children[id] then children[id] = {}; table.insert(order, id) end
+            table.insert(children[id], g.key)
+        end
     end
-    table.insert(out, { key = "class:" .. classID, label = className })
+    for _, id in ipairs(order) do
+        local own = ns.GROUP[id] and ns.GROUP[id].order and ns.GROUP[id]
+        local sg = sorts[id]
+        local label = own and own.label or (sg and (sg.short or sg.label))
+        if label and #children[id] > 1 and id ~= "other" then
+            parents[id] = { key = "parent:" .. id, label = label, children = children[id] }
+        end
+    end
+    return parents
+end
+
+function ns.CategoryParent(group)
+    local g = group and ns.GROUP[group]
+    return g and Parents()[g.orderAs or g.sort] or nil
+end
+
+function ns.CategoryParentOf(key)
+    local id = type(key) == "string" and key:match("^parent:(.+)$")
+    return id and Parents()[id] or nil
+end
+
+-- the game's subtype as a gear type: its own name; the four armor materials say "armor", so cloth
+-- armor is not read as the cloth you craft with
+function ns.GearTypeLabel(classID, subID, name)
+    if classID == 4 and subID >= 1 and subID <= 4 then return name .. " armor" end
+    return name
+end
+
+-- subtypes that name nothing: "Miscellaneous" weapons and armor (rings, trinkets, held items)
+local VAGUE = { ["2:14"] = true, ["4:0"] = true }
+
+-- (pure; owner, 0.1.361: "names all over the place, not one system, some redundant") what a dropped
+-- item offers, on axes that do not mix: the item (every variant); Bag Buddy's category and the
+-- broader one it sits in; for gear only, the game's gear type (the subtype: Polearms, Plate armor)
+-- and the factual gear filters; roles only as the player tagged the item. Nothing is guessed: what
+-- is not known is left out. o: name, facts (classID, subClassID), group (Bag Buddy's; nil when not
+-- known for the list's owner), subName (the game's subtype), tool (ns.IsTool), roles (role -> true)
+function ns.PocketChoices(o)
+    local out = { item = o.name, categories = {}, gearType = {}, gear = false, roles = {} }
+    local g = o.group and ns.GROUP[o.group]
+    local labels = {}
+    if g then
+        table.insert(out.categories, { key = o.group, label = g.label })
+        labels[g.label:lower()] = true
+        local parent = ns.CategoryParent(o.group)
+        if parent then
+            local names = {}
+            for _, k in ipairs(parent.children) do table.insert(names, ns.GROUP[k].label) end
+            table.insert(out.categories, { key = parent.key, label = parent.label, broad = true, children = names })
+            labels[parent.label:lower()] = true
+        end
+    end
+    local f = o.facts
+    local gear = f ~= nil and (f.classID == 2 or f.classID == 4) and not o.tool
+        and o.group ~= "gathering" and o.group ~= "crafting"
+    out.gear = gear
+    if not gear then return out end
+    local sub = f.subClassID
+    if type(sub) == "number" and type(o.subName) == "string" and o.subName ~= "" and not VAGUE[f.classID .. ":" .. sub] then
+        local label = ns.GearTypeLabel(f.classID, sub, o.subName)
+        if not labels[label:lower()] then
+            table.insert(out.gearType, { key = "subclass:" .. f.classID .. ":" .. sub, label = label })
+        end
+    end
+    for _, r in ipairs(ns.GEAR_ROLES or {}) do
+        if o.roles and o.roles[r.key] then table.insert(out.roles, { key = "gear:role:" .. r.key, label = r.label }) end
+    end
     return out
 end
 

@@ -267,34 +267,70 @@ function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after
         end
         local facts = ns.Facts(itemID, link)
         local name = facts and facts.name or ("item " .. itemID)
+        -- (owner, 0.1.361) one system: the item, Bag Buddy's category and its broader one, then for
+        -- gear the game's gear type and filters, and the roles you tagged (ns.PocketChoices)
+        local subName
+        if C_Item and C_Item.GetItemInfoInstant then
+            local _, _, sub = C_Item.GetItemInfoInstant(link or itemID)
+            subName = sub
+        end
+        local saved = ns.db.chars and ns.db.chars[owner]
+        local tags = ns.db.gearRoles and ns.db.gearRoles[owner]
+        local choices = ns.PocketChoices({ name = name, facts = facts, subName = subName,
+            group = owner == active and ns.GroupOf(itemID, link) or nil,
+            tool = ns.IsTool and ns.IsTool(itemID, facts), roles = tags and tags[itemID] })
+        local function All(label) return "All " .. label:lower() end
         root:CreateTitle(name)
         root:CreateButton("All variants of " .. name, function() Choose(nil) end)
-        local group = owner == active and ns.GroupOf(itemID, link)
-        local definition = group and ns.GROUP[group]
-        if definition then
-            root:CreateButton("Bag Buddy category: " .. definition.label, function() Choose(group) end)
+        if not (facts and facts.classID) then
+            root:CreateTitle("Item details are not loaded yet: try again in a moment.")
+            return
         end
-        local categories = ns.NativePocketGroups(itemID, link)
-        if #categories == 0 then root:CreateTitle("Item type details are not available yet.") end
-        for _, category in ipairs(categories) do
-            local key = category.key
-            local label = key:match("^subclass:") and "Item subtype: " or "Item type: "
-            root:CreateButton(label .. category.label, function() Choose(key) end)
+        if #choices.categories > 0 then
+            root:CreateDivider()
+            root:CreateTitle("Bag Buddy category")
+            for _, c in ipairs(choices.categories) do
+                local key = c.key
+                local b = root:CreateButton(All(c.label), function() Choose(key) end)
+                if c.broad and b and b.SetTooltip then
+                    local children = c.children
+                    b:SetTooltip(function(tip)
+                        tip:SetText(c.label)
+                        tip:AddLine("Includes: " .. table.concat(children, ", ") .. ".", 1, 1, 1, true)
+                    end)
+                end
+            end
         end
-        local classID = facts and facts.classID
-        if classID == 2 or classID == 4 then
-            local gear = root:CreateButton("Gear filters for this item")
-            gear:CreateTitle("Status for this item; filters apply to all matching gear.")
-            local saved = ns.db.chars and ns.db.chars[owner]
+        if not choices.gear then return end
+        root:CreateDivider()
+        root:CreateTitle("Gear type")
+        for _, c in ipairs(choices.gearType) do
+            local key = c.key
+            root:CreateButton(All(c.label), function() Choose(key) end)
+        end
+        local filters = root:CreateButton("Gear filters")
+        if filters then
+            filters:CreateTitle("For this item; a filter applies to all matching gear.")
             local ctx = owner == active and ns.Context() or {
                 gearFacts = true, gearClass = saved and saved.class, gearLevel = saved and saved.level,
-                gearTags = ns.db.gearRoles and ns.db.gearRoles[owner],
+                gearTags = tags,
             }
             for _, rule in ipairs(ns.GEAR_POCKET_RULES) do
                 local key = rule.key
-                local matches = ns.GearPocketRuleMatches(key, itemID, facts, ctx, link)
-                local status = matches == nil and "Unknown" or (matches and "Matches" or "Does not match")
-                gear:CreateButton(status .. ": " .. rule.label, function() Choose(key) end)
+                if not key:match("^gear:role:") then
+                    local matches = ns.GearPocketRuleMatches(key, itemID, facts, ctx, link)
+                    local status = matches == nil and "|cff999999(not known yet)|r"
+                        or (matches and "|cff66dd66(matches)|r" or "|cff999999(does not match)|r")
+                    filters:CreateButton(rule.label .. " " .. status, function() Choose(key) end)
+                end
+            end
+        end
+        if #choices.roles > 0 then
+            root:CreateDivider()
+            root:CreateTitle("Your role tags")
+            for _, r in ipairs(choices.roles) do
+                local key = r.key
+                root:CreateButton("Gear you tagged " .. r.label, function() Choose(key) end)
             end
         end
     end)
@@ -981,6 +1017,8 @@ local GROUP_ICON = {
 
 local function GroupIcon(group)
     if group:match("^gear:") then return "Interface\\Icons\\INV_Chest_Chain" end
+    local parent = ns.CategoryParentOf(group)
+    if parent then group = parent.children[1] end
     local class = group:match("^class:(%d+)$") or group:match("^subclass:(%d+):%d+$")
     if class then
         local icon = ({ ["2"] = "INV_Sword_04", ["4"] = "INV_Chest_Chain", ["7"] = "INV_Fabric_Linen_01" })[class]
@@ -997,10 +1035,14 @@ local function GroupLabel(group)
     end
     local g = ns.GROUP[group]
     if g then return g.label end
+    local parent = ns.CategoryParentOf(group)
+    if parent then return parent.label end
     local class, sub = group:match("^subclass:(%d+):(%d+)$")
     if class then
         local api = C_Item and C_Item.GetItemSubClassInfo
-        return (api and api(tonumber(class), tonumber(sub))) or ("item subtype " .. class .. ":" .. sub)
+        local name = api and api(tonumber(class), tonumber(sub))
+        if name then return ns.GearTypeLabel(tonumber(class), tonumber(sub), name) end
+        return "item subtype " .. class .. ":" .. sub
     end
     class = group:match("^class:(%d+)$")
     if class then

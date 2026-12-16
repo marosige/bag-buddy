@@ -156,10 +156,12 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   coloured name and level, and the absence of an arrow when there are no alts. Add and delete an
   alt's list and put a remembered item on it; switch back and verify the active character's lists
   were not changed.
-- Drop items on both ends of a list's full-width target. Check the named item type, Bag Buddy
-  category and game type/subtype choices on recipes, scrolls, materials and gear against their
-  tooltips. Gear filter choices must say matches, does not match or unknown; an untagged role is
-  not inferred from stats. Choose one type, then a narrower subtype or exact item on another list
+- Drop items on both ends of a list's full-width target. Check the menu's sections on recipes,
+  scrolls, materials and gear against their tooltips: the item, Bag Buddy category (narrow, then the
+  broader one; hover the broader one for what it includes), Gear type only for gear (a Polearm:
+  "All polearms"; a Fishing Pole: none, it is a gathering tool), Gear filters with matches, does
+  not match or not known yet, and Your role tags only for roles tagged on that item. No line may
+  repeat another (no "Weapon" next to "Weapons"). An untagged role is not inferred from stats. Choose one type, then a narrower subtype or exact item on another list
   and verify it wins. Add both a broad type and a matching gear filter to the same Carry list and
   check it wins a same-specificity Bank rule. Right-click an exact remembered item variant and
   repeat without moving it. Use an alt with different saved items and tags: counts and gear facts

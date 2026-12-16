@@ -827,46 +827,93 @@ def main():
     lua.execute("""
         local ns = ...
         local oldMenu, oldInstant, oldFacts, oldGroup = MenuUtil, C_Item.GetItemInfoInstant, ns.Facts, ns.GroupOf
-        local buttons = {}
-        MenuUtil = { CreateContextMenu = function(_, build)
-            build(nil, { CreateTitle = function() end, CreateButton = function(_, label, fn) buttons[label] = fn end })
-        end }
-        C_Item.GetItemInfoInstant = function() return 2589, "Trade Goods", "Cloth", "", 0, 7, 5 end
-        ns.Facts = function() return {name="Linen Cloth", classID=7, subClassID=5} end
-        ns.GroupOf = function() return nil end
-        local p = ns.NewPocket("stash", "Choice test")
-        ns.ChoosePocketContent({}, p, 2589)
-        assert(buttons["All variants of Linen Cloth"] and buttons["Item subtype: Cloth (Trade Goods)"] and buttons["Item type: Trade Goods"])
-        buttons["Item subtype: Cloth (Trade Goods)"]()
-        assert(p.groups["subclass:7:5"] and not p.groups["class:7"])
-        local choices = {}
-        MenuUtil = { CreateContextMenu = function(_, build)
-            build(nil, { CreateTitle = function() end, CreateButton = function(_, label)
-                if label == "Gear filters for this item" then
-                    return {CreateTitle=function() end, CreateButton=function(_, name, fn) choices[name] = fn end}
-                end
-            end })
-        end }
-        C_Item.GetItemInfoInstant = function() return 2589, "Armor", "Cloth", "", 0, 4, 1 end
-        ns.Facts = function() return {name="Cloth", classID=4, subClassID=1} end
-        ns.ChoosePocketContent({}, p, 2589)
-        choices["Unknown: Gear within 10 item levels of your lowest equipped match"]()
-        assert(p.groups["gear:near"], "the gear-reason menu adds the selected factual rule")
-        for _, example in ipairs({
-            {id=2589, class=7, sub=5, type="Trade Goods", subtype="Cloth"},
-            {id=5771, class=9, sub=2, type="Recipe", subtype="Tailoring"},
-            {id=3012, class=0, sub=4, type="Consumable", subtype="Scroll"},
-            {id=10045, class=4, sub=1, type="Armor", subtype="Cloth"},
-        }) do
-            C_Item.GetItemInfoInstant = function(link)
-                assert(link == "item:" .. example.id .. ":variant")
-                return example.id, example.type, example.subtype, "", 0, example.class, example.sub
+        local oldContext = ns.Context
+        ns.Context = function() return {level=30, class="DRUID"} end
+        -- (owner, 0.1.361) one system: the item, Bag Buddy's category and its broader one; for gear the
+        -- game's gear type, the factual filters, the roles you tagged; nothing redundant, nothing guessed
+        local function node()
+            local n = {buttons={}, order={}, titles={}}
+            function n:CreateTitle(t) table.insert(self.titles, t) table.insert(self.order, "#" .. t) end
+            function n:CreateDivider() table.insert(self.order, "--") end
+            function n:CreateButton(label, fn)
+                local child = node()
+                child.click = fn
+                self.buttons[label] = child
+                table.insert(self.order, label)
+                return child
             end
-            local groups = ns.NativePocketGroups(example.id, "item:" .. example.id .. ":variant")
-            assert(groups[1].key == "subclass:" .. example.class .. ":" .. example.sub
-                and groups[2].key == "class:" .. example.class,
-                "categories come from the client data for the exact link")
+            return n
         end
+        local menu
+        MenuUtil = { CreateContextMenu = function(_, build) menu = node(); build(nil, menu) end }
+        local function open(p, id, fact, sub, group, link)
+            ns.Facts = function() return fact end
+            ns.GroupOf = function() return group end
+            C_Item.GetItemInfoInstant = function(x)
+                assert(x == (link or id), "the game's data for the exact item")
+                return id, "", sub or "", "", 0, fact and fact.classID, fact and fact.subClassID
+            end
+            ns.ChoosePocketContent({}, p, id, nil, nil, link)
+            return menu
+        end
+        local function joined(m) return table.concat(m.order, "|") end
+        local p = ns.NewPocket("stash", "Choice test")
+        -- Felbough Arm, a polearm: Weapons, Weapons and armor, the gear type Polearms; no "Weapon" again
+        -- (the game's data, as Bag Buddy saved it on Forever: 273037 class 2 subclass 6; 6256 class 2 subclass 20)
+        local m = open(p, 273037, {name="Felbough Arm", classID=2, subClassID=6}, "Polearms", "weapon", "item:273037:1")
+        assert(joined(m) == "#Felbough Arm|All variants of Felbough Arm|--|#Bag Buddy category|All weapons|"
+            .. "All weapons and armor|--|#Gear type|All polearms|Gear filters", joined(m))
+        m.buttons["All weapons and armor"].click()
+        assert(p.groups["parent:gear"])
+        m.buttons["All polearms"].click()
+        assert(p.groups["subclass:2:6"] and not p.groups["class:2"])
+        -- a Fishing Pole: a gathering tool, never gear (no weapon type, no gear filters, no roles)
+        m = open(p, 6256, {name="Fishing Pole", classID=2, subClassID=20}, "Fishing Poles", "gathering")
+        assert(joined(m) == "#Fishing Pole|All variants of Fishing Pole|--|#Bag Buddy category|"
+            .. "All gathering tools|All camp and gathering tools", joined(m))
+        -- Linen Cloth: its category is Cloth, under Materials; the game's Trade Goods / Cloth say it again
+        m = open(p, 2589, {name="Linen Cloth", classID=7, subClassID=5}, "Cloth", "cloth")
+        assert(joined(m) == "#Linen Cloth|All variants of Linen Cloth|--|#Bag Buddy category|All cloth|All materials",
+            joined(m))
+        -- cloth armor is no material; a ring's "Miscellaneous" names nothing; tagged roles only
+        ns.db.gearRoles = ns.db.gearRoles or {}
+        local me = ns.CharKey()
+        local oldTags = ns.db.gearRoles[me]
+        ns.db.gearRoles[me] = {[10045] = {healer = true}}
+        m = open(p, 10045, {name="Simple Robe", classID=4, subClassID=1}, "Cloth", "armor")
+        assert(m.buttons["All cloth armor"] and m.buttons["Gear you tagged Healer"] and not m.buttons["Gear you tagged Tank"])
+        local filters = m.buttons["Gear filters"]
+        local near
+        for label, b in pairs(filters.buttons) do
+            if label:find("within 10 item levels", 1, true) then near = b; assert(label:find("not known yet", 1, true)) end
+            assert(not label:find("tagged", 1, true), "roles are their own axis")
+        end
+        near.click()
+        assert(p.groups["gear:near"], "a factual gear filter is added")
+        m = open(p, 1500, {name="Ring", classID=4, subClassID=0}, "Miscellaneous", "armor")
+        assert(joined(m) == "#Ring|All variants of Ring|--|#Bag Buddy category|All armor|All weapons and armor|"
+            .. "--|#Gear type|Gear filters", joined(m))
+        ns.db.gearRoles[me] = oldTags
+        -- not known: no category is made up
+        m = open(p, 1501, {name="Odd thing"}, nil, nil)
+        assert(joined(m) == "#Odd thing|All variants of Odd thing|#Item details are not loaded yet: try again in a moment.",
+            joined(m))
+        m = open(p, 1502, {name="Plain", classID=15, subClassID=0}, "Junk", nil)
+        assert(joined(m) == "#Plain|All variants of Plain", joined(m))
+        -- the tree itself: a broader category holding one, and the catch-all, are left out
+        assert(ns.CategoryParent("hearthstone") == nil and ns.CategoryParent("recipe") == nil
+            and ns.CategoryParent("junk") == nil and ns.CategoryParent("for_MAGE").label == "Items for other classes")
+        -- a list holding the broader category takes its items; the narrower rule still wins
+        local broad = ns.NewPocket("stash", "Broad test")
+        broad.groups["parent:gear"] = true
+        assert(ns.PocketVerdict({broad}, 273037, "weapon", "quest") == broad)
+        local narrow = ns.NewPocket("pouch", "Narrow test")
+        narrow.groups["weapon"], narrow.live.quest = true, true
+        assert(ns.PocketVerdict({broad, narrow}, 273037, "weapon", "quest") == narrow)
+        assert(ns.PocketVerdict({broad}, 2589, "cloth", "quest") == nil)
+        ns.DeletePocket(broad)
+        ns.DeletePocket(narrow)
+        ns.Context = oldContext
         ns.DeletePocket(p)
         MenuUtil, C_Item.GetItemInfoInstant, ns.Facts, ns.GroupOf = oldMenu, oldInstant, oldFacts, oldGroup
     """, ns)
@@ -5282,10 +5329,12 @@ def main():
             "the recipient picker cannot race the content choice, even when the source row refreshes")
         table.remove(jobs, 1)()
         assert(seenLink == "item:2589:variant" and menu.buttons["All variants of Variant"])
-        local gear = menu.buttons["Gear filters for this item"]
-        assert(gear.buttons["Matches: Gear you tagged Tank"] and
-            gear.buttons["Does not match: Gear you tagged Healer"] and
-            gear.buttons["Unknown: Gear within 10 item levels of your lowest equipped match"],
+        local gear = menu.buttons["Gear filters"]
+        local nearUnknown = false
+        for label in pairs(gear.buttons) do
+            if label:find("within 10 item levels", 1, true) and label:find("not known yet", 1, true) then nearUnknown = true end
+        end
+        assert(menu.buttons["Gear you tagged Tank"] and not menu.buttons["Gear you tagged Healer"] and nearUnknown,
             "alt filters use the alt's tags and never the active character's equipped gear")
         local list
         for _, p in ipairs(ns.PocketsOf("hoard", alt)) do if p.name == "For a friend" then list=p end end

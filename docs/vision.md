@@ -115,9 +115,12 @@ switch between kinds; each has its own icon, colour and short description.
 
 - **Lists** are named by the player and can group a kit or purpose, such as a crafting kit.
 - **Send lists** choose one or more recipients. The mailbox offers to fill a letter, never to send it.
-- **Contents**: one full-width drop target; choose all variants of the item type, its Bag Buddy category, or the item's
-  type or subtype reported by the game. For gear, choose a factual level, item-level proximity,
-  explicit class restriction or player-assigned role instead. Unknown facts are not positive
+- **Contents**: one full-width drop target. Its menu is one system (owner, 0.1.361): item → its
+  Bag Buddy category → the broader category it sits in (as the bags order them); separately, for
+  gear only, the game's gear type (Polearms, Plate armor) and the factual gear filters, and the
+  roles the player tagged on the item. A level that repeats another or names nothing is left out;
+  a tool the game calls a weapon (a fishing pole) is no gear. For gear, choose a factual level,
+  item-level proximity, explicit class restriction or player-assigned role. Unknown facts are not positive
   matches and cannot authorize deletion. Show match, nonmatch or unknown for the dropped gear's
   factual filters, and identify roles as player tags. A narrower item or subtype rule wins over a
   broader type, including when both occur on one list. A saved character's lists use that character's
