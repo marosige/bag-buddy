@@ -4916,14 +4916,20 @@ def main():
 
     # Requests are plain data, scoped to a character, sender and purpose, and never sent automatically.
     lua.execute("""
-        local parse = BB_NS.ParseCooperationRequest
-        local gear = "Bag Buddy request v1\\ngear|MAGE|40|tank"
-        local prof = "Bag Buddy request v1\\nprofession|164:100|123,456"
+        -- one format (owner, 0.1.379: not released, v1 only): the header, then a request a line
+        local function parse(text)
+            local records = BB_NS.ParseCooperationRequests(text)
+            return records and #records == 1 and records[1] or nil
+        end
+        local gear = "Bag Buddy request v1\\ngear MAGE 40 tank"
+        local prof = "Bag Buddy request v1\\nprofession 164:100 123,456"
         assert(parse(gear).purpose == "gear:tank" and parse(prof).rank == 100)
-        assert(not parse(gear .. "\\n/run bad()") and not parse("Bag Buddy request v1\\ngear|INVALID|40|tank"))
-        assert(not parse("Bag Buddy request v1\\ngear|MAGE|40|tank,healer"), "roles are accepted separately")
-        assert(not parse("Bag Buddy request v1\\nprofession|999:1|0")
-            and not parse("Bag Buddy request v1\\nprofession|164:1|123,123"))
+        assert(not parse(gear .. "\\n/run bad()") and not parse("Bag Buddy request v1\\ngear INVALID 40 tank"))
+        assert(not parse("Bag Buddy request v1\\ngear MAGE 40 tank,healer"), "roles are accepted separately")
+        assert(not parse("Bag Buddy request v1\\nprofession 999:1 0")
+            and not parse("Bag Buddy request v1\\nprofession 164:1 123,123"))
+        assert(not parse("Bag Buddy request v2\\ngear MAGE 40 tank") and not parse("Bag Buddy request v1\\ngear|MAGE|40|tank"),
+            "no other version, no pipes")
         local oldKey, oldShow, oldProfs, oldPlayerGUID = BB_NS.CharKey, StaticPopup_Show, BB_NS.Professions, UnitGUID
         local oldName, oldSubject, oldBody = SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox
         local oldMail, oldSend, oldOpen, oldInbox = MailFrame, SendMailFrame, OpenMailFrame, InboxFrame
@@ -4975,7 +4981,7 @@ def main():
         -- (owner, 0.1.375) one letter for several requests: the notice, the header, a line each
         local NOTICE = "This is an automatic item transfer request from the Bag Buddy addon."
         local SUBJECT = "Bag Buddy - Item Transfer Request"
-        local function Body(...) return NOTICE .. "\\n\\nBag Buddy request v2\\n" .. table.concat({...}, "\\n") end
+        local function Body(...) return NOTICE .. "\\n\\nBag Buddy request v1\\n" .. table.concat({...}, "\\n") end
         local tank = { roles = { tank = true } }
         local sent = 0
         local oldSendMail, oldTab, oldCursor = SendMail, MailFrameTab2, BB_NS.CursorEmpty
@@ -4991,7 +4997,7 @@ def main():
         UnitClass, UnitLevel = function() return "Mage", "MAGE" end, function() return 40 end
         SendMailFrame.sendMode = "send"
         assert(BB_NS.PrepareCooperationRequest(tank, "Bob"))
-        assert(SendMailBodyEditBox.text == Body("gear|MAGE|40|tank") and SendMailSubjectEditBox.text == SUBJECT,
+        assert(SendMailBodyEditBox.text == Body("gear MAGE 40 tank") and SendMailSubjectEditBox.text == SUBJECT,
             "a new send draft may retain the previous reply identifier")
         SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "", ""
         BB_COOP_COPPER = 1
@@ -5016,7 +5022,7 @@ def main():
         SendMailNameEditBox.text, SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "Old", "hi", "existing"
         assert(BB_NS.PrepareCooperationRequest(tank, "Bob"))
         assert(SendMailNameEditBox.text == "Bob" and SendMailSubjectEditBox.text == SUBJECT
-            and SendMailBodyEditBox.text == Body("gear|MAGE|40|tank"), "an explicit click replaces the letter's text")
+            and SendMailBodyEditBox.text == Body("gear MAGE 40 tank"), "an explicit click replaces the letter's text")
         -- the Send Mail page opens by itself
         local shown = false
         SendMailFrame.IsShown = function() return shown end
@@ -5041,19 +5047,35 @@ def main():
         BB_NS.db.profMats.one = { Blacksmithing = { [123]=true, [456]=true, [777]="later" },
             Tailoring = { [999]=true }, ["First Aid"] = { [2589]=true, [2592]=true } }
         BB_NS.PrepareCooperationRequest({ professions = { [164] = true } }, "Bob")
-        assert(SendMailBodyEditBox.text == Body("profession|164:100|123,456"),
+        assert(SendMailBodyEditBox.text == Body("profession 164:100 123,456"),
             "only the selected profession's learned materials are shared")
         -- tank gear, melee gear and First Aid: one letter, read back the same
         local three = { roles = { tank = true, melee = true }, professions = { [129] = true } }
         local text, records = BB_NS.CooperationRequestText(three)
-        assert(text == Body("gear|MAGE|40|tank", "gear|MAGE|40|melee", "profession|129:150|2589,2592"), text)
+        assert(text == Body("gear MAGE 40 tank", "gear MAGE 40 melee", "profession 129:150 2589,2592"), text)
         local parsed = BB_NS.ParseCooperationRequests(text)
         assert(#parsed == 3 and parsed[1].purpose == "gear:tank" and parsed[2].purpose == "gear:melee"
             and parsed[3].purpose == "profession:129" and parsed[3].materials[2589] and parsed[3].rank == 150)
         assert(#records == 3)
-        assert(BB_NS.ParseCooperationRequests(gear)[1].purpose == "gear:tank", "old letters still read")
+        -- (owner, 0.1.379: "gear|DRUID|35ank") every role survives the game's text, which reads "|t",
+        -- "|r", "|h", "|c", "|n" as its own codes: no "|" in a letter at all
+        local function GameText(t)
+            return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|[trhHnTAaKk]", ""))
+        end
+        local all = { roles = {} }
+        for _, role in ipairs(BB_NS.GEAR_ROLES) do all.roles[role.key] = true end
+        UnitClass, UnitLevel = function() return "Druid", "DRUID" end, function() return 35 end
+        local every = BB_NS.CooperationRequestText(all)
+        UnitClass, UnitLevel = function() return "Mage", "MAGE" end, function() return 40 end
+        assert(every and not every:find("|", 1, true), "no pipe in the letter")
+        assert(every:find("\\ngear DRUID 35 tank\\n", 1, true), every)
+        local back = BB_NS.ParseCooperationRequests(GameText(every))
+        assert(back and #back == #BB_NS.GEAR_ROLES, "every role read back after the game's text")
+        for i, role in ipairs(BB_NS.GEAR_ROLES) do
+            assert(back[i].purpose == "gear:" .. role.key and back[i].class == "DRUID" and back[i].level == 35, role.key)
+        end
         assert(not BB_NS.ParseCooperationRequests(text .. "\\n/run bad()"), "one bad line spoils the letter")
-        assert(not BB_NS.ParseCooperationRequests(Body("gear|MAGE|40|tank", "gear|MAGE|40|tank")), "asked twice")
+        assert(not BB_NS.ParseCooperationRequests(Body("gear MAGE 40 tank", "gear MAGE 40 tank")), "asked twice")
         assert(BB_NS.ParseCooperationRequests("Hi Bob!\\n" .. text:gsub("^.-\\n\\n", "")), "a greeting above is fine")
         BB_NS.db.profMats.one.Alchemy = {}
         for i = 1, 64 do BB_NS.db.profMats.one.Alchemy[10000 + i] = true end
@@ -5068,7 +5090,7 @@ def main():
         assert(sent == 0, "never sent by itself")
         -- the batch letter in the inbox: one review, nothing saved until Accept, then all three
         BB_NS.db.cooperation = nil
-        GetInboxHeaderInfo = function() return nil, nil, BB_COOP_SENDER, BB_COOP_SUBJECT or "Bag Buddy request", 0, 0,
+        GetInboxHeaderInfo = function() return nil, nil, BB_COOP_SENDER, BB_COOP_SUBJECT or SUBJECT, 0, 0,
             nil, 0, nil, nil, nil, true, false end
         GetInboxText = function() return BB_COOP_BODY end
         BB_COOP_SUBJECT, BB_COOP_BODY = SUBJECT, text
@@ -5088,7 +5110,7 @@ def main():
         BB_NS.Professions = function()
             return { [164]={name="Blacksmithing", rank=100}, [197]={name="Tailoring", rank=75} }
         end
-        GetInboxHeaderInfo = function() return nil, nil, BB_COOP_SENDER, "Bag Buddy request", 0, 0,
+        GetInboxHeaderInfo = function() return nil, nil, BB_COOP_SENDER, SUBJECT, 0, 0,
             nil, 0, nil, nil, nil, true, false end
         GetInboxText = function() return BB_COOP_BODY end
         local currentRequest
@@ -5128,7 +5150,7 @@ def main():
         C_Item.GetItemInfo = function(id) return string.rep("Long material ", 8) .. id end
         local ids = {}
         for i=1,64 do ids[i]=i end
-        BB_COOP_BODY = "Bag Buddy request v1\\nprofession|164:100|" .. table.concat(ids, ",")
+        BB_COOP_BODY = "Bag Buddy request v1\\nprofession 164:100 " .. table.concat(ids, ",")
         BB_NS.ReviewCooperationRequest()
         assert(#BB_COOP_WIN.lines >= 64 and BB_COOP_WIN.scroll.content.height > BB_COOP_WIN.height
             and BB_COOP_WIN.height <= 584, "all 64 long materials fit in a bounded scrollable review")
@@ -5239,7 +5261,7 @@ def main():
         assert(BB_NS.db.cooperation.one.Bob["profession:164"].allowUpdates, "future updates are explicitly scoped")
         oldMenuItem()
         assert(not BB_COOP_WIN.visible, "a stale menu cannot open an outdated permission")
-        BB_COOP_BODY = "Bag Buddy request v1\\nprofession|164:101|123,456"
+        BB_COOP_BODY = "Bag Buddy request v1\\nprofession 164:101 123,456"
         BB_NS.ReviewCooperationRequest()
         local oldOwnerAction = BB_COOP_WIN.apply.scripts.OnClick
         BB_COOP_GUID = "other-guid"
@@ -5261,7 +5283,7 @@ def main():
         BB_COOP_WIN.apply.scripts.OnClick()
         assert(BB_NS.db.cooperation.one.Bob["profession:164"].rank == 101
             and BB_NS.db.cooperation.one.Bob["profession:164"].allowUpdates)
-        BB_COOP_BODY = "Bag Buddy request v1\\nprofession|197:75|999"
+        BB_COOP_BODY = "Bag Buddy request v1\\nprofession 197:75 999"
         BB_NS.ReviewCooperationRequest()
         assert(BB_COOP_WIN.apply.text == "Accept" and not BB_COOP_WIN.updates:GetChecked(),
             "permission does not extend to another profession")
@@ -5456,7 +5478,7 @@ def main():
         brokenTimer.fn()
         assert(BB_MAIL_ATTACH == 0, "a failed-to-cancel stale mail timer is inert")
         BB_MAIL_TICKER = nil
-        SendMailNameEditBox.text, SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "Bob", "Bag Buddy request", "request"
+        SendMailNameEditBox.text, SendMailSubjectEditBox.text, SendMailBodyEditBox.text = "Bob", "Bag Buddy - Item Transfer Request", "request"
         fill()
         assert(not BB_MAIL_TICKER and SendMailBodyEditBox.text == "request", "request drafts are not overwritten")
         SendMailSubjectEditBox.text, SendMailBodyEditBox.text, BB_MAIL_MONEY = "", "", 1

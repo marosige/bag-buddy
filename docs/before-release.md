@@ -64,8 +64,10 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   lines. Type something on a letter first: the click replaces it. Nothing is sent. With money, COD,
   an attachment, an item on the cursor or a reply open nothing changes and one chat line says why.
   Send it to an alt, open it there and Review request: one window lists all three; close it: nothing
-  accepted; Accept: all three in Accepted requests, each forgettable on its own. An old "Bag Buddy
-  request" letter still opens in Review request. A profession
+  accepted; Accept: all three in Accepted requests, each forgettable on its own. (0.1.379) The
+  letter's lines read "Bag Buddy request v1", "gear DRUID 35 tank" (your class and level),
+  "gear ... melee", "profession 129:..." with no "|" anywhere; tick all four roles once: tank, healer,
+  melee and ranged each arrive whole. Letters filled before 0.1.379 are not read: fill them again. A profession
   request must contain only the chosen professions and a gear request only the chosen roles. Check
   that approving one role does not approve another. Scan a profession
   first, then verify the request lists only materials for that profession's learned, non-grey recipes.

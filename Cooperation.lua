@@ -1,14 +1,12 @@
 -- Mail requests are plain data. The player chooses what to send and what to accept.
 local ADDON, ns = ...
 
--- the old letters (one request each) are still read
-local OLD_SUBJECT = "Bag Buddy request"
-local OLD_PREFIX = "Bag Buddy request v1\n"
 -- (owner, 0.1.375) one letter asks for everything chosen: the notice, then the header on a line of
--- its own and one request per line
+-- its own and one request per line. (owner, 0.1.379: not released yet, so one format, v1, and no
+-- code for older letters until a release)
 local SUBJECT = "Bag Buddy - Item Transfer Request"
 local NOTICE = "This is an automatic item transfer request from the Bag Buddy addon."
-local HEADER = "Bag Buddy request v2"
+local HEADER = "Bag Buddy request v1"
 local MAX_BODY = 500      -- (the game's letter body takes 500 letters)
 local MAX_RECORDS = 16
 local PROFESSIONS = {
@@ -22,9 +20,12 @@ for _, role in ipairs(ns.GEAR_ROLES) do
     table.insert(ROLE_ORDER, role.key)
 end
 
--- one request: "gear|CLASS|level|role" or "profession|id:rank|materials" ("-" not scanned, "0" none)
+-- one request: "gear CLASS level role" or "profession id:rank materials" ("-" not scanned, "0" none).
+-- (owner, 0.1.379: "gear|DRUID|35ank") words apart by spaces, never "|": the game's text reads "|t",
+-- "|r", "|h", "|c" as its own codes, and the letter lost the "t" of tank
 local function ParseRecord(data)
-    local class, level, role = data:match("^gear|([A-Z]+)|(%d+)|([a-z]+)$")
+    data = data:match("^%s*(.-)%s*$")
+    local class, level, role = data:match("^gear (%u+) (%d+) (%l+)$")
     if class then
         local known = false
         for _, token in ipairs(ns.CLASS_TOKENS) do if token == class then known = true break end end
@@ -32,7 +33,7 @@ local function ParseRecord(data)
         if not known or not level or level < 1 or level > 999 or not ROLES[role] then return nil end
         return { purpose = "gear:" .. role, class = class, level = level, role = role }
     end
-    local id, rank, encoded = data:match("^profession|(%d+):(%d+)|([%d,%-]+)$")
+    local id, rank, encoded = data:match("^profession (%d+):(%d+) ([%d,%-]+)$")
     id, rank = tonumber(id), tonumber(rank)
     if not (id and PROFESSIONS[id] and rank and rank <= 9999) then return nil end
     local materials
@@ -51,19 +52,11 @@ local function ParseRecord(data)
     return { purpose = "profession:" .. id, profession = id, rank = rank, materials = materials }
 end
 
--- an old one-request letter
-function ns.ParseCooperationRequest(text)
-    if type(text) ~= "string" or #text > MAX_BODY or text:sub(1, #OLD_PREFIX) ~= OLD_PREFIX then return nil end
-    return ParseRecord(text:sub(#OLD_PREFIX + 1))
-end
-
--- every request in a letter, in its order: an old letter's one, or the header's lines. Text above
--- the header is not read; one line not understood (or asked twice) makes the whole letter invalid
+-- every request in a letter, in its order: the lines under the header. Text above the header is not
+-- read; one line not understood (or asked twice) makes the whole letter invalid
 function ns.ParseCooperationRequests(text)
     if type(text) ~= "string" or #text > MAX_BODY then return nil end
     text = text:gsub("\r\n", "\n")
-    local single = ns.ParseCooperationRequest(text)
-    if single then return { single } end
     local rest
     if text:sub(1, #HEADER + 1) == HEADER .. "\n" then
         rest = text:sub(#HEADER + 2)
@@ -89,7 +82,7 @@ local function GearRecord(role)
     local _, class = UnitClass("player")
     local level = UnitLevel("player")
     if not class or not level or not ROLES[role] then return nil end
-    return "gear|" .. class .. "|" .. level .. "|" .. role
+    return "gear " .. class .. " " .. level .. " " .. role
 end
 
 local function ProfessionRecord(id)
@@ -103,7 +96,7 @@ local function ProfessionRecord(id)
     end
     table.sort(ids)
     local encoded = materials and (#ids > 0 and table.concat(ids, ",") or "0") or "-"
-    return "profession|" .. id .. ":" .. p.rank .. "|" .. encoded, materials ~= nil, #ids
+    return "profession " .. id .. ":" .. p.rank .. " " .. encoded, materials ~= nil, #ids
 end
 
 -- what you can ask for: { roles = { {key, label} }, professions = { {id, name, rank, scanned, count} } }
@@ -142,6 +135,7 @@ function ns.CooperationRequestText(choices)
     if #lines == 0 then return nil, "choose what to ask for first." end
     local text = NOTICE .. "\n\n" .. HEADER .. "\n" .. table.concat(lines, "\n")
     if #text > MAX_BODY then return nil, "that is too much for one letter; ask for fewer professions." end
+    if text:find("|", 1, true) then return nil, "the request could not be written." end   -- (the game's codes)
     local parsed = ns.ParseCooperationRequests(text)
     if not parsed or #parsed ~= #lines then return nil, "the request could not be written." end
     return text, parsed
@@ -216,7 +210,7 @@ local function CurrentRequest()
     if type(id) ~= "number" or id % 1 ~= 0 or type(count) ~= "number" or id < 1 or id > count then return nil end
     local _, _, sender, subject, money, cod, _, items, _, _, _, canReply, isGM = GetInboxHeaderInfo(id)
     local text = GetInboxText(id)
-    if type(sender) ~= "string" or sender == "" or (subject ~= SUBJECT and subject ~= OLD_SUBJECT) or not canReply
+    if type(sender) ~= "string" or sender == "" or subject ~= SUBJECT or not canReply
         or isGM or (money or 0) ~= 0 or (cod or 0) ~= 0 or (items or 0) ~= 0 then return nil end
     local records = ns.ParseCooperationRequests(text)
     if not records then return nil end

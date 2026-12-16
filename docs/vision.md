@@ -282,10 +282,13 @@ level and the role) and materials for any of your professions (its rank and the 
 non-grey recipes scanned for it), to one of your characters or a friend picked there. "Fill request"
 opens the game's Send Mail page itself and replaces the letter's recipient, subject ("Bag Buddy - Item
 Transfer Request") and text (the notice "This is an automatic item transfer request from the Bag
-Buddy addon.", then one plain-text line per request); the player presses Send. It never fills a
+Buddy addon.", then one plain-text line per request, its words apart by spaces: never "|", which
+the game's text reads as its own codes (owner, 0.1.379: "|t" turned "tank" into "ank")); the player
+presses Send. It never fills a
 reply, nor a letter with money, COD or attachments, nor with an item on the cursor; a letter that
-does not take it all is put back as it was, never half written. An opened request letter, old
-one-request letters too, shows in one bounded, scrollable review; nothing is accepted until the
+does not take it all is put back as it was, never half written. An opened request letter shows in
+one bounded, scrollable review (one format, "v1", until the first release: no code for older
+letters); nothing is accepted until the
 player's click, which accepts every request of that letter. The recipient explicitly accepts each
 sender and purpose, kept separately per role and profession. Accepted snapshots can be viewed and revoked independently. Future
 profession updates require a new acceptance unless explicitly permitted for that character, sender and

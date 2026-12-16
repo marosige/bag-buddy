@@ -35,7 +35,8 @@ Mail filling protects replies and occupied drafts. A request (owner, 0.1.375, `n
 from the mail window's "Ask for items" view) opens the Send Mail page itself and, on the player's click,
 replaces recipient, subject and body, but never fills a reply or a letter with money, COD, attachments
 or a cursor item (`ns.MailDraftFree`); every ticked role and profession goes in one letter
-(`Bag Buddy request v2` lines, `ns.ParseCooperationRequests`; old v1 letters still read). Forever can retain a reply
+(`Bag Buddy request v1` lines, words apart by spaces, never `|` (owner, 0.1.379: the game's `|t` ate tank's "t");
+`ns.ParseCooperationRequests`; unreleased: no code for older letters). Forever can retain a reply
 identifier after the player switches to a new `send` draft; only the explicit send mode permits that.
 
 The bank free count is empty slots only; the tooltip shows a separate after-selling estimate. Free
