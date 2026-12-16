@@ -1475,6 +1475,10 @@ def main():
     # (owner, 0.1.332) Bag Buddy's own requests come after the rest, yellow
     ask = lua.table_from({"key": "ignore:0", "text": "Let Bag Buddy sort your Backpack", "tip": "x"})
     assert tasks(asks=lua.table_from([ask]), sell=12, scanAge=3600) == [("sell", "green"), ("ignore:0", "yellow")]
+    # (owner, 0.1.350) library books in the librarian's city
+    lib = lua.table(name="Owen Thadd", city="Undercity", bags=2, bank=3)
+    assert tasks(library=lib, scanAge=3600) == [("librarybank", "green"), ("library", "green")] or \
+        tasks(library=lib, scanAge=3600) == [("library", "green"), ("librarybank", "green")], tasks(library=lib, scanAge=3600)
     # (owner, 0.1.326) left town packed for town work
     assert tasks(packedFor="craft", scanAge=3600) == [("packed", "red")]
     assert tasks(packedFor="sell", here=town, scanAge=3600) == [("repack", "orange")]

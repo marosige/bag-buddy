@@ -713,7 +713,16 @@ local function Librarian()
 end
 
 local function AtLibrary(who)
-    return who and C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") == who.map
+    if not (who and C_Map and C_Map.GetBestMapForUnit) then return false end
+    -- (0.1.350: a part of the city with a map of its own counts too)
+    local id = C_Map.GetBestMapForUnit("player")
+    for _ = 1, 4 do
+        if not id then return false end
+        if id == who.map then return true end
+        local info = C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+        id = info and info.parentMapID
+    end
+    return false
 end
 
 local asked, take = false, false   -- this visit to the city: asked already, your answer
@@ -738,6 +747,14 @@ local function Books()
         if e.f.book then bank = bank + 1 end
     end
     return bags, bank
+end
+
+-- (owner, 0.1.350, the widget) in the librarian's city: who, and your books in the bags / the bank
+function ns.LibraryHere()
+    local who = Librarian()
+    if not AtLibrary(who) then return nil end
+    local bags, bank = Books()
+    return { name = who.name, city = who.city, bags = bags, bank = bank }
 end
 
 function ns.TakeBooks(yes)

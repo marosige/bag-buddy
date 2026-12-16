@@ -197,6 +197,19 @@ function ns.WidgetTasks(s)
             tip = s.scanAge and "Prices change: a new scan keeps selling right."
                 or "Bag Buddy knows no prices here yet. Scan Prices is beside the auction house's money." })
     end
+    -- (owner, 0.1.350) in the librarian's city: hand in the books you carry, take out the banked ones
+    local lib = s.library
+    if lib and (lib.bags or 0) > 0 then
+        Add({ key = "library", colour = "green",
+            text = "Hand in " .. Plural(lib.bags, "library book", "library books") .. " to " .. lib.name,
+            tip = lib.name .. " is here in " .. lib.city .. ": hand them in there." })
+    end
+    if lib and (lib.bank or 0) > 0 then
+        Add({ key = "librarybank", colour = "green", place = "bank",
+            text = "Bank, then library: " .. Plural(lib.bank, "book", "books") .. " for " .. lib.name,
+            tip = "1. At the bank: \"Take them out\" when Bag Buddy asks, then Pack Bags.\n2. Hand them in to "
+                .. lib.name .. " here in " .. lib.city .. "." })
+    end
     -- (owner, 0.1.332; docs/vision.md "The player's UI is theirs") Bag Buddy's own requests: a game
     -- setting in its way, or in farewell one to put back
     for _, a in ipairs(s.asks or {}) do
@@ -453,7 +466,7 @@ local function State()
     local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bank = 0, sendCarried = 0,
         sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, discard = 0, send = {}, at = at,
         scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor(),
-        asks = ns.GameAsks() }
+        asks = ns.GameAsks(), library = ns.LibraryHere and ns.LibraryHere() }
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
     local carried = ns.CarriedBags()
