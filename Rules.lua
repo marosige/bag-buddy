@@ -1009,7 +1009,9 @@ function ns.Decide(entries, ctx)
         local why
         if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
         -- (owner, 0.1.302: on your Sell list too: why a vendor or the auction house)
-        if why then e.reason = e.reason .. " " .. why end
+        -- (owner, 0.1.345: a grey item said "Grey: only good for the vendor." and "Junk: a vendor takes
+        -- it.") not when the reason says it already
+        if why and not (e.quality == 0 and (e.reason or ""):find("^Grey")) then e.reason = (e.reason or "") .. " " .. why end
     end
     return entries
 end
