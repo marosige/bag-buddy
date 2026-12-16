@@ -1286,6 +1286,19 @@ function ns.Evaluate(bags, ctx, extra)
     return ns.Decide(entries, ctx or ns.Context())
 end
 
+-- (owner, 0.1.349) the carried bags' entries, decided with the bank as last seen (as the tooltips
+-- and Pack Bags decide): the vendor's list, Make Room
+function ns.EvaluateCarried()
+    local carried = {}
+    local bags = ns.CarriedBags()
+    for _, b in ipairs(bags) do carried[b] = true end
+    local list = {}
+    for _, e in ipairs(ns.Evaluate(bags, nil, ns.RememberedBank())) do
+        if e.bag and carried[e.bag] then table.insert(list, e) end
+    end
+    return list
+end
+
 -- what the Clean Up window says about the items in your bags: [itemID] = its entry
 -- (owner, 0.1.285: a finished quest's item in the bank read "Leave where it is") the open bank too
 function ns.QuestVerdicts()

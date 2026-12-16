@@ -45,7 +45,7 @@ end
 
 function ns.FindRoom()
     local list = {}
-    for _, e in ipairs(ns.Evaluate(ns.CarriedBags())) do
+    for _, e in ipairs(ns.EvaluateCarried()) do
         local tier = ns.RoomTier(e)
         if tier then
             local f = e.f

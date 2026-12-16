@@ -33,9 +33,9 @@ keepers). Go through all of them with the same items and check they agree:
 | The widget | Widget.lua `State` | bags + remembered bank |
 | The remembered bank view | BankView.lua | bags + remembered bank |
 | `/bab debug` | Debug.lua | bags + remembered bank, every loadout |
-| The vendor's Sell button and list | Merchant.lua | **bags only** |
-| Make Room, Clean Up's room list, the loot swap | MakeRoom.lua `ns.FindRoom` | **bags only** |
+| The vendor's Sell button and list | Merchant.lua `ns.EvaluateCarried` | bags + remembered bank (0.1.349) |
+| Make Room, Clean Up's room list, the loot swap | MakeRoom.lua `ns.FindRoom` | bags + remembered bank (0.1.349) |
 
-The last two still decide without the bank, so the vendor may keep what the tooltip says to sell
-(the bandage above). Also check: the loadout (`ns.Context(mode)`) is the same everywhere, and the
+The last two decided without the bank until 0.1.349 (the vendor kept the bandage the tooltip said to
+sell). Also check: the loadout (`ns.Context(mode)`) is the same everywhere, and the
 open bank's verdicts match the remembered bank's after a `/reload`.
