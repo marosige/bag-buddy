@@ -40,7 +40,7 @@ end
 -- the top left corner: the game's junk coin on what you would sell to a vendor (the game itself
 -- shows it on grey items only, and only while a vendor window is open); the auctioneer's gavel on
 -- what you would sell at the auction house; the banker's bag on what goes to the bank, the backpack
--- in the bank on what goes back to the bags; a yellow "!" on items a quest in your log uses; a red X
+-- in the bank on what goes back to the bags; a yellow "!" on items a quest in your log uses; a trash can
 -- on quest items the clean-up is sure you can throw away
 local function Mark(button)
     if button.bagBuddyMark then return button.bagBuddyMark end
@@ -81,7 +81,10 @@ local function Mark(button)
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(15, 15)
-    holder.x:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")   -- the game's red cross
+    -- (owner, 0.1.353) to throw away: the game's trash can (the housing UI's), else its red cross
+    if not ns.SetAtlas(holder.x, "common-icon-delete") then
+        holder.x:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
+    end
     button.bagBuddyMark = holder
     return holder
 end
