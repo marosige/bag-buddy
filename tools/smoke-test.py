@@ -828,7 +828,7 @@ def main():
                                 lua.table(inBank=inBank, place="bank", group="metal", order=2)])
         moved = ns.PlanPack(phase, items, lua.table(bags=5, bank=5, keepFree=0), mode)
         return [e.group for e in moved.values()]
-    assert post("stash", False) == ["cloth", "metal"] and post("take", True) == []
+    assert post("stash", False) == ["metal"] and post("take", True) == [], "carried, it goes at the next mailbox"
     assert post("keep", False) == ["metal"] and post("post", True) == ["cloth"] and post("fetch", True) == []
     print("ok: junk by loadout")
 

@@ -67,7 +67,8 @@ function ns.PlanPack(phase, items, room, mode)
     for _, e in ipairs(items) do
         local go
         if phase == "stash" then
-            go = not e.inBank and (e.place == "bank" or e.place == "send" or e.sellTo == "ah" or (raid and Rubbish(e))
+            -- (owner, 0.1.348: what you send and already carry goes at the next mailbox, not into the bank)
+            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e))
                 or (mode == "craft" and ActiveQuest(e)))
         elseif phase == "keep" then
             -- (the send run makes room as Pack Bags does, without banking what is to be sent)

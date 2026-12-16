@@ -176,10 +176,19 @@ function ns.WidgetTasks(s)
         end
     end
     if s.at ~= "mail" then
+        -- (owner, 0.1.348) what you carry goes at any mailbox; what is in the bank first comes out
         for _, p in ipairs(s.send or {}) do
-            Add({ key = "send:" .. p.name, colour = "green", place = "mail",
-                text = "At a mailbox: " .. Plural(p.count, "item", "items") .. " for " .. p.name,
-                tip = "Bag Buddy fills the letter when you open a mailbox. They wait in the bank until you pack for Sending." })
+            local carried, banked = p.carried or p.count, (p.count or 0) - (p.carried or p.count)
+            if carried > 0 then
+                Add({ key = "send:" .. p.name, colour = "green", place = "mail",
+                    text = "At a mailbox: " .. Plural(carried, "item", "items") .. " for " .. p.name,
+                    tip = "Bag Buddy fills the letter when you open a mailbox."
+                        .. (banked > 0 and ("\n" .. Plural(banked, "more waits", "more wait") .. " in the bank: pack for Sending to send them together.") or "") })
+            else
+                Add({ key = "send:" .. p.name, colour = "green", place = "bank",
+                    text = "Bank, then mailbox: " .. Plural(banked, "item", "items") .. " for " .. p.name,
+                    tip = "1. At the bank: pick Sending and press Pack Bags. It takes them out.\n2. At a mailbox: Bag Buddy fills the letter." })
+            end
         end
     end
     if s.scanWanted and here.auction and s.at ~= "auction" and (not s.scanAge or s.scanAge > SCAN_OLD) then
@@ -479,7 +488,11 @@ local function State()
     end
     if (s.sellAH + s.bankAH) > 0 and ns.AuctionMood then s.ahMood, s.ahSource = ns.AuctionMood(ahItems) end
     for _, p in ipairs(ns.MailPlan(entries, ns.db.chars or {})) do
-        table.insert(s.send, { name = p.name, count = #p.items })
+        local carried = 0
+        for _, e in ipairs(p.items) do
+            if mine[e.bag] then carried = carried + 1 end
+        end
+        table.insert(s.send, { name = p.name, count = #p.items, carried = carried })
     end
     return s
 end

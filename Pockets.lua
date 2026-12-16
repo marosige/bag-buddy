@@ -37,7 +37,7 @@ ns.POCKET_KINDS = {
     -- (owner, 0.1.276: waits in the bank in every loadout; the Send Run takes it out: no loadout icons)
     { key = "hoard", label = "Send", plural = "Send", color = { 1, 0.45, 0.7 }, always = true,               -- rose
       badges = { "Interface\\Icons\\INV_Letter_15", "Interface\\Minimap\\Tracking\\Mailbox" }, picks = true,
-      about = "Sent to whom you pick: one of your characters or a friend. It waits in the bank until you pack for Sending." },
+      about = "Sent to whom you pick: one of your characters or a friend. From your bags at the next mailbox; from the bank when you pack for Sending." },
     -- (owner, 0.1.275: kept in every loadout, where you put it, bags or bank: no loadout icons)
     { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 }, always = true,        -- silver
       badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
@@ -158,7 +158,7 @@ function ns.ApplyPockets(e, ctx, names)
         if p.kind == "pouch" and live then
             e.place, e.reason = "bags", "On your Carry list " .. Quote(p) .. "."
         elseif p.kind == "pouch" then
-            e.place, e.reason = "bank", "On your Carry list " .. Quote(p) .. ": not in this loadout, it waits in the bank."
+            e.place, e.reason = "bank", "On your Carry list " .. Quote(p) .. ". Not in this loadout."
         elseif p.kind == "stash" then
             e.place, e.reason = "bank", "On your Bank list " .. Quote(p) .. "."
         elseif p.kind == "hoard" then
@@ -174,7 +174,7 @@ function ns.ApplyPockets(e, ctx, names)
                 if #list > 1 then e.reason = e.reason .. " Shared among " .. #list .. "." end
                 e.sendTo, e.sendName = key, to
             else
-                e.place, e.reason = "bank", "On your Send list " .. Quote(p) .. ": no one picked yet, it waits in the bank."
+                e.place, e.reason = "bank", "On your Send list " .. Quote(p) .. ". No one picked to send it to."
             end
         elseif p.kind == "trade" then
             e.place, e.reason = "sell", "On your " .. kind .. " list " .. Quote(p) .. "."
