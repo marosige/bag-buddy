@@ -676,7 +676,7 @@ local function Mats(e, ctx, group, users)
         end
     end
     if later then return group, "bank", "For a " .. ProfName(ctx, later) .. " recipe you haven't learned yet." end
-    if scanned and not unknown then return group, "sell", "Your recipes don't give skill points with it any more." end
+    if scanned and not unknown then return group, "sell", "No skill points from it any more." end
     return group, place, ProfName(ctx, mine[1]) .. " uses it."
 end
 
