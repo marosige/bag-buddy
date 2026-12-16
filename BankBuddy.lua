@@ -645,6 +645,9 @@ local function Create()
     ns.UI.Tooltip(filters, { "Gear filters", "Highlight matching gear on this bank page. Class filters match only classes listed on the item." })
     f.filters = filters
     f:HookScript("OnHide", ChangeLiveContext)
+    -- (the bank bag beside the backpack is lit while it is open)
+    f:HookScript("OnShow", function() if ns.RefreshBankButton then ns.RefreshBankButton() end end)
+    f:HookScript("OnHide", function() if ns.RefreshBankButton then ns.RefreshBankButton() end end)
     local inset = Inset(mid)
     inset:SetPoint("TOPLEFT", 0, -21)
     inset:SetPoint("BOTTOMRIGHT", 0, BAR)
@@ -858,6 +861,26 @@ function ns.OpenBankBuddy()
     frame:Show()
     Refresh()
     frame.pockets:RefreshPockets()
+end
+
+-- Bank Buddy is open: at the bank, or as you last saw it
+function ns.BankBuddyShown()
+    return (frame ~= nil and frame:IsVisible() == true) or (ns.BankViewShown and ns.BankViewShown()) or false
+end
+
+-- (owner, 0.1.361) the bank bag beside the backpack: Bank Buddy open or closed, at the bank the live
+-- one (closing it closes the bank, as the game's own close button does), else as you last saw it
+function ns.ToggleBankBuddy()
+    if ns.BankOpen() then
+        if frame and frame:IsVisible() and HideUIPanel then
+            HideUIPanel(_G.BankFrame)
+        else
+            ns.CloseBankView()
+            ns.OpenBankBuddy()
+        end
+        return
+    end
+    ns.ToggleBankView()
 end
 
 ns.On("loaded", function()

@@ -260,15 +260,20 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   it should continue. Change an objective or complete a quest during another run: it should stop,
   leave the cursor alone and not report completion. Close the bank immediately after an item update,
   then reopen the saved bank away from the banker: its last readable contents should be preserved.
-- Hover the widget's bottom-right handle and move into the panel above it. It remains open while
-  crossing a small gap and closes shortly after leaving both. Check that the task text fits, Sending
-  is pink and a bank-to-auction task shows its steps without selling or moving anything. With long
-  recipient names, large prices and many tasks, scroll through the entire tree and check its text is
-  readable, stays on screen and does not intercept clicks beside it. Move the pointer away and check
-  the tree closes without reopening; the short bar keeps the action readable and the full amount is
-  available in the tree and tooltip, including copper. Repeat with a narrow bar and move slowly
-  through the small gap, then leave from the scrolled content: the tree must close without blocking
-  nearby controls.
+- Move the mouse onto the widget bar (no handle): the list grows upward over the bar in a short
+  animation, without a jump, covering the bar so no task shows twice, opaque and above the action
+  bars (no key label shows through). Every task is one line with its amount in a column of its own,
+  its steps grey under it; nothing wraps or overlaps, and it stays on the screen. Move in and out
+  quickly several times: it must end in the state the pointer is in (open over it, shrunk back
+  after leaving with the small tolerance), never stuck half open. Click a line in the open list: it
+  does what the bar's line did. Check that Sending is pink and a bank-to-auction task shows its steps
+  without selling or moving anything; its auction step shows the money, the "Pack for Selling" line
+  none. In a capital with banked auction items, the list must not also say "At the bank: pack your
+  bags". With long recipient names, large prices and many tasks, scroll through the list. On the
+  closed bar the two lines' small amounts must fit, including copper.
+- The bank bag beside the backpack: the same size and frame as the backpack, bottoms level with it
+  and the widget, lit while Bank Buddy (live or saved) is open; a click opens or closes it. With the
+  widget off it sits left of the game's bag slots inside the bag bar's frame.
 
 ## 4. Auction scans per ruleset (0.1.338)
 Auction scans are kept per faction and ruleset (`ns.AuctionKey()`, Auction.lua), shared by every

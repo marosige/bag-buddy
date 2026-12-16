@@ -108,6 +108,25 @@ local function FullCoins(copper)
     return "  |cffffffff" .. ns.Money(copper) .. "|r"
 end
 
+-- (owner, 0.1.361: the bar showed no amounts) the bar's own: small, the two largest coins
+local SMALL_COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:10:10:1:0|t"
+function ns.WidgetSmallCoins(copper)
+    copper = math.floor(copper or 0)
+    if copper <= 0 then return "" end
+    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts = {}
+    if g > 0 then table.insert(parts, g .. SMALL_COIN:format("Gold")) end
+    if s > 0 and #parts < 2 then table.insert(parts, s .. SMALL_COIN:format("Silver")) end
+    if c > 0 and #parts < 2 and g == 0 then table.insert(parts, c .. SMALL_COIN:format("Copper")) end
+    return table.concat(parts, " ")
+end
+
+-- (pure) the money a line shows: only where the selling happens (a vendor's line, the auction's, a
+-- run's auction step); packing brings none
+function ns.WidgetMoney(task)
+    return task.money or 0
+end
+
 local ACTION = {
     sell = "Sell", auction = "Auction", auctionrun = "Bank", bank = "Bank",
     packed = "Bank", repack = "Pack", discard = "Review", room = "Clean",
@@ -126,6 +145,7 @@ function ns.WidgetFit(task, width, measure)
 end
 
 local PACKED_FOR_TOWN = { craft = "Crafting", sell = "Selling", mail = "Sending" }
+
 
 function ns.WidgetTasks(s)
     local here = s.here or {}
@@ -195,35 +215,51 @@ function ns.WidgetTasks(s)
                 short = "Review quest items: " .. s.discard,
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
-        if s.bank > 0 and here.bank and s.at ~= "bank" then
+        -- (owner, 0.1.321) what waits in the bank for the auction house: two steps, one line. Pack
+        -- Bags' Sell Run takes it out, then the auction house; what you carry goes along
+        local banked = s.bankAH or 0
+        local low = s.ahMood == "low"
+        local sellRun
+        if banked > 0 and s.at ~= "auction" and (here.auction or here.bank or banked >= MANY_TO_SELL) then
+            local all = banked + ah
+            local atBank = here.bank or s.at == "bank"
+            -- (owner, 0.1.361) packing brings no money: what the auction may pay is on its step
+            sellRun = { key = "auctionrun", colour = low and "grey" or "green", place = "bank",
+                text = atBank and ("Pack for Selling: " .. Plural(banked, "item", "items") .. MoodText(s.ahMood))
+                    or ("Bank, then auction: " .. Plural(all, "item", "items") .. MoodText(s.ahMood)),
+                short = atBank and ("Pack for Selling: " .. banked) or ("Bank, then auction: " .. all),
+                stepMoney = { [2] = (s.sellAHMoney or 0) + (s.bankAHMoney or 0) },
+                tip = "At the bank, pick Selling and press Pack Bags: it takes out "
+                    .. Plural(banked, "item", "items") .. " for the auction house"
+                    .. (ah > 0 and (", to sell with the " .. ah .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) }
+        end
+        -- (owner, 0.1.361) the plain pack only when no packing for a run is asked for here: "pack your
+        -- bags" (for your loadout) next to "pack for Selling" said two things at once
+        local packRun = sellRun and not low and (here.bank or s.at == "bank")
+        for _, p in ipairs(s.at ~= "mail" and s.send or {}) do
+            if (p.carried or p.count or 0) == 0 and (p.count or 0) > 0 and here.bank then packRun = true end
+        end
+        if packRun and sellRun and not low then
+            Add(sellRun)
+            sellRun = nil
+        elseif s.bank > 0 and here.bank and s.at ~= "bank" and not packRun then
             Add({ key = "bank", colour = "green", place = "bank", text = "At the bank: pack your bags",
+                short = "Bank: pack",
                 tip = items(s.bank) .. " things for the bank. Pack Bags puts them away and takes out what you carry." })
         end
         if vendor > 0 and s.at ~= "vendor" and (here.vendor or vendor >= MANY_TO_SELL) then
             Add({ key = "sell", colour = "green", place = "vendor",
                 text = here.vendor and "Sell at a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
-                short = "Sell: " .. Plural(vendor, "item", "items"), value = FullCoins(s.sellMoney),
+                short = "Sell: " .. Plural(vendor, "item", "items"), value = FullCoins(s.sellMoney), money = s.sellMoney,
                 tip = items(vendor) .. " things for a vendor." })
         end
-        -- (owner, 0.1.321) what waits in the bank for the auction house: two steps, one line. Pack
-        -- Bags' Sell Run takes it out, then the auction house; what you carry goes along
-        local banked = s.bankAH or 0
-        local low = s.ahMood == "low"
-        if banked > 0 and s.at ~= "auction" and (here.auction or here.bank or banked >= MANY_TO_SELL) then
-            local all = banked + ah
-            Add({ key = "auctionrun", colour = low and "grey" or "green", place = "bank",
-                text = (s.at == "bank" and "Pack for Selling: " or "Bank, then auction: ")
-                    .. Plural(all, "item", "items") .. MoodText(s.ahMood),
-                short = (s.at == "bank" and "Pack for Selling: " or "Bank, then auction: ") .. all,
-                value = FullCoins((s.sellAHMoney or 0) + (s.bankAHMoney or 0)),
-                tip = "1. At the bank: pick Selling and press Pack Bags. It takes out "
-                    .. Plural(banked, "item", "items") .. " for the auction house.\n2. At the auction house: sell them"
-                    .. (ah > 0 and (" and the " .. ah .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) })
-        elseif ah > 0 and here.auction and s.at ~= "auction" then
+        if sellRun then
+            Add(sellRun)
+        elseif banked == 0 and ah > 0 and here.auction and s.at ~= "auction" then
             -- (owner, 0.1.313) whether it is a good time for it, from the scans
             Add({ key = "auction", colour = low and "grey" or "green", place = "auction",
                 text = "Sell at auction: " .. Plural(ah, "item", "items") .. MoodText(s.ahMood),
-                short = "Auction: " .. Plural(ah, "item", "items"), value = FullCoins(s.sellAHMoney),
+                short = "Auction: " .. Plural(ah, "item", "items"), value = FullCoins(s.sellAHMoney), money = s.sellAHMoney,
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
     end
@@ -573,6 +609,7 @@ ns.WidgetState = State   -- (for the smoke test and /bab debug)
 
 local LINE_H, WIDTH = 16, 240
 local SHOWN = 2   -- lines that fit in the bar
+local VALUE_GAP = 6   -- between a line's text and its amount
 
 -- (owner, 0.1.316: the lines got smaller and smaller) the tooltip's lines keep the font another
 -- tooltip left on them: every line after the title in the tooltip's own
@@ -588,25 +625,40 @@ end
 local widget, bankButton, lines = nil, nil, {}
 local Tiles   -- (below)
 
-local function Line(i)
-    local b = lines[i]
-    if b then return b end
-    b = CreateFrame("Button", nil, widget)
+local function Width(fs)
+    local unbounded = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
+    return tonumber(unbounded) or tonumber((fs:GetStringWidth())) or 0
+end
+
+-- a task's line: the bar's and the open list's, the same clicks and tooltip
+local function TaskButton(parent)
+    local b = CreateFrame("Button", nil, parent)
     b:SetHeight(LINE_H)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.dash = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.dash:SetPoint("LEFT", 4, 0)
     b.dash:SetText("-")
+    -- (owner, 0.1.361) the amount on the line's right, small, never wrapped
+    b.value = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.value:SetPoint("RIGHT", 0, 0)
+    b.value:SetJustifyH("RIGHT")
+    b.value:SetWordWrap(false)
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.text:SetPoint("LEFT", 14, 0)
-    b.text:SetPoint("RIGHT", 0, 0)
+    b.text:SetPoint("RIGHT", b.value, "LEFT", -VALUE_GAP, 0)
     b.text:SetJustifyH("LEFT")
     b.text:SetWordWrap(false)
     b:SetScript("OnEnter", function(self)
         if not self.task then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(self.task.text .. (self.task.value or ""), Colour(TaskColour(self.task)))
+        GameTooltip:SetText(self.task.text .. FullCoins(self.money), Colour(TaskColour(self.task)))
         GameTooltip:AddLine(self.task.tip, 1, 1, 1, true)
+        for k, step in ipairs(ns.WidgetSteps(self.task)) do
+            local copper = self.task.stepMoney and self.task.stepMoney[k]
+            if copper and copper > 0 then
+                GameTooltip:AddDoubleLine(step, ns.Money(copper), 0.8, 0.8, 0.8, 1, 1, 1)
+            end
+        end
         EvenLines()
         GameTooltip:Show()
         self.text:SetTextColor(1, 1, 1)
@@ -631,6 +683,23 @@ local function Line(i)
             ns.OpenWindow(t.open)
         end
     end)
+    return b
+end
+
+-- a task on a line: its colour, its amount (shown: the tasks shown with it)
+local function SetTask(b, task, shown, small)
+    b.task = task
+    b.money = ns.WidgetMoney(task, shown)
+    b.text:SetTextColor(Colour(TaskColour(task)))
+    b.value:SetText(b.money > 0 and (small and ns.WidgetSmallCoins(b.money) or ns.Money(b.money)) or "")
+    b.value:SetWidth(b.money > 0 and math.ceil(Width(b.value)) + 1 or 1)
+end
+
+local function Line(i)
+    local b = lines[i]
+    if b then return b end
+    b = TaskButton(widget)
+    b:EnableMouse(false)   -- (the bar opens the list; its lines take the clicks)
     lines[i] = b
     return b
 end
@@ -650,28 +719,72 @@ local function SlotButtons()
     return list
 end
 
+-- (owner, 0.1.361: "two bags side by side") Bank Buddy's bag beside the backpack: the backpack's size
+-- and the bag bar's own slot art (Camelot MainMenuBarBagButtons.xml: the icon under the action bar's
+-- icon mask, the bags' icon frame over it, the same frame lit while the bag is open)
+local BANK_BAG = "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
+local SLOT_FRAME = "ui-hud-actionbar-iconframe-bags"
+
 local function BankButton()
     if bankButton or not _G.MainMenuBarBackpackButton then return end
-    bankButton = CreateFrame("Button", "BagBuddyBankButton", _G.MainMenuBarBackpackButton)
-    bankButton:SetSize(30, 30)
-    bankButton.active = bankButton:CreateTexture(nil, "BACKGROUND")
-    bankButton.active:SetPoint("TOPLEFT", -3, 3)
-    bankButton.active:SetPoint("BOTTOMRIGHT", 3, -3)
-    bankButton.active:SetColorTexture(1, 0.82, 0, 0.7)
-    bankButton.active:Hide()
-    bankButton:SetNormalTexture("Interface\\AddOns\\BagBuddy\\bankbuddy.tga")
-    bankButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    bankButton:SetScript("OnClick", function()
-        if ns.BankOpen() then
-            ns.CloseBankView()
-            ns.OpenBankBuddy()
-        else
-            ns.ToggleBankView()
+    local backpack = _G.MainMenuBarBackpackButton
+    bankButton = CreateFrame("Button", "BagBuddyBankButton", backpack)
+    local size = tonumber((backpack:GetWidth())) or 0
+    if size < 20 then size = 45 end
+    bankButton:SetSize(size, size)
+    bankButton:RegisterForClicks("LeftButtonUp")
+    local icon = bankButton:CreateTexture(nil, "BORDER")
+    icon:SetAllPoints()
+    icon:SetTexture(BANK_BAG)
+    bankButton.icon = icon
+    if bankButton.CreateMaskTexture then
+        local mask = bankButton:CreateMaskTexture()
+        if ns.SetAtlas(mask, "UI-HUD-ActionBar-IconFrame-Mask") then
+            mask:SetPoint("TOPLEFT", icon, "TOPLEFT", -8, 8)
+            mask:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 8, -8)
+            icon:AddMaskTexture(mask)
         end
+    end
+    local frame = bankButton:CreateTexture(nil, "OVERLAY")
+    frame:SetPoint("TOPLEFT")
+    frame:SetSize(size + 1, size + 1)
+    if not ns.SetAtlas(frame, SLOT_FRAME) then
+        frame:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", -size / 3, size / 3)
+        frame:SetPoint("BOTTOMRIGHT", size / 3, -size / 3)
+    end
+    local hover = bankButton:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints(frame)
+    if ns.SetAtlas(hover, SLOT_FRAME) then
+        hover:SetBlendMode("ADD")
+        hover:SetAlpha(0.4)
+    else
+        hover:SetAllPoints()
+        hover:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+        hover:SetBlendMode("ADD")
+    end
+    -- lit while Bank Buddy is open, as a bag slot is while its bag is
+    local open = bankButton:CreateTexture(nil, "OVERLAY", nil, 6)
+    open:SetAllPoints(frame)
+    if ns.SetAtlas(open, SLOT_FRAME) then
+        open:SetBlendMode("ADD")
+    else
+        open:SetAllPoints()
+        open:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+        open:SetBlendMode("ADD")
+    end
+    open:Hide()
+    bankButton.open = open
+    bankButton:SetScript("OnMouseDown", function() icon:SetVertexColor(0.75, 0.75, 0.75) end)
+    bankButton:SetScript("OnMouseUp", function() icon:SetVertexColor(1, 1, 1) end)
+    bankButton:SetScript("OnClick", function()
+        if ns.ToggleBankBuddy then ns.ToggleBankBuddy() end
     end)
     bankButton:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Bank Buddy")
+        local key = ns.BankBuddyKey and ns.BankBuddyKey()
+        GameTooltip:SetText("Bank Buddy" .. (key and (" |cffffd100(" .. key .. ")|r") or ""))
         GameTooltip:AddLine(ns.BankOpen() and "Your bank is open." or "View your last saved bank and edit your lists.",
             1, 1, 1, true)
         GameTooltip:Show()
@@ -679,6 +792,27 @@ local function BankButton()
     bankButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+-- the light: Bank Buddy (at the bank or as you last saw it) is open
+function ns.RefreshBankButton()
+    if not bankButton then return end
+    bankButton.open:SetShown(ns.BankBuddyShown and ns.BankBuddyShown() or false)
+end
+
+local hidden
+
+-- (owner, 0.1.308, 0.1.361) the bag bar's frame around what stands in it: with the widget on the
+-- bank bag and the backpack, the widget is a bar of its own; off, the bank bag and the whole bar
+local function BorderArt(widgetOn)
+    local bar, backpack = _G.BagsBar, _G.MainMenuBarBackpackButton
+    local art = bar and bar.BorderArt
+    if not (art and backpack) then return end
+    art:ClearAllPoints()
+    art:SetPoint("TOPLEFT", bankButton or (widgetOn and backpack or bar), "TOPLEFT", -6, 6)
+    art:SetPoint("BOTTOMRIGHT", widgetOn and backpack or bar, "BOTTOMRIGHT", 5, -5)
+end
+
+-- (owner, 0.1.361: the widget slid off the backpack's line) bottoms level, beside the backpack, or
+-- beside the leftmost game bag slot while the widget is off
 local function AnchorBankButton(widgetOn)
     BankButton()
     if not bankButton then return end
@@ -691,12 +825,10 @@ local function AnchorBankButton(widgetOn)
         end
     end
     bankButton:ClearAllPoints()
-    bankButton:SetPoint("RIGHT", anchor, "LEFT", -2, 0)
-    bankButton:SetAlpha(ns.BankOpen() and 1 or 0.8)
-    bankButton.active:SetShown(ns.BankOpen())
+    bankButton:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMLEFT", -2, 0)
+    ns.RefreshBankButton()
+    BorderArt(widgetOn)
 end
-
-local hidden
 
 local function Dividers(alpha)
     local bar = _G.BagsBar
@@ -716,15 +848,6 @@ local function GameSlots(hide)
         b:EnableMouse(not hide)
     end
     Dividers(hide and 0 or 1)
-    -- (owner, 0.1.308) the bag bar's frame around the backpack alone: the widget is a bar of its own
-    local bar, backpack = _G.BagsBar, _G.MainMenuBarBackpackButton
-    local art = bar and bar.BorderArt
-    if art and backpack then
-        local around = hide and backpack or bar
-        art:ClearAllPoints()
-        art:SetPoint("TOPLEFT", around, "TOPLEFT", -6, 6)
-        art:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 5, -5)
-    end
 end
 
 -- where the hidden slots were: from the leftmost one to the backpack (nil: not known)
@@ -738,10 +861,10 @@ local function SlotsLeft()
 end
 
 -- (owner, 0.1.307-308: a bar of its own, as if Blizzard had put it there) where the hidden slots
--- were, from the leftmost of them to the backpack, a gap between the two frames, bottoms level, as
--- tall as the backpack or more
+-- were, from the leftmost of them to the bank bag, a gap between the two frames, bottoms level, as
+-- tall as the bags or more
 -- (owner, 0.1.311: 16 left the first bag slot's edge in sight, and its light when the bags open)
--- our frame reaches 8 px outside: right up to the backpack, over the bag bar's frame there
+-- our frame reaches 8 px outside: right up to the bank bag, over the bag bar's frame there
 local GAP = 8
 local function Anchor(height)
     widget:ClearAllPoints()
@@ -764,56 +887,175 @@ end
 -- action slot's colours (widget-back.tga, made by tools/make-widget-back.py), tiled at its own size
 local BACK = "Interface\\AddOns\\BagBuddy\\widget-back.tga"
 local BACK_W, BACK_H = 256, 64
-Tiles = function()
-    local w, h = tonumber((widget:GetWidth())) or 0, tonumber((widget:GetHeight())) or 0
-    if w <= 0 or h <= 0 or not widget.back then return end
-    widget.back:SetTexCoord(0, w / BACK_W, 0, h / BACK_H)
+local function TileOn(f)
+    local w, h = tonumber((f:GetWidth())) or 0, tonumber((f:GetHeight())) or 0
+    if w <= 0 or h <= 0 or not f.back then return end
+    f.back:SetTexCoord(0, w / BACK_W, 0, h / BACK_H)
+end
+Tiles = function() TileOn(widget) end
+
+-- the bar's look: the micro menu's own frame (Camelot MainMenuBarMicroMenu.xml) 8 px outside, an
+-- opaque floor in the stone's colour (nothing behind shows through), the stone on it
+local function Dress(f)
+    local border = f:CreateTexture(nil, "ARTWORK", nil, -8)
+    border:SetPoint("TOPLEFT", -8, 8)
+    border:SetPoint("BOTTOMRIGHT", 8, -8)
+    if not ns.SetAtlas(border, "UI-HUD-ActionBar-Frame") then border:Hide() end
+    local floor = f:CreateTexture(nil, "BACKGROUND", nil, -4)
+    floor:SetAllPoints()
+    floor:SetColorTexture(40 / 255, 33 / 255, 23 / 255, 1)
+    local back = f:CreateTexture(nil, "BACKGROUND", nil, -3)
+    back:SetAllPoints()
+    back:SetTexture(BACK, "REPEAT", "REPEAT")
+    f.back = back
 end
 
 local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do",
     tip = "Your bags are in order. Bag Buddy says here when they need something." }
 
+-- (owner, 0.1.361: "terribly unclear and buggy") the whole list over the bar, not above it: every
+-- task once, one line each with its amount on the right, its steps under it, as wide as the longest
+-- line, kept on the screen; above the action bars, so none of their key labels shows through.
+-- (owner, 0.1.361: the "+N" corner took the amounts' room) no handle: the mouse on the bar opens it,
+-- growing up from the bar in a short animation, and shrinking back when the mouse leaves
+local PAD, STEP_INDENT = 6, 26
+local ANIM = 0.15   -- seconds to grow or shrink
+local treeScroll, treeOpen, anim
+
+-- lays the open list out for its tasks; returns the size it wants
 local function RefreshTree(tasks)
     local tree = widget.tree
-    local content = tree.scroll.content
-    local width = math.max(1, (tonumber((widget:GetWidth())) or WIDTH) - 24)
-    tree:SetWidth(width + 24)
-    content:SetWidth(width)
-    local top = tonumber((widget:GetTop())) or 0
+    local content = treeScroll.content
     local scale = (tonumber((widget:GetEffectiveScale())) or 1) / (tonumber((UIParent:GetEffectiveScale())) or 1)
-    local screenHeight = tonumber((UIParent:GetHeight())) or 600
-    local room = math.max(1, (screenHeight - top * scale - 8) / scale)
-    local n = 0
-    local y = 8
-    local function Add(text, colour, indent)
-        n = n + 1
-        local line = tree.lines[n]
-        if not line then
-            line = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            line:SetJustifyH("LEFT")
-            line:SetJustifyV("TOP")
-            line:SetWordWrap(true)
-            line:SetNonSpaceWrap(true)
-            tree.lines[n] = line
+    local screenH = (tonumber((UIParent:GetHeight())) or 768) / scale
+    local right = tonumber((widget:GetRight())) or ((tonumber((UIParent:GetWidth())) or 1024) / scale)
+    local bottom = tonumber((widget:GetBottom())) or 0
+    local barW = tonumber((widget:GetWidth())) or WIDTH
+    local barH = tonumber((widget:GetHeight())) or LINE_H
+    local rows, steps, stepValues = tree.rows, tree.steps, tree.stepValues
+    local widest = 0
+    for i, task in ipairs(tasks) do
+        local b = rows[i]
+        if not b then
+            b = TaskButton(content)
+            if tree.Keep then tree.Keep(b) end
+            rows[i] = b
         end
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", content, "TOPLEFT", 4 + indent, -y)
-        line:SetWidth(math.max(1, width - indent - 8))
-        line:SetHeight(0)
-        line:SetText(text)
-        line:SetTextColor(Colour(colour))
-        line:Show()
-        local height = math.max(LINE_H, tonumber((line:GetStringHeight())) or LINE_H)
-        line:SetHeight(height)
-        y = y + height
+        SetTask(b, task, tasks, false)
+        b.text:SetText(task.text)
+        widest = math.max(widest, 14 + Width(b.text) + VALUE_GAP + (b.money > 0 and Width(b.value) or 0))
     end
+    for i = #tasks + 1, #rows do rows[i]:Hide() end
+    local n = 0
     for _, task in ipairs(tasks) do
-        Add("- " .. task.text .. (task.value or ""), TaskColour(task), 0)
-        for i, step in ipairs(ns.WidgetSteps(task)) do Add(i .. ". " .. step, "grey", 12) end
+        for k, step in ipairs(ns.WidgetSteps(task)) do
+            n = n + 1
+            local fs = steps[n]
+            if not fs then
+                fs = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                fs:SetJustifyH("LEFT")
+                fs:SetWordWrap(false)
+                fs:SetHeight(LINE_H)
+                steps[n] = fs
+                local value = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                value:SetJustifyH("RIGHT")
+                value:SetWordWrap(false)
+                value:SetHeight(LINE_H)
+                stepValues[n] = value
+            end
+            fs:SetText(k .. ". " .. step)
+            -- (owner, 0.1.361) a run's money on the step that sells
+            local copper = task.stepMoney and task.stepMoney[k] or 0
+            local value = stepValues[n]
+            value:SetText(copper > 0 and ns.Money(copper) or "")
+            value.copper = copper
+            widest = math.max(widest, STEP_INDENT + Width(fs) + (copper > 0 and VALUE_GAP + Width(value) or 0))
+        end
     end
-    for i = n + 1, #tree.lines do tree.lines[i]:Hide() end
-    content:SetHeight(y + 8)
-    tree:SetHeight(math.min(room, y + 16))
+    for i = n + 1, #steps do steps[i]:Hide() stepValues[i]:Hide() end
+    local room = math.max(100, right - 16)
+    local width = math.min(room, math.max(barW, math.ceil(widest) + PAD + 4 + 4))
+    local inner = width - 4 - PAD
+    local y, s = 0, 0
+    for i, task in ipairs(tasks) do
+        local b = rows[i]
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+        b:SetWidth(inner)
+        b:Show()
+        y = y + LINE_H
+        for _ in ipairs(ns.WidgetSteps(task)) do
+            s = s + 1
+            local fs, value = steps[s], stepValues[s]
+            local valueW = value.copper > 0 and math.ceil(Width(value)) + 1 or 0
+            value:ClearAllPoints()
+            value:SetPoint("TOPRIGHT", content, "TOPLEFT", inner, -y)
+            value:SetWidth(math.max(1, valueW))
+            value:SetShown(valueW > 0)
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", content, "TOPLEFT", STEP_INDENT, -y)
+            fs:SetWidth(math.max(1, inner - STEP_INDENT - (valueW > 0 and valueW + VALUE_GAP or 0)))
+            fs:Show()
+            y = y + LINE_H
+        end
+    end
+    local full = y + 2 * PAD
+    local height = math.max(barH, math.min(full, math.max(LINE_H + 2 * PAD, screenH - bottom - 16)))
+    local scrolls = full > height
+    -- (the bar's lines: 4 px in, the first one PAD down; the list's start where they are)
+    treeScroll:ClearAllPoints()
+    treeScroll:SetPoint("TOPLEFT", 4, -PAD)
+    treeScroll:SetPoint("BOTTOMRIGHT", scrolls and -20 or -PAD, PAD)
+    content:SetWidth(scrolls and inner - 14 or inner)
+    content:SetHeight(math.max(1, y))
+    return width, height
+end
+
+local function StepTree(tree, elapsed)
+    local a = anim
+    if not a then tree:SetScript("OnUpdate", nil) return end
+    a.t = math.min(1, a.t + (tonumber(elapsed) or ANIM) / ANIM)
+    local k = 1 - (1 - a.t) * (1 - a.t)   -- (eases out)
+    tree:SetSize(a.fromW + (a.toW - a.fromW) * k, a.fromH + (a.toH - a.fromH) * k)
+    TileOn(tree)
+    if a.t < 1 then return end
+    anim = nil
+    tree:SetScript("OnUpdate", nil)
+    if a.closing then
+        tree:Hide()
+    elseif treeScroll and treeScroll.ScrollBar then
+        treeScroll.ScrollBar:SetAlpha(1)
+    end
+end
+
+-- to (w, h) from the size it has now: a later hover or leave takes over from there, nothing stale
+local function AnimateTree(w, h, closing)
+    local tree = widget.tree
+    local shown = tree:IsShown() == true
+    local barW = tonumber((widget:GetWidth())) or w
+    local barH = tonumber((widget:GetHeight())) or h
+    anim = { fromW = shown and tonumber((tree:GetWidth())) or barW, fromH = shown and tonumber((tree:GetHeight())) or barH,
+        toW = w, toH = h, t = 0, closing = closing }
+    -- (the scroll bar only once it has its size: no flicker while it grows)
+    if treeScroll and treeScroll.ScrollBar then treeScroll.ScrollBar:SetAlpha(0) end
+    tree:Show()
+    tree:SetScript("OnUpdate", StepTree)
+    StepTree(tree, 0)
+end
+
+-- the open list for the tasks now, grown to its size if that changed
+local function GrowTree()
+    local w, h = RefreshTree(widget.tasks or { ALL_SET })
+    local tree = widget.tree
+    local atW = anim and anim.toW or tonumber((tree:GetWidth()))
+    local atH = anim and anim.toH or tonumber((tree:GetHeight()))
+    if (anim and anim.closing) or tree:IsShown() ~= true or atW ~= w or atH ~= h then AnimateTree(w, h, false) end
+end
+
+local function ShrinkTree()
+    treeOpen = false
+    if widget.tree:IsShown() ~= true then return end
+    AnimateTree(tonumber((widget:GetWidth())) or WIDTH, tonumber((widget:GetHeight())) or LINE_H, true)
 end
 
 function ns.RefreshWidget()
@@ -825,36 +1067,32 @@ function ns.RefreshWidget()
     if not on then return end
     local tasks = ns.WidgetTasks(State())
     if #tasks == 0 then tasks = { ALL_SET } end
-    -- (owner, 0.1.312) the bar keeps its height: the two most urgent, then a grey "+N" bottom right
-    -- for the rest (its tooltip lists every task, owner 0.1.313)
+    -- (owner, 0.1.312) the bar keeps its height: the two most urgent; the mouse on it shows them all
     local shown = math.min(#tasks, SHOWN)
     Anchor(shown * LINE_H + 12)
     Tiles()
     local top = math.floor(((tonumber((widget:GetHeight())) or 0) - shown * LINE_H) / 2)
-    local rest = {}
-    for i = shown + 1, #tasks do table.insert(rest, tasks[i]) end
+    local inBar = {}
+    for i = 1, shown do inBar[i] = tasks[i] end
     for i = 1, shown do
         local t = tasks[i]
         local b = Line(i)
-        b.task = t
-        b.text:SetTextColor(Colour(TaskColour(t)))
+        SetTask(b, t, inBar, true)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", widget, "TOPLEFT", 4, -top - (i - 1) * LINE_H)
-        b:SetPoint("RIGHT", widget, "RIGHT", i == shown and -30 or -4, 0)
-        local width = math.max(0, (tonumber((widget:GetWidth())) or WIDTH) - 4 - (i == shown and 30 or 4) - 14)
+        b:SetPoint("RIGHT", widget, "RIGHT", -6, 0)
+        local width = math.max(0, (tonumber((widget:GetWidth())) or WIDTH) - 4 - 6 - 14
+            - (b.money > 0 and (tonumber((b.value:GetWidth())) or 0) + VALUE_GAP or 0))
         local function Measure(text)
             b.text:SetText(text)
-            local unbounded = b.text.GetUnboundedStringWidth and b.text:GetUnboundedStringWidth()
-            return tonumber(unbounded) or tonumber((b.text:GetStringWidth())) or math.huge
+            return Width(b.text)
         end
         b.text:SetText(ns.WidgetFit(t, width, Measure))
         b:Show()
     end
     for i = shown + 1, #lines do lines[i]:Hide() end
-    widget.more.text:SetText(#rest > 0 and ("+" .. #rest) or "^")
-    widget.more:Show()
     widget.tasks = tasks
-    if widget.tree:IsShown() then RefreshTree(tasks) end
+    if treeOpen then GrowTree() end
 end
 
 local pending
@@ -876,31 +1114,18 @@ local function Create()
     widget:SetFrameStrata(bar and bar.GetFrameStrata and bar:GetFrameStrata() or "MEDIUM")
     widget:SetFrameLevel((bar and tonumber((bar:GetFrameLevel())) or 52) + 30)
     widget:Hide()
-    -- (owner, 0.1.308) the micro menu's own frame and background (Camelot MainMenuBarMicroMenu.xml):
-    -- the action bar frame around it, the icon frame background behind; above the bag bar, so
-    -- nothing of it shows through
-    local border = widget:CreateTexture(nil, "ARTWORK", nil, -8)
-    border:SetPoint("TOPLEFT", -8, 8)
-    border:SetPoint("BOTTOMRIGHT", 8, -8)
-    if not ns.SetAtlas(border, "UI-HUD-ActionBar-Frame") then border:Hide() end
+    Dress(widget)
+    -- the open list: over the bar from its bottom right, in a strata above the action bars
     local tree = CreateFrame("Frame", nil, widget)
-    tree:SetPoint("BOTTOMRIGHT", widget, "TOPRIGHT", 0, 0)
-    tree:SetWidth(WIDTH)
-    tree:SetFrameStrata(widget:GetFrameStrata())
-    tree:SetFrameLevel((tonumber((widget:GetFrameLevel())) or 60) + 10)
+    tree:SetPoint("BOTTOMRIGHT", widget, "BOTTOMRIGHT", 0, 0)
+    tree:SetSize(WIDTH, LINE_H)
+    tree:SetFrameStrata("DIALOG")
+    tree:SetClampedToScreen(true)
     tree:EnableMouse(true)
-    tree.lines = {}
-    local treeBack = tree:CreateTexture(nil, "BACKGROUND")
-    treeBack:SetAllPoints()
-    treeBack:SetColorTexture(0.08, 0.07, 0.05, 0.98)
+    tree.rows, tree.steps, tree.stepValues = {}, {}, {}
+    Dress(tree)
     tree:Hide()
     widget.tree = tree
-    local more = CreateFrame("Button", nil, widget)
-    more:SetSize(26, LINE_H)
-    more:SetPoint("BOTTOMRIGHT", -2, 3)
-    more:SetFrameLevel((tonumber((widget:GetFrameLevel())) or 60) + 2)
-    more.text = more:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    more.text:SetPoint("RIGHT", -2, 0)
     local generation, leaveTimer = 0, nil
     local function CancelLeave()
         if leaveTimer then leaveTimer:Cancel(); leaveTimer = nil end
@@ -916,60 +1141,61 @@ local function Create()
         return x >= left - 3 and x <= right + 3 and y >= bottom - 3 and y <= top + 3
     end
     local LeaveTree
+    local function Stay() generation = generation + 1; CancelLeave() end
     local function OpenTree()
-        generation = generation + 1
-        CancelLeave()
-        local wasShown = tree:IsShown()
-        if not tree.scroll then
-            tree.scroll = ns.UI.Scroll(tree, WIDTH - 24)
-            tree.scroll:SetPoint("TOPLEFT", 4, -4)
-            tree.scroll:SetPoint("BOTTOMRIGHT", -18, 4)
-            tree.scroll:EnableMouseWheel(true)
-            tree.scroll:SetScript("OnMouseWheel", function(self, delta)
+        Stay()
+        if not treeScroll then
+            treeScroll = ns.UI.Scroll(tree, WIDTH - 2 * PAD)
+            treeScroll:EnableMouseWheel(true)
+            treeScroll:SetScript("OnMouseWheel", function(self, delta)
                 local offset = (tonumber((self:GetVerticalScroll())) or 0) - delta * 36
                 local range = tonumber((self:GetVerticalScrollRange())) or 0
                 self:SetVerticalScroll(math.max(0, math.min(range, offset)))
             end)
-            tree.scroll:SetScript("OnEnter", function() generation = generation + 1; CancelLeave() end)
-            tree.scroll:SetScript("OnLeave", function() LeaveTree() end)
+            treeScroll:SetScript("OnEnter", Stay)
+            treeScroll:SetScript("OnLeave", function() LeaveTree() end)
+            tree.scroll = treeScroll
         end
-        tree:Show()
-        RefreshTree(widget.tasks or { ALL_SET })
-        if not wasShown then tree.scroll:SetVerticalScroll(0) end
+        if not treeOpen then
+            treeOpen = true
+            if tree:IsShown() ~= true then treeScroll:SetVerticalScroll(0) end
+        end
+        GrowTree()
     end
     LeaveTree = function()
-        generation = generation + 1
-        CancelLeave()
+        Stay()
         local current = generation
         local function Check()
             leaveTimer = nil
-            if current ~= generation or not tree:IsShown() then return end
-            if widget:IsMouseOver() or tree:IsMouseOver() then return end
-            if Near(widget) or Near(tree) then
+            if current ~= generation or not treeOpen then return end
+            if tree:IsMouseOver() then return end
+            if Near(tree) then
                 leaveTimer = C_Timer.NewTimer(0.1, Check)
             else
-                tree:Hide()
+                ShrinkTree()
             end
         end
         leaveTimer = C_Timer.NewTimer(0.25, Check)
     end
-    more:SetScript("OnEnter", OpenTree)
-    more:SetScript("OnLeave", LeaveTree)
-    tree:SetScript("OnEnter", OpenTree)
-    tree:SetScript("OnLeave", LeaveTree)
-    tree:HookScript("OnHide", function() generation = generation + 1 CancelLeave() end)
+    -- its lines keep it open while the mouse moves over them
+    tree.Keep = function(b)
+        b:HookScript("OnEnter", Stay)
+        b:HookScript("OnLeave", function() LeaveTree() end)
+    end
+    -- the whole bar opens it (its own lines take no mouse: the open list's do the clicks)
     widget:EnableMouse(true)
-    widget:HookScript("OnLeave", LeaveTree)
-    widget:HookScript("OnHide", function() generation = generation + 1 CancelLeave() tree:Hide() end)
-    widget.more = more
-    -- an opaque floor in the stone's colour (the bar must not show through), the stone on it
-    local floor = widget:CreateTexture(nil, "BACKGROUND", nil, -4)
-    floor:SetAllPoints()
-    floor:SetColorTexture(40 / 255, 33 / 255, 23 / 255, 1)
-    local back = widget:CreateTexture(nil, "BACKGROUND", nil, -3)
-    back:SetAllPoints()
-    back:SetTexture(BACK, "REPEAT", "REPEAT")
-    widget.back = back
+    widget:SetScript("OnEnter", OpenTree)
+    widget:SetScript("OnLeave", function() LeaveTree() end)
+    tree:SetScript("OnEnter", OpenTree)
+    tree:SetScript("OnLeave", function() LeaveTree() end)
+    tree:HookScript("OnHide", function() generation = generation + 1 CancelLeave() end)
+    widget:HookScript("OnHide", function()
+        generation = generation + 1
+        CancelLeave()
+        treeOpen, anim = false, nil
+        tree:SetScript("OnUpdate", nil)
+        tree:Hide()
+    end)
 end
 
 local PLACES = {

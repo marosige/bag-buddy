@@ -171,10 +171,17 @@ Like a small quest tracker, not a phone widget: a terse to-do, coloured by task 
 first: more places to do it; the bank when the bags are full of useful things), "Scan the auction
 house: it has been a while" (in a city). Bag Buddy's own requests live here too (below).
 
-The widget uses colours by task type (pink for sending). Hovering its bottom-right
-handle expands a step tree upward, for example bank → Selling → auction → pack again. A small
-pointer-exit tolerance keeps it open while moving into the tree; it is not a tooltip. The narrow bar
-prioritizes the action; full names and amounts remain in the scrollable, screen-bounded tree and tooltip.
+The widget uses colours by task type (pink for sending). The mouse anywhere on the bar grows the
+whole list upward over it in a short animation (no handle: it took the amounts' room), every task
+once with its steps, for example bank → Selling → auction → pack again; it shrinks back when the
+mouse leaves, with a small pointer-exit tolerance. The open list is opaque, above the action bars,
+one line per task or step, as wide as its longest line and kept on the screen; its lines take the
+clicks. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.
+Amounts belong only where something is sold: a vendor's or the auction's line, the auction step of
+a bank-then-auction run. Packing brings no money. In town with a bank, a run's own packing ("Pack
+for Selling", Sending) replaces the plain "pack your bags", so the to-do never asks for two packs.
+Beside the backpack sits Bank Buddy's bag in a slot of its own, the backpack's size and frame, lit
+while Bank Buddy is open.
 
 ## Auction house
 Bag Buddy's own scan only; no code for other auction addons. The widget says when a scan is due.

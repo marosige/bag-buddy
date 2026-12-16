@@ -2999,6 +2999,42 @@ def main():
         local tasks = BB_BENCH_NS.WidgetTasks({free=20, sell=2, sellAH=0, bank=0, discard=0,
             send={}, here={vendor=true}, sellMoney=12345})
         assert(tasks[1].value:find("45|TInterface", 1, true), "detailed money includes copper")
+        assert(tasks[1].money == 12345, "the bar's amount is the line's own money")
+        -- (owner, 0.1.361) packing brings no money; in town with a bank, auction items waiting in the
+        -- bank and a Questing loadout: "Pack for Selling" is the bank's task, not "pack your bags" too
+        local ns = BB_BENCH_NS
+        local s = {free=20, sell=2, sellAH=0, bank=3, bankAH=28, discard=0, send={},
+            here={bank=true, auction=true, mail=true, vendor=true}, scanAge=3600,
+            sellMoney=500, bankAHMoney=9000, sellAHMoney=0}
+        local list = ns.WidgetTasks(s)
+        local byKey = {}
+        for _, t in ipairs(list) do byKey[t.key] = t end
+        assert(not byKey.bank, "no plain pack next to Pack for Selling")
+        assert(list[1].key == "auctionrun" and list[1].text == "Pack for Selling: 28 items", list[1].text)
+        assert(not list[1].tip:find("[Gg]et") and ns.WidgetMoney(list[1]) == 0, "the pack line brings no money")
+        assert(list[1].stepMoney[2] == 9000, "the auction step holds what the auction may pay")
+        assert(byKey.sell and ns.WidgetMoney(byKey.sell) == 500, "carried vendor items keep their own amount")
+        -- nothing for a run: the plain pack, with no money
+        s.bankAH, s.bankAHMoney = 0, 0
+        list = ns.WidgetTasks(s)
+        assert(list[1].key == "bank" and ns.WidgetMoney(list[1]) == 0 and not list[1].money)
+        -- prices down: the sell run waits (grey), the plain pack stays first
+        s.bankAH, s.bankAHMoney, s.ahMood = 28, 9000, "low"
+        list = ns.WidgetTasks(s)
+        assert(list[1].key == "bank" and list[#list].key == "auctionrun" and list[#list].colour == "grey")
+        -- a bank send run is a packing for a run too
+        s.bankAH, s.bankAHMoney, s.ahMood = 0, 0, nil
+        s.send = {{name="Ann", count=3, carried=0}}
+        list = ns.WidgetTasks(s)
+        byKey = {}
+        for _, t in ipairs(list) do byKey[t.key] = t end
+        assert(not byKey.bank and byKey["send:Ann"], "no plain pack next to Pack for Sending")
+        -- away from town: the two steps on one line, the money still on the auction step
+        list = ns.WidgetTasks({free=20, sell=0, sellAH=1, bank=0, bankAH=30, discard=0, send={}, here={},
+            scanAge=3600, bankAHMoney=7000, sellAHMoney=100})
+        assert(list[1].text == "Bank, then auction: 31 items" and list[1].stepMoney[2] == 7100)
+        assert(ns.WidgetSmallCoins(12345) == "1|TInterface\\\\MoneyFrame\\\\UI-GoldIcon:10:10:1:0|t 23|TInterface\\\\MoneyFrame\\\\UI-SilverIcon:10:10:1:0|t")
+        assert(ns.WidgetSmallCoins(0) == "" and ns.WidgetSmallCoins(nil) == "")
     """)
     # (owner, 0.1.335) bag swap: the old bag's items into free slots they fit, special bags and the bank last
     it = lambda fam=0, reag=False: lua.table_from({"family": fam, "reagent": reag})
@@ -3349,6 +3385,37 @@ def main():
     print("ok game settings: asked, changed, put back")
     assert st.free >= 0 and st.sell >= 0, st
     ns.WidgetTasks(st)
+    # (owner, 0.1.361) the bar and its open list run on the mock: every task once in the list
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        ns.db.showWidget = true
+        ns.RefreshWidget()
+        local widget
+        for _, f in ipairs(ALL_FRAMES) do if rawget(f, "tree") and rawget(f, "tasks") then widget = f end end
+        assert(widget, "the widget is built")
+        -- the mouse on the bar opens the list (no handle), growing over a few frames
+        local create = CreateFrame
+        CreateFrame = function(kind, ...)
+            local f = create(kind, ...)
+            if kind == "ScrollFrame" then rawset(f, "ScrollBar", false) end
+            return f
+        end
+        widget.scripts.OnEnter(widget)
+        CreateFrame = create
+        local tree = widget.tree
+        assert(rawget(tree, "scroll"), "the list opened")
+        assert(tree.scripts.OnUpdate, "it grows")
+        for _ = 1, 3 do if tree.scripts.OnUpdate then tree.scripts.OnUpdate(tree, 0.06) end end
+        assert(tree.scripts.OnUpdate == nil, "the animation ends")
+        local shown = 0
+        for _, b in ipairs(tree.rows) do if rawget(b, "task") then shown = shown + 1 end end
+        assert(shown == #widget.tasks, "one row per task")
+        -- a refresh while it is open lays it out again, nothing left running
+        ns.RefreshWidget()
+        for _ = 1, 3 do if tree.scripts.OnUpdate then tree.scripts.OnUpdate(tree, 0.06) end end
+        assert(tree.scripts.OnUpdate == nil)
+    """)
+    print("ok widget: amounts on the lines, the open list once over the bar")
     # a list's row dragged onto another list's slot: items to either slot, categories to the category one
     a = ns.NewPocket("stash", "Source")
     b = ns.NewPocket("stash", "Target")

@@ -626,6 +626,9 @@ local function Create()
     local f = ns.UI.Window("BagBuddyBankView", "Bank Buddy", WIDTH + (ns.Full() and GAP + POCKETS_W or 0), HEIGHT)
     f.originalScale = f:GetScale()
     f:HookScript("OnHide", ChangeView)
+    -- (the bank bag beside the backpack is lit while it is open)
+    f:HookScript("OnShow", function() if ns.RefreshBankButton then ns.RefreshBankButton() end end)
+    f:HookScript("OnHide", function() if ns.RefreshBankButton then ns.RefreshBankButton() end end)
     f:ClearAllPoints()
     f:SetPoint("CENTER", -20, 0)
     f:SetClampedToScreen(true)
@@ -766,6 +769,10 @@ end
 
 function ns.CloseBankView()
     if window then window:Hide() end
+end
+
+function ns.BankViewShown()
+    return window ~= nil and window:IsShown() == true
 end
 
 -- a character's items (key: nil = yours) at a place ("bags", "char" = the bank, "warband")
