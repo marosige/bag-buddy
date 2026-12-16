@@ -5374,6 +5374,45 @@ def main():
         end
         local open = up(BB_NS.ShowItems, "Open")
         local create = up(open, "Create")
+        local fill = up(create, "Fill")
+        local snapshotCheck = up(up(create, "OpenDungeonReview"), "ViewMatchesSnapshot")
+        local view = up(fill, "view")
+        local oldLayout, oldFiltered, oldMatch, oldBankOpen, oldFilters =
+            BB_NS.BankLayout, BB_NS.GearFiltersActive, BB_NS.BankGearMatch, BB_NS.BankOpen, view.filters
+        local items = {[7] = {
+            [1] = {itemID=1234, link="item:1234", count=1, icon=10, quality=2},
+            [2] = {itemID=5678, link="item:5678", count=1, icon=11, quality=3},
+            [4] = {itemID=9999, link="item:9999", count=2, icon=12, quality=1}}}
+        BB_NS.BankLayout = function() return {tabs={{bag=7, size=4}}, items=items} end
+        BB_NS.GearFiltersActive = function() return true end
+        BB_NS.BankGearMatch = function(id) return id ~= 5678, id ~= 9999 end
+        BB_NS.BankOpen = function() return false end
+        local filters = {classes={MAGE=true}, armor={}, roles={}}
+        view.filters = filters
+        BB_NS.ShowItems(nil, "char")
+        local window = up(fill, "window")
+        assert(type(window.snapshot) == "string" and type(window.matchesSnapshot) == "string",
+            "several filtered items fill without error")
+        assert(window.matchesSnapshot == table.concat({"1", "1234", "0", "5678", "1", "", "1", ""}, "\\001"),
+            window.matchesSnapshot)
+        assert(snapshotCheck(BB_NS.CharKey(), "char", 1, filters), "the view's state is what the review checks")
+        BB_NS.CloseBankView()
+        BB_NS.BankLayout, BB_NS.GearFiltersActive, BB_NS.BankGearMatch, BB_NS.BankOpen, view.filters =
+            oldLayout, oldFiltered, oldMatch, oldBankOpen, oldFilters
+    """)
+    print("ok: the saved view's snapshot covers every shown slot")
+
+    lua.execute("""
+        local function up(fn, wanted)
+            for i = 1, 50 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local open = up(BB_NS.ShowItems, "Open")
+        local create = up(open, "Create")
         local review = up(create, "OpenDungeonReview")
         local view = up(review, "view")
         local oldViewKey, oldFilters, oldWhich, oldPage = view.key, view.filters, view.which, view.page

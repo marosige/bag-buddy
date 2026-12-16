@@ -391,6 +391,7 @@ function Fill()
     local first = (view.page - 1) * PER_PAGE
     local shown = math.max(0, math.min(PER_PAGE, #slots - first))
     local snapshot, matchesSnapshot = { key, view.which, tostring(view.page), tostring(shown) }, {}
+    local filtered = ns.GearFiltersActive(view.filters)
     -- (Bag Buddy's marks: only on your own items, decided for you)
     local verdicts = other and {} or Verdicts()
     for i = 1, shown do
@@ -404,22 +405,17 @@ function Fill()
         b.itemID, b.link = e and e.itemID, e and e.link
         b.gearCandidate = nil
         ns.UI.SetItem(b, e and e.icon, e and e.quality, e and e.count)
-        local matches = true
-        if e and ns.GearFiltersActive(view.filters) then
-            local gear
+        -- (0.1.361: the snapshots were joined inside the loop, at the first filtered item, and the
+        -- next slot's insert hit a string) every shown slot's state, as ViewMatchesSnapshot builds it
+        local matches, gear = true, false
+        if e and filtered then
             matches, gear = ns.BankGearMatch(e.itemID, e.link, key, view.filters)
             if gear then
                 b.gearCandidate = { itemID = e.itemID, link = e.link, icon = e.icon, quality = e.quality }
             end
-            table.insert(matchesSnapshot, matches and "1" or "0")
-            table.insert(matchesSnapshot, b.gearCandidate and tostring(b.gearCandidate.itemID) or "")
-            snapshot = table.concat(snapshot, "\001")
-            if window.snapshot and window.snapshot ~= snapshot then ChangeView() end
-            window.snapshot = snapshot
-            matchesSnapshot = table.concat(matchesSnapshot, "\001")
-            if window.matchesSnapshot and window.matchesSnapshot ~= matchesSnapshot then InvalidateReview() end
-            window.matchesSnapshot = matchesSnapshot
         end
+        table.insert(matchesSnapshot, matches and "1" or "0")
+        table.insert(matchesSnapshot, gear and tostring(e.itemID) or "")
 
         b:SetAlpha(matches and 1 or 0.25)
         ns.SetAtlas(b.frame, e and "bank-frame-bag-slotframe" or "bank-frame-item-slotframe")
@@ -429,6 +425,12 @@ function Fill()
         b:Show()
     end
     for i = shown + 1, #window.slots do window.slots[i]:Hide() end
+    snapshot = table.concat(snapshot, "\001")
+    if window.snapshot and window.snapshot ~= snapshot then ChangeView() end
+    window.snapshot = snapshot
+    matchesSnapshot = table.concat(matchesSnapshot, "\001")
+    if window.matchesSnapshot and window.matchesSnapshot ~= matchesSnapshot then InvalidateReview() end
+    window.matchesSnapshot = matchesSnapshot
     local rows = math.ceil(shown / COLUMNS)
     window:SetHeight(HEIGHT + math.max(0, rows - MIN_ROWS) * ROW_H)
     ns.UI.FitScreen(window, window.originalScale, 80)
