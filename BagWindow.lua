@@ -32,12 +32,32 @@ local function Portrait()
     end
 end
 
+-- (owner, 0.1.357) the icon you picked on the action bar's backpack too; with none, the game's own.
+-- Only its icon texture, after the game's UpdateTextures: its bagIcon key stays the game's
+local backpackHooked = false
+local function BackpackIcon()
+    local button = _G.MainMenuBarBackpackButton
+    local icon = button and (button.icon or _G.MainMenuBarBackpackButtonIconTexture)
+    if not (icon and icon.SetTexture) then return end
+    if not backpackHooked and button.UpdateTextures then
+        backpackHooked = true
+        hooksecurefunc(button, "UpdateTextures", BackpackIcon)
+    end
+    if ns.db.bagIcon then
+        icon:SetTexture(ns.db.bagIcon)
+    elseif button.bagIcon then
+        icon:SetTexture(button.bagIcon)
+    end
+end
+ns.BackpackIcon = BackpackIcon
+
 function ns.PickBagIcon()
     if not bag then return end
     ns.UI.PickIcon(bag, "The bag window's icon", ns.UI.IconChoices({ "Interface\\Buttons\\Button-Backpack-Up" }),
         ns.db.bagIcon, function(icon)
             ns.db.bagIcon = icon
             Portrait()
+            BackpackIcon()
         end)
 end
 
@@ -247,6 +267,7 @@ function ns.SetupBagWindow(frame)
     bag:HookScript("OnShow", function() Title() Portrait() Place() ns.RefreshBagStrip() end)
     ns.On("rulesChanged", function() if bag:IsShown() then ns.RefreshBagStrip() end end)
     if UpdateContainerFrameAnchors then hooksecurefunc("UpdateContainerFrameAnchors", Place) end
+    BackpackIcon()
 end
 
 ns.On("loaded", function()
