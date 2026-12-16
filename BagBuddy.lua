@@ -21,8 +21,7 @@ ns.DEFAULTS = {
     bagLocked = true,           -- the bag window stays where the game opens it (unlock: the icon's menu)
     showWidget = true,
     farewell = false,           -- the to-do lists the game settings Bag Buddy changed, to put back          -- the to-do left of the game's bag bar (docs/vision.md, the widget)
-    showKeyring = false,        -- the key bag under the reagent bag (owner, 0.1.300: rarely needed)
-    showBagSlots = false,       -- your bags as on the game's bag bar, under the bag window's last row
+    showKeyring = false,        -- the keys under your bags: the keyring button on Bag Buddy's bar shows them
     bagStrip = { loadout = true, cleanup = true, bank = true },   -- the icons in the bag window's header
     bagPoint = nil,             -- where you moved it: { x, y } bottom left in UIParent's units
     bagStart = "topleft",       -- where the combined bag starts: "topleft" (Bag Buddy) or "game" (bottom right)

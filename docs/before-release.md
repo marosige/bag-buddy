@@ -147,8 +147,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   side tabs and Filters. The whole interface should fit, including with a full bank. Open and close
   the bank rapidly, then reopen it; the bags must not remain hidden and the game's bank width,
   search, tabs, portrait, sort control and scale must be restored on close. Check the separate bank
-  icon with the widget on and off: it stays beside the bag bar and its active outline is visible at
-  the bank. Verify the free count is actually empty slots; the hover separately shows the possible
+  icon with the widget on and off: it stays on Bag Buddy's bag bar and its active outline is visible
+  at the bank. Verify the free count is actually empty slots; the hover separately shows the possible
   total after vendor sales. While a safe inventory operation runs, Pack Bags must be disabled and
   become available again after it stops.
 - Away from a bank, click the eyed bank icon beside the backpack. The saved bank opens with the
@@ -281,9 +281,17 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   none. In a capital with banked auction items, the list must not also say "At the bank: pack your
   bags". With long recipient names, large prices and many tasks, scroll through the list. On the
   closed bar the two lines' small amounts must fit, including copper.
-- The bank bag beside the backpack: the same size and frame as the backpack, bottoms level with it
-  and the widget, lit while Bank Buddy (live or saved) is open; a click opens or closes it. With the
-  widget off it sits left of the game's bag slots inside the bag bar's frame.
+- Bag Buddy's bag bar (0.1.367) where the game's bag bar was: none of the game's bar shows or takes a
+  click, with the to-do on and off. Bag Buddy's bag opens and closes the bags (also Shift-click for
+  all bags, and the B key); an item dropped on it goes into the backpack; the free count follows the
+  game's "Show free bag space". Open the bags: only Bag Buddy's bag lights up, never Bank Buddy's;
+  open Bank Buddy (live and saved): only its bag lights up. Drag a bag off a bar slot and drop one
+  on it; hover a slot for the blue light in the bags. The keyring (where the game has one): a click
+  shows and hides the keys under your bags, hidden after a fresh install; drop a key on it. In Edit
+  Mode the game's bar comes back and can be moved; after leaving, ours stands on its new corner.
+  Open the world map full screen and close it: the game's bar must not come back. Log in or
+  `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item
+  from the bags after opening them from our bag: no "blocked" message (`/console taintLog 1`).
 
 ## 4. Auction scans per ruleset (0.1.338)
 Auction scans are kept per faction and ruleset (`ns.AuctionKey()`, Auction.lua), shared by every

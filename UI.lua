@@ -631,7 +631,66 @@ function UI.SettingRow(parent, label, icon)
 end
 
 ---------------------------------------------------------------------------
--- A bag slot, as on the game's bag bar (Bank Buddy's row, the bag window's "Show bag slots"):
+-- A slot of the action bar's look (Camelot MainMenuBarBagButtons: the icon under the action bar's
+-- icon mask, the bag bar's icon frame over it, the same frame added on hover and while lit).
+-- w, h: its size; atlas: its frame. Sets b.icon and b.lit (the lit frame, hidden)
+---------------------------------------------------------------------------
+
+UI.BAR_SLOT = "ui-hud-actionbar-iconframe-bags"
+function UI.BarSlotArt(b, w, h, atlas)
+    local icon = b.icon or b:CreateTexture(nil, "BORDER")
+    icon:ClearAllPoints()
+    icon:SetAllPoints()
+    b.icon = icon
+    if b.CreateMaskTexture then
+        local mask = b:CreateMaskTexture()
+        if ns.SetAtlas(mask, "UI-HUD-ActionBar-IconFrame-Mask") then
+            mask:SetPoint("TOPLEFT", icon, "TOPLEFT", -8, 8)
+            mask:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 8, -8)
+            icon:AddMaskTexture(mask)
+        end
+    end
+    -- (the game's: 46 wide for a 45 slot, its own width for the narrow keyring)
+    local fw, fh = w >= 45 and w + 1 or w, h + 1
+    local function Frame(layer, sub)
+        local t = b:CreateTexture(nil, layer, nil, sub)
+        t:SetPoint("TOPLEFT")
+        t:SetSize(fw, fh)
+        if ns.SetAtlas(t, atlas) then return t, true end
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", -w / 3, h / 3)
+        t:SetPoint("BOTTOMRIGHT", w / 3, -h / 3)
+        t:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+        return t, false
+    end
+    b.slotFrame = Frame("OVERLAY")
+    local hover, ok = Frame("HIGHLIGHT")
+    if ok then
+        hover:SetBlendMode("ADD")
+        hover:SetAlpha(0.4)
+    else
+        hover:ClearAllPoints()
+        hover:SetAllPoints()
+        hover:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+        hover:SetBlendMode("ADD")
+    end
+    local lit
+    lit, ok = Frame("OVERLAY", 6)
+    if not ok then
+        lit:ClearAllPoints()
+        lit:SetAllPoints()
+        lit:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+    end
+    lit:SetBlendMode("ADD")
+    lit:Hide()
+    b.lit = lit
+    b:HookScript("OnMouseDown", function() icon:SetVertexColor(0.75, 0.75, 0.75) end)
+    b:HookScript("OnMouseUp", function() icon:SetVertexColor(1, 1, 1) end)
+    return b
+end
+
+---------------------------------------------------------------------------
+-- A bag slot, as on the game's bag bar (Bank Buddy's row; with bar = true Bag Buddy's bag bar):
 -- the bag's picture, its tooltip; drag it away to take the bag off, drop a bag on it to put it on.
 -- light(bag, on): the game's blue light on that bag's item slots while hovering. b:SetBag(bag)
 ---------------------------------------------------------------------------
@@ -643,7 +702,7 @@ local function InvSlot(bag)
     end
 end
 
-function UI.BagSlot(parent, light)
+function UI.BagSlot(parent, light, bar)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(37, 37)
     b.bg = b:CreateTexture(nil, "BACKGROUND")
@@ -689,8 +748,24 @@ function UI.BagSlot(parent, light)
         self.bag = bag
         self.inv = InvSlot(bag)
         local icon = self.inv and GetInventoryItemTexture and GetInventoryItemTexture("player", self.inv)
+        -- (on the bar an empty slot shows the game's empty bag picture, as its own bag bar does)
+        if not icon and bar then icon = self.empty end
         self.icon:SetTexture(icon)
         self.icon:SetShown(icon ~= nil)
+    end
+    if bar then
+        b:SetSize(45, 45)
+        b.bg:Hide()
+        b.frame:Hide()
+        local plain = b.GetHighlightTexture and b:GetHighlightTexture()
+        if plain and plain.SetAlpha then plain:SetAlpha(0) end
+        UI.BarSlotArt(b, 45, 45, bar == "reagent" and "UI-HUD-ActionBar-IconFrame" or UI.BAR_SLOT)
+        local _, empty = nil, nil
+        if GetInventorySlotInfo then
+            local ok, _, texture = pcall(GetInventorySlotInfo, bar == "reagent" and "ReagentBag0Slot" or "Bag0Slot")
+            if ok then empty = texture end
+        end
+        b.empty = empty or "Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag"
     end
     return b
 end

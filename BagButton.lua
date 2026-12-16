@@ -89,18 +89,6 @@ function ns.BagMenuOpen(owner)
                 root:CreateButton("Put it back", function() ns.ResetBagPosition() end)
             end
         end
-        -- (owner, 0.1.298: here too, not only in Settings)
-        root:CreateCheckbox("Show bag slots", function() return ns.db.showBagSlots end, function()
-            ns.db.showBagSlots = not ns.db.showBagSlots
-            ns.Fire("settings")
-        end)
-        -- (owner, 0.1.300) the keys only when you want them
-        if C_ActionBar and C_ActionBar.ShouldShowKeyring and C_ActionBar.ShouldShowKeyring() then
-            root:CreateCheckbox("Show keyring", function() return ns.db.showKeyring end, function()
-                ns.db.showKeyring = not ns.db.showKeyring
-                ns.Fire("settings")
-            end)
-        end
         -- (vision: the player picks what sits in the header strip)
         if ns.BAG_STRIP then
             root:CreateDivider()

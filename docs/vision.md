@@ -71,14 +71,19 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   or neither: the player chooses.
 - The icon: Bag Buddy's (default), the game's backpack, your best bag, any bag of the game, any icon
   of the game; picked in a window like the macro icon picker (the game's own if it can be reused). (Built in 0.1.354.)
-- Setting "Show bag slots" (off by default): under the reagent bag a row with your bags, exactly the
-  game's bag bar (the real one if possible), to rearrange your bags.
-- The key bag can be shown under the reagent bag (side by side when they fit).
-- Left of the bag icon, where the game's bag bar was: the **Bag Buddy widget** (see below). Forever's
-  bar (wow-ui-source `forever`, `Blizzard_MainMenuBarBagButtons/Camelot`): `MainMenuBarBackpackButton`,
-  `BagSlotCluster` (the four bags), `CharacterReagentBag0Slot`, and `KeyRingButton` left of it (shown
-  when `C_ActionBar.ShouldShowKeyring()`). A hunter has nothing extra there: a quiver or ammo pouch
-  is a bag in one of the four slots, the ammo itself sits in the character window (`CharacterAmmoSlot`).
+- **Bag Buddy's bag bar** (owner, 0.1.367: "a bar of my own, exactly where the bags were, replacing it
+  completely"): our own frame and buttons on the game's bag bar's corner, in its look. From the right:
+  Bag Buddy's bag (opens the bags as the game's backpack does), Bank Buddy's, your four bags, the
+  reagent bag, then the keyring at the left end (only when `C_ActionBar.ShouldShowKeyring()`). The
+  bag slots are always there: drag a bag off, drop one on, hover for the blue light. The keyring
+  shows or hides your keys under your bags (hidden at first); a key on the cursor goes in. Each
+  button is lit only while its own window is open. The game's bar is gone while ours stands: under a
+  hidden parent, nothing of it shows or takes a click; Edit Mode brings it back so it can be moved,
+  and ours follows its corner. Ours is only built out of combat. Bag Buddy's bag is a secure button
+  that clicks the game's hidden backpack button (addon code must never open bags: item use would be
+  blocked); nothing of that button is changed or read. A hunter has nothing extra there: a quiver
+  or ammo pouch is a bag in one of the four slots, the ammo sits in the character window.
+- Left of the bag bar: the **Bag Buddy widget** (see below).
 - The remembered view has pages for the selected character's bank and, when available, the
   warband bank. For another character it also has pages for their remembered bags, when available.
   The header selects the character. Guild-bank viewing is not implemented.

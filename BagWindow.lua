@@ -32,22 +32,11 @@ local function Portrait()
     end
 end
 
--- (owner, 0.1.357-358) the bag window's icon on the action bar's backpack too, our logo included.
--- Only its icon texture, after the game's UpdateTextures: its bagIcon key stays the game's
-local backpackHooked = false
+-- (owner, 0.1.357-367) the bag window's icon on Bag Buddy's own bag bar too (Widget.lua), never on
+-- the game's backpack button
 local function BackpackIcon()
-    local button = _G.MainMenuBarBackpackButton
-    local icon = button and (button.icon or _G.MainMenuBarBackpackButtonIconTexture)
-    if not (icon and icon.SetTexture) then return end
-    if not backpackHooked and button.UpdateTextures then
-        backpackHooked = true
-        hooksecurefunc(button, "UpdateTextures", BackpackIcon)
-    end
-    -- (owner, 0.1.359: the round portrait was too small there) our logo as the bag alone
-    local pick = ns.db.bagIcon
-    icon:SetTexture((not pick or pick == ns.UI.PORTRAIT) and ns.UI.BACKPACK or pick)
+    if ns.RefreshBarIcons then ns.RefreshBarIcons() end
 end
-ns.BackpackIcon = BackpackIcon
 
 function ns.PickBagIcon()
     if not bag then return end

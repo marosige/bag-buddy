@@ -499,6 +499,7 @@ local function PickIcon()
         ns.db.bankIcon, function(icon)
             ns.db.bankIcon = icon
             Portrait()
+            if ns.RefreshBarIcons then ns.RefreshBarIcons() end
         end)
 end
 

@@ -1,10 +1,8 @@
 --[[
 Bag Buddy - the widget (docs/vision.md, "The widget"; full mode). Like a small quest tracker, not a
 phone widget: a terse to-do coloured by task type, often empty.
-It sits left of the game's backpack button, where the bag slots were: with the widget on, the game's
-four bag slots, the reagent bag's and the keyring's are out of sight and take no clicks (owner,
-0.1.306: only the backpack; your bags are in the bag window's "Show bag slots"). Always there: "All
-set" when there is nothing to do.
+It sits left of Bag Buddy's own bag bar (below: owner, 0.1.367), which stands where the game's bag
+bar stood and replaces it. Always there: "All set" when there is nothing to do.
 
 What it says (pure ns.WidgetTasks, from the state of your bags, the remembered bank and the place):
 - bags nearly full: go and sell first (more places to do it), else go to a bank and pack, else throw
@@ -704,181 +702,247 @@ local function Line(i)
     return b
 end
 
--- the game's bag slots beside the backpack (not the backpack): out of sight and not clickable while
--- the widget is on. Only their alpha and mouse, and the bar's frame art around the backpack alone:
--- nothing of the game's is replaced, its layout runs as before
-local function SlotButtons()
-    local list = {}
-    for i = 0, 3 do
-        local b = _G["CharacterBag" .. i .. "Slot"]
-        if b then table.insert(list, b) end
-    end
-    for _, name in ipairs({ "CharacterReagentBag0Slot", "KeyRingButton", "BagBarExpandToggle" }) do
-        if _G[name] then table.insert(list, _G[name]) end
-    end
-    return list
-end
-
--- (owner, 0.1.361: "two bags side by side") Bank Buddy's bag beside the backpack: the backpack's size
--- and the bag bar's own slot art (Camelot MainMenuBarBagButtons.xml: the icon under the action bar's
--- icon mask, the bags' icon frame over it, the same frame lit while the bag is open)
+-- (owner, 0.1.367: "a bar of my own, exactly where the bags were, replacing it completely") Bag
+-- Buddy's bag bar, ours from end to end, standing where the game's bag bar stands (its bottom right
+-- corner, wherever Edit Mode put it). From the right: Bag Buddy's bag, Bank Buddy's, your four bags,
+-- the reagent bag, the keyring; the to-do left of it. While it stands the game's bag bar has a hidden
+-- parent (nothing of it shows or takes a click), and during Edit Mode it comes back so it can be
+-- moved. Each light is our own: a button is lit while its own window is open, nothing else.
+-- Bag Buddy's bag opens the bags as the game's backpack does, through the game's secure click
+-- (a SecureActionButton "click" on the hidden backpack button: an addon's own code must never open
+-- the bags, or using an item from them is blocked); nothing of that button is read or changed.
+local PAD = 2      -- (the game's bagPadding)
+local SLOT = 45    -- (Camelot: the backpack and the bags)
+local KEY_W = 33   -- (Camelot: the keyring)
 local BANK_BAG = "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
-local SLOT_FRAME = "ui-hud-actionbar-iconframe-bags"
+local hider, bar, bagButton, keyButton
+local barSlots = {}
+local editing, pendingBar = false, false
 
-local function BankButton()
-    if bankButton or not _G.MainMenuBarBackpackButton then return end
-    local backpack = _G.MainMenuBarBackpackButton
-    bankButton = CreateFrame("Button", "BagBuddyBankButton", backpack)
-    local size = tonumber((backpack:GetWidth())) or 0
-    if size < 20 then size = 45 end
-    bankButton:SetSize(size, size)
-    bankButton:RegisterForClicks("LeftButtonUp")
-    local icon = bankButton:CreateTexture(nil, "BORDER")
-    icon:SetAllPoints()
-    icon:SetTexture(BANK_BAG)
-    bankButton.icon = icon
-    if bankButton.CreateMaskTexture then
-        local mask = bankButton:CreateMaskTexture()
-        if ns.SetAtlas(mask, "UI-HUD-ActionBar-IconFrame-Mask") then
-            mask:SetPoint("TOPLEFT", icon, "TOPLEFT", -8, 8)
-            mask:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 8, -8)
-            icon:AddMaskTexture(mask)
-        end
+-- Bag Buddy's bag window: the game's combined bag (or its backpack alone) is open
+function ns.BagWindowShown()
+    local combined = _G.ContainerFrameCombinedBags
+    if combined and combined:IsShown() then return true end
+    local first = _G.ContainerFrame1
+    return first ~= nil and first:IsShown() == true and first.GetID and first:GetID() == 0 or false
+end
+
+local function Lights()
+    if bagButton then bagButton.lit:SetShown(ns.BagWindowShown()) end
+    if bankButton then bankButton.lit:SetShown(ns.BankBuddyShown and ns.BankBuddyShown() or false) end
+    if keyButton then keyButton.lit:SetShown(ns.KeyringShown and ns.KeyringShown() or false) end
+end
+ns.RefreshBankButton = Lights
+
+-- the two launchers' pictures: the one you picked, else ours
+function ns.RefreshBarIcons()
+    if bagButton then
+        local pick = ns.db.bagIcon
+        bagButton.icon:SetTexture((not pick or pick == ns.UI.PORTRAIT) and ns.UI.BACKPACK or pick)
     end
-    local frame = bankButton:CreateTexture(nil, "OVERLAY")
-    frame:SetPoint("TOPLEFT")
-    frame:SetSize(size + 1, size + 1)
-    if not ns.SetAtlas(frame, SLOT_FRAME) then
-        frame:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-        frame:ClearAllPoints()
-        frame:SetPoint("TOPLEFT", -size / 3, size / 3)
-        frame:SetPoint("BOTTOMRIGHT", size / 3, -size / 3)
+    if bankButton then
+        local pick = ns.db.bankIcon
+        bankButton.icon:SetTexture((not pick or pick == ns.UI.PORTRAIT) and BANK_BAG or pick)
     end
-    local hover = bankButton:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints(frame)
-    if ns.SetAtlas(hover, SLOT_FRAME) then
-        hover:SetBlendMode("ADD")
-        hover:SetAlpha(0.4)
-    else
-        hover:SetAllPoints()
-        hover:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-        hover:SetBlendMode("ADD")
+end
+
+local function Tip(self, title, key, line)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(title .. (key and (" |cffffd100(" .. key .. ")|r") or ""))
+    if line then GameTooltip:AddLine(line, 1, 1, 1, true) end
+    GameTooltip:Show()
+end
+
+local function BindingText(command)
+    local key = GetBindingKey and GetBindingKey(command)
+    return key and (GetBindingText and GetBindingText(key) or key) or nil
+end
+
+-- the free slots on Bag Buddy's bag, as the game's backpack shows them (its "Show free bag space")
+local function FreeCount()
+    if not bagButton then return end
+    local shown = GetCVar and GetCVar("displayFreeBagSlots") == "1"
+    bagButton.free:SetShown(shown)
+    if shown and C_Container.CalculateTotalNumberOfFreeBagSlots then
+        bagButton.free:SetText(string.format(_G.FREE_SLOTS_FORMAT or "(%d)",
+            C_Container.CalculateTotalNumberOfFreeBagSlots() or 0))
     end
-    -- lit while Bank Buddy is open, as a bag slot is while its bag is
-    local open = bankButton:CreateTexture(nil, "OVERLAY", nil, 6)
-    open:SetAllPoints(frame)
-    if ns.SetAtlas(open, SLOT_FRAME) then
-        open:SetBlendMode("ADD")
-    else
-        open:SetAllPoints()
-        open:SetTexture("Interface\\Buttons\\CheckButtonHilight")
-        open:SetBlendMode("ADD")
-    end
-    open:Hide()
-    bankButton.open = open
-    bankButton:SetScript("OnMouseDown", function() icon:SetVertexColor(0.75, 0.75, 0.75) end)
-    bankButton:SetScript("OnMouseUp", function() icon:SetVertexColor(1, 1, 1) end)
-    bankButton:SetScript("OnClick", function()
-        if ns.ToggleBankBuddy then ns.ToggleBankBuddy() end
+end
+
+local function BagBuddyButton()
+    local b = CreateFrame("Button", "BagBuddyBagButton", UIParent, "SecureActionButtonTemplate")
+    b:SetSize(SLOT, SLOT)
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("type", "click")
+    b:SetAttribute("clickbutton", _G.MainMenuBarBackpackButton)
+    ns.UI.BarSlotArt(b, SLOT, SLOT, ns.UI.BAR_SLOT)
+    b.free = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    b.free:SetPoint("CENTER", 0, -10)
+    b:SetScript("OnReceiveDrag", function() if CursorHasItem() and PutItemInBackpack then PutItemInBackpack() end end)
+    b:SetScript("OnEnter", function(self)
+        local free = C_Container.CalculateTotalNumberOfFreeBagSlots and C_Container.CalculateTotalNumberOfFreeBagSlots()
+        Tip(self, "Bag Buddy", BindingText("TOGGLEBACKPACK"),
+            free and string.format(_G.NUM_FREE_SLOTS or "%d free slots", free) or nil)
     end)
-    bankButton:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        local key = ns.BankBuddyKey and ns.BankBuddyKey()
-        GameTooltip:SetText("Bank Buddy" .. (key and (" |cffffd100(" .. key .. ")|r") or ""))
-        GameTooltip:AddLine(ns.BankOpen() and "Your bank is open." or "View your last saved bank and edit your lists.",
-            1, 1, 1, true)
-        GameTooltip:Show()
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+local function BankBuddyButton()
+    local b = CreateFrame("Button", "BagBuddyBankButton", bar)
+    b:SetSize(SLOT, SLOT)
+    b:RegisterForClicks("LeftButtonUp")
+    ns.UI.BarSlotArt(b, SLOT, SLOT, ns.UI.BAR_SLOT)
+    b:SetScript("OnClick", function() if ns.ToggleBankBuddy then ns.ToggleBankBuddy() end end)
+    b:SetScript("OnEnter", function(self)
+        Tip(self, "Bank Buddy", ns.BankBuddyKey and ns.BankBuddyKey() or nil,
+            ns.BankOpen() and "Your bank is open." or "View your last saved bank and edit your lists.")
     end)
-    bankButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
 end
 
--- the light: Bank Buddy (at the bank or as you last saw it) is open
-function ns.RefreshBankButton()
-    if not bankButton then return end
-    bankButton.open:SetShown(ns.BankBuddyShown and ns.BankBuddyShown() or false)
+local function KeyringButton()
+    if not (C_ActionBar and C_ActionBar.ShouldShowKeyring and C_ActionBar.ShouldShowKeyring()) then return nil end
+    local b = CreateFrame("Button", "BagBuddyKeyringButton", bar)
+    b:SetSize(KEY_W, SLOT)
+    b:RegisterForClicks("LeftButtonUp")
+    ns.UI.BarSlotArt(b, KEY_W, SLOT, "UI-HUD-ActionBar-IconFrame-Small")
+    if not ns.SetAtlas(b.icon, "UI-HUD-ActionBar-Keyring-Small") then b.icon:SetTexture("Interface\\Icons\\INV_Misc_Key_14") end
+    local function Put() if CursorHasItem() and PutKeyInKeyRing then PutKeyInKeyRing() return true end end
+    b:SetScript("OnReceiveDrag", Put)
+    b:SetScript("OnClick", function()
+        if Put() then return end
+        if ns.ToggleKeyring then ns.ToggleKeyring() end
+        Lights()
+    end)
+    b:SetScript("OnEnter", function(self)
+        Tip(self, _G.KEYRING or "Keyring", nil, ns.KeyringShown() and "Click to hide your keys in Bag Buddy."
+            or "Click to show your keys in Bag Buddy, under your bags.")
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
 end
 
-local hidden
-
--- (owner, 0.1.308, 0.1.361) the bag bar's frame around what stands in it: with the widget on the
--- bank bag and the backpack, the widget is a bar of its own; off, the bank bag and the whole bar
-local function BorderArt(widgetOn)
-    local bar, backpack = _G.BagsBar, _G.MainMenuBarBackpackButton
-    local art = bar and bar.BorderArt
-    if not (art and backpack) then return end
-    art:ClearAllPoints()
-    art:SetPoint("TOPLEFT", bankButton or (widgetOn and backpack or bar), "TOPLEFT", -6, 6)
-    art:SetPoint("BOTTOMRIGHT", widgetOn and backpack or bar, "BOTTOMRIGHT", 5, -5)
+-- the game's bag bar away (or back during Edit Mode). Its own layout keeps running; only its parent
+local function GameBar(away)
+    local game = _G.BagsBar
+    if not game or (InCombatLockdown and InCombatLockdown()) then return end
+    if not hider then
+        hider = CreateFrame("Frame", nil, UIParent)
+        hider:Hide()
+    end
+    if away and game:GetParent() ~= hider then
+        game:SetParent(hider)
+    elseif not away and game:GetParent() == hider then
+        game:SetParent(UIParent)
+    end
 end
 
--- (owner, 0.1.361: the widget slid off the backpack's line) bottoms level, beside the backpack, or
--- beside the leftmost game bag slot while the widget is off
-local function AnchorBankButton(widgetOn)
-    BankButton()
-    if not bankButton then return end
-    local anchor = _G.MainMenuBarBackpackButton
-    if not widgetOn then
-        local left = anchor:GetLeft()
-        for _, b in ipairs(SlotButtons()) do
-            local x = b:IsShown() and b:GetLeft()
-            if x and (not left or x < left) then anchor, left = b, x end
+-- a divider between two buttons, as the game's bar draws them
+local function Divider(button)
+    local ok, d = pcall(CreateFrame, "Frame", nil, bar, "HorizontalDividerTemplate")
+    if not ok or not d then return end
+    d:SetPoint("TOP", button, "TOP", 0, 0)
+    d:SetPoint("BOTTOM", button, "BOTTOM", 0, 0)
+    d:SetPoint("LEFT", button, "RIGHT", -5, 0)
+end
+
+local function BuildBar()
+    if bar or not _G.BagsBar then return end
+    if InCombatLockdown and InCombatLockdown() then pendingBar = true return end
+    local game = _G.BagsBar
+    bagButton = BagBuddyButton()
+    bagButton:SetFrameStrata(game:GetFrameStrata() or "MEDIUM")
+    bagButton:SetFrameLevel((tonumber((game:GetFrameLevel())) or 52) + 2)
+    bagButton:SetPoint("BOTTOMRIGHT", game, "BOTTOMRIGHT", 0, 0)
+    bar = CreateFrame("Frame", "BagBuddyBagBar", UIParent)
+    bar:SetFrameStrata(game:GetFrameStrata() or "MEDIUM")
+    bar:SetFrameLevel(tonumber((game:GetFrameLevel())) or 52)
+    local art = bar:CreateTexture(nil, "BACKGROUND", nil, -3)
+    art:SetPoint("TOPLEFT", -6, 6)
+    art:SetPoint("BOTTOMRIGHT", 5, -5)
+    if not ns.SetAtlas(art, "UI-HUD-ActionBar-Frame") then art:Hide() end
+    bankButton = BankBuddyButton()
+    bankButton:SetPoint("RIGHT", bagButton, "LEFT", -PAD, 0)
+    Divider(bankButton)
+    local left, width = bankButton, 2 * SLOT + PAD
+    local bags = {}
+    for bag = 1, (NUM_BAG_SLOTS or 4) do table.insert(bags, { bag = bag }) end
+    local reagent = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
+    local hasReagent, reagentSlot = false, nil
+    if C_Container.ContainerIDToInventoryID then
+        hasReagent, reagentSlot = pcall(C_Container.ContainerIDToInventoryID, reagent)
+    end
+    if hasReagent and reagentSlot then table.insert(bags, { bag = reagent, style = "reagent" }) end
+    for _, b in ipairs(bags) do
+        local slot = ns.UI.BagSlot(bar, ns.LightBag, b.style or true)
+        slot:SetPoint("RIGHT", left, "LEFT", -PAD, 0)
+        slot:SetBag(b.bag)
+        Divider(slot)
+        table.insert(barSlots, slot)
+        left, width = slot, width + SLOT + PAD
+    end
+    keyButton = KeyringButton()
+    if keyButton then
+        keyButton:SetPoint("RIGHT", left, "LEFT", -PAD, 0)
+        Divider(keyButton)
+        left, width = keyButton, width + KEY_W + PAD
+    end
+    bar:SetSize(width, SLOT)
+    bar:SetPoint("BOTTOMRIGHT", bagButton, "BOTTOMRIGHT", 0, 0)
+    bar.left = left
+    GameBar(true)
+    ns.RefreshBarIcons()
+    FreeCount()
+    Lights()
+    for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1" }) do
+        local f = _G[name]
+        if f and f.HookScript then
+            f:HookScript("OnShow", Lights)
+            f:HookScript("OnHide", Lights)
         end
     end
-    bankButton:ClearAllPoints()
-    bankButton:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMLEFT", -2, 0)
-    ns.RefreshBankButton()
-    BorderArt(widgetOn)
-end
-
-local function Dividers(alpha)
-    local bar = _G.BagsBar
-    for _, key in ipairs({ "HorizontalDividersPool", "VerticalDividersPool" }) do
-        local pool = bar and bar[key]
-        if pool and pool.EnumerateActive then
-            for divider in pool:EnumerateActive() do divider:SetAlpha(alpha) end
+    -- the game puts its bar back under the world map when that fills the screen, and back again
+    -- (in combat it waits for the end of the fight: PLAYER_REGEN_ENABLED)
+    for _, name in ipairs({ "ContainerFrame_SetFullScreenFrame", "ContainerFrame_ClearFullScreenFrame" }) do
+        if type(_G[name]) == "function" then
+            hooksecurefunc(name, function() if not editing then GameBar(true) end end)
         end
     end
-end
-
-local function GameSlots(hide)
-    if hide == hidden then return end
-    hidden = hide
-    for _, b in ipairs(SlotButtons()) do
-        b:SetAlpha(hide and 0 or 1)
-        b:EnableMouse(not hide)
+    -- Edit Mode moves the game's bar (ours stands on its corner): the game's back while it is open
+    local function Editing(on)
+        if InCombatLockdown and InCombatLockdown() then return end
+        editing = on
+        GameBar(not on)
+        bar:SetShown(not on)
+        bagButton:SetShown(not on)
+        if ns.RefreshWidget then ns.RefreshWidget() end
     end
-    Dividers(hide and 0 or 1)
-end
-
--- where the hidden slots were: from the leftmost one to the backpack (nil: not known)
-local function SlotsLeft()
-    local left
-    for _, b in ipairs(SlotButtons()) do
-        local x = b:IsShown() and tonumber((b:GetLeft()))
-        if x then left = math.min(left or x, x) end
+    if EventRegistry and EventRegistry.RegisterCallback then
+        EventRegistry:RegisterCallback("EditMode.Enter", function() Editing(true) end, bar)
+        EventRegistry:RegisterCallback("EditMode.Exit", function() Editing(false) end, bar)
     end
-    return left
 end
 
--- (owner, 0.1.307-308: a bar of its own, as if Blizzard had put it there) where the hidden slots
--- were, from the leftmost of them to the bank bag, a gap between the two frames, bottoms level, as
--- tall as the bags or more
--- (owner, 0.1.311: 16 left the first bag slot's edge in sight, and its light when the bags open)
--- our frame reaches 8 px outside: right up to the bank bag, over the bag bar's frame there
-local GAP = 8
+local function RefreshBar()
+    if not bar then return end
+    for _, slot in ipairs(barSlots) do slot:SetBag(slot.bag) end
+    FreeCount()
+    Lights()
+end
+
+-- (owner, 0.1.307-308) the to-do as a bar of its own, left of Bag Buddy's bag bar, bottoms level,
+-- as tall as the bags or more; its frame 8 px outside, clear of the bag bar's
+local GAP = 16
 local function Anchor(height)
     widget:ClearAllPoints()
-    local backpack = bankButton or _G.MainMenuBarBackpackButton
-    local width = WIDTH
-    if backpack and backpack:IsVisible() then
-        local right = tonumber((backpack:GetLeft()))
-        local left = SlotsLeft()
-        if left and right then width = math.max(100, right - left - GAP) end
-        local h = tonumber((backpack:GetHeight())) or 0
-        widget:SetSize(width, math.max(height, h))
-        widget:SetPoint("BOTTOMRIGHT", backpack, "BOTTOMLEFT", -GAP, 0)
+    if bar then
+        widget:SetSize(WIDTH, math.max(height, SLOT))
+        widget:SetPoint("BOTTOMRIGHT", bar.left, "BOTTOMLEFT", -GAP, 0)
     else
-        widget:SetSize(width, height)
+        widget:SetSize(WIDTH, height)
         widget:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 12)
     end
 end
@@ -1061,9 +1125,9 @@ end
 function ns.RefreshWidget()
     if not widget then return end
     local on = ns.db.showWidget ~= false
-    GameSlots(on)
-    AnchorBankButton(on)
-    widget:SetShown(on)
+    BuildBar()
+    RefreshBar()
+    widget:SetShown(on and not editing)
     if not on then return end
     local tasks = ns.WidgetTasks(State())
     if #tasks == 0 then tasks = { ALL_SET } end
@@ -1109,10 +1173,10 @@ end
 local function Create()
     widget = CreateFrame("Frame", "BagBuddyWidget", UIParent)
     widget:SetSize(WIDTH, LINE_H)
-    -- over the bag bar (its strata, above its level)
-    local bar = _G.BagsBar
-    widget:SetFrameStrata(bar and bar.GetFrameStrata and bar:GetFrameStrata() or "MEDIUM")
-    widget:SetFrameLevel((bar and tonumber((bar:GetFrameLevel())) or 52) + 30)
+    -- in the bag bar's strata, above its level
+    local game = _G.BagsBar
+    widget:SetFrameStrata(game and game.GetFrameStrata and game:GetFrameStrata() or "MEDIUM")
+    widget:SetFrameLevel((game and tonumber((game:GetFrameLevel())) or 52) + 30)
     widget:Hide()
     Dress(widget)
     -- the open list: over the bar from its bottom right, in a strata above the action bars
@@ -1208,7 +1272,7 @@ ns.On("loaded", function()
     Create()
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "BAG_SLOT_FLAGS_UPDATED", "BAG_UPDATE_DELAYED",
-        "ADDON_LOADED",
+        "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "CVAR_UPDATE", "UNIT_INVENTORY_CHANGED", "BAG_CONTAINER_UPDATE",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
@@ -1217,15 +1281,19 @@ ns.On("loaded", function()
         local place = PLACES[event]
         if place ~= nil then at = place or nil end
         if event == "BANKFRAME_OPENED" then ns.CloseBankView() end
+        -- (a bar that could not be built in combat is built now; the bag pictures and count at once)
+        if event == "PLAYER_REGEN_ENABLED" then
+            if pendingBar then pendingBar = false BuildBar() elseif bar and not editing then GameBar(true) end
+        end
+        if event == "BAG_UPDATE_DELAYED" or event == "CVAR_UPDATE" or event == "UNIT_INVENTORY_CHANGED"
+            or event == "BAG_CONTAINER_UPDATE" then RefreshBar() end
         Soon()
     end)
     ns.On("placesChanged", Soon)
     ns.On("rulesChanged", Soon)
     ns.On("settings", Soon)
-    -- the game lays its bar out again (edit mode, a new bag): its dividers come back
-    local bar = _G.BagsBar
-    if bar and bar.UpdateDividers then
-        hooksecurefunc(bar, "UpdateDividers", function() if hidden then Dividers(0) end end)
-    end
+    ns.On("keyring", function() Lights() end)
+    -- (the bar at once, not 0.3 s later: the game's bar is away from the first frame)
+    BuildBar()
     Soon()
 end)

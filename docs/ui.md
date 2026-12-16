@@ -81,7 +81,8 @@ line up between pages: the icon column, the name column, the value column.
 Keep the mode, bag layout, item marks, tooltip advice, widget, minimap button
 and reversible game-setting requests global because they affect several views or the whole addon.
 Keep loadout amounts and category order on Packing. Bank preview and list marks use the bank's eyes;
-bag slots, keyring and header choices use the bag menu. Their saved values are unchanged. Vendor
+header choices use the bag menu; the bag slots and the keyring are on Bag Buddy's bag bar, with no
+setting. Their saved values are unchanged. Vendor
 selling and auction options live only in their companion windows; no duplicate global controls.
 Live and saved Bank Buddy share the character header, gear filter menu and dungeon review. Selecting
 another character closes the live bank first; only the remembered view is editable for that character.

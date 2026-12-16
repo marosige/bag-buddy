@@ -1,9 +1,10 @@
 --[[
 Bag Buddy - the combined bag's layout (owner): filled from the top left (or, owner 0.1.233, from the
 bottom right like the game: db.bagStart = "game"), and under the other bags' rows, half a row apart
-(docs/vision.md, the bag window): the reagent bag, the key bag under it (always open; side by side
-when both fit in a row), and with "Show bag slots" your bags as on the game's bag bar. The game's own
-window for the reagent bag (with its menu) is kept out of sight. Only while Bag Buddy runs the bags.
+(docs/vision.md, the bag window): the reagent bag, and the key bag under it while the keyring button
+on Bag Buddy's bag bar shows it (side by side when both fit in a row). Your bags' slots are on that
+bar (owner, 0.1.367: always). The game's own window for the reagent bag (with its menu) is kept out
+of sight. Only while Bag Buddy runs the bags.
 
 The slots are the game's own item buttons (ContainerFrameItemButtonTemplate). They get their bag from
 their parent's ID and their slot from their own (ContainerFrameItemButtonMixin:GetBagID), both set
@@ -15,9 +16,7 @@ local ADDON, ns = ...
 
 local SIZE, SPACING, GAP, COLUMNS = 37, 5, 20, 10   -- GAP: about half a row (owner)
 local BELOW = 6      -- room between the last row and the coin box (owner)
-local BETWEEN = 10   -- between the reagent bag, the key bag and the bag slots
-local SLOT_SCALE = 0.75   -- the bag slots, as small as the game's bag bar
-local DIVIDER_H = 20      -- (owner, 0.1.305: as in Bank Buddy) the bank's divider line above the bag slots
+local BETWEEN = 10   -- between the reagent bag and the key bag
 
 local combined, grid
 -- the height ours adds to the combined bag right now: the game's slots are that much higher
@@ -26,7 +25,6 @@ local applied = 0
 local moved = setmetatable({}, { __mode = "k" })
 local laidStart
 local holders = {}   -- by bag id: the frame (SetID(bag)) and its item buttons
-local slotButtons = {}
 
 local function ReagentBag()
     return (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
@@ -38,7 +36,8 @@ end
 
 local function Slots(bag)
     if bag == KeyBag() then
-        -- (vision: under the reagent bag; owner, 0.1.300: a setting, off) only where the game has one
+        -- (vision: under the reagent bag; owner, 0.1.367: shown and hidden by the bar's keyring
+        -- button, hidden at first) only where the game has one
         if not ns.db.showKeyring then return 0 end
         if not (C_ActionBar and C_ActionBar.ShouldShowKeyring and C_ActionBar.ShouldShowKeyring()) then return 0 end
         local n = GetKeyRingSize and GetKeyRingSize()
@@ -47,23 +46,15 @@ local function Slots(bag)
     return C_Container.GetContainerNumSlots(bag) or 0
 end
 
--- your bags that can be swapped, as on the game's bag bar
-local function SwapBags()
-    local list = {}
-    for bag = 1, (NUM_BAG_SLOTS or 4) do table.insert(list, bag) end
-    table.insert(list, ReagentBag())
-    return list
-end
-
 local function Height(slots)
     local rows = math.ceil(slots / COLUMNS)
     return rows * SIZE + (rows - 1) * SPACING
 end
 
 -- (pure) the parts under your bags' rows, from the top: the reagent bag, the key bag under it (side
--- by side when both fit in one row), the bag slots (owner's setting). Each: kind, top, height, cols,
--- right (the key bag beside the reagent bag sits at the right end); and the height of them all
-function ns.BagSections(reagent, keys, slots)
+-- by side when both fit in one row). Each: kind, top, height, cols, right (the key bag beside the
+-- reagent bag sits at the right end); and the height of them all
+function ns.BagSections(reagent, keys)
     local list, y = {}, 0
     local function Add(part)
         if #list > 0 and part.top == nil then y = y + BETWEEN end
@@ -79,14 +70,11 @@ function ns.BagSections(reagent, keys, slots)
         Add({ kind = "keys", height = Height(keys), cols = side and keys or COLUMNS, right = side,
             top = side and 0 or nil })
     end
-    if slots > 0 then
-        Add({ kind = "slots", height = DIVIDER_H + math.floor(SIZE * SLOT_SCALE + 0.5), cols = COLUMNS })
-    end
     return list, y
 end
 
 local function Sections()
-    return ns.BagSections(Slots(ReagentBag()), Slots(KeyBag()), ns.db.showBagSlots and #SwapBags() or 0)
+    return ns.BagSections(Slots(ReagentBag()), Slots(KeyBag()))
 end
 
 -- how much higher the combined bag gets
@@ -184,61 +172,6 @@ local function FillPart(bag, part)
     for slot = size + 1, #h.buttons do h.buttons[slot]:Hide() end
 end
 
--- (vision: "Show bag slots") your bags as on the game's bag bar, to swap one; (owner, 0.1.305) as
--- Bank Buddy shows them: the bank's divider line, the slots centred under it
-local divider
-local function Divider()
-    if divider ~= nil then return divider end
-    divider = grid:CreateTexture(nil, "ARTWORK")
-    if ns.SetAtlas(divider, "bank-divider", true) then
-        local w = tonumber((divider:GetWidth())) or 0
-        local full = COLUMNS * SIZE + (COLUMNS - 1) * SPACING
-        divider:SetScale(w > 0 and math.min(0.48, full / w) or 0.48)
-    else
-        divider:SetColorTexture(1, 0.82, 0, 0.25)
-        divider:SetHeight(1)
-        divider:SetPoint("LEFT", grid, "LEFT", 20, 0)
-        divider:SetPoint("RIGHT", grid, "RIGHT", -20, 0)
-        divider.plain = true
-    end
-    return divider
-end
-
-local function FillSlots(part)
-    local d = Divider()
-    d:SetShown(part ~= nil)
-    if part then
-        local scale = d.plain and 1 or (tonumber((d:GetScale())) or 1)
-        local y = -(part.top + DIVIDER_H / 2)
-        if d.plain then
-            d:ClearAllPoints()
-            d:SetPoint("LEFT", grid, "TOPLEFT", 20, y)
-            d:SetPoint("RIGHT", grid, "TOPRIGHT", -20, y)
-        else
-            d:ClearAllPoints()
-            d:SetPoint("CENTER", grid, "TOP", 0, y / scale)
-        end
-    end
-    local bags = SwapBags()
-    for i, bag in ipairs(bags) do
-        local b = slotButtons[i]
-        if not b then
-            b = ns.UI.BagSlot(grid, LightAll)
-            b:SetScale(SLOT_SCALE)
-            slotButtons[i] = b
-        end
-        b:SetShown(part ~= nil)
-        if part then
-            b:SetBag(bag)
-            b:ClearAllPoints()
-            -- centred under the line (offsets in the slot's own, smaller, units)
-            local step = 40 / SLOT_SCALE   -- (40 apart on screen, as in Bank Buddy)
-            local x = (i - (#bags + 1) / 2) * step
-            b:SetPoint("TOP", grid, "TOP", x, -(part.top + DIVIDER_H) / SLOT_SCALE)
-        end
-    end
-end
-
 -- the game's slots up (or down) by dy: they are anchored to the bag's bottom
 local function MoveItems(dy)
     if dy == 0 or not combined.EnumerateValidItems then return end
@@ -247,8 +180,8 @@ local function MoveItems(dy)
     end
 end
 
--- (owner, 0.1.298: "Show bag slots", or a key bag known only later, made our rows taller while the
--- bag was open: they slid into its slots) the bag grows with them, its slots move up
+-- (owner, 0.1.298: the key bag shown, or known only later, made our rows taller while the bag was
+-- open: they slid into its slots) the bag grows with them, its slots move up
 local function Grow()
     local extra = ns.ReagentHeight()
     if extra == applied then return end
@@ -266,7 +199,15 @@ local function Refresh()
     for _, p in ipairs(parts) do by[p.kind] = p end
     FillPart(ReagentBag(), by.reagent)
     FillPart(KeyBag(), by.keys)
-    FillSlots(by.slots)
+end
+
+-- (owner, 0.1.367) for Bag Buddy's bag bar: a bag's blue light, and the keyring's part shown or not
+ns.LightBag = function(bag, on) LightAll(bag, on) end
+function ns.KeyringShown() return ns.db.showKeyring == true end
+function ns.ToggleKeyring()
+    ns.db.showKeyring = not ns.KeyringShown()
+    Refresh()
+    ns.Fire("keyring")
 end
 
 -- The game fills the combined bag from the bottom right, so its first row is the short one. Ours
@@ -379,16 +320,6 @@ function ns.SetupReagentBag(frame)
         hooksecurefunc(frame, "SetItemsMatchingBagHighlighted", function(_, bagID, on)
             Highlight(bagID, on)
         end)
-    end
-    local slot = _G.CharacterReagentBag0Slot
-    if slot and slot.HookScript then
-        slot:HookScript("OnEnter", function() Highlight(ReagentBag(), true) end)
-        slot:HookScript("OnLeave", function() Highlight(ReagentBag(), false) end)
-    end
-    local keys = _G.KeyRingButton
-    if keys and keys.HookScript then
-        keys:HookScript("OnEnter", function() Highlight(KeyBag(), true) end)
-        keys:HookScript("OnLeave", function() Highlight(KeyBag(), false) end)
     end
     if frame.HookScript then
         frame:HookScript("OnShow", function()

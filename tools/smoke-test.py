@@ -3582,6 +3582,164 @@ def main():
         assert(tree.scripts.OnUpdate == nil)
     """)
     print("ok widget: amounts on the lines, the open list once over the bar")
+    # (owner, 0.1.367) Bag Buddy's own bag bar where the game's stood: the game's bar away (back in
+    # Edit Mode), our bag opening through the game's secure click, every light from its own window
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local RICH = {}
+        local made, hooks = {}, {}
+        local function Rich(kind, name, parent, template)
+            local f = { kind = kind, name = name, template = template, parent = parent, shown = true,
+                points = {}, scripts = {}, hooked = {}, attributes = {}, calls = 0 }
+            if name then made[name] = f end
+            return setmetatable(f, { __index = function(t, k)
+                if RICH[k] then return RICH[k] end
+                if type(k) == "string" and k:match("^%u") then
+                    return function(self) rawset(self, "calls", self.calls + 1) end
+                end
+            end })
+        end
+        function RICH:CreateTexture() return Rich("Texture", nil, self) end
+        function RICH:CreateMaskTexture() return Rich("MaskTexture", nil, self) end
+        function RICH:CreateFontString() return Rich("FontString", nil, self) end
+        function RICH:SetTexture(t) self.texture = t end
+        function RICH:GetTexture() return self.texture end
+        function RICH:SetText(t) self.text = t end
+        function RICH:GetText() return self.text end
+        function RICH:SetPoint(...) self.points[#self.points + 1] = { ... } end
+        function RICH:ClearAllPoints() self.points = {} end
+        function RICH:SetSize(w, h) self.w, self.h = w, h end
+        function RICH:GetWidth() return self.w or 0 end
+        function RICH:GetHeight() return self.h or 0 end
+        function RICH:SetParent(p) self.parent = p end
+        function RICH:GetParent() return self.parent end
+        function RICH:SetAttribute(k, v) self.attributes[k] = v end
+        function RICH:GetAttribute(k) return self.attributes[k] end
+        function RICH:SetScript(n, fn) self.scripts[n] = fn end
+        function RICH:GetScript(n) return self.scripts[n] end
+        function RICH:HookScript(n, fn) self.hooked[n] = self.hooked[n] or {} table.insert(self.hooked[n], fn) end
+        function RICH:GetFrameStrata() return self.strata or "MEDIUM" end
+        function RICH:SetFrameStrata(v) self.strata = v end
+        function RICH:GetFrameLevel() return self.level or 1 end
+        function RICH:SetFrameLevel(v) self.level = v end
+        function RICH:GetHighlightTexture() return nil end
+        function RICH:IsShown() return self.shown end
+        function RICH:IsVisible() return self.shown and (self.parent == nil or self.parent:IsVisible()) end
+        function RICH:SetShown(v)
+            local was = self.shown
+            self.shown = v and true or false
+            if was ~= self.shown then
+                for _, fn in ipairs(self.hooked[self.shown and "OnShow" or "OnHide"] or {}) do fn(self) end
+            end
+        end
+        function RICH:Show() self:SetShown(true) end
+        function RICH:Hide() self:SetShown(false) end
+        function RICH:GetID() return self.id or 0 end
+
+        local old = { CreateFrame = CreateFrame, UIParent = UIParent, InCombatLockdown = InCombatLockdown,
+            hooksecurefunc = hooksecurefunc, GetCVar = GetCVar, EventRegistry = EventRegistry,
+            C_ActionBar = C_ActionBar, invSlot = C_Container.ContainerIDToInventoryID,
+            free = C_Container.CalculateTotalNumberOfFreeBagSlots, PutKeyInKeyRing = PutKeyInKeyRing,
+            shown = ns.BankBuddyShown, toggle = ns.ToggleBankBuddy, keyring = ns.db.showKeyring,
+            bagIcon = ns.db.bagIcon, bankIcon = ns.db.bankIcon }
+        UIParent = Rich("Frame", "UIParent")
+        BagsBar = Rich("Frame", "BagsBar", UIParent)
+        BagsBar.level = 52
+        MainMenuBarBackpackButton = Rich("Button", "MainMenuBarBackpackButton", BagsBar)
+        ContainerFrameCombinedBags = Rich("Frame", "ContainerFrameCombinedBags", UIParent)
+        ContainerFrameCombinedBags.shown = false
+        local callbacks = {}
+        EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end }
+        C_ActionBar = { ShouldShowKeyring = function() return true end }
+        GetCVar = function(name) if name == "displayFreeBagSlots" then return "1" end end
+        C_Container.ContainerIDToInventoryID = function(bag) return 30 + bag end
+        C_Container.CalculateTotalNumberOfFreeBagSlots = function() return 7 end
+        hooksecurefunc = function(a, b, c) if type(a) == "string" then hooks[a] = b end end
+        ContainerFrame_SetFullScreenFrame = function() end
+        ContainerFrame_ClearFullScreenFrame = function() end
+        local keysPut = 0
+        PutKeyInKeyRing = function() keysPut = keysPut + 1 end
+        BB_BANKSHOWN = false
+        ns.BankBuddyShown = function() return BB_BANKSHOWN end
+        ns.ToggleBankBuddy = function() BB_BANKSHOWN = not BB_BANKSHOWN ns.RefreshBankButton() end
+        ns.db.showKeyring, ns.db.bagIcon, ns.db.bankIcon = false, nil, nil
+        CreateFrame = function(kind, name, parent, template) return Rich(kind, name, parent, template) end
+
+        -- in combat nothing is built and the game's bar stays; after the fight it is
+        InCombatLockdown = function() return true end
+        ns.RefreshWidget()
+        assert(not made.BagBuddyBagBar and BagsBar:GetParent() == UIParent, "nothing is built in combat")
+        InCombatLockdown = function() return false end
+        local events
+        for _, f in ipairs(EVENT_FRAMES) do
+            if f.events.CVAR_UPDATE and f.events.PLAYER_UPDATE_RESTING then events = f end
+        end
+        assert(events, "the widget's events")
+        events.scripts.OnEvent(events, "PLAYER_REGEN_ENABLED")
+        local bar, bag, bank, keys = made.BagBuddyBagBar, made.BagBuddyBagButton, made.BagBuddyBankButton, made.BagBuddyKeyringButton
+        assert(bar and bag and bank and keys, "the bar and its buttons")
+        assert(not BagsBar:IsVisible() and BagsBar:GetParent() ~= UIParent, "the game's bar is away")
+
+        -- Bag Buddy's bag: the game's secure click on its hidden backpack, nothing of that button touched
+        assert(bag.template == "SecureActionButtonTemplate" and bag.parent == UIParent, "a secure button, not in our bar")
+        assert(bag.attributes.type == "click" and bag.attributes.clickbutton == MainMenuBarBackpackButton)
+        assert(bag.attributes.useOnKeyDown == false)
+        assert(MainMenuBarBackpackButton.calls == 0 and not next(MainMenuBarBackpackButton.hooked), "the game's backpack untouched")
+        assert(bag.points[1][2] == BagsBar, "on the game's bar's corner (Edit Mode moves it)")
+        assert(bag.icon:GetTexture() == ns.UI.BACKPACK and bag.free:GetText() == "(7)")
+        assert(bank.icon:GetTexture():find("bankbuddy"), "Bank Buddy's own picture")
+        ns.db.bagIcon = "Interface\\\\Icons\\\\X"
+        ns.RefreshBarIcons()
+        assert(bag.icon:GetTexture() == "Interface\\\\Icons\\\\X", "the icon you picked")
+
+        -- the buttons in order: bank, four bags, the reagent bag, the keyring at the left end
+        assert(bank.points[1][2] == bag, "Bank Buddy next to Bag Buddy")
+        assert(bar.left == keys and keys.points[1][2] ~= bank, "the keyring at the end")
+
+        -- every light from its own window: the bags open light only Bag Buddy's bag
+        assert(not bag.lit:IsShown() and not bank.lit:IsShown())
+        ContainerFrameCombinedBags:Show()
+        assert(bag.lit:IsShown() and not bank.lit:IsShown(), "opening the bags lights only the bag")
+        bank.scripts.OnClick(bank)
+        assert(BB_BANKSHOWN and bank.lit:IsShown() and bag.lit:IsShown())
+        ContainerFrameCombinedBags:Hide()
+        assert(not bag.lit:IsShown() and bank.lit:IsShown(), "closing the bags leaves Bank Buddy lit")
+        bank.scripts.OnClick(bank)
+        assert(not bank.lit:IsShown())
+
+        -- the keyring: a click shows the keys (hidden at first), a key on the cursor goes in
+        assert(not ns.KeyringShown() and not keys.lit:IsShown())
+        keys.scripts.OnClick(keys)
+        assert(ns.KeyringShown() and keys.lit:IsShown(), "shown")
+        local hasItem = CursorHasItem
+        CursorHasItem = function() return true end
+        keys.scripts.OnClick(keys)
+        CursorHasItem = hasItem
+        assert(keysPut == 1 and ns.KeyringShown(), "a key put in, the keys still shown")
+        keys.scripts.OnClick(keys)
+        assert(not ns.KeyringShown() and not keys.lit:IsShown())
+
+        -- Edit Mode: the game's bar back to be moved, ours away; and away again after
+        callbacks["EditMode.Enter"]()
+        assert(BagsBar:GetParent() == UIParent and not bar:IsShown() and not bag:IsShown())
+        callbacks["EditMode.Exit"]()
+        assert(BagsBar:GetParent() ~= UIParent and bar:IsShown() and bag:IsShown())
+        -- the world map filling the screen hands the game's bar back to UIParent: away again
+        assert(hooks.ContainerFrame_ClearFullScreenFrame, "hooked")
+        BagsBar:SetParent(UIParent)
+        hooks.ContainerFrame_ClearFullScreenFrame()
+        assert(BagsBar:GetParent() ~= UIParent, "away again")
+
+        CreateFrame, UIParent, InCombatLockdown, hooksecurefunc, GetCVar = old.CreateFrame, old.UIParent,
+            old.InCombatLockdown, old.hooksecurefunc, old.GetCVar
+        EventRegistry, C_ActionBar, PutKeyInKeyRing = old.EventRegistry, old.C_ActionBar, old.PutKeyInKeyRing
+        C_Container.ContainerIDToInventoryID, C_Container.CalculateTotalNumberOfFreeBagSlots = old.invSlot, old.free
+        ns.BankBuddyShown, ns.ToggleBankBuddy = old.shown, old.toggle
+        ns.db.showKeyring, ns.db.bagIcon, ns.db.bankIcon = old.keyring, old.bagIcon, old.bankIcon
+        BagsBar, MainMenuBarBackpackButton, ContainerFrameCombinedBags = nil, nil, nil
+        ContainerFrame_SetFullScreenFrame, ContainerFrame_ClearFullScreenFrame = nil, nil
+    """)
+    print("ok bag bar: our own, the game's away, each light from its own window")
     # a list's row dragged onto another list's slot: items to either slot, categories to the category one
     a = ns.NewPocket("stash", "Source")
     b = ns.NewPocket("stash", "Target")
@@ -3613,11 +3771,11 @@ def main():
     """)
     # under the bags: the reagent bag, the key bag under it (beside it when both fit a row), the bag slots
     def parts(r, k, n):
-        lst, h = ns.BagSections(r, k, n)
+        lst, h = ns.BagSections(r, k)
         return [(p.kind, p.top, p.height, p.cols, bool(p.right)) for p in lst.values()], h
     assert parts(4, 4, 0) == ([("reagent", 0, 37, 4, False), ("keys", 0, 37, 4, True)], 37), parts(4, 4, 0)
     assert parts(14, 4, 0) == ([("reagent", 0, 79, 10, False), ("keys", 89, 37, 10, False)], 126), parts(14, 4, 0)
-    assert parts(0, 8, 5) == ([("keys", 0, 37, 10, False), ("slots", 47, 48, 10, False)], 95), parts(0, 8, 5)
+    assert parts(0, 8, 0) == ([("keys", 0, 37, 10, False)], 37), parts(0, 8, 0)
     assert parts(0, 0, 0) == ([], 0)
     # from the top left: 12 slots the game laid bottom right (two on the upper row, right) move so the
     # first in reading order is top left and the short row is the bottom one
