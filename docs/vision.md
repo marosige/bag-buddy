@@ -53,6 +53,9 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
 
 ## Packing and order
 - Two orders: what you need (top left) and what you do not (bottom right). Your own category order.
+- Where (owner, 0.1.376): Bank Buddy's **Packing** tab, after the lists' kinds, at the bank and away:
+  the loadout, its free space, the bag slots for each consumable group and the category order. Not in
+  the Bag Buddy window; the same for all your characters.
 - Consumables (potions, food, drink): the best you have, in N slots (1, 2, 3, 4, any).
 - Loadouts (Questing, Dungeons & Raids, Crafting): Questing and Dungeons & Raids have a free-space
   target, a percentage of ordinary bag slots, for Pack Bags; Crafting has no such target. The target

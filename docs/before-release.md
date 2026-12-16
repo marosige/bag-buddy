@@ -158,6 +158,14 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   at the bank. Verify the free count is actually empty slots; the hover separately shows the possible
   total after vendor sales. While a safe inventory operation runs, Pack Bags must be disabled and
   become available again after it stops.
+- Packing (0.1.376): the Bag Buddy window has only Clean Up and Settings tabs, and Settings has no
+  loadout, amount or category order rows. In Bank Buddy, at the bank and away, the Packing tab sits
+  after Sell with the bag picture; on the Home screen its gold row is level with it. Open it: the
+  intro card is gold, no eye or "+", and no item in the bags or bank gets a list ring. Each row's
+  label sits above its dropdown, nothing is cut, "Sleeping bag, campfire, camp, gathering tools"
+  wraps. Pick Crafting: the free space row goes; pick Questing: it comes back. Change an amount
+  and check that Pack Bags follows it; "Change" opens the Category Order window. The bank's own
+  page tabs still hang under the Packing tab, inside the screen.
 - Away from a bank, click the eyed bank icon beside the backpack. The saved bank opens with the
   right-hand lists, no Pack Bags button and no way to pick up a saved item. Edit a list, close and
   reopen the view and check that the edit persists. Right-click a remembered item to put it on a

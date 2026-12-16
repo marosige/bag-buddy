@@ -82,7 +82,8 @@ Keep the mode, bag layout, item marks, tooltip advice, widget, minimap button
 and reversible game-setting requests global because they affect several views or the whole addon.
 The free-slot counters (bag window and Bank Buddy, one look for both) and the two windows' position
 Resets are the owner's explicit exceptions (0.1.368-371).
-Keep loadout amounts and category order on Packing. Bank preview and list marks use the bank's eyes;
+Keep loadout amounts and category order on Bank Buddy's Packing tab (0.1.376: after the lists' kinds,
+not in the Bag Buddy window; the rows stack label over control in the narrow column). Bank preview and list marks use the bank's eyes;
 the bag slots and the keyring are on Bag Buddy's bag bar, with no setting; there is no bag menu or
 header strip (0.1.368). Settings > Windows puts a moved bag window back. Their saved values are unchanged. Vendor
 selling and auction options live only in their companion windows; no duplicate global controls.

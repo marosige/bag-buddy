@@ -2833,7 +2833,6 @@ def main():
     assert any(e.kind == "room" and e.section == 3 for e in lst.values()), "least valuable things last"
     ns.SetKept(2589, True)
     ns.OpenSettings()
-    ns.OpenPacking()
     p = ns.NewPocket("hoard")
     ns.PocketAdd(p, 2589)
     ns.pocketKind = "hoard"
@@ -2864,6 +2863,56 @@ def main():
     ns.OpenBankBuddy()
     ns.ShowPocketKind("hoard")
     ns.ShowPocketKind("stash")   # (the Carry lists mirrored there)
+    # (0.1.376) Packing is Bank Buddy's tab beside the lists, out of the Bag Buddy window
+    g.BB_PACKING_NS = ns
+    lua.execute("""
+        local ns = BB_PACKING_NS
+        local function up(fn, name)
+            for i = 1, 200 do
+                local n, v = debug.getupvalue(fn, i)
+                if n == name then return v, i end
+                if not n then return end
+            end
+        end
+        for _, t in ipairs(up(ns.AddTabs, "TABS")) do assert(t.key ~= "packing", "no Packing tab in the Bag Buddy window") end
+        local pages = up(up(up(ns.OpenSettings, "OpenPage"), "Create"), "PAGES")
+        assert(pages.packing == nil, "the Settings window has no Packing page")
+        for _, section in ipairs(pages.settings.sections) do
+            for _, key in ipairs(section.keys) do
+                assert(key ~= "packFor" and key ~= "order" and not key:find("^amount:"), "no packing rows in Settings: " .. key)
+            end
+        end
+        ns.db.showPocketItems = true
+        assert(ns.pocketKind == "stash", "the Bank lists mark their items")
+        local stacked, keys = ns.UI.Stack, nil
+        local _, viewIndex = up(ns.PackingPage, "view")
+        debug.setupvalue(ns.PackingPage, viewIndex, "quest")
+        ns.UI.Stack = function(content, frames)
+            if content.bagBuddyPackingProbe == nil and frames[2] and frames[2].key then
+                keys = {}
+                for _, f in ipairs(frames) do if f.key then table.insert(keys, f.key) end end
+            end
+            return stacked(content, frames)
+        end
+        ns.OpenPacking()
+        local panels = up(ns.RefreshPockets, "panels")
+        assert(#panels > 0, "Bank Buddy has a pockets panel")
+        for _, panel in ipairs(panels) do
+            assert(panel.kind == "packing" and panel.packing, "Packing opens in every pockets panel")
+            assert(panel.packing.height > 1, "the Packing page has a height for the list")
+            assert(#panel.tabs == #ns.POCKET_KINDS + 2, "Home, the kinds, then Packing")
+        end
+        assert(ns.pocketKind == nil, "Packing marks no items")
+        assert(keys and keys[1] == "packFor" and keys[2] == "free" and keys[#keys] == "order"
+            and #keys == 12, "Questing: loadout, free space, nine amounts, order")
+        debug.setupvalue(ns.PackingPage, viewIndex, "craft")
+        keys = nil
+        ns.RefreshPockets()
+        assert(keys and keys[1] == "packFor" and keys[2] == "amount:food" and #keys == 11,
+            "Crafting has no free space row")
+        ns.UI.Stack = stacked
+        debug.setupvalue(ns.PackingPage, viewIndex, nil)
+    """)
     ns.ShowPocketKind(None)
     lua.execute("CreateFrame = BB_CREATE")
     opts = [(o.label, o.money) for o in ns.SellOptions().values()]

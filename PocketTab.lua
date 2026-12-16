@@ -1080,6 +1080,21 @@ end
 
 local HOME_ABOUT = "Tell Bag Buddy where things go, item by item or a whole category. Without a list, Bag Buddy decides by itself."
 
+-- (owner, 0.1.376: out of the Bag Buddy window, into the hub) Packing: a tab after the kinds, not a
+-- kind of list; its page is Options.lua's ns.PackingPage
+local PACKING = { key = "packing", plural = "Packing", icon = "Interface\\Icons\\INV_Misc_Bag_10",
+    about = "What Pack Bags carries for each loadout, the same for all your characters." }
+
+-- a tab's or row's picture: a kind's, the home screen's, or an entry's own icon
+local function Picture(tex, entry, plain)
+    local kind = entry and entry.key and ns.POCKET_KIND[entry.key] and entry.key or nil
+    ns.SetPocketIcon(tex, kind, plain)
+    if entry and entry.icon then
+        tex:SetTexture(entry.icon)
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+end
+
 -- the intro at the top: icon, name, the line under it (wrapped, never cut)
 local function SetIntro(window, kind, name, about)
     local intro = window.intro
@@ -1089,7 +1104,7 @@ local function SetIntro(window, kind, name, about)
     -- (owner, 0.1.257: the Coffers' line is shorter, the page jumped) as tall as the longest line of
     -- any kind and of the home screen, the same height on every tab
     local aboutH = 0
-    local texts = { HOME_ABOUT }
+    local texts = { HOME_ABOUT, PACKING.about }
     for _, entry in ipairs(ns.POCKET_KINDS) do table.insert(texts, entry.about) end
     for _, text in ipairs(texts) do
         intro.about:SetText(text)
@@ -1162,7 +1177,8 @@ end
 local function KindRow(window, entry)
     local beside = window.tabsOn ~= nil
     local row = ns.UI.Row(beside and window or window.content, 50)
-    local c = entry.key and ns.POCKET_KIND[entry.key].color or GOLD
+    local k = entry.key and ns.POCKET_KIND[entry.key]
+    local c = k and k.color or GOLD
     if beside then
         row:SetFrameLevel(window:GetFrameLevel() + 20)
         Ribbon(row, c)
@@ -1171,7 +1187,7 @@ local function KindRow(window, entry)
         row.icon:SetSize(28, 28)
         row.icon:SetPoint("TOPLEFT", 8, -6)
         row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        ns.SetPocketIcon(row.icon, entry.key)
+        Picture(row.icon, entry)
     end
     row.name = ns.UI.Text(row, "GameFontNormal")
     if beside then
@@ -1179,7 +1195,7 @@ local function KindRow(window, entry)
     else
         row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     end
-    row.name:SetText(entry.key and ns.PocketKindText(entry.key, entry.plural) or ("|cffffd100" .. entry.plural .. "|r"))
+    row.name:SetText(k and ns.PocketKindText(entry.key, entry.plural) or ("|cffffd100" .. entry.plural .. "|r"))
     row.count = ns.UI.Text(row, "GameFontDisableSmall")
     row.count:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
     row.about = ns.UI.Text(row, "GameFontHighlightSmall")
@@ -1199,8 +1215,22 @@ end
 -- (owner, 0.1.288: "Home", as tall as the kinds, a short line) the home tab's own row
 local HOME_ROW = { plural = "Home", about = "Lists tell Bag Buddy what to do with an item, or a whole category. Pick a kind." }
 
+-- a home screen row level with its tab, from the list's left edge up to the tab
+local function Beside(window, row, tab, width)
+    local left, tabLeft = tonumber((window.content:GetLeft())), tonumber((tab:GetLeft()))
+    local w = (left and tabLeft) and (tabLeft - left) or (width + 24)
+    row:SetWidth(w)
+    row.about:SetWidth(w - 20)
+    local textH = 14 + (tonumber((row.name:GetStringHeight())) or 14) + 3 + (tonumber((row.about:GetStringHeight())) or 12)
+    row:SetHeight(math.max((tonumber((tab:GetHeight())) or 50) - 4, textH))
+    row:ClearAllPoints()
+    row:SetPoint("RIGHT", tab, "LEFT", 2, 0)
+    row:Show()
+end
+
 local function Home(window)
     SetIntro(window, nil, "|cffffd100Home|r", HOME_ABOUT)
+    if window.packing then window.packing:Hide() end
     window.intro.eye:Hide()
     local frames = { window.intro }
     window.kindRows = window.kindRows or {}
@@ -1219,16 +1249,7 @@ local function Home(window)
         row.count:SetText(items > 0 and string.format("%d in %d", items, pockets) or "empty")
         local tab = window.tabsOn and window.tabs[i + 1]
         if tab then
-            -- level with its tab, from the list's left edge up to the tab
-            local left, tabLeft = tonumber((window.content:GetLeft())), tonumber((tab:GetLeft()))
-            local w = (left and tabLeft) and (tabLeft - left) or (width + 24)
-            row:SetWidth(w)
-            row.about:SetWidth(w - 20)
-            local textH = 14 + (tonumber((row.name:GetStringHeight())) or 14) + 3 + (tonumber((row.about:GetStringHeight())) or 12)
-            row:SetHeight(math.max((tonumber((tab:GetHeight())) or 50) - 4, textH))
-            row:ClearAllPoints()
-            row:SetPoint("RIGHT", tab, "LEFT", 2, 0)
-            row:Show()
+            Beside(window, row, tab, width)
         else
             row.about:SetWidth(width - 52)
             row.height = math.max(44, 10 + (tonumber((row.name:GetStringHeight())) or 14) + 3
@@ -1249,42 +1270,23 @@ local function Home(window)
         local row = window.homeRow or KindRow(window, HOME_ROW)
         window.homeRow = row
         row.count:SetText("")
-        local left, tabLeft = tonumber((window.content:GetLeft())), tonumber((home:GetLeft()))
-        local w = (left and tabLeft) and (tabLeft - left) or (width + 24)
-        row:SetWidth(w)
-        row.about:SetWidth(w - 20)
-        local textH = 14 + (tonumber((row.name:GetStringHeight())) or 14) + 3 + (tonumber((row.about:GetStringHeight())) or 12)
-        row:SetHeight(math.max((tonumber((home:GetHeight())) or 50) - 4, textH))
-        row:ClearAllPoints()
-        row:SetPoint("RIGHT", home, "LEFT", 2, 0)
-        row:Show()
+        Beside(window, row, home, width)
+    end
+    -- Packing's row, level with its tab after the kinds
+    local packTab = window.tabsOn and window.tabs[#ns.POCKET_KINDS + 2]
+    if packTab then
+        local row = window.packRow or KindRow(window, PACKING)
+        window.packRow = row
+        row.count:SetText("")
+        Beside(window, row, packTab, width)
     end
     ns.UI.Stack(window.content, frames)
     if window.intro.new then window.intro.new:Hide() end
 end
 
-Refresh = function(window)
-    if not window:IsVisible() then return end
-    local kind = window.kind
-    if window.pocketLastKind ~= kind or window.pocketLastOwner ~= window.characterKey then
-        window.pocketEpoch = (window.pocketEpoch or 0) + 1
-        window.pocketLastKind, window.pocketLastOwner = kind, window.characterKey
-    end
-    if window.tabsOn then
-        ns.SetPocketKind((not window.characterKey or window.characterKey == ns.CharKey()) and kind or nil)
-    end
-    for _, tab in ipairs(window.tabs) do tab:Paint() end
-    if not kind then return Home(window) end
-    for _, row in ipairs(window.kindRows or {}) do row:Hide() end
-    window.intro.eye:Show()
-    window.intro.eye:Paint()
-    local k = ns.POCKET_KIND[kind]
-
-    local frames = {}
-    SetIntro(window, kind, ns.PocketKindText(kind, k.plural), k.about)
-    if window.homeRow then window.homeRow:Hide() end
-    -- (owner, 0.1.287-288) at the top, a card in the kind's colour with its line inside: the game's
-    -- tooltip frame, its border and a light from the top in the colour (else a framed ribbon)
+-- (owner, 0.1.287-288) at the top, a card in the colour with the line inside: the game's tooltip
+-- frame, its border and a light from the top in the colour (else a framed ribbon)
+local function Card(window, c)
     local intro = window.intro
     if intro.card == nil then
         local ok, card = pcall(CreateFrame, "Frame", nil, intro, "TooltipBackdropTemplate")
@@ -1298,10 +1300,9 @@ Refresh = function(window)
             intro.card = card
         else
             intro.card = false
-            intro.box = Ribbon(intro, k.color, true)
+            intro.box = Ribbon(intro, c, true)
         end
     end
-    local c = k.color
     if intro.card then
         local card = intro.card
         if card.NineSlice.SetCenterColor then card.NineSlice:SetCenterColor(c[1] * 0.12, c[2] * 0.12, c[3] * 0.12, 0.95) end
@@ -1316,6 +1317,53 @@ Refresh = function(window)
     else
         intro.box.Paint(c)
     end
+end
+
+-- Packing (0.1.376): the intro in gold, then the page; no eye, no new list
+local function Packing(window)
+    SetIntro(window, nil, "|cffffd100" .. PACKING.plural .. "|r", PACKING.about)
+    Picture(window.intro.icon, PACKING)
+    window.intro.eye:Hide()
+    if window.intro.new then window.intro.new:Hide() end
+    Card(window, GOLD)
+    window.headers:HideFrom(1)
+    window.rows:HideFrom(1)
+    window.drops:HideFrom(1)
+    window.recips:HideFrom(1)
+    local page = window.packing
+    if not page then
+        page = ns.PackingPage(window.content, function() Refresh(window) end)
+        window.packing = page
+    end
+    page:Refresh(ListWidth(window))
+    ns.UI.Stack(window.content, { window.intro, page })
+end
+
+Refresh = function(window)
+    if not window:IsVisible() then return end
+    local kind = window.kind
+    if window.pocketLastKind ~= kind or window.pocketLastOwner ~= window.characterKey then
+        window.pocketEpoch = (window.pocketEpoch or 0) + 1
+        window.pocketLastKind, window.pocketLastOwner = kind, window.characterKey
+    end
+    if window.tabsOn then
+        local marked = kind ~= PACKING.key and kind or nil   -- (Packing marks no items)
+        ns.SetPocketKind((not window.characterKey or window.characterKey == ns.CharKey()) and marked or nil)
+    end
+    for _, tab in ipairs(window.tabs) do tab:Paint() end
+    if not kind then return Home(window) end
+    for _, row in ipairs(window.kindRows or {}) do row:Hide() end
+    if window.homeRow then window.homeRow:Hide() end
+    if window.packRow then window.packRow:Hide() end
+    if kind == PACKING.key then return Packing(window) end
+    if window.packing then window.packing:Hide() end
+    window.intro.eye:Show()
+    window.intro.eye:Paint()
+    local k = ns.POCKET_KIND[kind]
+
+    local frames = {}
+    SetIntro(window, kind, ns.PocketKindText(kind, k.plural), k.about)
+    Card(window, k.color)
     table.insert(frames, window.intro)
 
     local nh, nr, nd, nt = 0, 0, 0, 0
@@ -1447,14 +1495,15 @@ local HOME_TAB = { key = "home", plural = "Home",
 -- look says which is open: owner, 0.1.247, no colour bar)
 local function SideTab(f, parent, entry)
     local kind = entry ~= HOME_TAB and entry.key or nil   -- (the home tab: no kind)
-    local title = kind and ns.PocketKindText(kind, entry.plural) or ("|cffffd100" .. entry.plural .. "|r")
+    local isKind = kind and ns.POCKET_KIND[kind] ~= nil   -- (Packing: a tab, not a kind)
+    local title = isKind and ns.PocketKindText(kind, entry.plural) or ("|cffffd100" .. entry.plural .. "|r")
     local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
     if ok and tab and tab.Icon then
         -- (owner, 0.1.290: big looked bad) the picture small, on black; only the rim in the kind's
         -- colour (the game's art, tinted), and the selected glow in it; the home tab keeps the gold
         tab.Icon:SetSize(30, 30)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        ns.SetPocketIcon(tab.Icon, kind, true)
+        Picture(tab.Icon, entry, true)
         local k = kind and ns.POCKET_KIND[kind]
         local black = tab:CreateTexture(nil, "BORDER")
         if tab.Mask and black.AddMaskTexture then
@@ -1487,7 +1536,7 @@ local function SideTab(f, parent, entry)
         tab = CreateFrame("Button", nil, parent)
         tab:SetSize(34, 34)
         tab:SetNormalTexture(ns.POCKET_SACK)
-        ns.SetPocketIcon(tab:GetNormalTexture(), kind)
+        Picture(tab:GetNormalTexture(), entry)
         tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         tab:SetScript("OnClick", function()
             f.kind = f.kind ~= kind and kind or nil
@@ -1535,9 +1584,10 @@ function ns.PocketPanel(f, narrow, tabsOn)
     end)
     f.tabs = {}
     local above
-    -- the home screen's tab first (owner, 0.1.253), then the kinds
+    -- the home screen's tab first (owner, 0.1.253), then the kinds, then Packing (0.1.376)
     local list = { HOME_TAB }
     for _, entry in ipairs(ns.POCKET_KINDS) do table.insert(list, entry) end
+    table.insert(list, PACKING)
     for i, entry in ipairs(list) do
         local tab = SideTab(f, tabsOn, entry)
         if above then
