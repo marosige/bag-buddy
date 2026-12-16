@@ -666,7 +666,18 @@ function UI.PickIcon(anchor, title, extras, current, done)
     p.extraIcons = list
     picker.provider, picker.current, picker.done = p, current, done
     picker.BorderBox.EditBoxHeaderText:SetText(title)
+    -- (owner, 0.1.355: right of the bag window it ran off the screen) on the side with room
     picker:ClearAllPoints()
-    picker:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 0, 0)
+    picker:SetClampedToScreen(true)
+    local scale = (tonumber((anchor:GetEffectiveScale())) or 1) / (tonumber((UIParent:GetEffectiveScale())) or 1)
+    local right = (tonumber((anchor:GetRight())) or 0) * scale
+    local left = (tonumber((anchor:GetLeft())) or 0) * scale
+    local width = tonumber((picker:GetWidth())) or 525
+    local screen = tonumber((UIParent:GetWidth())) or 1920
+    if screen - right >= width or left < width and screen - right > left then
+        picker:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 0, 0)
+    else
+        picker:SetPoint("TOPRIGHT", anchor, "TOPLEFT", 0, 0)
+    end
     picker:Show()
 end
