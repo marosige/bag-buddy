@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="BAGBUDDY_BANKBUDDY" header="BAGBUDDY" category="ADDONS">
+		BagBuddy_ToggleBankBuddy()
+	</Binding>
+</Bindings>

@@ -305,6 +305,13 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   it, then open the bank: the live one follows. Settings > Windows > "Bank Buddy window" > Reset:
   the bank opens where the game puts it again, the saved view in the middle. Nothing jumps while
   dragging, also when an item is looted meanwhile.
+- Keys (0.1.374, after a full game restart: Bindings.xml is new): B opens Bag Buddy, Shift-B opens
+  and closes Bank Buddy (at the bank it closes the bank), the vault button's tooltip says
+  "(Shift-B)". One chat line says Shift-B opens Bank Buddy, then not again. Key Bindings > AddOns >
+  Bag Buddy has "Bank Buddy". Give Shift-B something else there: Shift-B does that, one line says
+  so; give Bank Buddy its own key: that key opens it and Shift-B is the game's again. Turn Bag Buddy
+  off or to Sidekick and reload: Shift-B does what it did before, nothing saved changed. In combat
+  nothing errors; a change made then applies after the fight.
 - The bar's pictures (0.1.373, after a full game restart): left of Bag Buddy's brown backpack,
   Bank Buddy's grey vault door; both centred in their slots on the dark slot background, nothing
   touching the frame, the same size as the bag slots beside them. Pick a game icon for either one:

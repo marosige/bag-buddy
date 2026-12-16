@@ -3764,6 +3764,76 @@ def main():
         ContainerFrame_SetFullScreenFrame, ContainerFrame_ClearFullScreenFrame = nil, nil
     """)
     print("ok bag bar: our own, the game's away, each light from its own window")
+    # (owner, 0.1.374) B opens Bag Buddy, Shift-B Bank Buddy: overrides only on free keys or the game's
+    # bag commands, never on a key the player gave something else; the saved bindings never change
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local p = ns.KeyPlan("OPENALLBAGS", "TOGGLEBACKPACK", nil)
+        assert(p.b == "game" and p.bank == "ours", "the game's bag commands: B opens our bag, Shift-B is ours")
+        p = ns.KeyPlan("", nil, nil)
+        assert(p.b == "ours" and p.bank == "ours", "free keys")
+        p = ns.KeyPlan("TOGGLEWORLDMAP", "MACRO Mount", nil)
+        assert(p.b == "theirs" and p.bTaken == "TOGGLEWORLDMAP" and p.bank == "theirs" and p.shiftTaken == "MACRO Mount")
+        p = ns.KeyPlan("OPENALLBAGS", "TOGGLEBACKPACK", "CTRL-B")
+        assert(p.bank == "own", "the player's own key for Bank Buddy wins")
+        assert(BINDING_NAME_BAGBUDDY_BANKBUDDY == "Bank Buddy" and BINDING_HEADER_BAGBUDDY == "Bag Buddy")
+
+        local saved = { B = "OPENALLBAGS", ["SHIFT-B"] = "TOGGLEBACKPACK" }
+        local over, set, cleared, combat = {}, 0, 0, false
+        local old = { GetBindingAction, GetBindingKey, GetBindingText, SetOverrideBinding, SetOverrideBindingClick,
+            ClearOverrideBindings, InCombatLockdown, ns.Print, ns.db.keyNote, ns.ToggleBankBuddy }
+        GetBindingAction = function(key, checkOverride) return saved[key] or "" end
+        GetBindingKey = function(command) for k, a in pairs(saved) do if a == command then return k end end end
+        GetBindingText = function(key) return (key:gsub("SHIFT%-", "Shift-")) end
+        SetOverrideBinding = function(_, _, key, command) set = set + 1 over[key] = command end
+        SetOverrideBindingClick = function(_, _, key, button) set = set + 1 over[key] = "CLICK " .. button end
+        ClearOverrideBindings = function() cleared = cleared + 1 over = {} end
+        InCombatLockdown = function() return combat end
+        local printed = {}
+        ns.Print = function(msg) printed[#printed + 1] = msg end
+        ns.db.keyNote = nil
+        local events
+        for _, f in ipairs(EVENT_FRAMES) do if f.events.UPDATE_BINDINGS then events = f end end
+        assert(events, "the keys listen to binding changes")
+        local function Fire(e) events.scripts.OnEvent(events, e) end
+
+        Fire("PLAYER_ENTERING_WORLD")
+        assert(over["SHIFT-B"] == "BAGBUDDY_BANKBUDDY" and over.B == nil, "Shift-B for Bank Buddy, B left to the game's bags")
+        assert(saved["SHIFT-B"] == "TOGGLEBACKPACK", "the saved binding untouched")
+        assert(#printed == 1 and printed[1]:find("Shift%-B opens Bank Buddy"), "said once")
+        assert(ns.BagBuddyKey() == "B" and ns.BankBuddyKey() == "Shift-B", "the tooltips name the keys")
+        local n = set
+        Fire("UPDATE_BINDINGS")
+        assert(set == n, "nothing set again while nothing changed (our own override fires it too)")
+        -- the player gives Shift-B a macro: ours goes, they are told once, the next login says nothing
+        saved["SHIFT-B"] = "MACRO Mount"
+        Fire("UPDATE_BINDINGS")
+        assert(over["SHIFT-B"] == nil and #printed == 2 and printed[2]:find("Key Bindings > AddOns > Bag Buddy"))
+        assert(ns.BankBuddyKey() == nil)
+        Fire("UPDATE_BINDINGS")
+        assert(#printed == 2)
+        -- their own key for Bank Buddy: no override, the tooltip names theirs
+        saved["CTRL-B"] = "BAGBUDDY_BANKBUDDY"
+        Fire("UPDATE_BINDINGS")
+        assert(next(over) == nil and ns.BankBuddyKey() == "CTRL-B")
+        -- B free: our secure bag button takes it; in combat it waits for the end of the fight
+        saved.B, saved["CTRL-B"], saved["SHIFT-B"] = nil, nil, nil
+        combat = true
+        Fire("UPDATE_BINDINGS")
+        assert(next(over) == nil, "nothing set in combat")
+        combat = false
+        Fire("PLAYER_REGEN_ENABLED")
+        assert(over.B == "CLICK BagBuddyBagButton" and over["SHIFT-B"] == "BAGBUDDY_BANKBUDDY")
+        -- the binding's code reaches Bank Buddy
+        local toggled = 0
+        ns.ToggleBankBuddy = function() toggled = toggled + 1 end
+        BagBuddy_ToggleBankBuddy()
+        assert(toggled == 1)
+
+        GetBindingAction, GetBindingKey, GetBindingText, SetOverrideBinding, SetOverrideBindingClick,
+            ClearOverrideBindings, InCombatLockdown, ns.Print, ns.db.keyNote, ns.ToggleBankBuddy = table.unpack(old, 1, 10)
+    """)
+    print("ok keys: B and Shift-B without touching the saved bindings")
     # (owner, 0.1.369) free slots: the bag window counts your bags, Bank Buddy your own bank's bought
     # tabs only (never the warband bank), live at the bank, grey as last seen, nothing when unknown
     lua.execute("""

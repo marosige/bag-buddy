@@ -765,11 +765,6 @@ local function Tip(self, title, key, line)
     GameTooltip:Show()
 end
 
-local function BindingText(command)
-    local key = GetBindingKey and GetBindingKey(command)
-    return key and (GetBindingText and GetBindingText(key) or key) or nil
-end
-
 -- the free slots on Bag Buddy's bag, as the game's backpack shows them (its "Show free bag space")
 local function FreeCount()
     if not bagButton then return end
@@ -794,7 +789,7 @@ local function BagBuddyButton()
     b:SetScript("OnReceiveDrag", function() if CursorHasItem() and PutItemInBackpack then PutItemInBackpack() end end)
     b:SetScript("OnEnter", function(self)
         local free = C_Container.CalculateTotalNumberOfFreeBagSlots and C_Container.CalculateTotalNumberOfFreeBagSlots()
-        Tip(self, "Bag Buddy", BindingText("TOGGLEBACKPACK"),
+        Tip(self, "Bag Buddy", ns.BagBuddyKey and ns.BagBuddyKey() or nil,
             free and string.format(_G.NUM_FREE_SLOTS or "%d free slots", free) or nil)
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1278,6 +1273,92 @@ local PLACES = {
     BANKFRAME_OPENED = "bank", BANKFRAME_CLOSED = false, MERCHANT_SHOW = "vendor", MERCHANT_CLOSED = false,
     MAIL_SHOW = "mail", MAIL_CLOSED = false, AUCTION_HOUSE_SHOW = "auction", AUCTION_HOUSE_CLOSED = false,
 }
+
+---------------------------------------------------------------------------
+-- Keys (owner, 0.1.374: B opens Bag Buddy, Shift-B Bank Buddy). Bindings.xml gives Bank Buddy a line
+-- in the game's Key Bindings (AddOns > Bag Buddy). The player's saved bindings are never changed: a
+-- key that is free or holds the game's bag command gets an override of ours (not saved, gone with
+-- Bag Buddy); a key the player gave something else stays theirs, said once in chat.
+---------------------------------------------------------------------------
+
+local BAG_COMMANDS = { OPENALLBAGS = true, TOGGLEBACKPACK = true }
+local BANK_COMMAND = "BAGBUDDY_BANKBUDDY"
+_G.BINDING_HEADER_BAGBUDDY = "Bag Buddy"
+_G.BINDING_NAME_BAGBUDDY_BANKBUDDY = "Bank Buddy"
+function BagBuddy_ToggleBankBuddy() if ns.ToggleBankBuddy then ns.ToggleBankBuddy() end end
+
+-- pure: b, shiftB = what the saved bindings do with B and Shift-B ("" or nil: nothing), own = the
+-- player's own key for Bank Buddy. b: "game" (the game's bag command opens Bag Buddy's bag), "ours"
+-- (free: our override), "theirs"; bank: "own", "ours" (free or a bag command), "theirs"
+function ns.KeyPlan(b, shiftB, own)
+    local plan = {}
+    local bFree = (b or "") == ""
+    local shiftFree = (shiftB or "") == ""
+    plan.b = BAG_COMMANDS[b or ""] and "game" or (bFree and "ours" or "theirs")
+    plan.bank = own and "own" or ((shiftFree or BAG_COMMANDS[shiftB]) and "ours" or "theirs")
+    plan.bTaken, plan.shiftTaken = plan.b == "theirs" and b or nil, plan.bank == "theirs" and shiftB or nil
+    return plan
+end
+
+local keyOwner, keyPlan, keysWaiting
+
+local function ActionName(action)
+    return (GetBindingName and GetBindingName(action)) or _G["BINDING_NAME_" .. action] or action
+end
+
+local function KeyNote(plan)
+    if plan.bank == "theirs" then
+        return string.format("Shift-B is \"%s\" in your key bindings, so it stays that. Give Bank Buddy a key in Key Bindings > AddOns > Bag Buddy.",
+            ActionName(plan.shiftTaken))
+    elseif plan.bank == "ours" then
+        return "Shift-B opens Bank Buddy. Your saved key bindings stay as they are."
+    end
+end
+
+local function ApplyKeys()
+    if not (ns.Full() and SetOverrideBinding and GetBindingAction) then return end
+    if InCombatLockdown() then keysWaiting = true return end
+    keysWaiting = false
+    local own = GetBindingKey and GetBindingKey(BANK_COMMAND) or nil
+    local plan = ns.KeyPlan(GetBindingAction("B"), GetBindingAction("SHIFT-B"), own)
+    plan.sig = table.concat({ plan.b, plan.bank, plan.bTaken or "", plan.shiftTaken or "" }, ":")
+    if keyPlan and keyPlan.sig == plan.sig then return end
+    keyOwner = keyOwner or CreateFrame("Frame")
+    ClearOverrideBindings(keyOwner)
+    if plan.b == "ours" then SetOverrideBindingClick(keyOwner, false, "B", "BagBuddyBagButton") end
+    if plan.bank == "ours" then SetOverrideBinding(keyOwner, false, "SHIFT-B", BANK_COMMAND) end
+    keyPlan = plan
+    local note = KeyNote(plan)
+    if note and ns.db.keyNote ~= note then
+        ns.db.keyNote = note
+        ns.Print(note)
+    end
+end
+
+-- the key shown in the bar buttons' tooltips
+function ns.BagBuddyKey()
+    if keyPlan and keyPlan.b ~= "theirs" then return "B" end
+    local key = GetBindingKey and (GetBindingKey("OPENALLBAGS") or GetBindingKey("TOGGLEBACKPACK"))
+    return key and (GetBindingText and GetBindingText(key) or key) or nil
+end
+
+function ns.BankBuddyKey()
+    if keyPlan and keyPlan.bank == "ours" then return GetBindingText and GetBindingText("SHIFT-B") or "Shift-B" end
+    local key = GetBindingKey and GetBindingKey(BANK_COMMAND)
+    return key and (GetBindingText and GetBindingText(key) or key) or nil
+end
+
+ns.On("loaded", function()
+    if not ns.Full() then return end
+    local events = CreateFrame("Frame")
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED" }) do
+        pcall(events.RegisterEvent, events, event)
+    end
+    events:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_ENABLED" and not keysWaiting then return end
+        ApplyKeys()
+    end)
+end)
 
 ns.On("loaded", function()
     if not ns.Full() then return end

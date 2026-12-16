@@ -114,6 +114,12 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
 - It moves (owner, 0.1.371: both windows movable): drag its title, at the bank or away; it opens
   where you left it, both views in the same place. Settings > Windows > "Bank Buddy window": Reset.
 
+Keys (owner, 0.1.374): B opens Bag Buddy, Shift-B Bank Buddy. The player's saved key bindings are
+never changed: B opens Bag Buddy through the game's own bag command, and a free B, or a Shift-B that
+is free or holds a bag command of the game, gets an override of ours (not saved, gone with Bag
+Buddy). A key the player gave something else stays theirs; one chat line says so, and Bank Buddy
+has its own line in the game's Key Bindings (AddOns > Bag Buddy).
+
 Open Bank Buddy from anywhere with the separate, eyed bank Buddy icon beside the backpack. At a bank
 it is the live hub; leaving closes that live view. Away from the bank it shows remembered items and
 editable lists: no moves. For your own bank it looks as at the bank (owner, 0.1.370): your bags in
