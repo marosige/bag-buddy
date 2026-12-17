@@ -4329,34 +4329,82 @@ def main():
         assert(bank.attributes.type == nil, "still off")
 
         -- (Developer Options) open together: with both shut its click opens the bags through the game's
-        -- secure click and Bank Buddy after it; with either open, Bank Buddy alone; never set in combat
+        -- secure click and Bank Buddy after it; (owner, 0.1.388) with both open it closes both; with
+        -- one open, Bank Buddy alone; never set in combat
         local oldTogether, oldCombat = ns.db.devOpenTogether, InCombatLockdown
+        local oldCloseButton, oldCloseBank = ns.BankBuddyCloseButton, ns.CloseBankBuddy
+        local closeX = Rich("Button", "BankBuddyCloseX", UIParent)
+        closeX.level = 20
+        ns.BankBuddyCloseButton = function() return BB_BANKSHOWN and closeX or nil end
+        ns.CloseBankBuddy = function() BB_BANKSHOWN = false ns.RefreshBankButton() end
         ns.db.devOpenTogether = true
         ns.RefreshBankButton()
         assert(bank.attributes.type == "click" and bank.attributes.clickbutton == MainMenuBarBackpackButton,
             "both shut: the bags open too")
+        assert(not made.BagBuddyCloseBoth, "nothing over a close button while Bank Buddy is shut")
         Click(bank, function() ContainerFrameCombinedBags:Show() end)
         assert(BB_BANKSHOWN and ContainerFrameCombinedBags:IsShown(), "both open")
-        assert(bank.attributes.type == nil, "either open: Bank Buddy alone")
-        Click(bank)
-        assert(not BB_BANKSHOWN and ContainerFrameCombinedBags:IsShown(), "closing stays each window's own")
+        assert(bank.attributes.type == "click" and bank.attributes.clickbutton == MainMenuBarBackpackButton,
+            "both open: the bags close too")
+        -- Bank Buddy's close button: a secure button over it closes the bags with the game's click
+        local closer = made.BagBuddyCloseBoth
+        assert(closer and closer.template == "SecureActionButtonTemplate", "a secure button over the close button")
+        assert(closer.parent == closeX and closer:IsShown() and closer.level == 22, "on it, above it")
+        assert(closer.attributes.type == "click" and closer.attributes.clickbutton == MainMenuBarBackpackButton
+            and closer.attributes.useOnKeyDown == false)
+        local hovered = closeX.calls
+        closer.scripts.OnEnter(closer)
+        closer.scripts.OnMouseDown(closer)
+        closer.scripts.OnMouseUp(closer)
+        closer.scripts.OnLeave(closer)
+        assert(closeX.calls == hovered + 5, "the close button under it lights and presses")
+        assert(MainMenuBarBackpackButton.calls == 0, "our code clicks nothing of the game's")
+        -- its release: the game's click has closed the bags, then Bank Buddy closes
+        closer.scripts.PostClick(closer, "LeftButton", true)
+        assert(BB_BANKSHOWN, "not on the press")
         ContainerFrameCombinedBags:Hide()
-        assert(bank.attributes.type == "click")
-        -- a fight starts: until it ends Bank Buddy's bag opens only Bank Buddy (else, with the bags
-        -- opened in the fight, its click would close them)
+        assert(closer.parent == UIParent and not closer:IsShown(), "off the close button once the bags close")
+        closer.scripts.PostClick(closer, "LeftButton", false)
+        assert(not BB_BANKSHOWN and not ContainerFrameCombinedBags:IsShown(), "both closed")
+        assert(bank.attributes.type == "click", "both shut again")
+        -- Bank Buddy's bag with both open: the bags close (its secure click), Bank Buddy after it
+        Click(bank, function() ContainerFrameCombinedBags:Show() end)
+        assert(BB_BANKSHOWN and closer.parent == closeX)
+        Click(bank, function() ContainerFrameCombinedBags:Hide() end)
+        assert(not BB_BANKSHOWN and not ContainerFrameCombinedBags:IsShown(), "closed together")
+        -- one open: Bank Buddy alone joins it or closes
+        ContainerFrameCombinedBags:Show()
+        assert(bank.attributes.type == nil and not closer:IsShown(), "the bags alone: Bank Buddy alone")
+        Click(bank)
+        assert(BB_BANKSHOWN and ContainerFrameCombinedBags:IsShown() and bank.attributes.type == "click")
+        ContainerFrameCombinedBags:Hide()
+        assert(bank.attributes.type == nil and closer.parent == UIParent, "Bank Buddy alone")
+        Click(bank)
+        assert(not BB_BANKSHOWN and bank.attributes.type == "click")
+        -- a fight starts: until it ends Bank Buddy's bag opens or closes only Bank Buddy (else, with
+        -- the bags opened in the fight, its click would close them), its close button its own window
+        Click(bank, function() ContainerFrameCombinedBags:Show() end)
+        assert(closer.parent == closeX and closer:IsShown())
         events.scripts.OnEvent(events, "PLAYER_REGEN_DISABLED")
         assert(bank.attributes.type == nil and bank.attributes.clickbutton == nil, "cleared as the fight starts")
+        assert(closer.parent == UIParent and not closer:IsShown() and #closer.points == 0,
+            "off the window as the fight starts (it would lock that window)")
         InCombatLockdown = function() return true end
-        ContainerFrameCombinedBags:Show()
         ContainerFrameCombinedBags:Hide()
-        assert(bank.attributes.type == nil, "nothing set in combat")
+        ContainerFrameCombinedBags:Show()
+        assert(bank.attributes.type == nil and closer.parent == UIParent, "nothing set in combat")
         InCombatLockdown = oldCombat
         events.scripts.OnEvent(events, "PLAYER_REGEN_ENABLED")
-        assert(bank.attributes.type == "click", "after the fight")
+        assert(bank.attributes.type == "click" and closer.parent == closeX and closer:IsShown(), "after the fight")
         ns.db.devOpenTogether = false
         ns.RefreshBankButton()
         assert(bank.attributes.type == nil and bank.attributes.clickbutton == nil, "off again: nothing of the game's")
+        assert(closer.parent == UIParent and not closer:IsShown(), "off: the close button is the window's own")
+        Click(bank)
+        assert(not BB_BANKSHOWN and ContainerFrameCombinedBags:IsShown(), "off: closing stays each window's own")
+        ContainerFrameCombinedBags:Hide()
         ns.db.devOpenTogether = oldTogether
+        ns.BankBuddyCloseButton, ns.CloseBankBuddy = oldCloseButton, oldCloseBank
 
         -- (owner, 0.1.383) the keyring on a bag slot row (the bag window's, Bank Buddy's): a click shows
         -- the keys (hidden at first), a key on the cursor goes in, lit while they show
@@ -6882,7 +6930,87 @@ def main():
         BB_NS.FollowBags()
         assert(#later == 2, "at the bank the game opens both")
         BB_NS.BankOpen = function() return false end
+        -- (owner, 0.1.388) they close together: the bags shut, Bank Buddy closes a frame later, only when
+        -- they are still shut (shown again, or only the whole interface hidden: no closing)
+        local closed = {}
+        local oldCloseView, oldHideUI, oldBankFrame, oldViewShown = BB_NS.CloseBankView, HideUIPanel, BankFrame, BB_NS.BankViewShown
+        BB_NS.CloseBankView = function() table.insert(closed, "view") end
+        HideUIPanel = function(f) table.insert(closed, f) end
+        BankFrame = fakeBank
+        later = {}
+        BB_NS.BankBuddyShown = function() return true end
+        BB_NS.db.devOpenTogether = false
+        BB_NS.CloseWithBags()
+        assert(#later == 0, "off: each window closes on its own")
+        BB_NS.db.devOpenTogether = true
+        bags.shown = false
+        BB_NS.CloseWithBags()
+        assert(#later == 1 and #closed == 0, "a frame later")
+        later[1]()
+        assert(#closed == 1 and closed[1] == "view", "your saved bank closes with the bags")
+        BB_NS.CloseWithBags()
+        bags.shown = true
+        later[2]()
+        assert(#closed == 1, "not while the bags are open")
+        bags.shown = false
+        BB_NS.BankBuddyShown = function() return false end
+        BB_NS.CloseWithBags()
+        assert(#later == 2, "nothing to close")
+        -- at the bank the bank closes, as its own close button does
+        BB_NS.BankBuddyShown = function() return true end
+        BB_NS.BankOpen = function() return true end
+        fake.shown = true
+        BB_NS.CloseWithBags()
+        InCombatLockdown = function() return true end
+        later[3]()
+        InCombatLockdown = oldCombat
+        assert(#closed == 1, "at the bank in combat: the game refuses an addon hiding the bank")
+        BB_NS.CloseWithBags()
+        later[4]()
+        assert(#closed == 2 and closed[2] == fakeBank, "at the bank: the bank")
+        -- Bank Buddy's close button: the bank's at the bank, the saved view's away, none when shut
+        local bankX, viewX, visible = Rec(), Rec(), fake.IsVisible
+        fakeBank.CloseButton = bankX
+        fake.IsVisible = function() return true end
+        assert(BB_NS.BankBuddyCloseButton() == bankX)
+        fake.IsVisible = function() return false end
+        assert(BB_NS.BankBuddyCloseButton() == nil, "the bank open, Bank Buddy not built into it")
+        BB_NS.BankOpen = function() return false end
+        local oldView = BagBuddyBankView
+        BagBuddyBankView = Rec({ CloseButton = viewX })
+        BB_NS.BankViewShown = function() return true end
+        assert(BB_NS.BankBuddyCloseButton() == viewX)
+        BB_NS.BankViewShown = function() return false end
+        assert(BB_NS.BankBuddyCloseButton() == nil)
+        BagBuddyBankView, fakeBank.CloseButton, fake.IsVisible = oldView, nil, visible
+        -- the bank closed with bags you had opened before it: your saved bank beside them again
+        local bankEvents
+        for _, f in ipairs(EVENT_FRAMES) do
+            if f.events.BANKFRAME_CLOSED and f.events.UI_SCALE_CHANGED then bankEvents = f end
+        end
+        assert(bankEvents, "Bank Buddy's events")
+        local followed = 0
+        local oldFollow = BB_NS.FollowBags
+        BB_NS.FollowBags = function() followed = followed + 1 end
+        later = {}
+        BB_NS.db.devOpenTogether = false
+        bankEvents.scripts.OnEvent(bankEvents, "BANKFRAME_CLOSED")
+        assert(#later == 0, "off: nothing follows the bank closing")
+        BB_NS.db.devOpenTogether = true
+        bankEvents.scripts.OnEvent(bankEvents, "BANKFRAME_CLOSED")
+        assert(#later == 1 and not fake.shown)
+        later[1]()
+        assert(followed == 1, "a frame later the bags' check runs (it opens the saved view only beside open bags)")
+        BB_NS.FollowBags = oldFollow
+        BB_NS.CloseBankView, HideUIPanel, BankFrame, BB_NS.BankViewShown = oldCloseView, oldHideUI, oldBankFrame, oldViewShown
+        bags.shown = true
         BB_NS.db.devOpenTogether, C_Timer.After = oldTogether, oldAfter
+        -- (the view still hosts Bank Buddy, the bag window out of sight, as before the bank closed)
+        fake.shown = true
+        BB_NS.db.devOpenTogether = false
+        hideBags(true)
+        BB_NS.db.devOpenTogether = oldTogether
+        assert(bags.parent ~= UIParent)
         BB_NS.ShowItems, BB_NS.BankBuddyShown, BB_NS.BagWindowShown = oldShowItems, oldShown, oldBagShown
         -- the packing row: Sort Bags, no runs away from the bank
         local quest, sell = Rec({key = "quest", icon = Rec()}), Rec({key = "sell", icon = Rec()})

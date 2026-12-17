@@ -431,10 +431,17 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   bar buttons open each window alone, as before.
 - Turn it on. With both shut: B opens the bags and Bank Buddy (your bank as last seen) beside them;
   Shift-B and Bank Buddy's bar button open both too. The game's bag window stays on screen beside
-  Bank Buddy. Closing one leaves the other open. At the bank: the game's bank, Bank Buddy and the
-  bags all show. In combat Bank Buddy's button and Shift-B open Bank Buddy alone, never closing
-  bags you opened in the fight; after the fight both open together again. With your own key for
-  Bank Buddy (Key Bindings > AddOns) that key opens Bank Buddy alone.
+  Bank Buddy. At the bank: the game's bank, Bank Buddy and the bags all show.
+- They close together (0.1.388), each way once, with nothing flickering open again: B, the bag
+  window's X, Escape, Bank Buddy's X (it lights and presses as usual), Bank Buddy's bar button and
+  Shift-B; with the saved bank and at the bank (there the bank closes). At a mailbox: the bags it
+  opened close with it and take Bank Buddy along. Bags you opened before visiting the bank stay
+  open when you walk away from it, your saved bank opens beside them again.
+- In combat Bank Buddy's button and Shift-B open or close Bank Buddy alone and its X closes it
+  alone, never closing bags you opened in the fight (B and the bag window's X still close your
+  saved bank with the bags; at the bank in combat only Escape closes the bank with them); after the
+  fight they are linked again. With your own key for Bank
+  Buddy (Key Bindings > AddOns) that key opens or closes Bank Buddy alone.
 - Debug export with something missing (no auction scan, a profession not read): the warning lists
   it with the step that helps. "I'll update the data" closes it, nothing exported; "Use current data"
   exports and the window says it used the data as it was.

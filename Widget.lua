@@ -739,18 +739,66 @@ function ns.BagWindowShown()
     return first ~= nil and OnScreen(first) and first.GetID and first:GetID() == 0 or false
 end
 
--- (Developer Options, ns.OpenTogether) with both windows shut, Bank Buddy's bag also opens the bags:
--- the same secure click on the game's hidden backpack as Bag Buddy's bag (set only out of combat;
--- with the option off it clicks nothing of the game's). A fight clears it as it starts (fighting):
--- in combat it could not follow the bags opening, and its click would close them
+-- (Developer Options, ns.OpenTogether) Bank Buddy's bag opens or closes the bags with it: with both
+-- shut or both open, the same secure click on the game's hidden backpack as Bag Buddy's bag (owner,
+-- 0.1.388: they close together too; set only out of combat, with the option off it clicks nothing of
+-- the game's). A fight clears it as it starts (fighting): in combat the windows could no longer
+-- follow each other, and its click could close bags you opened in the fight
 local function TogetherClick(fighting)
     if not bankButton or (InCombatLockdown and InCombatLockdown()) then return end
-    local both = not fighting and ns.OpenTogether and ns.OpenTogether() and not ns.BagWindowShown()
-        and not (ns.BankBuddyShown and ns.BankBuddyShown())
-    local kind = both and "click" or nil
+    local bags = ns.BagWindowShown()
+    local bank = ns.BankBuddyShown and ns.BankBuddyShown() or false
+    local linked = not fighting and ns.OpenTogether and ns.OpenTogether() and bags == bank
+    local kind = linked and "click" or nil
     if bankButton:GetAttribute("type") ~= kind then
         bankButton:SetAttribute("type", kind)
-        bankButton:SetAttribute("clickbutton", both and _G.MainMenuBarBackpackButton or nil)
+        bankButton:SetAttribute("clickbutton", linked and _G.MainMenuBarBackpackButton or nil)
+    end
+end
+
+-- (Developer Options, owner 0.1.388) with both open, Bank Buddy's close button closes the bags too:
+-- a secure button over it does the game's own click on the hidden backpack (our code never closes
+-- the bags), then Bank Buddy closes. It sits on the window, which would lock that window in a fight:
+-- only out of combat, taken off as a fight starts (there the close button closes Bank Buddy alone)
+local closer
+local function CloseBoth(fighting)
+    if InCombatLockdown and InCombatLockdown() then return end
+    local target = not fighting and ns.OpenTogether and ns.OpenTogether() and ns.BagWindowShown()
+        and ns.BankBuddyShown and ns.BankBuddyShown() and ns.BankBuddyCloseButton and ns.BankBuddyCloseButton() or nil
+    if not closer then
+        if not target then return end
+        closer = CreateFrame("Button", "BagBuddyCloseBoth", UIParent, "SecureActionButtonTemplate")
+        closer:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+        closer:SetAttribute("useOnKeyDown", false)
+        closer:SetAttribute("type", "click")
+        closer:SetAttribute("clickbutton", _G.MainMenuBarBackpackButton)
+        closer:SetScript("PostClick", function(_, _, down)
+            if not down and ns.CloseBankBuddy then ns.CloseBankBuddy() end
+        end)
+        -- the close button under it lights and presses as usual
+        closer:SetScript("OnEnter", function(self) if self.target then self.target:LockHighlight() end end)
+        closer:SetScript("OnLeave", function(self)
+            if not self.target then return end
+            self.target:UnlockHighlight()
+            self.target:SetButtonState("NORMAL")
+        end)
+        closer:SetScript("OnMouseDown", function(self) if self.target then self.target:SetButtonState("PUSHED") end end)
+        closer:SetScript("OnMouseUp", function(self) if self.target then self.target:SetButtonState("NORMAL") end end)
+        closer:Hide()
+    end
+    if closer.target == target then return end
+    if closer.target then
+        closer.target:UnlockHighlight()
+        closer.target:SetButtonState("NORMAL")
+    end
+    closer.target = target
+    closer:Hide()
+    closer:ClearAllPoints()
+    closer:SetParent(target or UIParent)
+    if target then
+        closer:SetAllPoints(target)
+        closer:SetFrameLevel(target:GetFrameLevel() + 2)
+        closer:Show()
     end
 end
 
@@ -758,6 +806,7 @@ local function Lights()
     if bagButton then bagButton.lit:SetShown(ns.BagWindowShown()) end
     if bankButton then bankButton.lit:SetShown(ns.BankBuddyShown and ns.BankBuddyShown() or false) end
     TogetherClick()
+    CloseBoth()
 end
 ns.RefreshBankButton = Lights
 
@@ -817,9 +866,9 @@ local function BagBuddyButton()
     return b
 end
 
--- a secure button (Developer Options: its click may open the bags too, TogetherClick); Bank Buddy
--- itself opens or closes after the click, from what was open before it (the bags opening would open
--- it as well, ns.FollowBags). Like Bag Buddy's, not in our bar: a protected child would lock the bar
+-- a secure button (Developer Options: its click may open or close the bags too, TogetherClick); Bank
+-- Buddy itself opens or closes after the click, from what was open before it (the bags opening would
+-- open it as well, ns.FollowBags). Like Bag Buddy's, not in our bar: a protected child would lock the bar
 -- in combat
 local function BankBuddyButton()
     local b = CreateFrame("Button", "BagBuddyBankButton", UIParent, "SecureActionButtonTemplate")
@@ -1416,7 +1465,11 @@ ns.On("loaded", function()
     end
     events:SetScript("OnEvent", function(_, event)
         -- (fires just before the combat lockdown: the last moment to change a secure button)
-        if event == "PLAYER_REGEN_DISABLED" then return TogetherClick(true) end
+        if event == "PLAYER_REGEN_DISABLED" then
+            TogetherClick(true)
+            CloseBoth(true)
+            return
+        end
         local place = PLACES[event]
         if place ~= nil then at = place or nil end
         if event == "BANKFRAME_OPENED" then ns.CloseBankView() end

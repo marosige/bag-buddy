@@ -1131,9 +1131,34 @@ function ns.ToggleBankBuddy()
     ns.ToggleBankView()
 end
 
+-- Bank Buddy closed, whichever is open: at the bank the bank (as its own close button does; not in
+-- combat: the game refuses an addon showing or hiding a panel then), else the saved view
+function ns.CloseBankBuddy()
+    if ns.BankOpen() then
+        if InCombatLockdown() then return end
+        if frame and frame:IsShown() and HideUIPanel then HideUIPanel(_G.BankFrame) end
+    elseif ns.CloseBankView then
+        ns.CloseBankView()
+    end
+end
+
+-- the close button of the Bank Buddy on screen (the bank's own at the bank), nil when none is
+function ns.BankBuddyCloseButton()
+    local win
+    if ns.BankOpen() then
+        win = frame and frame:IsVisible() and _G.BankFrame or nil
+    elseif ns.BankViewShown and ns.BankViewShown() then
+        win = _G.BagBuddyBankView
+    end
+    if not win then return nil end
+    local name = win.GetName and win:GetName()
+    return win.CloseButton or (name and _G[name .. "CloseButton"]) or nil
+end
+
 -- (Developer Options) the bags were opened: Bank Buddy as you last saw your bank opens beside them,
 -- a frame later (after a click on Bank Buddy's own bag has opened it). At the bank the game's bank
--- and Bank Buddy are already open; never in combat; closing stays yours, each window on its own
+-- and Bank Buddy are already open; never in combat (owner, 0.1.388: they close together too,
+-- ns.CloseWithBags; Bank Buddy's own close button and bag close the bags with the game's click, Widget.lua)
 function ns.FollowBags()
     if not ns.OpenTogether() or ns.BankOpen() or ns.BankBuddyShown() then return end
     C_Timer.After(0, function()
@@ -1143,11 +1168,33 @@ function ns.FollowBags()
     end)
 end
 
+-- the bags are open (shown, even while the whole interface is hidden or they wait out of sight)
+local function BagsOpen()
+    local combined = _G.ContainerFrameCombinedBags
+    if combined and combined:IsShown() then return true end
+    local first = _G.ContainerFrame1
+    return first ~= nil and first:IsShown() == true and first.GetID ~= nil and first:GetID() == 0
+end
+
+-- (Developer Options, owner 0.1.388) the bags were closed: Bank Buddy closes too, a frame later and
+-- only when they are still shut (the saved view in combat as well, it is ours; the bank not:
+-- ns.CloseBankBuddy). Nothing here opens or closes the bags, so nothing goes back and forth
+function ns.CloseWithBags()
+    if not ns.OpenTogether() or not ns.BankBuddyShown() then return end
+    C_Timer.After(0, function()
+        if not ns.OpenTogether() or BagsOpen() or not ns.BankBuddyShown() then return end
+        ns.CloseBankBuddy()
+    end)
+end
+
 ns.On("loaded", function()
     if not ns.Full() then return end
     for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1" }) do
         local f = _G[name]
-        if f and f.HookScript then f:HookScript("OnShow", function() ns.FollowBags() end) end
+        if f and f.HookScript then
+            f:HookScript("OnShow", function() ns.FollowBags() end)
+            f:HookScript("OnHide", function() ns.CloseWithBags() end)
+        end
     end
     -- the setting changed while Bank Buddy shows your bags: the game's bag window back (on) or away
     ns.On("settings", function()
@@ -1172,6 +1219,9 @@ ns.On("loaded", function()
             HideGameBags(false)
             if frame then frame:Hide() end
             RestoreBank()
+            -- (Developer Options) bags you had opened before the bank stay open (the game closes only
+            -- the ones it opened): your bank as you last saw it beside them again
+            if ns.OpenTogether() then C_Timer.After(0, ns.FollowBags) end
         elseif active then
             ns.UI.FitScreen(bank, original.scale, 80)
             PlaceBank()
