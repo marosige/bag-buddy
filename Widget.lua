@@ -720,7 +720,6 @@ end
 -- the bags, or using an item from them is blocked); nothing of that button is read or changed.
 local PAD = 2      -- (the game's bagPadding)
 local SLOT = 45    -- (Camelot: the backpack and the bags)
-local BANK_BAG = "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
 local hider, bar, bagButton
 local barSlots = {}
 local editing, pendingBar = false, false
@@ -813,15 +812,13 @@ ns.RefreshBankButton = Lights
 -- the two launchers' pictures: the one you picked, else ours
 function ns.RefreshBarIcons()
     -- our own pictures are drawn clear around them: inset on the slot's background
-    local own = { [ns.UI.BACKPACK] = true, [BANK_BAG] = true }
+    local own = { [ns.UI.BACKPACK] = true, [ns.UI.BANK_ICON] = true }
     if bagButton then
-        local pick = ns.db.bagIcon
-        local tex = (not pick or pick == ns.UI.PORTRAIT) and ns.UI.BACKPACK or pick
+        local tex = ns.UI.BuddyIcon("bag", "bar")
         ns.UI.SetBarIcon(bagButton, tex, own[tex])
     end
     if bankButton then
-        local pick = ns.db.bankIcon
-        local tex = (not pick or pick == ns.UI.PORTRAIT) and BANK_BAG or pick
+        local tex = ns.UI.BuddyIcon("bank", "bar")
         ns.UI.SetBarIcon(bankButton, tex, own[tex])
     end
 end
@@ -1636,6 +1633,10 @@ ns.On("loaded", function()
         if event == "PLAYER_REGEN_ENABLED" then
             if pendingBar then pendingBar = false BuildBar() elseif bar and not editing then GameBar(true) end
             Lights()
+        end
+        if event == "BAG_UPDATE_DELAYED" or event == "UNIT_INVENTORY_CHANGED" or event == "BAG_CONTAINER_UPDATE" then
+            -- (0.1.396: a picture that follows your biggest bag)
+            ns.UI.WatchIcons()
         end
         if event == "BAG_UPDATE_DELAYED" or event == "CVAR_UPDATE" or event == "UNIT_INVENTORY_CHANGED"
             or event == "BAG_CONTAINER_UPDATE" then RefreshBar() end

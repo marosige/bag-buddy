@@ -643,7 +643,7 @@ end
 -- The chosen icon, or Bank Buddy's own icon.
 local function Portrait()
     if not active then return end
-    local icon = ns.db.bankIcon or "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
+    local icon = ns.UI.BuddyIcon("bank", "window")
     if icon and bank.SetPortraitToAsset and pcall(bank.SetPortraitToAsset, bank, icon) then return end
     local tex = PortraitTexture()
     if tex and tex.SetTexture then

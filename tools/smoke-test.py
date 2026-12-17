@@ -215,9 +215,9 @@ def main():
             for old in ("UIPanelScrollFrameTemplate", "UICheckButtonTemplate", "BasicFrameTemplateWithInset"):
                 assert old not in text, "%s uses %s (docs/ui.md: use UI.lua)" % (f, old)
 
-    # (owner, 0.1.381) Bank Buddy's chest: a texture the game reads (128x128, 32 bits, rows from the
-    # bottom), clear around it, and grey: metal bands on warm grey wood, not the old brown chest (mean
-    # red over blue 36) nor all steel like the vault (-8), and told from the brown backpack (65)
+    # (owner, 0.1.381; 0.1.396 the blue-grey steel chest with gold, tools/make-bank-icon.py) Bank Buddy's
+    # chest: a texture the game reads (128x128, 32 bits, rows from the bottom), clear around it, mostly
+    # blue-grey steel with gold in it, and told from the brown backpack (no blue-grey in it at all)
     chest = open(os.path.join(ROOT, "bankbuddy.tga"), "rb").read()
     width, height = chest[12] | chest[13] << 8, chest[14] | chest[15] << 8
     assert (chest[2], width, height, chest[16], chest[17], len(chest)) == (2, 128, 128, 32, 0x08, 18 + 128 * 128 * 4)
@@ -225,10 +225,12 @@ def main():
         return chest[18 + ((height - 1 - y) * width + x) * 4 + 3]
     assert all(alpha(x, y) == 0 for x, y in ((0, 0), (127, 0), (0, 127), (127, 127))), "clear around the chest"
     assert alpha(64, 64) == 255, "the chest itself is solid"
-    pixels = [chest[i:i + 4] for i in range(18, len(chest), 4)]
+    pixels = [chest[i:i + 4] for i in range(18, len(chest), 4)]    # (stored blue, green, red, alpha)
     solid = [p for p in pixels if p[3] > 200]
-    warmth = sum(p[2] - p[0] for p in solid) / len(solid)
-    assert 0 < warmth < 20, "greyer than the old chest, still wood: %.1f" % warmth
+    steel = sum(1 for p in solid if p[0] > p[2] + 15) / len(solid)
+    gold = sum(1 for p in solid if p[2] > 180 and p[1] > 110 and p[0] < 110) / len(solid)
+    assert steel > 0.35, "blue-grey steel, not wood: %.2f" % steel
+    assert 0.08 < gold < 0.4, "gold bands and coins: %.2f" % gold
     print("ok: Bank Buddy's chest texture")
 
     # item database for the random bags
@@ -4442,6 +4444,38 @@ def main():
         ns.db.bagIcon = "Interface\\\\Icons\\\\X"
         ns.RefreshBarIcons()
 
+        -- (0.1.396) Blizzard: the game's own backpack and bank picture, filling the slot like any game icon
+        ns.db.bagIcon, ns.db.bankIcon = "blizzard", "blizzard"
+        ns.RefreshBarIcons()
+        assert(bag.icon:GetTexture() == ns.UI.BLIZZARD_BAG and not Inset(bag) and not bag.iconBack:IsShown(),
+            "the game's backpack on Bag Buddy's slot")
+        assert(bank.icon:GetTexture():find("INV_SideTab_Bank_c60") and not Inset(bank), "the game's bank picture on Bank Buddy's")
+        -- Largest bag: follows the biggest bag you carry (and your biggest bank bag), repainting when the bags change
+        local oldSlots, oldTex = C_Container.GetContainerNumSlots, GetInventoryItemTexture
+        local sizes = { [1] = 10, [2] = 14, [3] = 12, [4] = 0, [5] = 6 }
+        C_Container.GetContainerNumSlots = function(id) return sizes[id] or 0 end
+        GetInventoryItemTexture = function(_, inv) if (sizes[inv - 30] or 0) > 0 then return "Interface\\\\Icons\\\\Bag" .. (inv - 30) end end
+        local oldTabs = ns.db.bankTabs
+        ns.db.bankTabs = { [ns.CharKey()] = { tabs = { { bag = 6, size = 98 },
+            { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\BankSmall" }, { bag = 8, size = 28, icon = "Interface\\\\Icons\\\\BankBig" },
+            { bag = 9, size = 28, icon = "Interface\\\\Icons\\\\BankTwin" } } } }
+        ns.db.bagIcon, ns.db.bankIcon = "largest", "largest"
+        ns.RefreshBarIcons()
+        assert(bag.icon:GetTexture() == "Interface\\\\Icons\\\\Bag2" and not Inset(bag), "the biggest bag you carry")
+        assert(bank.icon:GetTexture() == "Interface\\\\Icons\\\\BankBig" and not Inset(bank), "the biggest bank bag, the first of equals")
+        sizes[4] = 30
+        events.scripts.OnEvent(events, "BAG_UPDATE_DELAYED")
+        assert(bag.icon:GetTexture() == "Interface\\\\Icons\\\\Bag4", "a bigger bag changes the picture at once")
+        -- (no bag at all: the game's own picture until there is one; a bag's own picture is kept apart)
+        for k in pairs(sizes) do sizes[k] = 0 end
+        ns.db.bankTabs = {}
+        events.scripts.OnEvent(events, "BAG_UPDATE_DELAYED")
+        assert(bag.icon:GetTexture() == ns.UI.BLIZZARD_BAG, "no bag yet: the game's backpack")
+        assert(bank.icon:GetTexture():find("INV_SideTab_Bank_c60"), "no bank bag yet: the game's bank picture")
+        C_Container.GetContainerNumSlots, GetInventoryItemTexture, ns.db.bankTabs = oldSlots, oldTex, oldTabs
+        ns.db.bagIcon, ns.db.bankIcon = "Interface\\\\Icons\\\\X", nil
+        ns.RefreshBarIcons()
+
         -- the buttons in order: bank, four bags, the reagent bag at the left end
         assert(bank.points[1][2] == bag, "Bank Buddy next to Bag Buddy")
         assert(bar.left and bar.left ~= bank and bar.left.bag == 5, "the reagent bag at the end")
@@ -7558,29 +7592,89 @@ def main():
             error("missing upvalue " .. wanted)
         end
         local UI, db = BB_NS.UI, BB_NS.db
-        local BANK = "Interface\\\\AddOns\\\\BagBuddy\\\\bankbuddy.tga"
+        local BANK = UI.BANK_ICON
         local BOX, KEY = "Interface\\\\Icons\\\\INV_Box_01", "Interface\\\\Icons\\\\INV_Misc_Key_03"
         local oldBag, oldBank, oldFire, oldPick = db.bagIcon, db.bankIcon, BB_NS.Fire, UI.PickIcon
         local fired = 0
         BB_NS.Fire = function(event, ...) if event == "icons" then fired = fired + 1 end return oldFire(event, ...) end
-        local own = UI.BuddyIconSections()[1][2]
-        assert(own[1].icon == UI.PORTRAIT and own[2].icon == UI.BACKPACK and own[3].icon == BANK,
-            "Bag Buddy's own pictures come first")
-        local seen = {}
-        for _, section in ipairs(UI.BuddyIconSections()) do
-            for _, entry in ipairs(section[2]) do
+        -- (0.1.396) Style first: Default (ours), Blizzard (the game's own), Largest bag; then the
+        -- transmog list of bags, each picture once and none of the ones above again
+        for _, key in ipairs({ "bag", "bank" }) do
+            local sections = UI.BuddyIconSections(key)
+            assert(sections[1][1] == "Style" and sections[2][1] == "Transmog" and #sections == 2)
+            local style = sections[1][2]
+            assert(#style == 3 and style[1].keep == nil and style[2].keep == "blizzard" and style[3].keep == "largest")
+            assert(style[1].icon == (key == "bank" and BANK or UI.BACKPACK), "Default: our own picture")
+            assert(style[2].icon == UI.BlizzardIcon(key), "Blizzard: the game's own")
+            local seen = { [style[1].icon] = true, [style[2].icon] = true }
+            assert(#sections[2][2] > 0, "a list of bags to pick from")
+            for _, entry in ipairs(sections[2][2]) do
                 assert(not seen[entry.icon], "each picture once")
+                assert(entry.keep == entry.icon, "a picture picked is kept as its path")
                 seen[entry.icon] = true
             end
         end
-        local function Tile(f, icon)
-            for _, b in ipairs(f.tiles) do if b.choice == icon then return b end end
+        -- any bag: the ones you carry, your bank's, those other characters had, the game's
+        local oldBags, oldBankTabs, oldSlots, oldTex, oldKey, oldInv = db.bagTabs, db.bankTabs,
+            C_Container.GetContainerNumSlots, GetInventoryItemTexture, BB_NS.CharKey, C_Container.ContainerIDToInventoryID
+        BB_NS.CharKey = function() return "Me" end
+        C_Container.ContainerIDToInventoryID = function(id) return 30 + id end
+        C_Container.GetContainerNumSlots = function(id) return id == 2 and 16 or 0 end
+        GetInventoryItemTexture = function(_, inv) if inv == 32 then return "Interface\\\\Icons\\\\MyBag" end end
+        db.bankTabs = { Me = { tabs = { { bag = 6, size = 98 }, { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\MyBankBag" } } },
+            Alt = { tabs = { { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\AltBankBag" } } },
+            warband = { tabs = { { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\WarbandBag" } } } }
+        db.bagTabs = { Alt = { tabs = { { bag = 1, size = 18, icon = "Interface\\\\Icons\\\\AltBag" } } } }
+        local listed = {}
+        for _, entry in ipairs(UI.BuddyIconSections("bag")[2][2]) do listed[entry.icon] = entry.label end
+        assert(listed["Interface\\\\Icons\\\\MyBag"] == "One of your bags" and listed["Interface\\\\Icons\\\\MyBankBag"] == "One of your bank bags")
+        assert(listed["Interface\\\\Icons\\\\AltBag"] and listed["Interface\\\\Icons\\\\AltBankBag"], "other characters' bags")
+        assert(not listed["Interface\\\\Icons\\\\WarbandBag"], "(the warband bank is no one's bag)")
+        assert(listed[UI.BANK_ICON] and not listed[UI.BLIZZARD_BAG], "our chest to swap; the game's backpack is Style's")
+        local forBank = {}
+        for _, entry in ipairs(UI.BuddyIconSections("bank")[2][2]) do forBank[entry.icon] = true end
+        assert(forBank[UI.BACKPACK] and forBank[UI.BLIZZARD_BAG] and not forBank[UI.BANK_ICON], "a bank may wear a backpack")
+        -- the largest at that place: the biggest bag, the first of equals; none yet falls to the game's
+        assert(UI.LargestBag("bag").icon == "Interface\\\\Icons\\\\MyBag" and UI.LargestBag("bag").size == 16)
+        assert(UI.LargestBag("bank").icon == "Interface\\\\Icons\\\\MyBankBag" and UI.LargestBag("bank").size == 20)
+        assert(UI.BiggestBag({ { size = 8, icon = "a" }, { size = 12, icon = "b" }, { size = 12, icon = "c" }, { size = 99 } }).icon == "b")
+        assert(UI.BiggestBag({}) == nil and UI.BiggestBag(nil) == nil)
+        assert(UI.IconFor("bag", "largest", "bar") == "Interface\\\\Icons\\\\MyBag")
+        local style = UI.BuddyIconSections("bank")[1][2]
+        assert(style[3].icon == "Interface\\\\Icons\\\\MyBankBag" and style[3].label:find("20 slots"), "what Largest bag shows now")
+        db.bankTabs, C_Container.GetContainerNumSlots = {}, function() return 0 end
+        assert(UI.LargestBag("bank") == nil and UI.IconFor("bank", "largest", "bar") == UI.BlizzardIcon("bank"))
+        assert(UI.BuddyIconSections("bank")[1][2][3].label:find("none yet"), "no bag yet says so")
+        -- the resolver: our own by surface, the game's, a path; a saved logo path still means the default
+        assert(UI.IconFor("bag", nil, "bar") == UI.BACKPACK and UI.IconFor("bag", nil, "window") == UI.PORTRAIT)
+        assert(UI.IconFor("bag", UI.PORTRAIT, "bar") == UI.BACKPACK and UI.IconFor("bank", nil, "window") == BANK)
+        assert(UI.IconFor("bag", "blizzard") == UI.BLIZZARD_BAG and UI.IconFor("bank", KEY, "bar") == KEY)
+        assert(UI.BlizzardIcon("bank"):find("INV_SideTab_Bank_c60") and UI.BlizzardIcon("bag") == "Interface\\\\Buttons\\\\Button-Backpack-Up")
+        db.bagTabs, db.bankTabs, C_Container.GetContainerNumSlots, GetInventoryItemTexture, BB_NS.CharKey =
+            oldBags, oldBankTabs, oldSlots, oldTex, oldKey
+        C_Container.ContainerIDToInventoryID = oldInv
+        local function Tile(f, keep)
+            for _, b in ipairs(f.tiles) do
+                if rawget(b, "keep") == (keep or false) then return b end
+            end
         end
+        -- (the mock's frames keep no state: note what is lit)
+        local function Watch(f)
+            for _, b in ipairs(f.tiles) do
+                if not rawget(b.check, "watched") then
+                    rawset(b.check, "watched", true)
+                    b.check.SetShown = function(self, on) rawset(self, "lit", on and true or false) end
+                end
+            end
+            f:Paint()
+        end
+        local function Lit(b) return rawget(b.check, "lit") == true end
         -- from Bank Buddy: its icon first; a pick, then Cancel: nothing changes
         db.bagIcon, db.bankIcon = nil, BOX
         BB_NS.OpenIconPicker("bank", nil)
         local f = up(BB_NS.OpenIconPicker, "buddyPicker")
         assert(f.target == "bank")
+        Watch(f)
         -- (0.1.377) hovering a tile: the game's SetText takes text, r, g, b, alpha, wrap (a wrap in
         -- alpha's place threw "bad argument #5")
         local oldTip = GameTooltip
@@ -7600,19 +7694,38 @@ def main():
         end
         GameTooltip = oldTip
         assert(titles > 0, "the tiles have tooltips")
-        local t = Tile(f, BANK)
+        -- the picture kept is the one lit: a path of the list, a mode of Style, the default as nothing
+        local t = Tile(f, nil)
+        assert(rawget(t, "label"):find("Default"), "Default is the first of Style")
         t.scripts.OnClick(t)
-        assert(f.pending.bank == nil, "its own default is kept as nothing")
+        assert(f.pending.bank == nil and Lit(t), "its own default is kept as nothing")
+        t = Tile(f, "blizzard")
+        t.scripts.OnClick(t)
+        assert(f.pending.bank == "blizzard" and Lit(t) and not Lit(Tile(f, nil)), "Blizzard")
+        f.targets[2].icon.SetTexture = function(self, v) rawset(self, "tex", v) end
+        f:Paint()
+        assert(rawget(f.targets[2].icon, "tex") == UI.BlizzardIcon("bank"), "the top shows what it would wear")
+        t = Tile(f, "largest")
+        t.scripts.OnClick(t)
+        assert(f.pending.bank == "largest" and Lit(t) and not Lit(Tile(f, "blizzard")), "Largest bag")
         f.cancel.scripts.OnClick(f.cancel)
         assert(db.bankIcon == BOX and db.bagIcon == nil and fired == 0, "Cancel keeps both")
         -- from the bag window: both change in one go, only on Okay
         BB_NS.OpenIconPicker("bag", nil)
+        Watch(f)
         assert(f.target == "bag" and f.pending.bank == BOX, "a fresh start from what is kept")
-        t = Tile(f, UI.BACKPACK)
+        t = Tile(f, UI.BLIZZARD_BAG)
+        assert(t == nil, "(the game's backpack is the Blizzard style's, not on the list again)")
+        t = Tile(f, UI.BANK_ICON)
         t.scripts.OnClick(t)
-        assert(f.pending.bag == UI.BACKPACK and db.bagIcon == nil, "nothing kept before Okay")
+        assert(f.pending.bag == UI.BANK_ICON and db.bagIcon == nil, "nothing kept before Okay")
+        t = Tile(f, "largest")
+        t.scripts.OnClick(t)
         f.targets[2].scripts.OnClick(f.targets[2])
-        assert(f.target == "bank", "the top picks which one changes")
+        Watch(f)
+        assert(f.target == "bank" and f.pending.bag == "largest", "the top picks which one changes")
+        assert(rawget(Tile(f, nil), "label"):find("Bank Buddy's own chest"), "the list is Bank Buddy's now")
+        assert(not Lit(Tile(f, nil)) and not Lit(Tile(f, "blizzard")), "a picture of the list is kept: neither Style is lit")
         -- every icon of the game: the pick lands in the one being changed, still only on Okay
         local asked
         UI.PickIcon = function(anchor, title, extras, current, done) asked = {title = title, extras = extras, done = done} end
@@ -7623,9 +7736,10 @@ def main():
         asked.done(nil)
         assert(f.pending.bank == KEY, "the game's first choice (the one shown) changes nothing")
         f.okay.scripts.OnClick(f.okay)
-        assert(db.bagIcon == UI.BACKPACK and db.bankIcon == KEY and fired == 1, "Okay keeps both and repaints")
+        assert(db.bagIcon == "largest" and db.bankIcon == KEY and fired == 1, "Okay keeps both and repaints")
         assert(UI.IconToKeep("bag", UI.PORTRAIT) == nil and UI.IconToKeep("bank", BANK) == nil
-            and UI.IconToKeep("bag", BANK) == BANK, "each one's own default is nothing")
+            and UI.IconToKeep("bag", BANK) == BANK and UI.IconToKeep("bag", "blizzard") == "blizzard",
+            "each one's own default is nothing, a mode stays")
         db.bagIcon, db.bankIcon, BB_NS.Fire, UI.PickIcon = oldBag, oldBank, oldFire, oldPick
     """)
     print("ok: the icon window: both icons, ours first, nothing kept without Okay")

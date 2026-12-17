@@ -1146,21 +1146,113 @@ end
 
 ---------------------------------------------------------------------------
 -- Bag Buddy's own icon window (owner, 0.1.372: "custom built, the addon's icons first, All WoW
--- icons opens the macro picker"): both icons in one place, whichever window it was opened from.
--- At the top the two (a click picks which one changes); under them our own pictures, then bags and
--- banks; "All WoW icons..." opens the game's picker above (UI.PickIcon) for the one picked. Nothing
--- is kept until Okay: Cancel, Escape or the close button leave both as they were.
+-- icons opens the macro picker"; 0.1.396: four ways to choose): both icons in one place, whichever
+-- window it was opened from. At the top the two (a click picks which one changes); under them
+-- "Style" (Default: our own picture; Blizzard: the game's own backpack / bank picture; Largest
+-- bag: the picture of your biggest bag at that place, following your bags) and "Transmog" (any
+-- bag's picture); "All WoW icons..." opens the game's picker above (UI.PickIcon) for the one
+-- picked. Nothing is kept until Okay: Cancel, Escape or the close button leave both as they were.
 ---------------------------------------------------------------------------
 
-local BANK_ICON = "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
+-- (0.1.396) Bank Buddy's own chest (tools/make-bank-icon.py), clear around it like the backpack
+UI.BANK_ICON = "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
+-- the game's own: its backpack, and its character bank's tab picture (Camelot's BankFrame.xml,
+-- iconTexture1; the second is the one the game falls back to)
+UI.BLIZZARD_BAG = "Interface\\Buttons\\Button-Backpack-Up"
+local BLIZZARD_BANK = { "Interface\\Icons\\INV_SideTab_Bank_c60", "Interface\\Icons\\ACHIEVEMENT_GUILDPERK_MOBILEBANKING" }
+
 UI.BUDDY_ICONS = {
     { key = "bag", name = "Bag Buddy", field = "bagIcon", default = UI.PORTRAIT },
-    { key = "bank", name = "Bank Buddy", field = "bankIcon", default = BANK_ICON },
+    { key = "bank", name = "Bank Buddy", field = "bankIcon", default = UI.BANK_ICON },
 }
 
 local function Target(key)
     for _, t in ipairs(UI.BUDDY_ICONS) do if t.key == key then return t end end
 end
+
+-- the game's picture for the one (a file the client lacks gives way to the next)
+function UI.BlizzardIcon(key)
+    if key ~= "bank" then return UI.BLIZZARD_BAG end
+    for i, icon in ipairs(BLIZZARD_BANK) do
+        if i == #BLIZZARD_BANK or not GetFileIDFromPath or GetFileIDFromPath(icon) then return icon end
+    end
+end
+
+-- the biggest bag in a list of { size, icon, link } (the first of equals); nil when none has a picture
+function UI.BiggestBag(tabs)
+    local best
+    for _, tab in ipairs(tabs or {}) do
+        local size = tonumber(tab.size) or 0
+        if tab.icon and size > 0 and (not best or size > best.size) then
+            best = { size = size, icon = tab.icon, link = tab.link }
+        end
+    end
+    return best
+end
+
+-- your bags 1-4 and the reagent bag as they are now (the backpack has no picture of its own)
+local function CarriedBags()
+    local tabs = {}
+    local reagent = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
+    for bag = 1, (NUM_BAG_SLOTS or 4) + 1 do
+        local id = bag <= (NUM_BAG_SLOTS or 4) and bag or reagent
+        local ok, size, icon, link = pcall(function()
+            local inv = C_Container.ContainerIDToInventoryID(id)
+            return C_Container.GetContainerNumSlots(id), GetInventoryItemTexture("player", inv), GetInventoryItemLink("player", inv)
+        end)
+        if ok then table.insert(tabs, { size = size, icon = icon, link = link }) end
+    end
+    return tabs
+end
+
+-- the biggest bag at that place: the bags you carry, or the bank's bags as the bank last showed them
+function UI.LargestBag(key)
+    if key == "bank" then
+        local shape = ns.db and ns.db.bankTabs and ns.CharKey and ns.db.bankTabs[ns.CharKey()]
+        return UI.BiggestBag(shape and shape.tabs)
+    end
+    return UI.BiggestBag(CarriedBags())
+end
+
+-- Which picture one of them wears (owner, 0.1.396). `pick` is what db.bagIcon / db.bankIcon keep:
+-- nil = our own, "blizzard" = the game's own backpack / bank picture, "largest" = the picture of the
+-- biggest bag at that place (the game's until you have one), else a picture's path. surface "bar":
+-- the launcher on the bag bar (our backpack alone, clear around it); else the window's portrait
+function UI.IconFor(key, pick, surface)
+    if pick == "largest" then
+        local best = UI.LargestBag(key)
+        if best then return best.icon end
+        pick = "blizzard"
+    end
+    if pick == "blizzard" then return UI.BlizzardIcon(key) end
+    if pick and not (key == "bag" and pick == UI.PORTRAIT) then return pick end
+    if key == "bank" then return UI.BANK_ICON end
+    return surface == "bar" and UI.BACKPACK or UI.PORTRAIT
+end
+
+function UI.BuddyIcon(key, surface)
+    local t = Target(key)
+    return UI.IconFor(key, ns.db and ns.db[t.field], surface)
+end
+
+-- a picture that follows your bags: tell every window when it changed (after bag and bank changes)
+local followed = {}
+function UI.WatchIcons()
+    local changed = false
+    for _, t in ipairs(UI.BUDDY_ICONS) do
+        local now = ns.db and ns.db[t.field] == "largest" and UI.BuddyIcon(t.key, "bar") or nil
+        if now ~= followed[t.key] then
+            followed[t.key] = now
+            changed = true
+        end
+    end
+    if changed then ns.Fire("icons") end
+end
+ns.On("icons", function()
+    for _, t in ipairs(UI.BUDDY_ICONS) do
+        followed[t.key] = ns.db and ns.db[t.field] == "largest" and UI.BuddyIcon(t.key, "bar") or nil
+    end
+end)
 
 -- what is kept for a pick: nil for the one's own default
 function UI.IconToKeep(key, icon)
@@ -1169,33 +1261,57 @@ function UI.IconToKeep(key, icon)
     return icon
 end
 
--- the sections of the window: { title, { {icon, label}, ... } }, each icon once
-function UI.BuddyIconSections()
-    local seen = {}
-    local function Add(list, icon, label)
+local function Same(a, b) return (a or false) == (b or false) end
+
+-- the sections of the window for one of them: { title, { {keep, icon, label}, ... } }
+-- Style: the three ways a picture follows (own, the game's, the biggest bag); Transmog: any bag's
+-- picture, each once
+function UI.BuddyIconSections(key)
+    key = Target(key) and key or "bag"
+    local ownName = key == "bank" and "Bank Buddy's own chest" or "Bag Buddy's own backpack"
+    local game = key == "bank" and "The game's own bank picture" or "The game's own backpack"
+    local best = UI.LargestBag(key)
+    local biggest = best and string.format("Your biggest %s: %d slots", key == "bank" and "bank bag" or "bag", best.size)
+        or string.format("Your biggest %s: none yet, the game's picture until then", key == "bank" and "bank bag" or "bag")
+    local style = {
+        { keep = nil, icon = UI.IconFor(key, nil, "bar"), label = "Default: " .. ownName },
+        { keep = "blizzard", icon = UI.BlizzardIcon(key), label = "Blizzard: " .. game },
+        { keep = "largest", icon = UI.IconFor(key, "largest", "bar"), label = biggest },
+    }
+    -- (the first two are above already)
+    local seen, transmog = { [style[1].icon] = true, [style[2].icon] = true }, {}
+    local function Add(icon, label)
         if icon and not seen[icon] then
             seen[icon] = true
-            table.insert(list, { icon = icon, label = label })
+            table.insert(transmog, { keep = icon, icon = icon, label = label })
         end
     end
-    local own, bags, banks = {}, {}, {}
-    Add(own, UI.PORTRAIT, "Bag Buddy (on the bar: its backpack)")
-    Add(own, UI.BACKPACK, "Bag Buddy's backpack")
-    Add(own, BANK_ICON, "Bank Buddy")
-    Add(bags, "Interface\\Buttons\\Button-Backpack-Up", "The game's backpack")
-    for bag = 1, 5 do
-        local inv = C_Container and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
-        Add(bags, inv and GetInventoryItemTexture and GetInventoryItemTexture("player", inv), "One of your bags")
+    Add(UI.BACKPACK, "Bag Buddy's own backpack")
+    Add(UI.BANK_ICON, "Bank Buddy's own chest")
+    Add(UI.BLIZZARD_BAG, "The game's backpack")
+    for _, tab in ipairs(CarriedBags()) do Add(tab.icon, "One of your bags") end
+    local me = ns.CharKey and ns.CharKey()
+    local function Remembered(source, label)
+        local shape = ns.db and ns.db[source] and ns.db[source][me]
+        for _, tab in ipairs(shape and shape.tabs or {}) do Add(tab.icon, label) end
     end
-    for i = 7, 12 do Add(bags, "Interface\\Icons\\INV_Misc_Bag_" .. string.format("%02d", i)) end
-    Add(banks, "Interface\\Minimap\\Tracking\\Banker", "The banker")
-    local shape = ns.db and ns.db.bankTabs and ns.CharKey and ns.db.bankTabs[ns.CharKey()]
-    for _, tab in ipairs(shape and shape.tabs or {}) do Add(banks, tab.icon, "One of your bank bags") end
-    for _, icon in ipairs({ "INV_SideTab_Bank_c60", "ACHIEVEMENT_GUILDPERK_MOBILEBANKING", "INV_Box_01",
-        "INV_Box_02", "INV_Misc_Ornatebox", "INV_Misc_Coin_02", "INV_Misc_Key_03" }) do
-        Add(banks, "Interface\\Icons\\" .. icon)
+    Remembered("bankTabs", "One of your bank bags")
+    -- (any bag of your other characters, kept as the bank and bags were last seen, a few at most)
+    local others = {}
+    for _, source in ipairs({ "bagTabs", "bankTabs" }) do
+        for who, shape in pairs(ns.db and ns.db[source] or {}) do
+            if who ~= me and who ~= "warband" then
+                for _, tab in ipairs(shape.tabs or {}) do if tab.icon then table.insert(others, tab.icon) end end
+            end
+        end
     end
-    return { { "Bag Buddy's own", own }, { "Bags", bags }, { "Banks", banks } }
+    table.sort(others)
+    for i = 1, math.min(#others, 24) do Add(others[i], "A bag of another character") end
+    for i = 7, 16 do
+        local icon = "Interface\\Icons\\INV_Misc_Bag_" .. string.format("%02d", i)
+        if not GetFileIDFromPath or GetFileIDFromPath(icon) then Add(icon, "A bag of the game") end
+    end
+    return { { "Style", style }, { "Transmog", transmog } }
 end
 
 local TILE, TILE_GAP, PER_ROW = 36, 6, 8
@@ -1252,6 +1368,7 @@ local function BuildBuddyPicker()
         b.name:SetText(t.name)
         b:SetScript("OnClick", function()
             f.target = t.key
+            f:Fill()
             f:Paint()
         end)
         b.key = t.key
@@ -1270,7 +1387,7 @@ local function BuildBuddyPicker()
         SlotBack(b)
         b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         b:SetScript("OnClick", function(self)
-            f.pending[f.target] = UI.IconToKeep(f.target, self.choice)
+            f.pending[f.target] = self.keep or nil
             f:Paint()
         end)
         b:SetScript("OnEnter", function(self)
@@ -1286,7 +1403,7 @@ local function BuildBuddyPicker()
     function f:Fill()
         self.tiles = {}
         local y, n = -122, 0
-        local sections = UI.BuddyIconSections()
+        local sections = UI.BuddyIconSections(self.target)
         for i, section in ipairs(sections) do
             local h = self.headers:Get(i)
             h:ClearAllPoints()
@@ -1302,7 +1419,8 @@ local function BuildBuddyPicker()
                 b:ClearAllPoints()
                 b:SetPoint("TOPLEFT", self, "TOPLEFT", 24 + col * (TILE + TILE_GAP), y - row * (TILE + TILE_GAP))
                 b.icon:SetTexture(entry.icon)
-                b.choice, b.label = entry.icon, entry.label
+                -- (false = our own default: kept as nothing)
+                b.keep, b.label = entry.keep or false, entry.label
                 b:Show()
                 table.insert(self.tiles, b)
             end
@@ -1318,8 +1436,8 @@ local function BuildBuddyPicker()
     all:SetPoint("BOTTOMLEFT", 16, 14)
     all:SetScript("OnClick", function()
         local t = Target(f.target)
-        local extras = { f.pending[t.key] or t.default }
-        for _, section in ipairs(UI.BuddyIconSections()) do
+        local extras = { UI.IconFor(t.key, f.pending[t.key], "bar") }
+        for _, section in ipairs(UI.BuddyIconSections(t.key)) do
             for _, entry in ipairs(section[2]) do table.insert(extras, entry.icon) end
         end
         -- (the game's picker: its first choice means the default; here the one shown now)
@@ -1347,12 +1465,11 @@ local function BuildBuddyPicker()
     function f:Paint()
         local t = Target(self.target)
         for _, b in ipairs(self.targets) do
-            local target = Target(b.key)
-            b.icon:SetTexture(self.pending[b.key] or target.default)
+            b.icon:SetTexture(UI.IconFor(b.key, self.pending[b.key], "bar"))
             b.check:SetShown(b.key == self.target)
         end
-        local shown = self.pending[t.key] or t.default
-        for _, b in ipairs(self.tiles) do b.check:SetShown(b.choice == shown) end
+        local shown = self.pending[t.key]
+        for _, b in ipairs(self.tiles) do b.check:SetShown(Same(b.keep, shown)) end
         self.hint:SetText("Pick a picture for " .. t.name .. ".")
     end
     f:Hide()

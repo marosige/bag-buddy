@@ -22,10 +22,10 @@ local function Title()
     if text and text:GetText() ~= NAME then text:SetText(NAME) end
 end
 
--- (owner, 0.1.354) the icon you picked, else our logo
+-- (owner, 0.1.354) the icon you picked, else our logo (0.1.396: or the game's, or your biggest bag's)
 local function Portrait()
     if not bag then return end
-    local icon = ns.db.bagIcon or ns.UI.PORTRAIT
+    local icon = ns.UI.BuddyIcon("bag", "window")
     if bag.SetPortraitToAsset then
         pcall(bag.SetPortraitToAsset, bag, icon)
     else

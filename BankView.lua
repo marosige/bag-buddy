@@ -729,7 +729,7 @@ local function Create()
     end)
     -- (owner, 0.1.372) the icon you picked for Bank Buddy, as on the bank's window
     function f:Portrait()
-        local icon = ns.db.bankIcon or "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
+        local icon = ns.UI.BuddyIcon("bank", "window")
         if self.SetPortraitToAsset then pcall(self.SetPortraitToAsset, self, icon) end
     end
     f:Portrait()

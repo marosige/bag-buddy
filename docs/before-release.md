@@ -346,10 +346,12 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item
   from the bags after opening them from our bag: no "blocked" message (`/console taintLog 1`).
 
-- The icon window (0.1.372): click the bag window's icon: "Bag Buddy icons" opens beside it with
-  Bag Buddy lit at the top; click Bank Buddy at the top, pick a picture, then Cancel (or Escape):
-  both icons as before. Again: pick for both, Okay: the bag window, Bank Buddy (at the bank and
-  away) and both buttons on the bar change at once and after a `/reload`. "All WoW icons..." opens
+- The icon window (0.1.372, four ways in 0.1.396): click the bag window's icon: "Bag Buddy icons"
+  opens beside it with Bag Buddy lit at the top; under "Style" three pictures (Default, Blizzard,
+  Largest bag), under "Transmog" bag pictures; hover each: what it is. Click Bank Buddy at the top:
+  Style shows its own three, the list stays. Pick a picture, then Cancel (or Escape): both icons as
+  before. Again: pick for both, Okay: the bag window, Bank Buddy (at the bank and away) and both
+  buttons on the bar change at once and after a `/reload`. "All WoW icons..." opens
   the game's picker over it; its Okay only changes the picture at the top until our Okay. Bank
   Buddy's icon at the bank and in the saved view opens the same window with Bank Buddy lit.
 - Moving Bank Buddy (0.1.371): at the bank drag the title bar (not the icon, not the eye): it moves
@@ -365,9 +367,10 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   so; give Bank Buddy its own key: that key opens it and Shift-B is the game's again. Turn Bag Buddy
   off or to Sidekick and reload: Shift-B does what it did before, nothing saved changed. In combat
   nothing errors; a change made then applies after the fight.
-- The bar's pictures (0.1.381, after a full game restart: the texture is new): left of Bag Buddy's
-  brown backpack, Bank Buddy's chest: grey iron edges, bands and straps on light grey wood, the
-  eyes and the lock; told from the backpack at a glance, also at a small UI scale. Both centred in
+- The bar's pictures (0.1.381; the chest redrawn in 0.1.396, after a full game restart: the
+  texture is new): left of Bag Buddy's brown backpack, Bank Buddy's chest: blue-grey steel with gold
+  bands, a heap of gold coins and the eyes in the lid; told from the backpack at a glance, also at
+  a small UI scale. Both centred in
   their slots on the dark slot background, nothing touching the frame, the same size as the bag
   slots beside them. Pick a game icon for either one: it fills its slot as the bag slots' icons do.
   The chest in Bank Buddy's portrait, the icon window and Settings is whole, not cut off in an odd
@@ -480,8 +483,8 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
 
 - **Current exception (owner, 0.1.394):** until the owner says otherwise, work during an absence
   goes straight on `main`, not on branches, so that testing is easy. Nothing is pushed. A topic that
-  is not approved is changed or taken out by a new commit, in the same order. No AFK topic has been
-  started yet: read this change's own commit first (the rules in `CLAUDE.md`, this list).
+  is not approved is changed or taken out by a new commit, in the same order. One commit per topic
+  below; read each one alone.
 - Approved by the owner in the game, nothing to look at again: 0.1.389 (the three Shift-B
   combinations), 0.1.390 (the widget stands clear of the question mark), 0.1.391-0.1.393 (the widget
   list's waits and the slower, reversible animation).
@@ -498,3 +501,19 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   Click it again: the pin goes and it closes when you move off. Then pack Dungeons & Raids: the
   pointer alone opens nothing, a click on the bar opens it. Settings > Windows > To-do list > Reset
   puts a moved list back over the bar. Details: section 3.
+- **AFK 2 - the icons: four ways to choose (0.1.396, on `main`; waiting for your test).**
+  The new Bank Buddy chest is a texture: close the game completely and start it again; `/reload`
+  loads the old file. Before and after pictures: `bankbuddy-chest-0396-before-after.png` in the
+  session files. Test: the chest on the bar beside the backpack is the same size, blue-grey steel
+  with gold, the eyes in the lid, and is told from the backpack at a glance. Click either icon:
+  the window opens with Style (Default, Blizzard, Largest bag) and the Transmog list. Blizzard for
+  Bag Buddy: the game's own backpack fills the slot; for Bank Buddy: the game's bank picture. Largest
+  bag: the picture of your biggest carried bag (bank side: your biggest bank bag, seen the last time
+  the bank was open); swap in a bigger bag and the picture follows at once, without Okay again. With
+  no bag yet it shows the game's picture. Check each against the picture you know. Pick one from
+  Transmog, Cancel keeps the old, Okay changes the bag window, Bank Buddy (at the bank and in the
+  saved view) and the bar together, also after `/reload`. Open questions for you: (1) the game's
+  bank picture is the character bank's tab icon (`INV_SideTab_Bank_c60`); I matched it to your
+  reference by eye, say if it is another one; (2) "any bag" in Transmog is built from the bags and
+  bank bags Bag Buddy has seen on your characters plus the game's `INV_Misc_Bag_07-16`; the game's
+  whole icon picker stays behind "All WoW icons...".

@@ -115,19 +115,21 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   Left: the bank's slots, middle: your bags (the reagent bag, and the keys while the keyring at the
   end of the bag slot row shows them), right: the pockets. The bank's
   bags under the bank, your bags under your bags, always visible.
-- The icon: a matching Bank Buddy icon (default), the banker's portrait, your biggest bank bag, any
-  bag of the game, any icon. The name Bank Buddy is not changeable. Bank Buddy's own picture (owner,
-  0.1.381: the old chest was better than 0.1.373's vault, only too brown): the chest with the Buddy
-  eyes and its lock, wooden walls with grey metal edges, bands and straps, the wood lighter and
-  greyer; not all metal, and told from Bag Buddy's brown backpack at a glance. On the bar both our pictures sit a
+- The icon: a matching Bank Buddy icon (default), the game's own bank picture, your biggest bank
+  bag, any bag of the game, any icon. The name Bank Buddy is not changeable. Bank Buddy's own
+  picture (owner, 0.1.396: modelled on the game's bank icon as Bag Buddy's is on the base backpack):
+  a blue-grey steel chest with gold bands and a heap of gold coins, the Buddy eyes looking out of
+  the open lid; told from Bag Buddy's brown backpack at a glance. On the bar both our pictures sit a
   little inside the slot on its dark background, clear of the frame; an icon of the game fills the
   slot as the game's do.
 - Bottom right your money in the bank's black framed box; bottom left what you would have after
   selling (maybe a better name).
 - A click on the icon picks the icon (owner, 0.1.368: no menus, no right-click), at the bank and away.
-- The icons (owner, 0.1.372): one Bag Buddy window for both, whichever icon was clicked: the two at
-  the top, our own pictures first, then bags and banks, and "All WoW icons..." for the game's whole
-  picker. Nothing changes until Okay; Cancel or Escape keep both.
+- The icons (owner, 0.1.372; 0.1.396): one Bag Buddy window for both, whichever icon was clicked:
+  the two at the top, then four ways to choose for the one picked: Default (our own picture),
+  Blizzard (the game's own backpack, or its bank picture), Largest bag (the picture of your biggest
+  bag at that place, following your bags), and a "Transmog" list of any bag's picture; "All WoW
+  icons..." for the game's whole picker. Nothing changes until Okay; Cancel or Escape keep both.
 - It moves (owner, 0.1.371: both windows movable): drag its title, at the bank or away; it opens
   where you left it, both views in the same place. Settings > Windows > "Bank Buddy window": Reset.
 
