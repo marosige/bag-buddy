@@ -331,7 +331,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   nothing; a click on the bar opens the list, which closes again when you leave it. Settings >
   Windows > To-do list > Reset puts a moved list back over the bar. Click a line in the open list: it
   does what the bar's line did. Check that Sending is pink and a bank-to-auction task shows its steps
-  without selling or moving anything; its auction step shows the money, the "Pack for Selling" line
+  without selling or moving anything; its selling steps show the money, the "Pack for Selling" line
   in the open list none; on the shut bar the "Pack for Selling" line shows that amount, small. In a capital with banked auction items, the list must not also say "At the bank: pack your
   bags". With long recipient names, large prices and many tasks, scroll through the list. On the
   closed bar the two lines' small amounts must fit, including copper.
@@ -517,3 +517,16 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   reference by eye, say if it is another one; (2) "any bag" in Transmog is built from the bags and
   bank bags Bag Buddy has seen on your characters plus the game's `INV_Misc_Bag_07-16`; the game's
   whole icon picker stays behind "All WoW icons...".
+- **AFK 3 - the selling run named by what it sells (0.1.397, on `main`; waiting for your test).**
+  `/reload`, nothing else needed. The widget's bank-then-sell line is now "Pack for Selling" when a
+  vendor and the auction house are both needed, "Pack for Vendor" when only a vendor is, "Pack for
+  Auction" when only the auction house is (away from the bank: "Bank, then vendor and auction",
+  "Bank, then vendor", "Bank, then auction"). Items that wait in the bank for a vendor count now
+  too (they never showed before). Open the list: the steps are the bank, a vendor, the auction
+  house (each only where it applies), the bank again, each selling step with what it may bring.
+  Test: bank some auction items and some vendor items, stand in a capital: "Pack for Selling: N
+  items"; the vendor line is not shown twice. Bank only vendor items: "Pack for Vendor"; only
+  auction items: "Pack for Auction". At the vendor's window a vendor-only run is not shown, at the
+  auction house an auction-only run is not. With auction prices down the auction part is grey
+  ("Pack for Auction") and the vendor line stands on its own. Not part of this: the amount missing
+  from the shut bar's "Pack for Selling" line (the next item of the list).

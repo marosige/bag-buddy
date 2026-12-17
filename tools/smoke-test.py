@@ -1602,6 +1602,15 @@ def main():
         local state = ns.WidgetState()
         assert(state.bank == 1 and state.sell == 0 and state.sellAH == 0,
             "the widget uses the same open-bank decision")
+        -- (0.1.397) what waits in the bank to be sold, for a vendor and for the auction house, counted apart
+        BAGS[0] = {}
+        BAGS[6] = {{itemID=2589, count=20}, {itemID=4775, count=1}}
+        ns.ForgetFacts()
+        ns.MarkDirty()
+        state = ns.WidgetState()
+        assert(state.bankAH == 1 and state.bankSell == 1 and state.sell == 0 and state.sellAH == 0,
+            "the bank's auction item and vendor item are told apart: " .. state.bankAH .. "/" .. state.bankSell)
+        assert(state.bankSellMoney > 0 and state.bankAHMoney > 0, "each with what it would bring")
         ns.RememberedBank = oldRemembered
         BAGS[0], BAGS[6] = beforeBag, beforeBank
         ITEMS[998601], ITEMS[998602] = nil, nil
@@ -3725,15 +3734,24 @@ def main():
     assert tasks(sell=12, at="vendor") == []
     town = ("bank", "auction", "mail", "vendor")
     # what waits in the bank for the auction house: bank, then auction, one line
-    assert tasks(sellAH=3, bankAH=30, here=town, scanAge=3600) == [("auctionrun", "green")], \
+    assert tasks(sellAH=3, bankAH=30, here=town, scanAge=3600) == [("sellrun", "green")], \
         tasks(sellAH=3, bankAH=30, here=town, scanAge=3600)
-    assert tasks(bankAH=30, here=town, scanAge=3600, ahMood="low") == [("auctionrun", "grey")]
+    assert tasks(bankAH=30, here=town, scanAge=3600, ahMood="low") == [("sellrun", "grey")]
+    # (0.1.397) the run is named by what is to be sold, and carried vendor items join its steps
+    assert tasks(sell=4, bankAH=30, here=town, scanAge=3600) == [("sellrun", "green")], "a vendor and the auction: one run"
+    assert tasks(bankSell=12, here=town, scanAge=3600) == [("sellrun", "green")], "banked vendor items alone: a run too"
+    assert tasks(sell=4, sellAH=3, here=town, scanAge=3600) == [("sell", "green"), ("auction", "green")], \
+        "nothing waits in the bank: no run, the lines as before"
+    assert tasks(bankSell=12, at="vendor", here=town, scanAge=3600) == [], "at a vendor, a vendor-only run is not the task"
+    assert tasks(bankAH=12, at="auction", here=town, scanAge=3600) == [], "at the auction house, an auction-only run is not"
+    assert tasks(bankAH=12, sell=3, at="auction", here=town, scanAge=3600) == [("sellrun", "green")], \
+        "at the auction house, the vendor part is still to do"
     assert tasks(bankAH=3, scanAge=3600) == [], "far from town, a few: not yet"
     assert tasks(discard=1, bank=3, sell=2, sellAH=2, here=town) == \
         [("bank", "green"), ("sell", "green"), ("auction", "green"), ("scan", "grey"), ("discard", "yellow")], \
         tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
-    assert list(ns.WidgetSteps(lua.table(key="auctionrun")).values()) == [
+    assert list(ns.WidgetSteps(lua.table(key="sellrun")).values()) == [
         "At the bank: pack for Selling", "At the auction house: sell the items",
         "At the bank: pack your bags again"]
     assert list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[2] == "Review it and press Send"
@@ -3767,19 +3785,42 @@ def main():
         local byKey = {}
         for _, t in ipairs(list) do byKey[t.key] = t end
         assert(not byKey.bank, "no plain pack next to Pack for Selling")
-        assert(list[1].key == "auctionrun" and list[1].text == "Pack for Selling: 28 items", list[1].text)
+        assert(list[1].key == "sellrun" and list[1].text == "Pack for Selling: 28 items", list[1].text)
         assert(not list[1].tip:find("[Gg]et") and ns.WidgetMoney(list[1], true) == 0, "the open list: not on the pack line")
-        assert(ns.WidgetMoney(list[1]) == 9000, "the bar's line says what the run's auction step brings")
-        assert(list[1].stepMoney[2] == 9000, "the auction step holds what the auction may pay")
-        assert(byKey.sell and ns.WidgetMoney(byKey.sell) == 500, "carried vendor items keep their own amount")
+        -- (0.1.397) a vendor and the auction house both: one run, bank, pack, vendor, auction
+        local steps = ns.WidgetSteps(list[1])
+        assert(#steps == 4 and steps[1] == "At the bank: pack for Selling" and steps[2] == "At a vendor: sell the items"
+            and steps[3] == "At the auction house: sell the items" and steps[4] == "At the bank: pack your bags again")
+        assert(list[1].stepMoney[2] == 500 and list[1].stepMoney[3] == 9000, "each step holds what it may bring")
+        assert(ns.WidgetMoney(list[1]) == 9500, "the bar's line says what the vendor and the auction would bring")
+        assert(not byKey.sell, "the carried vendor items are in the run, not a line of their own")
         -- nothing for a run: the plain pack, with no money
         s.bankAH, s.bankAHMoney = 0, 0
         list = ns.WidgetTasks(s)
         assert(list[1].key == "bank" and ns.WidgetMoney(list[1]) == 0 and not list[1].money)
-        -- prices down: the sell run waits (grey), the plain pack stays first
+        -- prices down: the auction part waits (grey: "Pack for Auction"), the plain pack stays first, and
+        -- what a vendor takes is not held back with it
         s.bankAH, s.bankAHMoney, s.ahMood = 28, 9000, "low"
         list = ns.WidgetTasks(s)
-        assert(list[1].key == "bank" and list[#list].key == "auctionrun" and list[#list].colour == "grey")
+        assert(list[1].key == "bank" and list[#list].key == "sellrun" and list[#list].colour == "grey")
+        assert(list[#list].text == "Pack for Auction: 28 items (prices down)", list[#list].text)
+        local hasSell = false
+        for _, t in ipairs(list) do if t.key == "sell" then hasSell = true end end
+        assert(hasSell, "the vendor line stands on its own while auction prices are down")
+        -- only what a vendor takes waits in the bank: Pack for Vendor, its money on the vendor step
+        local vend = ns.WidgetTasks({free=20, sell=0, sellAH=0, bank=0, bankAH=0, bankSell=12, bankSellMoney=3000,
+            discard=0, send={}, here={bank=true, vendor=true}, scanAge=3600})
+        assert(#vend == 1 and vend[1].text == "Pack for Vendor: 12 items" and vend[1].short == "Pack for Vendor: 12", vend[1].text)
+        steps = ns.WidgetSteps(vend[1])
+        assert(#steps == 3 and steps[1] == "At the bank: pack for Vendor" and steps[2] == "At a vendor: sell the items"
+            and vend[1].stepMoney[2] == 3000 and ns.WidgetMoney(vend[1]) == 3000)
+        assert(ns.WidgetFit(vend[1], 5, function(t) return #t end) == "Pack", "a very narrow bar says Pack")
+        -- away from the bank: bank first, then where it sells
+        vend = ns.WidgetTasks({free=20, sell=3, sellAH=0, bank=0, bankAH=0, bankSell=12, discard=0, send={}, here={}, scanAge=3600})
+        assert(vend[1].text == "Bank, then vendor: 15 items", vend[1].text)
+        vend = ns.WidgetTasks({free=20, sell=3, sellAH=2, bank=0, bankAH=30, bankSell=12, discard=0, send={}, here={}, scanAge=3600})
+        assert(vend[1].text == "Bank, then vendor and auction: 47 items", vend[1].text)
+        assert(#ns.WidgetSteps(vend[1]) == 4)
         -- a bank send run is a packing for a run too
         s.bankAH, s.bankAHMoney, s.ahMood = 0, 0, nil
         s.send = {{name="Ann", count=3, carried=0}}
@@ -3790,7 +3831,8 @@ def main():
         -- away from town: the two steps on one line, the money still on the auction step
         list = ns.WidgetTasks({free=20, sell=0, sellAH=1, bank=0, bankAH=30, discard=0, send={}, here={},
             scanAge=3600, bankAHMoney=7000, sellAHMoney=100})
-        assert(list[1].text == "Bank, then auction: 31 items" and list[1].stepMoney[2] == 7100)
+        assert(list[1].key == "sellrun" and list[1].text == "Bank, then auction: 31 items" and list[1].stepMoney[2] == 7100)
+        assert(#ns.WidgetSteps(list[1]) == 3 and ns.WidgetSteps(list[1])[2] == "At the auction house: sell the items")
         assert(ns.WidgetMoney(list[1]) == 7100 and ns.WidgetMoney(list[1], true) == 0)
         assert(ns.WidgetSmallCoins(12345) == "1|TInterface\\\\MoneyFrame\\\\UI-GoldIcon:10:10:1:0|t 23|TInterface\\\\MoneyFrame\\\\UI-SilverIcon:10:10:1:0|t")
         assert(ns.WidgetSmallCoins(0) == "" and ns.WidgetSmallCoins(nil) == "")

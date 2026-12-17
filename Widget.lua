@@ -37,12 +37,13 @@ end
 local function TaskColour(task)
     if task.key:match("^send:") then return "pink" end
     if task.key == "bank" or task.key == "packed" or task.key == "repack" then return "blue" end
-    if task.key == "sell" or task.key == "auction" or task.key == "auctionrun" then return "orange" end
+    if task.key == "sell" or task.key == "auction" or task.key == "sellrun" then return "orange" end
     return task.colour
 end
 
 function ns.WidgetSteps(task)
-    if task.key == "auctionrun" then
+    if task.steps then return task.steps end
+    if task.key == "sellrun" then
         return { "At the bank: pack for Selling", "At the auction house: sell the items",
             "At the bank: pack your bags again" }
     end
@@ -133,7 +134,7 @@ function ns.WidgetMoney(task, open)
 end
 
 local ACTION = {
-    sell = "Sell", auction = "Auction", auctionrun = "Bank", bank = "Bank",
+    sell = "Sell", auction = "Auction", sellrun = "Bank", bank = "Bank",
     packed = "Bank", repack = "Pack", discard = "Review", room = "Clean",
     scan = "Scan", library = "Books", librarybank = "Bank", combined = "Setup", done = "All set",
 }
@@ -141,7 +142,7 @@ local ACTION = {
 function ns.WidgetFit(task, width, measure)
     local action = ACTION[task.key]
     if task.key:match("^send:") then action = task.place == "bank" and "Bank" or "Send" end
-    if task.key == "auctionrun" and task.short and task.short:match("^Pack") then action = "Pack" end
+    if task.key == "sellrun" and task.short and task.short:match("^Pack") then action = "Pack" end
     action = action or "Setup"
     for _, text in ipairs({ task.text, task.short or task.text, action }) do
         if measure(text) <= width then return text end
@@ -220,24 +221,45 @@ function ns.WidgetTasks(s)
                 short = "Review quest items: " .. s.discard,
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
-        -- (owner, 0.1.321) what waits in the bank for the auction house: two steps, one line. Pack
-        -- Bags' Sell Run takes it out, then the auction house; what you carry goes along
-        local banked = s.bankAH or 0
+        -- (owner, 0.1.321) what waits in the bank to be sold: the steps on one line. Pack Bags' Selling
+        -- takes it out, then the vendor and the auction house; what you carry goes along.
+        -- (owner, 0.1.397) named by what is to be sold: "Pack for Selling" when a vendor and the
+        -- auction house are both needed, else "Pack for Vendor" or "Pack for Auction". Auction prices
+        -- down: the auction part waits (grey) and what a vendor takes is not held back with it
+        local bankAH, bankVendor = s.bankAH or 0, s.bankSell or 0
         local low = s.ahMood == "low"
+        local wantAH = ah + bankAH > 0
+        local wantVendor = vendor + bankVendor > 0 and not (wantAH and low)
+        local waiting = bankAH + (wantVendor and bankVendor or 0)
         local sellRun
-        if banked > 0 and s.at ~= "auction" and (here.auction or here.bank or banked >= MANY_TO_SELL) then
-            local all = banked + ah
+        local atRunPlace = (s.at == "auction" and not wantVendor) or (s.at == "vendor" and not wantAH)
+        if waiting > 0 and not atRunPlace and (here.auction or here.bank or waiting >= MANY_TO_SELL) then
+            local carried = (wantVendor and vendor or 0) + ah
+            local all = waiting + carried
             local atBank = here.bank or s.at == "bank"
-            -- (owner, 0.1.361) packing brings no money: what the auction may pay is on its step
-            sellRun = { key = "auctionrun", colour = low and "grey" or "green", place = "bank",
-                text = atBank and ("Pack for Selling: " .. Plural(banked, "item", "items") .. MoodText(s.ahMood))
-                    or ("Bank, then auction: " .. Plural(all, "item", "items") .. MoodText(s.ahMood)),
-                short = atBank and ("Pack for Selling: " .. banked) or ("Bank, then auction: " .. all),
-                stepMoney = { [2] = (s.sellAHMoney or 0) + (s.bankAHMoney or 0) },
+            local kind = wantVendor and wantAH and "Selling" or wantVendor and "Vendor" or "Auction"
+            local to = wantVendor and wantAH and "vendor and auction" or wantVendor and "vendor" or "auction"
+            local steps, stepMoney = { "At the bank: pack for " .. kind }, {}
+            if wantVendor then
+                table.insert(steps, "At a vendor: sell the items")
+                stepMoney[#steps] = (s.sellMoney or 0) + (s.bankSellMoney or 0)
+            end
+            if wantAH then
+                table.insert(steps, "At the auction house: sell the items")
+                stepMoney[#steps] = (s.sellAHMoney or 0) + (s.bankAHMoney or 0)
+            end
+            table.insert(steps, "At the bank: pack your bags again")
+            -- (owner, 0.1.361) packing brings no money: what the vendor and the auction may pay is on their steps
+            sellRun = { key = "sellrun", colour = low and "grey" or "green", place = "bank",
+                text = atBank and ("Pack for " .. kind .. ": " .. Plural(waiting, "item", "items") .. MoodText(s.ahMood))
+                    or ("Bank, then " .. to .. ": " .. Plural(all, "item", "items") .. MoodText(s.ahMood)),
+                short = atBank and ("Pack for " .. kind .. ": " .. waiting) or ("Bank, then " .. to .. ": " .. all),
+                steps = steps, stepMoney = stepMoney,
                 tip = "At the bank, pick Selling and press Pack Bags: it takes out "
-                    .. Plural(banked, "item", "items") .. " for the auction house"
-                    .. (ah > 0 and (", to sell with the " .. ah .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) }
+                    .. Plural(waiting, "item", "items") .. " to sell"
+                    .. (carried > 0 and (", with the " .. carried .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) }
         end
+        local hasRun = sellRun ~= nil
         -- (owner, 0.1.361) the plain pack only when no packing for a run is asked for here: "pack your
         -- bags" (for your loadout) next to "pack for Selling" said two things at once
         local packRun = sellRun and not low and (here.bank or s.at == "bank")
@@ -252,7 +274,8 @@ function ns.WidgetTasks(s)
                 short = "Bank: pack",
                 tip = items(s.bank) .. " things for the bank. Pack Bags puts them away and takes out what you carry." })
         end
-        if vendor > 0 and s.at ~= "vendor" and (here.vendor or vendor >= MANY_TO_SELL) then
+        -- (a run that includes the vendor has taken the carried vendor items into its steps)
+        if vendor > 0 and s.at ~= "vendor" and not (hasRun and wantVendor) and (here.vendor or vendor >= MANY_TO_SELL) then
             Add({ key = "sell", colour = "green", place = "vendor",
                 text = here.vendor and "Sell at a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
                 short = "Sell: " .. Plural(vendor, "item", "items"), value = FullCoins(s.sellMoney), money = s.sellMoney,
@@ -260,7 +283,7 @@ function ns.WidgetTasks(s)
         end
         if sellRun then
             Add(sellRun)
-        elseif banked == 0 and ah > 0 and here.auction and s.at ~= "auction" then
+        elseif not hasRun and bankAH == 0 and ah > 0 and here.auction and s.at ~= "auction" then
             -- (owner, 0.1.313) whether it is a good time for it, from the scans
             Add({ key = "auction", colour = low and "grey" or "green", place = "auction",
                 text = "Sell at auction: " .. Plural(ah, "item", "items") .. MoodText(s.ahMood),
@@ -560,8 +583,8 @@ function ns.StartFarewell(on)
 end
 
 local function State()
-    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bank = 0, sendCarried = 0,
-        sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, discard = 0, send = {}, at = at,
+    local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bankSell = 0, bank = 0, sendCarried = 0,
+        sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, bankSellMoney = 0, discard = 0, send = {}, at = at,
         scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor(),
         asks = ns.GameAsks(), library = ns.LibraryHere and ns.LibraryHere() }
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
@@ -573,11 +596,14 @@ local function State()
     local ahItems = {}
     for _, e in ipairs(entries) do
         if not mine[e.bag] then
-            -- the remembered bank: what waits there for the auction house
+            -- the remembered bank: what waits there for the auction house, and (0.1.397) for a vendor
             if e.place == "sell" and e.sellTo == "ah" and not discard[e.itemID] then
                 s.bankAH = s.bankAH + 1
                 s.bankAHMoney = s.bankAHMoney + Sale(e)
                 ahItems[e.itemID] = (ahItems[e.itemID] or 0) + (e.count or 1)
+            elseif e.place == "sell" and not discard[e.itemID] then
+                s.bankSell = s.bankSell + 1
+                s.bankSellMoney = s.bankSellMoney + Sale(e)
             end
         else
             if discard[e.itemID] then

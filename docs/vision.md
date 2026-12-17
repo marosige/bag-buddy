@@ -246,8 +246,11 @@ on the bar opens it. The open list is opaque, above the action bars,
 one line per task or step, as wide as its longest line and kept on the screen; its lines take the
 clicks. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.
 Amounts belong only where something is sold: a vendor's or the auction's line, the auction step of
-a bank-then-auction run. On the narrow bar a run's line ("Pack for Selling") says what its auction
-step brings (owner, MVP list); the open list keeps that amount on the step only. In town with a bank, a run's own packing ("Pack
+a bank-then-sell run. The run is named by what is to be sold (owner, 0.1.397): "Pack for Selling"
+when a vendor and the auction house are both needed (the steps: the bank, a vendor, the auction
+house, the bank again), "Pack for Vendor" or "Pack for Auction" when only one is. On the narrow bar
+a run's line says what its selling steps bring (owner, MVP list); the open list keeps that amount
+on the steps only. In town with a bank, a run's own packing ("Pack
 for Selling", Sending) replaces the plain "pack your bags", so the to-do never asks for two packs.
 Beside the backpack sits Bank Buddy's bag in a slot of its own, the backpack's size and frame, lit
 while Bank Buddy is open.
