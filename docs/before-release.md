@@ -466,3 +466,22 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 - List calculations: the tree, a click opens a tab, "Reads" opens a data source in a new tab, Locate
   reveals the open tab's entry without closing other folders, "Compact folders" off shows the full
   tree, Refresh works it out again, item rows show the item's tooltip. Nothing runs while it is shut.
+
+## 7. After an AFK session (0.1.394)
+The AFK rules are in `CLAUDE.md` ("How to work"). This is the owner's list for the return: one
+entry per topic, added in the same commit as the change, each shown and tested alone; an entry goes
+when the owner approves it in the game (and the topic is merged, if it was on a branch).
+
+- **Current exception (owner, 0.1.394):** until the owner says otherwise, work during an absence
+  goes straight on `main`, not on branches, so that testing is easy. Nothing is pushed. A topic that
+  is not approved is changed or taken out by a new commit, in the same order. No AFK topic has been
+  started yet: read this change's own commit first (the rules in `CLAUDE.md`, this list).
+- Approved by the owner in the game, nothing to look at again: 0.1.389 (the three Shift-B
+  combinations), 0.1.390 (the widget stands clear of the question mark), 0.1.391-0.1.393 (the widget
+  list's waits and the slower, reversible animation).
+- No game feedback has been passed on for these, so do not take them as tested: 0.1.382 (the run
+  price on the widget's lines and the Waylaid Crate category), 0.1.383 (the bag-slot row with the
+  keyring in the Bag Buddy window and in Bank Buddy, none beside the widget; section 3 has the
+  checks), and in 0.1.384-0.1.388 everything in section 6 except Shift-B.
+- Open from earlier: the debug export's coverage gaps. The export and List calculations are not
+  complete until they are closed; do not call them so.

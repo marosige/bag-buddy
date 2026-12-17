@@ -2,6 +2,8 @@
 
 **`docs/before-release.md`**: the owner's checklist for the big test before the release; add to it what only the game can settle.
 
+**How to work (owner, 0.1.394):** one active topic until the owner has tried it in the game and approved it; new requests go to the backlog, not into the work; only in AFK mode are topics prepared in parallel, on neutral-named branches, and reviewed one at a time on return. See "How to work" below.
+
 **`docs/vision.md`** ends with "Later: to consider after using it" (owner, 0.1.352): not for the first release.
 
 **`docs/vision.md` is the main rule (owner, 0.1.213): it overrides everything below where they disagree.** The rest of this file describes the code as it is, before that rework.
@@ -54,9 +56,23 @@ Both bank views fit the screen; the live bank restores its altered controls and 
 WoW addon for **WoW Forever** (Blizzard's "Camelot" client: Classic-Era-origin content on the modern Midnight engine, `## Interface: 16001`). Improves the game's own bags; does NOT replace them (the owner also has Bagnon installed: disable it when testing).
 Owner writes Hungarian in chat; **everything in the addon (UI, chat output, code comments, README) is English.**
 
+## How to work: focus, backlog and AFK (owner, 0.1.394)
+Normally, one active topic:
+- One bug or change is worked on at a time, until the owner has tried it in the game and approved it. No parallel fixes and no side trips. A feature may touch several areas; bugs and changes are still not run in parallel.
+- A new request or observation goes into the backlog: as an addition to the topic it belongs to, otherwise as a new topic. It is written down, not started. The AI keeps the backlog and the one active topic current in its session notes, not in the repo.
+- When nothing is in development the AI offers the next backlog topic, or another one to pick, as a menu the owner can click or choose by keyboard (`ask_user`). The owner decides what comes next.
+
+AFK mode is the exception, only when the owner says they are away:
+- The requested topics are developed in parallel, each on its own branch in its own work folder, until the first of: a topic needs the owner's test, the limit the owner set for this absence (time or number of topics), the end of the task list. Nothing is merged while the owner is away.
+- Branch and folder names are neutral and say what the topic is: no employer, brand, abbreviation or account-derived name. If an automatic name has one, rename it before the first commit; if that cannot be done safely, stop and say so.
+- The app's active work folder and other work stay where they are: never move, reset or overwrite them. A work folder stays outside the game's `Interface/AddOns` folder, which the game scans.
+- Never push, and never force push, in AFK mode or for a rename: only when the owner asks, to a known target branch checked first.
+- Each finished topic goes on the owner's review list, `docs/before-release.md` "7. After an AFK session", in the same commit: branch, version, what changed, the concrete in-game test, status.
+- On return the owner reviews it all: the results are shown and tested one at a time, never in parallel. A topic is merged into `main` only after the owner approves it in the game; only then the next one is shown. A topic that is not approved stays on its branch and the owner's remarks become its next steps.
+
 ## Conventions (same as the sibling addons)
 - Siblings: `marosige/trainer-buddy` (the finished reference), `marosige/macro-buddy` (most active; read its `CLAUDE.md`), `marosige/TankBuddy`. Slash: `/bab`, `/bagbuddy`. Chat prefix `|cff66ccffBag Buddy|r: `.
-- Repo root IS the addon folder (the owner `git pull`s into `Interface/AddOns/BagBuddy`). Push straight to `main`. Versions are 0.x.y: bump y in the TOC `## Version:` with every commit and start the commit message with it (`0.1.1: ...`); the owner decides when x goes up.
+- Repo root IS the addon folder (the owner `git pull`s into `Interface/AddOns/BagBuddy`). Push straight to `main`, but only when the owner asks (never a force push; see "How to work"). Versions are 0.x.y: bump y in the TOC `## Version:` with every commit and start the commit message with it (`0.1.1: ...`); the owner decides when x goes up.
 - `make-zip.sh` builds the CurseForge zip into `dist/` (ignored). New game files go into its `FILES` list. Don't hand the owner zips - he pulls.
 - **It must look like Blizzard made it.** The game's own art (atlases; look in Gethe/wow-ui-source, branch `forever`), few global settings and local controls in their companion, no page in the game's settings. Few needless tooltips. Every atlas goes through a helper that falls back to a plain colour when the client lacks it.
 - **UI principles: `docs/ui.md`** (owner asked for a modern look on every page, 0.1.121). Every window is built from `UI.lua` (`ns.UI`): `Window` (portrait frame), `Page` (toolbar / inset body with column titles and the thin `ScrollFrameTemplate` list / footer with one main action), `Stack` + `Pool` for lists, `SectionHeader`, `Row` / `ItemRow` (the AH row highlight, quality-bordered icons), `SettingRow` (the game's Settings rows), `Checkbox` (minimal), `CopyBox` (Wowhead link). No old widgets outside `UI.lua`'s fallbacks (the smoke test checks).
