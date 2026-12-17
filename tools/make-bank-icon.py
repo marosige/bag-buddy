@@ -10,6 +10,10 @@ Needs Pillow and numpy (pip install pillow numpy). Draws at 2x and halves it, wr
 icon/BankBuddy_chest_512.png (the picture, transparent round it) and bankbuddy.tga: 128x128, 32 bit,
 rows bottom-up, descriptor 0x08 like the other textures of the addon (the game restarts to load a
 changed texture).
+
+0.1.399: also icon/BankBuddy_bar_512.png, the chest 1.25 times closer on a steel-blue square of its own
+(the eyes, the coins, the band and the lock): the bag bar's picture, filling the slot like a game icon.
+tools/make-textures.py turns it into bankbuddy-bar.tga.
 """
 import os
 import struct
@@ -217,3 +221,17 @@ with open(tga, "wb") as f:
     f.write(bytes(header))
     f.write(bgra.tobytes())
 print("wrote", png, "and", tga)
+
+# --- the bag bar's picture (0.1.399, owner: a close-up like the round icon) ---------------------------------
+ZOOM, CX, CY = 1.25, 256, 258
+half = int(round(256 * S / ZOOM))
+cx, cy = CX * S, CY * S
+crop = img.crop((cx - half, cy - half, cx + half, cy + half)).resize((512, 512), Image.LANCZOS)
+yy, xx = np.mgrid[0:512, 0:512].astype(np.float32) / 511
+fade = np.clip(0.75 * yy + 0.25 * xx, 0, 1)[..., None]
+back = np.asarray(rgb("#4a6684"), np.float32) * (1 - fade) + np.asarray(rgb("#1b2837"), np.float32) * fade
+square = Image.fromarray(np.dstack([back, np.full((512, 512), 255.0)]).astype(np.uint8))
+square.alpha_composite(crop)
+bar = os.path.join(OUT, "icon", "BankBuddy_bar_512.png") if OUT == ROOT else os.path.join(OUT, "BankBuddy_bar_512.png")
+square.save(bar)
+print("wrote", bar)

@@ -1,0 +1,104 @@
+"""Turns the logo renders into the game's textures (0.1.399): icon.tga, portrait.tga and the two pictures
+for the bag bar, bagbuddy-bar.tga and bankbuddy-bar.tga (the flap with its eyes and the buckle, the chest's
+face and coins, each a close-up that fills the whole slot like a game icon).
+
+    python3 tools/make-textures.py [--no-render]
+
+Needs Pillow and numpy (pip install pillow numpy). First the SVGs that tools/make-icon.py writes are
+rendered at 512x512 with a headless Chromium (set CHROME to its path; Playwright's chrome-headless-shell
+is found by itself) into icon/BagBuddy_icon_512.png, icon/BagBuddy_portrait_512.png and
+icon/BagBuddy_bar_512.png; --no-render keeps the PNGs that are there. Bank Buddy's close-up comes from
+tools/make-bank-icon.py (icon/BankBuddy_bar_512.png). Every texture is 128x128, 32 bit, rows bottom-up,
+descriptor 0x08 like the others (the game restarts to load a new or changed texture). The two bar
+pictures get a thin dark rim and a faint light line inside it, like the game's own icons.
+"""
+import glob
+import os
+import struct
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+SIZE = 128
+
+# render source, rendered picture
+RENDERS = (
+    ("BagBuddy_icon.svg", "BagBuddy_icon_512.png"),
+    ("BagBuddy_portrait.svg", "BagBuddy_portrait_512.png"),
+    ("BagBuddy_bar.svg", "BagBuddy_bar_512.png"),
+)
+# picture, texture, rim
+TEXTURES = (
+    ("BagBuddy_icon_512.png", "icon.tga", False),
+    ("BagBuddy_portrait_512.png", "portrait.tga", False),
+    ("BagBuddy_bar_512.png", "bagbuddy-bar.tga", True),
+    ("BankBuddy_bar_512.png", "bankbuddy-bar.tga", True),
+)
+
+
+def chrome_path():
+    path = os.environ.get("CHROME")
+    if path:
+        return path
+    found = glob.glob(os.path.expanduser("~/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"))
+    found += glob.glob(os.path.expanduser("~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"))
+    if not found:
+        sys.exit("No headless Chromium found: set CHROME, or use --no-render")
+    return sorted(found)[-1]
+
+
+def render(svg, png):
+    subprocess.run([chrome_path(), "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
+                    "--default-background-color=00000000", "--window-size=512,512",
+                    "--screenshot=" + png, "file://" + os.path.abspath(svg)], check=True, capture_output=True)
+
+
+def with_rim(img):
+    """a thin dark rim round the picture and a faint light line inside it"""
+    rgba = np.asarray(img).astype(np.float32)
+    h, w = rgba.shape[:2]
+    ys, xs = np.mgrid[0:h, 0:w]
+    edge = np.minimum(np.minimum(xs, w - 1 - xs), np.minimum(ys, h - 1 - ys))
+    dark = (edge < 2)[..., None]
+    light = (edge == 2)[..., None]
+    rgba[..., :3] = np.where(dark, rgba[..., :3] * 0.15, rgba[..., :3])
+    rgba[..., :3] = np.where(light, rgba[..., :3] * 0.86 + 255 * 0.14, rgba[..., :3])
+    return Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8))
+
+
+def write_tga(img, path):
+    rgba = np.asarray(img.convert("RGBA")).astype(np.uint8)
+    header = bytearray(18)
+    header[2] = 2
+    header[12:14] = struct.pack("<H", rgba.shape[1])
+    header[14:16] = struct.pack("<H", rgba.shape[0])
+    header[16] = 32
+    header[17] = 0x08                       # 8 alpha bits, origin bottom left
+    bgra = rgba[..., [2, 1, 0, 3]][::-1]    # bottom-up rows, B G R A
+    with open(path, "wb") as f:
+        f.write(bytes(header))
+        f.write(bgra.tobytes())
+
+
+def texture(picture, rim):
+    """the 512 picture at 128x128 (Pillow blends the colour with its alpha first, so no dark fringes)"""
+    small = Image.open(picture).convert("RGBA").resize((SIZE, SIZE), Image.LANCZOS)
+    return with_rim(small) if rim else small
+
+
+def main():
+    icons = os.path.join(ROOT, "icon")
+    if "--no-render" not in sys.argv:
+        for svg, png in RENDERS:
+            render(os.path.join(icons, svg), os.path.join(icons, png))
+            print("rendered", png)
+    for picture, tga, rim in TEXTURES:
+        write_tga(texture(os.path.join(icons, picture), rim), os.path.join(ROOT, tga))
+        print("wrote", tga)
+
+
+if __name__ == "__main__":
+    main()

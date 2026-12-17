@@ -358,14 +358,14 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item
   from the bags after opening them from our bag: no "blocked" message (`/console taintLog 1`).
 
-- The icon window (0.1.372, four ways in 0.1.396): click the bag window's icon: "Bag Buddy icons"
-  opens beside it with Bag Buddy lit at the top; under "Style" three pictures (Default, Blizzard,
-  Largest bag), under "Transmog" bag pictures; hover each: what it is. Click Bank Buddy at the top:
-  Style shows its own three, the list stays. Pick a picture, then Cancel (or Escape): both icons as
-  before. Again: pick for both, Okay: the bag window, Bank Buddy (at the bank and away) and both
-  buttons on the bar change at once and after a `/reload`. "All WoW icons..." opens
-  the game's picker over it; its Okay only changes the picture at the top until our Okay. Bank
-  Buddy's icon at the bank and in the saved view opens the same window with Bank Buddy lit.
+- The icon window (0.1.372; a pair in three styles, 0.1.402): click the bag window's icon: "Bag Buddy
+  icons" opens beside it with three cards on top (Bag Buddy, Blizzard, Your bags), each showing its
+  two pictures, the one in use lit, and a line under them saying what it is. Under the cards the
+  two columns, Bag Buddy and Bank Buddy, hold the bags in your bag slots and your extra bank bags to
+  pick from; hover each: what it is. Pick a card or a bag, then Cancel (or Escape): both icons as
+  before. Again: pick, Okay: the bag window, Bank Buddy (at the bank and away) and both buttons on
+  the bar change at once and after a `/reload`. Bank Buddy's icon at the bank and in the saved view
+  opens the same window.
 - Moving Bank Buddy (0.1.371): at the bank drag the title bar (not the icon, not the eye): it moves
   and stays there while other windows open beside it (the character window, a vendor); close and
   reopen the bank: same place. Away from the bank the saved view opens at the same top left; drag
@@ -513,22 +513,30 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   Click it again: it closes when you move off. Then pack Dungeons & Raids: the
   pointer alone opens nothing, a click on the bar opens it. Settings > Windows > To-do list > Reset
   puts a moved list back over the bar. Details: section 3.
-- **AFK 2 - the icons: four ways to choose (0.1.396, on `main`; waiting for your test).**
-  The new Bank Buddy chest is a texture: close the game completely and start it again; `/reload`
-  loads the old file. Before and after pictures: `bankbuddy-chest-0396-before-after.png` in the
-  session files. Test: the chest on the bar beside the backpack is the same size, blue-grey steel
-  with gold, the eyes in the lid, and is told from the backpack at a glance. Click either icon:
-  the window opens with Style (Default, Blizzard, Largest bag) and the Transmog list. Blizzard for
-  Bag Buddy: the game's own backpack fills the slot; for Bank Buddy: the game's bank picture. Largest
-  bag: the picture of your biggest carried bag (bank side: your biggest bank bag, seen the last time
-  the bank was open); swap in a bigger bag and the picture follows at once, without Okay again. With
-  no bag yet it shows the game's picture. Check each against the picture you know. Pick one from
-  Transmog, Cancel keeps the old, Okay changes the bag window, Bank Buddy (at the bank and in the
-  saved view) and the bar together, also after `/reload`. Open questions for you: (1) the game's
-  bank picture is the character bank's tab icon (`INV_SideTab_Bank_c60`); I matched it to your
-  reference by eye, say if it is another one; (2) "any bag" in Transmog is built from the bags and
-  bank bags Bag Buddy has seen on your characters plus the game's `INV_Misc_Bag_07-16`; the game's
-  whole icon picker stays behind "All WoW icons...".
+- **AFK 2 - the icons: a pair in three styles (0.1.396, reworked in 0.1.402, on `main`; waiting for
+  your test).** The pictures are textures: close the game completely and start it again; `/reload`
+  loads the old files. Before and after pictures: `ikon-elotte-utana.png` in the session files.
+  Test, in this order: (1) the bag window's icon and Bag Buddy's button on the bar are the lighter,
+  livelier backpack, and the bar's slot shows a close-up of it (the flap, the eyes, the buckle) that
+  fills the slot like a game icon, as the round window icon does; Bank Buddy's slot shows a close-up
+  of the chest's face and coins; the two are told apart at a glance and nothing is inset in a slot.
+  (2) Click either icon: "Bag Buddy icons" opens with three cards, Bag Buddy, Blizzard and Your
+  bags, each showing its pair; Bag Buddy is lit and the two columns below are dim. (3) Blizzard,
+  Okay: the game's backpack and its bank chest on both windows and on the bar (the chest is the
+  character bank's tab picture, `INV_SideTab_Bank_c60`, matched to your reference by eye: say if it
+  is another one). (4) Your bags: the left column lists the bags in your bag slots (each picture
+  once, the backpack not among them), the right one your extra bank bags as the bank last showed
+  them (open the bank once so they are known); with no extra bank bag it shows the game's small
+  pouch. Click a bag in each column: Your bags becomes the style and one bag is lit per column.
+  Cancel (or Escape): nothing changes. Okay: the bag window, Bank Buddy (at the bank and in the
+  saved view) and the bar wear the two bags, also after `/reload`. Take the bag you picked off: its
+  picture stays as picked; open the window again: the first bag of the column is lit instead (a pick
+  you no longer wear falls back), and only Okay changes the picture. (5) Pick Bag Buddy, Okay, then
+  Your bags again: the bags you chose before are lit again. Gone, on your word: the list of all the
+  game's icons, bags you do not wear, "largest bag". Open questions for you: (a) with no bag in your
+  bag slots yet (a new character) Bag Buddy's side shows the game's backpack, say if it should be
+  something else; (b) the earlier `bagIcon` / `bankIcon` choices are not carried over: the pair
+  starts as Bag Buddy (the addon is not released).
 - **AFK 3 - the selling run named by what it sells (0.1.397, on `main`; waiting for your test).**
   `/reload`, nothing else needed. The widget's bank-then-sell line is now "Pack for Selling" when a
   vendor and the auction house are both needed, "Pack for Vendor" when only a vendor is, "Pack for

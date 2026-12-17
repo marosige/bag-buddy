@@ -4778,7 +4778,7 @@ def main():
             C_ActionBar = C_ActionBar, invSlot = C_Container.ContainerIDToInventoryID,
             free = C_Container.CalculateTotalNumberOfFreeBagSlots, PutKeyInKeyRing = PutKeyInKeyRing,
             shown = ns.BankBuddyShown, toggle = ns.ToggleBankBuddy, keyring = ns.db.showKeyring,
-            bagIcon = ns.db.bagIcon, bankIcon = ns.db.bankIcon }
+            iconStyle = ns.db.iconStyle, iconBag = ns.db.iconBag, iconBank = ns.db.iconBank }
         UIParent = Rich("Frame", "UIParent")
         BagsBar = Rich("Frame", "BagsBar", UIParent)
         BagsBar.level = 52
@@ -4799,7 +4799,7 @@ def main():
         BB_BANKSHOWN = false
         ns.BankBuddyShown = function() return BB_BANKSHOWN end
         ns.ToggleBankBuddy = function() BB_BANKSHOWN = not BB_BANKSHOWN ns.RefreshBankButton() end
-        ns.db.showKeyring, ns.db.bagIcon, ns.db.bankIcon = false, nil, nil
+        ns.db.showKeyring, ns.db.iconStyle, ns.db.iconBag, ns.db.iconBank = false, nil, nil, nil
         CreateFrame = function(kind, name, parent, template) return Rich(kind, name, parent, template) end
 
         -- in combat nothing is built and the game's bar stays; after the fight it is
@@ -4824,54 +4824,23 @@ def main():
         assert(bag.attributes.useOnKeyDown == false)
         assert(MainMenuBarBackpackButton.calls == 0 and not next(MainMenuBarBackpackButton.hooked), "the game's backpack untouched")
         assert(bag.points[1][2] == BagsBar, "on the game's bar's corner (Edit Mode moves it)")
-        assert(bag.icon:GetTexture() == ns.UI.BACKPACK and bag.free:GetText() == "(7)")
-        assert(bank.icon:GetTexture():find("bankbuddy"), "Bank Buddy's own picture")
-        -- (0.1.373) our own art inset on the slot's background, a game icon fills the slot
-        local function Inset(b) return #b.icon.points == 2 and b.icon.points[1][2] == ns.UI.BAR_INSET end
-        assert(Inset(bag) and Inset(bank), "our pictures clear of the slot's frame")
-        assert(bag.iconBack and bag.iconBack:IsShown() and bank.iconBack:IsShown(), "on the slot's background")
-        ns.db.bagIcon = "Interface\\\\Icons\\\\X"
+        assert(bag.icon:GetTexture() == ns.UI.BAG_BAR_ICON and bag.free:GetText() == "(7)")
+        assert(bank.icon:GetTexture() == ns.UI.BANK_BAR_ICON, "Bank Buddy's own close-up")
+        -- (0.1.402) our close-ups fill the slot like a game icon: no inset, no extra background
+        local function Fills(b) return #b.icon.points == 0 and b.iconBack == nil end
+        assert(Fills(bag) and Fills(bank), "the pictures fill their slots")
+        -- the pair: Blizzard's own, a bag of yours for each, and back to ours
+        ns.db.iconStyle = "blizzard"
         ns.RefreshBarIcons()
-        assert(bag.icon:GetTexture() == "Interface\\\\Icons\\\\X", "the icon you picked")
-        assert(not Inset(bag) and not bag.iconBack:IsShown() and Inset(bank), "a game icon fills its slot")
-        ns.db.bagIcon = "Interface\\\\AddOns\\\\BagBuddy\\\\bankbuddy.tga"
+        assert(bag.icon:GetTexture() == ns.UI.BLIZZARD_BAG and Fills(bag), "the game's backpack on Bag Buddy's slot")
+        assert(bank.icon:GetTexture():find("INV_SideTab_Bank_c60") and Fills(bank), "the game's bank picture on Bank Buddy's")
+        ns.db.iconStyle, ns.db.iconBag, ns.db.iconBank = "bags", "Interface\\\\Icons\\\\X", nil
         ns.RefreshBarIcons()
-        assert(Inset(bag) and bag.iconBack:IsShown(), "the chest on Bag Buddy's bag is ours too")
-        ns.db.bagIcon = "Interface\\\\Icons\\\\X"
+        assert(bag.icon:GetTexture() == "Interface\\\\Icons\\\\X" and Fills(bag), "the bag you picked")
+        assert(bank.icon:GetTexture() == ns.UI.BLIZZARD_POUCH, "no bank bag picked: the game's pouch")
+        ns.db.iconStyle, ns.db.iconBag, ns.db.iconBank = nil, nil, nil
         ns.RefreshBarIcons()
-
-        -- (0.1.396) Blizzard: the game's own backpack and bank picture, filling the slot like any game icon
-        ns.db.bagIcon, ns.db.bankIcon = "blizzard", "blizzard"
-        ns.RefreshBarIcons()
-        assert(bag.icon:GetTexture() == ns.UI.BLIZZARD_BAG and not Inset(bag) and not bag.iconBack:IsShown(),
-            "the game's backpack on Bag Buddy's slot")
-        assert(bank.icon:GetTexture():find("INV_SideTab_Bank_c60") and not Inset(bank), "the game's bank picture on Bank Buddy's")
-        -- Largest bag: follows the biggest bag you carry (and your biggest bank bag), repainting when the bags change
-        local oldSlots, oldTex = C_Container.GetContainerNumSlots, GetInventoryItemTexture
-        local sizes = { [1] = 10, [2] = 14, [3] = 12, [4] = 0, [5] = 6 }
-        C_Container.GetContainerNumSlots = function(id) return sizes[id] or 0 end
-        GetInventoryItemTexture = function(_, inv) if (sizes[inv - 30] or 0) > 0 then return "Interface\\\\Icons\\\\Bag" .. (inv - 30) end end
-        local oldTabs = ns.db.bankTabs
-        ns.db.bankTabs = { [ns.CharKey()] = { tabs = { { bag = 6, size = 98 },
-            { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\BankSmall" }, { bag = 8, size = 28, icon = "Interface\\\\Icons\\\\BankBig" },
-            { bag = 9, size = 28, icon = "Interface\\\\Icons\\\\BankTwin" } } } }
-        ns.db.bagIcon, ns.db.bankIcon = "largest", "largest"
-        ns.RefreshBarIcons()
-        assert(bag.icon:GetTexture() == "Interface\\\\Icons\\\\Bag2" and not Inset(bag), "the biggest bag you carry")
-        assert(bank.icon:GetTexture() == "Interface\\\\Icons\\\\BankBig" and not Inset(bank), "the biggest bank bag, the first of equals")
-        sizes[4] = 30
-        events.scripts.OnEvent(events, "BAG_UPDATE_DELAYED")
-        assert(bag.icon:GetTexture() == "Interface\\\\Icons\\\\Bag4", "a bigger bag changes the picture at once")
-        -- (no bag at all: the game's own picture until there is one; a bag's own picture is kept apart)
-        for k in pairs(sizes) do sizes[k] = 0 end
-        ns.db.bankTabs = {}
-        events.scripts.OnEvent(events, "BAG_UPDATE_DELAYED")
-        assert(bag.icon:GetTexture() == ns.UI.BLIZZARD_BAG, "no bag yet: the game's backpack")
-        assert(bank.icon:GetTexture():find("INV_SideTab_Bank_c60"), "no bank bag yet: the game's bank picture")
-        C_Container.GetContainerNumSlots, GetInventoryItemTexture, ns.db.bankTabs = oldSlots, oldTex, oldTabs
-        ns.db.bagIcon, ns.db.bankIcon = "Interface\\\\Icons\\\\X", nil
-        ns.RefreshBarIcons()
-
+        assert(bag.icon:GetTexture() == ns.UI.BAG_BAR_ICON and bank.icon:GetTexture() == ns.UI.BANK_BAR_ICON, "back to ours")
         -- the buttons in order: bank, four bags, the reagent bag at the left end
         assert(bank.points[1][2] == bag, "Bank Buddy next to Bag Buddy")
         assert(bar.left and bar.left ~= bank and bar.left.bag == 5, "the reagent bag at the end")
@@ -5127,7 +5096,7 @@ def main():
         EventRegistry, C_ActionBar, PutKeyInKeyRing = old.EventRegistry, old.C_ActionBar, old.PutKeyInKeyRing
         C_Container.ContainerIDToInventoryID, C_Container.CalculateTotalNumberOfFreeBagSlots = old.invSlot, old.free
         ns.BankBuddyShown, ns.ToggleBankBuddy = old.shown, old.toggle
-        ns.db.showKeyring, ns.db.bagIcon, ns.db.bankIcon = old.keyring, old.bagIcon, old.bankIcon
+        ns.db.showKeyring, ns.db.iconStyle, ns.db.iconBag, ns.db.iconBank = old.keyring, old.iconStyle, old.iconBag, old.iconBank
         BagsBar, MainMenuBarBackpackButton, ContainerFrameCombinedBags = nil, nil, nil
         ContainerFrame_SetFullScreenFrame, ContainerFrame_ClearFullScreenFrame = nil, nil
     """)
@@ -7988,89 +7957,104 @@ def main():
             error("missing upvalue " .. wanted)
         end
         local UI, db = BB_NS.UI, BB_NS.db
-        local BANK = UI.BANK_ICON
+        local OWN_BAG, OWN_BANK = UI.PORTRAIT, UI.BANK_ICON
         local BOX, KEY = "Interface\\\\Icons\\\\INV_Box_01", "Interface\\\\Icons\\\\INV_Misc_Key_03"
-        local oldBag, oldBank, oldFire, oldPick = db.bagIcon, db.bankIcon, BB_NS.Fire, UI.PickIcon
+        local oldStyle, oldBag, oldBank, oldFire = db.iconStyle, db.iconBag, db.iconBank, BB_NS.Fire
         local fired = 0
         BB_NS.Fire = function(event, ...) if event == "icons" then fired = fired + 1 end return oldFire(event, ...) end
-        -- (0.1.396) Style first: Default (ours), Blizzard (the game's own), Largest bag; then the
-        -- transmog list of bags, each picture once and none of the ones above again
-        for _, key in ipairs({ "bag", "bank" }) do
-            local sections = UI.BuddyIconSections(key)
-            assert(sections[1][1] == "Style" and sections[2][1] == "Transmog" and #sections == 2)
-            local style = sections[1][2]
-            assert(#style == 3 and style[1].keep == nil and style[2].keep == "blizzard" and style[3].keep == "largest")
-            assert(style[1].icon == (key == "bank" and BANK or UI.BACKPACK), "Default: our own picture")
-            assert(style[2].icon == UI.BlizzardIcon(key), "Blizzard: the game's own")
-            local seen = { [style[1].icon] = true, [style[2].icon] = true }
-            assert(#sections[2][2] > 0, "a list of bags to pick from")
-            for _, entry in ipairs(sections[2][2]) do
-                assert(not seen[entry.icon], "each picture once")
-                assert(entry.keep == entry.icon, "a picture picked is kept as its path")
-                seen[entry.icon] = true
-            end
-        end
-        -- any bag: the ones you carry, your bank's, those other characters had, the game's
-        local oldBags, oldBankTabs, oldSlots, oldTex, oldKey, oldInv = db.bagTabs, db.bankTabs,
-            C_Container.GetContainerNumSlots, GetInventoryItemTexture, BB_NS.CharKey, C_Container.ContainerIDToInventoryID
+        -- (0.1.402) the resolver: a pair in one of three styles. Ours is a whole picture on a window and a
+        -- close-up on the bag bar; the game's own; Your bags wears the one picked (the game's backpack /
+        -- pouch until one is)
+        assert(UI.IconOf("bag", "own", nil, "window") == UI.PORTRAIT and UI.IconOf("bank", "own", nil, "window") == OWN_BANK)
+        assert(UI.IconOf("bag", "own", nil, "bar") == UI.BAG_BAR_ICON and UI.IconOf("bank", "own", nil, "bar") == UI.BANK_BAR_ICON)
+        assert(UI.IconOf("bag", "own", KEY, "bar") == UI.BAG_BAR_ICON, "(a pick is not what ours wears)")
+        assert(UI.IconOf("bag", "blizzard", KEY) == UI.BLIZZARD_BAG and UI.IconOf("bank", "blizzard", KEY, "bar"):find("INV_SideTab_Bank_c60"))
+        assert(UI.BlizzardIcon("bag") == "Interface\\\\Buttons\\\\Button-Backpack-Up")
+        assert(UI.IconOf("bag", "bags", KEY, "bar") == KEY and UI.IconOf("bank", "bags", BOX, "window") == BOX)
+        assert(UI.IconOf("bag", "bags", nil) == UI.BLIZZARD_BAG and UI.IconOf("bank", "bags", nil) == "Interface\\\\Icons\\\\INV_Misc_Bag_09")
+        assert(UI.IconOf("bag", "elsewhere", nil, "window") == UI.PORTRAIT, "an unknown style is ours")
+        db.iconStyle, db.iconBag, db.iconBank = nil, KEY, BOX
+        assert(UI.BuddyIcon("bag", "window") == UI.PORTRAIT and UI.BuddyIcon("bank", "bar") == UI.BANK_BAR_ICON)
+        db.iconStyle = "bags"
+        assert(UI.BuddyIcon("bag", "bar") == KEY and UI.BuddyIcon("bank", "window") == BOX, "what db keeps for each")
+        db.iconStyle = "blizzard"
+        assert(UI.BuddyIcon("bag", "bar") == UI.BLIZZARD_BAG)
+        -- the pictures to pick from: the bags in your bag slots (each once, never the backpack), the bank's
+        -- extra bags as the bank last showed them (not its first tab, not other characters or the warband)
+        local oldBags, oldBankTabs, oldSlots, oldTex, oldKey, oldInv, oldCarried = db.bagTabs, db.bankTabs,
+            C_Container.GetContainerNumSlots, GetInventoryItemTexture, BB_NS.CharKey, C_Container.ContainerIDToInventoryID,
+            BB_NS.CarriedBags
         BB_NS.CharKey = function() return "Me" end
+        BB_NS.CarriedBags = function() return { 0, 1, 2, 3, 4, 5 } end
         C_Container.ContainerIDToInventoryID = function(id) return 30 + id end
-        C_Container.GetContainerNumSlots = function(id) return id == 2 and 16 or 0 end
-        GetInventoryItemTexture = function(_, inv) if inv == 32 then return "Interface\\\\Icons\\\\MyBag" end end
-        db.bankTabs = { Me = { tabs = { { bag = 6, size = 98 }, { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\MyBankBag" } } },
-            Alt = { tabs = { { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\AltBankBag" } } },
-            warband = { tabs = { { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\WarbandBag" } } } }
-        db.bagTabs = { Alt = { tabs = { { bag = 1, size = 18, icon = "Interface\\\\Icons\\\\AltBag" } } } }
-        local listed = {}
-        for _, entry in ipairs(UI.BuddyIconSections("bag")[2][2]) do listed[entry.icon] = entry.label end
-        assert(listed["Interface\\\\Icons\\\\MyBag"] == "One of your bags" and listed["Interface\\\\Icons\\\\MyBankBag"] == "One of your bank bags")
-        assert(listed["Interface\\\\Icons\\\\AltBag"] and listed["Interface\\\\Icons\\\\AltBankBag"], "other characters' bags")
-        assert(not listed["Interface\\\\Icons\\\\WarbandBag"], "(the warband bank is no one's bag)")
-        assert(listed[UI.BANK_ICON] and not listed[UI.BLIZZARD_BAG], "our chest to swap; the game's backpack is Style's")
-        local forBank = {}
-        for _, entry in ipairs(UI.BuddyIconSections("bank")[2][2]) do forBank[entry.icon] = true end
-        assert(forBank[UI.BACKPACK] and forBank[UI.BLIZZARD_BAG] and not forBank[UI.BANK_ICON], "a bank may wear a backpack")
-        -- the largest at that place: the biggest bag, the first of equals; none yet falls to the game's
-        assert(UI.LargestBag("bag").icon == "Interface\\\\Icons\\\\MyBag" and UI.LargestBag("bag").size == 16)
-        assert(UI.LargestBag("bank").icon == "Interface\\\\Icons\\\\MyBankBag" and UI.LargestBag("bank").size == 20)
-        assert(UI.BiggestBag({ { size = 8, icon = "a" }, { size = 12, icon = "b" }, { size = 12, icon = "c" }, { size = 99 } }).icon == "b")
-        assert(UI.BiggestBag({}) == nil and UI.BiggestBag(nil) == nil)
-        assert(UI.IconFor("bag", "largest", "bar") == "Interface\\\\Icons\\\\MyBag")
-        local style = UI.BuddyIconSections("bank")[1][2]
-        assert(style[3].icon == "Interface\\\\Icons\\\\MyBankBag" and style[3].label:find("20 slots"), "what Largest bag shows now")
-        db.bankTabs, C_Container.GetContainerNumSlots = {}, function() return 0 end
-        assert(UI.LargestBag("bank") == nil and UI.IconFor("bank", "largest", "bar") == UI.BlizzardIcon("bank"))
-        assert(UI.BuddyIconSections("bank")[1][2][3].label:find("none yet"), "no bag yet says so")
-        -- the resolver: our own by surface, the game's, a path; a saved logo path still means the default
-        assert(UI.IconFor("bag", nil, "bar") == UI.BACKPACK and UI.IconFor("bag", nil, "window") == UI.PORTRAIT)
-        assert(UI.IconFor("bag", UI.PORTRAIT, "bar") == UI.BACKPACK and UI.IconFor("bank", nil, "window") == BANK)
-        assert(UI.IconFor("bag", "blizzard") == UI.BLIZZARD_BAG and UI.IconFor("bank", KEY, "bar") == KEY)
-        assert(UI.BlizzardIcon("bank"):find("INV_SideTab_Bank_c60") and UI.BlizzardIcon("bag") == "Interface\\\\Buttons\\\\Button-Backpack-Up")
-        db.bagTabs, db.bankTabs, C_Container.GetContainerNumSlots, GetInventoryItemTexture, BB_NS.CharKey =
-            oldBags, oldBankTabs, oldSlots, oldTex, oldKey
-        C_Container.ContainerIDToInventoryID = oldInv
-        local function Tile(f, keep)
-            for _, b in ipairs(f.tiles) do
-                if rawget(b, "keep") == (keep or false) then return b end
-            end
+        local worn = { [31] = "Interface\\\\Icons\\\\Bag1", [32] = "Interface\\\\Icons\\\\Bag2", [33] = "Interface\\\\Icons\\\\Bag1", [35] = "Interface\\\\Icons\\\\Reagent" }
+        GetInventoryItemTexture = function(_, inv) return worn[inv] end
+        db.bankTabs = { Me = { tabs = { { bag = 6, size = 98, icon = "Interface\\\\Icons\\\\TheBank" },
+                { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\BankA" }, { bag = 8, size = 20, icon = "Interface\\\\Icons\\\\BankB" },
+                { bag = 9, size = 20, icon = "Interface\\\\Icons\\\\BankA" } } },
+            Alt = { tabs = { { bag = 6, size = 98 }, { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\AltBankBag" } } },
+            warband = { tabs = { { bag = 6, size = 98 }, { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\WarbandBag" } } } }
+        local function Icons(key)
+            local out = {}
+            for _, c in ipairs(UI.BagChoices(key)) do table.insert(out, c.icon) end
+            return table.concat(out, ",")
         end
-        -- (the mock's frames keep no state: note what is lit)
+        assert(Icons("bag") == "Interface\\\\Icons\\\\Bag1,Interface\\\\Icons\\\\Bag2,Interface\\\\Icons\\\\Reagent", "worn bags in slot order, each once")
+        assert(Icons("bank") == "Interface\\\\Icons\\\\BankA,Interface\\\\Icons\\\\BankB", "your extra bank bags, not the bank itself")
+        -- no bag at all: the game's own picture, so a column is never empty
+        worn = {}
+        db.bankTabs = { Me = { tabs = { { bag = 6, size = 98 } } } }
+        assert(Icons("bag") == UI.BLIZZARD_BAG and UI.BagChoices("bag")[1].label:find("no bag in your bag slots"))
+        assert(Icons("bank") == UI.BLIZZARD_POUCH and UI.BagChoices("bank")[1].label:find("no bank bag yet"))
+        db.bankTabs = {}
+        assert(Icons("bank") == UI.BLIZZARD_POUCH, "(a bank never seen is the same)")
+        worn = { [31] = "Interface\\\\Icons\\\\Bag1", [32] = "Interface\\\\Icons\\\\Bag2", [35] = "Interface\\\\Icons\\\\Reagent" }
+        db.bankTabs = { Me = { tabs = { { bag = 6, size = 98 }, { bag = 7, size = 20, icon = "Interface\\\\Icons\\\\BankA" },
+            { bag = 8, size = 20, icon = "Interface\\\\Icons\\\\BankB" } } } }
+        -- (the mock's frames keep no state: note what is lit, drawn and shown)
         local function Watch(f)
-            for _, b in ipairs(f.tiles) do
-                if not rawget(b.check, "watched") then
-                    rawset(b.check, "watched", true)
-                    b.check.SetShown = function(self, on) rawset(self, "lit", on and true or false) end
+            for _, card in ipairs(f.cards) do
+                if not rawget(card, "watched") then
+                    rawset(card, "watched", true)
+                    card.SetShown = function(self, on) rawset(self, "lit", on and true or false) end
+                    for _, t in ipairs(UI.BUDDY_ICONS) do
+                        card[t.key].SetTexture = function(self, v) rawset(self, "tex", v) end
+                    end
                 end
             end
+            for _, b in ipairs(f.tiles) do
+                if not rawget(b, "watched") then
+                    rawset(b, "watched", true)
+                    b.SetShown = function(self, on) rawset(self, "lit", on and true or false) end
+                    b.SetAlpha = function(self, v) rawset(self, "alpha", v) end
+                end
+            end
+            f.body.SetText = function(self, v) rawset(self, "hintText", v) end
+            f.SetHeight = function(self, v) rawset(self, "height", v) end
             f:Paint()
         end
-        local function Lit(b) return rawget(b.check, "lit") == true end
-        -- from Bank Buddy: its icon first; a pick, then Cancel: nothing changes
-        db.bagIcon, db.bankIcon = nil, BOX
-        BB_NS.OpenIconPicker("bank", nil)
+        local function Lit(b) return rawget(b, "lit") == true end
+        local function Tile(f, pick, column)
+            for _, b in ipairs(f.tiles) do
+                if b.pick == pick and b.column == column then return b end
+            end
+        end
+        local function Card(f, id)
+            for _, card in ipairs(f.cards) do if card.id == id then return card end end
+        end
+        -- the window: ours is the style, the pair on its three cards, nothing lit in the columns
+        db.iconStyle, db.iconBag, db.iconBank = nil, nil, nil
+        BB_NS.OpenIconPicker(nil)
         local f = up(BB_NS.OpenIconPicker, "buddyPicker")
-        assert(f.target == "bank")
         Watch(f)
+        assert(#f.cards == 3 and f.pending.style == "own" and Lit(Card(f, "own")) and not Lit(Card(f, "blizzard")))
+        assert(rawget(Card(f, "own").bag, "tex") == OWN_BAG and rawget(Card(f, "own").bank, "tex") == OWN_BANK, "ours: both whole pictures")
+        assert(rawget(Card(f, "blizzard").bag, "tex") == UI.BLIZZARD_BAG and rawget(Card(f, "blizzard").bank, "tex"):find("INV_SideTab_Bank_c60"))
+        assert(rawget(Card(f, "bags").bag, "tex") == "Interface\\\\Icons\\\\Bag1" and rawget(Card(f, "bags").bank, "tex") == "Interface\\\\Icons\\\\BankA",
+            "Your bags starts with the first of each")
+        assert(f.body.hintText == "Our own backpack and chest.", "the hint says what the style is")
+        assert(#f.tiles == 5 and Tile(f, "Interface\\\\Icons\\\\Reagent", "bag") and Tile(f, "Interface\\\\Icons\\\\BankB", "bank"))
+        for _, b in ipairs(f.tiles) do assert(not Lit(b) and rawget(b, "alpha") == 0.6, "the columns wait while another style is picked") end
         -- (0.1.377) hovering a tile: the game's SetText takes text, r, g, b, alpha, wrap (a wrap in
         -- alpha's place threw "bad argument #5")
         local oldTip = GameTooltip
@@ -8085,60 +8069,69 @@ def main():
                 titles = titles + 1
             end,
         }, { __index = function() return function() end end })
-        for _, tile in ipairs(f.tiles) do
-            if type(rawget(tile, "label")) == "string" then tile.scripts.OnEnter(tile) end
-        end
+        for _, tile in ipairs(f.tiles) do tile.scripts.OnEnter(tile) end
         GameTooltip = oldTip
-        assert(titles > 0, "the tiles have tooltips")
-        -- the picture kept is the one lit: a path of the list, a mode of Style, the default as nothing
-        local t = Tile(f, nil)
-        assert(rawget(t, "label"):find("Default"), "Default is the first of Style")
-        t.scripts.OnClick(t)
-        assert(f.pending.bank == nil and Lit(t), "its own default is kept as nothing")
-        t = Tile(f, "blizzard")
-        t.scripts.OnClick(t)
-        assert(f.pending.bank == "blizzard" and Lit(t) and not Lit(Tile(f, nil)), "Blizzard")
-        f.targets[2].icon.SetTexture = function(self, v) rawset(self, "tex", v) end
-        f:Paint()
-        assert(rawget(f.targets[2].icon, "tex") == UI.BlizzardIcon("bank"), "the top shows what it would wear")
-        t = Tile(f, "largest")
-        t.scripts.OnClick(t)
-        assert(f.pending.bank == "largest" and Lit(t) and not Lit(Tile(f, "blizzard")), "Largest bag")
+        assert(titles == 5, "every tile has a tooltip")
+        -- a style, then Cancel: nothing changes
+        local blizzard = Card(f, "blizzard")
+        blizzard.scripts.OnClick(blizzard)
+        assert(f.pending.style == "blizzard" and Lit(blizzard) and not Lit(Card(f, "own")) and f.body.hintText:find("bank chest"))
         f.cancel.scripts.OnClick(f.cancel)
-        assert(db.bankIcon == BOX and db.bagIcon == nil and fired == 0, "Cancel keeps both")
-        -- from the bag window: both change in one go, only on Okay
-        BB_NS.OpenIconPicker("bag", nil)
+        assert(db.iconStyle == nil and db.iconBag == nil and db.iconBank == nil and fired == 0, "Cancel keeps both")
+        -- Okay keeps the style (ours is nothing) and the window repaints everywhere
+        BB_NS.OpenIconPicker(nil)
         Watch(f)
-        assert(f.target == "bag" and f.pending.bank == BOX, "a fresh start from what is kept")
-        t = Tile(f, UI.BLIZZARD_BAG)
-        assert(t == nil, "(the game's backpack is the Blizzard style's, not on the list again)")
-        t = Tile(f, UI.BANK_ICON)
-        t.scripts.OnClick(t)
-        assert(f.pending.bag == UI.BANK_ICON and db.bagIcon == nil, "nothing kept before Okay")
-        t = Tile(f, "largest")
-        t.scripts.OnClick(t)
-        f.targets[2].scripts.OnClick(f.targets[2])
-        Watch(f)
-        assert(f.target == "bank" and f.pending.bag == "largest", "the top picks which one changes")
-        assert(rawget(Tile(f, nil), "label"):find("Bank Buddy's own chest"), "the list is Bank Buddy's now")
-        assert(not Lit(Tile(f, nil)) and not Lit(Tile(f, "blizzard")), "a picture of the list is kept: neither Style is lit")
-        -- every icon of the game: the pick lands in the one being changed, still only on Okay
-        local asked
-        UI.PickIcon = function(anchor, title, extras, current, done) asked = {title = title, extras = extras, done = done} end
-        f.all.scripts.OnClick(f.all)
-        assert(asked and asked.title == "Bank Buddy's icon" and asked.extras[1] == BOX, "the game's picker opens at the one shown")
-        asked.done(KEY)
-        assert(f.pending.bank == KEY and db.bankIcon == BOX)
-        asked.done(nil)
-        assert(f.pending.bank == KEY, "the game's first choice (the one shown) changes nothing")
+        assert(f.pending.style == "own", "a fresh start from what is kept")
+        blizzard.scripts.OnClick(blizzard)
+        assert(db.iconStyle == nil and fired == 0, "nothing kept before Okay")
         f.okay.scripts.OnClick(f.okay)
-        assert(db.bagIcon == "largest" and db.bankIcon == KEY and fired == 1, "Okay keeps both and repaints")
-        assert(UI.IconToKeep("bag", UI.PORTRAIT) == nil and UI.IconToKeep("bank", BANK) == nil
-            and UI.IconToKeep("bag", BANK) == BANK and UI.IconToKeep("bag", "blizzard") == "blizzard",
-            "each one's own default is nothing, a mode stays")
-        db.bagIcon, db.bankIcon, BB_NS.Fire, UI.PickIcon = oldBag, oldBank, oldFire, oldPick
+        assert(db.iconStyle == "blizzard" and db.iconBag == nil and db.iconBank == nil and fired == 1, "the game's pair; no picks to keep")
+        -- a click on a bag makes Your bags the style and picks it; the other column keeps its first
+        BB_NS.OpenIconPicker(nil)
+        Watch(f)
+        assert(Lit(Card(f, "blizzard")) and f.pending.style == "blizzard")
+        local reagent = Tile(f, "Interface\\\\Icons\\\\Reagent", "bag")
+        reagent.scripts.OnClick(reagent)
+        assert(f.pending.style == "bags" and f.pending.bag == "Interface\\\\Icons\\\\Reagent" and f.pending.bank == "Interface\\\\Icons\\\\BankA")
+        assert(Lit(Card(f, "bags")) and not Lit(Card(f, "blizzard")) and rawget(Card(f, "bags").bag, "tex") == "Interface\\\\Icons\\\\Reagent")
+        assert(Lit(reagent) and Lit(Tile(f, "Interface\\\\Icons\\\\BankA", "bank")) and not Lit(Tile(f, "Interface\\\\Icons\\\\Bag1", "bag")),
+            "one lit in each column")
+        assert(rawget(reagent, "alpha") == 1, "the columns count now")
+        local bankB = Tile(f, "Interface\\\\Icons\\\\BankB", "bank")
+        bankB.scripts.OnClick(bankB)
+        assert(Lit(bankB) and not Lit(Tile(f, "Interface\\\\Icons\\\\BankA", "bank")) and f.pending.bank == "Interface\\\\Icons\\\\BankB", "one pick a side")
+        assert(db.iconStyle == "blizzard" and db.iconBag == nil, "still nothing kept")
+        f.okay.scripts.OnClick(f.okay)
+        assert(db.iconStyle == "bags" and db.iconBag == "Interface\\\\Icons\\\\Reagent" and db.iconBank == "Interface\\\\Icons\\\\BankB" and fired == 2)
+        assert(UI.BuddyIcon("bag", "bar") == "Interface\\\\Icons\\\\Reagent" and UI.BuddyIcon("bank", "window") == "Interface\\\\Icons\\\\BankB")
+        -- opened again: the picks are lit; a bag you no longer wear falls to the first (only if you press Okay)
+        BB_NS.OpenIconPicker(nil)
+        Watch(f)
+        assert(f.pending.style == "bags" and Lit(Tile(f, "Interface\\\\Icons\\\\Reagent", "bag")) and Lit(Tile(f, "Interface\\\\Icons\\\\BankB", "bank")))
+        worn[35] = nil
+        BB_NS.OpenIconPicker(nil)
+        Watch(f)
+        assert(#f.tiles == 4 and f.pending.bag == "Interface\\\\Icons\\\\Bag1" and Lit(Tile(f, "Interface\\\\Icons\\\\Bag1", "bag")), "the first of the bags you wear")
+        assert(db.iconBag == "Interface\\\\Icons\\\\Reagent", "(what is kept stays until Okay)")
+        f.cancel.scripts.OnClick(f.cancel)
+        -- the window grows with the longer column; the style back to ours keeps the picks for later
+        local one = f.height
+        worn[33], worn[34], worn[35] = "Interface\\\\Icons\\\\Bag3", "Interface\\\\Icons\\\\Bag4", "Interface\\\\Icons\\\\Reagent"
+        BB_NS.OpenIconPicker(nil)
+        Watch(f)
+        assert(f.height == one + 42, "a second row of bags")
+        local own = Card(f, "own")
+        own.scripts.OnClick(own)
+        f.okay.scripts.OnClick(f.okay)
+        assert(db.iconStyle == nil and db.iconBag == "Interface\\\\Icons\\\\Reagent" and db.iconBank == "Interface\\\\Icons\\\\BankB", "the picks are kept for later")
+        assert(UI.BuddyIcon("bag", "window") == UI.PORTRAIT and UI.BuddyIcon("bank", "bar") == UI.BANK_BAR_ICON)
+        f:Hide()
+        db.bagTabs, db.bankTabs, C_Container.GetContainerNumSlots, GetInventoryItemTexture, BB_NS.CharKey =
+            oldBags, oldBankTabs, oldSlots, oldTex, oldKey
+        C_Container.ContainerIDToInventoryID, BB_NS.CarriedBags = oldInv, oldCarried
+        db.iconStyle, db.iconBag, db.iconBank, BB_NS.Fire = oldStyle, oldBag, oldBank, oldFire
     """)
-    print("ok: the icon window: both icons, ours first, nothing kept without Okay")
+    print("ok: the icon window: a pair in three styles, a bag of yours for each, nothing kept without Okay")
 
     lua.execute("""
         local function up(fn, wanted)

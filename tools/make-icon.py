@@ -5,8 +5,16 @@
     and: convert icon/BagBuddy_icon_512.png -resize 128x128 -alpha on -depth 8 -define tga:rle=false -flip icon.tga
 
 The window portrait is the same picture zoomed out (the round frame crops the corners):
-    render icon/BagBuddy_portrait.svg the same way, flatten on #1c1c1e -> portrait.tga (same 18-byte header as icon.tga, rows bottom-up;
+    render icon/BagBuddy_portrait.svg the same way (0.1.399: square, no rounded corners, so nothing to
+    flatten) -> portrait.tga (same 18-byte header as icon.tga, rows bottom-up;
     newer ImageMagick marks a flipped TGA as top-down, check with `xxd -l 18`)
+
+0.1.399 (owner: the bag icon was too dark and lifeless, lighten the whole icon): a lighter slate stone
+with a warm glow behind the bag, a vignette to keep the corners calm, no dark veil, richer leather. The
+stone and the veil come from the sibling's file, so they are recoloured below and each replacement must
+find its text. tools/make-bar-icons.py makes the full-bleed close-ups for the bag bar from the renders.
+Rendering that worked without Playwright: Chromium's headless shell,
+    chrome-headless-shell --default-background-color=00000000 --window-size=512,512 --screenshot=out.png file:///path/BagBuddy_icon.svg
 
 The action bar's backpack (backpack.tga, 0.1.359): icon/BagBuddy_backpack.svg is the icon without the
 stone, the grain and the border. Its alpha at 128x128, cropped to the bag (466x466+29+33 of 512),
@@ -25,19 +33,37 @@ src = open(SRC).read()
 head = src[:src.index('</defs>')]
 tail = src[src.index('<!-- grain over everything -->'):]
 
+
+def swap(text, old, new):
+    assert old in text, "the sibling's icon changed: " + old
+    return text.replace(old, new, 1)
+
+
+head = swap(head, '<stop offset="0" stop-color="#2a2d33"/>', '<stop offset="0" stop-color="#5f7892"/>')
+head = swap(head, '<stop offset="1" stop-color="#08090b"/>', '<stop offset="1" stop-color="#25303f"/>')
+head = swap(head, "0 0 0 0 0.3  0 0 0 0 0.32  0 0 0 0 0.38  0 0 0 1.4 -0.45", "0 0 0 0 0.5  0 0 0 0 0.6  0 0 0 0 0.74  0 0 0 1.4 -0.5")
+tail = swap(tail, 'filter="url(#grain)" opacity="0.2"', 'filter="url(#grain)" opacity="0.12"')
+tail = swap(tail, '  <rect width="512" height="512" fill="#1a0c02" opacity="0.14"/>\n', '')
+
 extra = '''
     <linearGradient id="bagbody" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#b9772f"/><stop offset="0.55" stop-color="#8a5120"/><stop offset="1" stop-color="#4a270d"/>
+      <stop offset="0" stop-color="#f2a43f"/><stop offset="0.5" stop-color="#c9741f"/><stop offset="1" stop-color="#7d3d11"/>
     </linearGradient>
     <linearGradient id="bagflap" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#d1904a"/><stop offset="0.5" stop-color="#9f6126"/><stop offset="1" stop-color="#5c3211"/>
+      <stop offset="0" stop-color="#ffc766"/><stop offset="0.5" stop-color="#de8f32"/><stop offset="1" stop-color="#984f1a"/>
     </linearGradient>
     <linearGradient id="bagside" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#3a1d09"/><stop offset="0.5" stop-color="#8a5120"/><stop offset="1" stop-color="#4a270d"/>
+      <stop offset="0" stop-color="#6a3412"/><stop offset="0.5" stop-color="#c9741f"/><stop offset="1" stop-color="#7d3d11"/>
     </linearGradient>
     <linearGradient id="strap" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#4a250c"/><stop offset="0.5" stop-color="#7a431a"/><stop offset="1" stop-color="#3c1e09"/>
+      <stop offset="0" stop-color="#7a3f14"/><stop offset="0.5" stop-color="#b6692a"/><stop offset="1" stop-color="#5a2c0f"/>
     </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.52" r="0.55">
+      <stop offset="0" stop-color="#ffcf8a" stop-opacity="0.38"/><stop offset="1" stop-color="#ffcf8a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="edge" cx="0.5" cy="0.5" r="0.75">
+      <stop offset="0.55" stop-color="#070b12" stop-opacity="0"/><stop offset="1" stop-color="#070b12" stop-opacity="0.5"/>
+    </radialGradient>
 '''
 
 STITCH = 'stroke="#f0cf8a" stroke-width="3" stroke-dasharray="9 7" stroke-linecap="round" fill="none"'
@@ -45,9 +71,9 @@ OUT = 'stroke="#24120a" stroke-width="5" stroke-linejoin="round"'
 
 def tex(d, extra_attr=''):
     """leather grain + wear + stain over a shape path"""
-    return (f'<path d="{d}" fill="#000" filter="url(#leather)" opacity="0.32"/>\n'
-            f'<path d="{d}" fill="#000" filter="url(#wear)" opacity="0.5"/>\n'
-            f'<path d="{d}" fill="#000" filter="url(#scuff)" opacity="0.16"/>\n')
+    return (f'<path d="{d}" fill="#000" filter="url(#leather)" opacity="0.2"/>\n'
+            f'<path d="{d}" fill="#000" filter="url(#wear)" opacity="0.3"/>\n'
+            f'<path d="{d}" fill="#000" filter="url(#scuff)" opacity="0.12"/>\n')
 
 BODY = "M104 170 Q100 132 142 128 L370 128 Q412 132 408 170 L424 410 Q428 462 380 466 L132 466 Q84 462 88 410 Z"
 FLAP = "M96 150 Q94 106 140 104 L372 104 Q418 106 416 150 L420 250 Q256 330 92 250 Z"
@@ -111,7 +137,9 @@ svg = head + extra + '''
 
   <g clip-path="url(#sq)">
     <rect width="512" height="512" fill="url(#bg)"/>
-    <rect width="512" height="512" filter="url(#mottle)" opacity="0.55"/>
+    <rect width="512" height="512" filter="url(#mottle)" opacity="0.45"/>
+    <rect width="512" height="512" fill="url(#glow)"/>
+    <rect width="512" height="512" fill="url(#edge)"/>
     <g transform="translate(4 10) scale(0.96) rotate(-7 256 256)">
       <g filter="url(#rough)">
 ''' + bag + '''      </g>
@@ -120,12 +148,22 @@ svg = head + extra + '''
     ''' + tail
 open(os.path.join(ROOT, 'icon', 'BagBuddy_icon.svg'), 'w').write(svg)
 
-# the portrait: the bag at 76%, without the square border
-portrait = svg.replace('<g transform="translate(4 10) scale(0.96) rotate(-7 256 256)">',
-                       '<g transform="translate(256 256) scale(0.76) translate(-256 -262)">'
-                       '<g transform="translate(4 10) scale(0.96) rotate(-7 256 256)">')
-grain = portrait.index('<!-- grain over everything -->')
-portrait = portrait[:grain].rstrip()
-assert portrait.endswith('</g>')
-portrait += '</g>\n\n    ' + svg[svg.index('<!-- grain over everything -->'):svg.index('<!-- dark WoW-style icon border -->')] + '</svg>\n'
-open(os.path.join(ROOT, 'icon', 'BagBuddy_portrait.svg'), 'w').write(portrait)
+
+def zoomed(scale, cx, cy):
+    """the same picture seen `scale` times closer and centred on (cx, cy) of the 512 square, without the
+    square border and with square corners (the round frame, or the slot, crops it)"""
+    zoom = svg.replace('<clipPath id="sq"><rect width="512" height="512" rx="22"/></clipPath>',
+                       '<clipPath id="sq"><rect width="512" height="512"/></clipPath>').replace(
+        '<g transform="translate(4 10) scale(0.96) rotate(-7 256 256)">',
+        f'<g transform="translate(256 256) scale({scale}) translate({-cx} {-cy})">'
+        '<g transform="translate(4 10) scale(0.96) rotate(-7 256 256)">')
+    grain_at = zoom.index('<!-- grain over everything -->')
+    zoom = zoom[:grain_at].rstrip()
+    assert zoom.endswith('</g>')
+    return zoom + '</g>\n\n    ' + svg[svg.index('<!-- grain over everything -->'):svg.index('<!-- dark WoW-style icon border -->')] + '</svg>\n'
+
+
+# the portrait: the bag at 76%, the whole backpack in the round frame
+open(os.path.join(ROOT, 'icon', 'BagBuddy_portrait.svg'), 'w').write(zoomed(0.76, 256, 262))
+# the bag bar's picture (0.1.399): the flap with its eyes and the buckle, 1.6 times closer, filling the slot like a game icon
+open(os.path.join(ROOT, 'icon', 'BagBuddy_bar.svg'), 'w').write(zoomed(1.6, 252, 262))

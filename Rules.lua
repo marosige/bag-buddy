@@ -1521,8 +1521,6 @@ function ns.RememberBank()
                 and C_Bank.FetchNextPurchasableBankTabData(store.type)
             ns.db.bankTabs[store.key] = { tabs = tabs, max = max, cost = nxt and nxt.tabCost }
             ns.NoteSeen("bank", store.key)
-            -- (0.1.396: Bank Buddy's picture may follow your biggest bank bag)
-            if ns.UI and ns.UI.WatchIcons then ns.UI.WatchIcons() end
         end
     end
 end

@@ -877,7 +877,7 @@ local function Create()
         hover:RegisterForClicks("LeftButtonUp")
         hover:SetScript("OnClick", function()
             GameTooltip:Hide()
-            if ns.Full() then ns.OpenIconPicker("bank", f) end
+            if ns.Full() then ns.OpenIconPicker(f) end
         end)
         hover:SetScript("OnEnter", function(self)
             local line = ns.FreeSlotText("bank", ns.BankFree(view.key))

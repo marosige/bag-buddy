@@ -22,7 +22,7 @@ local function Title()
     if text and text:GetText() ~= NAME then text:SetText(NAME) end
 end
 
--- (owner, 0.1.354) the icon you picked, else our logo (0.1.396: or the game's, or your biggest bag's)
+-- (owner, 0.1.354) the icon you picked, else our logo (0.1.402: the pair you chose)
 local function Portrait()
     if not bag then return end
     local icon = ns.UI.BuddyIcon("bag", "window")
@@ -40,10 +40,10 @@ local function BackpackIcon()
     if ns.RefreshBarIcons then ns.RefreshBarIcons() end
 end
 
--- (owner, 0.1.372) Bag Buddy's own icon window, the bag window's icon picked first
+-- (owner, 0.1.372) Bag Buddy's own icon window, opened from the bag window's icon
 function ns.PickBagIcon()
     if not bag then return end
-    ns.OpenIconPicker("bag", bag)
+    ns.OpenIconPicker(bag)
 end
 
 ns.On("icons", function()

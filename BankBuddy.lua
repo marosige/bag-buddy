@@ -652,9 +652,9 @@ local function Portrait()
     end
 end
 
--- (owner, 0.1.372) Bag Buddy's own icon window, Bank Buddy's icon picked first
+-- (owner, 0.1.372) Bag Buddy's own icon window, opened from Bank Buddy's icon
 local function PickIcon()
-    ns.OpenIconPicker("bank", bank)
+    ns.OpenIconPicker(bank)
 end
 ns.On("icons", Portrait)
 

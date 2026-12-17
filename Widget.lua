@@ -827,18 +827,10 @@ local function Lights()
 end
 ns.RefreshBankButton = Lights
 
--- the two launchers' pictures: the one you picked, else ours
+-- the two launchers' pictures: the pair you picked, else ours (a close-up that fills the slot)
 function ns.RefreshBarIcons()
-    -- our own pictures are drawn clear around them: inset on the slot's background
-    local own = { [ns.UI.BACKPACK] = true, [ns.UI.BANK_ICON] = true }
-    if bagButton then
-        local tex = ns.UI.BuddyIcon("bag", "bar")
-        ns.UI.SetBarIcon(bagButton, tex, own[tex])
-    end
-    if bankButton then
-        local tex = ns.UI.BuddyIcon("bank", "bar")
-        ns.UI.SetBarIcon(bankButton, tex, own[tex])
-    end
+    if bagButton then bagButton.icon:SetTexture(ns.UI.BuddyIcon("bag", "bar")) end
+    if bankButton then bankButton.icon:SetTexture(ns.UI.BuddyIcon("bank", "bar")) end
 end
 
 ns.On("icons", function() ns.RefreshBarIcons() end)
@@ -1712,10 +1704,6 @@ ns.On("loaded", function()
         if event == "PLAYER_REGEN_ENABLED" then
             if pendingBar then pendingBar = false BuildBar() elseif bar and not editing then GameBar(true) end
             Lights()
-        end
-        if event == "BAG_UPDATE_DELAYED" or event == "UNIT_INVENTORY_CHANGED" or event == "BAG_CONTAINER_UPDATE" then
-            -- (0.1.396: a picture that follows your biggest bag)
-            ns.UI.WatchIcons()
         end
         if event == "BAG_UPDATE_DELAYED" or event == "CVAR_UPDATE" or event == "UNIT_INVENTORY_CHANGED"
             or event == "BAG_CONTAINER_UPDATE" then RefreshBar() end
