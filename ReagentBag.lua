@@ -251,7 +251,7 @@ local function FillSlots(part)
         end
     end
     if keys and not keySlot then
-        keySlot = ns.UI.KeyringSlot(grid)
+        keySlot = ns.UI.KeyringSlot(grid, LightAll, KeyBag())
         keySlot:SetScale(SLOT_SCALE)
     end
     if keySlot then

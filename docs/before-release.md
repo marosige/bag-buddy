@@ -302,7 +302,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   Buddy, with the keyring at its end (where the game has one), nothing overlapping the coin box. Drag
   a bag off a slot and drop one on it (an equipped bag with items is swapped); hover a slot for the
   blue light. Click the keyring: your keys show under the reagent bag and the window grows, the
-  keyring lights; click again: they hide. Drop a key on the keyring. Turn Settings > Your bags > "Bag
+  keyring lights; click again: they hide. While they show, rest the pointer on the keyring: their slots
+  take the blue light (0.1.403). Drop a key on the keyring. Turn Settings > Your bags > "Bag
   slots" off: the row, the keyring and the keys go, the window shrinks; on again: back. Open Bank
   Buddy at the bank and away from it: its bag slot row also ends with the keyring; a click shows the
   keys on rows of their own under your bags in the middle, and "Free: n / m" stays clear of the row.
@@ -588,3 +589,13 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the amount stays; if a line is still cut, tell me which and how wide the list was. The shut bar: the two
   lines' small amounts are still two coins, and the "Pack for Selling" line shows the sum of its steps.
   Nothing changes in what anything is worth.
+- **AFK 4 - the keyring's blue light (0.1.403, on `main`; waiting for your test).** `/reload`, nothing
+  else needed. Test, in this order: (1) open the bags (Settings > Your bags > "Bag slots" on) and click
+  the keyring at the end of the bag slot row so your keys show under the reagent bag; rest the pointer
+  on the keyring: every key slot, the empty ones too, takes the game's blue light, as a bag slot lights
+  its bag's slots; move off: the light goes. (2) With the pointer still on the keyring, click it: the
+  keys hide and nothing stays lit; click again: they show and light at once. (3) With the keys hidden,
+  hover the keyring: nothing lights anywhere. (4) The same in Bank Buddy, at the bank and away from it:
+  its keyring (the end of its bag slot row) lights the keys on their rows in the middle. (5) Rest the
+  pointer on the keyring and press B to close the bag window, then open it again: no stale light on the
+  keys. Not part of this: the blue light of the bank's bag slots in the saved bank view (the next item).

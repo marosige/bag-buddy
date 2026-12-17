@@ -88,7 +88,9 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   under the bank's divider line, as in Bank Buddy, the keyring at the end of the row (only where the
   game has one). Settings > Your bags > "Bag slots", on by default. Drag a bag off, drop one on, hover
   for the blue light. The keyring shows or hides your keys under the reagent bag (hidden at first); a
-  key on the cursor goes in. With the row off there is no keyring and no keys in the bag window.
+  key on the cursor goes in. While the keys show, hovering the keyring gives their slots the same blue
+  light (owner, 0.1.403); while they are hidden it lights nothing. With the row off there is no keyring
+  and no keys in the bag window.
 - **Bag Buddy's bag bar** (owner, 0.1.367: "a bar of my own, exactly where the bags were, replacing it
   completely"): our own frame and buttons on the game's bag bar's corner, in its look. From the right:
   Bag Buddy's bag (opens the bags as the game's backpack does), Bank Buddy's, your four bags, the

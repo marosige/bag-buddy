@@ -216,15 +216,17 @@ end
 -- your bag slots under them, in one row with the bank's (to see your bags, and to swap one)
 ---------------------------------------------------------------------------
 
+-- the game's blue light on a bag's slots here (the keys' too)
+local function Light(which, on)
+    for _, s in ipairs(buttons[which] or {}) do
+        if s.BagIndicator then s.BagIndicator:SetShown(on and s:IsShown()) end
+    end
+end
+
 local function BagSlot(i, bag)
     local b = bagSlots[i]
     if not b then
-        -- the game's blue light on that bag's slots
-        b = ns.UI.BagSlot(mid, function(which, on)
-            for _, s in ipairs(buttons[which] or {}) do
-                if s.BagIndicator then s.BagIndicator:SetShown(on and s:IsShown()) end
-            end
-        end)
+        b = ns.UI.BagSlot(mid, Light)
         b:SetScale(0.75)   -- (the game draws the bank's at three quarters size)
         bagSlots[i] = b
     end
@@ -253,12 +255,14 @@ local function LayoutBagSlots()
     end
     for i, bag in ipairs(list) do Place(BagSlot(i, bag), i) end
     if keys and not keySlot then
-        keySlot = ns.UI.KeyringSlot(mid)
+        keySlot = ns.UI.KeyringSlot(mid, Light, KeyBag())
         keySlot:SetScale(0.75)
     end
     if keySlot then
         if keys then Place(keySlot, count) else keySlot:Hide() end
     end
+    -- (the keys were laid out just before: a light the mouse on the keyring asks for goes on them now)
+    if keySlot and keySlot.hover == true then keySlot:Light() end
     frame.free:ClearAllPoints()
     frame.free:SetPoint("RIGHT", mid, "BOTTOMRIGHT", -PAD, SLOT_LINE)
 end

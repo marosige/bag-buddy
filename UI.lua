@@ -946,16 +946,19 @@ end
 ---------------------------------------------------------------------------
 -- (owner, 0.1.383: "on this bag row the keyring, not beside the widget") the keyring at the end of a
 -- bag slot row (the bag window's, Bank Buddy's), in the bag slots' look: a click shows or hides your
--- keys under your bags (hidden at first), a key on the cursor goes in; lit while they show
+-- keys under your bags (hidden at first), a key on the cursor goes in; lit while they show.
+-- (owner, 0.1.403) light(bag, on), as for a bag slot, gives the keys' slots the game's blue light
+-- while the mouse is on this slot and the keys show (hidden keys: nothing lights)
 ---------------------------------------------------------------------------
 
 function UI.HasKeyring()
     return C_ActionBar ~= nil and C_ActionBar.ShouldShowKeyring ~= nil and C_ActionBar.ShouldShowKeyring() == true
 end
 
-function UI.KeyringSlot(parent)
+function UI.KeyringSlot(parent, light, bag)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(37, 37)
+    b.hover = false
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
     if not ns.SetAtlas(b.bg, "bank-frame-bag-slot-bg") then
@@ -982,15 +985,37 @@ function UI.KeyringSlot(parent)
         if Put() then return end
         if ns.ToggleKeyring then ns.ToggleKeyring() end
     end)
+    function b:Light()
+        if not (light and bag) then return end
+        local mouseOn = self.hover == true
+        local keysShown = ns.KeyringShown()
+        light(bag, mouseOn and keysShown)
+    end
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(_G.KEYRING or "Keyring")
         GameTooltip:AddLine(ns.KeyringShown() and "Click to hide your keys." or "Click to show your keys under your bags.",
             1, 1, 1, true)
         GameTooltip:Show()
+        self.hover = true
+        self:Light()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    function b:Refresh() self.lit:SetShown(ns.KeyringShown and ns.KeyringShown() or false) end
+    b:SetScript("OnLeave", function(self)
+        GameTooltip:Hide()
+        self.hover = false
+        self:Light()
+    end)
+    -- (hidden under the mouse, its leave may not come: the light would stay on the keys)
+    b:SetScript("OnHide", function(self)
+        if self.hover ~= true then return end
+        self.hover = false
+        self:Light()
+    end)
+    -- a click that shows or hides the keys while the mouse stays here: the light follows
+    function b:Refresh()
+        self.lit:SetShown(ns.KeyringShown and ns.KeyringShown() or false)
+        if self.hover == true then self:Light() end
+    end
     ns.On("keyring", function() b:Refresh() end)
     b:Refresh()
     return b

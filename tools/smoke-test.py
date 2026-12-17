@@ -3382,6 +3382,48 @@ def main():
         ns.db.showKeyring = true
         refresh()
         assert(buttons[-2] and #buttons[-2] == 4, "the keys under your bags")
+        -- (0.1.403) the mouse on the keyring lights the keys' slots (the game's blue light) while they
+        -- show; hidden, nothing; a click while the mouse stays follows the keys, once they are laid out.
+        -- (These frames keep no scripts, so the mouse is the slot's own flag, as its enter and leave set it.)
+        local keySlot = find(layoutSlots, "keySlot", 0)
+        for _, b in ipairs(buttons[-2]) do
+            local shown = true
+            rawset(b, "IsShown", function() return shown end)
+            rawset(b, "Show", function() shown = true end)
+            rawset(b, "Hide", function() shown = false end)
+            rawset(b, "BagIndicator", { on = false, SetShown = function(self, v) self.on = v and true or false end })
+        end
+        local function Lit(want)
+            for _, b in ipairs(buttons[-2]) do
+                if b.BagIndicator.on ~= want then return false end
+            end
+            return true
+        end
+        local function Mouse(on)
+            keySlot.hover = on
+            keySlot:Light()
+        end
+        assert(Lit(false), "no light until the mouse comes")
+        Mouse(true)
+        assert(Lit(true), "the mouse on the keyring: the keys' slots light")
+        Mouse(false)
+        assert(Lit(false), "the mouse leaves: the light goes")
+        Mouse(true)
+        ns.db.showKeyring = false
+        ns.Fire("keyring")
+        assert(Lit(false), "the keys hidden by a click with the mouse still there: no light")
+        refresh()
+        assert(Lit(false), "and none once they are gone")
+        ns.ToggleKeyring()
+        assert(ns.db.showKeyring == true and Lit(false), "shown by a click: they are laid out a moment later")
+        refresh()
+        assert(Lit(true), "laid out: the mouse is still on the keyring, they light")
+        Mouse(false)
+        ns.db.showKeyring = false
+        refresh()
+        Mouse(true)
+        assert(Lit(false), "hidden keys: nothing lights")
+        Mouse(false)
         C_ActionBar, GetKeyRingSize, ns.db.showKeyring = oldBar, oldSize, oldShown
     """)
     ns.ShowPocketKind("hoard")
@@ -3696,6 +3738,83 @@ def main():
     assert ns.ReagentHeight() == 20 + 28 + 20 + 6, ns.ReagentHeight()
     g.SIZES[5] = 14
     assert ns.ReagentHeight() == 2 * 37 + 5 + 10 + 20 + 28 + 20 + 6, ns.ReagentHeight()
+    # (0.1.403) the keyring on the bag slot row lights the keys' slots in the bag window (the game's
+    # blue light) while the mouse is on it and the keys show; hidden keys: nothing; a click with the mouse
+    # still there makes the light follow. The window's layout runs on a stand-in frame set into its
+    # file-level state for this test alone
+    g.BB_LIGHT_NS = ns
+    lua.execute("""
+        local ns = BB_LIGHT_NS
+        local function find(fn, name, depth, seen)
+            seen = seen or {}
+            if seen[fn] or depth < 0 then return end
+            seen[fn] = true
+            for i = 1, 200 do
+                local n, v = debug.getupvalue(fn, i)
+                if not n then return end
+                if n == name then return v end
+                if type(v) == "function" then
+                    local found = find(v, name, depth - 1, seen)
+                    if found then return found end
+                end
+            end
+        end
+        local function put(fn, name, value)
+            for i = 1, 200 do
+                local n = debug.getupvalue(fn, i)
+                if not n then return end
+                if n == name then debug.setupvalue(fn, i, value) return end
+            end
+        end
+        local refresh = find(ns.ToggleKeyring, "Refresh", 0)
+        assert(refresh, "the bag window's layout")
+        put(refresh, "grid", CreateFrame())
+        put(refresh, "combined", ContainerFrameCombinedBags)
+        local oldBar, oldSize, oldShown, oldTip = C_ActionBar, GetKeyRingSize, ns.db.showKeyring, GameTooltip
+        C_ActionBar = { ShouldShowKeyring = function() return true end }
+        GetKeyRingSize = function() return 4 end
+        GameTooltip = setmetatable({}, { __index = function() return function() end end })
+        ns.db.showKeyring = true
+        refresh()
+        local keySlot = find(find(refresh, "FillSlots", 0), "keySlot", 0)
+        local holders = find(find(find(refresh, "FillPart", 0), "Holder", 0), "holders", 0)
+        local keys = holders[-2] and holders[-2].buttons
+        assert(keySlot and keys and #keys == 4, "the keyring slot and the keys under your bags")
+        for _, b in ipairs(keys) do
+            rawset(b, "BagIndicator", { on = false, SetShown = function(self, v) self.on = v and true or false end })
+        end
+        local function Lit(want)
+            for _, b in ipairs(keys) do
+                if b.BagIndicator.on ~= want then return false end
+            end
+            return true
+        end
+        assert(Lit(false), "no light until the mouse comes")
+        keySlot.scripts.OnEnter(keySlot)
+        assert(Lit(true), "the mouse on the keyring: the keys' slots light")
+        keySlot.scripts.OnLeave(keySlot)
+        assert(Lit(false), "the mouse leaves: the light goes")
+        keySlot.scripts.OnClick(keySlot)   -- hides the keys
+        assert(ns.db.showKeyring == false)
+        keySlot.scripts.OnEnter(keySlot)
+        assert(Lit(false), "hidden keys: nothing lights")
+        keySlot.scripts.OnClick(keySlot)
+        assert(ns.db.showKeyring == true and Lit(true), "shown by a click with the mouse still there: lit")
+        keySlot.scripts.OnClick(keySlot)
+        assert(ns.db.showKeyring == false and Lit(false), "hidden by a click: no light left")
+        keySlot.scripts.OnLeave(keySlot)
+        ns.db.showKeyring = true
+        refresh()
+        keySlot.scripts.OnEnter(keySlot)
+        assert(Lit(true))
+        keySlot.scripts.OnHide(keySlot)
+        assert(Lit(false), "the slot hidden under the mouse (its leave may never come): no light stays")
+        GameTooltip, C_ActionBar, GetKeyRingSize, ns.db.showKeyring = oldTip, oldBar, oldSize, oldShown
+        refresh()
+        put(refresh, "grid", nil)
+        put(refresh, "combined", nil)
+        put(find(refresh, "Grow", 0), "applied", 0)
+    """)
     g.REAGENT_BAG = 5
     # (owner, 0.1.322) one Carry list is both sides: lit loadouts carry it, the others bank it
     craft = lua.table_from({"kind": "pouch", "name": "Crafting", "items": lua.table_from({2589: True}),
