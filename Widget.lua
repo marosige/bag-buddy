@@ -1404,21 +1404,23 @@ local function ApplyKeys()
     if InCombatLockdown() then keysWaiting = true return end
     keysWaiting = false
     local own = GetBindingKey and GetBindingKey(BANK_COMMAND) or nil
-    local plan = ns.KeyPlan(GetBindingAction("B"), GetBindingAction("SHIFT-B"), own)
-    -- (Developer Options) Shift-B clicks Bank Buddy's bag, which may open the bags too
-    local together = ns.OpenTogether and ns.OpenTogether() and _G.BagBuddyBankButton ~= nil
-    plan.sig = table.concat({ plan.b, plan.bank, plan.bTaken or "", plan.shiftTaken or "", together and "together" or "" }, ":")
+    local b, shiftB = GetBindingAction("B"), GetBindingAction("SHIFT-B")
+    local plan = ns.KeyPlan(b, shiftB, own)
+    -- A Shift-click on the backpack is a modified click, not B. Let the game toggle the bags
+    -- directly and the same OnShow/OnHide hooks as B take care of Bank Buddy.
+    local shiftForBank = plan.bank == "ours" or shiftB == BANK_COMMAND
+    local shiftCommand
+    if shiftForBank and ns.OpenTogether() then
+        shiftCommand = plan.b == "game" and b or "TOGGLEBACKPACK"
+    elseif plan.bank == "ours" then
+        shiftCommand = BANK_COMMAND
+    end
+    plan.sig = table.concat({ plan.b, plan.bank, plan.bTaken or "", plan.shiftTaken or "", shiftCommand or "" }, ":")
     if keyPlan and keyPlan.sig == plan.sig then return end
     keyOwner = keyOwner or CreateFrame("Frame")
     ClearOverrideBindings(keyOwner)
     if plan.b == "ours" then SetOverrideBindingClick(keyOwner, false, "B", "BagBuddyBagButton") end
-    if plan.bank == "ours" then
-        if together then
-            SetOverrideBindingClick(keyOwner, false, "SHIFT-B", "BagBuddyBankButton")
-        else
-            SetOverrideBinding(keyOwner, false, "SHIFT-B", BANK_COMMAND)
-        end
-    end
+    if shiftCommand then SetOverrideBinding(keyOwner, false, "SHIFT-B", shiftCommand) end
     keyPlan = plan
     local note = KeyNote(plan)
     if note and ns.db.keyNote ~= note then

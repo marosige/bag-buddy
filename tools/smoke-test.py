@@ -4460,7 +4460,7 @@ def main():
         local over, set, cleared, combat = {}, 0, 0, false
         local old = { GetBindingAction, GetBindingKey, GetBindingText, SetOverrideBinding, SetOverrideBindingClick,
             ClearOverrideBindings, InCombatLockdown, ns.Print, ns.db.keyNote, ns.ToggleBankBuddy }
-        GetBindingAction = function(key, checkOverride) return saved[key] or "" end
+        GetBindingAction = function(key, checkOverride) return (checkOverride and over[key]) or saved[key] or "" end
         GetBindingKey = function(command) for k, a in pairs(saved) do if a == command then return k end end end
         GetBindingText = function(key) return (key:gsub("SHIFT%-", "Shift-")) end
         SetOverrideBinding = function(_, _, key, command) set = set + 1 over[key] = command end
@@ -4507,14 +4507,67 @@ def main():
         ns.ToggleBankBuddy = function() toggled = toggled + 1 end
         BagBuddy_ToggleBankBuddy()
         assert(toggled == 1)
-        -- (Developer Options) open together: Shift-B clicks Bank Buddy's bag (which may open the bags too)
+        -- Linked Shift-B must toggle the bags themselves. A modified backpack click can do nothing
+        -- while the bank button's PostClick still opens Bank Buddy alone.
         local oldButton, oldTogether = BagBuddyBankButton, ns.db.devOpenTogether
         BagBuddyBankButton = {}
         ns.db.devOpenTogether = true
         Fire("UPDATE_BINDINGS")
-        assert(over["SHIFT-B"] == "CLICK BagBuddyBankButton" and over.B == "CLICK BagBuddyBagButton")
-        assert(saved["SHIFT-B"] == nil, "the saved bindings untouched")
+        assert(over["SHIFT-B"] == "TOGGLEBACKPACK" and over.B == "CLICK BagBuddyBagButton", "free keys, native bag toggle")
+
+        local oldBags, oldAfter = ContainerFrameCombinedBags, C_Timer.After
+        local oldView, oldShow, oldClose = ns.BankViewShown, ns.ShowItems, ns.CloseBankView
+        local bags, bank, later = false, false, {}
+        local function Shown() return bags end
+        ContainerFrameCombinedBags = { IsShown = Shown, IsVisible = Shown }
+        ns.BankViewShown = function() return bank end
+        ns.ShowItems = function(_, which) assert(which == "char") bank = true end
+        ns.CloseBankView = function() bank = false end
+        C_Timer.After = function(_, fn) table.insert(later, fn) end
+        local function Press(key)
+            local action = GetBindingAction(key, true)
+            assert(action == "TOGGLEBACKPACK" or action == "OPENALLBAGS", key .. " must reach the game's bags")
+            bags = not bags
+            if bags then ns.FollowBags() else ns.CloseWithBags() end
+            local pending = later
+            later = {}
+            for _, fn in ipairs(pending) do fn() end
+            assert(#later == 0, "no second toggle")
+        end
+        saved.B, saved["SHIFT-B"] = "TOGGLEBACKPACK", "OPENALLBAGS"
+        Fire("UPDATE_BINDINGS")
+        Press("SHIFT-B")
+        assert(bags and bank, "Shift-B opens both")
+        Press("B")
+        assert(not bags and not bank, "B after Shift-B closes both instead of opening the missing bag")
+        Press("B")
+        Press("SHIFT-B")
+        assert(not bags and not bank, "Shift-B after B closes both")
+        saved.B = "OPENALLBAGS"
+        Fire("UPDATE_BINDINGS")
+        assert(over["SHIFT-B"] == "OPENALLBAGS", "a change between the two native B commands takes effect")
+        Press("SHIFT-B")
+        assert(bags and bank)
+        Press("SHIFT-B")
+        assert(not bags and not bank)
+        combat = true
+        Press("SHIFT-B")
+        assert(bags and not bank, "in combat the game still controls the bags, without opening the bank")
+        Press("SHIFT-B")
+        combat = false
+        ContainerFrameCombinedBags, C_Timer.After = oldBags, oldAfter
+        ns.BankViewShown, ns.ShowItems, ns.CloseBankView = oldView, oldShow, oldClose
+
+        saved["SHIFT-B"] = "MACRO Mount"
+        Fire("UPDATE_BINDINGS")
+        assert(not over["SHIFT-B"], "linked mode never claims a different command")
+        saved["SHIFT-B"] = "BAGBUDDY_BANKBUDDY"
+        Fire("UPDATE_BINDINGS")
+        assert(over["SHIFT-B"] == "OPENALLBAGS", "Shift-B explicitly assigned to Bank Buddy also links")
         ns.db.devOpenTogether = false
+        Fire("UPDATE_BINDINGS")
+        assert(not over["SHIFT-B"] and saved["SHIFT-B"] == "BAGBUDDY_BANKBUDDY", "player's own key restored")
+        saved["SHIFT-B"] = "TOGGLEBACKPACK"
         Fire("UPDATE_BINDINGS")
         assert(over["SHIFT-B"] == "BAGBUDDY_BANKBUDDY", "off: Bank Buddy's command again")
         BagBuddyBankButton, ns.db.devOpenTogether = oldButton, oldTogether

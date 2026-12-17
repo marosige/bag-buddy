@@ -332,10 +332,11 @@ At the bottom of Settings, for testing and bug reports; nothing in them changes 
 Closed at first: its header opens it, and it stays as you left it (0.1.385).
 - **Open both windows together**: off by default. On, Bag Buddy's bags and Bank Buddy open together
   and stay on screen side by side (at the bank and with the saved bank), as far as the game allows:
-  the bags open only through the game's own secure click, never in combat. They close together too
-  (owner, 0.1.388): closing either closes the other, where the game allows it (in combat Bank
-  Buddy's close button, bag and key close Bank Buddy alone, and at the bank only Escape closes the
-  bank with the bags). Off, everything opens and closes as it always did.
+  only the game opens or closes the bags. Linked Shift-B uses the game's bag command like B, not
+  a Shift-click on a button. Closing either window closes the other where the game allows it.
+  In combat the keys still toggle the bags, but Bank Buddy does not open alongside them. The saved
+  view can still close with the bags; at a banker use Escape to close both in combat.
+  Off, everything opens and closes as it always did.
 - **Debug export**: a button. It puts into the saved variables all of Bag Buddy's saved data, every
   item it knows of, every kept auction scan day, and each calculation's real inputs and results as
   tables, with where each came from, how fresh it is and what is not in it. It only reads: nothing
