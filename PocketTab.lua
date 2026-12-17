@@ -1007,7 +1007,7 @@ local GROUP_ICON = {
     food = "INV_Misc_Food_15", drink = "INV_Drink_07", bandage = "INV_Misc_Bandage_15",
     healing = "INV_Potion_51", power = "INV_Potion_76", buff = "INV_Potion_32", scroll = "INV_Scroll_01",
     classitem = "INV_Ammo_Arrow_02", crafting = "INV_Hammer_20", campmats = "INV_Fabric_Linen_01",
-    quest = "INV_Misc_Note_02", open = "INV_Box_01", weapon = "INV_Sword_04", armor = "INV_Chest_Chain",
+    quest = "INV_Misc_Note_02", open = "INV_Box_01", waylaid = "INV_Crate_07", weapon = "INV_Sword_04", armor = "INV_Chest_Chain",
     recipe = "INV_Scroll_03", cloth = "INV_Fabric_Linen_01", leather = "INV_Misc_LeatherScrap_03",
     metal = "INV_Ore_Copper_01", herb = "INV_Misc_Herb_10", meat = "INV_Misc_Food_14",
     elemental = "INV_Elemental_Primal_Fire", enchanting = "INV_Enchant_DustStrange", parts = "INV_Gizmo_01",

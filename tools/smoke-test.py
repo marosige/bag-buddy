@@ -564,6 +564,15 @@ def main():
     assert decide(ctx(), book)[0] == ("other", "bank")
     ns.CheckLibrary()
     g.C_Map, g.UnitFactionGroup = old_map, None
+    # (owner, MVP list) Forever's Waylaid Crates share one category: the unread crate stays, a supply
+    # crate goes to the bank, a sealed one (some are quest items) waits for the trade representative
+    assert one(ctx(), itemID=248549, cls=15, quality=2) == ("waylaid", "stay")
+    assert one(ctx(), itemID=248707, cls=0, sub=8) == ("waylaid", "bank"), "Journeyman Parts"
+    assert one(ctx(), itemID=248765, cls=12, quest=True, price=0) == ("waylaid", "stay"), "never a quest leftover"
+    crate = item(itemID=998547, cls=0, sub=8)
+    crate.f.crate = True
+    assert decide(ctx(), crate)[0] == ("waylaid", "bank"), "an unknown one by its tooltip"
+    assert ns.GROUP.waylaid.label == "Waylaid Crates" and ns.GROUP.waylaid.sort == "quest"
     # power: mana for mana users, rage and energy for those classes
     mana, rage, energy = dict(cls=0, sub=1, spell=437, stack=5), dict(cls=0, sub=1, spell=6612, stack=5), dict(cls=0, sub=1, spell=9512, stack=5)
     assert one(ctx("WARRIOR"), **mana)[1] == "sell" and one(ctx("MAGE"), **mana)[1] == "bags"
@@ -2605,6 +2614,13 @@ def main():
     assert not found(), "kept by you: not listed"
     ns.SetKept(victim, False)
     assert found(), "automatic again: listed"
+    # (owner, MVP list) a sealed Waylaid Crate is a quest item, never a leftover to throw away
+    lua.execute("""
+        ITEMS[248765] = { name = "Sealed Apprentice Crate", class = 12, sub = 0, quality = 1, stack = 1 }
+        BAGS[0][2] = { itemID = 248765, count = 1 }
+    """)
+    assert not [e for e in ns.FindUnneeded().values() if e.itemID == 248765], "a sealed crate is not listed"
+    lua.execute("BAGS[0][2], ITEMS[248765] = nil, nil")
     print("ok: notes and keep")
 
     g.BB_NS = ns
@@ -3256,7 +3272,8 @@ def main():
         for _, t in ipairs(list) do byKey[t.key] = t end
         assert(not byKey.bank, "no plain pack next to Pack for Selling")
         assert(list[1].key == "auctionrun" and list[1].text == "Pack for Selling: 28 items", list[1].text)
-        assert(not list[1].tip:find("[Gg]et") and ns.WidgetMoney(list[1]) == 0, "the pack line brings no money")
+        assert(not list[1].tip:find("[Gg]et") and ns.WidgetMoney(list[1], true) == 0, "the open list: not on the pack line")
+        assert(ns.WidgetMoney(list[1]) == 9000, "the bar's line says what the run's auction step brings")
         assert(list[1].stepMoney[2] == 9000, "the auction step holds what the auction may pay")
         assert(byKey.sell and ns.WidgetMoney(byKey.sell) == 500, "carried vendor items keep their own amount")
         -- nothing for a run: the plain pack, with no money
@@ -3278,6 +3295,7 @@ def main():
         list = ns.WidgetTasks({free=20, sell=0, sellAH=1, bank=0, bankAH=30, discard=0, send={}, here={},
             scanAge=3600, bankAHMoney=7000, sellAHMoney=100})
         assert(list[1].text == "Bank, then auction: 31 items" and list[1].stepMoney[2] == 7100)
+        assert(ns.WidgetMoney(list[1]) == 7100 and ns.WidgetMoney(list[1], true) == 0)
         assert(ns.WidgetSmallCoins(12345) == "1|TInterface\\\\MoneyFrame\\\\UI-GoldIcon:10:10:1:0|t 23|TInterface\\\\MoneyFrame\\\\UI-SilverIcon:10:10:1:0|t")
         assert(ns.WidgetSmallCoins(0) == "" and ns.WidgetSmallCoins(nil) == "")
     """)
@@ -3784,6 +3802,30 @@ def main():
         -- the buttons in order: bank, four bags, the reagent bag, the keyring at the left end
         assert(bank.points[1][2] == bag, "Bank Buddy next to Bag Buddy")
         assert(bar.left == keys and keys.points[1][2] ~= bank, "the keyring at the end")
+
+        -- (owner, MVP list) the to-do lies over the bag slots and covers them; the two launchers and
+        -- the keyring stay beside it, the bar's own frame round it, a bag dropped on it reaches its slot
+        local w
+        for _, f in ipairs(ALL_FRAMES) do if rawget(f, "tree") and rawget(f, "tasks") then w = f end end
+        assert(w, "the widget")
+        local pts, framed = {}, true
+        local oldClear, oldSet, oldBorder, oldShow = rawget(w, "ClearAllPoints"), rawget(w, "SetPoint"), w.border, ns.db.showWidget
+        w.ClearAllPoints = function() pts = {} end
+        w.SetPoint = function(_, ...) pts[#pts + 1] = { ... } end
+        w.border = { Hide = function() framed = false end, Show = function() framed = true end }
+        ns.db.showWidget = true
+        ns.RefreshWidget()
+        local leftmost, nearest = keys.points[1][2], pts[2] and pts[2][2]
+        assert(pts[1][1] == "TOPLEFT" and pts[1][2] == leftmost and pts[1][3] == "TOPLEFT", "from the last bag slot")
+        assert(pts[2][1] == "BOTTOMRIGHT" and nearest.points[1][2] == bank, "to the bag next to Bank Buddy's")
+        assert(leftmost ~= keys and nearest ~= bank and not framed, "the keyring beside it, no frame of its own")
+        local dropped, put = 0, nearest.scripts.OnReceiveDrag
+        nearest.IsMouseOver = function() return true end
+        nearest.scripts.OnReceiveDrag = function(self) assert(self == nearest) dropped = dropped + 1 end
+        w.scripts.OnReceiveDrag(w)
+        assert(dropped == 1, "a bag dropped on the to-do goes to the slot under it")
+        nearest.IsMouseOver, nearest.scripts.OnReceiveDrag = nil, put
+        w.ClearAllPoints, w.SetPoint, w.border, ns.db.showWidget = oldClear, oldSet, oldBorder, oldShow
 
         -- every light from its own window: the bags open light only Bag Buddy's bag
         assert(not bag.lit:IsShown() and not bank.lit:IsShown())

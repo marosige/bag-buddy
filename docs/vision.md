@@ -96,7 +96,9 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   that clicks the game's hidden backpack button (addon code must never open bags: item use would be
   blocked); nothing of that button is changed or read. A hunter has nothing extra there: a quiver
   or ammo pouch is a bag in one of the four slots, the ammo sits in the character window.
-- Left of the bag bar: the **Bag Buddy widget** (see below).
+- Over the bag slots: the **Bag Buddy widget** (see below). Shut, it lies over your four bags and
+  the reagent bag and covers them (owner, MVP list); Bag Buddy's and Bank Buddy's bags and the keyring
+  stay beside it. A bag dropped on it still goes to the slot under it; Bank Buddy has the bag slots too.
 - The remembered view has pages for the selected character's bank and, when available, the
   warband bank. For another character it also has pages for their remembered bags, when available.
   The header selects the character. Guild-bank viewing is not implemented.
@@ -186,6 +188,10 @@ One window, a short list (not a long one):
    valuable things. Every former / not in log quest item can be put into a pocket from here.
 Questie's database is a dependency: set it on CurseForge with each release (README), and check now
 and then that Questie is updated for the game's interface.
+Forever's Waylaid Crates (owner, MVP list) are one category, "Waylaid Crates": the crate before its
+label is read and the sealed crates for the trade representative stay where they are, the supply
+crates to fill wait in the bank. A sealed crate is never a quest leftover, even where the game calls
+it a quest item.
 
 ## Loot swap (both modes)
 When the bags are full, a companion beside the game's loot window shows the loot and what the player
@@ -220,7 +226,8 @@ mouse leaves, with a small pointer-exit tolerance. The open list is opaque, abov
 one line per task or step, as wide as its longest line and kept on the screen; its lines take the
 clicks. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.
 Amounts belong only where something is sold: a vendor's or the auction's line, the auction step of
-a bank-then-auction run. Packing brings no money. In town with a bank, a run's own packing ("Pack
+a bank-then-auction run. On the narrow bar a run's line ("Pack for Selling") says what its auction
+step brings (owner, MVP list); the open list keeps that amount on the step only. In town with a bank, a run's own packing ("Pack
 for Selling", Sending) replaces the plain "pack your bags", so the to-do never asks for two packs.
 Beside the backpack sits Bank Buddy's bag in a slot of its own, the backpack's size and frame, lit
 while Bank Buddy is open.

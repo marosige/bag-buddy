@@ -120,8 +120,15 @@ function ns.WidgetSmallCoins(copper)
 end
 
 -- (pure) the money a line shows: only where the selling happens (a vendor's line, the auction's, a
--- run's auction step); packing brings none
-function ns.WidgetMoney(task)
+-- run's auction step). (owner, MVP list) The bar's line of a run says what its selling step brings;
+-- the open list (open) keeps it on that step only, not twice
+function ns.WidgetMoney(task, open)
+    if task.stepMoney then
+        if open then return 0 end
+        local sum = 0
+        for _, copper in pairs(task.stepMoney) do sum = sum + (copper or 0) end
+        return sum
+    end
     return task.money or 0
 end
 
@@ -687,7 +694,7 @@ end
 -- a task on a line: its colour, its amount (shown: the tasks shown with it)
 local function SetTask(b, task, shown, small)
     b.task = task
-    b.money = ns.WidgetMoney(task, shown)
+    b.money = ns.WidgetMoney(task, not small)
     b.text:SetTextColor(Colour(TaskColour(task)))
     b.value:SetText(b.money > 0 and (small and ns.WidgetSmallCoins(b.money) or ns.Money(b.money)) or "")
     b.value:SetWidth(b.money > 0 and math.ceil(Width(b.value)) + 1 or 1)
@@ -854,6 +861,7 @@ local function Divider(button)
     d:SetPoint("TOP", button, "TOP", 0, 0)
     d:SetPoint("BOTTOM", button, "BOTTOM", 0, 0)
     d:SetPoint("LEFT", button, "RIGHT", -5, 0)
+    button.divider = d
 end
 
 local function BuildBar()
@@ -940,17 +948,32 @@ local function RefreshBar()
     Lights()
 end
 
--- (owner, 0.1.307-308) the to-do as a bar of its own, left of Bag Buddy's bag bar, bottoms level,
--- as tall as the bags or more; its frame 8 px outside, clear of the bag bar's
-local GAP = 16
+-- (owner, MVP list: "it does not cover the other bags") the to-do lies over the bar's bag slots,
+-- your four bags and the reagent bag, and covers them; Bag Buddy's and Bank Buddy's bags and the
+-- keyring stay beside it. The bar's own frame goes round it (no frame of its own here), the dividers
+-- at its two ends stay above it. A bag dropped on it goes to the slot under it
 local function Anchor(height)
     widget:ClearAllPoints()
-    if bar then
-        widget:SetSize(WIDTH, math.max(height, SLOT))
-        widget:SetPoint("BOTTOMRIGHT", bar.left, "BOTTOMLEFT", -GAP, 0)
+    local first, last = barSlots[1], barSlots[#barSlots]
+    if bar and first then
+        widget:SetPoint("TOPLEFT", last, "TOPLEFT", 0, 0)
+        widget:SetPoint("BOTTOMRIGHT", first, "BOTTOMRIGHT", 0, 0)
+        widget.border:Hide()
+        local level = (tonumber((widget:GetFrameLevel())) or 0) + 1
+        for _, b in ipairs({ first, keyButton }) do
+            if b and b.divider and b.divider.SetFrameLevel then b.divider:SetFrameLevel(level) end
+        end
     else
         widget:SetSize(WIDTH, height)
         widget:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 12)
+        widget.border:Show()
+    end
+end
+
+-- the bag slot under the mouse (the to-do covers them)
+local function SlotUnderMouse()
+    for _, slot in ipairs(barSlots) do
+        if slot.IsMouseOver and slot:IsMouseOver() then return slot end
     end
 end
 
@@ -971,7 +994,8 @@ local function Dress(f)
     local border = f:CreateTexture(nil, "ARTWORK", nil, -8)
     border:SetPoint("TOPLEFT", -8, 8)
     border:SetPoint("BOTTOMRIGHT", 8, -8)
-    if not ns.SetAtlas(border, "UI-HUD-ActionBar-Frame") then border:Hide() end
+    if not ns.SetAtlas(border, "UI-HUD-ActionBar-Frame") then border:SetAlpha(0) end
+    f.border = border
     local floor = f:CreateTexture(nil, "BACKGROUND", nil, -4)
     floor:SetAllPoints()
     floor:SetColorTexture(40 / 255, 33 / 255, 23 / 255, 1)
@@ -1253,10 +1277,21 @@ local function Create()
         b:HookScript("OnEnter", Stay)
         b:HookScript("OnLeave", function() LeaveTree() end)
     end
-    -- the whole bar opens it (its own lines take no mouse: the open list's do the clicks)
+    -- the whole bar opens it (its own lines take no mouse: the open list's do the clicks); with an
+    -- item on the cursor it stays shut, and a bag dropped on it goes to the bag slot under it
     widget:EnableMouse(true)
-    widget:SetScript("OnEnter", OpenTree)
+    widget:SetScript("OnEnter", function()
+        if CursorHasItem and CursorHasItem() then return end
+        OpenTree()
+    end)
     widget:SetScript("OnLeave", function() LeaveTree() end)
+    local function Drop()
+        local slot = SlotUnderMouse()
+        local put = slot and slot:GetScript("OnReceiveDrag")
+        if put then put(slot) end
+    end
+    widget:SetScript("OnReceiveDrag", Drop)
+    widget:SetScript("OnMouseUp", function() if CursorHasItem and CursorHasItem() then Drop() end end)
     tree:SetScript("OnEnter", OpenTree)
     tree:SetScript("OnLeave", function() LeaveTree() end)
     tree:HookScript("OnHide", function() generation = generation + 1 CancelLeave() end)

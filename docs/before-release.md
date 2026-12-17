@@ -157,6 +157,11 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
 - Actual vendor sales require a later explicit player decision: use disposable items and verify
   per-character approval, changed stacks, revoked approvals and opt-in auto-sell separately.
 
+- Waylaid Crates (Forever): an unread Waylaid Crate, a supply crate ("Waylaid Crate: Journeyman Parts"
+  and others) and a sealed crate must all show the category "Waylaid Crates" in Bag Buddy's tooltip
+  and sort together near the books. The supply crate goes to the bank, the other two stay; the sealed
+  crate must never appear in Clean Up. A Carry or Bank list for the category must take all three.
+
 ## 3. Bank Buddy and the widget
 - At different UI scales and small screen sizes, inspect both live and saved banks, including their
   side tabs and Filters. The whole interface should fit, including with a full bank. Open and close
@@ -293,6 +298,11 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   it should continue. Change an objective or complete a quest during another run: it should stop,
   leave the cursor alone and not report completion. Close the bank immediately after an item update,
   then reopen the saved bank away from the banker: its last readable contents should be preserved.
+- With the widget on, check that the shut widget lies exactly over your four bags and the reagent
+  bag and covers them (no slot edge shows), with Bag Buddy's and Bank Buddy's bags and the keyring
+  beside it, the bar's frame round all of it and the dividers at its ends whole. Drag a bag onto it:
+  the list must not open, and the bag goes to the slot under the pointer (an equipped bag with
+  items is swapped as on Bank Buddy's slots). Turn the widget off: the bag slots show again.
 - Move the mouse onto the widget bar (no handle): the list grows upward over the bar in a short
   animation, without a jump, covering the bar so no task shows twice, opaque and above the action
   bars (no key label shows through). Every task is one line with its amount in a column of its own,
@@ -301,7 +311,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   after leaving with the small tolerance), never stuck half open. Click a line in the open list: it
   does what the bar's line did. Check that Sending is pink and a bank-to-auction task shows its steps
   without selling or moving anything; its auction step shows the money, the "Pack for Selling" line
-  none. In a capital with banked auction items, the list must not also say "At the bank: pack your
+  in the open list none; on the shut bar the "Pack for Selling" line shows that amount, small. In a capital with banked auction items, the list must not also say "At the bank: pack your
   bags". With long recipient names, large prices and many tasks, scroll through the list. On the
   closed bar the two lines' small amounts must fit, including copper.
 - Bag Buddy's bag bar (0.1.367) where the game's bag bar was: none of the game's bar shows or takes a

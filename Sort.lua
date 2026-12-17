@@ -402,8 +402,8 @@ local function Rank(e, discard, ranks)
     elseif e.check then
         -- gear to look at (owner): top left, right after the quest items
         rank = ns.GroupRank("quest", ranks) * 10 + 5
-    elseif e.f and (e.f.book or e.f.crate) then
-        -- library books and supply crates (owner): together, after the gear to look at
+    elseif e.group == "waylaid" or (e.f and (e.f.book or e.f.crate)) then
+        -- library books and Waylaid Crates (owner): together, after the gear to look at
         rank = ns.GroupRank("quest", ranks) * 10 + 6
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)

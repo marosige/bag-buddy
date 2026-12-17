@@ -9,6 +9,7 @@ The item and spell ids below were checked on Wowhead's Forever data (see docs/de
 local ADDON, ns = ...
 
 local HEARTHSTONE = 6948
+local WAYLAID   -- (below: the Waylaid Crate items)
 local OUTDATED = 15   -- a consumable needing a level this far below yours is outdated
 local OUTDATED_SKILL = 75   -- one with no level but a skill (bandages): this far below your best one
 
@@ -64,6 +65,9 @@ ns.GROUPS = {
     { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", quest = 0, raid = 0, craft = -1 },
     { key = "quest", label = "Quest items", sort = "quest" },
     { key = "open", label = "Crates and writs", sort = "quest" },
+    -- (owner, MVP list) Forever's Waylaid Crates, one category: the crate before its label is read,
+    -- the supply crates to fill, the sealed ones for the trade representative
+    { key = "waylaid", label = "Waylaid Crates", sort = "quest" },
     -- (owner, 0.1.272: a category of their own, for a rogue)
     { key = "lockbox", label = "Lockboxes", sort = "quest" },
     { key = "weapon", label = "Weapons", sort = "gear" },
@@ -1004,6 +1008,15 @@ function ns.CheckLibrary()
     end
 end
 
+-- (Wowhead Forever, dataEnv=16) Waylaid Crate (248549, "Read the label"); the supply crates it becomes,
+-- "Waylaid Crate: Apprentice Herbs" to "Artisan Parts" (248682-248699, 248702-248713, "Fill the crate
+-- with"); the sealed crates, Apprentice to Elite (248765-248779, "Deliver the completed crate")
+WAYLAID = { [248549] = "label" }
+for id = 248682, 248699 do WAYLAID[id] = "fill" end
+for id = 248702, 248713 do WAYLAID[id] = "fill" end
+for id = 248765, 248779 do WAYLAID[id] = "sealed" end
+ns.WAYLAID = WAYLAID
+
 ns.On("loaded", function()
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "BANKFRAME_OPENED" }) do
@@ -1016,10 +1029,14 @@ function ns.Judge(e, ctx)
     local f = e.f
     local id, class, sub = e.itemID, f.classID, f.subClassID
     if id == HEARTHSTONE then return "hearthstone", "bags", "Takes you home." end
+    -- (some sealed crates are quest items: the crate's own words, never a quest item to throw away)
+    local waylaid = WAYLAID[id]
+    if waylaid == "label" then return "waylaid", "stay", "Read its label: it says which materials it takes." end
+    if waylaid == "sealed" then return "waylaid", "stay", "Deliver it to your faction's trade representative." end
+    if f.crate or waylaid then return "waylaid", "bank", "A supply crate: fill it when you have the materials." end
     if e.quest then return "quest", "stay", "A quest item." end
     if e.quality == 0 then return "junk", "sell", "Grey: only good for the vendor." end
     if f.book then return Book() end
-    if f.crate then return "other", "bank", "A supply crate: fill it when you have the materials." end
     if f.locked then
         if ctx.class == "ROGUE" then return "lockbox", "bags", "Pick the lock." end
         return "lockbox", "stay", "Locked: a rogue can open it."
