@@ -99,6 +99,7 @@ function CreateFrame(kind, name, parent)
     setmetatable(f, { __index = function(t, k)
         if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
         if k == "RegisterEvent" then return function(self, e) self.events[e] = true; EVENT_FRAMES[#EVENT_FRAMES + 1] = self end end
+        if k == "SetClipsChildren" then return function(self, on) self.bbClips = on return self end end
         return function() return f end
     end })
     return f
@@ -4211,12 +4212,6 @@ def main():
         for _, f in ipairs(ALL_FRAMES) do if rawget(f, "tree") and rawget(f, "tasks") then widget = f end end
         assert(widget, "the widget is built")
         -- the mouse on the bar opens the list (no handle), growing over a few frames
-        local create = CreateFrame
-        CreateFrame = function(kind, ...)
-            local f = create(kind, ...)
-            if kind == "ScrollFrame" then rawset(f, "ScrollBar", false) end
-            return f
-        end
         local tree = widget.tree
         local st = { shown = false, w = 0, h = 0 }
         tree.IsShown, tree.Show, tree.Hide = function() return st.shown end, function() st.shown = true end, function() st.shown = false end
@@ -4226,17 +4221,27 @@ def main():
         local function Step(dt) tree.scripts.OnUpdate(tree, dt) end
         local function Near(a, b) return math.abs(a - b) < 1e-6 end
         widget.scripts.OnEnter(widget)
-        assert(not rawget(tree, "scroll"), "(owner, 0.1.391) the pointer must rest on the bar first")
+        assert(not st.shown, "(owner, 0.1.391) the pointer must rest on the bar first")
         RunTimers(0.1)
-        assert(not rawget(tree, "scroll"), "(owner, 0.1.393) not yet after 0.1 s")
+        assert(not st.shown, "(owner, 0.1.393) not yet after 0.1 s")
         RunTimers(0.1)
-        CreateFrame = create
-        assert(rawget(tree, "scroll"), "the list opened")
-        -- (owner, 0.1.399: "no pin icon on the window") a kept list wears no mark: the one thing in the
-        -- list that is a frame of its own holds its lines
+        assert(st.shown, "the list opened")
+        -- (owner, 0.1.399: "no pin icon on the window"; 0.1.400: "no scroll arrows, the window grows when
+        -- there are many items") a kept list wears no mark and nothing scrolls: the one thing in the list
+        -- that is a frame of its own is the clip that holds its lines, a plain frame with no bar
         local children = {}
         for _, f in ipairs(ALL_FRAMES) do if rawget(f, "bbParent") == tree then children[#children + 1] = f end end
-        assert(#children == 1, "no pin mark on the open list, only what holds its lines")
+        local onlyTheClip = #children == 1 and children[1] == tree.body
+        assert(onlyTheClip, "no pin mark and no scroll frame on the open list, only what holds its lines")
+        for _, f in ipairs(ALL_FRAMES) do
+            local parent = rawget(f, "bbParent")
+            local inTheList = parent == tree or parent == tree.body or parent == tree.content
+            local isScroll = rawget(f, "bbKind") == "ScrollFrame"
+            assert(not (inTheList and isScroll), "no scroll frame in the list")
+        end
+        local wheel = tree.scripts.OnMouseWheel or tree.body.scripts.OnMouseWheel or tree.content.scripts.OnMouseWheel
+        assert(wheel == nil, "no mouse wheel handler: nothing scrolls")
+        assert(tree.body.bbClips == true and tree.content.bbParent == tree.body, "the lines are clipped to the part of the list that is shown")
         assert(tree.scripts.OnUpdate and st.shown, "it grows")
         assert(st.w == 60 and st.h == 12, "from the bar's own size")
         Step(0.05)
@@ -4312,6 +4317,31 @@ def main():
         assert(tree.scripts.OnUpdate and st.h ~= full, "it moves, it does not jump")
         Step(1)
         assert(tree.scripts.OnUpdate == nil)
+        -- (owner, 0.1.400: "no scroll arrows, the window grows when there are many items") a long list is
+        -- as tall as all its lines, though that is more than the screen holds: it is not cut to the screen,
+        -- every line is laid out and nothing in it scrolls (the game's clamp is all that keeps a list
+        -- taller than the screen on it)
+        local lineCount, sized = 60, nil
+        local shortTasks = ns.WidgetTasks
+        ns.WidgetTasks = function()
+            local list = {}
+            for i = 1, lineCount do
+                list[i] = { key = "extra" .. i, colour = "grey", text = "Task number " .. i }
+            end
+            return list
+        end
+        tree.content.SetSize = function(_, w, h) sized = { w, h } end
+        ns.RefreshWidget()
+        assert(tree.scripts.OnUpdate, "a much longer list: it glides to its size")
+        Step(2)
+        assert(Near(st.h, lineCount * 16 + 12), "as tall as all its lines, not cut to the screen: " .. st.h)
+        assert(sized and Near(sized[2], lineCount * 16), "all its lines are laid out, none behind a scroll")
+        assert(st.h > 768, "(taller than a 768 px screen)")
+        tree.content.SetSize = nil
+        ns.WidgetTasks = shortTasks
+        ns.RefreshWidget()
+        Step(2)
+        assert(tree.scripts.OnUpdate == nil and st.h < 768, "and back to a short one")
         -- (owner, 0.1.398: "Vendor sell / Auction sell, just that, so it fits ... leave the copper off if it
         -- fits better that way") a step's amount is written whole while it fits the list beside its step,
         -- and without its copper when it would not; what it is worth is never changed. (Every character
@@ -4331,7 +4361,7 @@ def main():
         ns.RefreshWidget()
         -- (the mock's frames hand back themselves for every font string: these are real ones, that note
         -- their text and measure it)
-        local content = tree.scroll.content
+        local content = tree.content
         content.CreateFontString = function()
             local fs = {}
             fs.SetText = function(self, text) self.written = text end
@@ -4409,8 +4439,8 @@ def main():
         tree.scripts.OnMouseUp(tree, "LeftButton")
         assert(ns.db.widgetPoint and ns.db.widgetPoint.x == 300 and ns.db.widgetPoint.y == 500, "where you left it")
         assert(ns.db.widgetPinned == true, "a drag is not a click")
-        Click(tree.scroll)
-        assert(ns.db.widgetPinned == false, "a click on the list's own scroll area lets it go too")
+        Click(tree)
+        assert(ns.db.widgetPinned == false, "a click on the list's own area lets it go too")
         tree.scripts.OnMouseDown(tree, "LeftButton")
         tree.scripts.OnDragStart(tree)
         assert(started == 1, "a list that is not kept is not dragged")
@@ -4469,9 +4499,9 @@ def main():
         assert(declined == 1 and acted == 1 and ns.db.widgetPinned == false, "right-click leaves it as it is, as before")
         Press(window)
         assert(#opened == 1 and opened[1] == "cleanup" and ns.db.widgetPinned == false, "Throw away opens the window, and nothing else")
-        Click(tree.scroll)
+        Click(tree)
         assert(ns.db.widgetPinned == true, "a click on a line with nothing to do reaches the list: it keeps it")
-        Click(tree.scroll)
+        Click(tree)
         assert(ns.db.widgetPinned == false, "and a click again lets it go")
         for _, line in ipairs({ info, action, window }) do
             line.scripts.OnEnter(line)
@@ -4479,7 +4509,7 @@ def main():
         end
         assert(tipCalls == 0, "no line of the open list shows a tooltip")
         -- a drag that starts on a line that takes the mouse moves a kept list and is not that line's click
-        Click(tree.scroll)
+        Click(tree)
         assert(ns.db.widgetPinned == true)
         local grabbed = 0
         tree.StartMoving = function() grabbed = grabbed + 1 end
@@ -4498,7 +4528,7 @@ def main():
         local alpha = 1
         tree.SetAlpha = function(_, a) alpha = a end
         local standing = st.h
-        Click(tree.scroll)
+        Click(tree)
         assert(ns.db.widgetPinned == false, "a click on a line (the list's own) lets a kept list go")
         Step(0.125)
         assert(st.shown and Near(alpha, 0.5) and Near(st.h, standing), "at its place it fades out where it stands, it does not shrink")

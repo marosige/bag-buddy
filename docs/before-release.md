@@ -342,7 +342,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   Settings > Windows > To-do list > Reset puts a moved list back over the bar. Check that Sending is pink and a bank-to-auction task shows its steps
   without selling or moving anything; its selling steps show the money, the "Pack for Selling" line
   in the open list none; on the shut bar the "Pack for Selling" line shows that amount, small. In a capital with banked auction items, the list must not also say "At the bank: pack your
-  bags". With long recipient names, large prices and many tasks, scroll through the list. On the
+  bags". With long recipient names, large prices and many tasks, the list grows taller with them: no scroll
+  bar, no arrows, the mouse wheel does nothing on it, and every line shows. On the
   closed bar the two lines' small amounts must fit, including copper. In the "Pack for Selling" list
   the steps read "Vendor sell" and "Auction sell" and their amounts fit beside them; a narrower list
   (the game menu moved nearer) may drop an amount's copper, never its gold or silver.
@@ -562,4 +563,10 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
 - **Widget list, round three (0.1.399-0.1.401, on `main`; waiting for your test).** Three commits, each
   `/reload` only, test them in this order. **1 of 3, no pin icon (0.1.399):** open the list and click
   it so it stays: nothing is drawn on it (no mark over the money any more). It must still stay when
-  you move away, drag by a line or an empty spot, and a click lets it go.
+  you move away, drag by a line or an empty spot, and a click lets it go. **2 of 3, no scrolling
+  (0.1.400):** open the list when it has many lines (bank several kinds of things so there are many
+  tasks and steps): there is no scroll bar, no up and down arrows, and the mouse wheel does nothing
+  over it; the list is as tall as all its lines and every line shows. While it grows and shrinks the
+  lines are cut at its moving edge, as before. Nothing is hidden behind a scroll, so a list taller
+  than your screen could not be reached at its far end: the game only keeps the window on the screen.
+  That takes some forty lines, so no rule is made for it; tell me if you want one.

@@ -248,7 +248,8 @@ A list with no place of its own, or one that was only peeked at, grows over the 
 pointer is off it. After a
 Dungeons & Raids pack the pointer alone does not open the list (it would jump up over a tooltip); a click
 on the bar opens it. The open list is opaque, above the action bars,
-one line per task or step, as wide as its longest line and kept on the screen. It has no tooltips
+one line per task or step, as wide as its longest line and as tall as all of them (owner, 0.1.400: it grows with
+the tasks; it has no scroll bar, no arrows and takes no mouse wheel, and no line is ever hidden behind a scroll). It has no tooltips
 (owner, 0.1.398), and nothing in it is a click of its own except the finished quest items' Throw away (it
 opens Clean Up and deletes nothing) and Bag Buddy's own requests for a game setting (below: a click is the
 player's yes); a click on any other line is the list's. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.

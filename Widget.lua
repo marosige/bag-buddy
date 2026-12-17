@@ -1121,7 +1121,7 @@ local ANIM = 0.6
 -- (owner, 0.1.393: a slower movement, half the wait before it starts: 0.35 and 0.6 s before).
 -- (owner, 0.1.392) a pointer that leaves while it is still growing turns it round after TURN_DELAY
 local OPEN_DELAY, LEAVE_DELAY, TURN_DELAY = 0.175, 0.3, 0.05
-local treeScroll, treeOpen
+local treeOpen
 -- how open the list is: 0 = the bar's size, 1 = all of it. It moves at one speed either way along one
 -- curve, so a leave (or a return) halfway turns it round from where it is, at the speed it had
 local openness = 0
@@ -1137,14 +1137,14 @@ local away = false
 local shade, shadeTo, shadeTime = 1, 1, FADE
 local afterFade
 
--- lays the open list out for its tasks; returns the size it wants
+-- lays the open list out for its tasks; returns the size it wants. (owner, 0.1.400: "no scroll arrows, the
+-- window grows when there are many items") it never scrolls and never hides a line: the height is all
+-- the lines, whatever the screen
 local function RefreshTree(tasks)
     local tree = widget.tree
-    local content = treeScroll.content
+    local content = tree.content
     local scale = (tonumber((widget:GetEffectiveScale())) or 1) / (tonumber((UIParent:GetEffectiveScale())) or 1)
-    local screenH = (tonumber((UIParent:GetHeight())) or 768) / scale
     local right = tonumber((widget:GetRight())) or ((tonumber((UIParent:GetWidth())) or 1024) / scale)
-    local bottom = tonumber((widget:GetBottom())) or 0
     local barW = tonumber((widget:GetWidth())) or WIDTH
     local barH = tonumber((widget:GetHeight())) or LINE_H
     local rows, steps, stepValues = tree.rows, tree.steps, tree.stepValues
@@ -1222,15 +1222,9 @@ local function RefreshTree(tasks)
             y = y + LINE_H
         end
     end
-    local full = y + 2 * PAD
-    local height = math.max(barH, math.min(full, math.max(LINE_H + 2 * PAD, screenH - bottom - 16)))
-    local scrolls = full > height
-    -- (the bar's lines: 4 px in, the first one PAD down; the list's start where they are)
-    treeScroll:ClearAllPoints()
-    treeScroll:SetPoint("TOPLEFT", 4, -PAD)
-    treeScroll:SetPoint("BOTTOMRIGHT", scrolls and -20 or -PAD, PAD)
-    content:SetWidth(scrolls and inner - 14 or inner)
-    content:SetHeight(math.max(1, y))
+    -- the lines' own size; the list is as tall as they are, never shorter than the bar
+    content:SetSize(inner, math.max(1, y))
+    local height = math.max(barH, y + 2 * PAD)
     return width, height
 end
 
@@ -1289,11 +1283,7 @@ local function StepTree(tree, elapsed)
     Place(tree)
     if openness ~= target or shade ~= shadeTo or (treeOpen and (fullW ~= wantW or fullH ~= wantH)) then return end
     tree:SetScript("OnUpdate", nil)
-    if not treeOpen then
-        tree:Hide()
-    elseif treeScroll and treeScroll.ScrollBar then
-        treeScroll.ScrollBar:SetAlpha(1)
-    end
+    if not treeOpen then tree:Hide() end
 end
 
 -- moves toward open or shut from where it is now: a later hover or leave takes over from there,
@@ -1302,9 +1292,6 @@ local function RunTree()
     local tree = widget.tree
     if treeOpen and openness == 1 and fullW == wantW and fullH == wantH and shade == shadeTo
         and tree:IsShown() == true then return end
-    -- (the scroll bar only once it has its size: no flicker while it moves; one at its own place does
-    -- not move, it only fades)
-    if not away and treeScroll and treeScroll.ScrollBar then treeScroll.ScrollBar:SetAlpha(0) end
     tree:Show()
     tree:SetScript("OnUpdate", StepTree)
     StepTree(tree, 0)
@@ -1396,6 +1383,17 @@ local function Create()
     tree:EnableMouse(true)
     tree.rows, tree.steps, tree.stepValues = {}, {}, {}
     Dress(tree)
+    -- (owner, 0.1.400: "no scroll arrows, the window grows when there are many items") the lines stand in
+    -- a body that only clips them, as the list grows and shrinks: nothing in it scrolls, so it has no
+    -- bar, no arrows and takes no mouse wheel. The lines start where the bar's do: 4 px in, PAD down
+    local body = CreateFrame("Frame", nil, tree)
+    body:SetPoint("TOPLEFT", tree, "TOPLEFT", 4, -PAD)
+    body:SetPoint("BOTTOMRIGHT", tree, "BOTTOMRIGHT", -PAD, PAD)
+    body:SetClipsChildren(true)
+    local content = CreateFrame("Frame", nil, body)
+    content:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
+    content:SetSize(WIDTH - 2 * PAD, 1)
+    tree.body, tree.content = body, content
     tree:Hide()
     widget.tree = tree
     local generation, leaveTimer, openTimer = 0, nil, nil
@@ -1448,23 +1446,9 @@ local function Create()
     local function Stay() generation = generation + 1; CancelLeave() end
     local function OpenTree()
         Stay()
-        if not treeScroll then
-            treeScroll = ns.UI.Scroll(tree, WIDTH - 2 * PAD)
-            treeScroll:EnableMouseWheel(true)
-            treeScroll:SetScript("OnMouseWheel", function(self, delta)
-                local offset = (tonumber((self:GetVerticalScroll())) or 0) - delta * 36
-                local range = tonumber((self:GetVerticalScrollRange())) or 0
-                self:SetVerticalScroll(math.max(0, math.min(range, offset)))
-            end)
-            treeScroll:SetScript("OnEnter", Stay)
-            treeScroll:SetScript("OnLeave", function() LeaveTree() end)
-            Clickable(treeScroll)
-            tree.scroll = treeScroll
-        end
         if not treeOpen then
             treeOpen = true
             if tree:IsShown() ~= true then
-                treeScroll:SetVerticalScroll(0)
                 AnchorTree()
                 -- (owner, 0.1.398) one that stands at its place comes up there by fading in
                 if away then shade, shadeTo, shadeTime = 0, 1, FADE end
