@@ -1,25 +1,17 @@
 --[[
 Bag Buddy - the settings page (owner, 0.1.406: in the game's own options, Options > AddOns > Bag Buddy;
-/bab options, the bag window's gear or a right-click on the minimap button open it), Bank Buddy's
-Packing page, and the first-run window. The page is a canvas of the game's Settings panel and follows
-docs/ui.md (UI.lua): a section per place with the game's Settings rows (icon and label on the left,
-the control on the right). Nothing reloads by itself: "Reload to apply" in the footer.
-Packing (owner, 0.1.229: a tab of its own; 0.1.376: Bank Buddy's, a tab beside the lists; docs/vision.md:
-these tune Bag Buddy's own choice, they are not rules; only when Bag Buddy runs the bags): per loadout
-the free bag space and the slots of each consumable group; the category order (a window of its own).
+/bab options, the bag window's gear or a right-click on the minimap button open it), and the first-run
+window. The page is a canvas of the game's Settings panel and follows docs/ui.md (UI.lua): a section
+per place with the game's Settings rows (icon and label on the left, the control on the right). Nothing
+reloads by itself: "Reload to apply" in the footer.
+The category order (owner, 0.1.408: back here from Bank Buddy's Packing page, which is gone; what Pack
+Bags carries now comes from the Carry lists): a window of its own, the same for all your characters.
 What you keep is a Coffer now (Pockets.lua).
 ]]
 
 local ADDON, ns = ...
 
-local FREE_STEPS = { 0, 5, 10, 15, 20, 25, 30, 40, 50 }
-local AMOUNTS = { 0, 1, 2, 3, 4, 6, -1 }
--- the groups with an amount, in the Packing page's order
-local AMOUNT_GROUPS = { "food", "drink", "bandage", "healing", "power", "buff", "scroll", "camping", "campmats" }
-
-local view   -- the loadout the Packing page shows
-
--- full = only when Bag Buddy runs the bags; when(view): shown only then; about(mode): the grey line
+-- full = only when Bag Buddy runs the bags; when(): shown only then; about(mode): the grey line
 local SETTINGS = {
     showCoin = { full = true, label = "Marks on your bags",
         about = function() return "Where each item goes, in its corner" end },
@@ -31,13 +23,8 @@ local SETTINGS = {
         about = function() return "Under the bag window's bags: your bags to swap one, and the keyring" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
-    packFor = { full = true, label = "Settings for",
-        about = function() return "Each way of packing has its own" end },
-    free = { full = true, label = "Free bag space",
-        when = function() return ns.HasFreeSpace(view) end,
-        about = function() return "Pack Bags leaves this much empty" end },
     order = { full = true, label = "Category order",
-        about = function() return "From the top left of your bags" end },
+        about = function() return "From the top left of your bags, for all your characters" end },
     farewell = { full = true, label = "Farewell",
         when = function() return ns.db.farewell or (ns.GameChanges and next(ns.GameChanges()) ~= nil) end,
         about = function() return "The to-do lists the game settings Bag Buddy changed, to put back" end },
@@ -66,17 +53,10 @@ local SETTINGS = {
     debugCalc = { label = "List calculations",
         about = function() return "What Bag Buddy works out, and why" end },
 }
-for _, group in ipairs(AMOUNT_GROUPS) do
-    SETTINGS["amount:" .. group] = { full = true, label = ns.GROUP[group].label, amount = group }
-end
-
-local AMOUNT_KEYS = {}
-for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. group) end
-
 -- the page: the sentence at the top and its sections
 local TOP_TEXT = "Who runs your bags? Everything below follows it."
 local SECTIONS = {
-    { title = "Your bags", keys = { "bagStart", "showBagSlots", "showCoin", "showTooltip", "showWidget" } },
+    { title = "Your bags", keys = { "bagStart", "order", "showBagSlots", "showCoin", "showTooltip", "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
     { title = "Other", keys = { "showMinimapButton", "farewell" } },
@@ -85,22 +65,10 @@ local SECTIONS = {
         collapse = "devOptionsOpen" },
 }
 
--- Bank Buddy's Packing page (ns.PackingPage)
-local PACKING_SECTIONS = {
-    { title = "Loadout", keys = { "packFor", "free" } },
-    { title = "Bag slots for each", keys = AMOUNT_KEYS },
-    { title = "Your items", keys = { "order" } },
-}
-
 -- left of each setting's text: the mark or button it turns on (a game file, else the next one)
 local function Coin(t)
     if not ns.SetAtlas(t, "bags-junkcoin") then t:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon") end
 end
-local GROUP_ICON = {
-    food = "INV_Misc_Food_14", drink = "INV_Drink_07", bandage = "INV_Misc_Bandage_15", healing = "INV_Potion_51",
-    power = "INV_Potion_72", buff = "INV_Potion_32", scroll = "INV_Scroll_02", camping = "INV_Misc_Bag_08",
-    campmats = "INV_TradeskillItem_01",
-}
 local ICONS = {
     showCoin = Coin,
     bagStart = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Bag_08" },
@@ -109,8 +77,6 @@ local ICONS = {
     showWidget = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     showBagSlots = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", "Interface\\Icons\\INV_Misc_Bag_08" },
     farewell = { "Interface\\Icons\\INV_Letter_15" },
-    packFor = { "Interface\\GossipFrame\\AvailableQuestIcon" },
-    free = { "Interface\\Icons\\INV_Misc_Bag_08" },
     order = { "Interface\\Icons\\INV_Misc_Note_01" },
     bagPoint = { "Interface\\AddOns\\BagBuddy\\backpack.tga" },
     bankPoint = { "Interface\\AddOns\\BagBuddy\\bankbuddy.tga" },
@@ -123,7 +89,6 @@ local ICONS = {
     debugLast = { "Interface\\Icons\\INV_Misc_Note_01" },
     debugCalc = { "Interface\\Icons\\INV_Misc_Book_09", "Interface\\Icons\\INV_Misc_Note_01" },
 }
-for group, icon in pairs(GROUP_ICON) do ICONS["amount:" .. group] = { "Interface\\Icons\\" .. icon } end
 
 local function SetIcon(tex, spec)
     if type(spec) == "function" then return spec(tex) end
@@ -271,64 +236,6 @@ local function FreeStyleDropdown(parent)
         for _, m in ipairs(FREE_STYLES) do
             if m[1] == (ns.db.freeStyle or "game") then return m[2] end
         end
-    end)
-end
-
-local function PackForDropdown(parent, changed, width)
-    return ns.UI.Dropdown(parent, width or 170, function(_, root)
-        for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(ns.LoadoutText(l), function() return view == l.key end,
-                function()
-                    view = l.key
-                    changed()
-                end)
-        end
-    end, function()
-        for _, l in ipairs(ns.LOADOUTS) do
-            if l.key == view then return ns.LoadoutText(l) end
-        end
-    end)
-end
-
-local function FreeText(p)
-    local slots, total = ns.KeptSlots(p)
-    if p == 0 then return "None" end
-    return p .. "%  (" .. slots .. " of " .. total .. " slots)"
-end
-
-local function FreeDropdown(parent, width)
-    return ns.UI.Dropdown(parent, width or 170, function(_, root)
-        for _, p in ipairs(FREE_STEPS) do
-            root:CreateRadio(FreeText(p), function() return ns.FreePercent(view) == p end,
-                function() ns.SetFreePercent(p, view) end)
-        end
-    end, function() return FreeText(ns.FreePercent(view)) end)
-end
-
-local function AmountWord(n, each)
-    if n < 0 then return "All" end
-    if n == 0 then return "None" end
-    if each then return n .. " of each" end
-    return n == 1 and "1 slot" or (n .. " slots")
-end
-
-local function AmountDropdown(parent, group, width)
-    local each = ns.GROUP[group].amount == "each"
-    return ns.UI.Dropdown(parent, width or 170, function(_, root)
-        local default = ns.GROUP[group][view] or 0
-        root:CreateRadio("Automatic (" .. AmountWord(default, each) .. ")",
-            function() return ns.CustomAmount(group, view) == nil end,
-            function() ns.SetAmount(group, view, nil) end)
-        for _, n in ipairs(AMOUNTS) do
-            if n ~= default then
-                root:CreateRadio(AmountWord(n, each), function() return ns.CustomAmount(group, view) == n end,
-                    function() ns.SetAmount(group, view, n) end)
-            end
-        end
-    end, function()
-        local custom = ns.CustomAmount(group, view)
-        if custom then return AmountWord(custom, each) end
-        return "Automatic (" .. AmountWord(ns.GROUP[group][view] or 0, each) .. ")"
     end)
 end
 
@@ -525,6 +432,10 @@ local function Build(f)
                 Add(row, BagStartDropdown(row))
             elseif key == "freeStyle" then
                 Add(row, FreeStyleDropdown(row))
+            elseif key == "order" then
+                local change = ns.UI.Button(row, "Change", 120, 22)
+                change:SetScript("OnClick", ns.OpenOrder)
+                row:Control(change)
             elseif key == "debugExport" or key == "debugLast" or key == "debugCalc" then
                 local labels = { debugExport = "Export", debugLast = "Show", debugCalc = "Open" }
                 local button = ns.UI.Button(row, labels[key], 120, 22)
@@ -673,80 +584,6 @@ function ns.OpenSettings()
     end
     local ok = pcall(Settings.OpenToCategory, made:GetID())
     if not ok then ns.Print("could not open the game's options.") end
-end
-
----------------------------------------------------------------------------
--- Bank Buddy's Packing page (owner, 0.1.376: beside the lists, out of the Bag Buddy window): in the
--- pockets' narrow column, each row's label over its control
----------------------------------------------------------------------------
-
-local PACKING_DROPDOWN_W = 180
-
--- a frame with .height for the pockets panel (PocketTab.lua); page:Refresh(width) lays it out again.
--- changed(): a loadout was picked here (the free space row comes and goes)
-function ns.PackingPage(parent, changed)
-    view = view or ns.LoadoutMode()
-    local page = CreateFrame("Frame", nil, parent)
-    page.height = 1
-    local sections, dropdowns = {}, {}
-    for _, section in ipairs(PACKING_SECTIONS) do
-        local rows = {}
-        for _, key in ipairs(section.keys) do
-            local c = SETTINGS[key]
-            local row = ns.UI.SettingRow(page, c.label, ICONS[key] and function(t) SetIcon(t, ICONS[key]) end,
-                { stacked = true })
-            local control
-            if key == "packFor" then
-                control = PackForDropdown(row, changed, PACKING_DROPDOWN_W)
-            elseif key == "free" then
-                control = FreeDropdown(row, PACKING_DROPDOWN_W)
-            elseif c.amount then
-                control = AmountDropdown(row, c.amount, PACKING_DROPDOWN_W)
-            elseif key == "order" then
-                control = ns.UI.Button(row, "Change", 120, 22)
-                control:SetScript("OnClick", ns.OpenOrder)
-            end
-            if control then
-                row:Control(control)
-                if key ~= "order" then table.insert(dropdowns, control) end
-            end
-            if c.about then row:About(c.about("full")) end
-            row.key = key
-            table.insert(rows, row)
-        end
-        local h = ns.UI.SectionHeader(page)
-        h:Set(section.title)
-        table.insert(sections, { header = h, rows = rows })
-    end
-    function page:Refresh(width)
-        local list = {}
-        for _, section in ipairs(sections) do
-            section.header:Hide()
-            local first = true
-            for _, row in ipairs(section.rows) do
-                row:Hide()
-                if Shown(row.key, "full") then
-                    if first then table.insert(list, section.header) end
-                    first = false
-                    row:Fit(width)
-                    table.insert(list, row)
-                end
-            end
-        end
-        self.height = ns.UI.Stack(self, list)
-        self:SetHeight(self.height)
-        for _, dd in ipairs(dropdowns) do
-            if dd.GenerateMenu then dd:GenerateMenu() end
-        end
-    end
-    return page
-end
-
--- Bank Buddy on its Packing page (at the bank the live one, else as you last saw it)
-function ns.OpenPacking()
-    if not ns.Full() then return end
-    if not (ns.BankBuddyShown and ns.BankBuddyShown()) and ns.ToggleBankBuddy then ns.ToggleBankBuddy() end
-    if ns.ShowPocketKind then ns.ShowPocketKind("packing") end
 end
 
 ---------------------------------------------------------------------------

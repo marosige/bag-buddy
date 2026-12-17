@@ -533,6 +533,12 @@ def main():
         return lua.table(kind=kind, name=name, to=lua.table_from(list(to)), items=lua.table_from({i: True for i in items}),
                          groups=lua.table_from({g: True for g in groups}), live=lua.table_from({m: True for m in live}))
 
+    # (the slots a pool is given: the Decide tests give them as input, the Carry lists' own are tested apart)
+    POOL_AMOUNTS = {
+        "quest": {"camping": 2, "food": 1, "drink": 1, "healing": 2, "power": 2, "bandage": 2, "scroll": 1},
+        "raid": {"camping": 1, "food": 1, "drink": 2, "healing": 4, "power": 4, "bandage": 2, "buff": 2, "scroll": 1},
+        "craft": {"campmats": -1},
+    }
     def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, pockets=(), amounts=None, role="both",
             mode="quest", ah=None, money=0, share=0.1):
         c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10, mode=mode, money=money, ahShare=share,
@@ -542,7 +548,7 @@ def main():
                       mats=lua.table_from({k: lua.table_from({i: True for i in v}) for k, v in mats.items()}) if mats else None)
         c.Equipped = lambda loc: worn
         amt = amounts or {}
-        c.Amount = lambda grp: amt.get(grp, ns.GROUP[grp][mode] or 0)
+        c.Amount = lambda grp: amt.get(grp, POOL_AMOUNTS[mode].get(grp, 0))
         c.AHPrice = lambda i: (ah or {}).get(i)
         return c
     def item(itemID=1, cls=0, sub=0, quality=1, count=1, ilvl=1, req=0, loc="", spell=None, price=10, stack=1,
@@ -988,8 +994,9 @@ def main():
     assert tuple(ns.PocketOfKind(pk, "trade", 2589, grp, "quest")) == (True, True)
     assert tuple(ns.PocketOfKind(lua.table_from([pocket("pouch", [2589], live=["raid"])]), "pouch", 2589, grp, "quest")) == (True, False)
     assert tuple(ns.PocketOfKind(pk, "pouch", 2589, grp, "quest")) == (False, False)
-    # every kind has its Other pocket (a Send list has whom: none), never dissolved; Keep = the Coffer's Other
-    assert len(ns.Pockets()) == 4 and ns.PocketsOf("trade")[1].fixed and len(ns.PocketsOf("hoard")) == 0
+    # every kind has its Other pocket (a Send list has whom: none), never dissolved; Keep = the Coffer's Other;
+    # a character starts with the default Carry lists (the 4 Other pockets and those)
+    assert len(ns.Pockets()) == 4 + len(ns.DEFAULT_PACKAGES) and ns.PocketsOf("trade")[1].fixed and len(ns.PocketsOf("hoard")) == 0
     ns.DeletePocket(ns.OtherPocket("stash"))
     assert ns.OtherPocket("stash")
     ns.SetKept(2589, True)
@@ -1012,8 +1019,9 @@ def main():
     assert not p.live["quest"] and ns.NewPocket("stash").live["raid"], "a Pouch lives nowhere at first"
     assert ns.PocketsOf("stash")[2]["fixed"] and not ns.PocketsOf("stash")[1]["fixed"], "the Other pocket comes last"
     for q in list(ns.Pockets().values()):
-        ns.DeletePocket(q)
-    assert len(ns.Pockets()) == 4
+        if not q["default"]:
+            ns.DeletePocket(q)
+    assert len(ns.Pockets()) == 4 + len(ns.DEFAULT_PACKAGES), "the Other pockets and the default lists are left"
     print("ok: pockets")
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction
@@ -1473,9 +1481,7 @@ def main():
     print("ok: camp materials")
 
     # Crafting fills the bags; only Questing and Raid keep free space
-    assert ns.FreePercent("craft") == 0 and ns.FreePercent("quest") == 20
-    assert not ns.HasFreeSpace("craft") and ns.HasFreeSpace("raid")
-    assert ns.KeptSlots(10)[0] < ns.KeptSlots(20)[0]
+    assert ns.FreePercent("craft") == 0 and ns.FreePercent("quest") == 20 and ns.FreePercent("raid") == 10
 
     # tooltip reasons: one line per sentence (numbers like 1.5 stay whole)
     lines = lambda s: list(ns.ReasonLines(s).values())
@@ -2951,10 +2957,21 @@ def main():
                     if allFrames[i].kind == "FontString" and allFrames[i].text == text then return allFrames[i].parent end
                 end
             end
-            return page, Find("Developer Options"), Find("Debug export"), Find("Open both windows together")
+            return page, Find("Developer Options"), Find("Debug export"), Find("Open both windows together"), Find("Category order")
         end
-        local page, header, exportRow, togetherRow = Build()
+        local page, header, exportRow, togetherRow, orderRow = Build()
         assert(page and header and exportRow and togetherRow, "the Settings page and its Developer Options")
+        -- (owner, 0.1.408) the category order is back in Settings, under Your bags: a button that opens its window
+        assert(orderRow and orderRow.shown, "the Category order row")
+        local change
+        for i = 1, #allFrames do
+            local fr = allFrames[i]
+            if fr.parent == orderRow and fr.kind == "Button" and fr.text == "Change" then change = fr end
+        end
+        assert(change and change.scripts.OnClick, "its Change button")
+        _G.BagBuddyOrderWindow = nil
+        change.scripts.OnClick(change)
+        assert(_G.BagBuddyOrderWindow and _G.BagBuddyOrderWindow.shown, "opens the category order window")
         local function Bottom()
             local last = 0
             for i = 1, #allFrames do
@@ -3099,11 +3116,108 @@ def main():
     """)
     print("ok: debug export and the List calculations window")
 
-    # the amounts you set (the Settings tab's Packing section)
-    ns.SetAmount("food", "quest", 3)
-    assert ns.Amount("food", "quest") == 3 and ns.Amount("food", "raid") == 1
-    ns.SetAmount("food", "quest", 1)   # (Bag Buddy's own amount: nothing of yours to keep)
-    assert ns.CustomAmount("food", "quest") is None
+    # (owner, 0.1.408) the Packing tab is gone: the slots come from the Carry lists lit in the loadout, and a
+    # character starts with the default lists
+    assert ns.SetAmount is None and ns.CustomAmount is None, "no Packing amounts"
+    defaults = {p["default"]: p for p in ns.Pockets().values() if p["default"]}
+    assert set(defaults) == {"supplies", "dungeon"}, "a character starts with the default Carry lists"
+    sup, dun = defaults["supplies"], defaults["dungeon"]
+    assert dict(sup["amounts"].items()) == {"food": 1, "drink": 1, "bandage": 2, "healing": 2, "power": 2}
+    assert dict(dun["amounts"].items()) == {"healing": 4, "power": 4}
+    assert dict(sup["live"].items()) == {"quest": True, "raid": True} and dict(dun["live"].items()) == {"raid": True}
+    assert sup["kind"] == "pouch" and not sup["fixed"] and len(ns.MissingDefaultPackages()) == 0
+    modes = ("quest", "raid", "craft")
+    slots = lambda group: [ns.Amount(group, m) for m in modes]
+    assert slots("food") == [1, 1, 0] and slots("drink") == [1, 1, 0] and slots("bandage") == [2, 2, 0]
+    assert slots("healing") == [2, 4, 0] and slots("power") == [2, 4, 0], "the larger demand, not the sum"
+    assert slots("buff") == [0, 0, 0] and slots("scroll") == [0, 0, 0] and slots("camping") == [0, 0, 0], \
+        "the extras are in no default list"
+    assert slots("campmats") == [0, 0, -1], "Bag Buddy's own until the Crafting lists hold them: all in Crafting"
+    assert ns.Context("raid").Amount("healing") == 4 and ns.Context("quest").Amount("healing") == 2
+    ns.SetPocketLive(sup, "quest", False)
+    assert slots("food") == [0, 1, 0] and ns.Context("quest").Amount("food") == 0, "a list that is not lit asks nothing"
+    ns.SetPocketLive(sup, "quest", True)
+
+    def asks(kind, amounts, live=("quest",)):
+        t = pocket(kind, live=live)
+        t["amounts"] = lua.table_from(amounts)
+        return t
+    pa = lambda lists, group, mode="quest": ns.PocketAmount(lua.table_from(lists), group, mode)
+    assert pa([asks("pouch", {"food": 2}), asks("pouch", {"food": 3})], "food") == 3, "the larger, not 5"
+    assert pa([asks("pouch", {"food": 2}, live=("raid",))], "food") == 0, "lit elsewhere: nothing here"
+    assert pa([asks("stash", {"food": 2})], "food") == 0, "only a Carry list asks for slots"
+    assert pa([pocket("pouch")], "food") == 0 and pa([], "food") == 0
+    assert ns.Amount("food", "quest", lua.table_from([asks("pouch", {"food": 5})])) == 5, "lists given"
+    assert ns.Amount("campmats", "craft", lua.table_from([])) == -1
+    assert tuple(ns.PocketOfKind(lua.table_from([asks("pouch", {"food": 2})]), "pouch", 117, "food", "quest")) == (True, True)
+    assert tuple(ns.PocketOfKind(lua.table_from([asks("pouch", {"food": 2}, live=("raid",))]), "pouch", 117, "food", "quest")) == (True, False)
+    assert tuple(ns.PocketOfKind(lua.table_from([asks("pouch", {"food": 2})]), "pouch", 117, "drink", "quest")) == (False, False)
+
+    # a quantity is no verdict: it never says "bags" for the whole category, the pool picks the best
+    c = ctx(pockets=[asks("pouch", {"food": 1})])
+    c.Amount = lambda grp: ns.Amount(grp, "quest", c.pockets)
+    worse, better = item(itemID=1, cls=0, sub=5, spell=433, ilvl=5), item(itemID=2, cls=0, sub=5, spell=433, ilvl=9)
+    assert decide(c, worse, better) == [("food", "bank"), ("food", "bags")], "one slot of food: the better one"
+    assert not worse.yours and not better.yours, "no list decided it"
+    c.Amount = lambda grp: ns.Amount(grp, "raid", c.pockets)
+    assert decide(c, worse, better) == [("food", "bank"), ("food", "bank")], "not lit in this loadout: not carried"
+
+    # editing a Carry list's category: slots of it, or all of it
+    mine = ns.NewPocket("pouch", "Mine")
+    ns.PocketAddGroup(mine, "food")
+    ns.PocketAddGroup(mine, "cloth")
+    assert not ns.PocketSetAmount(mine, "cloth", 2), "only a category that has an amount"
+    assert not ns.PocketSetAmount(mine, "drink", 2), "it must be on the list first"
+    bank_other = ns.OtherPocket("stash")
+    ns.PocketAddGroup(bank_other, "food")
+    assert not ns.PocketSetAmount(bank_other, "food", 2) and bank_other["groups"]["food"] and not bank_other["amounts"], \
+        "only a Carry list"
+    ns.PocketRemoveGroup(bank_other, "food")
+    assert ns.PocketSetAmount(mine, "food", 3) and mine["amounts"]["food"] == 3 and not mine["groups"]["food"]
+    assert not ns.PocketSetAmount(mine, "food", 0) and not ns.PocketSetAmount(mine, "food", 1.5) \
+        and not ns.PocketSetAmount(mine, "food", "many") and mine["amounts"]["food"] == 3
+    ns.SetPocketLive(mine, "quest", True)
+    assert ns.Amount("food", "quest") == 3, "the larger of yours and the default list's"
+    assert ns.PocketSetAmount(mine, "food", "all") and mine["groups"]["food"] and not mine["amounts"]["food"]
+    assert ns.PocketSetAmount(mine, "food", 2)
+    ns.PocketAddGroup(mine, "food")
+    assert mine["groups"]["food"] and not mine["amounts"]["food"], "naming the whole category replaces the slots"
+    assert ns.PocketSetAmount(mine, "food", 2)
+    ns.PocketRemoveGroup(mine, "food")
+    assert not mine["groups"]["food"] and not mine["amounts"]["food"]
+    ns.DeletePocket(mine)
+
+    # Re-add default packages: only what is missing, nothing there is changed, nothing comes back by itself
+    ns.DeletePocket(sup)
+    assert [d["id"] for d in ns.MissingDefaultPackages().values()] == ["supplies"]
+    assert not [p for p in ns.Pockets().values() if p["default"] == "supplies"], "no list comes back by itself"
+    assert slots("food") == [0, 0, 0] and slots("healing") == [0, 4, 0], "no list, nothing asked"
+    made = ns.AddDefaultPackage("supplies")
+    assert made["default"] == "supplies" and made["amounts"]["food"] == 1 and ns.AddDefaultPackage("supplies") is None
+    ns.PocketRemoveGroup(made, "food")
+    ns.RenamePocket(made, "My supplies")
+    assert ns.AddDefaultPackage("supplies") is None and not made["amounts"]["food"], "what is there is left as it is"
+    assert ns.HasDefaultPackage("supplies") and len(ns.MissingDefaultPackages()) == 0
+    ns.DeletePocket(made)
+    ns.DeletePocket(dun)
+    other = ns.NewPocket("pouch", "SUPPLIES")
+    assert ns.AddDefaultPackage("supplies") is None and [d["id"] for d in ns.MissingDefaultPackages().values()] == ["dungeon"], \
+        "a list of yours with the name is there already"
+    ns.DeletePocket(other)
+    assert ns.AddDefaultPackages(None, "Nothing") == 0 and ns.AddDefaultPackage("nothing") is None
+    assert ns.AddDefaultPackages(None, "Supplies") == 2 and ns.AddDefaultPackages() == 0
+    assert slots("healing") == [2, 4, 0] and slots("drink") == [1, 1, 0]
+
+    # a character's first lists: for its own class (a warrior drinks nothing), none for a name that is no character
+    lua.execute('''
+        local ns = ...
+        ns.db.chars["War-Realm"] = { name = "War", realm = "Realm", class = "WARRIOR" }
+    ''', ns)
+    war = {p["default"]: p for p in ns.Pockets("War-Realm").values() if p["default"]}
+    assert set(war) == {"supplies", "dungeon"} and not war["supplies"]["amounts"]["drink"] and war["supplies"]["amounts"]["food"] == 1
+    assert ns.Pockets("Alt-Realm") and {p["default"]: p for p in ns.Pockets("Alt-Realm").values() if p["default"]}["supplies"]["amounts"]["drink"] == 1
+    assert not [p for p in ns.Pockets("Nobody-Realm").values() if p["default"]] and ns.db.pockets["Nobody-Realm"]["defaults"] is None
+    ns.db.pockets["Nobody-Realm"], ns.db.pockets["War-Realm"], ns.db.chars["War-Realm"] = None, None, None
     every = ns.Evaluate(ns.CarriedBags(), None, kept)
     assert len([e for e in every.values() if e.bag == 6 and e.place]) == len(held)
     lua.execute("BankFrame = SAVED_BANKFRAME")
@@ -3576,7 +3690,8 @@ def main():
     """)
     ns.ShowPocketKind("hoard")
     ns.ShowPocketKind("stash")   # (the Carry lists mirrored there)
-    # (0.1.376) Packing is Bank Buddy's tab beside the lists, out of the Bag Buddy window
+    # (0.1.408) no Packing tab: Bank Buddy's tabs are the kinds, Carry first; the category order is a
+    # Settings row, under Your bags
     g.BB_PACKING_NS = ns
     lua.execute("""
         local ns = BB_PACKING_NS
@@ -3602,41 +3717,25 @@ def main():
             local text = settings[key].about()
             assert(#text <= 40, key .. ": " .. text)
         end
+        -- (owner, 0.1.408) the Packing page and its rows are gone; the category order is back in Settings,
+        -- right after where your bags start
+        assert(ns.OpenPacking == nil and ns.PackingPage == nil, "no Packing page")
         for _, section in ipairs(sections) do
             for _, key in ipairs(section.keys) do
-                assert(key ~= "packFor" and key ~= "order" and not key:find("^amount:"), "no packing rows in Settings: " .. key)
+                assert(key ~= "packFor" and key ~= "free" and not key:find("^amount:"), "no packing rows in Settings: " .. key)
             end
         end
+        assert(sections[1].title == "Your bags" and sections[1].keys[1] == "bagStart" and sections[1].keys[2] == "order",
+            "the category order under Your bags")
+        assert(settings.order.full and settings.order.label == "Category order", "only when Bag Buddy runs the bags")
         ns.db.showPocketItems = true
         assert(ns.pocketKind == "stash", "the Bank lists mark their items")
-        local stacked, keys = ns.UI.Stack, nil
-        local _, viewIndex = up(ns.PackingPage, "view")
-        debug.setupvalue(ns.PackingPage, viewIndex, "quest")
-        ns.UI.Stack = function(content, frames)
-            if content.bagBuddyPackingProbe == nil and frames[2] and frames[2].key then
-                keys = {}
-                for _, f in ipairs(frames) do if f.key then table.insert(keys, f.key) end end
-            end
-            return stacked(content, frames)
-        end
-        ns.OpenPacking()
         local panels = up(ns.RefreshPockets, "panels")
         assert(#panels > 0, "Bank Buddy has a pockets panel")
         for _, panel in ipairs(panels) do
-            assert(panel.kind == "packing" and panel.packing, "Packing opens in every pockets panel")
-            assert(panel.packing.height > 1, "the Packing page has a height for the list")
-            assert(#panel.tabs == #ns.POCKET_KINDS + 2, "Home, the kinds, then Packing")
+            assert(#panel.tabs == #ns.POCKET_KINDS and #ns.POCKET_KINDS == 5, "the kinds' tabs only: no Home, no Packing")
+            assert(panel.homeRow == nil and panel.packRow == nil and panel.packing == nil)
         end
-        assert(ns.pocketKind == nil, "Packing marks no items")
-        assert(keys and keys[1] == "packFor" and keys[2] == "free" and keys[#keys] == "order"
-            and #keys == 12, "Questing: loadout, free space, nine amounts, order")
-        debug.setupvalue(ns.PackingPage, viewIndex, "craft")
-        keys = nil
-        ns.RefreshPockets()
-        assert(keys and keys[1] == "packFor" and keys[2] == "amount:food" and #keys == 11,
-            "Crafting has no free space row")
-        ns.UI.Stack = stacked
-        debug.setupvalue(ns.PackingPage, viewIndex, nil)
     """)
     ns.ShowPocketKind(None)
     lua.execute("CreateFrame = BB_CREATE")
@@ -7716,6 +7815,360 @@ def main():
         CreateFrame, CreateColor = oldCreate, oldColor
     """)
     print("ok: a kind's header is a banner that fades out under it")
+
+    # (0.1.408) Bank Buddy's tabs are the kinds (Carry, Bank, Keep, Send, Sell); no tab open is the
+    # launcher, the open tab clicked again is the launcher; the default Carry lists can be re-added; a
+    # Carry list's category holds slots
+    g.BB_TABS_NS = ns
+    lua.execute("""
+        local ns = BB_TABS_NS
+        local function up(fn, wanted)
+            for i = 1, 80 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        -- frames that keep what is set on them
+        local NULL
+        NULL = setmetatable({}, { __index = function() return NULL end, __call = function() return nil end })
+        local M = {}
+        local function Rich(kind, parent)
+            local f = { kind = kind, parent = parent, shown = true, scripts = {}, hooked = {}, points = {} }
+            return setmetatable(f, { __index = function(_, k)
+                if M[k] ~= nil then return M[k] end
+                if type(k) == "string" and k:match("^%u") then return NULL end
+            end })
+        end
+        function M:CreateTexture() return Rich("Texture", self) end
+        function M:CreateFontString() return Rich("FontString", self) end
+        function M:SetText(t) self.text = t end
+        function M:GetText() return self.text end
+        function M:GetStringHeight() return 12 end
+        function M:GetStringWidth() return 50 end
+        function M:SetPoint(...) table.insert(self.points, { ... }) end
+        function M:ClearAllPoints() self.points = {} end
+        function M:SetSize(w, h) self.w, self.h = w, h end
+        function M:SetWidth(w) self.w = w end
+        function M:SetHeight(h) self.h = h end
+        function M:GetWidth() return self.w or 100 end
+        function M:GetHeight() return self.h or 100 end
+        function M:GetParent() return self.parent end
+        function M:GetFrameLevel() return 1 end
+        function M:SetScript(n, fn) self.scripts[n] = fn end
+        function M:GetScript(n) return self.scripts[n] end
+        function M:HookScript(n, fn) self.hooked[n] = self.hooked[n] or {} table.insert(self.hooked[n], fn) end
+        function M:SetShown(v) self.shown = v and true or false end
+        function M:Show() self.shown = true end
+        function M:Hide() self.shown = false end
+        function M:IsShown() return self.shown end
+        function M:IsVisible() return self.shown end
+        function M:SetChecked(v) self.checked = v and true or false end
+        function M:SetCustomOnMouseUpHandler(fn) self.mouseUp = fn end
+
+        -- a menu that keeps its entries
+        local menu
+        local function Menu()
+            local root = { nodes = {} }
+            local function Node(kind, text, selected, set)
+                local n = { kind = kind, text = text, selected = selected, set = set }
+                function n:SetTooltip(fn) self.tip = fn end
+                table.insert(root.nodes, n)
+                return n
+            end
+            function root:CreateTitle(text) return Node("title", text) end
+            function root:CreateButton(text, fn) return Node("button", text, nil, fn) end
+            function root:CreateCheckbox(text, selected, set) return Node("checkbox", text, selected, set) end
+            function root:CreateRadio(text, selected, set) return Node("radio", text, selected, set) end
+            function root:CreateDivider() return Node("divider") end
+            return root
+        end
+        local function Texts(m)
+            local out = {}
+            for _, n in ipairs(m.nodes) do table.insert(out, n.kind .. ":" .. (n.text or "")) end
+            return table.concat(out, "|")
+        end
+
+        local old = { create = CreateFrame, menu = MenuUtil, print = ns.Print, marks = ns.RefreshMarks,
+            bank = ns.RefreshBankBuddy, kind = ns.pocketKind, tip = GameTooltip, items = ns.db.showPocketItems }
+        local said = {}
+        CreateFrame = function(kind, _, parent) return Rich(kind, parent) end
+        MenuUtil = { CreateContextMenu = function(anchor, build) menu = Menu() menu.anchor = anchor build(nil, menu) end }
+        ns.Print = function(text) table.insert(said, text) end
+        ns.RefreshMarks, ns.RefreshBankBuddy = function() end, nil
+        local lines
+        GameTooltip = { SetOwner = function() lines = {} end, Show = function() end, Hide = function() end,
+            SetText = function(_, text) table.insert(lines, text) end,
+            AddLine = function(_, text) table.insert(lines, text) end }
+
+        local alt = "Tabs-Realm"
+        ns.db.chars[alt] = { name = "Tabs", realm = "Realm", class = "MAGE" }
+        local host = Rich("Frame")
+        local page = Rich("Frame", host)
+        page.content, page.scroll, page.footer = Rich("Frame", page), Rich("ScrollFrame", page), Rich("Frame", page)
+        ns.PocketPanel(page, true, host)
+        local panels = up(ns.RefreshPockets, "panels")
+        local function Click(i) page.tabs[i].mouseUp(page.tabs[i], "LeftButton") end
+
+        -- the tabs: the kinds only, in this order, from where the Home tab was
+        local KINDS = { "pouch", "stash", "coffer", "hoard", "trade" }
+        assert(#page.tabs == 5 and #ns.POCKET_KINDS == 5, "five tabs: no Home, no Packing")
+        for i, key in ipairs(KINDS) do assert(ns.POCKET_KINDS[i].key == key, "Carry, Bank, Keep, Send, Sell") end
+        assert(page.tabs[1].parent == host and page.tabs[1].points[1][1] == "TOPLEFT" and page.tabs[1].points[1][2] == host,
+            "the first tab on the window's edge")
+        for i = 2, 5 do
+            assert(page.tabs[i].points[1][2] == page.tabs[i - 1] and page.tabs[i].points[1][3] == "BOTTOMLEFT", "one under the other")
+        end
+        assert(page.lastTab == page.tabs[5], "the bank's own tabs hang from the last of ours")
+
+        -- the open kind marks its items (the active character's view); the same tab again: none
+        ns.db.showPocketItems = true
+        ns.Pockets()
+        page.characterKey = nil
+        ns.ShowPocketKind(nil)
+        assert(page.kind == nil and ns.pocketKind == nil, "no tab open: nothing marked")
+        Click(2)
+        assert(page.kind == "stash" and page.tabs[2].checked and ns.pocketKind == "stash", "a tab opens its kind")
+        Click(2)
+        assert(page.kind == nil and not page.tabs[2].checked and ns.pocketKind == nil, "the open tab again: off")
+        Click(3)
+        Click(4)
+        assert(page.kind == "hoard" and ns.pocketKind == "hoard" and not page.tabs[3].checked, "another tab: switches")
+        page.tabs[4].mouseUp(page.tabs[4], "RightButton")
+        assert(page.kind == "hoard", "only the left button")
+        Click(4)
+        assert(page.kind == nil)
+
+        -- the launcher, with a character of its own: a row per kind level with its tab, no Home title
+        page.characterKey = alt
+        ns.ShowPocketKind(nil)
+        assert(page.kind == nil and not page.intro.shown, "no intro of its own on the launcher")
+        assert(#page.kindRows == 5 and page.homeRow == nil and page.packRow == nil and page.packing == nil)
+        for i, key in ipairs(KINDS) do
+            local row = page.kindRows[i]
+            assert(row.entry.key == key and row.shown, "a row per kind, in the tabs' order")
+            local at = row.points[1]
+            assert(at[1] == "RIGHT" and at[2] == page.tabs[i] and at[3] == "LEFT", "level with its tab")
+            assert(row.name.text:find(ns.POCKET_KINDS[i].label, 1, true) and row.about.text == ns.POCKET_KINDS[i].about)
+        end
+        assert(page.kindRows[1].count.text == "7 in 2", "Carry holds the default lists' seven categories: " .. tostring(page.kindRows[1].count.text))
+        assert(page.kindRows[2].count.text == "empty" and page.kindRows[5].count.text == "empty")
+        local reAdd = page.reAdd
+        assert(reAdd.shown and reAdd.points[1][1] == "TOPLEFT" and reAdd.points[1][2] == page.kindRows[5]
+            and reAdd.points[1][3] == "BOTTOMLEFT", "the button under the last row")
+        assert(reAdd.button.text == "Re-add default packages" and reAdd.button.scripts.OnClick)
+        page.kindRows[3].scripts.OnClick(page.kindRows[3])
+        assert(page.kind == "coffer" and page.tabs[3].checked and page.intro.shown, "a click on a row opens the kind")
+        assert(not page.kindRows[3].shown and not page.kindRows[1].shown and not reAdd.shown,
+            "an open kind: no launcher rows, no button")
+        Click(3)
+        assert(page.kind == nil and page.kindRows[3].shown and reAdd.shown and not page.intro.shown, "and the launcher is back")
+        assert(ns.pocketKind == nil, "another character's view marks nothing")
+
+        -- Carry: the default lists, their categories as slots, the number in the picture's corner
+        Click(1)
+        local supplies, dungeon
+        for _, p in ipairs(ns.Pockets(alt)) do
+            if p.default == "supplies" then supplies = p elseif p.default == "dungeon" then dungeon = p end
+        end
+        assert(supplies and dungeon and page.kind == "pouch")
+        assert(page.headers.frames[1].name.text:find("Supplies", 1, true) and page.headers.frames[2].name.text:find("Dungeon supplies", 1, true))
+        local rows = page.rows.frames
+        local want = { { "Food", 1, "1 slot" }, { "Drink", 1, "1 slot" }, { "Healing potions and healthstones", 2, "2 slots" },
+            { "Mana, rage and energy potions", 2, "2 slots" }, { "Bandages", 2, "2 slots" },
+            { "Healing potions and healthstones", 4, "4 slots" }, { "Mana, rage and energy potions", 4, "4 slots" } }
+        for i, w in ipairs(want) do
+            local row = rows[i]
+            assert(row.shown and row.content.group and row.content.amount == w[2] and row.name.text == w[1],
+                "row " .. i .. ": " .. tostring(row.name.text))
+            assert(row.item.count.text == tostring(w[2]) and row.have.text == w[3] and row.badge.shown == false,
+                "the number in the corner, the words in the row, no note badge: " .. i)
+        end
+        assert(rows[8] == nil or not rows[8].shown, "no more rows: the Other list is empty")
+        -- the tooltip says what the number is, and that a click changes it
+        rows[1].hooked.OnEnter[1](rows[1])
+        assert(lines[1] == "Food" and lines[2] == "The best items of this category, in 1 bag slot."
+            and lines[3] == "Click for all of it or another number of slots.", table.concat(lines, "|"))
+        rows[6].hooked.OnEnter[1](rows[6])
+        assert(lines[2] == "The best items of this category, in 4 bag slots.")
+        -- slots are no move: they stay on their list
+        local DragStart = rows[1].scripts.OnDragStart
+        rows[1].scripts.OnDragStart(rows[1])
+        assert(up(DragStart, "dragging") == nil, "a category with slots is not dragged to another list")
+
+        -- the quantity menu: all of it, or a number of slots (a "best" category counts slots)
+        menu = nil
+        rows[1].scripts.OnClick(rows[1])
+        assert(menu and menu.anchor == rows[1])
+        assert(Texts(menu) == "title:Food|radio:All of it|radio:1 slot|radio:2 slots|radio:3 slots|radio:4 slots|radio:6 slots",
+            Texts(menu))
+        local function Picked(m)
+            for i = 2, #m.nodes do if m.nodes[i].selected() then return m.nodes[i].text end end
+        end
+        assert(Picked(menu) == "1 slot", "the number it has")
+        menu.nodes[5].set()
+        assert(supplies.amounts.food == 3 and not supplies.groups.food, "3 slots")
+        ns.RefreshPockets()
+        assert(rows[1].item.count.text == "3" and rows[1].have.text == "3 slots", "the row follows")
+        menu.nodes[2].set()
+        assert(supplies.groups.food == true and supplies.amounts.food == nil, "all of it: the whole category again")
+        ns.RefreshPockets()
+        assert(rows[1].content.group == "food" and rows[1].content.amount == nil and rows[1].name.text == "All food"
+            and rows[1].badge.shown and rows[1].item.count.text == "" and rows[1].have.text == "",
+            "a whole category: the note badge, no number")
+        menu = nil
+        rows[1].item.scripts.OnClick()
+        assert(menu and Picked(menu) == "All of it", "the picture clicks too, and shows it is all of it")
+        local all = menu
+        all.nodes[3].set()
+        ns.RefreshPockets()
+        assert(supplies.amounts.food == 1 and not supplies.groups.food and rows[1].content.amount == 1, "back to one slot")
+        -- a change is refused once the list is not the one that was asked
+        rows[1].scripts.OnClick(rows[1])
+        local stale = menu
+        page.pocketEpoch = page.pocketEpoch + 1
+        stale.nodes[6].set()
+        assert(supplies.amounts.food == 1 and said[#said] == "the list changed; nothing was changed.", "a stale menu changes nothing")
+        -- "each" categories count slots of every item
+        ns.PocketAddGroup(supplies, "buff")
+        ns.RefreshPockets()
+        local function RowOf(group)
+            for _, r in ipairs(rows) do
+                if r.shown and r.content and r.content.group == group then return r end
+            end
+        end
+        local buffRow = RowOf("buff")
+        assert(buffRow and buffRow.content.amount == nil, "a whole category to start with")
+        buffRow.scripts.OnClick(buffRow)
+        assert(Texts(menu):find("radio:2 of each", 1, true) and Texts(menu):find("title:Elixirs, flasks and other potions", 1, true), Texts(menu))
+        for _, n in ipairs(menu.nodes) do if n.text == "2 of each" then n.set() end end
+        ns.RefreshPockets()
+        local each = RowOf("buff")
+        assert(supplies.amounts.buff == 2 and each.have.text == "2 of each" and each.item.count.text == "2")
+        each.hooked.OnEnter[1](each)
+        assert(lines[2] == "2 bag slots of each item of this category.", lines[2])
+        -- the red X takes the category off, slots and all
+        each.remove.scripts.OnClick()
+        assert(supplies.amounts.buff == nil and not supplies.groups.buff, "off the list")
+        ns.RefreshPockets()
+        -- not asked: a category with no amount, an item, a list that is not a Carry list
+        ns.PocketAddGroup(supplies, "cloth")
+        ns.RefreshPockets()
+        local cloth = RowOf("cloth")
+        assert(cloth, "cloth is on the list")
+        menu = nil
+        cloth.scripts.OnClick(cloth)
+        assert(menu == nil, "no slots for a category with no amount")
+        cloth.hooked.OnEnter[1](cloth)
+        assert(#lines == 2, "no hint of a click there")
+        ns.PocketRemoveGroup(supplies, "cloth")
+        Click(2)
+        local bankList = ns.PocketsOf("stash", alt)[1]
+        ns.PocketAddGroup(bankList, "food")
+        ns.RefreshPockets()
+        assert(page.kind == "stash" and rows[1].content.group == "food")
+        rows[1].scripts.OnClick(rows[1])
+        assert(menu == nil, "a Bank list has no slots")
+        rows[1].hooked.OnEnter[1](rows[1])
+        assert(#lines == 2, "and no hint of a click")
+        ns.PocketRemoveGroup(bankList, "food")
+        Click(2)
+        assert(page.kind == nil)
+
+        -- Re-add default packages: the button on the launcher, one by one, by category or all; never a change
+        local function Open() reAdd.button.scripts.OnClick(reAdd.button) return menu end
+        local m = Open()
+        assert(m.anchor == reAdd.button)
+        assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies",
+            "nothing missing: no button to add: " .. Texts(m))
+        assert(m.nodes[3].selected() and m.nodes[4].selected(), "ticked: there")
+        local lists = #ns.Pockets(alt)
+        m.nodes[3].set()
+        assert(#ns.Pockets(alt) == lists, "a ticked one does nothing")
+        local tip = {}
+        m.nodes[4].tip({ SetText = function(_, t) tip.title = t end, AddLine = function(_, t) tip.line = t end })
+        assert(tip.title == "Dungeon supplies" and tip.line == ns.DEFAULT_PACKAGES[2].about)
+        ns.DeletePocket(dungeon)
+        m = Open()
+        assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies|divider:|button:Re-add all",
+            "one is missing: Re-add all, and no by-category button while there is one category: " .. Texts(m))
+        assert(m.nodes[3].selected() and not m.nodes[4].selected(), "the missing one is not ticked")
+        local before = supplies.amounts.healing
+        m.nodes[4].set()
+        local again
+        for _, p in ipairs(ns.Pockets(alt)) do if p.default == "dungeon" then again = p end end
+        assert(again and again ~= dungeon and again.amounts.healing == 4 and again.live.raid and not again.live.quest,
+            "made again, as it was")
+        assert(said[#said] == 'added the Carry list "Dungeon supplies".', said[#said])
+        assert(supplies.amounts.healing == before and supplies.amounts.food == 1, "the other one is as it was")
+        m.nodes[4].set()
+        assert(#ns.Pockets(alt) == lists, "once: it is there now")
+        -- a renamed default keeps its stamp: it is there; so is a list of yours with the name
+        local function Default(id)
+            for _, p in ipairs(ns.Pockets(alt)) do if p.default == id then return p end end
+        end
+        supplies.name = "My food"
+        m = Open()
+        assert(m.nodes[3].selected() and m.nodes[4].selected(), "renamed, it is still the default: by its stamp")
+        ns.DeletePocket(again)
+        local named = ns.NewPocket("pouch", "dungeon SUPPLIES", alt)
+        m = Open()
+        assert(m.nodes[4].selected() and not Default("dungeon"), "a list of yours with the name is there already")
+        m.nodes[4].set()
+        assert(not Default("dungeon"), "no second one next to a list of yours")
+        ns.DeletePocket(named)
+        supplies.name = "Supplies"
+        -- all at once: only what is missing, what is there stays as it is
+        ns.PocketRemoveGroup(supplies, "drink")
+        m = Open()
+        assert(Texts(m):sub(-17) == "button:Re-add all" and m.nodes[3].selected() and not m.nodes[4].selected(), Texts(m))
+        for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
+        assert(Default("supplies") == supplies and supplies.amounts.drink == nil and Default("dungeon")
+            and said[#said] == "added 1 Carry list.", "the list that is there is not made again, nor mended")
+        ns.DeletePocket(Default("supplies"))
+        ns.DeletePocket(Default("dungeon"))
+        m = Open()
+        for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
+        assert(Default("supplies") and Default("supplies").amounts.drink == 1 and Default("dungeon")
+            and said[#said] == "added 2 Carry lists.", said[#said])
+        -- by category, once there is more than one
+        table.insert(ns.DEFAULT_PACKAGES, { id = "tools", category = "Tools", name = "Test tools", live = { "craft" },
+            about = "Test.", amounts = function() return {} end })
+        ns.DeletePocket(Default("supplies"))
+        ns.DeletePocket(Default("dungeon"))
+        m = Open()
+        assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies|button:Re-add all Supplies"
+            .. "|title:Tools|checkbox:Test tools|button:Re-add all Tools|divider:|button:Re-add all", Texts(m))
+        for _, n in ipairs(m.nodes) do if n.text == "Re-add all Tools" then n.set() end end
+        assert(ns.HasDefaultPackage("tools", alt) and not ns.HasDefaultPackage("supplies", alt)
+            and not ns.HasDefaultPackage("dungeon", alt), "one category only")
+        assert(said[#said] == "added 1 Carry list.", said[#said])
+        m = Open()
+        for _, n in ipairs(m.nodes) do if n.text == "Re-add all Supplies" then n.set() end end
+        assert(ns.HasDefaultPackage("supplies", alt) and ns.HasDefaultPackage("dungeon", alt), "the Supplies category")
+        ns.DeletePocket(Default("tools"))
+        table.remove(ns.DEFAULT_PACKAGES)
+        assert(#ns.DEFAULT_PACKAGES == 2 and #ns.MissingDefaultPackages(alt) == 0)
+        -- a menu left open while the view changes adds nothing; and it adds to the view's character
+        ns.DeletePocket(Default("dungeon"))
+        m = Open()
+        page.pocketEpoch = page.pocketEpoch + 1
+        for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
+        for _, n in ipairs(m.nodes) do if n.kind == "checkbox" and not n.selected() then n.set() end end
+        assert(#ns.MissingDefaultPackages(alt) == 1 and said[#said] == "the view changed; nothing was added.", said[#said])
+        local mine = #ns.Pockets()
+        m = Open()
+        for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
+        assert(#ns.MissingDefaultPackages(alt) == 0 and #ns.Pockets() == mine, "for the view's character, not the active one")
+
+        -- (the page's Settings row for the category order is tested with the Settings page)
+        for i, p in ipairs(panels) do if p == page then table.remove(panels, i) break end end
+        ns.db.chars[alt], ns.db.pockets[alt] = nil, nil
+        CreateFrame, MenuUtil, ns.Print, ns.RefreshMarks, ns.RefreshBankBuddy, ns.pocketKind, GameTooltip, ns.db.showPocketItems =
+            old.create, old.menu, old.print, old.marks, old.bank, old.kind, old.tip, old.items
+    """)
+    print("ok: tabs are the kinds, the launcher, Re-add default packages, slots of a category")
 
     lua.execute("""
         local ns = BB_NS

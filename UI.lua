@@ -720,10 +720,7 @@ end
 
 UI.CONTROL_X = 340
 
--- opts.stacked (a narrow column, Bank Buddy's Packing tab): the label, its grey line and the control
--- under one another, wrapped; row:Fit(width) lays them out
-function UI.SettingRow(parent, label, icon, opts)
-    local stacked = opts and opts.stacked
+function UI.SettingRow(parent, label, icon)
     local row = CreateFrame("Frame", nil, parent)
     local textX, controlX = 34, UI.CONTROL_X
     row.height = 34
@@ -735,17 +732,12 @@ function UI.SettingRow(parent, label, icon, opts)
     hover:Hide()
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(18, 18)
-    if stacked then row.icon:SetPoint("TOPLEFT", 8, -6) else row.icon:SetPoint("LEFT", 8, 0) end
+    row.icon:SetPoint("LEFT", 8, 0)
     if icon then icon(row.icon) end
     local labelFont = "GameFontNormal"
     row.label = UI.Text(row, labelFont)
-    if stacked then
-        row.label:SetPoint("TOPLEFT", textX, -8)
-        row.label:SetWordWrap(true)
-    else
-        row.label:SetPoint("LEFT", textX, 0)
-        row.label:SetWidth(controlX - textX - 8)
-    end
+    row.label:SetPoint("LEFT", textX, 0)
+    row.label:SetWidth(controlX - textX - 8)
     row.label:SetText(label)
     local function Enter() hover:Show() end
     local function Leave() if not row:IsMouseOver() then hover:Hide() end end
@@ -755,17 +747,12 @@ function UI.SettingRow(parent, label, icon, opts)
     function row:About(text, off)
         if not self.about then
             self.about = UI.Text(self, "GameFontDisableSmall")
-            if stacked then
-                self.about:SetWordWrap(true)
-                self.about:SetPoint("TOPLEFT", self.label, "BOTTOMLEFT", 0, -2)
-            else
-                self.about:SetPoint("TOPLEFT", self, "TOPLEFT", textX, -24)
-                self.about:SetWidth(controlX - textX - 8)
-                self.label:ClearAllPoints()
-                self.label:SetPoint("TOPLEFT", textX, -8)
-                self.height = 44
-                self:SetHeight(self.height)
-            end
+            self.about:SetPoint("TOPLEFT", self, "TOPLEFT", textX, -24)
+            self.about:SetWidth(controlX - textX - 8)
+            self.label:ClearAllPoints()
+            self.label:SetPoint("TOPLEFT", textX, -8)
+            self.height = 44
+            self:SetHeight(self.height)
         end
         self.about:SetText(text)
         self.label:SetFontObject(off and "GameFontDisable" or labelFont)
@@ -775,33 +762,11 @@ function UI.SettingRow(parent, label, icon, opts)
     function row:Control(control, width)
         control:SetParent(self)
         control:ClearAllPoints()
-        if stacked then
-            control:SetPoint("TOPLEFT", self, "TOPLEFT", textX, -30)
-        else
-            control:SetPoint("LEFT", self, "LEFT", controlX, 0)
-        end
+        control:SetPoint("LEFT", self, "LEFT", controlX, 0)
         control:HookScript("OnEnter", Enter)
         control:HookScript("OnLeave", Leave)
         self.control = control
         return control
-    end
-    -- (stacked) the texts wrapped to the column, the control under them, the row as tall as all of it
-    function row:Fit(width)
-        local w = math.max(60, (tonumber(width) or 256) - textX - 8)
-        self.label:SetWidth(w)
-        local h = 8 + (tonumber((self.label:GetStringHeight())) or 14)
-        if self.about and self.about:IsShown() and (self.about:GetText() or "") ~= "" then
-            self.about:SetWidth(w)
-            h = h + 2 + (tonumber((self.about:GetStringHeight())) or 12)
-        end
-        if self.control then
-            self.control:ClearAllPoints()
-            self.control:SetPoint("TOPLEFT", self, "TOPLEFT", textX, -(h + 4))
-            h = h + 4 + (tonumber((self.control:GetHeight())) or 22)
-        end
-        self.height = math.ceil(h + 8)
-        self:SetHeight(self.height)
-        return self.height
     end
     return row
 end

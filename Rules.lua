@@ -44,25 +44,26 @@ ns.SORT_GROUPS = {
     { key = "other", label = "Everything else" },
 }
 
--- the groups, in Bag Buddy's order. amount = "best": the best items of
--- the group in N bag slots (stacks of one item count as merged); "each": N slots of every item
--- (camping: N pieces). quest / raid / craft = N for the loadouts (-1 = all).
+-- the groups, in Bag Buddy's order. amount = "best": the best items of the group in N bag slots
+-- (stacks of one item count as merged); "each": N slots of every item (camping: N pieces). N comes from
+-- the Carry lists lit in the loadout (ns.PocketAmount); craft = -1 is Bag Buddy's own: all of the camp
+-- materials in Crafting, until the Crafting lists hold them.
 ns.GROUPS = {
     { key = "hearthstone", label = "Hearthstone", sort = "hearthstone" },
-    { key = "camping", label = "Sleeping bag and camp", sort = "camping", amount = "each", quest = 2, raid = 1, craft = 0 },
+    { key = "camping", label = "Sleeping bag and camp", sort = "camping", amount = "each" },
     { key = "gathering", label = "Gathering tools", sort = "camping" },
-    { key = "food", label = "Food", sort = "food", amount = "best", quest = 1, raid = 1, craft = 0 },
-    { key = "drink", label = "Drink", sort = "food", amount = "best", quest = 1, raid = 2, craft = 0 },
-    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 0 },
-    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best", quest = 2, raid = 4, craft = 0 },
-    { key = "bandage", label = "Bandages", sort = "potions", amount = "best", quest = 2, raid = 2, craft = 0 },
-    { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each", quest = 0, raid = 2, craft = 0 },
-    { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each", quest = 1, raid = 1, craft = 0 },
+    { key = "food", label = "Food", sort = "food", amount = "best" },
+    { key = "drink", label = "Drink", sort = "food", amount = "best" },
+    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best" },
+    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best" },
+    { key = "bandage", label = "Bandages", sort = "potions", amount = "best" },
+    { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each" },
+    { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each" },
     { key = "classitem", label = "Class reagents and ammo", sort = "class" },
     { key = "crafting", label = "Crafting tools", sort = "class" },
     -- (the order of the per-class groups below: one row in the Category Order window)
     { key = "otherclass", label = "Items for other classes", sort = "class", order = true },
-    { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", quest = 0, raid = 0, craft = -1 },
+    { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", craft = -1 },
     { key = "quest", label = "Quest items", sort = "quest" },
     { key = "open", label = "Crates and writs", sort = "quest" },
     -- (owner, MVP list) Forever's Waylaid Crates, one category: the crate before its label is read,
@@ -186,6 +187,7 @@ for class, list in pairs({ WARRIOR = "0 1 2 3 4 5 6 7 8 10 13 15 16 18", HUNTER 
     for sub in list:gmatch("%d+") do WEAPONS[class][tonumber(sub)] = true end
 end
 local MANA_USER = { WARRIOR = false, ROGUE = false }
+function ns.UsesMana(class) return MANA_USER[class] ~= false end
 local POWER_USERS = { rage = { WARRIOR = true, DRUID = true }, energy = { ROGUE = true, DRUID = true } }
 
 -- trade goods subclass -> group, and the professions that use it
@@ -676,32 +678,16 @@ function ns.SetLoadoutMode(mode)
     ns.Fire("rulesChanged")
 end
 
--- the amount of a group in a loadout (stacks, pieces for camping; -1 = all): yours (the Packing tab),
--- else Bag Buddy's
-function ns.Amount(group, mode)
+-- the amount of a group in a loadout (stacks, pieces for camping; -1 = all): the larger demand of the
+-- Carry lists lit in it (owner, 0.1.408: the Packing tab is gone), or Bag Buddy's own (the camp materials
+-- in Crafting). pockets: another set of lists, else this character's
+function ns.Amount(group, mode, pockets)
     mode = mode or ns.LoadoutMode()
-    local custom = ns.db and ns.db.loadout and ns.db.loadout[mode] and ns.db.loadout[mode].amounts
-    if custom and custom[group] then return custom[group] end
     local g = ns.GROUP[group]
-    return g and g[mode] or 0
+    local own = g and g[mode] or 0
+    if own < 0 then return own end
+    return math.max(own, ns.PocketAmount(pockets or ns.Pockets(), group, mode))
 end
-
-function ns.CustomAmount(group, mode)
-    local custom = ns.db.loadout[mode] and ns.db.loadout[mode].amounts
-    return custom and custom[group]
-end
-
--- nil = Bag Buddy's amount again
-function ns.SetAmount(group, mode, n)
-    local l = ns.db.loadout[mode]
-    l.amounts = l.amounts or {}
-    if n == ns.GROUP[group][mode] then n = nil end
-    l.amounts[group] = n
-    ns.Fire("rulesChanged")
-end
-
--- does this loadout keep free space?
-function ns.HasFreeSpace(mode) return FREE[mode] ~= nil end
 
 function ns.FreePercent(mode)
     mode = mode or ns.LoadoutMode()
@@ -717,17 +703,6 @@ function ns.BagSlots()
         if (family or 0) == 0 then total = total + (C_Container.GetContainerNumSlots(bag) or 0) end
     end
     return total
-end
-
--- that percent in slots: how many stay empty, of how many
-function ns.KeptSlots(percent)
-    local total = ns.BagSlots()
-    return math.ceil(total * percent / 100), total
-end
-
-function ns.SetFreePercent(value, mode)
-    ns.db.loadout[mode or ns.LoadoutMode()].free = value
-    ns.Fire("rulesChanged")
 end
 
 -- how much more than a vendor an auction must pay, in percent of your money
@@ -747,6 +722,7 @@ function ns.Context(mode)
     local profs, byName = ns.Professions()
     local cache, itemLevels, requiredLevels = {}, {}, {}
     moneySeen = GetMoney and GetMoney() or 0
+    local pockets = ns.Pockets()
     return {
         money = moneySeen,
         ahShare = ns.AHShare(),
@@ -758,7 +734,7 @@ function ns.Context(mode)
         profs = profs,
         profByName = byName,
         mode = mode,
-        pockets = ns.Pockets(),
+        pockets = pockets,
         others = ns.SendTargets(),
         gearTags = ns.db.gearRoles and ns.db.gearRoles[ns.CharKey()],
         gearTagsByChar = ns.db.gearRoles,
@@ -781,7 +757,7 @@ function ns.Context(mode)
             if cache[loc] == nil then cache[loc] = ns.EquippedIlvl(loc) or false end
             return cache[loc] or nil
         end,
-        Amount = function(group) return ns.Amount(group, mode) end,
+        Amount = function(group) return ns.Amount(group, mode, pockets) end,
         Name = function(key)
             local c = ns.db.chars and ns.db.chars[key]
             return c and c.name or (key and key:match("^(.-)%-")) or key

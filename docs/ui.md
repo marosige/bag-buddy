@@ -86,8 +86,9 @@ Keep the mode, bag layout, item marks, tooltip advice, widget, minimap button
 and reversible game-setting requests global because they affect several views or the whole addon.
 The free-slot counters (bag window and Bank Buddy, one look for both) and the two windows' position
 Resets are the owner's explicit exceptions (0.1.368-371).
-Keep loadout amounts and category order on Bank Buddy's Packing tab (0.1.376: after the lists' kinds,
-not in the Bag Buddy window; the rows stack label over control in the narrow column). Bank preview and list marks use the bank's eyes;
+The category order is a Settings row (Your bags > Category order, a Change button; 0.1.408: Bank Buddy's
+Packing tab is gone) and is the same for all characters; the slot amounts are per character and are set on
+the Carry lists, never in Settings. Bank preview and list marks use the bank's eyes;
 the bag slots are under the widget on Bag Buddy's bag bar; the bag window and Bank Buddy show them in a
 row with the keyring at its end (the bag window's row: Settings > Your bags > "Bag slots", on by
 default, owner 0.1.383); there is no bag menu or
@@ -100,6 +101,6 @@ wider window (940 x 600): a tree inset on the left with Locate and "Compact fold
 an info inset and a result list on the right.
 Live and saved Bank Buddy share the character header, gear filter menu and dungeon review. Selecting
 another character closes the live bank first; only the remembered view is editable for that character.
-The ribbon Rules home leads to compact lists. Each list has a full-width drop area; its choice menu
+With no tab open (0.1.408), the launcher's ribbons, one per kind and level with its tab, lead to compact lists. Each list has a full-width drop area; its choice menu
 names the item type and distinguishes known matches, nonmatches and unknown gear facts. Bound long
 list names and counts away from controls and expose their full text on hover.

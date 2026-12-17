@@ -63,12 +63,26 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
 
 ## Packing and order
 - Two orders: what you need (top left) and what you do not (bottom right). Your own category order.
-- Where (owner, 0.1.376): Bank Buddy's **Packing** tab, after the lists' kinds, at the bank and away:
-  the loadout, its free space, the bag slots for each consumable group and the category order. Not in
-  the Bag Buddy window; the same for all your characters.
-- Consumables (potions, food, drink): the best you have, in N slots (1, 2, 3, 4, any).
+- Where (owner, 0.1.408; the Packing tab of 0.1.376 is gone): the category order is a row in Settings,
+  Your bags > Category order (a Change button opens its window), the same for all your characters. The
+  bag slots for each consumable group are set on the Carry lists, per character (below); there is no
+  loadout picker, free-space or amount page any more.
+- Consumables (potions, food, drink): the best you have, in N slots. A Carry list holds a category as
+  all of it or as 1, 2, 3, 4 or 6 slots (the number sits small in the category's picture; a click on
+  the row changes it). When several Carry lists lit for a loadout ask for the same category, the larger
+  number counts, never the sum. A slot rule is no verdict about an item: a list that names the item or
+  the category outright (Bank, Keep, Send, Sell, or a Carry list with all of it) decides first.
+- Default packages (owner, 0.1.408): every character starts with two Carry lists, *Supplies* (lit for
+  Questing and Dungeons & Raids: 1 food, 1 drink for a class that uses mana, 2 bandages, 2 healing
+  potions, 2 mana, rage or energy potions) and *Dungeon supplies* (lit for Dungeons & Raids: 4 healing
+  and 4 power potions), so Questing carries 2 healing and Dungeons & Raids 4. They are made once; a list
+  the player deletes does not return by itself, and nothing the player made is touched. *Re-add default
+  packages* (under the kinds, with no tab open) offers them one by one, by category or all at once, and
+  never deletes or overwrites. Not made yet, waiting for the owner: the Camp package, the profession and
+  gathering packages, quantities for a single item, and the free bag space.
 - Loadouts (Questing, Dungeons & Raids, Crafting): Questing and Dungeons & Raids have a free-space
-  target, a percentage of ordinary bag slots, for Pack Bags; Crafting has no such target. The target
+  target, a percentage of ordinary bag slots (20 % and 10 %, no setting in 0.1.408), for Pack Bags;
+  Crafting has no such target. The target
   limits items taken from the bank, but cannot guarantee space when carried items already fill it.
   The bank's free count is actually empty slots; its tooltip separately estimates space after selling.
   Free slots on the windows' icons (owner, 0.1.369; Settings > Free slots, each on or off): the bag
@@ -167,14 +181,17 @@ selected character.
 
 ## Lists (the playful ruleset)
 On the right of Bank Buddy, a list's **kind** says what happens to its contents. Bookmark tabs
-switch between kinds; each has its own icon, colour and short description.
+switch between kinds; each has its own icon, colour and short description. The tabs run Carry, Bank,
+Keep, Send, Sell from the top (owner, 0.1.408); there is no Home tab and no Packing tab. With no tab
+open a launcher shows the kinds as ribbons level with their tabs, each with its line and how much it
+holds, and the *Re-add default packages* button; the open tab clicked again closes it.
 
 | Kind | Does | Colour |
 |---|---|---|
 | **Carry** | bags for lit loadouts, bank for unlit loadouts | teal |
 | **Bank** | bank for lit loadouts; otherwise Bag Buddy decides | sand |
-| **Send** | collect for chosen characters or friends | rose |
 | **Keep** | never sold or thrown away; stays where it is | silver |
+| **Send** | collect for chosen characters or friends | rose |
 | **Sell** | sell at a vendor or auction, even what Bag Buddy would keep | gold |
 
 - **Lists** are named by the player and can group a kit or purpose, such as a crafting kit.
@@ -194,7 +211,7 @@ switch between kinds; each has its own icon, colour and short description.
 - **Conflicts**: an item rule beats a category rule; at the same specificity, an active Carry list
   wins over put-away lists. Keep also protects the item.
 
-Retain the ribbon Rules home and compact submenus. A dungeon gear list starts as a Carry list active
+Retain the launcher's ribbons and compact submenus. A dungeon gear list starts as a Carry list active
 for Dungeons & Raids; its loadout icons remain editable. Review the saved-bank page's highlighted
 gear, choose the item types, then add them to a new or existing Carry list for that loadout. All
 copies of each chosen type follow the list. Further recipient filters are planned.

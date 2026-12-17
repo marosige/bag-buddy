@@ -13,14 +13,16 @@ the bank; a put-away pocket not living in it leaves them to Bag Buddy. Conflicts
 pockets: one naming the item beats one naming its category; at the same level a Pouch beats the
 put-away kinds. Without a pocket Bag Buddy decides by itself.
 
-BagBuddyDB.pockets[charKey] = { next = id, list = { { id, kind, name, items = { [itemID] = true },
-groups = { [group] = true }, live = { [loadout] = true }, to = { charKey or a name, ... } (a Send list's) } } }
+BagBuddyDB.pockets[charKey] = { next = id, defaults = 1 (the first lists were made), list = { { id, kind, name,
+items = { [itemID] = true }, groups = { [group] = true }, live = { [loadout] = true },
+amounts = { [group] = slots } (a Carry list: the best of the category in that many slots, not all of it),
+default = id (made from ns.DEFAULT_PACKAGES), to = { charKey or a name, ... } (a Send list's) } } }
 ]]
 
 local ADDON, ns = ...
 
--- the kinds, in the order of their tabs; colour: the name and the tab's mark; icons: the first one the
--- client has (each in its own colour)
+-- the kinds, in the order of their tabs (owner, 0.1.408: Carry, Bank, Keep, Send, Sell); colour: the
+-- name and the tab's mark; icons: the first one the client has (each in its own colour)
 -- (owner, 0.1.266: bags of different looks misled; green and blue read as item quality) every kind is
 -- the same sack in a colour of its own, none an item quality's, with what happens to its items on it:
 -- the backpack (carried), the banker (banked), the mailbox (for another character), a lock (kept),
@@ -32,23 +34,21 @@ ns.POCKET_KINDS = {
     { key = "stash", label = "Bank", plural = "Bank", color = { 0.85, 0.65, 0.4 },          -- sand
       badges = { "Interface\\Minimap\\Tracking\\Banker" },
       about = "Puts it into the bank at every bank visit: yours, but never carried." },
+    -- (owner, 0.1.275: kept in every loadout, where you put it, bags or bank: no loadout icons)
+    { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 }, always = true,        -- silver
+      badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
+      about = "Never sold, never thrown away: it stays where you put it, in your bags or the bank." },
     -- (owner, 0.1.269: was "Collect" in the bank; now sent, to one of your characters or a friend,
     -- picked when the list is made)
     -- (owner, 0.1.276: waits in the bank in every loadout; the Send Run takes it out: no loadout icons)
     { key = "hoard", label = "Send", plural = "Send", color = { 1, 0.45, 0.7 }, always = true,               -- rose
       badges = { "Interface\\Icons\\INV_Letter_15", "Interface\\Minimap\\Tracking\\Mailbox" }, picks = true,
       about = "Sent to whom you pick: one of your characters or a friend. From your bags at the next mailbox; from the bank when you pack for Sending." },
-    -- (owner, 0.1.275: kept in every loadout, where you put it, bags or bank: no loadout icons)
-    { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 }, always = true,        -- silver
-      badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
-      about = "Never sold, never thrown away: it stays where you put it, in your bags or the bank." },
     -- (owner, 0.1.274: what you sell is needed in no loadout: always on, no loadout icons)
     { key = "trade", label = "Sell", plural = "Sell", color = { 1, 0.82, 0.2 }, always = true,      -- gold
       badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },
       about = "Always sold, at a vendor or at auction, even what Bag Buddy would keep." },
 }
--- (owner, 0.1.339: the home tab wants a picture of home, not a sack) the Hearthstone: home in WoW
-ns.POCKET_SACK = "Interface\\Icons\\INV_Misc_Rune_01"
 ns.POCKET_KIND = {}
 for _, k in ipairs(ns.POCKET_KINDS) do ns.POCKET_KIND[k.key] = k end
 
@@ -62,7 +62,7 @@ function ns.PocketIcon(kind)
 end
 
 -- the kind's picture on a texture (owner, 0.1.273: the picture of what happens, big; the colour
--- stays as a backing and a frame around it). kind nil: the sack, the pockets' own picture
+-- stays as a backing and a frame around it)
 -- plain: the picture alone, no backing and no frame (the side tabs colour their own background)
 function ns.SetPocketIcon(tex, kind, plain)
     local k = kind and ns.POCKET_KIND[kind]
@@ -83,8 +83,6 @@ function ns.SetPocketIcon(tex, kind, plain)
     tex:SetVertexColor(1, 1, 1)
     if tex.SetDesaturated then tex:SetDesaturated(false) end
     if not k then
-        tex:SetTexture(ns.POCKET_SACK)
-        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         if back then back:Hide() frame:Hide() end
         return
     end
@@ -115,6 +113,16 @@ function ns.PocketKindText(kind, text)
     local c = k.color
     local function hex(v) return math.floor(v * 255 + 0.5) end
     return string.format("|cff%02x%02x%02x%s|r", hex(c[1]), hex(c[2]), hex(c[3]), text or k.label)
+end
+
+-- (owner: a Carry list can ask for a number of bag slots of a category instead of all of it) the
+-- numbers on offer, and how a number reads: "best" categories count slots of the best items, "each"
+-- categories slots of every item
+ns.POCKET_AMOUNTS = { 1, 2, 3, 4, 6 }
+
+function ns.AmountWord(n, each)
+    if each then return n .. " of each" end
+    return n == 1 and "1 slot" or (n .. " slots")
 end
 
 ---------------------------------------------------------------------------
@@ -157,6 +165,17 @@ function ns.PocketVerdict(pockets, itemID, group, mode, facts, ctx, link)
         end
     end
     return best, bestLive, coffer
+end
+
+-- (pure) the slots the Carry lists lit in a loadout ask of a category: the larger demand counts, not
+-- their sum (two slots of food and three make three)
+function ns.PocketAmount(pockets, group, mode)
+    local most = 0
+    for _, p in ipairs(pockets or {}) do
+        local n = p.kind == "pouch" and p.live[mode] and p.amounts and p.amounts[group]
+        if n and n > most then most = n end
+    end
+    return most
 end
 
 local function Quote(p) return "\"" .. (p.name or "?") .. "\"" end
@@ -238,7 +257,8 @@ end
 function ns.PocketOfKind(pockets, kind, itemID, group, mode, facts, ctx, link)
     local found, live = false, false
     for _, p in ipairs(pockets or {}) do
-        if p.kind == kind and (p.items[itemID] or GroupLevel(p, group, facts, ctx, itemID, link)) then
+        local asked = group and p.amounts and p.amounts[group]
+        if p.kind == kind and (p.items[itemID] or asked or GroupLevel(p, group, facts, ctx, itemID, link)) then
             found = true
             if p.live[mode] or ns.PocketAlways(p) then live = true end
         end
@@ -263,6 +283,67 @@ local function Live(kind)
 end
 
 local owners = setmetatable({}, { __mode = "k" })
+
+---------------------------------------------------------------------------
+-- The default packages (owner, 0.1.408: the Packing tab is gone, these Carry lists take its place)
+---------------------------------------------------------------------------
+
+-- What a character starts with, and what "Re-add default packages" brings back. Only the agreed
+-- amounts: the Camp list (Hearthstone, camping bag) and the profession lists wait for decisions
+-- (docs/before-release.md). amounts(class): the slots of the best items of each category; the lists
+-- are lit in `live`, and the larger demand of two counts, so the Dungeon list only asks for what is
+-- more than the Supplies list does. A list made from one carries default = id.
+ns.DEFAULT_PACKAGES = {
+    { id = "supplies", category = "Supplies", name = "Supplies", live = { "quest", "raid" },
+      about = "Food, drink, bandages and potions, for Questing and Dungeons & Raids.",
+      amounts = function(class)
+          local drink = ns.UsesMana(class) and 1 or nil   -- (a warrior or a rogue drinks nothing)
+          return { food = 1, drink = drink, bandage = 2, healing = 2, power = 2 }
+      end },
+    { id = "dungeon", category = "Supplies", name = "Dungeon supplies", live = { "raid" },
+      about = "More healing and power potions, for Dungeons & Raids.",
+      amounts = function() return { healing = 4, power = 4 } end },
+}
+
+local function CharClass(key)
+    local saved = ns.db.chars and ns.db.chars[key]
+    if saved and saved.class then return saved.class end
+    if key == ns.CharKey() then return (select(2, UnitClass("player"))) end
+end
+
+-- a list of this character's is that default when it was made from it, or has its name (never a
+-- second one next to a list of yours)
+local function HasDefault(s, def)
+    for _, p in ipairs(s.list) do
+        if p.kind == "pouch" and (p.default == def.id or (p.name or ""):lower() == def.name:lower()) then
+            return true
+        end
+    end
+    return false
+end
+
+local function MakeDefault(s, key, def)
+    local live = {}
+    for _, mode in ipairs(def.live) do live[mode] = true end
+    local p = { id = s.next, kind = "pouch", name = def.name, items = {}, groups = {}, live = live,
+        amounts = def.amounts(CharClass(key)), default = def.id }
+    s.next = s.next + 1
+    table.insert(s.list, p)
+    owners[p] = key
+    return p
+end
+
+-- the first lists, once per character (a list you delete does not come back by itself); not for a
+-- name that is no character of yours
+local function Seed(s, key)
+    if s.defaults then return end
+    if not (key == ns.CharKey() or (ns.db.chars and ns.db.chars[key])) then return end
+    s.defaults = 1
+    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
+        if not HasDefault(s, def) then MakeDefault(s, key, def) end
+    end
+end
+
 local function Store(key)
     key = key or ns.CharKey()
     ns.db.pockets = ns.db.pockets or {}
@@ -285,6 +366,7 @@ local function Store(key)
             s.next = s.next + 1
         end
     end
+    Seed(s, key)
     for _, p in ipairs(s.list) do owners[p] = key end
     return s
 end
@@ -347,6 +429,52 @@ function ns.DeletePocket(p)
         if q == p then table.remove(list, i) break end
     end
     Changed()
+end
+
+-- the default packages this character lacks, as ns.DEFAULT_PACKAGES' entries
+function ns.MissingDefaultPackages(key)
+    key = key or ns.CharKey()
+    local s = Store(key)
+    local out = {}
+    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
+        if not HasDefault(s, def) then table.insert(out, def) end
+    end
+    return out
+end
+
+-- does the character have the default package (its own list, or one of the same name)
+function ns.HasDefaultPackage(id, key)
+    local s = Store(key)
+    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
+        if def.id == id then return HasDefault(s, def) end
+    end
+    return false
+end
+
+-- Re-add default packages: makes only what is missing, never changes or removes a list that is there.
+-- Returns the new list, or nil when it is there already (or is no default package)
+function ns.AddDefaultPackage(id, key)
+    key = key or ns.CharKey()
+    local s = Store(key)
+    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
+        if def.id == id and not HasDefault(s, def) then
+            local p = MakeDefault(s, key, def)
+            Changed()
+            return p
+        end
+    end
+    return nil
+end
+
+-- all the missing ones, or those of one category; returns how many were made
+function ns.AddDefaultPackages(key, category)
+    local made = 0
+    for _, def in ipairs(ns.MissingDefaultPackages(key)) do
+        if not category or def.category == category then
+            if ns.AddDefaultPackage(def.id, key) then made = made + 1 end
+        end
+    end
+    return made
 end
 
 function ns.RenamePocket(p, name)
@@ -478,7 +606,28 @@ end
 function ns.PocketAddGroup(p, group)
     if not (p and group) then return end
     p.groups[group] = true
+    if p.amounts then p.amounts[group] = nil end
     Changed()
+end
+
+-- a Carry list's category as slots (a number) or all of it ("all"); only for a category that has an
+-- amount and is on the list already. Returns whether it changed
+function ns.PocketSetAmount(p, group, slots)
+    local g = group and ns.GROUP[group]
+    if not (p and p.kind == "pouch" and g and g.amount) then return false end
+    if not (p.groups[group] or (p.amounts and p.amounts[group])) then return false end
+    if slots == "all" then
+        p.groups[group] = true
+        if p.amounts then p.amounts[group] = nil end
+    elseif type(slots) == "number" and slots >= 1 and slots == math.floor(slots) then
+        p.groups[group] = nil
+        p.amounts = p.amounts or {}
+        p.amounts[group] = slots
+    else
+        return false
+    end
+    Changed()
+    return true
 end
 
 -- add an item, or (asGroup) its category; returns what was added: "item" / group key / nil
@@ -488,6 +637,7 @@ function ns.PocketAdd(p, itemID, asGroup)
         local group = ns.GroupOf(itemID)
         if not group then return nil end
         p.groups[group] = true
+        if p.amounts then p.amounts[group] = nil end
         Changed()
         return group
     end
@@ -526,11 +676,13 @@ function ns.PocketMove(from, to, c, asGroup, chosenGroup)
     if c.group then
         if not asGroup or from == to then return nil end
         to.groups[c.group] = true
+        if to.amounts then to.amounts[c.group] = nil end
         from.groups[c.group] = nil
     elseif asGroup then
         local group = chosenGroup or (owner == ns.CharKey() and ns.GroupOf(c.itemID, c.link))
         if not group then return nil end
         to.groups[group] = true
+        if to.amounts then to.amounts[group] = nil end
         from.items[c.itemID] = nil
     else
         if from == to then return nil end
@@ -548,6 +700,7 @@ end
 
 function ns.PocketRemoveGroup(p, group)
     p.groups[group] = nil
+    if p.amounts then p.amounts[group] = nil end
     Changed()
 end
 

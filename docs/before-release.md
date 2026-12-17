@@ -171,14 +171,23 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   at the bank. Verify the free count is actually empty slots; the hover separately shows the possible
   total after vendor sales. While a safe inventory operation runs, Pack Bags must be disabled and
   become available again after it stops.
-- Packing (0.1.376; 0.1.406: Clean Up has no tabs and Settings is a page of the game's options): Settings has no
-  loadout, amount or category order rows. In Bank Buddy, at the bank and away, the Packing tab sits
-  after Sell with the bag picture; on the Home screen its gold row is level with it. Open it: the
-  intro card is gold, no eye or "+", and no item in the bags or bank gets a list ring. Each row's
-  label sits above its dropdown, nothing is cut, "Sleeping bag, campfire, camp, gathering tools"
-  wraps. Pick Crafting: the free space row goes; pick Questing: it comes back. Change an amount
-  and check that Pack Bags follows it; "Change" opens the Category Order window. The bank's own
-  page tabs still hang under the Packing tab, inside the screen.
+- Tabs, default packages and slots (0.1.408; the Packing tab of 0.1.376 is gone): Settings has no
+  loadout, amount or free-space rows; "Your bags" ends with "Category order" and a Change button that
+  opens the Category Order window (the same order for all your characters). In Bank Buddy, at the bank
+  and away, the tabs on the right edge run Carry, Bank, Keep, Send, Sell from the top: no Home tab, no
+  Packing tab, and the bank's own page tabs hang under Sell, inside the screen. With no tab open the
+  launcher shows the five kinds as ribbons level with their tabs (each with its line and "empty" or
+  "N in M") and the "Re-add default packages" button under the last one. Click a tab: its page opens;
+  click it again: back to the launcher; click another tab: it switches. Carry holds two lists you did
+  not make, "Supplies" and "Dungeon supplies"; their category rows show the slot count small in the
+  picture's corner and "N slots" in the line (a warrior or rogue has no Drink row). Click a row: All
+  of it, 1, 2, 3, 4, 6; the number follows; the red X takes the row away; the row does not drag. Pack
+  Bags with Questing lit keeps 2 healing potions in the bags, with Dungeons & Raids 4 (the larger of
+  the two lists, never the sum), the rest in the bank; a category that is on a Bank, Keep, Send or
+  Sell list is decided by that list. Delete "Dungeon supplies", open the launcher: "Re-add default
+  packages" lists the defaults, ticked where you have them; the unticked one makes the list again
+  with its numbers; nothing you made is deleted or changed, and a Carry list of yours called
+  "Supplies" counts as the default.
 - Away from a bank, click the eyed bank icon beside the backpack. The saved bank opens with the
   right-hand lists, no Pack Bags button and no way to pick up a saved item. Edit a list, close and
   reopen the view and check that the edit persists. Right-click a remembered item to put it on a
@@ -507,14 +516,15 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   checks), and in 0.1.384-0.1.388 everything in section 6 except Shift-B.
 - Open from earlier: the debug export's coverage gaps. The export and List calculations are not
   complete until they are closed; do not call them so.
-- **Order for the return (0.1.406).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.408).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
   `/reload` does not load new pictures); (4) AFK 4, the keyring's blue light (0.1.403); (5) AFK 5,
   a bank bag lights its places (0.1.404); (6) AFK 6, the tooltip's missing auction price (0.1.405:
   scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
-  kinds' header banner (0.1.407). Each is its own commit, so a topic you do not like can be taken
+  kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
+  lists (0.1.408). Each is its own commit, so a topic you do not like can be taken
   out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
@@ -662,11 +672,52 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   at the top of an open kind is gone: the kind's colour (the same dark tint and light as before) now
   hangs from the top edge, is strongest there and fades out down the line (linear, over the header's
   own height), gone at its bottom edge, with a 1 px line along the top. Test: open Bank Buddy (at the
-  bank, or the saved view away from it) and click the right-hand tabs in turn, Carry, Bank, Send,
-  Keep, Sell and Packing. Each page's top: no box, no side or bottom edge, the colour (teal, sand,
-  rose, silver, gold, gold) strongest at the top and gone before the first list's header; the name,
-  the line, the + and the eye are readable and still work; the list header under it ("Other" ...) is
-  not tinted. Then the Home tab (the first one): its rows are as before, ribbons
-  running into the tabs (I left them alone: they already hang off the tabs; say if you want the same
+  bank, or the saved view away from it) and click the right-hand tabs in turn, Carry, Bank, Keep,
+  Send, Sell (0.1.408: the Packing tab and the Home tab are gone). Each page's top: no box, no side or
+  bottom edge, the colour (teal, sand, silver, rose, gold) strongest at the top and gone before the
+  first list's header; the name, the line, the + and the eye are readable and still work; the list
+  header under it ("Other" ...) is not tinted. Then click the open tab again, so that no tab is open
+  (the launcher): its rows are as before, ribbons running into the tabs (I left them alone: they already hang off the tabs; say if you want the same
   fade there). Tell me what to change: how fast it fades, how strong the top is, the thin line on
   top. Not verified in game: all of it; the strength is my reading of the old card's top.
+- **AFK 9 - Bank Buddy's tabs, the default packages and the slots on the Carry lists (0.1.408, on
+  `main`; waiting for your test).** `/reload`, nothing else needed (no new picture). Your words, from
+  the tabs and packages notes: no Home or Hearthstone tab, the strip starts with Carry (Carry, Bank,
+  Keep, Send, Sell); with no tab chosen the start page shows, and the active tab pressed again switches
+  it off; the Packing tab is not needed; a "Re-add default packages" button that brings back the
+  default packages one by one, by category or all at once, and never deletes or overwrites. What I
+  built: the five tabs and the launcher (the old Home screen without its own tab and intro), the
+  Packing tab and its page gone (the category order is a Settings row again, Your bags > Category
+  order > Change), and, so that the default packages are real and the Packing tab has a replacement, a
+  Carry list can hold a category as all of it or as 1, 2, 3, 4 or 6 slots (click the category's row;
+  the number is small in the picture's corner; the larger demand of several lit lists wins, never the
+  sum). Every character gets two Carry lists once: "Supplies" (lit for Questing and Dungeons & Raids:
+  1 food, 1 drink for a class that uses mana, 2 bandages, 2 healing, 2 mana / rage / energy potions)
+  and "Dungeon supplies" (lit for Dungeons & Raids: 4 healing, 4 power). Test, in this order: (1) Esc >
+  Options > AddOns > Bag Buddy > Your bags: "Category order" with Change opens the order window, and
+  there is no loadout, amount or free-space row in Settings. (2) Open Bank Buddy (at the bank, then the
+  saved view away from it): the tabs read Carry, Bank, Keep, Send, Sell from the top, nothing else, the
+  bank's own page tabs under Sell. With no tab open the five rows sit level with their tabs and the
+  "Re-add default packages" button under the last one. (3) Click Carry: "Supplies" and "Dungeon
+  supplies" (a warrior or rogue has no Drink row); click Carry again: the rows are back; click Bank,
+  then Sell: each switches at once. (4) On "Supplies" click the Healing row: All of it, 1, 2, 3, 4, 6;
+  pick 3: the corner number is 3 and the line says "3 slots"; the row does not drag; its red X takes it
+  away. Pack at the bank with Questing, then with Dungeons & Raids: Questing keeps 3 slots of your best
+  healing potions, Dungeons & Raids 4, the rest stays in the bank. (5) Delete "Dungeon supplies", back
+  to the launcher: "Re-add default packages" lists both, "Supplies" ticked; click "Dungeon supplies":
+  the list is back with 4 and 4; "Re-add all" now does nothing; nothing you made changed. (6) Make a
+  Carry list called "Supplies" yourself on a character that never had the defaults: no second one
+  appears. Open, waiting for you (nothing was guessed): (a) the Camp package (Hearthstone and camping
+  bag, "for Questing and Dungeons & Raids"): Bag Buddy always carries them, in every loadout, and a
+  Carry list not lit in Crafting would bank them there: lit in Crafting too, or the Hearthstone out of
+  Crafting? (b) the profession and gathering packages, whose contents were marked "to be verified";
+  (c) quantities for a single item ("camping chair, 1 slot"): only categories have a number; (d) a
+  Bank, Keep, Send or Sell list that names a category decides before a Carry list's slots: say if the
+  slots should win; (e) the free bag space and which packages to carry when they do not fit: no
+  setting any more, Pack Bags keeps 20 % free for Questing and 10 % for Dungeons & Raids as before;
+  (f) as your notes say, the other potions, elixirs, flasks, scrolls and camp extras (which the old
+  Packing page carried some of) are in neither default list, so they go to the bank until you put them
+  on a Carry list, and Dungeons & Raids carries 1 drink, not the old 2; (g) the
+  by-category button of "Re-add" only shows once there is a second category (today there is one:
+  Supplies). Not verified in game: all of it (the strip with five tabs, the launcher level with the
+  tabs, both menus, the packing result).
