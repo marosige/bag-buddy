@@ -103,7 +103,9 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   or ammo pouch is a bag in one of the four slots, the ammo sits in the character window.
 - Over the bag slots: the **Bag Buddy widget** (see below). Shut, it lies over your four bags and
   the reagent bag and covers them (owner, MVP list); Bag Buddy's and Bank Buddy's bags stay beside
-  it. A bag dropped on it still goes to the slot under it; Bank Buddy has the bag slots too.
+  it. Beside the game menu's question mark, only the slots under the widget narrow to fit. The
+  question mark stays visible and clickable even with the list open. A bag dropped on the widget
+  still goes to the slot under it; Bank Buddy has the bag slots too.
 - The remembered view has pages for the selected character's bank and, when available, the
   warband bank. For another character it also has pages for their remembered bags, when available.
   The header selects the character. Guild-bank viewing is not implemented.

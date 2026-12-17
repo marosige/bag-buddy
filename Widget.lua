@@ -917,6 +917,31 @@ local function Divider(button)
     button.divider = d
 end
 
+-- Forever's last micro button is the question mark. Our chest is wider than the keyring
+-- it replaces. Leave room for the widest border (the open list's 8) and a small gap.
+local function RoomBesideMenu()
+    local menu = _G.MainMenuMicroButton or _G.MicroMenu
+    if not menu or not menu:IsVisible() then return end
+    local right, bottom, top = menu:GetRight(), menu:GetBottom(), menu:GetTop()
+    local left, low, high = bankButton:GetLeft(), bankButton:GetBottom(), bankButton:GetTop()
+    if not (right and bottom and top and left and low and high) then return end
+    local scale = menu:GetEffectiveScale() / bankButton:GetEffectiveScale()
+    if top * scale <= low or bottom * scale >= high then return end
+    local room = math.floor(left - PAD - right * scale - 8 - PAD)
+    if room > (#barSlots - 1) * PAD then return room end
+end
+
+local function FitBar()
+    local count = #barSlots
+    local room = count > 0 and RoomBesideMenu() or nil
+    bar.widgetRoom = room
+    local width = room and math.min(SLOT, (room - (count - 1) * PAD) / count) or SLOT
+    if bar.slotWidth == width then return end
+    bar.slotWidth = width
+    for _, slot in ipairs(barSlots) do slot:SetWidth(width) end
+    bar:SetSize(2 * SLOT + PAD + count * (width + PAD), SLOT)
+end
+
 local function BuildBar()
     if bar or not _G.BagsBar then return end
     if InCombatLockdown and InCombatLockdown() then pendingBar = true return end
@@ -937,7 +962,7 @@ local function BuildBar()
     bankButton:SetFrameLevel(tonumber((bagButton:GetFrameLevel())) or 54)
     bankButton:SetPoint("RIGHT", bagButton, "LEFT", -PAD, 0)
     Divider(bankButton)
-    local left, width = bankButton, 2 * SLOT + PAD
+    local left = bankButton
     local bags = {}
     for bag = 1, (NUM_BAG_SLOTS or 4) do table.insert(bags, { bag = bag }) end
     local reagent = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
@@ -952,11 +977,11 @@ local function BuildBar()
         slot:SetBag(b.bag)
         Divider(slot)
         table.insert(barSlots, slot)
-        left, width = slot, width + SLOT + PAD
+        left = slot
     end
-    bar:SetSize(width, SLOT)
     bar:SetPoint("BOTTOMRIGHT", bagButton, "BOTTOMRIGHT", 0, 0)
     bar.left = left
+    FitBar()
     GameBar(true)
     ns.RefreshBarIcons()
     FreeCount()
@@ -993,6 +1018,7 @@ end
 
 local function RefreshBar()
     if not bar then return end
+    FitBar()
     for _, slot in ipairs(barSlots) do slot:SetBag(slot.bag) end
     FreeCount()
     Lights()
@@ -1118,6 +1144,7 @@ local function RefreshTree(tasks)
     end
     for i = n + 1, #steps do steps[i]:Hide() stepValues[i]:Hide() end
     local room = math.max(100, right - 16)
+    if bar and bar.widgetRoom then room = math.min(room, bar.widgetRoom) end
     local width = math.min(room, math.max(barW, math.ceil(widest) + PAD + 4 + 4))
     local inner = width - 4 - PAD
     local y, s = 0, 0
@@ -1461,6 +1488,7 @@ ns.On("loaded", function()
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "BAG_SLOT_FLAGS_UPDATED", "BAG_UPDATE_DELAYED",
         "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "CVAR_UPDATE", "UNIT_INVENTORY_CHANGED", "BAG_CONTAINER_UPDATE",
+        "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)

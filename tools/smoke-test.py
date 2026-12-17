@@ -4182,6 +4182,7 @@ def main():
         function RICH:SetPoint(...) self.points[#self.points + 1] = { ... } end
         function RICH:ClearAllPoints() self.points = {} end
         function RICH:SetSize(w, h) self.w, self.h = w, h end
+        function RICH:SetWidth(w) self.w = w end
         function RICH:GetWidth() return self.w or 0 end
         function RICH:GetHeight() return self.h or 0 end
         function RICH:SetParent(p) self.parent = p end
@@ -4296,6 +4297,49 @@ def main():
         assert(pts[1][1] == "TOPLEFT" and pts[1][2] == leftmost and pts[1][3] == "TOPLEFT", "from the last bag slot")
         assert(pts[2][1] == "BOTTOMRIGHT" and nearest.points[1][2] == bank, "to the bag next to Bank Buddy's")
         assert(nearest ~= bank and nearest.bag == 1 and not framed, "no frame of its own")
+        -- Forever anchors the native 315-wide bar 7 beyond the menu. Replacing its 33-wide
+        -- keyring with a full slot used to put the left frame over the question mark.
+        local oldMenu = MainMenuMicroButton
+        MainMenuMicroButton = Rich("Button", "MainMenuMicroButton", UIParent)
+        local menuRight, menuBottom = 100, 6
+        function MainMenuMicroButton:GetRight() return menuRight * 2 end
+        function MainMenuMicroButton:GetEffectiveScale() return 0.5 end
+        function MainMenuMicroButton:GetBottom() return menuBottom * 2 end
+        function MainMenuMicroButton:GetTop() return (menuBottom + 40) * 2 end
+        local right = 100 + 7 + 315
+        function bank:GetEffectiveScale() return 1 end
+        function bank:GetLeft() return right - bag:GetWidth() - 2 - bank:GetWidth() end
+        function bank:GetBottom() return 2 end
+        function bank:GetTop() return 47 end
+        local wide = bar:GetWidth()
+        ns.RefreshWidget()
+        assert(right - bar:GetWidth() - 6 > menuRight, "the bag bar's frame must clear the question mark")
+        assert(bag:GetWidth() == 45 and bank:GetWidth() == 45, "neither launcher shrinks")
+        local slotsWidth, slot = 0, leftmost
+        while slot ~= bank do
+            slotsWidth = slotsWidth + slot:GetWidth() - slot.points[1][4]
+            slot = slot.points[1][2]
+        end
+        assert(bank:GetLeft() - slotsWidth == right - bar:GetWidth(), "drop targets fill the fitted bar")
+        local tree, text = w.tree, w.tree.rows[1].text
+        local oldWidth, oldRight, oldSize, oldMeasure = rawget(w, "GetWidth"), rawget(w, "GetRight"),
+            rawget(tree, "SetSize"), rawget(text, "GetUnboundedStringWidth")
+        local openWidth
+        w.GetWidth = function() return slotsWidth - 2 end
+        w.GetRight = function() return bank:GetLeft() - 2 end
+        tree.SetSize = function(_, width) openWidth = width end
+        text.GetUnboundedStringWidth = function() return 350 end
+        w.scripts.OnEnter(w)
+        tree.scripts.OnUpdate(tree, 1)
+        assert(w:GetRight() - openWidth - 8 > menuRight, "the open list's border clears the question mark too")
+        w.GetWidth, w.GetRight, tree.SetSize, text.GetUnboundedStringWidth = oldWidth, oldRight, oldSize, oldMeasure
+        menuBottom = 120
+        ns.RefreshWidget()
+        assert(bar:GetWidth() == wide and leftmost:GetWidth() == 45, "a menu on another row takes no room")
+        menuBottom, menuRight = 6, 60
+        ns.RefreshWidget()
+        assert(bar:GetWidth() == wide, "no change when the bar already fits")
+        MainMenuMicroButton = oldMenu
         local dropped, put = 0, nearest.scripts.OnReceiveDrag
         nearest.IsMouseOver = function() return true end
         nearest.scripts.OnReceiveDrag = function(self) assert(self == nearest) dropped = dropped + 1 end
@@ -7039,7 +7083,7 @@ def main():
         -- the bank closed with bags you had opened before it: your saved bank beside them again
         local bankEvents
         for _, f in ipairs(EVENT_FRAMES) do
-            if f.events.BANKFRAME_CLOSED and f.events.UI_SCALE_CHANGED then bankEvents = f end
+            if f.events.BANKFRAME_CLOSED and f.events.UI_SCALE_CHANGED and not f.events.MAIL_SHOW then bankEvents = f end
         end
         assert(bankEvents, "Bank Buddy's events")
         local followed = 0

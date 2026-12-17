@@ -826,12 +826,12 @@ function UI.BarSlotArt(b, w, h, atlas)
             icon:AddMaskTexture(mask)
         end
     end
-    -- (the game's: 46 wide for a 45 slot, its own width for the narrow keyring)
-    local fw, fh = w >= 45 and w + 1 or w, h + 1
+    -- Keep the game's one-pixel overhang when the bag slots fit a narrower bar.
+    local extraWidth = w >= 45 and 1 or 0
     local function Frame(layer, sub)
         local t = b:CreateTexture(nil, layer, nil, sub)
         t:SetPoint("TOPLEFT")
-        t:SetSize(fw, fh)
+        t:SetPoint("BOTTOMRIGHT", extraWidth, -1)
         if ns.SetAtlas(t, atlas) then return t, true end
         t:ClearAllPoints()
         t:SetPoint("TOPLEFT", -w / 3, h / 3)

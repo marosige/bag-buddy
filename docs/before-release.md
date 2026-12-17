@@ -307,6 +307,9 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   Buddy at the bank and away from it: its bag slot row also ends with the keyring; a click shows the
   keys on rows of their own under your bags in the middle, and "Free: n / m" stays clear of the row.
   The bar beside the widget has no keyring.
+- With the bag bar beside the game menu, check the whole red question mark and its right border
+  with the widget shut and expanded. Click the right edge of the question mark: the game menu
+  must open. Repeat at another UI scale. The chest and backpack should stay the same size.
 - With the widget on, check that the shut widget lies exactly over your four bags and the reagent
   bag and covers them (no slot edge shows), with Bag Buddy's and Bank Buddy's bags beside it, the bar's frame round all of it and the dividers at its ends whole. Drag a bag onto it:
   the list must not open, and the bag goes to the slot under the pointer (an equipped bag with
