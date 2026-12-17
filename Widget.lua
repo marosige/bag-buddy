@@ -96,47 +96,24 @@ local function MoodText(mood)
     return mood == "high" and " (prices up)" or mood == "low" and " (prices down)" or ""
 end
 
--- (owner, 0.1.328-329: what it brings, to make it worth the walk) the two largest coins at the end,
--- white numbers with the coin icons
+-- (owner, 0.1.328-329: what it brings, to make it worth the walk; 0.1.401: "gold and silver, no copper;
+-- with no gold, silver and copper") every amount the widget shows is its two largest coins, as white
+-- numbers with the coin icons: gold and silver, else silver and copper, else copper alone. Only how it
+-- is written: what it is worth is never changed. The open list's coins are 12 px, the bar's 10
 local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t"
-local function Coins(copper)
-    copper = math.floor(copper or 0)
-    if copper <= 0 then return "" end
-    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    local parts = {}
-    if g > 0 then table.insert(parts, g .. COIN:format("Gold")) end
-    if s > 0 and #parts < 2 then table.insert(parts, s .. COIN:format("Silver")) end
-    if c > 0 and #parts < 2 and g == 0 then table.insert(parts, c .. COIN:format("Copper")) end
-    return "  |cffffffff" .. table.concat(parts, " ") .. "|r"
-end
-ns.WidgetCoins = Coins
-
-local function FullCoins(copper)
-    if not copper or copper <= 0 then return "" end
-    return "  |cffffffff" .. ns.Money(copper) .. "|r"
-end
-
--- (pure; owner, 0.1.398: "leave the copper off if it fits better that way") the amount for a line
--- that is too narrow for all of it: without its copper while there is silver or gold to show. What
--- the amount is, is never changed: this is only how it is written
-function ns.WidgetCoinsShort(copper)
-    copper = math.floor(copper or 0)
-    if copper >= 100 then copper = copper - copper % 100 end
-    return ns.Money(copper)
-end
-
--- (owner, 0.1.361: the bar showed no amounts) the bar's own: small, the two largest coins
 local SMALL_COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:10:10:1:0|t"
-function ns.WidgetSmallCoins(copper)
+local function TwoCoins(copper, coin)
     copper = math.floor(copper or 0)
     if copper <= 0 then return "" end
     local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
     local parts = {}
-    if g > 0 then table.insert(parts, g .. SMALL_COIN:format("Gold")) end
-    if s > 0 and #parts < 2 then table.insert(parts, s .. SMALL_COIN:format("Silver")) end
-    if c > 0 and #parts < 2 and g == 0 then table.insert(parts, c .. SMALL_COIN:format("Copper")) end
+    if g > 0 then table.insert(parts, g .. coin:format("Gold")) end
+    if s > 0 then table.insert(parts, s .. coin:format("Silver")) end
+    if c > 0 and g == 0 then table.insert(parts, c .. coin:format("Copper")) end
     return table.concat(parts, " ")
 end
+function ns.WidgetCoins(copper) return TwoCoins(copper, COIN) end
+function ns.WidgetSmallCoins(copper) return TwoCoins(copper, SMALL_COIN) end
 
 -- (pure) the money a line shows: only where the selling happens (a vendor's line, the auction's, a
 -- run's auction step). (owner, MVP list) The bar's line of a run says what its selling step brings;
@@ -166,6 +143,14 @@ function ns.WidgetFit(task, width, measure)
         if measure(text) <= width then return text end
     end
     return action
+end
+
+-- (pure; owner, 0.1.401: "the text must fit") what a line of the open list says: the whole line while it
+-- fits in the room beside its amount, else the line without its price note (task.plain). A line with
+-- nothing shorter is as it is, and the game cuts it. measure(text) is the width the text takes
+function ns.WidgetListText(task, room, measure)
+    if task.plain and measure(task.text) > room then return task.plain end
+    return task.text
 end
 
 local PACKED_FOR_TOWN = { craft = "Crafting", sell = "Selling", mail = "Sending" }
@@ -269,10 +254,13 @@ function ns.WidgetTasks(s)
                 stepMoney[#steps] = (s.sellAHMoney or 0) + (s.bankAHMoney or 0)
             end
             table.insert(steps, "At the bank: pack your bags again")
-            -- (owner, 0.1.361) packing brings no money: what the vendor and the auction may pay is on their steps
+            -- (owner, 0.1.361) packing brings no money: what the vendor and the auction may pay is on their steps.
+            -- (owner, 0.1.401: "the text must fit") plain: the line without its price note, for a list
+            -- too narrow for all of it
+            local runText = atBank and ("Pack for " .. kind .. ": " .. Plural(waiting, "item", "items"))
+                or ("Bank, then " .. to .. ": " .. Plural(all, "item", "items"))
             sellRun = { key = "sellrun", colour = low and "grey" or "green", place = "bank",
-                text = atBank and ("Pack for " .. kind .. ": " .. Plural(waiting, "item", "items") .. MoodText(s.ahMood))
-                    or ("Bank, then " .. to .. ": " .. Plural(all, "item", "items") .. MoodText(s.ahMood)),
+                text = runText .. MoodText(s.ahMood), plain = runText,
                 short = atBank and ("Pack for " .. kind .. ": " .. waiting) or ("Bank, then " .. to .. ": " .. all),
                 steps = steps, stepMoney = stepMoney,
                 tip = "At the bank, pick Selling and press Pack Bags: it takes out "
@@ -298,16 +286,17 @@ function ns.WidgetTasks(s)
         if vendor > 0 and s.at ~= "vendor" and not (hasRun and wantVendor) and (here.vendor or vendor >= MANY_TO_SELL) then
             Add({ key = "sell", colour = "green", place = "vendor",
                 text = here.vendor and "Sell at a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
-                short = "Sell: " .. Plural(vendor, "item", "items"), value = FullCoins(s.sellMoney), money = s.sellMoney,
+                short = "Sell: " .. Plural(vendor, "item", "items"), money = s.sellMoney,
                 tip = items(vendor) .. " things for a vendor." })
         end
         if sellRun then
             Add(sellRun)
         elseif not hasRun and bankAH == 0 and ah > 0 and here.auction and s.at ~= "auction" then
             -- (owner, 0.1.313) whether it is a good time for it, from the scans
+            local auctionText = "Sell at auction: " .. Plural(ah, "item", "items")
             Add({ key = "auction", colour = low and "grey" or "green", place = "auction",
-                text = "Sell at auction: " .. Plural(ah, "item", "items") .. MoodText(s.ahMood),
-                short = "Auction: " .. Plural(ah, "item", "items"), value = FullCoins(s.sellAHMoney), money = s.sellAHMoney,
+                text = auctionText .. MoodText(s.ahMood), plain = auctionText,
+                short = "Auction: " .. Plural(ah, "item", "items"), money = s.sellAHMoney,
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
     end
@@ -718,12 +707,14 @@ local function TaskButton(parent)
     return b
 end
 
--- a task on a line: its colour, its amount (shown: the tasks shown with it)
+-- a task on a line: its colour, its amount (shown: the tasks shown with it). The amount is its two
+-- largest coins: small on the bar, the list's size in the open list
 local function SetTask(b, task, shown, small)
     b.task = task
     b.money = ns.WidgetMoney(task, not small)
     b.text:SetTextColor(Colour(TaskColour(task)))
-    b.value:SetText(b.money > 0 and (small and ns.WidgetSmallCoins(b.money) or ns.Money(b.money)) or "")
+    local coins = small and ns.WidgetSmallCoins or ns.WidgetCoins
+    b.value:SetText(coins(b.money))
     b.value:SetWidth(b.money > 0 and math.ceil(Width(b.value)) + 1 or 1)
 end
 
@@ -1162,8 +1153,14 @@ local function RefreshTree(tasks)
         end
         SetTask(b, task, tasks, false)
         b:EnableMouse(ns.WidgetClickable(task))
-        b.text:SetText(task.text)
-        widest = math.max(widest, 14 + Width(b.text) + VALUE_GAP + (b.money > 0 and Width(b.value) or 0))
+        -- (owner, 0.1.401: "the text must fit") the whole line beside its amount, else without its price note
+        local amountW = b.money > 0 and Width(b.value) or 0
+        local function Measure(text)
+            b.text:SetText(text)
+            return Width(b.text)
+        end
+        b.text:SetText(ns.WidgetListText(task, lineMax - 14 - VALUE_GAP - amountW, Measure))
+        widest = math.max(widest, 14 + Width(b.text) + VALUE_GAP + amountW)
     end
     for i = #tasks + 1, #rows do rows[i]:Hide() end
     local n = 0
@@ -1187,11 +1184,7 @@ local function RefreshTree(tasks)
             -- (owner, 0.1.361) a run's money on the step that sells
             local copper = task.stepMoney and task.stepMoney[k] or 0
             local value = stepValues[n]
-            value:SetText(copper > 0 and ns.Money(copper) or "")
-            -- (owner, 0.1.398) only where the amount would not fit with its step: without its copper
-            if copper > 0 and STEP_INDENT + Width(fs) + VALUE_GAP + Width(value) > lineMax then
-                value:SetText(ns.WidgetCoinsShort(copper))
-            end
+            value:SetText(ns.WidgetCoins(copper))
             value.copper = copper
             widest = math.max(widest, STEP_INDENT + Width(fs) + (copper > 0 and VALUE_GAP + Width(value) or 0))
         end

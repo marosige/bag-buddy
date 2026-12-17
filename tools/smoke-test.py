@@ -3774,8 +3774,14 @@ def main():
     assert len(ns.WidgetSteps(lua.table(key="send:Ann", place="mail"))) == 0
     assert tasks(here=town, scanAge=3600) == []
     coin = lambda n, kind: "%d|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t" % (n, kind)
-    assert ns.WidgetCoins(12345) == "  |cffffffff" + coin(1, "Gold") + " " + coin(23, "Silver") + "|r", ns.WidgetCoins(12345)
-    assert ns.WidgetCoins(250) == "  |cffffffff" + coin(2, "Silver") + " " + coin(50, "Copper") + "|r" and ns.WidgetCoins(0) == ""
+    # (owner, 0.1.401: "gold and silver, no copper; with no gold, silver and copper") every amount is
+    # its two largest coins
+    assert ns.WidgetCoins(12345) == coin(1, "Gold") + " " + coin(23, "Silver"), ns.WidgetCoins(12345)
+    assert ns.WidgetCoins(14071) == coin(1, "Gold") + " " + coin(40, "Silver"), "no copper beside gold"
+    assert ns.WidgetCoins(250) == coin(2, "Silver") + " " + coin(50, "Copper") and ns.WidgetCoins(0) == ""
+    assert ns.WidgetCoins(45) == coin(45, "Copper") and ns.WidgetCoins(300) == coin(3, "Silver"), "copper alone, silver alone"
+    assert ns.WidgetCoins(10040) == coin(1, "Gold") and ns.WidgetCoins(1230000) == coin(123, "Gold"), "gold alone: no copper"
+    assert ns.WidgetCoins(None) == "" and ns.WidgetCoins(-5) == "", "nothing to show"
     lua.execute("""
         local width = function(text)
             local n = 0
@@ -3787,10 +3793,23 @@ def main():
         assert(BB_BENCH_NS.WidgetFit(task, 52, width) == "Send")
         assert(BB_BENCH_NS.WidgetFit(task, 130, width) == "Send: 5 items")
         assert(BB_BENCH_NS.WidgetFit(task, 400, width) == task.text)
+        -- (owner, 0.1.401) the open list: the whole line while it fits, else without its price note
+        local noted = { text = "Sell at auction: 22 items (prices up)", plain = "Sell at auction: 22 items" }
+        local chars = function(text) return #text end
+        assert(BB_BENCH_NS.WidgetListText(noted, 37, chars) == noted.text, "whole while it fits")
+        assert(BB_BENCH_NS.WidgetListText(noted, 36, chars) == noted.plain, "without the price note when it does not")
+        assert(BB_BENCH_NS.WidgetListText({ text = "A long line" }, 3, chars) == "A long line", "nothing shorter: as it is")
         local tasks = BB_BENCH_NS.WidgetTasks({free=20, sell=2, sellAH=0, bank=0, discard=0,
             send={}, here={vendor=true}, sellMoney=12345})
-        assert(tasks[1].value:find("45|TInterface", 1, true), "detailed money includes copper")
         assert(tasks[1].money == 12345, "the bar's amount is the line's own money")
+        assert(tasks[1].value == nil, "the line holds its money, the widget writes it")
+        local counted = BB_BENCH_NS.WidgetTasks({free=20, sell=27, sellAH=0, bank=0, discard=0, send={},
+            here={vendor=true}, sellMoney=14071})
+        assert(counted[1].text == "Sell at a vendor: 27 items" and counted[1].money == 14071, "the item count stays on the line")
+        local mooned = BB_BENCH_NS.WidgetTasks({free=20, sell=0, sellAH=3, bank=0, discard=0, send={},
+            here={auction=true}, ahMood="high", sellAHMoney=500})
+        assert(mooned[1].key == "auction" and mooned[1].text == "Sell at auction: 3 items (prices up)", mooned[1].text)
+        assert(mooned[1].plain == "Sell at auction: 3 items", "the same line without its price note")
         -- (owner, 0.1.361) packing brings no money; in town with a bank, auction items waiting in the
         -- bank and a Questing loadout: "Pack for Selling" is the bank's task, not "pack your bags" too
         local ns = BB_BENCH_NS
@@ -3821,6 +3840,7 @@ def main():
         list = ns.WidgetTasks(s)
         assert(list[1].key == "bank" and list[#list].key == "sellrun" and list[#list].colour == "grey")
         assert(list[#list].text == "Pack for Auction: 28 items (prices down)", list[#list].text)
+        assert(list[#list].plain == "Pack for Auction: 28 items", "the run without its price note")
         local hasSell = false
         for _, t in ipairs(list) do if t.key == "sell" then hasSell = true end end
         assert(hasSell, "the vendor line stands on its own while auction prices are down")
@@ -4342,48 +4362,97 @@ def main():
         ns.RefreshWidget()
         Step(2)
         assert(tree.scripts.OnUpdate == nil and st.h < 768, "and back to a short one")
-        -- (owner, 0.1.398: "Vendor sell / Auction sell, just that, so it fits ... leave the copper off if it
-        -- fits better that way") a step's amount is written whole while it fits the list beside its step,
-        -- and without its copper when it would not; what it is worth is never changed. (Every character
-        -- measures 5 px, a coin icon 10 px.)
-        assert(ns.WidgetCoinsShort(14071) == ns.Money(14000) and ns.WidgetCoinsShort(4071) == ns.Money(4000)
-            and ns.WidgetCoinsShort(10071) == ns.Money(10000) and ns.WidgetCoinsShort(14000) == ns.Money(14000),
-            "the copper goes while there is silver or gold")
-        assert(ns.WidgetCoinsShort(71) == ns.Money(71) and ns.WidgetCoinsShort(0) == ns.Money(0), "a few coppers stay")
-        local tasksBefore = ns.WidgetTasks
-        ns.WidgetTasks = function()
-            return { { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items",
-                steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "At the bank: pack your bags again" },
-                stepMoney = { [2] = 14071, [3] = 13084 } } }
-        end
-        local rightBefore = rawget(widget, "GetRight")
-        widget.GetRight = function() return 216 end
-        ns.RefreshWidget()
-        -- (the mock's frames hand back themselves for every font string: these are real ones, that note
-        -- their text and measure it)
-        local content = tree.content
-        content.CreateFontString = function()
+        -- (owner, 0.1.401: "Sell at a vendor: 27 items, Sell at auction: 22 items ... the text must fit: gold and
+        -- silver, no copper; with no gold, silver and copper") the open list's lines and steps show their two
+        -- largest coins and keep their whole text, a price note going before a line is cut; what they are
+        -- worth is never changed. (The mock's frames hand back themselves for every font string: these are
+        -- real ones, that note their text and measure it: a character is 5 px, a coin icon 10 px.)
+        local function Recording()
             local fs = {}
             fs.SetText = function(self, text) self.written = text end
             fs.GetUnboundedStringWidth = function(self) return #((self.written or ""):gsub("|T.-|t", "ii")) * 5 end
             return setmetatable(fs, { __index = function() return function() return fs end end })
         end
+        local tasksBefore, rightBefore = ns.WidgetTasks, rawget(widget, "GetRight")
+        ns.WidgetTasks = function()
+            return {
+                { key = "sell", colour = "green", place = "vendor", text = "Sell at a vendor: 27 items",
+                    short = "Sell: 27 items", money = 14071 },
+                { key = "auction", colour = "grey", place = "auction", text = "Sell at auction: 22 items (prices down)",
+                    plain = "Sell at auction: 22 items", short = "Auction: 22 items", money = 13084 },
+                { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items (prices up)",
+                    plain = "Pack for Selling: 22 items", short = "Pack for Selling: 22",
+                    steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "At the bank: pack your bags again" },
+                    stepMoney = { [2] = 14071, [3] = 13084 } } }
+        end
+        local content = tree.content
+        content.CreateFontString = Recording
         for i = #tree.steps, 1, -1 do tree.steps[i], tree.stepValues[i] = nil, nil end
+        widget.GetRight = function() return 400 end
+        ns.RefreshWidget()
+        local keptStrings = {}
+        for _, row in ipairs(tree.rows) do
+            keptStrings[row] = { row.text, row.value }
+            row.text, row.value = Recording(), Recording()
+        end
         ns.RefreshWidget()
         Step(1)
+        local rows = tree.rows
+        assert(rows[1].text.written == "Sell at a vendor: 27 items", "the item count stays")
+        assert(rows[1].value.written == ns.WidgetCoins(14071) and rows[2].value.written == ns.WidgetCoins(13084),
+            "the lines' amounts: their two largest coins")
+        assert(not rows[1].value.written:find("71", 1, true), "no copper beside gold")
+        assert(rows[2].text.written == "Sell at auction: 22 items (prices down)", "room enough: the price note stays")
+        assert(rows[3].text.written == "Pack for Selling: 22 items (prices up)" and rows[3].value.written == "",
+            "a run: no amount on its line in the list")
         assert(tree.steps[2].written == "2. Vendor sell" and tree.steps[3].written == "3. Auction sell", "the short names on the steps")
-        assert(tree.stepValues[2].written == ns.Money(14071) and tree.stepValues[3].written == ns.Money(13084),
-            "room enough: the amounts whole")
-        widget.GetRight = function() return 176 end
+        assert(tree.stepValues[2].written == ns.WidgetCoins(14071) and tree.stepValues[3].written == ns.WidgetCoins(13084),
+            "the steps' amounts: their two largest coins")
+        -- a little narrower: the auction line no longer fits beside its amount, the run's (no amount) still does
+        widget.GetRight = function() return 260 end
         ns.RefreshWidget()
         Step(1)
-        assert(tree.stepValues[2].written == ns.Money(14000) and tree.stepValues[3].written == ns.Money(13000),
-            "a narrower list: the amounts without their copper")
-        assert(tree.stepValues[2].copper == 14071 and tree.stepValues[3].copper == 13084, "what they are worth is the same")
-        widget.GetRight = function() return 216 end
+        assert(rows[2].text.written == "Sell at auction: 22 items" and rows[2].value.written == ns.WidgetCoins(13084),
+            "no room beside its amount for the price note: the line without it, its amount kept")
+        assert(rows[3].text.written == "Pack for Selling: 22 items (prices up)", "a line with no amount has room for its note yet")
+        -- narrower (the game menu moved nearer): the price notes go, the item counts and amounts stay
+        widget.GetRight = function() return 226 end
         ns.RefreshWidget()
         Step(1)
-        assert(tree.stepValues[2].written == ns.Money(14071), "wide again: whole again")
+        assert(rows[1].text.written == "Sell at a vendor: 27 items" and rows[1].value.written == ns.WidgetCoins(14071),
+            "the vendor line fits whole with its two coins (three would not have)")
+        assert(rows[2].text.written == "Sell at auction: 22 items" and rows[2].value.written == ns.WidgetCoins(13084),
+            "no room for the price note: the line without it, its amount kept")
+        assert(rows[3].text.written == "Pack for Selling: 22 items", "the run's price note goes too")
+        assert(tree.stepValues[2].written == ns.WidgetCoins(14071) and tree.stepValues[3].written == ns.WidgetCoins(13084),
+            "the steps' amounts stay")
+        assert(rows[1].money == 14071 and tree.stepValues[2].copper == 14071 and tree.stepValues[3].copper == 13084,
+            "what they are worth is the same")
+        widget.GetRight = function() return 400 end
+        ns.RefreshWidget()
+        Step(1)
+        assert(rows[2].text.written == "Sell at auction: 22 items (prices down)", "wide again: the price note is back")
+        -- the shut bar's line of a run says what its selling steps bring, small
+        ns.WidgetTasks = function()
+            return { { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items",
+                short = "Pack for Selling: 22",
+                steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "At the bank: pack your bags again" },
+                stepMoney = { [2] = 14071, [3] = 13084 } } }
+        end
+        local barLines, keptBar = {}, {}
+        for _, f in ipairs(ALL_FRAMES) do
+            if rawget(f, "bbParent") == widget and rawget(f, "bbKind") == "Button" then barLines[#barLines + 1] = f end
+        end
+        assert(#barLines >= 1, "the bar has its lines")
+        for _, line in ipairs(barLines) do
+            keptBar[line] = { line.text, line.value }
+            line.text, line.value = Recording(), Recording()
+        end
+        ns.RefreshWidget()
+        assert(barLines[1].value.written == ns.WidgetSmallCoins(14071 + 13084) and barLines[1].value.written ~= "",
+            "the shut bar's run line shows the sum of its steps, two small coins")
+        for line, kept in pairs(keptBar) do line.text, line.value = kept[1], kept[2] end
+        for row, kept in pairs(keptStrings) do row.text, row.value = kept[1], kept[2] end
         widget.GetRight = rightBefore
         content.CreateFontString = nil
         for i = #tree.steps, 1, -1 do tree.steps[i], tree.stepValues[i] = nil, nil end

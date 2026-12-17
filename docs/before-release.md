@@ -344,9 +344,9 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   in the open list none; on the shut bar the "Pack for Selling" line shows that amount, small. In a capital with banked auction items, the list must not also say "At the bank: pack your
   bags". With long recipient names, large prices and many tasks, the list grows taller with them: no scroll
   bar, no arrows, the mouse wheel does nothing on it, and every line shows. On the
-  closed bar the two lines' small amounts must fit, including copper. In the "Pack for Selling" list
-  the steps read "Vendor sell" and "Auction sell" and their amounts fit beside them; a narrower list
-  (the game menu moved nearer) may drop an amount's copper, never its gold or silver.
+  closed bar the two lines' small amounts must fit: gold and silver, no copper beside gold (0.1.401). In
+  the "Pack for Selling" list the steps read "Vendor sell" and "Auction sell" and their amounts, the
+  same two coins, fit beside them.
 - Bag Buddy's bag bar (0.1.367) where the game's bag bar was: none of the game's bar shows or takes a
   click, with the to-do on and off. Bag Buddy's bag opens and closes the bags (also Shift-click for
   all bags, and the B key); an item dropped on it goes into the backpack; the free count follows the
@@ -557,7 +557,8 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   it twice quickly while it fades: it turns round. `/reload`: it comes up at its place, fading in.
   Settings > Windows > To-do list > Reset: back over the bar. (7) Bank some vendor and auction
   items and stand in a capital: the steps read "Vendor sell" and "Auction sell" with their amounts,
-  nothing cut off. If an amount does not fit it loses its copper. Not changed: step 4, "At the bank:
+  nothing cut off. (0.1.401: an amount no longer loses its copper only when it does not fit: every amount
+  is its two largest coins, see "Widget list, round three" below.) Not changed: step 4, "At the bank:
   pack your bags again", is still cut where the list is narrow (it is not an amount, you named only
   the two sell steps); say if it should be shorter too.
 - **Widget list, round three (0.1.399-0.1.401, on `main`; waiting for your test).** Three commits, each
@@ -569,4 +570,13 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   over it; the list is as tall as all its lines and every line shows. While it grows and shrinks the
   lines are cut at its moving edge, as before. Nothing is hidden behind a scroll, so a list taller
   than your screen could not be reached at its far end: the game only keeps the window on the screen.
-  That takes some forty lines, so no rule is made for it; tell me if you want one.
+  That takes some forty lines, so no rule is made for it; tell me if you want one. **3 of 3, the amounts
+  (0.1.401):** carry or bank some vendor and auction items and stand in a capital, so the list has
+  "Sell at a vendor: N items" and "Sell at auction: N items", and rest the pointer on the bar. Each line
+  keeps its whole text with its item count, and its amount is two coins: gold and silver (no copper),
+  or silver and copper when there is no gold, or copper alone. The steps of "Pack for Selling" ("Vendor
+  sell", "Auction sell") show the same two coins. With auction prices up or down the auction line ends in
+  " (prices up)" or " (prices down)": where the list is too narrow for that, the note is dropped first, so
+  the amount stays; if a line is still cut, tell me which and how wide the list was. The shut bar: the two
+  lines' small amounts are still two coins, and the "Pack for Selling" line shows the sum of its steps.
+  Nothing changes in what anything is worth.

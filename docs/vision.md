@@ -258,7 +258,11 @@ a bank-then-sell run. The run is named by what is to be sold (owner, 0.1.397): "
 when a vendor and the auction house are both needed (the steps: the bank, Vendor sell, Auction
 sell, the bank again), "Pack for Vendor" or "Pack for Auction" when only one is. On the narrow bar
 a run's line says what its selling steps bring (owner, MVP list); the open list keeps that amount
-on the steps only, and a step's amount loses its copper only where the list is too narrow for all of it. In town with a bank, a run's own packing ("Pack
+on the steps only. Every amount is its two largest coins (owner, 0.1.401): gold and silver, with no
+copper beside gold; with no gold, silver and copper; copper alone only when that is all there is. That
+is only how a sum is written, never what it is. The text of a line fits whole: "Sell at a vendor: 27
+items" and "Sell at auction: 22 items" keep their item counts, and the price note (" (prices up)",
+" (prices down)") is what a list too narrow for it drops first. In town with a bank, a run's own packing ("Pack
 for Selling", Sending) replaces the plain "pack your bags", so the to-do never asks for two packs.
 Beside the backpack sits Bank Buddy's bag in a slot of its own, the backpack's size and frame, lit
 while Bank Buddy is open.
