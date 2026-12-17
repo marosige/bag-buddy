@@ -298,9 +298,17 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   it should continue. Change an objective or complete a quest during another run: it should stop,
   leave the cursor alone and not report completion. Close the bank immediately after an item update,
   then reopen the saved bank away from the banker: its last readable contents should be preserved.
+- Open the bags: under the reagent bag a divider line and your bags' slots in a row, as in Bank
+  Buddy, with the keyring at its end (where the game has one), nothing overlapping the coin box. Drag
+  a bag off a slot and drop one on it (an equipped bag with items is swapped); hover a slot for the
+  blue light. Click the keyring: your keys show under the reagent bag and the window grows, the
+  keyring lights; click again: they hide. Drop a key on the keyring. Turn Settings > Your bags > "Bag
+  slots" off: the row, the keyring and the keys go, the window shrinks; on again: back. Open Bank
+  Buddy at the bank and away from it: its bag slot row also ends with the keyring; a click shows the
+  keys on rows of their own under your bags in the middle, and "Free: n / m" stays clear of the row.
+  The bar beside the widget has no keyring.
 - With the widget on, check that the shut widget lies exactly over your four bags and the reagent
-  bag and covers them (no slot edge shows), with Bag Buddy's and Bank Buddy's bags and the keyring
-  beside it, the bar's frame round all of it and the dividers at its ends whole. Drag a bag onto it:
+  bag and covers them (no slot edge shows), with Bag Buddy's and Bank Buddy's bags beside it, the bar's frame round all of it and the dividers at its ends whole. Drag a bag onto it:
   the list must not open, and the bag goes to the slot under the pointer (an equipped bag with
   items is swapped as on Bank Buddy's slots). Turn the widget off: the bag slots show again.
 - Move the mouse onto the widget bar (no handle): the list grows upward over the bar in a short
@@ -319,8 +327,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   all bags, and the B key); an item dropped on it goes into the backpack; the free count follows the
   game's "Show free bag space". Open the bags: only Bag Buddy's bag lights up, never Bank Buddy's;
   open Bank Buddy (live and saved): only its bag lights up. Drag a bag off a bar slot and drop one
-  on it; hover a slot for the blue light in the bags. The keyring (where the game has one): a click
-  shows and hides the keys under your bags, hidden after a fresh install; drop a key on it. In Edit
+  on it; hover a slot for the blue light in the bags. No keyring on the bar (0.1.383). In Edit
   Mode the game's bar comes back and can be moved; after leaving, ours stands on its new corner.
   Open the world map full screen and close it: the game's bar must not come back. Log in or
   `/reload` in combat: the game's bar stays until the fight ends, then ours replaces it. Use an item

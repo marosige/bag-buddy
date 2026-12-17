@@ -2893,6 +2893,42 @@ def main():
         UIParent.GetHeight = function() return 900 end
     """)
     ns.OpenBankBuddy()
+    # (owner, 0.1.383) Bank Buddy's bag slot row ends with the keyring; while it shows the keys, they
+    # are under your bags in the middle (the key bag's id on its holder, as the game's)
+    g.BB_KEYS_NS = ns
+    lua.execute("""
+        local ns = BB_KEYS_NS
+        local function find(fn, name, depth, seen)
+            seen = seen or {}
+            if seen[fn] or depth < 0 then return end
+            seen[fn] = true
+            for i = 1, 200 do
+                local n, v = debug.getupvalue(fn, i)
+                if not n then return end
+                if n == name then return v end
+                if type(v) == "function" then
+                    local found = find(v, name, depth - 1, seen)
+                    if found then return found end
+                end
+            end
+        end
+        local refresh = find(ns.OpenBankBuddy, "Refresh", 2)
+        local layoutSlots = find(refresh, "LayoutBagSlots", 0)
+        local layout = find(refresh, "Layout", 0)
+        assert(refresh and layoutSlots and layout, "Bank Buddy's refresh")
+        local oldBar, oldSize, oldShown = C_ActionBar, GetKeyRingSize, ns.db.showKeyring
+        C_ActionBar = { ShouldShowKeyring = function() return true end }
+        GetKeyRingSize = function() return 4 end
+        ns.db.showKeyring = false
+        refresh()
+        assert(find(layoutSlots, "keySlot", 0), "the keyring at the end of the row")
+        local buttons = find(layout, "buttons", 0)
+        assert(not (buttons[-2] and buttons[-2][1] and buttons[-2][1]:IsShown() == true), "keys hidden at first")
+        ns.db.showKeyring = true
+        refresh()
+        assert(buttons[-2] and #buttons[-2] == 4, "the keys under your bags")
+        C_ActionBar, GetKeyRingSize, ns.db.showKeyring = oldBar, oldSize, oldShown
+    """)
     ns.ShowPocketKind("hoard")
     ns.ShowPocketKind("stash")   # (the Carry lists mirrored there)
     # (0.1.376) Packing is Bank Buddy's tab beside the lists, out of the Bag Buddy window
@@ -3185,10 +3221,15 @@ def main():
     # the reagent bag's slots in the combined bag: the frame is that much higher
     before = g.SIZES[5]
     g.SIZES[5] = 14
+    db.showBagSlots = False
     assert ns.ReagentHeight() == 2 * 37 + 5 + 20 + 6, ns.ReagentHeight()
     g.SIZES[5] = 0
     assert ns.ReagentHeight() == 0
+    # (owner, 0.1.383) the bag slot row under them (on by default): the divider line and a row
+    db.showBagSlots = None
+    assert ns.ReagentHeight() == 20 + 28 + 20 + 6, ns.ReagentHeight()
     g.SIZES[5] = 14
+    assert ns.ReagentHeight() == 2 * 37 + 5 + 10 + 20 + 28 + 20 + 6, ns.ReagentHeight()
     g.REAGENT_BAG = 5
     # (owner, 0.1.322) one Carry list is both sides: lit loadouts carry it, the others bank it
     craft = lua.table_from({"kind": "pouch", "name": "Crafting", "items": lua.table_from({2589: True}),
@@ -3773,8 +3814,9 @@ def main():
         end
         assert(events, "the widget's events")
         events.scripts.OnEvent(events, "PLAYER_REGEN_ENABLED")
-        local bar, bag, bank, keys = made.BagBuddyBagBar, made.BagBuddyBagButton, made.BagBuddyBankButton, made.BagBuddyKeyringButton
-        assert(bar and bag and bank and keys, "the bar and its buttons")
+        local bar, bag, bank = made.BagBuddyBagBar, made.BagBuddyBagButton, made.BagBuddyBankButton
+        assert(bar and bag and bank, "the bar and its buttons")
+        assert(not made.BagBuddyKeyringButton, "(owner, 0.1.383) no keyring beside the widget")
         assert(not BagsBar:IsVisible() and BagsBar:GetParent() ~= UIParent, "the game's bar is away")
 
         -- Bag Buddy's bag: the game's secure click on its hidden backpack, nothing of that button touched
@@ -3799,12 +3841,12 @@ def main():
         ns.db.bagIcon = "Interface\\\\Icons\\\\X"
         ns.RefreshBarIcons()
 
-        -- the buttons in order: bank, four bags, the reagent bag, the keyring at the left end
+        -- the buttons in order: bank, four bags, the reagent bag at the left end
         assert(bank.points[1][2] == bag, "Bank Buddy next to Bag Buddy")
-        assert(bar.left == keys and keys.points[1][2] ~= bank, "the keyring at the end")
+        assert(bar.left and bar.left ~= bank and bar.left.bag == 5, "the reagent bag at the end")
 
-        -- (owner, MVP list) the to-do lies over the bag slots and covers them; the two launchers and
-        -- the keyring stay beside it, the bar's own frame round it, a bag dropped on it reaches its slot
+        -- (owner, MVP list) the to-do lies over the bag slots and covers them; the two launchers stay
+        -- beside it, the bar's own frame round it, a bag dropped on it reaches its slot
         local w
         for _, f in ipairs(ALL_FRAMES) do if rawget(f, "tree") and rawget(f, "tasks") then w = f end end
         assert(w, "the widget")
@@ -3815,10 +3857,10 @@ def main():
         w.border = { Hide = function() framed = false end, Show = function() framed = true end }
         ns.db.showWidget = true
         ns.RefreshWidget()
-        local leftmost, nearest = keys.points[1][2], pts[2] and pts[2][2]
+        local leftmost, nearest = bar.left, pts[2] and pts[2][2]
         assert(pts[1][1] == "TOPLEFT" and pts[1][2] == leftmost and pts[1][3] == "TOPLEFT", "from the last bag slot")
         assert(pts[2][1] == "BOTTOMRIGHT" and nearest.points[1][2] == bank, "to the bag next to Bank Buddy's")
-        assert(leftmost ~= keys and nearest ~= bank and not framed, "the keyring beside it, no frame of its own")
+        assert(nearest ~= bank and nearest.bag == 1 and not framed, "no frame of its own")
         local dropped, put = 0, nearest.scripts.OnReceiveDrag
         nearest.IsMouseOver = function() return true end
         nearest.scripts.OnReceiveDrag = function(self) assert(self == nearest) dropped = dropped + 1 end
@@ -3838,15 +3880,18 @@ def main():
         bank.scripts.OnClick(bank)
         assert(not bank.lit:IsShown())
 
-        -- the keyring: a click shows the keys (hidden at first), a key on the cursor goes in
+        -- (owner, 0.1.383) the keyring on a bag slot row (the bag window's, Bank Buddy's): a click shows
+        -- the keys (hidden at first), a key on the cursor goes in, lit while they show
+        local keys = ns.UI.KeyringSlot(UIParent)
         assert(not ns.KeyringShown() and not keys.lit:IsShown())
         keys.scripts.OnClick(keys)
         assert(ns.KeyringShown() and keys.lit:IsShown(), "shown")
         local hasItem = CursorHasItem
         CursorHasItem = function() return true end
         keys.scripts.OnClick(keys)
+        keys.scripts.OnReceiveDrag(keys)
         CursorHasItem = hasItem
-        assert(keysPut == 1 and ns.KeyringShown(), "a key put in, the keys still shown")
+        assert(keysPut == 2 and ns.KeyringShown(), "keys put in, the keys still shown")
         keys.scripts.OnClick(keys)
         assert(not ns.KeyringShown() and not keys.lit:IsShown())
 
@@ -4043,12 +4088,14 @@ def main():
     """)
     # under the bags: the reagent bag, the key bag under it (beside it when both fit a row), the bag slots
     def parts(r, k, n):
-        lst, h = ns.BagSections(r, k)
+        lst, h = ns.BagSections(r, k, n)
         return [(p.kind, p.top, p.height, p.cols, bool(p.right)) for p in lst.values()], h
     assert parts(4, 4, 0) == ([("reagent", 0, 37, 4, False), ("keys", 0, 37, 4, True)], 37), parts(4, 4, 0)
     assert parts(14, 4, 0) == ([("reagent", 0, 79, 10, False), ("keys", 89, 37, 10, False)], 126), parts(14, 4, 0)
     assert parts(0, 8, 0) == ([("keys", 0, 37, 10, False)], 37), parts(0, 8, 0)
     assert parts(0, 0, 0) == ([], 0)
+    assert parts(4, 4, 6) == ([("reagent", 0, 37, 4, False), ("keys", 0, 37, 4, True), ("slots", 47, 48, 10, False)], 95), parts(4, 4, 6)
+    assert parts(0, 0, 5) == ([("slots", 0, 48, 10, False)], 48)
     # from the top left: 12 slots the game laid bottom right (two on the upper row, right) move so the
     # first in reading order is top left and the short row is the bottom one
     pts = lua.table_from([lua.table(x=-(j % 10) * 42, y=(j // 10) * 42) for j in range(12)])

@@ -907,6 +907,59 @@ function UI.BagSlot(parent, light, bar)
 end
 
 ---------------------------------------------------------------------------
+-- (owner, 0.1.383: "on this bag row the keyring, not beside the widget") the keyring at the end of a
+-- bag slot row (the bag window's, Bank Buddy's), in the bag slots' look: a click shows or hides your
+-- keys under your bags (hidden at first), a key on the cursor goes in; lit while they show
+---------------------------------------------------------------------------
+
+function UI.HasKeyring()
+    return C_ActionBar ~= nil and C_ActionBar.ShouldShowKeyring ~= nil and C_ActionBar.ShouldShowKeyring() == true
+end
+
+function UI.KeyringSlot(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(37, 37)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    if not ns.SetAtlas(b.bg, "bank-frame-bag-slot-bg") then
+        b.bg:SetTexture("Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag")
+    end
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexture("Interface\\Icons\\INV_Misc_Key_14")
+    b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.frame:SetAllPoints()
+    ns.SetAtlas(b.frame, "bank-frame-bag-slotframe")
+    b.lit = b:CreateTexture(nil, "OVERLAY")
+    b.lit:SetAllPoints()
+    b.lit:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+    b.lit:SetBlendMode("ADD")
+    b.lit:Hide()
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b:RegisterForClicks("LeftButtonUp")
+    local function Put()
+        if CursorHasItem() and PutKeyInKeyRing then PutKeyInKeyRing() return true end
+    end
+    b:SetScript("OnReceiveDrag", Put)
+    b:SetScript("OnClick", function()
+        if Put() then return end
+        if ns.ToggleKeyring then ns.ToggleKeyring() end
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(_G.KEYRING or "Keyring")
+        GameTooltip:AddLine(ns.KeyringShown() and "Click to hide your keys." or "Click to show your keys under your bags.",
+            1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    function b:Refresh() self.lit:SetShown(ns.KeyringShown and ns.KeyringShown() or false) end
+    ns.On("keyring", function() b:Refresh() end)
+    b:Refresh()
+    return b
+end
+
+---------------------------------------------------------------------------
 -- (owner, 0.1.369) a window's free slots on its icon: the game's "(27)" at the icon's foot (as its
 -- combined bag shows them with a gamepad), or Bag Buddy's bare number in the icon's bottom right
 -- corner, as an item's count (Settings > Free slots, db.freeStyle). c:Set(free, total, live):

@@ -27,6 +27,8 @@ local SETTINGS = {
         about = function() return "Where the first slot is" end },
     showWidget = { full = true, label = "To-do beside the backpack",
         about = function() return "In place of the game's bag slots: what your bags need" end },
+    showBagSlots = { full = true, label = "Bag slots",
+        about = function() return "Under the bag window's bags: your bags to swap one, and the keyring" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
     packFor = { full = true, label = "Settings for",
@@ -63,7 +65,7 @@ for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. 
 -- the page: its window, the sentence at the top and its sections
 local PAGES = {
     settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
-        { title = "Your bags", keys = { "bagStart", "showCoin", "showTooltip", "showWidget" } },
+        { title = "Your bags", keys = { "bagStart", "showBagSlots", "showCoin", "showTooltip", "showWidget" } },
         { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
         { title = "Windows", keys = { "bagPoint", "bankPoint" } },
         { title = "Other", keys = { "showMinimapButton", "farewell" } },
@@ -92,6 +94,7 @@ local ICONS = {
     showTooltip = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" },
     showMinimapButton = { "Interface\\AddOns\\BagBuddy\\icon.tga" },
     showWidget = { "Interface\\GossipFrame\\AvailableQuestIcon" },
+    showBagSlots = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", "Interface\\Icons\\INV_Misc_Bag_08" },
     farewell = { "Interface\\Icons\\INV_Letter_15" },
     packFor = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     free = { "Interface\\Icons\\INV_Misc_Bag_08" },

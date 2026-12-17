@@ -711,8 +711,8 @@ end
 
 -- (owner, 0.1.367: "a bar of my own, exactly where the bags were, replacing it completely") Bag
 -- Buddy's bag bar, ours from end to end, standing where the game's bag bar stands (its bottom right
--- corner, wherever Edit Mode put it). From the right: Bag Buddy's bag, Bank Buddy's, your four bags,
--- the reagent bag, the keyring; the to-do left of it. While it stands the game's bag bar has a hidden
+-- corner, wherever Edit Mode put it). From the right: Bag Buddy's bag, Bank Buddy's, your four bags
+-- and the reagent bag under the to-do. While it stands the game's bag bar has a hidden
 -- parent (nothing of it shows or takes a click), and during Edit Mode it comes back so it can be
 -- moved. Each light is our own: a button is lit while its own window is open, nothing else.
 -- Bag Buddy's bag opens the bags as the game's backpack does, through the game's secure click
@@ -720,9 +720,8 @@ end
 -- the bags, or using an item from them is blocked); nothing of that button is read or changed.
 local PAD = 2      -- (the game's bagPadding)
 local SLOT = 45    -- (Camelot: the backpack and the bags)
-local KEY_W = 33   -- (Camelot: the keyring)
 local BANK_BAG = "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
-local hider, bar, bagButton, keyButton
+local hider, bar, bagButton
 local barSlots = {}
 local editing, pendingBar = false, false
 
@@ -743,7 +742,6 @@ end
 local function Lights()
     if bagButton then bagButton.lit:SetShown(ns.BagWindowShown()) end
     if bankButton then bankButton.lit:SetShown(ns.BankBuddyShown and ns.BankBuddyShown() or false) end
-    if keyButton then keyButton.lit:SetShown(ns.KeyringShown and ns.KeyringShown() or false) end
 end
 ns.RefreshBankButton = Lights
 
@@ -817,28 +815,6 @@ local function BankBuddyButton()
     return b
 end
 
-local function KeyringButton()
-    if not (C_ActionBar and C_ActionBar.ShouldShowKeyring and C_ActionBar.ShouldShowKeyring()) then return nil end
-    local b = CreateFrame("Button", "BagBuddyKeyringButton", bar)
-    b:SetSize(KEY_W, SLOT)
-    b:RegisterForClicks("LeftButtonUp")
-    ns.UI.BarSlotArt(b, KEY_W, SLOT, "UI-HUD-ActionBar-IconFrame-Small")
-    if not ns.SetAtlas(b.icon, "UI-HUD-ActionBar-Keyring-Small") then b.icon:SetTexture("Interface\\Icons\\INV_Misc_Key_14") end
-    local function Put() if CursorHasItem() and PutKeyInKeyRing then PutKeyInKeyRing() return true end end
-    b:SetScript("OnReceiveDrag", Put)
-    b:SetScript("OnClick", function()
-        if Put() then return end
-        if ns.ToggleKeyring then ns.ToggleKeyring() end
-        Lights()
-    end)
-    b:SetScript("OnEnter", function(self)
-        Tip(self, _G.KEYRING or "Keyring", nil, ns.KeyringShown() and "Click to hide your keys in Bag Buddy."
-            or "Click to show your keys in Bag Buddy, under your bags.")
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return b
-end
-
 -- the game's bag bar away (or back during Edit Mode). Its own layout keeps running; only its parent
 local function GameBar(away)
     local game = _G.BagsBar
@@ -899,12 +875,6 @@ local function BuildBar()
         table.insert(barSlots, slot)
         left, width = slot, width + SLOT + PAD
     end
-    keyButton = KeyringButton()
-    if keyButton then
-        keyButton:SetPoint("RIGHT", left, "LEFT", -PAD, 0)
-        Divider(keyButton)
-        left, width = keyButton, width + KEY_W + PAD
-    end
     bar:SetSize(width, SLOT)
     bar:SetPoint("BOTTOMRIGHT", bagButton, "BOTTOMRIGHT", 0, 0)
     bar.left = left
@@ -949,9 +919,10 @@ local function RefreshBar()
 end
 
 -- (owner, MVP list: "it does not cover the other bags") the to-do lies over the bar's bag slots,
--- your four bags and the reagent bag, and covers them; Bag Buddy's and Bank Buddy's bags and the
--- keyring stay beside it. The bar's own frame goes round it (no frame of its own here), the dividers
--- at its two ends stay above it. A bag dropped on it goes to the slot under it
+-- your four bags and the reagent bag, and covers them; Bag Buddy's and Bank Buddy's bags stay beside
+-- it (owner, 0.1.383: the keyring is on the bag windows' bag slot rows, not here). The bar's own frame
+-- goes round it (no frame of its own here), the divider at its right end stays above it. A bag
+-- dropped on it goes to the slot under it
 local function Anchor(height)
     widget:ClearAllPoints()
     local first, last = barSlots[1], barSlots[#barSlots]
@@ -960,9 +931,7 @@ local function Anchor(height)
         widget:SetPoint("BOTTOMRIGHT", first, "BOTTOMRIGHT", 0, 0)
         widget.border:Hide()
         local level = (tonumber((widget:GetFrameLevel())) or 0) + 1
-        for _, b in ipairs({ first, keyButton }) do
-            if b and b.divider and b.divider.SetFrameLevel then b.divider:SetFrameLevel(level) end
-        end
+        if first.divider and first.divider.SetFrameLevel then first.divider:SetFrameLevel(level) end
     else
         widget:SetSize(WIDTH, height)
         widget:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 12)
@@ -1420,7 +1389,6 @@ ns.On("loaded", function()
     ns.On("placesChanged", Soon)
     ns.On("rulesChanged", Soon)
     ns.On("settings", Soon)
-    ns.On("keyring", function() Lights() end)
     -- (the bar at once, not 0.3 s later: the game's bar is away from the first frame)
     BuildBar()
     Soon()

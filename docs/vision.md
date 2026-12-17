@@ -84,12 +84,17 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   choose). The search box ends left of them.
 - The icon: Bag Buddy's (default), the game's backpack, your best bag, any bag of the game, any icon
   of the game; a click on the icon picks it. (Built in 0.1.354.)
+- Under your bags (owner, 0.1.383: "show them as Bank Buddy shows them"): your bags' slots in a row
+  under the bank's divider line, as in Bank Buddy, the keyring at the end of the row (only where the
+  game has one). Settings > Your bags > "Bag slots", on by default. Drag a bag off, drop one on, hover
+  for the blue light. The keyring shows or hides your keys under the reagent bag (hidden at first); a
+  key on the cursor goes in. With the row off there is no keyring and no keys in the bag window.
 - **Bag Buddy's bag bar** (owner, 0.1.367: "a bar of my own, exactly where the bags were, replacing it
   completely"): our own frame and buttons on the game's bag bar's corner, in its look. From the right:
   Bag Buddy's bag (opens the bags as the game's backpack does), Bank Buddy's, your four bags, the
-  reagent bag, then the keyring at the left end (only when `C_ActionBar.ShouldShowKeyring()`). The
-  bag slots are always there: drag a bag off, drop one on, hover for the blue light. The keyring
-  shows or hides your keys under your bags (hidden at first); a key on the cursor goes in. Each
+  reagent bag (owner, 0.1.383: the keyring is on the bag windows' bag slot rows, not here). The bag
+  slots are under the widget (below); with the widget off they show: drag a bag off, drop one on,
+  hover for the blue light. Each
   button is lit only while its own window is open. The game's bar is gone while ours stands: under a
   hidden parent, nothing of it shows or takes a click; Edit Mode brings it back so it can be moved,
   and ours follows its corner. Ours is only built out of combat. Bag Buddy's bag is a secure button
@@ -97,15 +102,16 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   blocked); nothing of that button is changed or read. A hunter has nothing extra there: a quiver
   or ammo pouch is a bag in one of the four slots, the ammo sits in the character window.
 - Over the bag slots: the **Bag Buddy widget** (see below). Shut, it lies over your four bags and
-  the reagent bag and covers them (owner, MVP list); Bag Buddy's and Bank Buddy's bags and the keyring
-  stay beside it. A bag dropped on it still goes to the slot under it; Bank Buddy has the bag slots too.
+  the reagent bag and covers them (owner, MVP list); Bag Buddy's and Bank Buddy's bags stay beside
+  it. A bag dropped on it still goes to the slot under it; Bank Buddy has the bag slots too.
 - The remembered view has pages for the selected character's bank and, when available, the
   warband bank. For another character it also has pages for their remembered bags, when available.
   The header selects the character. Guild-bank viewing is not implemented.
 
 ## Bank Buddy (full mode)
 - Opening the bank opens one big **Bank Buddy** window where the game's bank is, as part of the UI.
-  Left: the bank's slots, middle: your bags (reagent and key bag too), right: the pockets. The bank's
+  Left: the bank's slots, middle: your bags (the reagent bag, and the keys while the keyring at the
+  end of the bag slot row shows them), right: the pockets. The bank's
   bags under the bank, your bags under your bags, always visible.
 - The icon: a matching Bank Buddy icon (default), the banker's portrait, your biggest bank bag, any
   bag of the game, any icon. The name Bank Buddy is not changeable. Bank Buddy's own picture (owner,

@@ -85,7 +85,9 @@ The free-slot counters (bag window and Bank Buddy, one look for both) and the tw
 Resets are the owner's explicit exceptions (0.1.368-371).
 Keep loadout amounts and category order on Bank Buddy's Packing tab (0.1.376: after the lists' kinds,
 not in the Bag Buddy window; the rows stack label over control in the narrow column). Bank preview and list marks use the bank's eyes;
-the bag slots and the keyring are on Bag Buddy's bag bar, with no setting; there is no bag menu or
+the bag slots are under the widget on Bag Buddy's bag bar; the bag window and Bank Buddy show them in a
+row with the keyring at its end (the bag window's row: Settings > Your bags > "Bag slots", on by
+default, owner 0.1.383); there is no bag menu or
 header strip (0.1.368). Settings > Windows puts a moved bag window back. Their saved values are unchanged. Vendor
 selling and auction options live only in their companion windows; no duplicate global controls.
 Live and saved Bank Buddy share the character header, gear filter menu and dungeon review. Selecting

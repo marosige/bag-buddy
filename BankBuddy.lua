@@ -152,18 +152,35 @@ local function Reagent()
     return (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
 end
 
+local function KeyBag()
+    return (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or _G.KEYRING_CONTAINER or -2
+end
+
+-- your bags, then (owner, 0.1.383) the keys while the keyring at the end of the bag slot row shows them
+local function ShownBags()
+    local list = ns.CarriedBags()
+    if ns.KeyringShown() and ns.KeyringSize() > 0 then table.insert(list, KeyBag()) end
+    return list
+end
+
+local function BagSize(bag)
+    if bag == KeyBag() then return ns.KeyringSize() end
+    return C_Container.GetContainerNumSlots(bag) or 0
+end
+
 -- the slots in reading order from the top left (as the bags start by default), the reagent bag's
 -- on rows of their own under the others; everything shrinks a little when it would not fit
 local function Layout()
     local row, col, y = 0, 0, 0
     local used = {}
     local reagent = Reagent()
-    for _, bag in ipairs(ns.CarriedBags()) do
-        if bag == reagent then
+    for _, bag in ipairs(ShownBags()) do
+        -- (the reagent bag and the keys on rows of their own, a little apart)
+        if bag == reagent or bag == KeyBag() then
             if col > 0 then row, col = row + 1, 0 end
             y = y + REAGENT_GAP
         end
-        local size = C_Container.GetContainerNumSlots(bag) or 0
+        local size = BagSize(bag)
         used[bag] = size
         for slot = 1, size do
             local b = Button(bag, slot)
@@ -215,21 +232,33 @@ local function BagSlot(i, bag)
     return b
 end
 
+local keySlot
 local function LayoutBagSlots()
     local list = {}
     for bag = 1, (NUM_BAG_SLOTS or 4) do table.insert(list, bag) end
     table.insert(list, Reagent())
-    -- (owner, 0.1.246: no label; in one row with the bank's bag slots, centred under your bags)
-    local width = (#list - 1) * 40 + SIZE * 0.75
-    local x = (BAGS_W - width) / 2
-    for i, bag in ipairs(list) do
-        local b = BagSlot(i, bag)
+    -- (owner, 0.1.383) the keyring at the end of the row, where the game has one
+    local keys = ns.UI.HasKeyring()
+    local count = #list + (keys and 1 or 0)
+    -- (owner, 0.1.246: no label; in one row with the bank's bag slots, centred under your bags; owner,
+    -- 0.1.369: the free slots beside it: the row moves left when they would meet)
+    local width = (count - 1) * 40 + SIZE * 0.75
+    local freeW = tonumber((frame.free:GetStringWidth())) or 0
+    local x = math.max(PAD, math.min((BAGS_W - width) / 2, BAGS_W - PAD - freeW - 12 - width))
+    local function Place(b, i)
         b:ClearAllPoints()
         -- (offsets in the slot's own, three quarter, units)
         b:SetPoint("LEFT", mid, "BOTTOMLEFT", (x + (i - 1) * 40) / 0.75, SLOT_LINE / 0.75)
         b:Show()
     end
-    -- (owner, 0.1.369: not at the top, where it slid; beside the bag slots there is room)
+    for i, bag in ipairs(list) do Place(BagSlot(i, bag), i) end
+    if keys and not keySlot then
+        keySlot = ns.UI.KeyringSlot(mid)
+        keySlot:SetScale(0.75)
+    end
+    if keySlot then
+        if keys then Place(keySlot, count) else keySlot:Hide() end
+    end
     frame.free:ClearAllPoints()
     frame.free:SetPoint("RIGHT", mid, "BOTTOMRIGHT", -PAD, SLOT_LINE)
 end
@@ -442,8 +471,8 @@ local function Refresh()
     if ns.UpdatePackPreview then ns.UpdatePackPreview() end
     if ns.RefreshMarks then ns.RefreshMarks() end
     Layout()
-    LayoutBagSlots()
     FreeText()
+    LayoutBagSlots()   -- (after the free slots' text: the row keeps clear of it)
     frame.sell:Update()
     frame.character:RefreshCharacter(nil)
     ns.RefreshBankBuddyTop()
@@ -924,6 +953,8 @@ local function Create()
             QueueRefresh()
         end
     end)
+    -- (owner, 0.1.383) the keyring at the end of the bag slot row shows or hides the keys
+    ns.On("keyring", function() if f:IsVisible() then QueueRefresh() end end)
     return f
 end
 
