@@ -2890,17 +2890,19 @@ def main():
             return last
         end
         assert(header.shown and not exportRow.shown and not togetherRow.shown, "closed at first: the header alone")
-        local function Arrow(icon, open)
-            local atlas = open and "Options_ListExpand_Down" or "Options_ListExpand_Right"
-            return icon.atlas == atlas or (icon.texture or ""):find(open and "Minus" or "Plus", 1, true) ~= nil
+        -- (owner, 0.1.387) its name at the start as every section's, the + / - at the right end
+        local function Sign(tex, open)
+            local atlas = open and "QuestLog-icon-shrink" or "QuestLog-icon-expand"
+            return tex.atlas == atlas or (tex.texture or ""):find(open and "Minus" or "Plus", 1, true) ~= nil
         end
-        assert(Arrow(header.icon, false), "the arrow says it opens")
+        assert(not header.icon.shown and header.label.points[1][1] == "BOTTOMLEFT", "the name at the start of the row")
+        assert(header.expand.points[1][1] == "BOTTOMRIGHT" and Sign(header.expand, false), "a + at its right end")
         assert(page.content.h == Bottom() and -header.points[1][5] + header.height == page.content.h,
             "the header last, nothing empty under it")
         local closedH = page.content.h
         header.toggle:GetScript("OnClick")(header.toggle)
         assert(ns.db.devOptionsOpen == true and exportRow.shown and togetherRow.shown, "opened")
-        assert(Arrow(header.icon, true) and page.content.h > closedH and page.content.h == Bottom())
+        assert(Sign(header.expand, true) and page.content.h > closedH and page.content.h == Bottom())
         header.toggle:GetScript("OnClick")(header.toggle)
         assert(ns.db.devOptionsOpen == false and not exportRow.shown and page.content.h == closedH, "closed again")
         -- kept in the saved data: a page made again (after a reload) starts as you left it

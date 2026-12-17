@@ -426,7 +426,7 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 
 ## 6. Developer Options (0.1.384)
 - Settings ends with Developer Options, closed: only its header, nothing empty under it. A click on
-  the header opens it (the arrow turns down), another closes it; after a `/reload` and after a
+  the header opens it (the + at its right end turns to -, its name stays at the start), another closes it; after a `/reload` and after a
   restart it is as you left it. "Open both windows together" is off: B, Shift-B and both
   bar buttons open each window alone, as before.
 - Turn it on. With both shut: B opens the bags and Bank Buddy (your bank as last seen) beside them;

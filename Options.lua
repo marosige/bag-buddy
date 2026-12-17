@@ -552,7 +552,8 @@ local function Create(page)
         h:Set(section.title)
         local entry = { header = h, rows = rows, collapse = section.collapse }
         if section.collapse then
-            -- the header opens and closes it, with the game's list arrow (as its Settings' sections)
+            -- the header opens and closes it: its name at the start as every section's, a + / - at its
+            -- right end (owner, 0.1.387; the quest log's, else the game's old plus and minus buttons)
             local toggle = CreateFrame("Button", nil, h)
             toggle:SetAllPoints()
             local light = toggle:CreateTexture(nil, "HIGHLIGHT")
@@ -563,12 +564,13 @@ local function Create(page)
                 Pending()
             end)
             h.toggle = toggle
+            h.expand = toggle:CreateTexture(nil, "ARTWORK")
+            h.expand:SetSize(14, 14)
+            h.expand:SetPoint("BOTTOMRIGHT", -6, 8)
             function entry.Paint(open)
-                h:Set(section.title, nil, function(tex)
-                    if not ns.SetAtlas(tex, open and "Options_ListExpand_Down" or "Options_ListExpand_Right") then
-                        tex:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
-                    end
-                end)
+                if not ns.SetAtlas(h.expand, open and "QuestLog-icon-shrink" or "QuestLog-icon-expand") then
+                    h.expand:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+                end
             end
         end
         table.insert(sections, entry)
