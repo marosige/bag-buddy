@@ -82,7 +82,7 @@ line up between pages: the icon column, the name column, the value column.
 - A change that needs a reload never reloads by itself: the footer shows "Reload to apply".
 # Settings audit
 
-Keep the mode, bag layout, item marks, tooltip advice, widget, minimap button
+Keep the mode, bag layout, item marks, tooltip advice and gear comparison (0.1.409, a switch of its own), widget, minimap button
 and reversible game-setting requests global because they affect several views or the whole addon.
 The free-slot counters (bag window and Bank Buddy, one look for both) and the two windows' position
 Resets are the owner's explicit exceptions (0.1.368-371).

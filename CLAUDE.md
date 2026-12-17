@@ -31,7 +31,15 @@ Use the list owner's saved counts and role tags, never the active character's co
 missing saved counts are unknown. Historical references below to two drop slots are superseded. Gear tooltips end with "Item stats"
 (owner, 0.1.366, `ns.AddItemStats` / pure `ns.ItemStatLines`): the item against what it would replace,
 Stamina as Health and the other stats the character sheet derives, by the game's own formulas at the
-current stats; percentage effects and set bonuses are named as not counted. The saved bank supports
+current stats (checked in 0.1.409 against the game's `Camelot/PaperDollFrameStats.lua`,
+`PaperDollFrame_SetStatTooltip2`: the same constants and functions; no value is estimated); its own
+switch (owner, 0.1.409: Settings > Your bags > Gear comparison, `db.showItemStats`, default on, asked inside
+`ns.AddItemStats` so the bag and the saved-bank tooltips obey it, and apart from "Advice in tooltips");
+`ns.ItemStatLines` returns a third value, the shown stats the sheet gives no value per point for
+(`NOT_WORKED_OUT`: Spirit's regeneration, Agility's Dodge chance), named at the tooltip's end; the end
+line says what is not counted: effects the game does not list as stats (Equip effects, procs, set
+bonuses, percentage changes); Strength's Block value is not shown (the
+classes it applies to are in the game's strings, not its code). The saved bank supports
 explicit role tags and character roles; sending gear suggestions require a matching role, explicit
 class restriction and known sufficient level, and do not claim usability. Mail cooperation requires
 separate sender-and-purpose consent and review of each update.

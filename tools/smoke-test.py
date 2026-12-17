@@ -1386,10 +1386,16 @@ def main():
             hpPerStamina=10, staminaBreak=20, intellectBreak=20, manaPerIntellect=15,
             attackPower=function(i, v) return 0 end, rangedAttackPower=function() return 0 end,
             crit=function(i, v) return v / 2000 end, spellCrit=function(i, v) return v / 6000 end}
-        local lines, derived = ns.ItemStatLines({
+        local lines, derived, gaps = ns.ItemStatLines({
             {key="ITEM_MOD_STAMINA_SHORT", value=5}, {key="ITEM_MOD_INTELLECT_SHORT", value=4},
             {key="ITEM_MOD_AGILITY_SHORT", value=-2}, {key="ITEM_MOD_SPIRIT_SHORT", value=1}}, state)
         assert(derived and lines[1] == "+50 Health |cff999999(+5 Stamina)|r", lines[1])
+        -- (owner, 0.1.409) what the sheet gives no value per point for is named, never estimated
+        assert(#gaps == 2 and gaps[1] == "the Dodge chance Agility adds" and gaps[2] == "Spirit's health and mana regeneration",
+            table.concat(gaps, " | "))
+        local _, _, none = ns.ItemStatLines({{key="ITEM_MOD_STAMINA_SHORT", value=5},
+            {key="ITEM_MOD_INTELLECT_SHORT", value=4}, {key="RESISTANCE0_NAME", value=7}}, state)
+        assert(#none == 0, "Stamina, Intellect and Armor have a value per point or are the value")
         -- 18 Intellect: 2 points below the break count 1 each, the 2 above it 15 each
         assert(lines[2] == "+32 Mana, +0.07% Spell crit chance |cff999999(+4 Intellect)|r", lines[2])
         assert(lines[3] == "-0.10% Crit chance, -4 Armor |cff999999(-2 Agility)|r", lines[3])
@@ -1452,6 +1458,69 @@ def main():
         bag, lines = 99, {}
         BB_ITEM_TOOLTIP(GameTooltip, {id=123})
         assert(not table.concat(lines, "\\n"):find("Item stats", 1, true), "non-bag items do not use bag comparisons")
+        -- (owner, 0.1.409) "Gear comparison" is its own switch: off, the advice stays and no stat is read;
+        -- the advice off, the comparison stays; unset counts as on (the default)
+        bag, lines, calls = 0, {}, 0
+        ns.ForgetGearComparisons()
+        ns.db.showItemStats = false
+        BB_ITEM_TOOLTIP(GameTooltip, {id=123})
+        text = table.concat(lines, "\\n")
+        assert(text:find("Bag Buddy:", 1, true) and not text:find("Item stats", 1, true), text)
+        assert(calls == 0, "switched off: the item's stats are not even read")
+        ns.AddItemStats(GameTooltip, "candidate")
+        assert(not table.concat(lines, "\\n"):find("Item stats", 1, true) and calls == 0, "every caller is covered, the saved bank's too")
+        ns.db.showItemStats, ns.db.showTooltip, lines = true, false, {}
+        BB_ITEM_TOOLTIP(GameTooltip, {id=123})
+        text = table.concat(lines, "\\n")
+        assert(text:find("Item stats", 1, true) and not text:find("Bag Buddy:", 1, true), "no advice: the comparison shows")
+        ns.db.showItemStats, ns.db.showTooltip, lines = nil, true, {}
+        ns.ForgetGearComparisons()
+        BB_ITEM_TOOLTIP(GameTooltip, {id=123})
+        assert(table.concat(lines, "\\n"):find("Item stats", 1, true), "unset is on")
+        -- the end line says what is not worked out (only for the stats shown) and what is not counted
+        local last = lines[#lines]
+        assert(last:find("Not worked out: the Dodge chance Agility adds. ", 1, true), last)
+        assert(not last:find("Spirit", 1, true), "no Spirit in this comparison")
+        assert(last:find("Not counted: effects the game does not list as stats (Equip effects, procs, set bonuses, percentage changes).", 1, true), last)
+        -- not Bag Buddy running the bags (Sidekick): neither the advice nor the comparison, whatever the switches
+        ns.Full = function() return false end
+        lines = {}
+        BB_ITEM_TOOLTIP(GameTooltip, {id=123})
+        assert(#lines == 0, table.concat(lines, "\\n"))
+        ns.Full = function() return true end
+        C_Item.GetItemStats = function(link)
+            return link == "candidate" and {ITEM_MOD_STAMINA_SHORT=5, ITEM_MOD_SPIRIT_SHORT=2, ITEM_MOD_AGILITY_SHORT=1}
+                or {ITEM_MOD_STAMINA_SHORT=2, ITEM_MOD_AGILITY_SHORT=1}
+        end
+        ns.ForgetGearComparisons()
+        lines = {}
+        ns.AddItemStats(GameTooltip, "candidate")
+        last = lines[#lines]
+        assert(last:find("Not worked out: Spirit's health and mana regeneration. ", 1, true), last)
+        assert(not last:find("Dodge", 1, true), "Agility did not change")
+        C_Item.GetItemStats = function(link)
+            return link == "candidate" and {ITEM_MOD_STAMINA_SHORT=5} or {ITEM_MOD_STAMINA_SHORT=2}
+        end
+        ns.ForgetGearComparisons()
+        lines = {}
+        ns.AddItemStats(GameTooltip, "candidate")
+        last = lines[#lines]
+        assert(not last:find("Not worked out", 1, true) and last:find("^Not counted: effects the game does not list"), last)
+        -- two slots (rings) with the same gap: it is said once
+        C_Item.GetItemInfoInstant = function() return 123, "", "", "INVTYPE_FINGER", 1, 4 end
+        GetInventoryItemLink = function(_, slot) return slot == 11 and "ring1" or "ring2" end
+        C_Item.GetItemStats = function(link)
+            return link == "candidate" and {ITEM_MOD_SPIRIT_SHORT=4} or {ITEM_MOD_SPIRIT_SHORT=1}
+        end
+        ns.ForgetGearComparisons()
+        lines = {}
+        ns.AddItemStats(GameTooltip, "candidate")
+        last = lines[#lines]
+        local _, said = last:gsub("Spirit's health and mana regeneration", "")
+        assert(said == 1, said .. ": " .. last)
+        local vs = 0
+        for _, line in ipairs(lines) do if line:find("^Item stats vs ring") then vs = vs + 1 end end
+        assert(vs == 2, "both rings are compared: " .. table.concat(lines, "\\n"))
         ns.ForgetGearComparisons()
         GameTooltip, C_Container.GetContainerItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink =
             oldTooltip, oldInfo, oldInstant, oldStats, oldWorn
@@ -3728,6 +3797,10 @@ def main():
         assert(sections[1].title == "Your bags" and sections[1].keys[1] == "bagStart" and sections[1].keys[2] == "order",
             "the category order under Your bags")
         assert(settings.order.full and settings.order.label == "Category order", "only when Bag Buddy runs the bags")
+        -- (owner, 0.1.409) the gear comparison has a switch of its own, beside the advice's, on by default
+        assert(table.concat(sections[1].keys, ","):find("showTooltip,showItemStats", 1, true), table.concat(sections[1].keys, ","))
+        assert(settings.showItemStats.full and settings.showItemStats.label == "Gear comparison")
+        assert(#settings.showItemStats.about() <= 50 and ns.DEFAULTS.showItemStats == true)
         ns.db.showPocketItems = true
         assert(ns.pocketKind == "stash", "the Bank lists mark their items")
         local panels = up(ns.RefreshPockets, "panels")

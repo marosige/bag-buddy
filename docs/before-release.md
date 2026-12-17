@@ -254,6 +254,11 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   percentage buff or form, and check the sheet changed by exactly N. Repeat with Intellect (Mana),
   a two-hander while wearing a one-hander and an off hand, a shield while wearing a two-hander, and
   a ring with both ring slots empty. In combat the section says it shows out of combat.
+  (0.1.409) Settings > Your bags > Gear comparison: off, the same hover has the Bag Buddy lines and no
+  "Item stats" part (also in the saved bank, away from a bank); on again, it is back; with "Advice in
+  tooltips" off and the comparison on, the stats show without the Bag Buddy lines. Hover gear with
+  Spirit, and gear with Agility: the grey end line names what is not worked out (Spirit's health and
+  mana regeneration, the Dodge chance Agility adds) and says that effects the game does not list as stats are not counted.
 - Drop gear onto a list and choose each available gear reason: required level, proximity to the
   equipped item, another listed class, and explicit role tags. Check a matching and nonmatching
   item, plus missing item or worn data: unknown facts must not become positive matches, and Clean Up
@@ -516,7 +521,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   checks), and in 0.1.384-0.1.388 everything in section 6 except Shift-B.
 - Open from earlier: the debug export's coverage gaps. The export and List calculations are not
   complete until they are closed; do not call them so.
-- **Order for the return (0.1.408).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.409).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -524,7 +529,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   a bank bag lights its places (0.1.404); (6) AFK 6, the tooltip's missing auction price (0.1.405:
   scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
-  lists (0.1.408). Each is its own commit, so a topic you do not like can be taken
+  lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409). Each is its own commit, so a topic you do not like can be taken
   out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
@@ -721,3 +726,34 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   by-category button of "Re-add" only shows once there is a second category (today there is one:
   Supplies). Not verified in game: all of it (the strip with five tabs, the launcher level with the
   tabs, both menus, the packing result).
+- **AFK 10 - the gear comparison: checked, a switch, and what it does not work out (0.1.409, on `main`;
+  waiting for your test).** `/reload`, nothing else needed. Your words (the MVP notes): the comparison
+  stays and shows the effect for the character as it is now (Stamina as Health), only where the relation
+  can be proven, no guessing, no build, talent or score advice, and it can be switched off in Settings.
+  What I found: the code already worked the four main stats out with the game's own character-sheet
+  formulas, and I checked each against the game's own source (`Camelot/PaperDollFrameStats.lua` in the
+  forever branch of the UI source): Stamina is 1 Health per point for the first 20 and `UnitHPPerStamina`
+  after that; Intellect is Mana the same way (15 per point after 20; none for a Warrior or Rogue) and
+  spell crit from `GetSpellCritChanceFromStat`; Strength is Attack Power from `GetAttackPowerForStat`;
+  Agility is Attack Power, Ranged Attack Power, crit chance and 2 Armor a point. The calls and constants
+  are the sheet's own, so the numbers are unchanged. What I changed: (1) Settings > Your bags > "Gear
+  comparison", on by default, under "Advice in tooltips"; it covers the bag tooltips and your own saved
+  bank, and works apart from the advice (before, it only showed together with it). (2) What the sheet
+  counts but gives no value per point for is named at the end of the tooltip, not left out silently:
+  Spirit's health and mana regeneration and the Dodge chance Agility adds (the game's calls for them take
+  no stat or amount, only your totals now). Nothing is estimated. (3) The end line now says what is
+  not counted: effects the game does not list as stats (Equip effects, procs, set bonuses, percentage
+  changes). Test, in this order: (1) Hover bag gear with Stamina: "Item stats" is the last
+  part, "+N Health (+n Stamina)". Equip it with no percentage buff or form: the sheet's Health changed by
+  exactly N. Repeat with Intellect (Mana and spell crit), Strength (Attack Power) and Agility (Attack
+  Power or Ranged Attack Power, crit chance, Armor): the sheet agrees within rounding. (2) A piece with
+  Spirit, and one with Agility: the grey end line says "Not worked out: ..." with exactly those, and the
+  Stamina-only piece has no such sentence. (3) Settings > Your
+  bags > Gear comparison off: the same hover has the Bag Buddy lines and no "Item stats"; also in the
+  saved bank (your own character, away from a bank). (4) On again, with "Advice in tooltips" off: the
+  stats show alone. Open, for you: (a) a Warrior's or Rogue's Intellect shows as the plain stat (the
+  sheet only gives them spell crit chance); say if you want that line; (b) Strength's Block value (1 per
+  20 points) is not shown: the sheet says it only for some classes and the list is in the game's text,
+  which is not in the source I can read, so I did not guess; (c) talents, buffs and forms that change a
+  stat by a percentage are not counted, as before. Not verified in game: all of it, above all the
+  numbers against the sheet and the end line's wording.

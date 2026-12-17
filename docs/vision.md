@@ -340,9 +340,14 @@ two-hander, an empty slot as empty). A stat the game's character sheet turns int
 as that, worked out with the game's own formulas at your stats now: Stamina as Health
 (`UnitHPPerStamina`, the 20-point break), Intellect as Mana and spell crit chance, Strength and
 Agility as Attack Power, Agility also as crit chance and Armor; the stat itself in grey after it.
-Set bonuses and effects that change a stat by a percentage (some buffs, forms) are not counted, and
-the tooltip says so; dodge and regeneration are not shown, the game offers no formula for another
-value. No talent reading, score, build advice or personal story. Collection may consider an alt's or
+Effects the game does not list as item stats (Equip effects, procs, set bonuses, buffs and forms that
+change a stat by a percentage) are not counted, and the tooltip says so. What the sheet counts but gives no value per point for, Spirit's regeneration and the
+Dodge chance Agility adds, is named at the end of the tooltip as not worked out (the game's calls
+for them, `GetHealthRegenFromSpirit()` and `GetDodgeChanceFromAttribute()`, take no stat or amount);
+Strength's Block value is left out (which classes it applies to is in the game's strings, not its code).
+No value is estimated. The comparison has a switch of its own (owner, 0.1.409: Settings > Your bags >
+Gear comparison, apart from the advice), for example when another gear addon is used. No talent
+reading, score, build advice or personal story. Collection may consider an alt's or
 friend's class, level, multiple roles and professions. For an alt with explicitly selected roles,
 otherwise sale-eligible role-tagged gear naming their class and within their remembered level can be
 set aside; gear awaiting the player's own review is not sent automatically. This is not proof that

@@ -331,11 +331,20 @@ function ns.StatState()
     return s
 end
 
+-- (owner, 0.1.409) what the character sheet counts of a stat but gives no value per point for: its
+-- Spirit and Dodge lines read the totals you have now (GetHealthRegenFromSpirit(),
+-- GetDodgeChanceFromAttribute(), no stat or amount to ask with), so another number of points cannot be
+-- worked out; the tooltip says so instead of guessing. Strength's Block value (one per 20 points) is
+-- left out too: which classes the sheet says it for is in the game's strings, not in its code
+local NOT_WORKED_OUT = { ITEM_MOD_SPIRIT_SHORT = "Spirit's health and mana regeneration",
+    ITEM_MOD_AGILITY_SHORT = "the Dodge chance Agility adds" }
+
 -- pure: each changed stat as one line, with what the game's own formulas make of it at your stats
 -- now (the character sheet's: Health and Mana past the first 20 points, Attack Power, crit chance,
--- Armor from Agility); returns the lines and whether any stat was worked out
+-- Armor from Agility); returns the lines, whether any stat was worked out, and what of the stats shown
+-- is not worked out (NOT_WORKED_OUT: sentences for the tooltip's end)
 function ns.ItemStatLines(changes, s)
-    local lines, derived = {}, false
+    local lines, derived, gaps = {}, false, {}
     local function Signed(n) return (n > 0 and "+" or "") .. n end
     local function Round(n) return n >= 0 and math.floor(n + 0.5) or -math.floor(-n + 0.5) end
     local function Breaks(value, brk, per) return math.min(brk, value) + math.max(0, value - brk) * per end
@@ -356,6 +365,7 @@ function ns.ItemStatLines(changes, s)
     for _, c in ipairs(changes or {}) do
         local raw = Signed(c.value) .. " " .. (_G[c.key] or c.key)
         local index = STAT_INDEX[c.key]
+        if NOT_WORKED_OUT[c.key] then table.insert(gaps, NOT_WORKED_OUT[c.key]) end
         local now = index and s and s.effective and s.effective[index]
         local parts = {}
         if index == 3 and now and s.hpPerStamina and s.staminaBreak then
@@ -382,11 +392,13 @@ function ns.ItemStatLines(changes, s)
             table.insert(lines, raw)
         end
     end
-    return lines, derived
+    return lines, derived, gaps
 end
 
 -- at the end of Bag Buddy's part of a gear tooltip: per slot it would take, the differences
 function ns.AddItemStats(tooltip, link)
+    -- (owner, 0.1.409: Settings > Your bags > Gear comparison; own switch, for another gear addon)
+    if ns.db and ns.db.showItemStats == false then return end
     local comparisons, unavailable = ns.RawGearComparisons(link)
     if unavailable then
         tooltip:AddLine(unavailable, 0.6, 0.6, 0.6, true)
@@ -394,7 +406,7 @@ function ns.AddItemStats(tooltip, link)
     end
     if not comparisons or #comparisons == 0 then return end
     local state = ns.StatState()
-    local derived = false
+    local derived, gaps, gapSeen = false, {}, {}
     for _, comparison in ipairs(comparisons) do
         local what = #comparison.links > 0 and ("vs " .. table.concat(comparison.links, " + ")) or "vs an empty slot"
         if tooltip.AddDoubleLine then
@@ -407,13 +419,21 @@ function ns.AddItemStats(tooltip, link)
         elseif #comparison.changes == 0 then
             tooltip:AddLine("  The same stats as what you wear.", 0.6, 0.6, 0.6, true)
         else
-            local lines, any = ns.ItemStatLines(comparison.changes, state)
+            local lines, any, notWorkedOut = ns.ItemStatLines(comparison.changes, state)
             derived = derived or any
             for _, line in ipairs(lines) do tooltip:AddLine("  " .. line, 1, 1, 1, true) end
+            for _, gap in ipairs(notWorkedOut) do
+                if not gapSeen[gap] then
+                    gapSeen[gap] = true
+                    table.insert(gaps, gap)
+                end
+            end
         end
     end
     tooltip:AddLine((derived and "Worked out from your stats now, as your character sheet counts them. " or "")
-        .. "Set bonuses and effects that change a stat by a percentage are not counted.", 0.6, 0.6, 0.6, true)
+        .. (#gaps > 0 and ("Not worked out: " .. table.concat(gaps, "; ") .. ". ") or "")
+        .. "Not counted: effects the game does not list as stats (Equip effects, procs, set bonuses, percentage changes).",
+        0.6, 0.6, 0.6, true)
 end
 
 ---------------------------------------------------------------------------
@@ -2083,21 +2103,23 @@ local function OnItemTooltip(tooltip, data)
         count = info and info.stackCount or 1
     end
     if ns.ShowAHPrice() then AddPrices(tooltip, data and data.id, count) end
-    if not (ns.Full() and ns.db.showTooltip) then return end
-    -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)
-    local e = owner and owner.bagBuddyVerdict
-    if not e and bag and slot then e = ns.PlaceOf(bag, slot) end
-    if not e then return end
-    if e.verdict then
-        local what = e.discard and "|cffff4040Throw away|r" or "|cffff9a3cMaybe not needed|r"
-        AddVerdict(tooltip, what, QuestWhy(e.verdict))
-    else
-        local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
-            or e.place == "send" and ("Send to " .. (e.sendName or "?"))
-            or ns.PLACE_TEXT[e.place]
-        AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", e.reason)
+    if not ns.Full() then return end
+    if ns.db.showTooltip then
+        -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)
+        local e = owner and owner.bagBuddyVerdict
+        if not e and bag and slot then e = ns.PlaceOf(bag, slot) end
+        if e and e.verdict then
+            local what = e.discard and "|cffff4040Throw away|r" or "|cffff9a3cMaybe not needed|r"
+            AddVerdict(tooltip, what, QuestWhy(e.verdict))
+        elseif e then
+            local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
+                or e.place == "send" and ("Send to " .. (e.sendName or "?"))
+                or ns.PLACE_TEXT[e.place]
+            AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", e.reason)
+        end
     end
-    -- (owner, 0.1.366) the item's stats last, after Bag Buddy's verdict
+    -- (owner, 0.1.366) the item's stats last, after Bag Buddy's verdict (0.1.409: they have their own
+    -- switch, ns.AddItemStats asks it, and do not wait for the advice)
     if info and info.itemID == (data and data.id) and info.hyperlink then
         for _, carriedBag in ipairs(ns.CarriedBags()) do
             if bag == carriedBag then

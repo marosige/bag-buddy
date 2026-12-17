@@ -16,6 +16,7 @@ ns.DEFAULTS = {
     showMoves = true,           -- at the bank: a glow on what Pack Bags would move (owner, 0.1.250)
     showPocketItems = true,     -- at the bank: a border around the items of the open pocket kind
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
+    showItemStats = true,       -- "Item stats" under it for your gear: the differences to what you wear (owner, 0.1.409: its own switch)
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
     showWidget = true,

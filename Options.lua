@@ -23,6 +23,8 @@ local SETTINGS = {
         about = function() return "Under the bag window's bags: your bags to swap one, and the keyring" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
+    showItemStats = { full = true, label = "Gear comparison",
+        about = function() return "Item stats against what you wear" end },
     order = { full = true, label = "Category order",
         about = function() return "From the top left of your bags, for all your characters" end },
     farewell = { full = true, label = "Farewell",
@@ -56,7 +58,8 @@ local SETTINGS = {
 -- the page: the sentence at the top and its sections
 local TOP_TEXT = "Who runs your bags? Everything below follows it."
 local SECTIONS = {
-    { title = "Your bags", keys = { "bagStart", "order", "showBagSlots", "showCoin", "showTooltip", "showWidget" } },
+    { title = "Your bags", keys = { "bagStart", "order", "showBagSlots", "showCoin", "showTooltip", "showItemStats",
+        "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
     { title = "Other", keys = { "showMinimapButton", "farewell" } },
@@ -73,6 +76,7 @@ local ICONS = {
     showCoin = Coin,
     bagStart = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Bag_08" },
     showTooltip = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" },
+    showItemStats = { "Interface\\Icons\\INV_Chest_Chain_04", "Interface\\Icons\\INV_Misc_Note_02" },
     showMinimapButton = { "Interface\\AddOns\\BagBuddy\\icon.tga" },
     showWidget = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     showBagSlots = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", "Interface\\Icons\\INV_Misc_Bag_08" },
