@@ -315,12 +315,13 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   the list must not open, and the bag goes to the slot under the pointer (an equipped bag with
   items is swapped as on Bank Buddy's slots). Turn the widget off: the bag slots show again.
 - Move the mouse onto the widget bar (no handle) and leave it resting there: after about a third of
-  a second the list grows upward over the bar in a short
-  animation, without a jump, covering the bar so no task shows twice, opaque and above the action
+  a second the list grows upward over the bar in a slow animation (about 0.3 s), without a jump, covering the bar so no task shows twice, opaque and above the action
   bars (no key label shows through). Every task is one line with its amount in a column of its own,
   its steps grey under it; nothing wraps or overlaps, and it stays on the screen. Sweep the pointer
   across the bar and away: nothing opens. Open it, then move the pointer off and back
-  within half a second: it stays open; keep it off for a second: it shrinks. Move in and out
+  within half a second: it stays open; keep it off for a second: it shrinks. Move the pointer off
+  while it is still growing: it must turn round at once from where it is, at the same speed, and
+  turn round again if you move back in while it shrinks. Move in and out
   quickly several times: it must end in the state the pointer is in (open over it, shrunk back
   after leaving with the small tolerance), never stuck half open. Click a line in the open list: it
   does what the bar's line did. Check that Sending is pink and a bank-to-auction task shows its steps

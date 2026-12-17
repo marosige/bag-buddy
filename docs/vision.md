@@ -229,10 +229,12 @@ house: it has been a while" (in a city). Bag Buddy's own requests live here too 
 
 The widget uses colours by task type (pink for sending). The mouse resting on the bar for a moment
 (about a third of a second: a pointer only passing over it opens nothing) grows the
-whole list upward over it in a short animation (no handle: it took the amounts' room), every task
+whole list upward over it in a slow animation (about 0.3 s, eased at both ends; no handle: it took the amounts' room), every task
 once with its steps, for example bank → Selling → auction → pack again; it shrinks back when the
 mouse has been away for a while (about half a second, with a small pointer-exit tolerance; coming
-back in time keeps it open, and a list already showing stays at once). The open list is opaque, above the action bars,
+back in time keeps it open, and a list already showing stays at once). The movement is one curve at one
+speed both ways: a pointer that leaves while the list is still growing turns it round at once from where it
+is, and one that returns while it shrinks turns it round again, with no jump in between. The open list is opaque, above the action bars,
 one line per task or step, as wide as its longest line and kept on the screen; its lines take the
 clicks. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.
 Amounts belong only where something is sold: a vendor's or the auction's line, the auction step of

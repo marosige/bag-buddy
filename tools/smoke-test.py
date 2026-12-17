@@ -4157,22 +4157,79 @@ def main():
             if kind == "ScrollFrame" then rawset(f, "ScrollBar", false) end
             return f
         end
+        local tree = widget.tree
+        local st = { shown = false, w = 0, h = 0 }
+        tree.IsShown, tree.Show, tree.Hide = function() return st.shown end, function() st.shown = true end, function() st.shown = false end
+        tree.SetSize = function(_, w, h) st.w, st.h = w, h end
+        tree.IsMouseOver = function() return false end
+        widget.GetWidth, widget.GetHeight = function() return 60 end, function() return 12 end
+        local function Step(dt) tree.scripts.OnUpdate(tree, dt) end
+        local function Near(a, b) return math.abs(a - b) < 1e-6 end
         widget.scripts.OnEnter(widget)
-        assert(not rawget(widget.tree, "scroll"), "(owner, 0.1.391) the pointer must rest on the bar first")
+        assert(not rawget(tree, "scroll"), "(owner, 0.1.391) the pointer must rest on the bar first")
         RunTimers(0.4)
         CreateFrame = create
-        local tree = widget.tree
         assert(rawget(tree, "scroll"), "the list opened")
-        assert(tree.scripts.OnUpdate, "it grows")
-        for _ = 1, 3 do if tree.scripts.OnUpdate then tree.scripts.OnUpdate(tree, 0.06) end end
-        assert(tree.scripts.OnUpdate == nil, "the animation ends")
+        assert(tree.scripts.OnUpdate and st.shown, "it grows")
+        assert(st.w == 60 and st.h == 12, "from the bar's own size")
+        Step(0.05)
+        local w1 = st.h
+        Step(0.05)
+        local w2 = st.h
+        assert(w1 > 12 and w2 > w1, "it grows")
+        Step(0.1)
+        assert(tree.scripts.OnUpdate, "(owner, 0.1.392) slow: still growing after 0.2 s")
+        local wMid = st.h
+        -- the pointer leaves halfway: turned round soon, from where it is, along the same way at the
+        -- same speed (it went through w2 and w1 on the way out)
+        tree.scripts.OnLeave(tree)
+        RunTimers(0.06)
+        Step(0.05)
+        assert(st.h < wMid and tree.scripts.OnUpdate, "it turns round from where it was")
+        Step(0.05)
+        assert(Near(st.h, w2), "back through the same sizes at the same speed")
+        Step(0.05)
+        assert(Near(st.h, w1))
+        Step(0.05)
+        assert(not st.shown and tree.scripts.OnUpdate == nil, "and away")
+        -- one that is shrinking turns round again when the pointer returns, no jump
+        widget.scripts.OnEnter(widget)
+        RunTimers(0.4)
+        Step(0.1)
+        local going = st.h
+        tree.scripts.OnLeave(tree)
+        RunTimers(0.06)
+        Step(0.05)
+        local back = st.h
+        assert(back < going)
+        tree.scripts.OnEnter(tree)
+        Step(0.05)
+        assert(Near(st.h, going), "it turns round again from where it is")
+        Step(1)
+        assert(tree.scripts.OnUpdate == nil and st.shown, "it ends open")
+        local full = st.h
         local shown = 0
         for _, b in ipairs(tree.rows) do if rawget(b, "task") then shown = shown + 1 end end
         assert(shown == #widget.tasks, "one row per task")
         -- a refresh while it is open lays it out again, nothing left running
         ns.RefreshWidget()
-        for _ = 1, 3 do if tree.scripts.OnUpdate then tree.scripts.OnUpdate(tree, 0.06) end end
+        assert(tree.scripts.OnUpdate == nil and st.h == full, "an unchanged list stands still")
+        -- more tasks make it a different size: it glides there, no jump
+        local oldTasks = ns.WidgetTasks
+        ns.WidgetTasks = function(...)
+            local list = oldTasks(...)
+            list[#list + 1] = { key = "extra", colour = "grey", text = "An extra task with a rather longer line than the others have" }
+            return list
+        end
+        ns.RefreshWidget()
+        ns.WidgetTasks = oldTasks
+        assert(tree.scripts.OnUpdate, "the size changes in steps")
+        Step(0.02)
+        assert(tree.scripts.OnUpdate and st.h ~= full, "it moves, it does not jump")
+        Step(1)
         assert(tree.scripts.OnUpdate == nil)
+        widget.GetWidth, widget.GetHeight = nil, nil
+        tree.IsShown, tree.Show, tree.Hide, tree.SetSize, tree.IsMouseOver = nil, nil, nil, nil, nil
     """)
     print("ok widget: amounts on the lines, the open list once over the bar")
     # (owner, 0.1.367) Bag Buddy's own bag bar where the game's stood: the game's bar away (back in

@@ -1089,11 +1089,18 @@ local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do"
 -- (owner, 0.1.361: the "+N" corner took the amounts' room) no handle: the mouse on the bar opens it,
 -- growing up from the bar in a short animation, and shrinking back when the mouse leaves
 local PAD, STEP_INDENT = 6, 26
-local ANIM = 0.15   -- seconds to grow or shrink
+-- (owner, 0.1.392: half as fast as 0.1.391's 0.15) seconds from the bar's size to the whole list, or back
+local ANIM = 0.3
 -- (owner, 0.1.391: "very instant and jumps") the list waits for the pointer to rest on the bar before
--- it grows, and for it to be gone a while before it shrinks, so passing over the bar changes nothing
-local OPEN_DELAY, LEAVE_DELAY = 0.35, 0.6
-local treeScroll, treeOpen, anim
+-- it grows, and for it to be gone a while before it shrinks, so passing over the bar changes nothing.
+-- (owner, 0.1.392) a pointer that leaves while it is still growing turns it round after TURN_DELAY
+local OPEN_DELAY, LEAVE_DELAY, TURN_DELAY = 0.35, 0.6, 0.05
+local treeScroll, treeOpen
+-- how open the list is: 0 = the bar's size, 1 = all of it. It moves at one speed either way along one
+-- curve, so a leave (or a return) halfway turns it round from where it is, at the speed it had
+local openness = 0
+local fullW, fullH = 0, 0   -- the size when open, as shown now
+local wantW, wantH = 0, 0   -- and as the tasks want it now (the shown one glides to it)
 
 -- lays the open list out for its tasks; returns the size it wants
 local function RefreshTree(tasks)
@@ -1185,51 +1192,67 @@ local function RefreshTree(tasks)
     return width, height
 end
 
-local function StepTree(tree, elapsed)
-    local a = anim
-    if not a then tree:SetScript("OnUpdate", nil) return end
-    a.t = math.min(1, a.t + (tonumber(elapsed) or ANIM) / ANIM)
-    local k = 1 - (1 - a.t) * (1 - a.t)   -- (eases out)
-    tree:SetSize(a.fromW + (a.toW - a.fromW) * k, a.fromH + (a.toH - a.fromH) * k)
+-- (eases in and out; the same curve both ways)
+local function Ease(p) return p * p * (3 - 2 * p) end
+
+local function Place(tree)
+    local barW = tonumber((widget:GetWidth())) or fullW
+    local barH = tonumber((widget:GetHeight())) or fullH
+    local k = Ease(openness)
+    tree:SetSize(barW + (fullW - barW) * k, barH + (fullH - barH) * k)
     TileOn(tree)
-    if a.t < 1 then return end
-    anim = nil
+end
+
+-- a change of the open size (the tasks changed while it is open) glides there, no jump
+local function Glide(v, want, dt)
+    local d = want - v
+    if math.abs(d) < 0.5 then return want end
+    return v + d * math.min(1, dt / (ANIM / 3))
+end
+
+local function StepTree(tree, elapsed)
+    local dt = tonumber(elapsed) or ANIM
+    local target = treeOpen and 1 or 0
+    if openness < target then
+        openness = math.min(1, openness + dt / ANIM)
+    elseif openness > target then
+        openness = math.max(0, openness - dt / ANIM)
+    end
+    if treeOpen then fullW, fullH = Glide(fullW, wantW, dt), Glide(fullH, wantH, dt) end
+    Place(tree)
+    if openness ~= target or (treeOpen and (fullW ~= wantW or fullH ~= wantH)) then return end
     tree:SetScript("OnUpdate", nil)
-    if a.closing then
+    if not treeOpen then
         tree:Hide()
     elseif treeScroll and treeScroll.ScrollBar then
         treeScroll.ScrollBar:SetAlpha(1)
     end
 end
 
--- to (w, h) from the size it has now: a later hover or leave takes over from there, nothing stale
-local function AnimateTree(w, h, closing)
+-- moves toward open or shut from where it is now: a later hover or leave takes over from there,
+-- nothing stale; at rest and open at its size it has nothing to do
+local function RunTree()
     local tree = widget.tree
-    local shown = tree:IsShown() == true
-    local barW = tonumber((widget:GetWidth())) or w
-    local barH = tonumber((widget:GetHeight())) or h
-    anim = { fromW = shown and tonumber((tree:GetWidth())) or barW, fromH = shown and tonumber((tree:GetHeight())) or barH,
-        toW = w, toH = h, t = 0, closing = closing }
-    -- (the scroll bar only once it has its size: no flicker while it grows)
+    if treeOpen and openness == 1 and fullW == wantW and fullH == wantH and tree:IsShown() == true then return end
+    -- (the scroll bar only once it has its size: no flicker while it moves)
     if treeScroll and treeScroll.ScrollBar then treeScroll.ScrollBar:SetAlpha(0) end
     tree:Show()
     tree:SetScript("OnUpdate", StepTree)
     StepTree(tree, 0)
 end
 
--- the open list for the tasks now, grown to its size if that changed
+-- the open list for the tasks now, grown to its size
 local function GrowTree()
-    local w, h = RefreshTree(widget.tasks or { ALL_SET })
-    local tree = widget.tree
-    local atW = anim and anim.toW or tonumber((tree:GetWidth()))
-    local atH = anim and anim.toH or tonumber((tree:GetHeight()))
-    if (anim and anim.closing) or tree:IsShown() ~= true or atW ~= w or atH ~= h then AnimateTree(w, h, false) end
+    wantW, wantH = RefreshTree(widget.tasks or { ALL_SET })
+    if widget.tree:IsShown() ~= true then openness = 0 end
+    if openness == 0 then fullW, fullH = wantW, wantH end
+    RunTree()
 end
 
 local function ShrinkTree()
     treeOpen = false
-    if widget.tree:IsShown() ~= true then return end
-    AnimateTree(tonumber((widget:GetWidth())) or WIDTH, tonumber((widget:GetHeight())) or LINE_H, true)
+    if widget.tree:IsShown() ~= true then openness = 0 return end
+    RunTree()
 end
 
 function ns.RefreshWidget()
@@ -1352,7 +1375,8 @@ local function Create()
                 ShrinkTree()
             end
         end
-        leaveTimer = C_Timer.NewTimer(LEAVE_DELAY, Check)
+        -- (owner, 0.1.392) still growing: a leave turns it round at once, not after the long wait
+        leaveTimer = C_Timer.NewTimer(treeOpen and openness < 1 and TURN_DELAY or LEAVE_DELAY, Check)
     end
     -- its lines keep it open while the mouse moves over them
     tree.Keep = function(b)
@@ -1388,7 +1412,7 @@ local function Create()
         generation = generation + 1
         CancelOpen()
         CancelLeave()
-        treeOpen, anim = false, nil
+        treeOpen, openness = false, 0
         tree:SetScript("OnUpdate", nil)
         tree:Hide()
     end)
