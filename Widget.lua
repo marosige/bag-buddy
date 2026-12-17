@@ -1291,7 +1291,13 @@ function ns.RefreshWidget()
     end
     for i = shown + 1, #lines do lines[i]:Hide() end
     widget.tasks = tasks
-    if treeOpen then GrowTree() end
+    if treeOpen then GrowTree() elseif widget.OpenPinned then widget.OpenPinned() end
+end
+
+-- Settings > Windows: the kept list back over the bar
+function ns.ResetWidgetPosition()
+    ns.db.widgetPoint = nil
+    if widget and widget.AnchorTree and widget.tree:IsShown() == true then widget.AnchorTree() end
 end
 
 local pending
@@ -1332,6 +1338,40 @@ local function Create()
     local function CancelOpen()
         if openTimer then openTimer:Cancel(); openTimer = nil end
     end
+    -- (owner, 0.1.395, as the quest tracker) a click on the open list keeps it open and a drag moves it;
+    -- a click again lets it go. Kept (db.widgetPinned) and where you left it (db.widgetPoint)
+    local function Pinned() return ns.db.widgetPinned == true end
+    local pinMark = CreateFrame("Frame", nil, tree)
+    pinMark:SetSize(14, 14)
+    pinMark:SetPoint("TOPRIGHT", tree, "TOPRIGHT", -5, -4)
+    pinMark:SetFrameLevel((tonumber((tree:GetFrameLevel())) or 1) + 20)
+    local pinTexture = pinMark:CreateTexture(nil, "OVERLAY")
+    pinTexture:SetAllPoints()
+    if not ns.SetAtlas(pinTexture, "Waypoint-MapPin-Tracked") then pinTexture:SetColorTexture(1, 0.82, 0, 1) end
+    pinMark:Hide()
+    -- over the bar, or, for a kept list you have moved, where you left it (set when it opens: one that
+    -- is being let go stays where it is until it has shrunk)
+    local function AnchorTree()
+        local p = ns.db.widgetPoint
+        tree:ClearAllPoints()
+        if Pinned() and p then
+            local k = (tonumber((UIParent:GetEffectiveScale())) or 1) / (tonumber((tree:GetEffectiveScale())) or 1)
+            tree:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p.x * k, p.y * k)
+        else
+            tree:SetPoint("BOTTOMRIGHT", widget, "BOTTOMRIGHT", 0, 0)
+        end
+    end
+    widget.AnchorTree = AnchorTree
+    local function SaveSpot()
+        local scale = tonumber((tree:GetEffectiveScale())) or 1
+        local parent = tonumber((UIParent:GetEffectiveScale())) or 1
+        local left, top = tonumber((tree:GetLeft())), tonumber((tree:GetTop()))
+        if not (left and top) then return end
+        -- (UIParent's units, as the bag window's)
+        ns.db.widgetPoint = { x = left * scale / parent, y = top * scale / parent }
+        if tree.SetUserPlaced then pcall(tree.SetUserPlaced, tree, false) end
+        AnchorTree()
+    end
     local function Near(f)
         if not GetCursorPosition then return false end
         local x, y = GetCursorPosition()
@@ -1342,10 +1382,11 @@ local function Create()
         x, y = x / scale, y / scale
         return x >= left - 3 and x <= right + 3 and y >= bottom - 3 and y <= top + 3
     end
-    local LeaveTree
+    local LeaveTree, Clickable
     local function Stay() generation = generation + 1; CancelLeave() end
     local function OpenTree()
         Stay()
+        pinMark:SetShown(Pinned())
         if not treeScroll then
             treeScroll = ns.UI.Scroll(tree, WIDTH - 2 * PAD)
             treeScroll:EnableMouseWheel(true)
@@ -1356,11 +1397,15 @@ local function Create()
             end)
             treeScroll:SetScript("OnEnter", Stay)
             treeScroll:SetScript("OnLeave", function() LeaveTree() end)
+            Clickable(treeScroll)
             tree.scroll = treeScroll
         end
         if not treeOpen then
             treeOpen = true
-            if tree:IsShown() ~= true then treeScroll:SetVerticalScroll(0) end
+            if tree:IsShown() ~= true then
+                treeScroll:SetVerticalScroll(0)
+                AnchorTree()
+            end
         end
         GrowTree()
     end
@@ -1369,7 +1414,7 @@ local function Create()
         local current = generation
         local function Check()
             leaveTimer = nil
-            if current ~= generation or not treeOpen then return end
+            if current ~= generation or not treeOpen or Pinned() then return end
             if tree:IsMouseOver() then return end
             if Near(tree) then
                 leaveTimer = C_Timer.NewTimer(0.1, Check)
@@ -1380,6 +1425,41 @@ local function Create()
         -- (owner, 0.1.392) still growing: a leave turns it round at once, not after the long wait
         leaveTimer = C_Timer.NewTimer(treeOpen and openness < 1 and TURN_DELAY or LEAVE_DELAY, Check)
     end
+    local function SetPinned(on)
+        ns.db.widgetPinned = on and true or false
+        pinMark:SetShown(on and true or false)
+        if on then
+            CancelOpen()
+            OpenTree()
+        else
+            -- let go: it closes as soon as the pointer is off it
+            LeaveTree()
+        end
+    end
+    -- the list's own area (not its task lines): a click keeps it or lets it go, a drag moves a kept one.
+    -- A drag is not also a click
+    local dragging, moved = false, false
+    Clickable = function(f)
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnMouseDown", function() moved = false end)
+        f:SetScript("OnMouseUp", function(_, button)
+            if button == "LeftButton" and not moved then SetPinned(not Pinned()) end
+        end)
+        f:SetScript("OnDragStart", function()
+            if not Pinned() then return end
+            moved, dragging = true, true
+            tree:SetMovable(true)
+            tree:StartMoving()
+        end)
+        f:SetScript("OnDragStop", function()
+            if not dragging then return end
+            dragging = false
+            tree:StopMovingOrSizing()
+            SaveSpot()
+        end)
+    end
+    Clickable(tree)
+    widget.OpenPinned = function() if Pinned() and not treeOpen then OpenTree() end end
     -- its lines keep it open while the mouse moves over them
     tree.Keep = function(b)
         b:HookScript("OnEnter", Stay)
@@ -1392,6 +1472,9 @@ local function Create()
         if CursorHasItem and CursorHasItem() then return end
         -- one already showing (it is shrinking, or the pointer came back to it) stays at once
         if treeOpen or tree:IsShown() == true then OpenTree() return end
+        -- (owner, 0.1.395) packed for a dungeon or a raid: the list does not jump up over a tooltip by
+        -- itself; a click on the bar opens it
+        if ns.PackedFor and ns.PackedFor() == "raid" then return end
         CancelOpen()
         openTimer = C_Timer.NewTimer(OPEN_DELAY, function()
             openTimer = nil
@@ -1406,7 +1489,13 @@ local function Create()
         if put then put(slot) end
     end
     widget:SetScript("OnReceiveDrag", Drop)
-    widget:SetScript("OnMouseUp", function() if CursorHasItem and CursorHasItem() then Drop() end end)
+    widget:SetScript("OnMouseUp", function(_, button)
+        if CursorHasItem and CursorHasItem() then Drop() return end
+        if button == "LeftButton" then
+            CancelOpen()
+            OpenTree()
+        end
+    end)
     tree:SetScript("OnEnter", OpenTree)
     tree:SetScript("OnLeave", function() LeaveTree() end)
     tree:HookScript("OnHide", function() generation = generation + 1 CancelLeave() end)

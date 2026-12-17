@@ -4247,6 +4247,75 @@ def main():
         assert(tree.scripts.OnUpdate and st.h ~= full, "it moves, it does not jump")
         Step(1)
         assert(tree.scripts.OnUpdate == nil)
+        -- (owner, 0.1.395) a click on the open list keeps it and a drag moves it, as the quest tracker's;
+        -- a click on the bar opens it; after a dungeon or raid pack the pointer opens nothing
+        local char = ns.CharKey()
+        local oldPacked, oldPinned, oldPoint = ns.db.packedFor, ns.db.widgetPinned, ns.db.widgetPoint
+        local function Close()
+            tree.scripts.OnLeave(tree)
+            RunTimers(0.5)
+            if tree.scripts.OnUpdate then Step(1) end
+        end
+        local function Click(f)
+            f.scripts.OnMouseDown(f, "LeftButton")
+            f.scripts.OnMouseUp(f, "LeftButton")
+        end
+        ns.db.widgetPinned, ns.db.widgetPoint = false, nil
+        Close()
+        assert(not st.shown, "shut")
+        ns.db.packedFor = { [char] = "raid" }
+        widget.scripts.OnEnter(widget)
+        RunTimers(1)
+        assert(not st.shown, "no jumping up over a tooltip after a dungeon or raid pack")
+        widget.scripts.OnLeave(widget)
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        assert(st.shown and tree.scripts.OnUpdate, "a click on the bar opens it")
+        Step(1)
+        assert(ns.db.widgetPinned == false, "that is not keeping it")
+        Close()
+        assert(not st.shown, "it closes when the pointer is off it")
+        ns.db.packedFor = { [char] = "quest" }
+        widget.scripts.OnEnter(widget)
+        RunTimers(0.4)
+        assert(st.shown, "after any other pack the pointer opens it")
+        Step(1)
+        Click(tree)
+        assert(ns.db.widgetPinned == true, "a click on the list keeps it")
+        tree.scripts.OnLeave(tree)
+        RunTimers(3)
+        assert(st.shown and tree.scripts.OnUpdate == nil, "the pointer leaving does not close it")
+        local started = 0
+        tree.StartMoving = function() started = started + 1 end
+        tree.GetLeft, tree.GetTop = function() return 300 end, function() return 500 end
+        tree.scripts.OnMouseDown(tree, "LeftButton")
+        tree.scripts.OnDragStart(tree)
+        assert(started == 1, "a kept list is dragged")
+        tree.scripts.OnDragStop(tree)
+        tree.scripts.OnMouseUp(tree, "LeftButton")
+        assert(ns.db.widgetPoint and ns.db.widgetPoint.x == 300 and ns.db.widgetPoint.y == 500, "where you left it")
+        assert(ns.db.widgetPinned == true, "a drag is not a click")
+        Click(tree.scroll)
+        assert(ns.db.widgetPinned == false, "a click on the list's own scroll area lets it go too")
+        tree.scripts.OnMouseDown(tree, "LeftButton")
+        tree.scripts.OnDragStart(tree)
+        assert(started == 1, "a list that is not kept is not dragged")
+        RunTimers(0.5)
+        Step(1)
+        assert(not st.shown, "let go: it closes when the pointer is off it")
+        -- kept and moved, it comes back where it was
+        local at
+        tree.SetPoint = function(_, ...) at = { ... } end
+        ns.db.widgetPinned = true
+        ns.RefreshWidget()
+        assert(st.shown and at and at[1] == "TOPLEFT" and at[4] == 300 and at[5] == 500, "a kept list opens by itself, where you left it")
+        Step(1)
+        ns.ResetWidgetPosition()
+        assert(ns.db.widgetPoint == nil and at[1] == "BOTTOMRIGHT", "Reset puts it back over the bar")
+        ns.db.widgetPinned = false
+        Close()
+        assert(not st.shown)
+        tree.SetPoint, tree.StartMoving, tree.GetLeft, tree.GetTop = nil, nil, nil, nil
+        ns.db.packedFor, ns.db.widgetPinned, ns.db.widgetPoint = oldPacked, oldPinned, oldPoint
         widget.GetWidth, widget.GetHeight = nil, nil
         tree.IsShown, tree.Show, tree.Hide, tree.SetSize, tree.IsMouseOver = nil, nil, nil, nil, nil
     """)

@@ -234,7 +234,13 @@ once with its steps, for example bank → Selling → auction → pack again; it
 mouse has been away for a moment (about a third of a second, with a small pointer-exit tolerance; coming
 back in time keeps it open, and a list already showing stays at once). The movement is one curve at one
 speed both ways: a pointer that leaves while the list is still growing turns it round at once from where it
-is, and one that returns while it shrinks turns it round again, with no jump in between. The open list is opaque, above the action bars,
+is, and one that returns while it shrinks turns it round again, with no jump in between. As the quest
+tracker's (owner, 0.1.395), a click on the open list itself (not on a task line) keeps it open: it stays
+when the pointer leaves, wears a small pin at its top right corner and can be dragged where you want it;
+a click on it again lets it go, and it closes when the pointer is off it. Whether it is kept and where it
+stands are saved (Settings > Windows > To-do list has Reset, which puts it back over the bar). After a
+Dungeons & Raids pack the pointer alone does not open the list (it would jump up over a tooltip); a click
+on the bar opens it. The open list is opaque, above the action bars,
 one line per task or step, as wide as its longest line and kept on the screen; its lines take the
 clicks. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.
 Amounts belong only where something is sold: a vendor's or the auction's line, the auction step of

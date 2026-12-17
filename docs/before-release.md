@@ -323,7 +323,13 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   while it is still growing: it must turn round at once from where it is, at the same speed, and
   turn round again if you move back in while it shrinks. Move in and out
   quickly several times: it must end in the state the pointer is in (open over it, shrunk back
-  after leaving with the small tolerance), never stuck half open. Click a line in the open list: it
+  after leaving with the small tolerance), never stuck half open. (0.1.395) Click the open list's
+  empty area, not a task line: a small pin shows at its top right and it stays open when the pointer
+  leaves; drag it somewhere else (it must stay on the screen and keep its place after a `/reload`);
+  click it again: the pin goes and it closes once the pointer is off it. A drag must not toggle it.
+  With Dungeons & Raids as the loadout you last packed (Bank Buddy's Pack Bags) the pointer alone must open
+  nothing; a click on the bar opens the list, which closes again when you leave it. Settings >
+  Windows > To-do list > Reset puts a moved list back over the bar. Click a line in the open list: it
   does what the bar's line did. Check that Sending is pink and a bank-to-auction task shows its steps
   without selling or moving anything; its auction step shows the money, the "Pack for Selling" line
   in the open list none; on the shut bar the "Pack for Selling" line shows that amount, small. In a capital with banked auction items, the list must not also say "At the bank: pack your
@@ -485,3 +491,10 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   checks), and in 0.1.384-0.1.388 everything in section 6 except Shift-B.
 - Open from earlier: the debug export's coverage gaps. The export and List calculations are not
   complete until they are closed; do not call them so.
+- **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
+  `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
+  list opens, click an empty spot of it (between lines, not on one): the small pin appears and the
+  list stays when you move away. Drag it elsewhere, `/reload`: it is still open, where you left it.
+  Click it again: the pin goes and it closes when you move off. Then pack Dungeons & Raids: the
+  pointer alone opens nothing, a click on the bar opens it. Settings > Windows > To-do list > Reset
+  puts a moved list back over the bar. Details: section 3.
