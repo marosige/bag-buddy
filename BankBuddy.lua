@@ -679,8 +679,16 @@ local function PortraitButton(f)
     return b
 end
 
+-- (Developer Options, for testing the bag slot rows) Bag Buddy and Bank Buddy open together: the
+-- game's bag window stays on screen beside Bank Buddy, and opening one opens the other where the game
+-- allows it (Bag Buddy's bags only through the game's own secure click, never from our code)
+function ns.OpenTogether()
+    return ns.db ~= nil and ns.db.devOpenTogether == true and ns.Full() or false
+end
+
 -- the game's bag windows out of sight while the bags are here (and back afterwards)
 local function HideGameBags(on)
+    if on and ns.OpenTogether() then on = false end
     if on then
         if not away then
             away = CreateFrame("Frame")
@@ -1123,8 +1131,28 @@ function ns.ToggleBankBuddy()
     ns.ToggleBankView()
 end
 
+-- (Developer Options) the bags were opened: Bank Buddy as you last saw your bank opens beside them,
+-- a frame later (after a click on Bank Buddy's own bag has opened it). At the bank the game's bank
+-- and Bank Buddy are already open; never in combat; closing stays yours, each window on its own
+function ns.FollowBags()
+    if not ns.OpenTogether() or ns.BankOpen() or ns.BankBuddyShown() then return end
+    C_Timer.After(0, function()
+        if not ns.OpenTogether() or ns.BankOpen() or ns.BankBuddyShown() then return end
+        if InCombatLockdown() or not (ns.BagWindowShown and ns.BagWindowShown()) then return end
+        ns.ShowItems(nil, "char")
+    end)
+end
+
 ns.On("loaded", function()
     if not ns.Full() then return end
+    for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1" }) do
+        local f = _G[name]
+        if f and f.HookScript then f:HookScript("OnShow", function() ns.FollowBags() end) end
+    end
+    -- the setting changed while Bank Buddy shows your bags: the game's bag window back (on) or away
+    ns.On("settings", function()
+        if frame and frame:IsVisible() then HideGameBags(true) end
+    end)
     local events = CreateFrame("Frame")
     events:RegisterEvent("BANKFRAME_OPENED")
     events:RegisterEvent("BANKFRAME_CLOSED")

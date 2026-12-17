@@ -10,6 +10,7 @@ to be safe. The tooltip says how much is where. Each character's money and sales
 local ADDON, ns = ...
 
 local AH_SAFETY = 0.8
+ns.SALE_AH_SAFETY = AH_SAFETY   -- (recorded by the debug export)
 
 -- what selling this entry would bring (0: not something Bag Buddy would sell)
 function ns.SaleValue(e, ahPrice)

@@ -739,9 +739,25 @@ function ns.BagWindowShown()
     return first ~= nil and OnScreen(first) and first.GetID and first:GetID() == 0 or false
 end
 
+-- (Developer Options, ns.OpenTogether) with both windows shut, Bank Buddy's bag also opens the bags:
+-- the same secure click on the game's hidden backpack as Bag Buddy's bag (set only out of combat;
+-- with the option off it clicks nothing of the game's). A fight clears it as it starts (fighting):
+-- in combat it could not follow the bags opening, and its click would close them
+local function TogetherClick(fighting)
+    if not bankButton or (InCombatLockdown and InCombatLockdown()) then return end
+    local both = not fighting and ns.OpenTogether and ns.OpenTogether() and not ns.BagWindowShown()
+        and not (ns.BankBuddyShown and ns.BankBuddyShown())
+    local kind = both and "click" or nil
+    if bankButton:GetAttribute("type") ~= kind then
+        bankButton:SetAttribute("type", kind)
+        bankButton:SetAttribute("clickbutton", both and _G.MainMenuBarBackpackButton or nil)
+    end
+end
+
 local function Lights()
     if bagButton then bagButton.lit:SetShown(ns.BagWindowShown()) end
     if bankButton then bankButton.lit:SetShown(ns.BankBuddyShown and ns.BankBuddyShown() or false) end
+    TogetherClick()
 end
 ns.RefreshBankButton = Lights
 
@@ -801,12 +817,24 @@ local function BagBuddyButton()
     return b
 end
 
+-- a secure button (Developer Options: its click may open the bags too, TogetherClick); Bank Buddy
+-- itself opens or closes after the click, from what was open before it (the bags opening would open
+-- it as well, ns.FollowBags). Like Bag Buddy's, not in our bar: a protected child would lock the bar
+-- in combat
 local function BankBuddyButton()
-    local b = CreateFrame("Button", "BagBuddyBankButton", bar)
+    local b = CreateFrame("Button", "BagBuddyBankButton", UIParent, "SecureActionButtonTemplate")
     b:SetSize(SLOT, SLOT)
-    b:RegisterForClicks("LeftButtonUp")
+    b:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+    b:SetAttribute("useOnKeyDown", false)
     ns.UI.BarSlotArt(b, SLOT, SLOT, ns.UI.BAR_SLOT)
-    b:SetScript("OnClick", function() if ns.ToggleBankBuddy then ns.ToggleBankBuddy() end end)
+    b:SetScript("PreClick", function(self, _, down)
+        if not down then self.wasShown = ns.BankBuddyShown and ns.BankBuddyShown() or false end
+    end)
+    b:SetScript("PostClick", function(self, _, down)
+        if down or not ns.ToggleBankBuddy then return end
+        local now = ns.BankBuddyShown and ns.BankBuddyShown() or false
+        if now == self.wasShown then ns.ToggleBankBuddy() end
+    end)
     b:SetScript("OnEnter", function(self)
         Tip(self, "Bank Buddy", ns.BankBuddyKey and ns.BankBuddyKey() or nil,
             ns.BankOpen() and "Your bank is open." or "View your last saved bank and edit your lists.")
@@ -856,6 +884,8 @@ local function BuildBar()
     art:SetPoint("BOTTOMRIGHT", 5, -5)
     if not ns.SetAtlas(art, "UI-HUD-ActionBar-Frame") then art:Hide() end
     bankButton = BankBuddyButton()
+    bankButton:SetFrameStrata(bagButton:GetFrameStrata() or "MEDIUM")
+    bankButton:SetFrameLevel(tonumber((bagButton:GetFrameLevel())) or 54)
     bankButton:SetPoint("RIGHT", bagButton, "LEFT", -PAD, 0)
     Divider(bankButton)
     local left, width = bankButton, 2 * SLOT + PAD
@@ -903,6 +933,7 @@ local function BuildBar()
         GameBar(not on)
         bar:SetShown(not on)
         bagButton:SetShown(not on)
+        bankButton:SetShown(not on)
         if ns.RefreshWidget then ns.RefreshWidget() end
     end
     if EventRegistry and EventRegistry.RegisterCallback then
@@ -1325,12 +1356,20 @@ local function ApplyKeys()
     keysWaiting = false
     local own = GetBindingKey and GetBindingKey(BANK_COMMAND) or nil
     local plan = ns.KeyPlan(GetBindingAction("B"), GetBindingAction("SHIFT-B"), own)
-    plan.sig = table.concat({ plan.b, plan.bank, plan.bTaken or "", plan.shiftTaken or "" }, ":")
+    -- (Developer Options) Shift-B clicks Bank Buddy's bag, which may open the bags too
+    local together = ns.OpenTogether and ns.OpenTogether() and _G.BagBuddyBankButton ~= nil
+    plan.sig = table.concat({ plan.b, plan.bank, plan.bTaken or "", plan.shiftTaken or "", together and "together" or "" }, ":")
     if keyPlan and keyPlan.sig == plan.sig then return end
     keyOwner = keyOwner or CreateFrame("Frame")
     ClearOverrideBindings(keyOwner)
     if plan.b == "ours" then SetOverrideBindingClick(keyOwner, false, "B", "BagBuddyBagButton") end
-    if plan.bank == "ours" then SetOverrideBinding(keyOwner, false, "SHIFT-B", BANK_COMMAND) end
+    if plan.bank == "ours" then
+        if together then
+            SetOverrideBindingClick(keyOwner, false, "SHIFT-B", "BagBuddyBankButton")
+        else
+            SetOverrideBinding(keyOwner, false, "SHIFT-B", BANK_COMMAND)
+        end
+    end
     keyPlan = plan
     local note = KeyNote(plan)
     if note and ns.db.keyNote ~= note then
@@ -1362,6 +1401,7 @@ ns.On("loaded", function()
         if event == "PLAYER_REGEN_ENABLED" and not keysWaiting then return end
         ApplyKeys()
     end)
+    ns.On("settings", ApplyKeys)
 end)
 
 ns.On("loaded", function()
@@ -1369,18 +1409,21 @@ ns.On("loaded", function()
     Create()
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "BAG_SLOT_FLAGS_UPDATED", "BAG_UPDATE_DELAYED",
-        "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "CVAR_UPDATE", "UNIT_INVENTORY_CHANGED", "BAG_CONTAINER_UPDATE",
+        "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "CVAR_UPDATE", "UNIT_INVENTORY_CHANGED", "BAG_CONTAINER_UPDATE",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
     end
     events:SetScript("OnEvent", function(_, event)
+        -- (fires just before the combat lockdown: the last moment to change a secure button)
+        if event == "PLAYER_REGEN_DISABLED" then return TogetherClick(true) end
         local place = PLACES[event]
         if place ~= nil then at = place or nil end
         if event == "BANKFRAME_OPENED" then ns.CloseBankView() end
         -- (a bar that could not be built in combat is built now; the bag pictures and count at once)
         if event == "PLAYER_REGEN_ENABLED" then
             if pendingBar then pendingBar = false BuildBar() elseif bar and not editing then GameBar(true) end
+            Lights()
         end
         if event == "BAG_UPDATE_DELAYED" or event == "CVAR_UPDATE" or event == "UNIT_INVENTORY_CHANGED"
             or event == "BAG_CONTAINER_UPDATE" then RefreshBar() end
@@ -1389,6 +1432,7 @@ ns.On("loaded", function()
     ns.On("placesChanged", Soon)
     ns.On("rulesChanged", Soon)
     ns.On("settings", Soon)
+    ns.On("settings", Lights)
     -- (the bar at once, not 0.3 s later: the game's bar is away from the first frame)
     BuildBar()
     Soon()

@@ -2488,13 +2488,347 @@ def main():
     assert len(alts) == 1 and alts[0].name == "Alt" and ns.BankLayout("bags", "Alt-Realm")
     assert ns.BankLayout("char", "Alt-Realm") is None
 
-    # /bab debug: every item with its facts and each loadout's verdict, plain values only
-    dump = ns.DebugDump()
-    assert not list(dump.errors.values()), list(dump.errors.values())
-    slots = list(dump["items"].slots.values())
-    assert slots and all(s.verdict.quest.place and s.verdict.craft.group for s in slots)
-    assert all(dump["items"].facts[s.itemID] for s in slots), [s.itemID for s in slots]
-    assert ns.db.debug.when is not None
+    # Settings > Developer Options > Debug export (and /bab debug): plain tables, read only (Debug.lua)
+    g.BB_DEBUG_NS = ns
+    lua.execute("""
+        local ns = BB_DEBUG_NS
+        local function up(fn, name)
+            for i = 1, 200 do
+                local n, v = debug.getupvalue(fn, i)
+                if n == name then return v, i end
+                if not n then return end
+            end
+        end
+        -- written out in a fixed order, to compare the saved data before and after
+        local function Ser(v, out)
+            out = out or {}
+            if type(v) ~= "table" then
+                table.insert(out, type(v) .. ":" .. tostring(v))
+                return out
+            end
+            local keys = {}
+            for k in pairs(v) do table.insert(keys, k) end
+            table.sort(keys, function(a, b)
+                if type(a) ~= type(b) then return type(a) < type(b) end
+                return tostring(a) < tostring(b)
+            end)
+            table.insert(out, "{")
+            for _, k in ipairs(keys) do
+                table.insert(out, type(k) .. ":" .. tostring(k) .. "=")
+                Ser(v[k], out)
+            end
+            table.insert(out, "}")
+            return out
+        end
+        local function Saved()
+            local copy = {}
+            for k, v in pairs(ns.db) do if k ~= "debug" then copy[k] = v end end
+            return table.concat(Ser(copy), " ")
+        end
+        -- nothing moves, sells, mails, deletes, asks the auction house or reloads
+        local calls, restore = {}, {}
+        local function Spy(tbl, name, label)
+            if type(tbl) ~= "table" then return end
+            local old = rawget(tbl, name)
+            tbl[name] = function(...)
+                table.insert(calls, label)
+                if old then return old(...) end
+            end
+            table.insert(restore, function() tbl[name] = old end)
+        end
+        Spy(C_Container, "PickupContainerItem", "pickup")
+        Spy(C_Container, "UseContainerItem", "use")
+        Spy(C_Container, "SortBags", "sort")
+        Spy(_G, "PickupContainerItem", "pickup")
+        Spy(_G, "UseContainerItem", "use")
+        Spy(_G, "DeleteCursorItem", "delete")
+        Spy(_G, "SendMail", "mail")
+        Spy(_G, "ClickSendMailItemButton", "attach")
+        Spy(_G, "ReloadUI", "reload")
+        Spy(C_AuctionHouse, "ReplicateItems", "scan")
+        Spy(C_AuctionHouse, "PostItem", "post")
+        local popups = {}
+        local oldPopup = StaticPopup_Show
+        StaticPopup_Show = function(which, text) table.insert(popups, { which = which, text = text }) end
+        local oldUnscanned = ns.ProfessionsUnscanned
+        local oldDebug = ns.db.debug
+        ns.db.debug = nil
+        -- (frames that keep what is set on them, for the two windows)
+        local NULL
+        NULL = setmetatable({}, { __index = function() return NULL end, __call = function() return nil end })
+        local M = {}
+        local function Rich(kind, name, parent, template)
+            local f = { kind = kind, name = name, template = template, parent = parent, shown = true,
+                scripts = {}, hooked = {}, events = {}, points = {} }
+            if name then _G[name] = f end
+            return setmetatable(f, { __index = function(_, k)
+                if M[k] ~= nil then return M[k] end
+                if type(k) == "string" and k:match("^%u") then return NULL end
+            end })
+        end
+        function M:CreateTexture() return Rich("Texture", nil, self) end
+        function M:CreateMaskTexture() return Rich("MaskTexture", nil, self) end
+        function M:CreateFontString() return Rich("FontString", nil, self) end
+        function M:CreateAnimationGroup() return Rich("AnimationGroup", nil, self) end
+        function M:CreateAnimation() return Rich("Animation", nil, self) end
+        function M:SetText(t) self.text = t end
+        function M:GetText() return self.text end
+        function M:GetStringHeight() return 12 end
+        function M:GetStringWidth() return 50 end
+        function M:SetPoint(...) table.insert(self.points, { ... }) end
+        function M:ClearAllPoints() self.points = {} end
+        function M:SetSize(w, h) self.w, self.h = w, h end
+        function M:SetWidth(w) self.w = w end
+        function M:SetHeight(h) self.h = h end
+        function M:GetWidth() return self.w or 100 end
+        function M:GetHeight() return self.h or 100 end
+        function M:GetParent() return self.parent end
+        function M:SetParent(p) self.parent = p end
+        function M:GetFrameLevel() return 1 end
+        function M:GetEffectiveScale() return 1 end
+        function M:SetScript(n, fn) self.scripts[n] = fn end
+        function M:GetScript(n) return self.scripts[n] end
+        function M:HookScript(n, fn) self.hooked[n] = self.hooked[n] or {} table.insert(self.hooked[n], fn) end
+        function M:SetShown(v)
+            local was = self.shown
+            self.shown = v and true or false
+            if was ~= self.shown then
+                local n = self.shown and "OnShow" or "OnHide"
+                if self.scripts[n] then self.scripts[n](self) end
+                for _, fn in ipairs(self.hooked[n] or {}) do fn(self) end
+            end
+        end
+        function M:Show() self:SetShown(true) end
+        function M:Hide() self:SetShown(false) end
+        function M:IsShown() return self.shown end
+        function M:IsVisible() return self.shown end
+        function M:RegisterEvent(e) self.events[e] = true end
+        function M:UnregisterEvent(e) self.events[e] = nil end
+        function M:SetChecked(v) self.checked = v and true or false end
+        function M:GetChecked() return self.checked end
+        function M:SetVerticalScroll(v) self.scroll = v end
+        function M:GetVerticalScroll() return self.scroll or 0 end
+        function M:SetScrollChild(c) self.child = c end
+        function M:GetScrollChild() return self.child end
+        function M:SetAttribute(k, v) self[k] = v end
+        local oldCreate = CreateFrame
+        CreateFrame = Rich
+
+        -- (what normal play reads first: the same lazy tables it makes)
+        ns.DecisionSnapshot()
+        ns.WidgetState()
+        ns.CleanUpList()
+        ns.Worth()
+        local before = Saved()
+
+        -- something missing and used: the step that helps, nothing exported yet
+        ns.ProfessionsUnscanned = function() return { "Alchemy" } end
+        local made, gaps = ns.DebugExport()
+        assert(made == nil and ns.db.debug == nil, "missing data asks first")
+        assert(#popups == 1 and popups[1].which == "BAGBUDDY_DEBUG_GAPS" and popups[1].text:find("Alchemy", 1, true)
+            and popups[1].text:find("Open each of these professions' windows once.", 1, true), "the step that helps")
+        for _, gap in ipairs(gaps) do
+            assert(not gap.step:find("spellbook", 1, true) and not gap.step:find("friend", 1, true),
+                "only steps the calculations need: " .. gap.step)
+        end
+        local dialog = StaticPopupDialogs.BAGBUDDY_DEBUG_GAPS
+        assert(dialog.button1 == "Use current data" and dialog.button2 == "I'll update the data" and dialog.OnCancel == nil,
+            "the warning's two answers: the second only goes back to the game")
+        -- "Use current data": exported anyway, and the export says so
+        dialog.OnAccept()
+        local dump, state = ns.DebugLast()
+        assert(dump and dump == ns.db.debug and state == "pending", "made now: on disk only after a reload")
+        assert(dump.usedCurrentData and dump.gaps[1] and ns.DebugLastText():find("after a reload or logout", 1, true))
+        ns.ProfessionsUnscanned = oldUnscanned
+
+        assert(#calls == 0, "the export only reads: " .. table.concat(calls, ", "))
+        assert(Saved() == before, "the export changes nothing saved but BagBuddyDB.debug")
+
+        -- plain values only, no loops
+        local function Plain(v, seen, path)
+            local t = type(v)
+            assert(t == "table" or t == "string" or t == "number" or t == "boolean", path .. " is a " .. t)
+            if t == "number" then assert(v == v and v ~= math.huge and v ~= -math.huge, path) end
+            if t ~= "table" then return end
+            assert(not seen[v], path .. " repeats")
+            seen[v] = true
+            for k, x in pairs(v) do Plain(x, seen, path .. "." .. tostring(k)) end
+        end
+        Plain(dump, {}, "debug")
+        assert(dump.format == 1 and dump.key == "BagBuddyDB.debug" and dump.file:find("SavedVariables/BagBuddy.lua", 1, true)
+            and dump.file:find("<your account>", 1, true), "where to find it, with no account name in it")
+        assert(#dump.errors == 0, table.concat(dump.errors, "; "))
+
+        -- every entry of the catalogue in it, every saved key in exactly one data source
+        local claimed, n = {}, 0
+        for _, def in ipairs(ns.DebugCatalog()) do
+            n = n + 1
+            local rec = (def.kind == "source" and dump.sources or dump.calculations)[def.id]
+            assert(rec and rec.code and rec.about and not rec.error, def.id)
+            for _, key in ipairs(def.keys and def.keys() or {}) do
+                assert(not claimed[key], key .. " is in two sources")
+                claimed[key] = def.id
+                assert(rec.data[key] ~= nil or ns.db[key] == nil, key .. " is missing from " .. def.id)
+            end
+            for _, used in ipairs(def.uses or {}) do assert(ns.DebugEntry(used), def.id .. " reads " .. used) end
+        end
+        assert(#dump.coverage.exported == n and #dump.coverage.notExported > 0, "what is not in it is said")
+        for key in pairs(ns.db) do
+            assert(key == "debug" or claimed[key], key .. " is in no data source")
+        end
+        assert(dump.sources["source.settings"].data.showTooltip == ns.db.showTooltip)
+        assert(dump.sources["source.banks"].data.bank[ns.CharKey()], "the remembered bank")
+
+        -- the items: where each was seen, the facts of the ones decided; the decisions their real results
+        local entries = dump.sources["source.items"].data.entries
+        assert(#entries > 0, "your items")
+        for _, e in ipairs(entries) do
+            local it = dump.items[e.itemID]
+            assert(it and it.facts and it.facts.tooltip and next(it.seenIn), e.itemID)
+        end
+        for _, l in ipairs(ns.LOADOUTS) do
+            local calc = dump.calculations["calc.decide." .. l.key]
+            assert(#calc.results == #entries and calc.inputs.context.mode == l.key, l.key)
+            for _, r in ipairs(calc.results) do assert(r.group and r.bag and r.slot, l.key .. " decides every item") end
+        end
+        local mine = ns.DecisionSnapshot()
+        local places = dump.calculations["calc.places"].results
+        assert(#places == #mine)
+        for i, e in ipairs(mine) do
+            assert(places[i].itemID == e.itemID and places[i].place == e.place and places[i].group == e.group,
+                "the export holds what the game shows")
+        end
+        local free, total = ns.FreeSlots()
+        local f = dump.calculations["calc.free"].results.bags
+        assert(f.free == free and f.total == total)
+        local worth = ns.Worth()
+        assert(dump.calculations["calc.money.after"].results.total == worth)
+
+        -- the prompts: where it is, the three titles, a separate branch, stop after failed attempts
+        local prompts = ns.DebugPrompts(dump)
+        assert(#prompts == 3 and prompts[1].title == "Check the calculations" and prompts[2].title == "Check and fix"
+            and prompts[3].title == "Fresh export ready")
+        for _, p in ipairs(prompts) do
+            assert(p.text:find(ns.DEBUG_FILE, 1, true) and p.text:find(ns.DEBUG_KEY, 1, true), p.key)
+        end
+        assert(prompts[2].text:find("calculation-fix", 1, true) and prompts[2].text:find("3 attempts", 1, true)
+            and prompts[2].text:find("stop and ask me", 1, true) and prompts[2].text:find("independently", 1, true))
+        assert(prompts[1].text:find("Report only", 1, true) and not prompts[1].text:find("branch", 1, true))
+
+        -- nothing missing: no question, straight to the export
+        local oldGaps = ns.DebugGaps
+        ns.DebugGaps = function() return {} end
+        popups = {}
+        local again = ns.DebugExport()
+        assert(again and #popups == 0 and not again.usedCurrentData and #again.gaps == 0)
+        ns.DebugGaps = oldGaps
+        assert(#calls == 0, "still only reads: " .. table.concat(calls, ", "))
+
+        -- the export window: Reload while it waits for the disk, Cancel only closes and keeps it
+        local win = _G.BagBuddyDebugExport
+        assert(win and win:IsShown(), "the export opens its window")
+        assert(win.reload:IsShown() and win.reload:GetText() == "Reload" and win.cancel:GetText() == "Cancel")
+        win.cancel:GetScript("OnClick")(win.cancel)
+        assert(not win:IsShown() and ns.db.debug == again and #calls == 0, "Cancel neither reloads nor forgets")
+        ns.ShowDebugExport()
+        win.reload:GetScript("OnClick")(win.reload)
+        assert(#calls == 1 and calls[1] == "reload", "only Reload asks for a reload")
+        calls = {}
+
+        -- the export read back at the next login: on disk, Close only
+        local made = up(ns.DebugExport, "madeThisSession")
+        local _, madeI = up(ns.DebugExport, "madeThisSession")
+        debug.setupvalue(ns.DebugExport, madeI, false)
+        local _, onDisk = ns.DebugLast()
+        assert(onDisk == "disk" and not ns.DebugLastText():find("reload", 1, true))
+        ns.ShowDebugExport()
+        assert(not win.reload:IsShown() and win.cancel:GetText() == "Close")
+        debug.setupvalue(ns.DebugExport, madeI, made)
+        win:Hide()
+
+        -- the tree (pure): folders from each entry's path; a folder holding one folder shares its row
+        local E = { { id = "a", title = "a", path = { "A", "B", "C" } }, { id = "b", title = "b", path = { "A", "D" } },
+            { id = "c", title = "c", path = { "E", "F", "G" } } }
+        local function Labels(rows)
+            local out = {}
+            for _, r in ipairs(rows) do table.insert(out, r.depth .. r.label) end
+            return table.concat(out, " ")
+        end
+        assert(Labels(ns.CalcTree(E, {}, true)) == "0A 0E/F/G", Labels(ns.CalcTree(E, {}, true)))
+        assert(Labels(ns.CalcTree(E, {}, false)) == "0A 0E")
+        local open = ns.CalcFolders(E)
+        assert(Labels(ns.CalcTree(E, open, true)) == "0A 1B/C 2a 1D 2b 0E/F/G 1c", Labels(ns.CalcTree(E, open, true)))
+        assert(Labels(ns.CalcTree(E, open, false)) == "0A 1B 2C 3a 1D 2b 0E 1F 2G 3c")
+        local expanded = { A = true, ["A/D"] = true }
+        local at = ns.CalcReveal(E, "c", expanded, true)
+        local rows = ns.CalcTree(E, expanded, true)
+        assert(rows[at].id == "c" and expanded.A and expanded["A/D"] and expanded["E/F/G"], "Locate opens, closes nothing")
+        assert(Labels(rows) == "0A 1B/C 1D 2b 0E/F/G 1c", Labels(rows))
+        assert(ns.CalcReveal(E, "nothing", expanded, true) == nil)
+        -- the real catalogue: every entry once in the open tree
+        local catalog = ns.DebugCatalog()
+        local seenIDs, leaves = {}, 0
+        for _, r in ipairs(ns.CalcTree(catalog, ns.CalcFolders(catalog), true)) do
+            if r.id then
+                assert(not seenIDs[r.id], r.id)
+                seenIDs[r.id], leaves = true, leaves + 1
+            end
+        end
+        assert(leaves == #catalog)
+
+        -- List calculations: a tab per entry, a data source it reads opens in a new tab, Locate and
+        -- Compact folders over the tree; worked out only when opened, nothing listened to while shut
+        local w = ns.OpenCalculations("calc.decide.quest")
+        assert(w and w:IsShown() and _G.BagBuddyCalculations == w, "the window opens")
+        local st = w.state
+        assert(#st.tabs == 1 and st.tabs[1].id == "calc.decide.quest" and st.active == 1 and st.tabs[1].result
+            and #st.tabs[1].result.rows > 0 and not st.tabs[1].result.error, "the calculation run as it is now")
+        ns.OpenCalculations("calc.decide.quest")
+        assert(#st.tabs == 1, "the same entry: its tab again")
+        local links = up(w.Render, "links")
+        local def = ns.DebugEntry("calc.decide.quest")
+        assert(links.frames[1] and links.frames[1].id == def.uses[1] and links.frames[1]:IsShown())
+        links.frames[1]:GetScript("OnClick")(links.frames[1])
+        assert(#st.tabs == 2 and st.tabs[2].id == def.uses[1] and st.active == 2, "a data source it reads: a new tab")
+        assert(st.tabs[2].result.data or st.tabs[2].result.rows, "the source's contents")
+        -- Compact folders off: the full tree; Locate opens what holds the open tab, closes nothing
+        local function Rows()
+            local list = {}
+            for _, row in ipairs(up(w.Render, "RenderTree") and up(up(w.Render, "RenderTree"), "treeRows").frames) do
+                if row:IsShown() then table.insert(list, row.node) end
+            end
+            return list
+        end
+        for k in pairs(st.expanded) do st.expanded[k] = nil end
+        st.expanded["Calculations"] = true
+        w.compact:SetChecked(false)
+        w.compact:GetScript("OnClick")(w.compact)
+        assert(st.compact == false)
+        local before = #Rows()
+        w:ShowTab(2)
+        w.locate:GetScript("OnClick")(w.locate)
+        local path = ns.DebugEntry(st.tabs[2].id).path
+        assert(st.expanded["Calculations"] and st.expanded[path[1]] and st.expanded[path[1] .. "/" .. path[2]],
+            "its folders open, the open ones stay open")
+        local found = false
+        for _, node in ipairs(Rows()) do if node.id == st.tabs[2].id then found = true end end
+        assert(found and #Rows() > before, "the entry is in sight")
+        -- every tab closed: the empty view; the window shut: no item events
+        w:CloseTab(2)
+        w:CloseTab(1)
+        assert(#st.tabs == 0 and st.active == nil)
+        assert(w.events.GET_ITEM_INFO_RECEIVED, "item names while open")
+        w:Hide()
+        assert(not w.events.GET_ITEM_INFO_RECEIVED, "nothing while shut")
+        assert(#calls == 0, "the window only reads: " .. table.concat(calls, ", "))
+
+        CreateFrame = oldCreate
+        _G.BagBuddyDebugExport, _G.BagBuddyCalculations = nil, nil
+        for _, fn in ipairs(restore) do fn() end
+        StaticPopup_Show = oldPopup
+        ns.db.debug = oldDebug
+    """)
+    print("ok: debug export and the List calculations window")
 
     # the amounts you set (the Settings tab's Packing section)
     ns.SetAmount("food", "quest", 3)
@@ -2945,6 +3279,12 @@ def main():
         for _, t in ipairs(up(ns.AddTabs, "TABS")) do assert(t.key ~= "packing", "no Packing tab in the Bag Buddy window") end
         local pages = up(up(up(ns.OpenSettings, "OpenPage"), "Create"), "PAGES")
         assert(pages.packing == nil, "the Settings window has no Packing page")
+        -- Developer Options at the bottom: the test toggle (off by default), the export, the last one, the list
+        local last = pages.settings.sections[#pages.settings.sections]
+        assert(last.title == "Developer Options" and table.concat(last.keys, ",") == "devOpenTogether,debugExport,debugLast,debugCalc")
+        assert(ns.DEFAULTS.devOpenTogether == false)
+        local settings = up(up(up(ns.OpenSettings, "OpenPage"), "Create"), "SETTINGS")
+        assert(settings.devOpenTogether.full and not settings.debugExport.full, "the export also next to another bag addon")
         for _, section in ipairs(pages.settings.sections) do
             for _, key in ipairs(section.keys) do
                 assert(key ~= "packFor" and key ~= "order" and not key:find("^amount:"), "no packing rows in Settings: " .. key)
@@ -3870,15 +4210,58 @@ def main():
         w.ClearAllPoints, w.SetPoint, w.border, ns.db.showWidget = oldClear, oldSet, oldBorder, oldShow
 
         -- every light from its own window: the bags open light only Bag Buddy's bag
+        -- (Bank Buddy's bag is a secure button that clicks nothing of the game's while Developer Options'
+        -- "open together" is off; Bank Buddy toggles after the click, on its release)
+        local function Click(b, between)
+            b.scripts.PreClick(b, "LeftButton", true)
+            b.scripts.PostClick(b, "LeftButton", true)
+            b.scripts.PreClick(b, "LeftButton", false)
+            if between then between() end
+            b.scripts.PostClick(b, "LeftButton", false)
+        end
+        assert(bank.template == "SecureActionButtonTemplate" and bank.attributes.useOnKeyDown == false)
+        assert(bank.parent == UIParent and bank.level == bag.level, "not in our bar (that would lock it in combat), level with Bag Buddy's")
+        assert(bank.attributes.type == nil and bank.attributes.clickbutton == nil, "off: it clicks nothing of the game's")
         assert(not bag.lit:IsShown() and not bank.lit:IsShown())
         ContainerFrameCombinedBags:Show()
         assert(bag.lit:IsShown() and not bank.lit:IsShown(), "opening the bags lights only the bag")
-        bank.scripts.OnClick(bank)
+        Click(bank)
         assert(BB_BANKSHOWN and bank.lit:IsShown() and bag.lit:IsShown())
         ContainerFrameCombinedBags:Hide()
         assert(not bag.lit:IsShown() and bank.lit:IsShown(), "closing the bags leaves Bank Buddy lit")
-        bank.scripts.OnClick(bank)
-        assert(not bank.lit:IsShown())
+        Click(bank)
+        assert(not bank.lit:IsShown() and not BB_BANKSHOWN)
+        assert(bank.attributes.type == nil, "still off")
+
+        -- (Developer Options) open together: with both shut its click opens the bags through the game's
+        -- secure click and Bank Buddy after it; with either open, Bank Buddy alone; never set in combat
+        local oldTogether, oldCombat = ns.db.devOpenTogether, InCombatLockdown
+        ns.db.devOpenTogether = true
+        ns.RefreshBankButton()
+        assert(bank.attributes.type == "click" and bank.attributes.clickbutton == MainMenuBarBackpackButton,
+            "both shut: the bags open too")
+        Click(bank, function() ContainerFrameCombinedBags:Show() end)
+        assert(BB_BANKSHOWN and ContainerFrameCombinedBags:IsShown(), "both open")
+        assert(bank.attributes.type == nil, "either open: Bank Buddy alone")
+        Click(bank)
+        assert(not BB_BANKSHOWN and ContainerFrameCombinedBags:IsShown(), "closing stays each window's own")
+        ContainerFrameCombinedBags:Hide()
+        assert(bank.attributes.type == "click")
+        -- a fight starts: until it ends Bank Buddy's bag opens only Bank Buddy (else, with the bags
+        -- opened in the fight, its click would close them)
+        events.scripts.OnEvent(events, "PLAYER_REGEN_DISABLED")
+        assert(bank.attributes.type == nil and bank.attributes.clickbutton == nil, "cleared as the fight starts")
+        InCombatLockdown = function() return true end
+        ContainerFrameCombinedBags:Show()
+        ContainerFrameCombinedBags:Hide()
+        assert(bank.attributes.type == nil, "nothing set in combat")
+        InCombatLockdown = oldCombat
+        events.scripts.OnEvent(events, "PLAYER_REGEN_ENABLED")
+        assert(bank.attributes.type == "click", "after the fight")
+        ns.db.devOpenTogether = false
+        ns.RefreshBankButton()
+        assert(bank.attributes.type == nil and bank.attributes.clickbutton == nil, "off again: nothing of the game's")
+        ns.db.devOpenTogether = oldTogether
 
         -- (owner, 0.1.383) the keyring on a bag slot row (the bag window's, Bank Buddy's): a click shows
         -- the keys (hidden at first), a key on the cursor goes in, lit while they show
@@ -3897,9 +4280,9 @@ def main():
 
         -- Edit Mode: the game's bar back to be moved, ours away; and away again after
         callbacks["EditMode.Enter"]()
-        assert(BagsBar:GetParent() == UIParent and not bar:IsShown() and not bag:IsShown())
+        assert(BagsBar:GetParent() == UIParent and not bar:IsShown() and not bag:IsShown() and not bank:IsShown())
         callbacks["EditMode.Exit"]()
-        assert(BagsBar:GetParent() ~= UIParent and bar:IsShown() and bag:IsShown())
+        assert(BagsBar:GetParent() ~= UIParent and bar:IsShown() and bag:IsShown() and bank:IsShown())
         -- the world map filling the screen hands the game's bar back to UIParent: away again
         assert(hooks.ContainerFrame_ClearFullScreenFrame, "hooked")
         BagsBar:SetParent(UIParent)
@@ -3981,6 +4364,17 @@ def main():
         ns.ToggleBankBuddy = function() toggled = toggled + 1 end
         BagBuddy_ToggleBankBuddy()
         assert(toggled == 1)
+        -- (Developer Options) open together: Shift-B clicks Bank Buddy's bag (which may open the bags too)
+        local oldButton, oldTogether = BagBuddyBankButton, ns.db.devOpenTogether
+        BagBuddyBankButton = {}
+        ns.db.devOpenTogether = true
+        Fire("UPDATE_BINDINGS")
+        assert(over["SHIFT-B"] == "CLICK BagBuddyBankButton" and over.B == "CLICK BagBuddyBagButton")
+        assert(saved["SHIFT-B"] == nil, "the saved bindings untouched")
+        ns.db.devOpenTogether = false
+        Fire("UPDATE_BINDINGS")
+        assert(over["SHIFT-B"] == "BAGBUDDY_BANKBUDDY", "off: Bank Buddy's command again")
+        BagBuddyBankButton, ns.db.devOpenTogether = oldButton, oldTogether
 
         GetBindingAction, GetBindingKey, GetBindingText, SetOverrideBinding, SetOverrideBindingClick,
             ClearOverrideBindings, InCombatLockdown, ns.Print, ns.db.keyNote, ns.ToggleBankBuddy = table.unpack(old, 1, 10)
@@ -6352,6 +6746,49 @@ def main():
         assert(refreshed == 1)
         local again = BB_NS.HostBankBuddy(view, 480)
         assert(again and refreshed == 1, "hosting again changes nothing")
+        -- (Developer Options) open together: the game's bag window stays on screen beside Bank Buddy,
+        -- and the bags opening open Bank Buddy a frame later; off, all as before
+        local hideBags = up(host, "HideGameBags")
+        local oldTogether, oldAfter, oldCombat = BB_NS.db.devOpenTogether, C_Timer.After, InCombatLockdown
+        local oldShowItems, oldShown, oldBagShown = BB_NS.ShowItems, BB_NS.BankBuddyShown, BB_NS.BagWindowShown
+        BB_NS.db.devOpenTogether = true
+        assert(BB_NS.OpenTogether())
+        hideBags(true)
+        assert(bags.parent == UIParent, "the bag window back while the option is on")
+        BB_NS.db.devOpenTogether = false
+        hideBags(true)
+        assert(bags.parent ~= UIParent, "off: out of sight again")
+        local later, opened = {}, {}
+        C_Timer.After = function(_, fn) table.insert(later, fn) end
+        BB_NS.ShowItems = function(key, which) table.insert(opened, which) end
+        BB_NS.BankBuddyShown = function() return false end
+        BB_NS.BagWindowShown = function() return true end
+        BB_NS.FollowBags()
+        assert(#later == 0, "off: the bags open alone")
+        BB_NS.db.devOpenTogether = true
+        BB_NS.FollowBags()
+        assert(#later == 1 and #opened == 0, "a frame later (after the click that opened the bags)")
+        later[1]()
+        assert(#opened == 1 and opened[1] == "char", "your bank as you last saw it, beside the bags")
+        later = {}
+        BB_NS.FollowBags()
+        InCombatLockdown = function() return true end
+        later[1]()
+        InCombatLockdown = oldCombat
+        BB_NS.BagWindowShown = function() return false end
+        BB_NS.FollowBags()
+        later[2]()
+        BB_NS.BagWindowShown = function() return true end
+        BB_NS.BankBuddyShown = function() return true end
+        BB_NS.FollowBags()
+        assert(#opened == 1 and #later == 2, "not in combat, not with the bags shut again, not when Bank Buddy is open")
+        BB_NS.BankBuddyShown = function() return false end
+        BB_NS.BankOpen = function() return true end
+        BB_NS.FollowBags()
+        assert(#later == 2, "at the bank the game opens both")
+        BB_NS.BankOpen = function() return false end
+        BB_NS.db.devOpenTogether, C_Timer.After = oldTogether, oldAfter
+        BB_NS.ShowItems, BB_NS.BankBuddyShown, BB_NS.BagWindowShown = oldShowItems, oldShown, oldBagShown
         -- the packing row: Sort Bags, no runs away from the bank
         local quest, sell = Rec({key = "quest", icon = Rec()}), Rec({key = "sell", icon = Rec()})
         function quest:Paint(on) self.checked = on end

@@ -21,6 +21,7 @@ local WAIT = 15 * 60      -- the server answers a full scan only this often
 local function Today()
     return math.floor((GetServerTime and GetServerTime() or time()) / 86400)
 end
+ns.AuctionToday = Today   -- (the day the prices are counted from: the debug export records it)
 
 ---------------------------------------------------------------------------
 -- The math (pure)
@@ -251,6 +252,9 @@ local cache, cacheMarket, cacheDay = {}, nil, nil
 -- buys, asked for under a silver, has no market. Real goods of that kind (coins, scourgestones) go
 -- for more
 local QUEST_CLASS, JOKE_BELOW = 12, 100
+-- (the debug export records the rules the prices were worked out by)
+ns.AUCTION_RULES = { keepDays = KEEP_DAYS, halfLife = HALF_LIFE, minListings = MIN_LISTINGS,
+    evidenceVersion = EVIDENCE_VERSION, jokeBelow = JOKE_BELOW, jokeClass = QUEST_CLASS }
 
 local function Joke(itemID, price)
     if price >= JOKE_BELOW then return false end

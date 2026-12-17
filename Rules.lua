@@ -1520,6 +1520,7 @@ function ns.RememberBank()
             local nxt = C_Bank and C_Bank.FetchNextPurchasableBankTabData
                 and C_Bank.FetchNextPurchasableBankTabData(store.type)
             ns.db.bankTabs[store.key] = { tabs = tabs, max = max, cost = nxt and nxt.tabCost }
+            ns.NoteSeen("bank", store.key)
         end
     end
 end
@@ -1557,6 +1558,7 @@ function ns.RememberBags()
     db.bags, db.bagTabs, db.chars = db.bags or {}, db.bagTabs or {}, db.chars or {}
     db.bags[key] = list
     db.bagTabs[key] = { tabs = tabs, max = (NUM_BAG_SLOTS or 4) + 1 }
+    ns.NoteSeen("bags", key)
     local _, class = UnitClass("player")
     -- (what you can mail them and what they can use: Send to, ns.SendTargets)
     local profs = {}
@@ -1898,19 +1900,26 @@ local function ScanProfession()
     local key = ns.CharKey()
     ns.db.profMats[key] = ns.db.profMats[key] or {}
     ns.db.profMats[key][name] = set
+    ns.NoteSeen("professions", key, name)
     ns.Fire("rulesChanged")
 end
 
 -- has every profession you have that uses materials been looked at once?
-function ns.ProfessionsScanned()
-    local scanned = ns.db.profMats[ns.CharKey()] or {}
+-- the professions you have that use materials and whose window was never looked at: their names
+function ns.ProfessionsUnscanned()
+    local scanned, list = ns.db.profMats[ns.CharKey()] or {}, {}
     for id, p in pairs(ns.Professions()) do
         if id ~= PROF.FISHING and id ~= PROF.HERBALISM and id ~= PROF.MINING and id ~= PROF.SKINNING
             and not scanned[p.name] then
-            return false
+            table.insert(list, p.name or tostring(id))
         end
     end
-    return true
+    table.sort(list)
+    return list
+end
+
+function ns.ProfessionsScanned()
+    return #ns.ProfessionsUnscanned() == 0
 end
 
 ---------------------------------------------------------------------------

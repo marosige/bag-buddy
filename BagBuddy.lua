@@ -29,6 +29,7 @@ ns.DEFAULTS = {
     bagStart = "topleft",       -- where the combined bag starts: "topleft" (Bag Buddy) or "game" (bottom right)
     wantFree = 10,              -- Clean Up lists your cheapest things until this many bag slots would be free
     minimapAngle = 215,         -- where the minimap button sits, in degrees
+    devOpenTogether = false,    -- (Developer Options) Bag Buddy and Bank Buddy open together, for testing
 }
 
 -- Forever detection (Blizzard's "Camelot" client)
@@ -163,7 +164,25 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
+
+-- when something was last read from the game (db.seen[what][key] = time()): the debug export says
+-- how fresh each saved thing is. what: "bags", "bank" (key: a character or "warband"), "professions"
+-- (key: a character, sub: the profession)
+function ns.NoteSeen(what, key, sub)
+    local db = ns.db
+    if not (db and what and key) then return end
+    db.seen = db.seen or {}
+    db.seen[what] = db.seen[what] or {}
+    local now = time and time() or nil
+    if sub then
+        local t = type(db.seen[what][key]) == "table" and db.seen[what][key] or {}
+        t[sub] = now
+        db.seen[what][key] = t
+    else
+        db.seen[what][key] = now
+    end
+end
 
 local function InitDB()
     BagBuddyDB = BagBuddyDB or {}
@@ -204,7 +223,7 @@ local HELP = {
     { "/bab forgetparked", "forget parked stack tracking after checking both banks; moves nothing" },
     { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
     { "/bab why <item>", "what Bag Buddy knows about a quest item" },
-    { "/bab debug", "save a snapshot of your items for finding a bug (then /reload)" },
+    { "/bab debug", "export Bag Buddy's data and calculations for checking (then /reload)" },
 }
 
 SLASH_BAGBUDDY1 = "/bab"
@@ -239,7 +258,7 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.SetLoadoutMode(ns.NextLoadout())
         ns.Print("loadout: " .. ns.LoadoutLabel() .. ".")
     elseif cmd == "debug" then
-        ns.DebugDump()
+        ns.DebugExport()
     elseif cmd == "why" then
         ns.ExplainItem(rest)
     elseif cmd == "" then

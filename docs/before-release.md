@@ -393,7 +393,7 @@ character there. Forever gives an empty realm name, so the ruleset falls back to
 (PvE, PvP, ...).
 
 To check: on two characters on two different rulesets, type `/bab debug`, then `/reload`. The
-`debug.character` part of `SavedVariables/BagBuddy.lua` holds `auctionKey`, `realm`,
+`debug.sources["source.character"].data.character` part of `SavedVariables/BagBuddy.lua` holds `auctionKey`, `realm`,
 `normalizedRealm`, `gameMode`, `gameModeRecord` and `foreverPreset`. Whichever of these differs
 between the two characters is the one to key the scans by.
 
@@ -416,10 +416,30 @@ keepers). Go through all of them with the same items and check they agree:
 | "After selling" money | Money.lua | bags + open bank, else remembered bank |
 | The widget | Widget.lua `State` | bags + open bank, else remembered bank |
 | The remembered bank view | BankView.lua | bags + remembered bank |
-| `/bab debug` | Debug.lua | bags + open bank, else remembered bank, every loadout |
+| Debug export, List calculations | Debug.lua | bags + open bank, else remembered bank (`ns.DecisionEntries`), every loadout |
 | The vendor's Sell button and list | Merchant.lua `ns.EvaluateCarried` | bags + open bank, else remembered bank |
 | Make Room, Clean Up's room list, the loot swap | MakeRoom.lua `ns.FindRoom` | bags + open bank, else remembered bank |
 
 The last two decided without the bank until 0.1.349 (the vendor kept the bandage the tooltip said to
 sell). Also check: the loadout (`ns.Context(mode)`) is the same everywhere, and the
 open bank's verdicts match the remembered bank's after a `/reload`.
+
+## 6. Developer Options (0.1.384)
+- Settings ends with Developer Options. "Open both windows together" is off: B, Shift-B and both
+  bar buttons open each window alone, as before.
+- Turn it on. With both shut: B opens the bags and Bank Buddy (your bank as last seen) beside them;
+  Shift-B and Bank Buddy's bar button open both too. The game's bag window stays on screen beside
+  Bank Buddy. Closing one leaves the other open. At the bank: the game's bank, Bank Buddy and the
+  bags all show. In combat Bank Buddy's button and Shift-B open Bank Buddy alone, never closing
+  bags you opened in the fight; after the fight both open together again. With your own key for
+  Bank Buddy (Key Bindings > AddOns) that key opens Bank Buddy alone.
+- Debug export with something missing (no auction scan, a profession not read): the warning lists
+  it with the step that helps. "I'll update the data" closes it, nothing exported; "Use current data"
+  exports and the window says it used the data as it was.
+- The export window: "not on disk yet", the file and `BagBuddyDB.debug`, three prompts that copy
+  with Ctrl/Cmd+C. Cancel closes it and the Last export row stays ("on disk after a reload or
+  logout"); Show opens it again. Reload reloads; afterwards the row says "on disk" and the file
+  holds the export. Nothing moved, sold, mailed or deleted, no auction house request.
+- List calculations: the tree, a click opens a tab, "Reads" opens a data source in a new tab, Locate
+  reveals the open tab's entry without closing other folders, "Compact folders" off shows the full
+  tree, Refresh works it out again, item rows show the item's tooltip. Nothing runs while it is shut.

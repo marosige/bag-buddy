@@ -54,6 +54,15 @@ local SETTINGS = {
         about = function() return "Drag its title to move it, at the bank or away; Reset puts it back" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
+    devOpenTogether = { full = true, label = "Open both windows together",
+        about = function() return "For testing: Bag Buddy and Bank Buddy open and stay open side by side" end },
+    debugExport = { label = "Debug export",
+        about = function() return "Your saved data and Bag Buddy's calculations, kept on this computer to check" end },
+    debugLast = { label = "Last export",
+        when = function() return ns.DebugLast and ns.DebugLast() ~= nil end,
+        about = function() return ns.DebugLastText and ns.DebugLastText() or "" end },
+    debugCalc = { label = "List calculations",
+        about = function() return "What Bag Buddy works out, from what, and why" end },
 }
 for _, group in ipairs(AMOUNT_GROUPS) do
     SETTINGS["amount:" .. group] = { full = true, label = ns.GROUP[group].label, amount = group }
@@ -69,6 +78,7 @@ local PAGES = {
         { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
         { title = "Windows", keys = { "bagPoint", "bankPoint" } },
         { title = "Other", keys = { "showMinimapButton", "farewell" } },
+        { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" } },
     } },
 }
 
@@ -104,6 +114,10 @@ local ICONS = {
     showBagFree = { "Interface\\AddOns\\BagBuddy\\backpack.tga" },
     showBankFree = { "Interface\\AddOns\\BagBuddy\\bankbuddy.tga" },
     freeStyle = { "Interface\\Icons\\INV_Misc_Bag_08" },
+    devOpenTogether = { "Interface\\AddOns\\BagBuddy\\bankbuddy.tga" },
+    debugExport = { "Interface\\Icons\\INV_Misc_Note_06", "Interface\\Icons\\INV_Misc_Note_01" },
+    debugLast = { "Interface\\Icons\\INV_Misc_Note_01" },
+    debugCalc = { "Interface\\Icons\\INV_Misc_Book_09", "Interface\\Icons\\INV_Misc_Note_01" },
 }
 for group, icon in pairs(GROUP_ICON) do ICONS["amount:" .. group] = { "Interface\\Icons\\" .. icon } end
 
@@ -496,6 +510,15 @@ local function Create(page)
                 Add(row, BagStartDropdown(row))
             elseif key == "freeStyle" then
                 Add(row, FreeStyleDropdown(row))
+            elseif key == "debugExport" or key == "debugLast" or key == "debugCalc" then
+                local labels = { debugExport = "Export", debugLast = "Show", debugCalc = "Open" }
+                local button = ns.UI.Button(row, labels[key], 120, 22)
+                button:SetScript("OnClick", function()
+                    if key == "debugExport" then ns.DebugExport()
+                    elseif key == "debugLast" then ns.ShowDebugExport()
+                    else ns.OpenCalculations() end
+                end)
+                row:Control(button)
             elseif key == "bagPoint" or key == "bankPoint" then
                 local reset = ns.UI.Button(row, _G.RESET or "Reset", 120, 22)
                 reset:SetScript("OnClick", function(self)
@@ -534,6 +557,9 @@ local function Create(page)
         Pending()
     end)
     ns.On("rulesChanged", function()
+        if f:IsShown() then Pending() end
+    end)
+    ns.On("debugExport", function()
         if f:IsShown() then Pending() end
     end)
     Pending()

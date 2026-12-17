@@ -327,6 +327,24 @@ be confirmed, and rechecks the destination, exact stack and current rules before
 Measure large-bag sorting speed, CPU cost, consistent decisions across views, and UI proportions.
 Use bounded work and event-driven updates; do not trade safety for speed.
 
+## Developer Options (owner, 0.1.384: to make debugging easier)
+At the bottom of Settings, for testing and bug reports; nothing in them changes how Bag Buddy plays.
+- **Open both windows together**: off by default. On, Bag Buddy's bags and Bank Buddy open together
+  and stay on screen side by side (at the bank and with the saved bank), as far as the game allows:
+  the bags open only through the game's own secure click, never in combat, and each window still
+  closes on its own. Off, everything opens as it always did.
+- **Debug export**: a button. It puts into the saved variables all of Bag Buddy's saved data, every
+  item it knows of, every kept auction scan day, and each calculation's real inputs and results as
+  tables, with where each came from, how fresh it is and what is not in it. It only reads: nothing
+  moves, sells, mails or deletes, no auction house request. When something the calculations use is
+  missing or old, a warning says what and the step that helps; "Use current data" exports anyway
+  (and the export says so), "I'll update the data" goes back to the game. The game writes the file
+  only on a reload or logout: the window says so, with Reload and Cancel (Cancel keeps it for later).
+  Copyable prompts ask whoever checks it to work the results out again independently and, for a fix,
+  to work on a separate branch and stop after a few failed attempts. Bag Buddy runs no AI itself.
+- **List calculations**: a reader like a code editor: a folder tree of calculations and data sources,
+  tabs with what each reads, the rule it follows and its result, worked out when opened.
+
 ## The player's UI is theirs
 Bag Buddy never changes a game setting by itself. It asks with a widget quest ("turn off the game's
 auto sell"), and a click there sets it, at the player's request. Every such change is saved with the

@@ -202,6 +202,69 @@ function UI.CopyBox(parent, width, hint)
     return box
 end
 
+-- (the debug export) a block of text to copy, in an inset with the game's thin scroll bar: read only,
+-- a click selects all of it for Ctrl+C (Cmd+C), "Copied" once you did. It keeps the keyboard only
+-- while the mouse is over it. box:SetCopyText(text)
+function UI.CopyText(parent, width, height)
+    local ok, holder = pcall(CreateFrame, "Frame", nil, parent, "InsetFrameTemplate")
+    if not ok or not holder then holder = CreateFrame("Frame", nil, parent) end
+    holder:SetSize(width, height)
+    local scroll = UI.Scroll(holder, width - 34)
+    scroll:SetPoint("TOPLEFT", 8, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 18)
+    local box = CreateFrame("EditBox", nil, scroll)
+    box:SetMultiLine(true)
+    box:SetAutoFocus(false)
+    box:SetFontObject("GameFontHighlightSmall")
+    box:SetWidth(width - 34)
+    box:SetHeight(height)
+    scroll:SetScrollChild(box)
+    scroll.content = box
+    holder.box, holder.text = box, ""
+    local mac = IsMacClient and IsMacClient()
+    local hint = holder:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hint:SetPoint("BOTTOMRIGHT", -8, 5)
+    local function Hint(copied)
+        hint:SetText(copied and "|cff40c040Copied|r" or ((mac and "Cmd+C" or "Ctrl+C") .. " to copy"))
+    end
+    Hint(false)
+    local function Select()
+        box:SetFocus()
+        box:HighlightText()
+    end
+    box:SetScript("OnTextChanged", function(self, byUser)
+        if byUser and self:GetText() ~= holder.text then
+            self:SetText(holder.text)
+            self:HighlightText()
+        end
+    end)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnMouseUp", Select)
+    box:HookScript("OnKeyDown", function(_, key)
+        local held = (mac and IsMetaKeyDown and IsMetaKeyDown()) or (IsControlKeyDown and IsControlKeyDown())
+        if key == "C" and held then
+            Hint(true)
+            local text = holder.text
+            C_Timer.After(1.5, function() if holder.text == text then Hint(false) end end)
+        end
+    end)
+    holder:EnableMouse(true)
+    holder:SetScript("OnMouseUp", Select)
+    local function Release()
+        if not holder:IsMouseOver() then box:ClearFocus() end
+    end
+    box:SetScript("OnLeave", Release)
+    holder:SetScript("OnLeave", Release)
+    holder:HookScript("OnHide", function() box:ClearFocus() end)
+    function holder:SetCopyText(text)
+        self.text = text or ""
+        box:SetText(self.text)
+        box:SetCursorPosition(0)
+        Hint(false)
+    end
+    return holder
+end
+
 ---------------------------------------------------------------------------
 -- The window and its bands
 ---------------------------------------------------------------------------

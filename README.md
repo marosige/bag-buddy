@@ -49,7 +49,7 @@ Made for **World of Warcraft: Forever**. Where it is going: [docs/vision.md](doc
 | `/bab options` | open the settings |
 | `/bab sort [bank]` | sort the bags (or the open bank) |
 | `/bab pack` | at the bank: Pack Bags |
-| `/bab debug` | save a snapshot of your items for a bug report; `/reload` writes it into the saved variables file |
+| `/bab debug` | prepare a debug export (as Settings > Developer Options > Debug export); `/reload` writes it into the saved variables file |
 | `/bab sellrun` | at the bank: a sell run |
 | `/bab mode` | switch to the next loadout |
 | `/bab why <item>` | what Bag Buddy knows about a quest item |
