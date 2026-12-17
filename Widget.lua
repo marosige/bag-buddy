@@ -1089,12 +1089,14 @@ local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do"
 -- (owner, 0.1.361: the "+N" corner took the amounts' room) no handle: the mouse on the bar opens it,
 -- growing up from the bar in a short animation, and shrinking back when the mouse leaves
 local PAD, STEP_INDENT = 6, 26
--- (owner, 0.1.392: half as fast as 0.1.391's 0.15) seconds from the bar's size to the whole list, or back
-local ANIM = 0.3
+-- (owner, 0.1.393: half as fast again as 0.1.392's 0.3, which was half as fast as 0.1.391's 0.15)
+-- seconds from the bar's size to the whole list, or back
+local ANIM = 0.6
 -- (owner, 0.1.391: "very instant and jumps") the list waits for the pointer to rest on the bar before
--- it grows, and for it to be gone a while before it shrinks, so passing over the bar changes nothing.
+-- it grows, and for it to be gone a while before it shrinks, so passing over the bar changes nothing
+-- (owner, 0.1.393: a slower movement, half the wait before it starts: 0.35 and 0.6 s before).
 -- (owner, 0.1.392) a pointer that leaves while it is still growing turns it round after TURN_DELAY
-local OPEN_DELAY, LEAVE_DELAY, TURN_DELAY = 0.35, 0.6, 0.05
+local OPEN_DELAY, LEAVE_DELAY, TURN_DELAY = 0.175, 0.3, 0.05
 local treeScroll, treeOpen
 -- how open the list is: 0 = the bar's size, 1 = all of it. It moves at one speed either way along one
 -- curve, so a leave (or a return) halfway turns it round from where it is, at the speed it had

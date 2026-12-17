@@ -314,12 +314,12 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   bag and covers them (no slot edge shows), with Bag Buddy's and Bank Buddy's bags beside it, the bar's frame round all of it and the dividers at its ends whole. Drag a bag onto it:
   the list must not open, and the bag goes to the slot under the pointer (an equipped bag with
   items is swapped as on Bank Buddy's slots). Turn the widget off: the bag slots show again.
-- Move the mouse onto the widget bar (no handle) and leave it resting there: after about a third of
-  a second the list grows upward over the bar in a slow animation (about 0.3 s), without a jump, covering the bar so no task shows twice, opaque and above the action
+- Move the mouse onto the widget bar (no handle) and leave it resting there: after about a fifth of
+  a second the list grows upward over the bar in a slow animation (about 0.6 s), without a jump, covering the bar so no task shows twice, opaque and above the action
   bars (no key label shows through). Every task is one line with its amount in a column of its own,
   its steps grey under it; nothing wraps or overlaps, and it stays on the screen. Sweep the pointer
   across the bar and away: nothing opens. Open it, then move the pointer off and back
-  within half a second: it stays open; keep it off for a second: it shrinks. Move the pointer off
+  within a quarter of a second: it stays open; keep it off for a second: it shrinks (slowly, over about 0.6 s). Move the pointer off
   while it is still growing: it must turn round at once from where it is, at the same speed, and
   turn round again if you move back in while it shrinks. Move in and out
   quickly several times: it must end in the state the pointer is in (open over it, shrunk back
