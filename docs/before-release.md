@@ -513,8 +513,9 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
   `/reload` does not load new pictures); (4) AFK 4, the keyring's blue light (0.1.403); (5) AFK 5,
   a bank bag lights its places (0.1.404); (6) AFK 6, the tooltip's missing auction price (0.1.405:
-  scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406). Each is its own
-  commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
+  kinds' header banner (0.1.407). Each is its own commit, so a topic you do not like can be taken
+  out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -655,3 +656,17 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the rows follow its width. The panel's Defaults button resets nothing of ours (the page has no
   defaults); tell me if it shows an error. Not verified in game: all of it, the page's size and
   place inside the panel, opening the options in combat and the export window in front of them.
+- **AFK 8 - the kinds' header is a banner that fades out under it (0.1.407, on `main`; waiting for your
+  test).** `/reload`, nothing else needed (no new picture). Your words: the header's background is
+  good, make it a banner: "fade down from the top and so disappear, under the header". The framed card
+  at the top of an open kind is gone: the kind's colour (the same dark tint and light as before) now
+  hangs from the top edge, is strongest there and fades out down the line (linear, over the header's
+  own height), gone at its bottom edge, with a 1 px line along the top. Test: open Bank Buddy (at the
+  bank, or the saved view away from it) and click the right-hand tabs in turn, Carry, Bank, Send,
+  Keep, Sell and Packing. Each page's top: no box, no side or bottom edge, the colour (teal, sand,
+  rose, silver, gold, gold) strongest at the top and gone before the first list's header; the name,
+  the line, the + and the eye are readable and still work; the list header under it ("Other" ...) is
+  not tinted. Then the Home tab (the first one): its rows are as before, ribbons
+  running into the tabs (I left them alone: they already hang off the tabs; say if you want the same
+  fade there). Tell me what to change: how fast it fades, how strong the top is, the thin line on
+  top. Not verified in game: all of it; the strength is my reading of the old card's top.

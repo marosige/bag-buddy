@@ -7637,6 +7637,86 @@ def main():
     """)
     print("ok: list editor ownership, stale dialogs, links and redraw work")
 
+    # (0.1.407) a kind's header at the top of its page: a banner that hangs from the top edge and fades out
+    lua.execute("""
+        local ns = BB_NS
+        local function up(fn, wanted)
+            for i = 1, 80 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local Card = up(up(up(ns.RefreshPockets, "Refresh"), "Layout"), "Card")
+        local oldCreate, oldColor = CreateFrame, CreateColor
+        local made = 0
+        CreateFrame = function() made = made + 1 return {} end
+        CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+        local function Texture()
+            local t = { points = {} }
+            function t:SetPoint(point, rel, relPoint) table.insert(self.points, { point = point, rel = rel, relPoint = relPoint }) end
+            function t:SetHeight(h) self.h = h end
+            function t:SetColorTexture(r, g, b, a) self.solid = { r = r, g = g, b = b, a = a } end
+            function t:SetGradient(direction, low, high) self.gradient = { direction = direction, low = low, high = high } end
+            return t
+        end
+        local intro = { textures = {} }
+        function intro:CreateTexture(_, layer)
+            local t = Texture()
+            t.layer = layer
+            table.insert(self.textures, t)
+            return t
+        end
+        local window = { intro = intro }
+        local teal, rose = { 0.2, 0.85, 0.8 }, { 1, 0.45, 0.7 }
+        local function Pieces()
+            local fades, line = {}, nil
+            for _, t in ipairs(intro.textures) do
+                if t.gradient then table.insert(fades, t) else line = t end
+            end
+            return fades, line
+        end
+        local function Edge(t, point, rel)
+            for _, p in ipairs(t.points) do
+                if p.point == point then return p.rel == intro and p.relPoint == rel end
+            end
+            return false
+        end
+
+        Card(window, teal)
+        assert(made == 0, "a banner of textures: no framed card, no frame at all")
+        assert(#intro.textures == 3, "a tint, a light and a line along the top")
+        local fades, line = Pieces()
+        assert(#fades == 2, "the tint and the light both fade")
+        for _, t in ipairs(fades) do
+            assert(t.gradient.direction == "VERTICAL", "they fade down the header, not across it")
+            assert(t.gradient.low.a == 0, "gone at the bottom, under the header")
+            assert(t.gradient.high.a > 0.2, "strongest at the top edge")
+            assert(Edge(t, "TOPLEFT", "TOPLEFT") and Edge(t, "BOTTOMRIGHT", "BOTTOMRIGHT"),
+                "from the header's top edge to its bottom edge")
+        end
+        local light = fades[2].gradient.high
+        assert(light.r == teal[1] and light.g == teal[2] and light.b == teal[3], "the light is the kind's colour")
+        local tint = fades[1].gradient.high
+        assert(tint.r < light.r * 0.2 and tint.g < light.g * 0.2 and tint.b < light.b * 0.2, "the tint is a dark one of it")
+        assert(line.h == 1 and line.solid.a >= 0.5 and line.solid.r == teal[1], "a line along the top in the colour")
+        assert(Edge(line, "TOPLEFT", "TOPLEFT") and Edge(line, "TOPRIGHT", "TOPRIGHT"), "the line is the header's top edge")
+
+        Card(window, rose)
+        assert(#intro.textures == 3 and made == 0, "another kind paints the same pieces again")
+        assert(fades[2].gradient.high.r == rose[1] and fades[2].gradient.high.g == rose[2] and line.solid.b == rose[3],
+            "in its own colour")
+
+        -- an engine with no gradients: the colours stay, flat and faint
+        CreateColor = nil
+        Card(window, teal)
+        assert(fades[1].solid and fades[2].solid and fades[2].solid.a > 0 and fades[2].solid.a < 0.28,
+            "without gradients a flat, fainter wash")
+        CreateFrame, CreateColor = oldCreate, oldColor
+    """)
+    print("ok: a kind's header is a banner that fades out under it")
+
     lua.execute("""
         local ns = BB_NS
         local oldMenu, oldPopup, oldAfter, oldFacts, oldGroup, oldInstant, oldPick, oldFire =

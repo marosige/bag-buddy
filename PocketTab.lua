@@ -1123,51 +1123,28 @@ end
 -- a ribbon on a frame (owner, 0.1.280): clear on the left, the colour towards the right (the tab), a
 -- line above and below; a = how strong at the right end
 local GOLD = { 1, 0.82, 0 }
-local function Band(tex, c, a, from)
+local function Band(tex, c, a)
     if tex.SetGradient and CreateColor then
         tex:SetColorTexture(1, 1, 1, 1)
-        tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], from or 0), CreateColor(c[1], c[2], c[3], a))
+        tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
     else
         tex:SetColorTexture(c[1], c[2], c[3], a / 2)
     end
 end
--- box (owner, 0.1.287: the open kind's line at the top): framed all round, faint on the left too.
--- parts:Paint(c) colours it again
-local function Ribbon(frame, c, box)
+local function Ribbon(frame, c)
     local r = frame:CreateTexture(nil, "BACKGROUND")
     r:SetPoint("TOPLEFT", 0, -3)
     r:SetPoint("BOTTOMRIGHT", 0, 3)
-    local parts = { r }
     local lines = {}
     for _, side in ipairs({ "TOP", "BOTTOM" }) do
         local line = frame:CreateTexture(nil, "BORDER")
         line:SetHeight(1)
         line:SetPoint(side .. "LEFT", r, side .. "LEFT")
         line:SetPoint(side .. "RIGHT", r, side .. "RIGHT")
-        table.insert(parts, line)
         table.insert(lines, line)
     end
-    local ends = {}
-    if box then
-        for _, side in ipairs({ "LEFT", "RIGHT" }) do
-            local line = frame:CreateTexture(nil, "BORDER")
-            line:SetWidth(1)
-            line:SetPoint("TOP" .. side, r, "TOP" .. side)
-            line:SetPoint("BOTTOM" .. side, r, "BOTTOM" .. side)
-            table.insert(parts, line)
-            table.insert(ends, line)
-        end
-    end
-    function parts.Paint(c)
-        Band(r, c, 0.3, box and 0.1 or 0)
-        for _, line in ipairs(lines) do Band(line, c, 0.9, box and 0.5 or 0) end
-        if ends[1] then
-            ends[1]:SetColorTexture(c[1], c[2], c[3], 0.5)
-            ends[2]:SetColorTexture(c[1], c[2], c[3], 0.9)
-        end
-    end
-    parts.Paint(c)
-    return parts
+    Band(r, c, 0.3)
+    for _, line in ipairs(lines) do Band(line, c, 0.9) end
 end
 
 -- The home screen (owner, 0.1.252: when no kind is open): what pockets are, each kind with a line
@@ -1284,39 +1261,39 @@ local function Home(window)
     if window.intro.new then window.intro.new:Hide() end
 end
 
--- (owner, 0.1.287-288) at the top, a card in the colour with the line inside: the game's tooltip
--- frame, its border and a light from the top in the colour (else a framed ribbon)
+-- (owner, 0.1.287-288 a framed card; 0.1.407 a banner) at the top, the kind's colour hangs from the
+-- top edge and fades out down the line, gone under it: a dark tint and a light in the colour that
+-- are strongest at the top, and a line along the top. No frame.
+local function Fade(tex, r, g, b, top)
+    if tex.SetGradient and CreateColor then
+        tex:SetColorTexture(1, 1, 1, 1)
+        tex:SetGradient("VERTICAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, top))
+    else
+        tex:SetColorTexture(r, g, b, top / 2)
+    end
+end
+
 local function Card(window, c)
     local intro = window.intro
-    if intro.card == nil then
-        local ok, card = pcall(CreateFrame, "Frame", nil, intro, "TooltipBackdropTemplate")
-        if ok and card and card.NineSlice then
-            card:SetPoint("TOPLEFT", -2, 0)
-            card:SetPoint("BOTTOMRIGHT", 2, 2)
-            card:SetFrameLevel(math.max(0, intro:GetFrameLevel() - 1))
-            card.shine = card:CreateTexture(nil, "ARTWORK")
-            card.shine:SetPoint("TOPLEFT", 4, -4)
-            card.shine:SetPoint("BOTTOMRIGHT", -4, 4)
-            intro.card = card
-        else
-            intro.card = false
-            intro.box = Ribbon(intro, c, true)
+    local banner = intro.banner
+    if not banner then
+        banner = {
+            tint = intro:CreateTexture(nil, "BACKGROUND"),
+            shine = intro:CreateTexture(nil, "BORDER"),
+            top = intro:CreateTexture(nil, "BORDER"),
+        }
+        for _, tex in ipairs({ banner.tint, banner.shine }) do
+            tex:SetPoint("TOPLEFT", intro, "TOPLEFT", 0, 0)
+            tex:SetPoint("BOTTOMRIGHT", intro, "BOTTOMRIGHT", 0, 0)
         end
+        banner.top:SetHeight(1)
+        banner.top:SetPoint("TOPLEFT", intro, "TOPLEFT", 0, 0)
+        banner.top:SetPoint("TOPRIGHT", intro, "TOPRIGHT", 0, 0)
+        intro.banner = banner
     end
-    if intro.card then
-        local card = intro.card
-        if card.NineSlice.SetCenterColor then card.NineSlice:SetCenterColor(c[1] * 0.12, c[2] * 0.12, c[3] * 0.12, 0.95) end
-        if card.NineSlice.SetBorderColor then card.NineSlice:SetBorderColor(c[1], c[2], c[3], 1) end
-        if card.shine.SetGradient and CreateColor then
-            card.shine:SetColorTexture(1, 1, 1, 1)
-            card.shine:SetGradient("VERTICAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], 0.28))
-        else
-            card.shine:SetColorTexture(c[1], c[2], c[3], 0.12)
-        end
-        card:Show()
-    else
-        intro.box.Paint(c)
-    end
+    Fade(banner.tint, c[1] * 0.12, c[2] * 0.12, c[3] * 0.12, 0.95)
+    Fade(banner.shine, c[1], c[2], c[3], 0.28)
+    banner.top:SetColorTexture(c[1], c[2], c[3], 0.9)
 end
 
 -- Packing (0.1.376): the intro in gold, then the page; no eye, no new list
