@@ -237,20 +237,26 @@ mouse has been away for a moment (about a third of a second, with a small pointe
 back in time keeps it open, and a list already showing stays at once). The movement is one curve at one
 speed both ways: a pointer that leaves while the list is still growing turns it round at once from where it
 is, and one that returns while it shrinks turns it round again, with no jump in between. As the quest
-tracker's (owner, 0.1.395), a click on the open list itself (not on a task line) keeps it open: it stays
-when the pointer leaves, wears a small pin at its top right corner and can be dragged where you want it;
-a click on it again lets it go, and it closes when the pointer is off it. Whether it is kept and where it
-stands are saved (Settings > Windows > To-do list has Reset, which puts it back over the bar). After a
+tracker's (owner, 0.1.395), a click on the open list keeps it open (owner, 0.1.398: anywhere on it, a
+task line or step too): it stays when the pointer leaves, wears a small pin at its top right corner and can
+be dragged where you want it (by any line too); a click on it again lets it go. Whether it is kept and where
+it stands are saved (Settings > Windows > To-do list has Reset, which puts it back over the bar). Once
+moved, it stands at its place and comes and goes by fading (a quarter of a second in, an eighth out), not by
+growing out of the bar; a click on the bar lets a kept list go and the next one brings it up there again.
+A list with no place of its own, or one that was only peeked at, grows over the bar and closes when the
+pointer is off it. After a
 Dungeons & Raids pack the pointer alone does not open the list (it would jump up over a tooltip); a click
 on the bar opens it. The open list is opaque, above the action bars,
-one line per task or step, as wide as its longest line and kept on the screen; its lines take the
-clicks. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.
+one line per task or step, as wide as its longest line and kept on the screen. It has no tooltips
+(owner, 0.1.398), and nothing in it is a click of its own except the finished quest items' Throw away (it
+opens Clean Up and deletes nothing) and Bag Buddy's own requests for a game setting (below: a click is the
+player's yes); a click on any other line is the list's. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.
 Amounts belong only where something is sold: a vendor's or the auction's line, the auction step of
 a bank-then-sell run. The run is named by what is to be sold (owner, 0.1.397): "Pack for Selling"
-when a vendor and the auction house are both needed (the steps: the bank, a vendor, the auction
-house, the bank again), "Pack for Vendor" or "Pack for Auction" when only one is. On the narrow bar
+when a vendor and the auction house are both needed (the steps: the bank, Vendor sell, Auction
+sell, the bank again), "Pack for Vendor" or "Pack for Auction" when only one is. On the narrow bar
 a run's line says what its selling steps bring (owner, MVP list); the open list keeps that amount
-on the steps only. In town with a bank, a run's own packing ("Pack
+on the steps only, and a step's amount loses its copper only where the list is too narrow for all of it. In town with a bank, a run's own packing ("Pack
 for Selling", Sending) replaces the plain "pack your bags", so the to-do never asks for two packs.
 Beside the backpack sits Bank Buddy's bag in a slot of its own, the backpack's size and frame, lit
 while Bank Buddy is open.

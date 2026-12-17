@@ -3714,6 +3714,20 @@ def main():
     assert tasks(free=0, sell=3, bank=5, here=("bank",)) == [("bank", "red")]
     assert tasks(free=3, bank=5) == [("bank", "orange")]
     assert tasks(free=3, bank=5, at="bank") == [("room", "orange")]
+    # (owner, 0.1.398: "nothing clickable but Throw away") on the open list only the finished quest items'
+    # Throw away (it opens Clean Up) and Bag Buddy's requests for a game setting take the mouse
+    def clickable(**kw):
+        st = dict(free=20, sell=0, sellAH=0, bank=0, discard=0, send=lua.table(), scanWanted=True, here=lua.table())
+        st.update(kw)
+        return {t.key: bool(ns.WidgetClickable(t)) for t in ns.WidgetTasks(lua.table_from(st)).values()}
+    assert clickable(free=2, discard=2) == {"discard": True}, "Throw away opens Clean Up"
+    assert clickable(free=3, bank=5, at="bank") == {"room": False}, "Make room is not clickable"
+    assert clickable(free=3, bank=5) == {"bank": False}
+    assert clickable(sell=12, discard=1) == {"discard": True, "sell": False}
+    ask = lua.table_from({"key": "ignore:0", "text": "Let Bag Buddy sort your Backpack", "tip": "x",
+                          "act": lua.eval("function() end")})
+    assert clickable(asks=lua.table_from([ask]), sell=12, scanAge=3600) == {"sell": False, "ignore:0": True}, \
+        "a request for a game setting is answered by its click"
     assert tasks(free=2, discard=2) == [("discard", "orange")]
     assert tasks(free=2, sellAH=4, here=("auction",), scanAge=3600) == [("auction", "orange")]
     assert tasks(sellAH=4, here=("auction",), scanAge=3600, ahMood="low") == [("auction", "grey")]
@@ -3752,7 +3766,7 @@ def main():
         tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
     assert list(ns.WidgetSteps(lua.table(key="sellrun")).values()) == [
-        "At the bank: pack for Selling", "At the auction house: sell the items",
+        "At the bank: pack for Selling", "Auction sell",
         "At the bank: pack your bags again"]
     assert list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[2] == "Review it and press Send"
     assert len(ns.WidgetSteps(lua.table(key="send:Ann", place="mail"))) == 0
@@ -3789,8 +3803,9 @@ def main():
         assert(not list[1].tip:find("[Gg]et") and ns.WidgetMoney(list[1], true) == 0, "the open list: not on the pack line")
         -- (0.1.397) a vendor and the auction house both: one run, bank, pack, vendor, auction
         local steps = ns.WidgetSteps(list[1])
-        assert(#steps == 4 and steps[1] == "At the bank: pack for Selling" and steps[2] == "At a vendor: sell the items"
-            and steps[3] == "At the auction house: sell the items" and steps[4] == "At the bank: pack your bags again")
+        -- (0.1.398: "Vendor sell / Auction sell, just that, so it fits") the selling steps by their short names
+        assert(#steps == 4 and steps[1] == "At the bank: pack for Selling" and steps[2] == "Vendor sell"
+            and steps[3] == "Auction sell" and steps[4] == "At the bank: pack your bags again")
         assert(list[1].stepMoney[2] == 500 and list[1].stepMoney[3] == 9000, "each step holds what it may bring")
         assert(ns.WidgetMoney(list[1]) == 9500, "the bar's line says what the vendor and the auction would bring")
         assert(not byKey.sell, "the carried vendor items are in the run, not a line of their own")
@@ -3812,7 +3827,7 @@ def main():
             discard=0, send={}, here={bank=true, vendor=true}, scanAge=3600})
         assert(#vend == 1 and vend[1].text == "Pack for Vendor: 12 items" and vend[1].short == "Pack for Vendor: 12", vend[1].text)
         steps = ns.WidgetSteps(vend[1])
-        assert(#steps == 3 and steps[1] == "At the bank: pack for Vendor" and steps[2] == "At a vendor: sell the items"
+        assert(#steps == 3 and steps[1] == "At the bank: pack for Vendor" and steps[2] == "Vendor sell"
             and vend[1].stepMoney[2] == 3000 and ns.WidgetMoney(vend[1]) == 3000)
         assert(ns.WidgetFit(vend[1], 5, function(t) return #t end) == "Pack", "a very narrow bar says Pack")
         -- away from the bank: bank first, then where it sells
@@ -3832,7 +3847,7 @@ def main():
         list = ns.WidgetTasks({free=20, sell=0, sellAH=1, bank=0, bankAH=30, discard=0, send={}, here={},
             scanAge=3600, bankAHMoney=7000, sellAHMoney=100})
         assert(list[1].key == "sellrun" and list[1].text == "Bank, then auction: 31 items" and list[1].stepMoney[2] == 7100)
-        assert(#ns.WidgetSteps(list[1]) == 3 and ns.WidgetSteps(list[1])[2] == "At the auction house: sell the items")
+        assert(#ns.WidgetSteps(list[1]) == 3 and ns.WidgetSteps(list[1])[2] == "Auction sell")
         assert(ns.WidgetMoney(list[1]) == 7100 and ns.WidgetMoney(list[1], true) == 0)
         assert(ns.WidgetSmallCoins(12345) == "1|TInterface\\\\MoneyFrame\\\\UI-GoldIcon:10:10:1:0|t 23|TInterface\\\\MoneyFrame\\\\UI-SilverIcon:10:10:1:0|t")
         assert(ns.WidgetSmallCoins(0) == "" and ns.WidgetSmallCoins(nil) == "")
@@ -4291,10 +4306,60 @@ def main():
         assert(tree.scripts.OnUpdate and st.h ~= full, "it moves, it does not jump")
         Step(1)
         assert(tree.scripts.OnUpdate == nil)
+        -- (owner, 0.1.398: "Vendor sell / Auction sell, just that, so it fits ... leave the copper off if it
+        -- fits better that way") a step's amount is written whole while it fits the list beside its step,
+        -- and without its copper when it would not; what it is worth is never changed. (Every character
+        -- measures 5 px, a coin icon 10 px.)
+        assert(ns.WidgetCoinsShort(14071) == ns.Money(14000) and ns.WidgetCoinsShort(4071) == ns.Money(4000)
+            and ns.WidgetCoinsShort(10071) == ns.Money(10000) and ns.WidgetCoinsShort(14000) == ns.Money(14000),
+            "the copper goes while there is silver or gold")
+        assert(ns.WidgetCoinsShort(71) == ns.Money(71) and ns.WidgetCoinsShort(0) == ns.Money(0), "a few coppers stay")
+        local tasksBefore = ns.WidgetTasks
+        ns.WidgetTasks = function()
+            return { { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items",
+                steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "At the bank: pack your bags again" },
+                stepMoney = { [2] = 14071, [3] = 13084 } } }
+        end
+        local rightBefore = rawget(widget, "GetRight")
+        widget.GetRight = function() return 216 end
+        ns.RefreshWidget()
+        -- (the mock's frames hand back themselves for every font string: these are real ones, that note
+        -- their text and measure it)
+        local content = tree.scroll.content
+        content.CreateFontString = function()
+            local fs = {}
+            fs.SetText = function(self, text) self.written = text end
+            fs.GetUnboundedStringWidth = function(self) return #((self.written or ""):gsub("|T.-|t", "ii")) * 5 end
+            return setmetatable(fs, { __index = function() return function() return fs end end })
+        end
+        for i = #tree.steps, 1, -1 do tree.steps[i], tree.stepValues[i] = nil, nil end
+        ns.RefreshWidget()
+        Step(1)
+        assert(tree.steps[2].written == "2. Vendor sell" and tree.steps[3].written == "3. Auction sell", "the short names on the steps")
+        assert(tree.stepValues[2].written == ns.Money(14071) and tree.stepValues[3].written == ns.Money(13084),
+            "room enough: the amounts whole")
+        widget.GetRight = function() return 176 end
+        ns.RefreshWidget()
+        Step(1)
+        assert(tree.stepValues[2].written == ns.Money(14000) and tree.stepValues[3].written == ns.Money(13000),
+            "a narrower list: the amounts without their copper")
+        assert(tree.stepValues[2].copper == 14071 and tree.stepValues[3].copper == 13084, "what they are worth is the same")
+        widget.GetRight = function() return 216 end
+        ns.RefreshWidget()
+        Step(1)
+        assert(tree.stepValues[2].written == ns.Money(14071), "wide again: whole again")
+        widget.GetRight = rightBefore
+        content.CreateFontString = nil
+        for i = #tree.steps, 1, -1 do tree.steps[i], tree.stepValues[i] = nil, nil end
+        ns.WidgetTasks = tasksBefore
+        ns.RefreshWidget()
+        Step(1)
         -- (owner, 0.1.395) a click on the open list keeps it and a drag moves it, as the quest tracker's;
         -- a click on the bar opens it; after a dungeon or raid pack the pointer opens nothing
         local char = ns.CharKey()
         local oldPacked, oldPinned, oldPoint = ns.db.packedFor, ns.db.widgetPinned, ns.db.widgetPoint
+        local oldTip, tipCalls = GameTooltip, 0
+        GameTooltip = setmetatable({}, { __index = function() return function() tipCalls = tipCalls + 1 end end })
         local function Close()
             tree.scripts.OnLeave(tree)
             RunTimers(0.5)
@@ -4345,7 +4410,7 @@ def main():
         assert(started == 1, "a list that is not kept is not dragged")
         RunTimers(0.5)
         Step(1)
-        assert(not st.shown, "let go: it closes when the pointer is off it")
+        assert(not st.shown, "let go at the place you left it: it fades out and is gone")
         -- kept and moved, it comes back where it was
         local at
         tree.SetPoint = function(_, ...) at = { ... } end
@@ -4358,6 +4423,190 @@ def main():
         ns.db.widgetPinned = false
         Close()
         assert(not st.shown)
+        -- (owner, 0.1.398: "no tooltip on the open list, there is the point, and nothing clickable but Throw
+        -- away") a line with nothing to do of its own takes no mouse: a click on it is the list's (it keeps
+        -- the list or lets it go) and a drag on it moves a kept list. The finished quest items' Throw away
+        -- opens Clean Up and does not touch the pin; Bag Buddy's requests for a game setting keep their
+        -- click (it is the player's yes) and their right-click. No line shows a tooltip.
+        local acted, declined, opened = 0, 0, {}
+        local realTasks, realOpen = ns.WidgetTasks, ns.OpenWindow
+        ns.WidgetTasks = function()
+            return {
+                { key = "bank", colour = "green", text = "At the bank: pack your bags", tip = "x" },
+                { key = "ignore:0", colour = "yellow", text = "Let Bag Buddy sort your Backpack", tip = "y",
+                    act = function() acted = acted + 1 end, decline = function() declined = declined + 1 end },
+                { key = "discard", colour = "yellow", open = "cleanup", text = "Throw away 2 finished quest items", tip = "z" },
+            }
+        end
+        ns.OpenWindow = function(tab) opened[#opened + 1] = tab end
+        ns.db.widgetPinned, ns.db.widgetPoint = false, nil
+        widget.scripts.OnEnter(widget)
+        RunTimers(0.4)
+        ns.RefreshWidget()
+        if tree.scripts.OnUpdate then Step(1) end
+        local info, action, window = tree.rows[1], tree.rows[2], tree.rows[3]
+        assert(info.task.key == "bank" and action.task.key == "ignore:0" and window.task.key == "discard", "three lines")
+        for _, line in ipairs({ info, action, window }) do
+            line.EnableMouse = function(self, on) self.mouseOn = on end
+        end
+        ns.RefreshWidget()
+        assert(info.mouseOn == false, "a line with nothing to do takes no mouse: its click is the list's")
+        assert(action.mouseOn == true and window.mouseOn == true, "Throw away and a request for a game setting take it")
+        local function Press(line, button)
+            line.scripts.OnMouseDown(line, button or "LeftButton")
+            if line.scripts.OnMouseUp then line.scripts.OnMouseUp(line, button or "LeftButton") end
+            line.scripts.OnClick(line, button or "LeftButton")
+        end
+        Press(action)
+        assert(acted == 1 and ns.db.widgetPinned == false, "a request for a game setting is done by its click, which does not also keep the list")
+        Press(action, "RightButton")
+        assert(declined == 1 and acted == 1 and ns.db.widgetPinned == false, "right-click leaves it as it is, as before")
+        Press(window)
+        assert(#opened == 1 and opened[1] == "cleanup" and ns.db.widgetPinned == false, "Throw away opens the window, and nothing else")
+        Click(tree.scroll)
+        assert(ns.db.widgetPinned == true, "a click on a line with nothing to do reaches the list: it keeps it")
+        Click(tree.scroll)
+        assert(ns.db.widgetPinned == false, "and a click again lets it go")
+        for _, line in ipairs({ info, action, window }) do
+            line.scripts.OnEnter(line)
+            line.scripts.OnLeave(line)
+        end
+        assert(tipCalls == 0, "no line of the open list shows a tooltip")
+        -- a drag that starts on a line that takes the mouse moves a kept list and is not that line's click
+        Click(tree.scroll)
+        assert(ns.db.widgetPinned == true)
+        local grabbed = 0
+        tree.StartMoving = function() grabbed = grabbed + 1 end
+        tree.GetLeft, tree.GetTop = function() return 120 end, function() return 340 end
+        for _, line in ipairs({ action, window }) do
+            line.scripts.OnMouseDown(line, "LeftButton")
+            line.scripts.OnDragStart(line)
+            line.scripts.OnDragStop(line)
+            line.scripts.OnClick(line, "LeftButton")
+        end
+        assert(grabbed == 2, "a kept list is dragged by the lines that take the mouse")
+        assert(acted == 1 and #opened == 1 and ns.db.widgetPinned == true, "a drag is neither a click on the line nor on the list")
+        assert(ns.db.widgetPoint and ns.db.widgetPoint.x == 120 and ns.db.widgetPoint.y == 340, "where it was put is remembered")
+        -- (owner, 0.1.398) kept at a place of its own, it comes and goes by fading, not by growing and
+        -- shrinking out of a bar that is somewhere else
+        local alpha = 1
+        tree.SetAlpha = function(_, a) alpha = a end
+        local standing = st.h
+        Click(tree.scroll)
+        assert(ns.db.widgetPinned == false, "a click on a line (the list's own) lets a kept list go")
+        Step(0.125)
+        assert(st.shown and Near(alpha, 0.5) and Near(st.h, standing), "at its place it fades out where it stands, it does not shrink")
+        Step(0.2)
+        assert(not st.shown and tree.scripts.OnUpdate == nil and alpha == 1, "and is gone")
+        assert(ns.db.widgetPoint.x == 120, "where it stood is remembered")
+        -- the pointer alone still opens the usual list over the bar, a place remembered or not
+        ns.db.widgetPoint = { x = 300, y = 500 }
+        at = nil
+        widget.scripts.OnEnter(widget)
+        RunTimers(0.2)
+        assert(st.shown and at[1] == "BOTTOMRIGHT", "the pointer's list opens over the bar, with a place remembered")
+        Step(0.1)
+        assert(alpha == 1 and tree.scripts.OnUpdate, "and it grows, it does not fade")
+        Step(1)
+        local over = st.h
+        -- a click on it keeps it, where you left it: it fades out over the bar and comes up there
+        Click(tree)
+        assert(ns.db.widgetPinned == true, "a click keeps it")
+        assert(st.shown and at[1] == "BOTTOMRIGHT" and alpha == 1, "it starts to fade out over the bar")
+        Step(0.06)
+        assert(Near(alpha, 0.5) and at[1] == "BOTTOMRIGHT", "fading out over the bar")
+        Step(0.1)
+        assert(st.shown and at[1] == "TOPLEFT" and at[4] == 300 and at[5] == 500 and alpha == 0,
+            "and it comes up where you left it, out of nothing")
+        assert(Near(st.h, over), "whole at once, it does not grow there")
+        Step(0.125)
+        assert(Near(alpha, 0.5) and st.shown, "fading in")
+        Step(0.2)
+        assert(alpha == 1 and tree.scripts.OnUpdate == nil and ns.db.widgetPinned == true, "it stands there")
+        -- a click lets it go: it fades out where it stands
+        Click(tree)
+        assert(ns.db.widgetPinned == false, "a click lets it go")
+        Step(0.125)
+        assert(st.shown and Near(alpha, 0.5) and Near(st.h, over), "it fades out where it stands")
+        Step(0.2)
+        assert(not st.shown and tree.scripts.OnUpdate == nil and alpha == 1, "and is gone")
+        assert(ns.db.widgetPoint.x == 300 and ns.db.widgetPoint.y == 500, "its place is remembered")
+        -- a click on the bar brings it up there again, kept
+        at = nil
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        assert(ns.db.widgetPinned == true and st.shown and at[1] == "TOPLEFT" and at[4] == 300 and alpha == 0,
+            "a click on the bar brings it up where it was last, kept")
+        Step(0.5)
+        assert(alpha == 1 and tree.scripts.OnUpdate == nil)
+        -- (owner, 0.1.398: "a click on the bar's collapsed widget makes the kept one disappear too, toggle")
+        -- while the kept list stands at its place the bar's click lets it go, fading out where it stands,
+        -- and the next click brings it up again at that place
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        assert(ns.db.widgetPinned == false and st.shown, "a click on the bar lets a kept list go")
+        Step(0.125)
+        assert(Near(alpha, 0.5) and Near(st.h, over), "it fades out where it stands")
+        Step(0.2)
+        assert(not st.shown and tree.scripts.OnUpdate == nil and alpha == 1, "and is gone")
+        assert(ns.db.widgetPoint.x == 300 and ns.db.widgetPoint.y == 500, "its place is remembered")
+        at = nil
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        assert(ns.db.widgetPinned == true and st.shown and at[1] == "TOPLEFT" and at[4] == 300 and at[5] == 500 and alpha == 0,
+            "the next click on the bar brings it up again where it was, kept, fading in")
+        Step(0.5)
+        assert(alpha == 1 and tree.scripts.OnUpdate == nil and ns.db.widgetPinned == true)
+        -- a click on the bar while it fades out turns it round: back in from where it is
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        Step(0.125)
+        assert(Near(alpha, 0.5))
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        assert(ns.db.widgetPinned == true)
+        Step(0.0625)
+        assert(Near(alpha, 0.75), "a click on the bar while it fades out turns it round from where it is")
+        Step(0.5)
+        assert(alpha == 1 and st.shown and tree.scripts.OnUpdate == nil and ns.db.widgetPinned == true)
+        -- let go and kept again on its way out: it turns round from where it is
+        Click(tree)
+        Step(0.125)
+        assert(Near(alpha, 0.5))
+        Click(tree)
+        assert(ns.db.widgetPinned == true)
+        Step(0.0625)
+        assert(Near(alpha, 0.75), "it turns round from where it is")
+        Step(0.5)
+        assert(alpha == 1 and st.shown and tree.scripts.OnUpdate == nil)
+        -- the pointer does not bring back a list that is being let go
+        Click(tree)
+        Step(0.05)
+        tree.scripts.OnEnter(tree)
+        widget.scripts.OnEnter(widget)
+        RunTimers(0.5)
+        Step(0.5)
+        assert(not st.shown and tree.scripts.OnUpdate == nil, "it goes, whatever the pointer does meanwhile")
+        -- with no place of its own it is as before: over the bar, let go when the pointer is off it
+        ns.db.widgetPoint = nil
+        widget.scripts.OnLeave(widget)
+        at = nil
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        assert(st.shown and at[1] == "BOTTOMRIGHT" and ns.db.widgetPinned == false, "a click on the bar opens it over the bar")
+        Step(1)
+        Click(tree)
+        assert(ns.db.widgetPinned == true and at[1] == "BOTTOMRIGHT" and alpha == 1, "kept over the bar, no fading")
+        Click(tree)
+        assert(ns.db.widgetPinned == false and st.shown and alpha == 1, "let go over the bar: it waits for the pointer to leave")
+        Close()
+        assert(not st.shown)
+        -- after a reload a kept list comes up where it was; Reset puts it back over the bar
+        ns.db.widgetPoint, ns.db.widgetPinned = { x = 300, y = 500 }, true
+        at = nil
+        ns.RefreshWidget()
+        assert(st.shown and at[1] == "TOPLEFT" and alpha == 0, "after a reload a kept list comes up where it was, fading in")
+        Step(1)
+        ns.ResetWidgetPosition()
+        assert(ns.db.widgetPoint == nil and at[1] == "BOTTOMRIGHT" and alpha == 1 and st.shown, "Reset puts it back over the bar")
+        ns.db.widgetPinned = false
+        Close()
+        assert(not st.shown)
+        ns.WidgetTasks, ns.OpenWindow, GameTooltip, tree.SetAlpha = realTasks, realOpen, oldTip, nil
         tree.SetPoint, tree.StartMoving, tree.GetLeft, tree.GetTop = nil, nil, nil, nil
         ns.db.packedFor, ns.db.widgetPinned, ns.db.widgetPoint = oldPacked, oldPinned, oldPoint
         widget.GetWidth, widget.GetHeight = nil, nil

@@ -323,18 +323,29 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   while it is still growing: it must turn round at once from where it is, at the same speed, and
   turn round again if you move back in while it shrinks. Move in and out
   quickly several times: it must end in the state the pointer is in (open over it, shrunk back
-  after leaving with the small tolerance), never stuck half open. (0.1.395) Click the open list's
-  empty area, not a task line: a small pin shows at its top right and it stays open when the pointer
-  leaves; drag it somewhere else (it must stay on the screen and keep its place after a `/reload`);
-  click it again: the pin goes and it closes once the pointer is off it. A drag must not toggle it.
-  With Dungeons & Raids as the loadout you last packed (Bank Buddy's Pack Bags) the pointer alone must open
-  nothing; a click on the bar opens the list, which closes again when you leave it. Settings >
-  Windows > To-do list > Reset puts a moved list back over the bar. Click a line in the open list: it
-  does what the bar's line did. Check that Sending is pink and a bank-to-auction task shows its steps
+  after leaving with the small tolerance), never stuck half open. (0.1.395, 0.1.398) Click the open
+  list anywhere, a task line or a step included: a small pin shows at its top right and it stays open
+  when the pointer leaves; drag it somewhere else, by a line too (it must stay on the screen and keep
+  its place after a `/reload`); click it again: the pin goes. A drag must not toggle it. Once moved it
+  stands at its place and comes and goes by fading, not by growing out of the bar: click it and it
+  fades out where it stands (about an eighth of a second to a quarter); click the shut widget on the
+  bar and it fades in again at that place, kept; click the bar once more and it fades out again; a
+  click on the bar while it fades out turns it round. Hover the bar while it is gone: the list still
+  peeks over the bar, and a click on it brings it to its place. With no place of its own (after
+  Reset) it opens over the bar as before. No tooltip shows anywhere on the open list. A click on a
+  line does nothing of its own, except the finished quest items' "Throw away N finished quest items": it
+  opens the Clean Up window, deletes nothing and does not touch the pin; Bag Buddy's requests for a
+  game setting ("Let Bag Buddy sort your ...", "Put back ...", "Use the combined backpack") still act
+  on a click and leave things alone on a right click. A click on any other line keeps the list or
+  lets it go. With Dungeons & Raids as the loadout you last packed (Bank Buddy's Pack Bags) the pointer
+  alone must open nothing; a click on the bar opens the list, which closes again when you leave it.
+  Settings > Windows > To-do list > Reset puts a moved list back over the bar. Check that Sending is pink and a bank-to-auction task shows its steps
   without selling or moving anything; its selling steps show the money, the "Pack for Selling" line
   in the open list none; on the shut bar the "Pack for Selling" line shows that amount, small. In a capital with banked auction items, the list must not also say "At the bank: pack your
   bags". With long recipient names, large prices and many tasks, scroll through the list. On the
-  closed bar the two lines' small amounts must fit, including copper.
+  closed bar the two lines' small amounts must fit, including copper. In the "Pack for Selling" list
+  the steps read "Vendor sell" and "Auction sell" and their amounts fit beside them; a narrower list
+  (the game menu moved nearer) may drop an amount's copper, never its gold or silver.
 - Bag Buddy's bag bar (0.1.367) where the game's bag bar was: none of the game's bar shows or takes a
   click, with the to-do on and off. Bag Buddy's bag opens and closes the bags (also Shift-click for
   all bags, and the B key); an item dropped on it goes into the backpack; the free count follows the
@@ -496,7 +507,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   complete until they are closed; do not call them so.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
-  list opens, click an empty spot of it (between lines, not on one): the small pin appears and the
+  list opens, click it anywhere (0.1.398: a line or an empty spot): the small pin appears and the
   list stays when you move away. Drag it elsewhere, `/reload`: it is still open, where you left it.
   Click it again: the pin goes and it closes when you move off. Then pack Dungeons & Raids: the
   pointer alone opens nothing, a click on the bar opens it. Settings > Windows > To-do list > Reset
@@ -530,3 +541,21 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   auction house an auction-only run is not. With auction prices down the auction part is grey
   ("Pack for Auction") and the vendor line stands on its own. Not part of this: the amount missing
   from the shut bar's "Pack for Selling" line (the next item of the list).
+- **AFK 1, round two - the widget list: no tooltips, no clicks, a place of its own, a fade (0.1.398, on
+  `main`; waiting for your test).** `/reload`, nothing else needed. Test, in this order: (1) rest the
+  pointer on the widget until the list opens and hover its lines: no tooltip at all. (2) Click a line's
+  text, a step, the empty spots: each keeps the list (the pin) or lets it go; drag it by a line to move
+  it. (3) With "Throw away N finished quest items" showing: a click opens Clean Up, and the pin does
+  not change; nothing is deleted. (4) With one of Bag Buddy's game-setting requests showing (Let Bag
+  Buddy sort / fill your bag): it still acts on a click, a right click leaves it. Your decision here:
+  you said nothing but Throw away is clickable; these ask your yes before changing a game setting
+  (docs/vision.md "The player's UI is theirs"), so I kept them clickable and their tooltip is gone. If
+  you want them plain too, they would have to be answered somewhere else. (5) "Bags full: make room" no
+  longer opens Clean Up. (6) Move the kept list, then click it: it fades out where it stands; click the
+  shut widget on the bar: it fades in at that place, kept; click the bar again: it fades out; click
+  it twice quickly while it fades: it turns round. `/reload`: it comes up at its place, fading in.
+  Settings > Windows > To-do list > Reset: back over the bar. (7) Bank some vendor and auction
+  items and stand in a capital: the steps read "Vendor sell" and "Auction sell" with their amounts,
+  nothing cut off. If an amount does not fit it loses its copper. Not changed: step 4, "At the bank:
+  pack your bags again", is still cut where the list is narrow (it is not an amount, you named only
+  the two sell steps); say if it should be shorter too.

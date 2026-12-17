@@ -41,10 +41,19 @@ local function TaskColour(task)
     return task.colour
 end
 
+-- (pure; owner, 0.1.398: "nothing clickable but Throw away") whether a line of the open list takes the
+-- mouse: only a task that has something to do of its own, the finished quest items' Throw away (it
+-- opens Clean Up; nothing is deleted by it) and Bag Buddy's requests for a game setting (a click is
+-- the player's yes, docs/vision.md "The player's UI is theirs"). Every other line is the list's own:
+-- a click on it keeps the list or lets it go, a drag on it moves a kept list
+function ns.WidgetClickable(task)
+    return task.act ~= nil or task.open ~= nil or task.decline ~= nil
+end
+
 function ns.WidgetSteps(task)
     if task.steps then return task.steps end
     if task.key == "sellrun" then
-        return { "At the bank: pack for Selling", "At the auction house: sell the items",
+        return { "At the bank: pack for Selling", "Auction sell",
             "At the bank: pack your bags again" }
     end
     if task.key:match("^send:") and task.place == "bank" then
@@ -105,6 +114,15 @@ ns.WidgetCoins = Coins
 local function FullCoins(copper)
     if not copper or copper <= 0 then return "" end
     return "  |cffffffff" .. ns.Money(copper) .. "|r"
+end
+
+-- (pure; owner, 0.1.398: "leave the copper off if it fits better that way") the amount for a line
+-- that is too narrow for all of it: without its copper while there is silver or gold to show. What
+-- the amount is, is never changed: this is only how it is written
+function ns.WidgetCoinsShort(copper)
+    copper = math.floor(copper or 0)
+    if copper >= 100 then copper = copper - copper % 100 end
+    return ns.Money(copper)
 end
 
 -- (owner, 0.1.361: the bar showed no amounts) the bar's own: small, the two largest coins
@@ -209,9 +227,9 @@ function ns.WidgetTasks(s)
         for _, w in ipairs(ways) do
             if w.place and here[w.place] then pick = w break end
         end
-        pick = pick or ways[1] or { key = "room", open = "cleanup",
+        pick = pick or ways[1] or { key = "room",
             text = full and "Bags full: make room" or "Make room: few free slots",
-            tip = "Nothing is clearly spare. Click to see what Clean Up would let go." }
+            tip = "Nothing is clearly spare. Clean Up shows what it would let go." }
         pick.colour = full and "red" or "orange"
         Add(pick)
     else
@@ -240,12 +258,14 @@ function ns.WidgetTasks(s)
             local kind = wantVendor and wantAH and "Selling" or wantVendor and "Vendor" or "Auction"
             local to = wantVendor and wantAH and "vendor and auction" or wantVendor and "vendor" or "auction"
             local steps, stepMoney = { "At the bank: pack for " .. kind }, {}
+            -- (owner, 0.1.398: "Vendor sell / Auction sell, just that, so it fits") short, so a step and its
+            -- amount fit the narrow list
             if wantVendor then
-                table.insert(steps, "At a vendor: sell the items")
+                table.insert(steps, "Vendor sell")
                 stepMoney[#steps] = (s.sellMoney or 0) + (s.bankSellMoney or 0)
             end
             if wantAH then
-                table.insert(steps, "At the auction house: sell the items")
+                table.insert(steps, "Auction sell")
                 stepMoney[#steps] = (s.sellAHMoney or 0) + (s.bankAHMoney or 0)
             end
             table.insert(steps, "At the bank: pack your bags again")
@@ -642,26 +662,21 @@ local LINE_H, WIDTH = 16, 240
 local SHOWN = 2   -- lines that fit in the bar
 local VALUE_GAP = 6   -- between a line's text and its amount
 
--- (owner, 0.1.316: the lines got smaller and smaller) the tooltip's lines keep the font another
--- tooltip left on them: every line after the title in the tooltip's own
-local function EvenLines()
-    local font = _G.GameTooltipText
-    if not font then return end
-    for i = 2, (tonumber((GameTooltip:NumLines())) or 0) do
-        local line = _G["GameTooltipTextLeft" .. i]
-        if line and line.SetFontObject then line:SetFontObject(font) end
-    end
-end
-
 local widget, bankButton, lines = nil, nil, {}
 local Tiles   -- (below)
+-- (owner, 0.1.398) a drag that began on the open list or on one of its lines is not also a click: set
+-- when it starts, cleared at every press
+local listDragged = false
 
 local function Width(fs)
     local unbounded = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
     return tonumber(unbounded) or tonumber((fs:GetStringWidth())) or 0
 end
 
--- a task's line: the bar's and the open list's, the same clicks and tooltip
+-- a task's line: the bar's and the open list's. (owner, 0.1.398: "no tooltip on the open list, there
+-- is the point, and nothing clickable but Throw away") no tooltip at all; a line of the open list
+-- takes the mouse only when it has something to do of its own (ns.WidgetClickable) and lights up
+-- under the pointer then; the others take none, so a click or a drag on them is the list's
 local function TaskButton(parent)
     local b = CreateFrame("Button", nil, parent)
     b:SetHeight(LINE_H)
@@ -680,27 +695,14 @@ local function TaskButton(parent)
     b.text:SetJustifyH("LEFT")
     b.text:SetWordWrap(false)
     b:SetScript("OnEnter", function(self)
-        if not self.task then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(self.task.text .. FullCoins(self.money), Colour(TaskColour(self.task)))
-        GameTooltip:AddLine(self.task.tip, 1, 1, 1, true)
-        for k, step in ipairs(ns.WidgetSteps(self.task)) do
-            local copper = self.task.stepMoney and self.task.stepMoney[k]
-            if copper and copper > 0 then
-                GameTooltip:AddDoubleLine(step, ns.Money(copper), 0.8, 0.8, 0.8, 1, 1, 1)
-            end
-        end
-        EvenLines()
-        GameTooltip:Show()
-        self.text:SetTextColor(1, 1, 1)
+        if self.task then self.text:SetTextColor(1, 1, 1) end
     end)
     b:SetScript("OnLeave", function(self)
-        GameTooltip:Hide()
         if self.task then self.text:SetTextColor(Colour(TaskColour(self.task))) end
     end)
     b:SetScript("OnClick", function(self, mouse)
         local t = self.task
-        if not t then return end
+        if not t or listDragged then return end
         -- (owner, 0.1.332) Bag Buddy's requests: a click does it, right-click leaves it as it is
         if mouse == "RightButton" then
             if t.decline then t.decline() ns.RefreshWidget() end
@@ -708,7 +710,6 @@ local function TaskButton(parent)
         end
         if t.act then
             t.act()
-            GameTooltip:Hide()
             ns.RefreshWidget()
         elseif t.open then
             ns.OpenWindow(t.open)
@@ -1126,6 +1127,15 @@ local treeScroll, treeOpen
 local openness = 0
 local fullW, fullH = 0, 0   -- the size when open, as shown now
 local wantW, wantH = 0, 0   -- and as the tasks want it now (the shown one glides to it)
+-- (owner, 0.1.398) a list you have moved stands where you left it, away from the bar, and there it
+-- comes and goes by fading: growing and shrinking out of a bar that is somewhere else looks wrong.
+-- away: it is anchored at its own place; shade: its opacity now, shadeTo: where that is going,
+-- shadeTime: seconds from none to all; afterFade: what comes next once it has faded out (a list that
+-- was over the bar and is on its way to its place)
+local FADE, FADE_OUT = 0.25, 0.12
+local away = false
+local shade, shadeTo, shadeTime = 1, 1, FADE
+local afterFade
 
 -- lays the open list out for its tasks; returns the size it wants
 local function RefreshTree(tasks)
@@ -1138,6 +1148,10 @@ local function RefreshTree(tasks)
     local barW = tonumber((widget:GetWidth())) or WIDTH
     local barH = tonumber((widget:GetHeight())) or LINE_H
     local rows, steps, stepValues = tree.rows, tree.steps, tree.stepValues
+    local room = math.max(100, right - 16)
+    if bar and bar.widgetRoom then room = math.min(room, bar.widgetRoom) end
+    -- the widest a line may be: the list's own padding and border come off the room
+    local lineMax = room - PAD - 4 - 4
     local widest = 0
     for i, task in ipairs(tasks) do
         local b = rows[i]
@@ -1147,6 +1161,7 @@ local function RefreshTree(tasks)
             rows[i] = b
         end
         SetTask(b, task, tasks, false)
+        b:EnableMouse(ns.WidgetClickable(task))
         b.text:SetText(task.text)
         widest = math.max(widest, 14 + Width(b.text) + VALUE_GAP + (b.money > 0 and Width(b.value) or 0))
     end
@@ -1173,13 +1188,15 @@ local function RefreshTree(tasks)
             local copper = task.stepMoney and task.stepMoney[k] or 0
             local value = stepValues[n]
             value:SetText(copper > 0 and ns.Money(copper) or "")
+            -- (owner, 0.1.398) only where the amount would not fit with its step: without its copper
+            if copper > 0 and STEP_INDENT + Width(fs) + VALUE_GAP + Width(value) > lineMax then
+                value:SetText(ns.WidgetCoinsShort(copper))
+            end
             value.copper = copper
             widest = math.max(widest, STEP_INDENT + Width(fs) + (copper > 0 and VALUE_GAP + Width(value) or 0))
         end
     end
     for i = n + 1, #steps do steps[i]:Hide() stepValues[i]:Hide() end
-    local room = math.max(100, right - 16)
-    if bar and bar.widgetRoom then room = math.min(room, bar.widgetRoom) end
     local width = math.min(room, math.max(barW, math.ceil(widest) + PAD + 4 + 4))
     local inner = width - 4 - PAD
     local y, s = 0, 0
@@ -1225,6 +1242,7 @@ local function Place(tree)
     local barH = tonumber((widget:GetHeight())) or fullH
     local k = Ease(openness)
     tree:SetSize(barW + (fullW - barW) * k, barH + (fullH - barH) * k)
+    tree:SetAlpha(shade)
     TileOn(tree)
 end
 
@@ -1235,9 +1253,33 @@ local function Glide(v, want, dt)
     return v + d * math.min(1, dt / (ANIM / 3))
 end
 
+-- nothing of a fade is left once the list is hidden
+local function ResetFade(tree)
+    away, shade, shadeTo, shadeTime, afterFade = false, 1, 1, FADE, nil
+    tree:SetAlpha(1)
+end
+
+-- a list that has faded out is gone: all at rest, then what was to come next
+local function Gone(tree)
+    local after = afterFade
+    tree:SetScript("OnUpdate", nil)
+    ResetFade(tree)
+    openness, treeOpen = 0, false
+    tree:Hide()
+    if after then after() end
+end
+
 local function StepTree(tree, elapsed)
     local dt = tonumber(elapsed) or ANIM
-    local target = treeOpen and 1 or 0
+    if shade < shadeTo then
+        shade = math.min(shadeTo, shade + dt / shadeTime)
+    elseif shade > shadeTo then
+        shade = math.max(shadeTo, shade - dt / shadeTime)
+    end
+    if shadeTo == 0 and shade == 0 then Gone(tree) return end
+    -- one that stands at its own place is whole at once, only its opacity moves
+    if away then openness = 1 end
+    local target = (treeOpen or away) and 1 or 0
     if openness < target then
         openness = math.min(1, openness + dt / ANIM)
     elseif openness > target then
@@ -1245,7 +1287,7 @@ local function StepTree(tree, elapsed)
     end
     if treeOpen then fullW, fullH = Glide(fullW, wantW, dt), Glide(fullH, wantH, dt) end
     Place(tree)
-    if openness ~= target or (treeOpen and (fullW ~= wantW or fullH ~= wantH)) then return end
+    if openness ~= target or shade ~= shadeTo or (treeOpen and (fullW ~= wantW or fullH ~= wantH)) then return end
     tree:SetScript("OnUpdate", nil)
     if not treeOpen then
         tree:Hide()
@@ -1258,9 +1300,11 @@ end
 -- nothing stale; at rest and open at its size it has nothing to do
 local function RunTree()
     local tree = widget.tree
-    if treeOpen and openness == 1 and fullW == wantW and fullH == wantH and tree:IsShown() == true then return end
-    -- (the scroll bar only once it has its size: no flicker while it moves)
-    if treeScroll and treeScroll.ScrollBar then treeScroll.ScrollBar:SetAlpha(0) end
+    if treeOpen and openness == 1 and fullW == wantW and fullH == wantH and shade == shadeTo
+        and tree:IsShown() == true then return end
+    -- (the scroll bar only once it has its size: no flicker while it moves; one at its own place does
+    -- not move, it only fades)
+    if not away and treeScroll and treeScroll.ScrollBar then treeScroll.ScrollBar:SetAlpha(0) end
     tree:Show()
     tree:SetScript("OnUpdate", StepTree)
     StepTree(tree, 0)
@@ -1373,11 +1417,12 @@ local function Create()
     if not ns.SetAtlas(pinTexture, "Waypoint-MapPin-Tracked") then pinTexture:SetColorTexture(1, 0.82, 0, 1) end
     pinMark:Hide()
     -- over the bar, or, for a kept list you have moved, where you left it (set when it opens: one that
-    -- is being let go stays where it is until it has shrunk)
+    -- is being let go stays where it is until it has shrunk; owner, 0.1.398: until it has faded out)
     local function AnchorTree()
         local p = ns.db.widgetPoint
         tree:ClearAllPoints()
-        if Pinned() and p then
+        away = Pinned() and p ~= nil
+        if away then
             local k = (tonumber((UIParent:GetEffectiveScale())) or 1) / (tonumber((tree:GetEffectiveScale())) or 1)
             tree:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p.x * k, p.y * k)
         else
@@ -1428,6 +1473,8 @@ local function Create()
             if tree:IsShown() ~= true then
                 treeScroll:SetVerticalScroll(0)
                 AnchorTree()
+                -- (owner, 0.1.398) one that stands at its place comes up there by fading in
+                if away then shade, shadeTo, shadeTime = 0, 1, FADE end
             end
         end
         GrowTree()
@@ -1448,29 +1495,55 @@ local function Create()
         -- (owner, 0.1.392) still growing: a leave turns it round at once, not after the long wait
         leaveTimer = C_Timer.NewTimer(treeOpen and openness < 1 and TURN_DELAY or LEAVE_DELAY, Check)
     end
+    -- (owner, 0.1.398) keeping the list while a place of its own is remembered brings it up there: one
+    -- over the bar fades out and comes up at its place; one that is at its place and is let go fades
+    -- out where it is (the pointer is on it, so it does not wait for the pointer to leave)
+    local function FadeOutAt(seconds, after)
+        afterFade, shadeTo, shadeTime = after, 0, seconds
+        RunTree()
+    end
     local function SetPinned(on)
         ns.db.widgetPinned = on and true or false
         pinMark:SetShown(on and true or false)
         if on then
             CancelOpen()
-            OpenTree()
+            if away then
+                -- at its place already, or on its way out and turned round
+                afterFade, shadeTo, shadeTime, treeOpen = nil, 1, FADE, true
+                RunTree()
+            elseif ns.db.widgetPoint and tree:IsShown() == true then
+                FadeOutAt(FADE_OUT, function() if Pinned() then OpenTree() end end)
+            else
+                OpenTree()
+            end
+        elseif away then
+            treeOpen = false
+            FadeOutAt(FADE, nil)
         else
-            -- let go: it closes as soon as the pointer is off it
+            -- over the bar: it closes as soon as the pointer is off it (and one on its way to its place
+            -- stays where it is)
+            if afterFade then
+                afterFade, shadeTo, shadeTime = nil, 1, FADE
+                RunTree()
+            end
             LeaveTree()
         end
     end
-    -- the list's own area (not its task lines): a click keeps it or lets it go, a drag moves a kept one.
-    -- A drag is not also a click
-    local dragging, moved = false, false
-    Clickable = function(f)
+    -- the list's own area, its task lines too: a click keeps it or lets it go, a drag moves a kept one.
+    -- A drag is not also a click. (A line that does something of its own keeps doing it, and its click
+    -- is not the list's: TaskButton)
+    local dragging = false
+    Clickable = function(f, line)
         f:RegisterForDrag("LeftButton")
-        f:SetScript("OnMouseDown", function() moved = false end)
-        f:SetScript("OnMouseUp", function(_, button)
-            if button == "LeftButton" and not moved then SetPinned(not Pinned()) end
-        end)
+        f:SetScript("OnMouseDown", function() listDragged = false end)
+        if not line then
+            f:SetScript("OnMouseUp", function(_, button)
+                if button == "LeftButton" and not listDragged then SetPinned(not Pinned()) end
+            end)
+        end
         f:SetScript("OnDragStart", function()
             if not Pinned() then return end
-            moved, dragging = true, true
+            listDragged, dragging = true, true
             tree:SetMovable(true)
             tree:StartMoving()
         end)
@@ -1483,13 +1556,14 @@ local function Create()
     end
     Clickable(tree)
     widget.OpenPinned = function() if Pinned() and not treeOpen then OpenTree() end end
-    -- its lines keep it open while the mouse moves over them
+    -- its lines keep it open while the mouse moves over them, and click and drag as the list does
     tree.Keep = function(b)
         b:HookScript("OnEnter", Stay)
         b:HookScript("OnLeave", function() LeaveTree() end)
+        Clickable(b, true)
     end
-    -- the whole bar opens it (its own lines take no mouse: the open list's do the clicks); with an
-    -- item on the cursor it stays shut, and a bag dropped on it goes to the bag slot under it
+    -- the whole bar opens it (its own lines take no mouse); with an item on the cursor it stays shut,
+    -- and a bag dropped on it goes to the bag slot under it
     widget:EnableMouse(true)
     widget:SetScript("OnEnter", function()
         if CursorHasItem and CursorHasItem() then return end
@@ -1516,18 +1590,28 @@ local function Create()
         if CursorHasItem and CursorHasItem() then Drop() return end
         if button == "LeftButton" then
             CancelOpen()
-            OpenTree()
+            -- (owner, 0.1.398) a toggle: a kept list that is showing (it stands where you left it, the bar
+            -- is not under it) is let go by a click on the bar, and the next click brings it up again
+            -- where it was, kept; with no place of its own it opens over the bar as before
+            if Pinned() and tree:IsShown() == true then
+                SetPinned(false)
+            elseif ns.db.widgetPoint and not Pinned() then
+                SetPinned(true)
+            else
+                OpenTree()
+            end
         end
     end)
     tree:SetScript("OnEnter", OpenTree)
     tree:SetScript("OnLeave", function() LeaveTree() end)
-    tree:HookScript("OnHide", function() generation = generation + 1 CancelLeave() end)
+    tree:HookScript("OnHide", function() generation = generation + 1 CancelLeave() ResetFade(tree) end)
     widget:HookScript("OnHide", function()
         generation = generation + 1
         CancelOpen()
         CancelLeave()
         treeOpen, openness = false, 0
         tree:SetScript("OnUpdate", nil)
+        ResetFade(tree)
         tree:Hide()
     end)
 end
