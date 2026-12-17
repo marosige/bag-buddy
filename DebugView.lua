@@ -20,8 +20,9 @@ local function Height(fs, least)
     return math.max(least or 12, math.ceil(tonumber((fs:GetStringHeight())) or 12))
 end
 
--- (owner, 0.1.385: the export opened under the Settings window) in front of the window it was opened
--- from: the click there has just raised that one; also when it was open already, behind it
+-- (owner, 0.1.385: the export opened under the settings, now the game's options panel, of the same strata)
+-- in front of the window it was opened from: the click there has just raised that one; also when it was
+-- open already, behind it
 local function Front(f)
     f:Show()
     if f.Raise then f:Raise() end

@@ -753,7 +753,7 @@ local function ShowMenu(owner)
             root:CreateButton(MAIL_RUN, function() ns.Pack("mail") end)
         else
             root:CreateDivider()
-            root:CreateButton("Clean up", ns.OpenBest)
+            root:CreateButton("Clean up", ns.ToggleCleanup)
         end
     end)
 end

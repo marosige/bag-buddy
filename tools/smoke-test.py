@@ -217,6 +217,15 @@ def main():
             for old in ("UIPanelScrollFrameTemplate", "UICheckButtonTemplate", "BasicFrameTemplateWithInset"):
                 assert old not in text, "%s uses %s (docs/ui.md: use UI.lua)" % (f, old)
 
+    # (owner, 0.1.406) no tabs between Clean Up and Settings: Settings is a page of the game's options, Clean Up
+    # a window of its own; nothing calls the old tab machinery (some of its callers have no other test)
+    assert "Tabs.lua" not in TOC_FILES
+    for f in TOC_FILES:
+        text = open(os.path.join(ROOT, f)).read()
+        assert not re.search(r"ns\.(OpenWindow|OpenBest|CreateWindow|AddTabs|SwitchTab)\b", text), \
+            "%s still uses the tab machinery" % f
+    print("ok: no tab machinery")
+
     # (owner, 0.1.381; 0.1.396 the blue-grey steel chest with gold, tools/make-bank-icon.py) Bank Buddy's
     # chest: a texture the game reads (128x128, 32 bits, rows from the bottom), clear around it, mostly
     # blue-grey steel with gold in it, and told from the brown backpack (no blue-grey in it at all)
@@ -2921,22 +2930,28 @@ def main():
         assert(#calls == 0, "the window only reads: " .. table.concat(calls, ", "))
 
         -- (owner, 0.1.385) Settings: Developer Options closed at first; its header opens and closes it,
-        -- the rows (their buttons) hidden while closed, nothing left empty under it; the choice saved
-        local openPage = up(ns.OpenSettings, "OpenPage")
-        local windows = up(openPage, "windows")
-        local oldSettings, oldOpen = windows.settings, ns.db.devOptionsOpen
+        -- the rows (their buttons) hidden while closed, nothing left empty under it; the choice saved.
+        -- (0.1.406) The page is built into the canvas of the game's options; Fresh forgets it, as a reload does
+        local showPage = up(ns.SettingsPage, "ShowPage")
+        local function Fresh()
+            for _, name in ipairs({ "canvas", "built", "refresh" }) do
+                local _, index = up(showPage, name)
+                debug.setupvalue(showPage, index, nil)
+            end
+        end
+        local oldOpen = ns.db.devOptionsOpen
         assert(ns.DEFAULTS.devOptionsOpen == false)
         ns.db.devOptionsOpen = false
         local function Build()
-            windows.settings = nil
+            Fresh()
             local from = #allFrames + 1
-            ns.OpenSettings()
+            local page = ns.SettingsPage()
             local function Find(text)
                 for i = from, #allFrames do
                     if allFrames[i].kind == "FontString" and allFrames[i].text == text then return allFrames[i].parent end
                 end
             end
-            return windows.settings, Find("Developer Options"), Find("Debug export"), Find("Open both windows together")
+            return page, Find("Developer Options"), Find("Debug export"), Find("Open both windows together")
         end
         local page, header, exportRow, togetherRow = Build()
         assert(page and header and exportRow and togetherRow, "the Settings page and its Developer Options")
@@ -2971,7 +2986,110 @@ def main():
         assert(BagBuddyDB == nil or BagBuddyDB.devOptionsOpen == true)
         local _, header2, exportRow2 = Build()
         assert(header2 ~= header and exportRow2.shown, "opened, it stays opened")
-        windows.settings, ns.db.devOptionsOpen = oldSettings, oldOpen
+        Fresh()
+        ns.db.devOptionsOpen = oldOpen
+
+        -- (owner, 0.1.406) the settings are a page of the game's options, Options > AddOns > Bag Buddy: made
+        -- known when the addon loads, built only when the options first show it, opened by the game's own call
+        local Category = up(ns.OpenSettings, "Category")
+        local _, categoryIndex = up(Category, "category")
+        local atLoad = false
+        for _, fn in ipairs(up(ns.On, "listeners").loaded) do atLoad = atLoad or fn == Category end
+        assert(atLoad, "made known when the addon loads")
+        local oldApi = _G.Settings
+        debug.setupvalue(Category, categoryIndex, nil)
+        _G.Settings = nil
+        local printed = #PRINTED
+        ns.OpenSettings()
+        assert(#PRINTED == printed + 1 and PRINTED[#PRINTED]:find("options are not available", 1, true),
+            "a client without those options: a line says so")
+        local registered, added, opened = {}, {}, {}
+        local category = { GetID = function() return 42 end }
+        _G.Settings = {
+            RegisterCanvasLayoutCategory = function(frame, name)
+                registered[#registered + 1] = { frame = frame, name = name }
+                return category, {}
+            end,
+            RegisterAddOnCategory = function(made) added[#added + 1] = made end,
+            OpenToCategory = function(id) opened[#opened + 1] = id end,
+        }
+        Fresh()
+        ns.OpenSettings()
+        assert(#registered == 1 and registered[1].name == "Bag Buddy" and #added == 1 and added[1] == category,
+            "one category under AddOns")
+        local canvas = registered[1].frame
+        assert(canvas == _G.BagBuddyOptions and canvas.shown == false, "its page is hidden until the options show it")
+        assert(canvas.content == nil, "nothing is built before that")
+        assert(#opened == 1 and opened[1] == 42, "opened on its page with the game's own call")
+        ns.OpenSettings()
+        assert(#registered == 1 and #added == 1 and #opened == 2, "made known once, opened each time")
+        canvas:Show()
+        assert(canvas.content and canvas.footer and canvas.toolbar.text.text == "Who runs your bags? Everything below follows it.",
+            "built when the options show it")
+        local frames = #allFrames
+        canvas:Hide()
+        canvas:Show()
+        assert(#allFrames == frames, "built once, read again each time it shows")
+        local scroll = canvas.scroll
+        assert(#scroll.hooked.OnSizeChanged == 1)
+        scroll.hooked.OnSizeChanged[1](scroll, 480)
+        assert(canvas.content.w == 480, "the rows are as wide as the list, whatever size the options give the page")
+        _G.Settings = oldApi
+        Fresh()
+        debug.setupvalue(Category, categoryIndex, nil)
+
+        -- a window's page starts under its title bar and beside the portrait; a page of the options, which has
+        -- neither, where it says
+        local windowPage, optionsPage = CreateFrame("Frame", nil, UIParent), CreateFrame("Frame", nil, UIParent)
+        windowPage.width, optionsPage.width = 560, 640
+        ns.UI.Page(windowPage, {})
+        ns.UI.Page(optionsPage, { top = 40, left = 8 })
+        local function At(frame) return frame.points[1][2] .. "," .. frame.points[1][3] end
+        assert(At(windowPage.toolbar) == "64,-27" and At(windowPage.body) == "8,-62", "a window's page")
+        assert(At(optionsPage.toolbar) == "8,-40" and At(optionsPage.body) == "8,-75", "a page in the options")
+        assert(At(canvas.toolbar) == "8,-40", "the settings page starts at the top left")
+
+        -- the places that open them: the minimap button's left click Clean Up, its right click the settings;
+        -- /bab the list, /bab options the settings; a second Clean Up call closes it
+        local settingsOpened, cleanupToggled = 0, 0
+        local realSettings, realToggle = ns.OpenSettings, ns.ToggleCleanup
+        ns.OpenSettings = function() settingsOpened = settingsOpened + 1 end
+        ns.ToggleCleanup = function() cleanupToggled = cleanupToggled + 1 end
+        local minimapButton
+        for _, fn in ipairs(up(ns.On, "listeners").settings) do
+            if up(fn, "Create") then
+                local oldShown = ns.db.showMinimapButton
+                ns.db.showMinimapButton = true
+                fn()
+                ns.db.showMinimapButton = oldShown
+                minimapButton = up(fn, "button")
+            end
+        end
+        assert(minimapButton, "the minimap button")
+        minimapButton.scripts.OnClick(minimapButton, "RightButton")
+        assert(settingsOpened == 1 and cleanupToggled == 0, "right-click: the settings")
+        minimapButton.scripts.OnClick(minimapButton, "LeftButton")
+        assert(settingsOpened == 1 and cleanupToggled == 1, "left-click: Clean Up")
+        for _, word in ipairs({ "options", "settings", "config" }) do SlashCmdList.BAGBUDDY(word) end
+        assert(settingsOpened == 4 and cleanupToggled == 1, "/bab options")
+        SlashCmdList.BAGBUDDY("")
+        assert(settingsOpened == 4 and cleanupToggled == 2, "/bab")
+        ns.OpenSettings, ns.ToggleCleanup = realSettings, realToggle
+        local cleanup, windowIndex = up(ns.ToggleCleanup, "window")
+        local shown, closed, opens = true, 0, 0
+        debug.setupvalue(ns.ToggleCleanup, windowIndex, { IsShown = function() return shown end,
+            Hide = function() shown = false closed = closed + 1 end })
+        local realOpenCleanup = ns.OpenCleanup
+        ns.OpenCleanup = function() opens = opens + 1 shown = true end
+        ns.ToggleCleanup()
+        assert(closed == 1 and opens == 0 and not shown, "open: the second call closes it")
+        ns.ToggleCleanup()
+        assert(closed == 1 and opens == 1 and shown, "shut: it opens")
+        debug.setupvalue(ns.ToggleCleanup, windowIndex, nil)
+        ns.ToggleCleanup()
+        assert(opens == 2, "no window made yet: the first call makes and opens it")
+        ns.OpenCleanup = realOpenCleanup
+        debug.setupvalue(ns.ToggleCleanup, windowIndex, cleanup)
 
         CreateFrame = oldCreate
         _G.BagBuddyDebugExport, _G.BagBuddyCalculations = nil, nil
@@ -3349,7 +3467,7 @@ def main():
     assert [e.section for e in lst.values()] == sorted(e.section for e in lst.values()), "by section"
     assert any(e.kind == "room" and e.section == 3 for e in lst.values()), "least valuable things last"
     ns.SetKept(2589, True)
-    ns.OpenSettings()
+    ns.SettingsPage()
     p = ns.NewPocket("hoard")
     ns.PocketAdd(p, 2589)
     ns.pocketKind = "hoard"
@@ -3469,21 +3587,22 @@ def main():
                 if not n then return end
             end
         end
-        for _, t in ipairs(up(ns.AddTabs, "TABS")) do assert(t.key ~= "packing", "no Packing tab in the Bag Buddy window") end
-        local pages = up(up(up(ns.OpenSettings, "OpenPage"), "Create"), "PAGES")
-        assert(pages.packing == nil, "the Settings window has no Packing page")
+        assert(ns.AddTabs == nil and ns.SwitchTab == nil and ns.OpenWindow == nil and ns.CreateWindow == nil,
+            "(0.1.406) no tabs between Clean Up and Settings")
+        local build = up(up(ns.SettingsPage, "ShowPage"), "Build")
+        local sections = up(build, "SECTIONS")
         -- Developer Options at the bottom: the test toggle (off by default), the export, the last one, the list
-        local last = pages.settings.sections[#pages.settings.sections]
+        local last = sections[#sections]
         assert(last.title == "Developer Options" and table.concat(last.keys, ",") == "devOpenTogether,debugExport,debugLast,debugCalc")
         assert(ns.DEFAULTS.devOpenTogether == false)
-        local settings = up(up(up(ns.OpenSettings, "OpenPage"), "Create"), "SETTINGS")
+        local settings = up(build, "SETTINGS")
         assert(settings.devOpenTogether.full and not settings.debugExport.full, "the export also next to another bag addon")
         -- (owner, 0.1.385) each grey line fits its row: the 298 px line cut a 69-letter one at about 50
         for _, key in ipairs({ "devOpenTogether", "debugExport", "debugCalc" }) do
             local text = settings[key].about()
             assert(#text <= 40, key .. ": " .. text)
         end
-        for _, section in ipairs(pages.settings.sections) do
+        for _, section in ipairs(sections) do
             for _, key in ipairs(section.keys) do
                 assert(key ~= "packFor" and key ~= "order" and not key:find("^amount:"), "no packing rows in Settings: " .. key)
             end
@@ -3696,10 +3815,10 @@ def main():
     header.sort.scripts["OnClick"](header.sort, "LeftButton")
     ns.BankOpen, ns.StartSort = opened, real_sort
     assert started == ["bags"], "Sort Bags sorts the bags only, also at the bank"
-    best, real_best = [], ns.OpenBest
-    ns.OpenBest = lambda *a: best.append(1)
+    best, real_best = [], ns.ToggleCleanup
+    ns.ToggleCleanup = lambda *a: best.append(1)
     header.cleanup.scripts["OnClick"](header.cleanup, "LeftButton")
-    ns.OpenBest = real_best
+    ns.ToggleCleanup = real_best
     assert best == [1], "Clean Up opens the Clean Up window"
     lua.execute("BB_NS_HEADER = ...", header)
     assert lua.eval("BB_SEARCH_POINT[1] == 'TOPRIGHT' and BB_SEARCH_POINT[2] == BB_NS_HEADER.cleanup"), \
@@ -4683,7 +4802,7 @@ def main():
         -- opens Clean Up and does not touch the pin; Bag Buddy's requests for a game setting keep their
         -- click (it is the player's yes) and their right-click. No line shows a tooltip.
         local acted, declined, opened = 0, 0, {}
-        local realTasks, realOpen = ns.WidgetTasks, ns.OpenWindow
+        local realTasks, realOpen = ns.WidgetTasks, ns.ToggleCleanup
         ns.WidgetTasks = function()
             return {
                 { key = "bank", colour = "green", text = "At the bank: pack your bags", tip = "x" },
@@ -4692,7 +4811,7 @@ def main():
                 { key = "discard", colour = "yellow", open = "cleanup", text = "Throw away 2 finished quest items", tip = "z" },
             }
         end
-        ns.OpenWindow = function(tab) opened[#opened + 1] = tab end
+        ns.ToggleCleanup = function() opened[#opened + 1] = "cleanup" end
         ns.db.widgetPinned, ns.db.widgetPoint = false, nil
         widget.scripts.OnEnter(widget)
         RunTimers(0.4)
@@ -4860,7 +4979,7 @@ def main():
         ns.db.widgetPinned = false
         Close()
         assert(not st.shown)
-        ns.WidgetTasks, ns.OpenWindow, GameTooltip, tree.SetAlpha = realTasks, realOpen, oldTip, nil
+        ns.WidgetTasks, ns.ToggleCleanup, GameTooltip, tree.SetAlpha = realTasks, realOpen, oldTip, nil
         tree.SetPoint, tree.StartMoving, tree.GetLeft, tree.GetTop = nil, nil, nil, nil
         ns.db.packedFor, ns.db.widgetPinned, ns.db.widgetPoint = oldPacked, oldPinned, oldPoint
         widget.GetWidth, widget.GetHeight = nil, nil
@@ -5867,14 +5986,14 @@ def main():
     ns.VendorMatches = old_matches
     lua.execute("""
         local ui = BB_NS.UI
-        local oldCreate, oldPopup = BB_NS.CreateWindow, StaticPopup_Show
+        local oldPopup = StaticPopup_Show
         local oldUI, cleanupIndex, oldWindow = {}, nil, nil
         for i=1,20 do
             local name, value = debug.getupvalue(BB_NS.OpenCleanup, i)
             if name == "window" then cleanupIndex, oldWindow = i, value; break end
         end
         assert(cleanupIndex)
-        for _, name in ipairs({"Pool", "Text", "Dropdown", "Checkbox", "Tooltip", "ColumnTitle", "Button", "CopyBox"}) do
+        for _, name in ipairs({"Window", "Page", "Pool", "Text", "Dropdown", "Checkbox", "Tooltip", "ColumnTitle", "Button", "CopyBox"}) do
             oldUI[name] = ui[name]
         end
         local function widget()
@@ -5890,19 +6009,23 @@ def main():
                 return function() end
             end})
         end
-        BB_NS.CreateWindow = function()
+        ui.Window = function(name, title, width, height)
+            BB_CLEANUP_ARGS = { name, title, width, height }
             BB_CLEANUP_WIN=widget()
             BB_CLEANUP_WIN.visible=false
             BB_CLEANUP_WIN.toolbar, BB_CLEANUP_WIN.columns, BB_CLEANUP_WIN.footer = widget(), widget(), widget()
             BB_CLEANUP_WIN.listWidth = 300
             return BB_CLEANUP_WIN
         end
+        ui.Page = function() end
         ui.Pool = function() return widget() end
         ui.Text, ui.Checkbox, ui.Button, ui.CopyBox = widget, widget, widget, widget
         ui.Dropdown = function() return nil end
         ui.Tooltip, ui.ColumnTitle = function() end, function() end
         debug.setupvalue(BB_NS.OpenCleanup, cleanupIndex, nil)
         BB_NS.OpenCleanup()
+        assert(BB_CLEANUP_ARGS[1] == "BagBuddyCleanupWindow" and BB_CLEANUP_ARGS[2] == "Bag Buddy - Clean Up"
+            and BB_CLEANUP_ARGS[3] == 560 and BB_CLEANUP_ARGS[4] == 600, "Clean Up is a window of its own, without tabs")
         local request
         StaticPopup_Show = function(_, _, _, data) request=data; return {} end
         BB_NS.ConfirmCleanupDeletion({BB_CLEANUP_SNAPSHOT}, 0)
@@ -5922,7 +6045,7 @@ def main():
         assert(not BB_NS.IsDeleting() and BB_SALES == salesBeforeHide, "closing Clean Up stops its queued vendor sale")
         debug.setupvalue(BB_NS.OpenCleanup, cleanupIndex, oldWindow)
         for name, old in pairs(oldUI) do ui[name]=old end
-        BB_NS.CreateWindow, StaticPopup_Show = oldCreate, oldPopup
+        StaticPopup_Show = oldPopup
     """)
     for field, changed in (("BB_GUID", "different-stack"), ("BB_COUNT", 4), ("BB_ON_LIST", True)):
         ns.DeleteEntries(lua.table_from([cleanup]))

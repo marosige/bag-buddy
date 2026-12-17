@@ -2,7 +2,7 @@
 ## Title: Bag Buddy
 ## Notes: Organize bags and banks with lists, packing and reviewed vendor sales.
 ## Author: marosige
-## Version: 0.1.405
+## Version: 0.1.406
 ## SavedVariables: BagBuddyDB
 ## OptionalDeps: Questie
 ## Category: Interface Enhancements
@@ -20,7 +20,6 @@ PocketTab.lua
 Marks.lua
 Sort.lua
 Notes.lua
-Tabs.lua
 Cleanup.lua
 MakeRoom.lua
 Loot.lua

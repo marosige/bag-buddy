@@ -489,19 +489,22 @@ function UI.Scroll(parent, width)
 end
 
 -- the three bands of a page (docs/ui.md). opts: columns (column titles over the list), scroll
--- (false: the body holds its own things), footer (false: no footer band)
+-- (false: the body holds its own things), footer (false: no footer band), top and left (where the
+-- toolbar starts: a window's is under its title bar and beside the portrait; a page in the game's
+-- options, with neither, passes its own)
 -- sets f.toolbar, f.body, f.columns, f.scroll, f.content, f.listWidth, f.empty, f.footer, f.status
 function UI.Page(f, opts)
     opts = opts or {}
     local bottom = opts.footer == false and 10 or 40
+    local top, left = opts.top or 27, opts.left or 64
     f.toolbar = CreateFrame("Frame", nil, f)
-    f.toolbar:SetPoint("TOPLEFT", 64, -27)
-    f.toolbar:SetPoint("TOPRIGHT", -14, -27)
+    f.toolbar:SetPoint("TOPLEFT", left, -top)
+    f.toolbar:SetPoint("TOPRIGHT", -14, -top)
     f.toolbar:SetHeight(32)
 
     local ok, body = pcall(CreateFrame, "Frame", nil, f, "InsetFrameTemplate")
     if not ok or not body then body = CreateFrame("Frame", nil, f) end
-    body:SetPoint("TOPLEFT", 8, -62)
+    body:SetPoint("TOPLEFT", 8, -(top + 35))
     body:SetPoint("BOTTOMRIGHT", -6, bottom)
     f.body = body
 

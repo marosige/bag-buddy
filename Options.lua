@@ -1,9 +1,9 @@
 --[[
-Bag Buddy - the Settings tab of the Bag Buddy window (/bab options, or right-click the minimap
-button), Bank Buddy's Packing page, and the first-run window. Everything is in our windows; there is no
-page in the game's own settings. The page follows docs/ui.md (UI.lua): a section per place with the
-game's Settings rows (icon and label on the left, the control on the right). Nothing reloads by itself:
-"Reload to apply" in the footer.
+Bag Buddy - the settings page (owner, 0.1.406: in the game's own options, Options > AddOns > Bag Buddy;
+/bab options, the bag window's gear or a right-click on the minimap button open it), Bank Buddy's
+Packing page, and the first-run window. The page is a canvas of the game's Settings panel and follows
+docs/ui.md (UI.lua): a section per place with the game's Settings rows (icon and label on the left,
+the control on the right). Nothing reloads by itself: "Reload to apply" in the footer.
 Packing (owner, 0.1.229: a tab of its own; 0.1.376: Bank Buddy's, a tab beside the lists; docs/vision.md:
 these tune Bag Buddy's own choice, they are not rules; only when Bag Buddy runs the bags): per loadout
 the free bag space and the slots of each consumable group; the category order (a window of its own).
@@ -73,17 +73,16 @@ end
 local AMOUNT_KEYS = {}
 for _, group in ipairs(AMOUNT_GROUPS) do table.insert(AMOUNT_KEYS, "amount:" .. group) end
 
--- the page: its window, the sentence at the top and its sections
-local PAGES = {
-    settings = { window = "BagBuddySettingsWindow", top = "Who runs your bags? Everything below follows it.", sections = {
-        { title = "Your bags", keys = { "bagStart", "showBagSlots", "showCoin", "showTooltip", "showWidget" } },
-        { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
-        { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
-        { title = "Other", keys = { "showMinimapButton", "farewell" } },
-        -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
-        { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
-            collapse = "devOptionsOpen" },
-    } },
+-- the page: the sentence at the top and its sections
+local TOP_TEXT = "Who runs your bags? Everything below follows it."
+local SECTIONS = {
+    { title = "Your bags", keys = { "bagStart", "showBagSlots", "showCoin", "showTooltip", "showWidget" } },
+    { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
+    { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
+    { title = "Other", keys = { "showMinimapButton", "farewell" } },
+    -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
+    { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
+        collapse = "devOptionsOpen" },
 }
 
 -- Bank Buddy's Packing page (ns.PackingPage)
@@ -136,8 +135,6 @@ local function SetIcon(tex, spec)
         if known then return tex:SetTexture(choice) end
     end
 end
-
-local windows = {}   -- page -> its window
 
 -- is the setting used in `mode` (the one picked, maybe before a reload)
 local function Shown(key, mode)
@@ -426,25 +423,33 @@ function ns.OpenOrder()
 end
 
 ---------------------------------------------------------------------------
--- The Settings tab
+-- The settings page: a canvas of the game's options (Options > AddOns > Bag Buddy)
 ---------------------------------------------------------------------------
 
-local function Create(page)
-    local spec = PAGES[page]
-    local f = ns.CreateWindow(spec.window, "Bag Buddy", page)
-    windows[page] = f
+-- what the options' right side measures at first (the list follows whatever size the panel has later);
+-- from the top: the title, the sentence (its band starts at PAGE_TOP), the mode ribbon, the list
+local CANVAS_WIDTH = 640
+local PAGE_TOP = 40
+
+-- builds the page into f, the frame the options show; returns the function that brings it up to date
+local function Build(f)
+    ns.UI.Page(f, { top = PAGE_TOP, left = 8 })
     local boxes, sections, dropdowns = {}, {}, {}
 
-    -- the footer: a change that needs a reload waits for this button (only the mode needs one)
-    local reload
-    if page == "settings" then
-        reload = ns.UI.Button(f.footer, "Reload to apply", 150, 22)
-        reload:SetPoint("RIGHT", 0, 0)
-        reload:SetScript("OnClick", function()
-            if ns.db.nextLevel then ns.SetLevel(ns.db.nextLevel) else ReloadUI() end
-        end)
-    end
+    local logo = f:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(26, 26)
+    logo:SetPoint("TOPLEFT", 14, -10)
+    logo:SetTexture("Interface\\AddOns\\BagBuddy\\icon.tga")
+    local title = ns.UI.Text(f, "GameFontNormalLarge")
+    title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+    title:SetText("Bag Buddy")
 
+    -- the footer: a change that needs a reload waits for this button (only the mode needs one)
+    local reload = ns.UI.Button(f.footer, "Reload to apply", 150, 22)
+    reload:SetPoint("RIGHT", 0, 0)
+    reload:SetScript("OnClick", function()
+        if ns.db.nextLevel then ns.SetLevel(ns.db.nextLevel) else ReloadUI() end
+    end)
 
     -- the rows that apply to the mode picked, before a reload too (a closed section: its header only,
     -- its rows hidden)
@@ -475,33 +480,33 @@ local function Create(page)
     end
     local paint
     local function Pending()
-        if paint then paint(ns.db.nextLevel or ns.Mode()) end
-        local waiting = reload and ns.db.nextLevel ~= nil
-        if reload then reload:SetShown(waiting) end
+        paint(ns.db.nextLevel or ns.Mode())
+        local waiting = ns.db.nextLevel ~= nil
+        reload:SetShown(waiting)
         f.status:SetText(waiting and "Applies after a reload." or "")
         Layout(ns.db.nextLevel or ns.Mode())
     end
 
     f.toolbar.text = ns.UI.Text(f.toolbar, "GameFontHighlight")
     f.toolbar.text:SetPoint("LEFT", 6, 0)
-    f.toolbar.text:SetText(spec.top)
+    f.toolbar.text:SetText(TOP_TEXT)
 
-    -- the Settings page: the mode ribbon between the toolbar and the list, the list moved down
-    if page == "settings" then
-        local holder = CreateFrame("Frame", nil, f)
-        holder:SetPoint("TOPLEFT", 14, -64)
-        holder:SetPoint("TOPRIGHT", -14, -64)
-        holder:SetHeight(RIBBON_H)
-        f.body:SetPoint("TOPLEFT", 8, -64 - RIBBON_H)
-        paint = Ribbon(holder, function(mode)
-            if mode == "full" and ns.OtherBagAddon() then
-                return StaticPopup_Show("BAGBUDDY_TAKE_OVER", ns.OtherBagAddon())
-            end
-            if mode == "sidekick" and ns.OtherBagAddon() then return end
-            ns.PickLevel(mode)
-            Pending()
-        end)
-    end
+    -- the mode ribbon between the toolbar and the list, the list moved down
+    local holder = CreateFrame("Frame", nil, f)
+    holder:SetPoint("TOPLEFT", 14, -(PAGE_TOP + 37))
+    holder:SetPoint("TOPRIGHT", -14, -(PAGE_TOP + 37))
+    holder:SetHeight(RIBBON_H)
+    f.body:SetPoint("TOPLEFT", 8, -(PAGE_TOP + 37 + RIBBON_H))
+    paint = Ribbon(holder, function(mode)
+        if mode == "full" and ns.OtherBagAddon() then
+            return StaticPopup_Show("BAGBUDDY_TAKE_OVER", ns.OtherBagAddon())
+        end
+        if mode == "sidekick" and ns.OtherBagAddon() then return end
+        ns.PickLevel(mode)
+        Pending()
+    end)
+    -- the rows are as wide as the list, whatever size the options give the page
+    f.scroll:HookScript("OnSizeChanged", function(_, width) f.content:SetWidth(width) end)
 
     local function Add(row, dd)
         if dd then
@@ -511,7 +516,7 @@ local function Create(page)
     end
 
     -- the game's Settings rows, by what they are about
-    for _, section in ipairs(spec.sections) do
+    for _, section in ipairs(SECTIONS) do
         local rows = {}
         for _, key in ipairs(section.keys) do
             local c = SETTINGS[key]
@@ -582,7 +587,14 @@ local function Create(page)
     end
     if f.empty then f.empty:Hide() end
 
-    f:SetScript("OnShow", function()
+    ns.On("rulesChanged", function()
+        if f:IsShown() then Pending() end
+    end)
+    ns.On("debugExport", function()
+        if f:IsShown() then Pending() end
+    end)
+    -- (what was changed elsewhere meanwhile, the bag menu's checkboxes for one, is read again)
+    return function()
         for key, box in pairs(boxes) do box:SetChecked(ns.db[key]) end
         for _, section in ipairs(sections) do
             for _, row in ipairs(section.rows) do
@@ -590,15 +602,7 @@ local function Create(page)
             end
         end
         Pending()
-    end)
-    ns.On("rulesChanged", function()
-        if f:IsShown() then Pending() end
-    end)
-    ns.On("debugExport", function()
-        if f:IsShown() then Pending() end
-    end)
-    Pending()
-    return f
+    end
 end
 
 -- next to another bag addon: Bag Buddy takes over (that one is turned off, the game reloads)
@@ -612,19 +616,64 @@ StaticPopupDialogs["BAGBUDDY_TAKE_OVER"] = {
     hideOnEscape = true,
 }
 
-local function OpenPage(page)
-    if not windows[page] then
-        local ok, result = pcall(Create, page)
+local canvas, built, refresh   -- the page's frame, whether it is built, and what brings it up to date
+local category                   -- its place under AddOns in the game's options
+
+-- the options show the page: built the first time, read again each time
+local function ShowPage()
+    if not built then
+        built = true
+        local ok, result = pcall(Build, canvas)
         if not ok then
-            windows[page] = nil
-            ns.Print("could not build the " .. page .. " page: " .. tostring(result))
+            ns.Print("could not build the settings page: " .. tostring(result))
             return
         end
+        refresh = result
     end
-    windows[page]:Show()
+    if refresh then refresh() end
 end
 
-function ns.OpenSettings() OpenPage("settings") end
+local function Canvas()
+    if not canvas then
+        canvas = CreateFrame("Frame", "BagBuddyOptions", UIParent)
+        canvas:Hide()
+        canvas.width = CANVAS_WIDTH
+        canvas:SetScript("OnShow", ShowPage)
+    end
+    return canvas
+end
+
+-- the page, built (the game builds it by showing it when Bag Buddy is picked in its options)
+function ns.SettingsPage()
+    local f = Canvas()
+    ShowPage()
+    return f
+end
+
+-- the page's place in the game's options, made once; nil when the client has no such options
+local function Category()
+    if category then return category end
+    local api = Settings
+    local hasApi = api and api.RegisterCanvasLayoutCategory and api.RegisterAddOnCategory and api.OpenToCategory
+    if not hasApi then return nil end
+    local ok, made = pcall(api.RegisterCanvasLayoutCategory, Canvas(), "Bag Buddy")
+    if not ok or not made then return nil end
+    category = made
+    api.RegisterAddOnCategory(category)
+    return category
+end
+ns.On("loaded", Category)
+
+-- the game's options, on Bag Buddy's page (/bab options, the bag window's gear, the minimap button)
+function ns.OpenSettings()
+    local made = Category()
+    if not made then
+        ns.Print("the game's options are not available, so the settings cannot be shown.")
+        return
+    end
+    local ok = pcall(Settings.OpenToCategory, made:GetID())
+    if not ok then ns.Print("could not open the game's options.") end
+end
 
 ---------------------------------------------------------------------------
 -- Bank Buddy's Packing page (owner, 0.1.376: beside the lists, out of the Bag Buddy window): in the

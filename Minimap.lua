@@ -1,7 +1,7 @@
 --[[
-Bag Buddy - minimap button: left-click opens the clean-up lists, right-click the settings, drag to
-move it around the minimap. Handy with another bag addon (Bagnon ...): the window does not depend on
-the game's bag windows. Hide it in the Settings tab.
+Bag Buddy - minimap button: left-click opens Clean Up, right-click the settings (the game's options,
+Options > AddOns > Bag Buddy), drag to move it around the minimap. Handy with another bag addon
+(Bagnon ...): the window does not depend on the game's bag windows. Hide it in the settings.
 ]]
 
 local ADDON, ns = ...
@@ -61,7 +61,7 @@ local function Create()
         if mouse == "RightButton" then
             ns.OpenSettings()
         else
-            ns.OpenBest()
+            ns.ToggleCleanup()
         end
     end)
     b:SetScript("OnDragStart", function(self)
@@ -72,7 +72,7 @@ local function Create()
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Bag Buddy")
-        GameTooltip:AddLine("Left-click: your items", 1, 1, 1)
+        GameTooltip:AddLine("Left-click: Clean Up", 1, 1, 1)
         GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
         GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
         GameTooltip:Show()

@@ -700,8 +700,8 @@ local function TaskButton(parent)
         if t.act then
             t.act()
             ns.RefreshWidget()
-        elseif t.open then
-            ns.OpenWindow(t.open)
+        elseif t.open == "cleanup" then
+            ns.ToggleCleanup()
         end
     end)
     return b

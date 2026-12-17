@@ -127,7 +127,7 @@ local function Gear()
     local title = bag.TitleContainer
     g:SetFrameLevel((tonumber((title or bag):GetFrameLevel()) or 1) + 6)
     g:RegisterForClicks("LeftButtonUp")
-    g:SetScript("OnClick", function() GameTooltip:Hide() ns.OpenWindow("settings") end)
+    g:SetScript("OnClick", function() GameTooltip:Hide() ns.OpenSettings() end)
     g:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(_G.SETTINGS or "Settings", 1, 1, 1)

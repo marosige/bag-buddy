@@ -171,7 +171,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   at the bank. Verify the free count is actually empty slots; the hover separately shows the possible
   total after vendor sales. While a safe inventory operation runs, Pack Bags must be disabled and
   become available again after it stops.
-- Packing (0.1.376): the Bag Buddy window has only Clean Up and Settings tabs, and Settings has no
+- Packing (0.1.376; 0.1.406: Clean Up has no tabs and Settings is a page of the game's options): Settings has no
   loadout, amount or category order rows. In Bank Buddy, at the bank and away, the Packing tab sits
   after Sell with the bag picture; on the Home screen its gold row is level with it. Open it: the
   intro card is gold, no eye or "+", and no item in the bags or bank gets a list ring. Each row's
@@ -507,6 +507,14 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   checks), and in 0.1.384-0.1.388 everything in section 6 except Shift-B.
 - Open from earlier: the debug export's coverage gaps. The export and List calculations are not
   complete until they are closed; do not call them so.
+- **Order for the return (0.1.406).** The numbers below are not in the order they were made, so test
+  in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
+  list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
+  (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
+  `/reload` does not load new pictures); (4) AFK 4, the keyring's blue light (0.1.403); (5) AFK 5,
+  a bank bag lights its places (0.1.404); (6) AFK 6, the tooltip's missing auction price (0.1.405:
+  scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406). Each is its own
+  commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -626,3 +634,24 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   calculations > Auction prices: "Items priced" is lower than "Items scanned" only by the items too
   rare to price. (4) If the sack still shows no price after a fresh scan, my reading is wrong: run
   `/bab debug`, `/reload` and tell me; the list has the sack's days, last price and auctions.
+- **AFK 7 - the settings in the game's options, Clean Up without tabs (0.1.406, on `main`; waiting for
+  your test).** `/reload`, nothing else needed (no new picture). The settings are no longer a tab of
+  the Bag Buddy window: they are a page of the game's own options, and the Settings tab and its side
+  tabs are gone. Test, in this order: (1) Esc > Options > AddOns: "Bag Buddy" is in the list on the
+  left. Click it: the page shows the logo and name, the line "Who runs your bags? Everything below
+  follows it.", the Sidekick / Bag Buddy box and the same sections as the old tab (Your bags, Free
+  slots, Windows, Other, Developer Options closed at first), the list scrolling inside the page.
+  (2) Everything works from there: a checkbox, the two dropdowns, the Reset buttons, the Developer
+  Options header, Export / Show / Open (their windows come up in front of the options), and after
+  picking the other mode "Reload to apply". (3) The minimap button: left click opens Clean Up and a
+  second left click closes it; right click opens the options on the Bag Buddy page, also from another
+  page (a second right click leaves it open: Esc closes it). Its tooltip says "Left-click: Clean Up".
+  (4) `/bab` opens and closes Clean Up; `/bab options` opens the page; so does the gear left of the
+  bag window's X. The crate button beside the bag's sort button, the widget's "Throw away N finished
+  quest items" line and "Clean up" in the loadout menu (away from a bank) all open Clean Up too.
+  (5) Clean Up is titled "Bag Buddy - Clean Up" with nothing on its right edge.
+  (6) Pick another page of the options and come back, or change something elsewhere (the bag menu's
+  "Bag slots") and reopen: the page shows the current choices. If the options panel can be resized,
+  the rows follow its width. The panel's Defaults button resets nothing of ours (the page has no
+  defaults); tell me if it shows an error. Not verified in game: all of it, the page's size and
+  place inside the panel, opening the options in combat and the export window in front of them.

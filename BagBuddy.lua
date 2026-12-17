@@ -218,8 +218,8 @@ end)
 ---------------------------------------------------------------------------
 
 local HELP = {
-    { "/bab", "open the Bag Buddy window: clean up, settings" },
-    { "/bab options", "open the settings" },
+    { "/bab", "open the Clean Up list" },
+    { "/bab options", "open Bag Buddy's settings in the game's options" },
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
     { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
     { "/bab sellrun", "at the bank: pack for Selling (everything to sell into your bags, the rest into the bank)" },
@@ -265,7 +265,7 @@ SlashCmdList["BAGBUDDY"] = function(msg)
     elseif cmd == "why" then
         ns.ExplainItem(rest)
     elseif cmd == "" then
-        ns.OpenWindow()
+        ns.ToggleCleanup()
     else
         ns.Print("unknown command. /bab help lists them.")
     end

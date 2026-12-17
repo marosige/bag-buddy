@@ -17,8 +17,8 @@ boxes or frames, no 2004 widgets (`UICheckButtonTemplate`, `UIPanelScrollFrameTe
 
 ## 2. One window, one shape
 
-The Bag Buddy window is 560 x 600 with the icon tabs down its right side. Every page has the same
-three bands, built by `ns.UI.Page`:
+The Clean Up window is 560 x 600, with no tabs (owner, 0.1.406: Settings is not a tab of it). Every
+page has the same three bands, built by `ns.UI.Page`:
 
 | Band | Where | What goes in |
 |---|---|---|
@@ -27,7 +27,10 @@ three bands, built by `ns.UI.Page`:
 | **Footer** | under the inset | status or a helper field on the left, **one** main action on the right |
 
 A page that only shows things has no footer button. Small windows (the vendor's sell list, the first-run
-window) use the same frame, portrait and bands, without tabs. One exception: **your bank** copies the
+window) use the same frame, portrait and bands. **The settings** are a page in the game's own options
+(Options > AddOns > Bag Buddy, a canvas of its Settings panel, owner, 0.1.406): the same bands, built by
+`ns.UI.Page(f, { top, left })` with no portrait ring, so they start at the top left under the page's own
+title; the list follows the width the panel gives it. One exception: **your bank** copies the
 game's own bank window (its background, slots, page tabs and bag slots), so it reads as the bank.
 
 The vendor, mailbox, auction house and trade keep their own controls untouched. Their separate companion

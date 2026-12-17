@@ -44,6 +44,13 @@ reopening the host opens it again. Settings for that place
 belong in its companion, not duplicated in global settings. Use events and bounded work, not
 continuous polling.
 
+## Where the settings are (owner, 0.1.406)
+Bag Buddy's settings are one page in the game's own options, Options > AddOns > Bag Buddy: a page of
+the game's Settings panel with the same rows as before (the mode, your bags, free slots, windows,
+other, Developer Options). Clean Up is a window of its own and has no tabs, so there is no passage
+between the two. The minimap button's left click opens Clean Up (a second click closes it) and its right
+click opens the settings; `/bab` opens Clean Up and `/bab options` the settings.
+
 ## One brain for all your characters
 Every character can contribute its class, level and professions to its remembered profile. Do not
 read talents. From then on the remembered information can be used by that player's characters.

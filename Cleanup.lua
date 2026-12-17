@@ -1166,7 +1166,8 @@ function ns.RefreshCleanup()
 end
 
 local function CreateWindow()
-    local f = ns.CreateWindow("BagBuddyCleanupWindow", "Bag Buddy", "cleanup", { columns = true })
+    local f = ns.UI.Window("BagBuddyCleanupWindow", "Bag Buddy - Clean Up", 560, 600)
+    ns.UI.Page(f, { columns = true })
     window = f
     f.pocketEpoch = 0
     f.rows = ns.UI.Pool(Row)
@@ -1285,6 +1286,15 @@ function ns.OpenCleanup()
         ns.RefreshCleanup()
     else
         window:Show()
+    end
+end
+
+-- the minimap button, the bag button, the widget and /bab: Clean Up opens, a second call closes it
+function ns.ToggleCleanup()
+    if window and window:IsShown() then
+        window:Hide()
+    else
+        ns.OpenCleanup()
     end
 end
 

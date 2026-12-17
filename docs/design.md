@@ -49,7 +49,7 @@ It knows your class, level and professions (`GetProfessions`), and what you wear
 Sell means a vendor or the auction house. Soulbound and grey items always go to a vendor. With
 scanned prices (below) the auction house only when, after its 5% cut, it pays at least 20% more than
 a vendor and, for all you have of it, more by a share of your money (0.1% by default; 0.05, 0.2, 0.5, 1
-or 2% in the Settings tab; at least 1 silver): the bar grows with your money, not your level. The reason
+or 2% in the settings; at least 1 silver): the bar grows with your money, not your level. The reason
 says it: "4s 22c more at the auction house." / "Only 4s 22c more at the auction house." / "A vendor
 pays more." Your money is read with the places; a change of more than a tenth works them out again.
 Without prices yet, materials, recipes, gems and tradable uncommon+ gear go to the auction house,
@@ -90,7 +90,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
   picker (Questing, Dungeons & Raids, Crafting, Selling) reads "Pack for: <loadout>" and sits between the bank's search box and a labelled Pack Bags button. Bottom
   left: what selling everything (bags and bank) would bring. The menu under the combined bag's icon has the settings, lock slots and
   your characters' bags and banks.
-- **Bag Buddy window** (portrait frame, the game's side tabs):
+- **Bag Buddy window** (portrait frame, the game's side tabs; since 0.1.406 it is only Clean Up, no tabs, see `docs/vision.md`):
   - **Rules**: one loadout at a time; one row per group with what Bag Buddy does with it in one
     sentence, and your choice for it on the right (Automatic, a place for every loadout or only this
     one, how many stacks you carry). Click a row: your items in it (bags and bank, closed: as last
@@ -102,7 +102,7 @@ else (camp, food, potions, gathering tools; the Hearthstone stays) belongs in th
     exception beats your rule for the item's group (Rules tab).
   - **Make Room**: when the bags are full and no vendor is near: what to delete first.
   - **Quest Items to Throw Away**: quest items you no longer need.
-  - **Settings**: all of them; there is no page in the game's settings.
+  - **Settings**: all of them; since 0.1.406 one page in the game's own options (Options > AddOns > Bag Buddy), no longer a tab.
 - **Vendor**: a button next to the game's filter sells everything marked with a coin, after a list of
   what is sold and for how much (can be turned off).
 - **Item tooltips**: every item of yours says what to do with it, reasons as bullets; the quest items the
