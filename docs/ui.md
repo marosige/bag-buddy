@@ -90,7 +90,7 @@ row with the keyring at its end (the bag window's row: Settings > Your bags > "B
 default, owner 0.1.383); there is no bag menu or
 header strip (0.1.368). Settings > Windows puts a moved bag window back. Their saved values are unchanged. Vendor
 selling and auction options live only in their companion windows; no duplicate global controls.
-Developer Options sit last in Settings (0.1.384): the "Open both windows together" test toggle and
+Developer Options sit last in Settings (0.1.384; closed at first, its header opens it, 0.1.385): the "Open both windows together" test toggle and
 three button rows (Debug export, Last export, List calculations). The export window is a normal
 Page (prompts in copyable text boxes, Reload and Cancel in the footer); List calculations is the one
 wider window (940 x 600): a tree inset on the left with Locate and "Compact folders" over it, tabs,

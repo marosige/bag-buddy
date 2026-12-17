@@ -30,6 +30,7 @@ ns.DEFAULTS = {
     wantFree = 10,              -- Clean Up lists your cheapest things until this many bag slots would be free
     minimapAngle = 215,         -- where the minimap button sits, in degrees
     devOpenTogether = false,    -- (Developer Options) Bag Buddy and Bank Buddy open together, for testing
+    devOptionsOpen = false,     -- (owner, 0.1.385) the Developer Options section opened in Settings (closed at first)
 }
 
 -- Forever detection (Blizzard's "Camelot" client)

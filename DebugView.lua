@@ -55,18 +55,23 @@ local function BuildExport()
     head.counts:SetWidth(width - 8)
     head.counts:SetWordWrap(true)
 
+    -- each prompt: its title (gold, wrapped: "Check the calculations and fix the bugs" whole), the gold
+    -- line, a short white line saying what it is for, the text to copy
     local blocks = { head }
     f.prompts = {}
     for i = 1, 3 do
-        local header = UI.SectionHeader(f.content)
-        local holder = CreateFrame("Frame", nil, f.content)
-        holder.height = PROMPT_H + 6
-        holder:SetHeight(holder.height)
-        holder.box = UI.CopyText(holder, width - 8, PROMPT_H)
-        holder.box:SetPoint("TOPLEFT", 4, -4)
-        table.insert(blocks, header)
-        table.insert(blocks, holder)
-        f.prompts[i] = { header = header, holder = holder }
+        local block = CreateFrame("Frame", nil, f.content)
+        block.title = UI.Text(block, "GameFontNormal")
+        block.title:SetPoint("TOPLEFT", 4, -10)
+        block.title:SetWidth(width - 8)
+        block.title:SetWordWrap(true)
+        block.line = UI.Divider(block)
+        block.about = UI.Text(block, "GameFontHighlight")
+        block.about:SetWidth(width - 8)
+        block.about:SetWordWrap(true)
+        block.box = UI.CopyText(block, width - 8, PROMPT_H)
+        table.insert(blocks, block)
+        f.prompts[i] = block
     end
 
     -- the footer: Reload (the game writes the export to disk) and Cancel (only closes this window)
@@ -125,8 +130,21 @@ local function BuildExport()
 
         for i, p in ipairs(ns.DebugPrompts(dump)) do
             local block = self.prompts[i]
-            block.header:Set(p.title)
-            block.holder.box:SetCopyText(p.text)
+            block.key = p.key
+            block.title:SetText(p.title)
+            local top = 10 + Height(block.title, 14)
+            block.line:ClearAllPoints()
+            block.line:SetPoint("TOPLEFT", 0, -(top + 3))
+            block.line:SetPoint("TOPRIGHT", 0, -(top + 3))
+            block.about:SetText(p.about)
+            block.about:ClearAllPoints()
+            block.about:SetPoint("TOPLEFT", 4, -(top + 10))
+            top = top + 10 + Height(block.about, 14) + 6
+            block.box:ClearAllPoints()
+            block.box:SetPoint("TOPLEFT", 4, -top)
+            block.box:SetCopyText(p.text)
+            block.height = top + PROMPT_H + 6
+            block:SetHeight(block.height)
         end
         UI.Stack(self.content, blocks)
 

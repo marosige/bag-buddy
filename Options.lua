@@ -78,7 +78,9 @@ local PAGES = {
         { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
         { title = "Windows", keys = { "bagPoint", "bankPoint" } },
         { title = "Other", keys = { "showMinimapButton", "farewell" } },
-        { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" } },
+        -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
+        { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
+            collapse = "devOptionsOpen" },
     } },
 }
 
@@ -441,20 +443,25 @@ local function Create(page)
     end
 
 
-    -- the rows that apply to the mode picked, before a reload too
+    -- the rows that apply to the mode picked, before a reload too (a closed section: its header only,
+    -- its rows hidden)
     local function Layout(mode)
         local list = {}
         for _, section in ipairs(sections) do
             section.header:Hide()
+            local open = not section.collapse or ns.db[section.collapse] == true
+            if section.Paint then section.Paint(open) end
             local first = true
             for _, row in ipairs(section.rows) do
                 row:Hide()
                 if Shown(row.key, mode) then
                     if first then table.insert(list, section.header) end
                     first = false
-                    local about = SETTINGS[row.key].about
-                    if about then row:About(about(mode)) end
-                    table.insert(list, row)
+                    if open then
+                        local about = SETTINGS[row.key].about
+                        if about then row:About(about(mode)) end
+                        table.insert(list, row)
+                    end
                 end
             end
         end
@@ -543,7 +550,28 @@ local function Create(page)
         end
         local h = ns.UI.SectionHeader(f.content)
         h:Set(section.title)
-        table.insert(sections, { header = h, rows = rows })
+        local entry = { header = h, rows = rows, collapse = section.collapse }
+        if section.collapse then
+            -- the header opens and closes it, with the game's list arrow (as its Settings' sections)
+            local toggle = CreateFrame("Button", nil, h)
+            toggle:SetAllPoints()
+            local light = toggle:CreateTexture(nil, "HIGHLIGHT")
+            light:SetAllPoints()
+            light:SetColorTexture(1, 1, 1, 0.06)
+            toggle:SetScript("OnClick", function()
+                ns.db[section.collapse] = not ns.db[section.collapse]
+                Pending()
+            end)
+            h.toggle = toggle
+            function entry.Paint(open)
+                h:Set(section.title, nil, function(tex)
+                    if not ns.SetAtlas(tex, open and "Options_ListExpand_Down" or "Options_ListExpand_Right") then
+                        tex:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+                    end
+                end)
+            end
+        end
+        table.insert(sections, entry)
     end
     if f.empty then f.empty:Hide() end
 

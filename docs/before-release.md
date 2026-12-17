@@ -425,7 +425,9 @@ sell). Also check: the loadout (`ns.Context(mode)`) is the same everywhere, and 
 open bank's verdicts match the remembered bank's after a `/reload`.
 
 ## 6. Developer Options (0.1.384)
-- Settings ends with Developer Options. "Open both windows together" is off: B, Shift-B and both
+- Settings ends with Developer Options, closed: only its header, nothing empty under it. A click on
+  the header opens it (the arrow turns down), another closes it; after a `/reload` and after a
+  restart it is as you left it. "Open both windows together" is off: B, Shift-B and both
   bar buttons open each window alone, as before.
 - Turn it on. With both shut: B opens the bags and Bank Buddy (your bank as last seen) beside them;
   Shift-B and Bank Buddy's bar button open both too. The game's bag window stays on screen beside
@@ -440,7 +442,9 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   buttons work. The Developer Options' grey lines are whole, not cut. The window shows "not on disk
   yet", the file and `BagBuddyDB.debug`, the counts with "Size in the file: about N MB (estimate)"
   (after the reload compare it with the growth of `BagBuddy.lua`), three prompts that copy
-  with Ctrl/Cmd+C. Cancel closes it and the Last export row stays ("on disk after a reload or
+  with Ctrl/Cmd+C, in this order, each title whole with a white line under it: "Fresh export ready"
+  (only says a fresh export is there, with the export's own time), "Check the calculations", "Check
+  the calculations and fix the bugs". Cancel closes it and the Last export row stays ("on disk after a reload or
   logout"); Show opens it again. Reload reloads; afterwards the row says "on disk" and the file
   holds the export. Nothing moved, sold, mailed or deleted, no auction house request.
 - List calculations: the tree, a click opens a tab, "Reads" opens a data source in a new tab, Locate

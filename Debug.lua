@@ -1043,25 +1043,37 @@ function ns.DebugLastText()
     return when .. ", on disk"
 end
 
--- the three prompts to paste to whoever checks the export (Bag Buddy itself runs no AI)
+-- the three prompts to paste to your AI agent (Bag Buddy itself runs no AI), in this order (owner,
+-- 0.1.385): a fresh export is there (only that), check the calculations, check and fix. Each with a
+-- short line for the window. The time is the export's own, not the window's
 function ns.DebugPrompts(dump)
     local made, version = tostring(dump.made), tostring(dump.version or "?")
-    local where = "Bag Buddy debug export made " .. made .. " (version " .. version .. "), in " .. ns.DEBUG_FILE
-        .. " under " .. ns.DEBUG_KEY .. "."
+    local where = ns.DEBUG_FILE .. " under " .. ns.DEBUG_KEY
+    local export = "Bag Buddy debug export made " .. made .. " (version " .. version .. "), in " .. where .. "."
     local check = "Check its calculations independently: for each entry of debug.calculations work the results out again "
         .. "from its recorded inputs (with debug.sources and debug.items), following the rule in its \"about\" and the code it names, "
         .. "without running Bag Buddy's own code to check itself. List every result that differs: the calculation, the input, "
         .. "what you expected and what was recorded. Also list debug.gaps, debug.errors and what debug.coverage.notExported says is not in it."
+    local fresh = "I made a fresh Bag Buddy debug export on " .. made .. " (version " .. version .. "). It is in " .. where .. "."
+    if dump.usedCurrentData then
+        fresh = fresh .. " Some data was missing or old when I made it: debug.gaps says what."
+    end
+    fresh = fresh .. " Use it as context for the task we are working on when I explain a bug. This only lets you know it "
+        .. "is there: do not start checking or fixing anything because of this message."
     return {
-        { key = "check", title = "Check the calculations", text = where .. " " .. check .. " Report only, change nothing." },
-        { key = "fix", title = "Check and fix", text = where .. " " .. check
-            .. " For each difference find the root cause in Bag Buddy's code (each calculation names its file and function), "
-            .. "and fix it on a separate branch named calculation-fix, with a regression test built from the recorded inputs, "
-            .. "and run the tests. If a difference is still there after 3 attempts, stop and ask me how to go on; go on without me "
-            .. "only if I have asked for longer unattended work. Do not merge it." },
-        { key = "fresh", title = "Fresh export ready", text = "I made a fresh " .. where
-            .. " Check again, independently, the calculations that differed before: say which match now and which still differ, "
-            .. "and check the rest for new differences. Report only." },
+        { key = "fresh", title = "Fresh export ready",
+            about = "Tell your AI agent that a fresh export with current data is available.",
+            text = fresh },
+        { key = "check", title = "Check the calculations",
+            about = "Ask your AI agent to check every calculation and report what differs.",
+            text = export .. " " .. check .. " Report only, change nothing." },
+        { key = "fix", title = "Check the calculations and fix the bugs",
+            about = "Ask your AI agent to check them and fix the bugs on a separate branch.",
+            text = export .. " " .. check
+                .. " For each difference find the root cause in Bag Buddy's code (each calculation names its file and function), "
+                .. "and fix it on a separate branch named calculation-fix, with a regression test built from the recorded inputs, "
+                .. "and run the tests. If a difference is still there after 3 attempts, stop and ask me how to go on; go on without me "
+                .. "only if I have asked for longer unattended work. Do not merge it." },
     }
 end
 

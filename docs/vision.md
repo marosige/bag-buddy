@@ -329,6 +329,7 @@ Use bounded work and event-driven updates; do not trade safety for speed.
 
 ## Developer Options (owner, 0.1.384: to make debugging easier)
 At the bottom of Settings, for testing and bug reports; nothing in them changes how Bag Buddy plays.
+Closed at first: its header opens it, and it stays as you left it (0.1.385).
 - **Open both windows together**: off by default. On, Bag Buddy's bags and Bank Buddy open together
   and stay on screen side by side (at the bank and with the saved bank), as far as the game allows:
   the bags open only through the game's own secure click, never in combat, and each window still
@@ -341,8 +342,10 @@ At the bottom of Settings, for testing and bug reports; nothing in them changes 
   (and the export says so), "I'll update the data" goes back to the game. The game writes the file
   only on a reload or logout: the window says so, with Reload and Cancel (Cancel keeps it for later),
   and how big the export will be in the file, in MB, as an estimate (the game gives no file sizes).
-  Copyable prompts ask whoever checks it to work the results out again independently and, for a fix,
-  to work on a separate branch and stop after a few failed attempts. Bag Buddy runs no AI itself.
+  Three copyable prompts for your AI agent (0.1.385): "Fresh export ready" only tells it a fresh
+  export is there, as context; "Check the calculations" asks it to work the results out again
+  independently and report; "Check the calculations and fix the bugs" also fixes them on a separate
+  branch and stops after a few failed attempts. Bag Buddy runs no AI itself.
 - **List calculations**: a reader like a code editor: a folder tree of calculations and data sources,
   tabs with what each reads, the rule it follows and its result, worked out when opened.
 

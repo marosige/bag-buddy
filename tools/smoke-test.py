@@ -2557,9 +2557,11 @@ def main():
         local NULL
         NULL = setmetatable({}, { __index = function() return NULL end, __call = function() return nil end })
         local M = {}
+        local allFrames = {}
         local function Rich(kind, name, parent, template)
             local f = { kind = kind, name = name, template = template, parent = parent, shown = true,
                 scripts = {}, hooked = {}, events = {}, points = {} }
+            table.insert(allFrames, f)
             if name then _G[name] = f end
             return setmetatable(f, { __index = function(_, k)
                 if M[k] ~= nil then return M[k] end
@@ -2612,6 +2614,8 @@ def main():
         function M:GetScrollChild() return self.child end
         function M:SetAttribute(k, v) self[k] = v end
         function M:Raise() self.raised = (self.raised or 0) + 1 end
+        function M:SetAtlas(a) self.atlas, self.texture = a, nil end
+        function M:SetTexture(t) self.texture, self.atlas = t, nil end
         local oldCreate = CreateFrame
         CreateFrame = Rich
 
@@ -2717,16 +2721,26 @@ def main():
         local worth = ns.Worth()
         assert(dump.calculations["calc.money.after"].results.total == worth)
 
-        -- the prompts: where it is, the three titles, a separate branch, stop after failed attempts
+        -- (owner, 0.1.385) the prompts, in this order: a fresh export is there (only that), check, check and
+        -- fix (a separate branch, stop after failed attempts); each with a short line; the export's own time
         local prompts = ns.DebugPrompts(dump)
-        assert(#prompts == 3 and prompts[1].title == "Check the calculations" and prompts[2].title == "Check and fix"
-            and prompts[3].title == "Fresh export ready")
+        assert(#prompts == 3 and prompts[1].title == "Fresh export ready" and prompts[2].title == "Check the calculations"
+            and prompts[3].title == "Check the calculations and fix the bugs")
+        assert(prompts[1].about == "Tell your AI agent that a fresh export with current data is available.")
         for _, p in ipairs(prompts) do
             assert(p.text:find(ns.DEBUG_FILE, 1, true) and p.text:find(ns.DEBUG_KEY, 1, true), p.key)
+            assert(p.text:find(dump.made, 1, true) and p.text:find("(version " .. tostring(dump.version or "?") .. ")", 1, true), p.key)
+            assert(p.about and #p.about <= 80, p.key)
         end
-        assert(prompts[2].text:find("calculation-fix", 1, true) and prompts[2].text:find("3 attempts", 1, true)
-            and prompts[2].text:find("stop and ask me", 1, true) and prompts[2].text:find("independently", 1, true))
-        assert(prompts[1].text:find("Report only", 1, true) and not prompts[1].text:find("branch", 1, true))
+        local fresh = prompts[1].text
+        assert(fresh:find("^I made a fresh Bag Buddy debug export") and fresh:find("context", 1, true)
+            and fresh:find("do not start checking or fixing", 1, true), "only lets the agent know")
+        assert(not fresh:find("calculation-fix", 1, true) and not fresh:find("Check its calculations", 1, true))
+        assert(fresh:find("debug.gaps", 1, true), "made with missing data: it says so")
+        assert(prompts[2].text:find("independently", 1, true) and prompts[2].text:find("Report only", 1, true)
+            and not prompts[2].text:find("branch", 1, true))
+        assert(prompts[3].text:find("calculation-fix", 1, true) and prompts[3].text:find("3 attempts", 1, true)
+            and prompts[3].text:find("stop and ask me", 1, true) and prompts[3].text:find("independently", 1, true))
 
         -- nothing missing: no question, straight to the export
         local oldGaps = ns.DebugGaps
@@ -2742,6 +2756,9 @@ def main():
         assert(win and win:IsShown(), "the export opens its window")
         assert(win.raised and win.raised >= 1, "(owner, 0.1.385) in front of the Settings window it was opened from")
         local counts = up(win.Fill, "head").counts:GetText()
+        assert(win.prompts[1].key == "fresh" and win.prompts[3].title:GetText() == "Check the calculations and fix the bugs"
+            and win.prompts[1].about:GetText():find("fresh export", 1, true), "the three blocks in order, each with its line")
+        assert(win.prompts[3].height > 104 and win.prompts[3].box.points[1][3] < -30, "the text to copy under the title and its line")
         assert(counts:find("Size in the file: ", 1, true) and counts:find("MB (estimate)", 1, true), counts)
         local raised = win.raised
         ns.ShowDebugExport()
@@ -2841,6 +2858,57 @@ def main():
         w:Hide()
         assert(not w.events.GET_ITEM_INFO_RECEIVED, "nothing while shut")
         assert(#calls == 0, "the window only reads: " .. table.concat(calls, ", "))
+
+        -- (owner, 0.1.385) Settings: Developer Options closed at first; its header opens and closes it,
+        -- the rows (their buttons) hidden while closed, nothing left empty under it; the choice saved
+        local openPage = up(ns.OpenSettings, "OpenPage")
+        local windows = up(openPage, "windows")
+        local oldSettings, oldOpen = windows.settings, ns.db.devOptionsOpen
+        assert(ns.DEFAULTS.devOptionsOpen == false)
+        ns.db.devOptionsOpen = false
+        local function Build()
+            windows.settings = nil
+            local from = #allFrames + 1
+            ns.OpenSettings()
+            local function Find(text)
+                for i = from, #allFrames do
+                    if allFrames[i].kind == "FontString" and allFrames[i].text == text then return allFrames[i].parent end
+                end
+            end
+            return windows.settings, Find("Developer Options"), Find("Debug export"), Find("Open both windows together")
+        end
+        local page, header, exportRow, togetherRow = Build()
+        assert(page and header and exportRow and togetherRow, "the Settings page and its Developer Options")
+        local function Bottom()
+            local last = 0
+            for i = 1, #allFrames do
+                local fr = allFrames[i]
+                if fr.parent == page.content and fr.shown and fr.points[1] and fr.height then
+                    last = math.max(last, -fr.points[1][5] + fr.height)
+                end
+            end
+            return last
+        end
+        assert(header.shown and not exportRow.shown and not togetherRow.shown, "closed at first: the header alone")
+        local function Arrow(icon, open)
+            local atlas = open and "Options_ListExpand_Down" or "Options_ListExpand_Right"
+            return icon.atlas == atlas or (icon.texture or ""):find(open and "Minus" or "Plus", 1, true) ~= nil
+        end
+        assert(Arrow(header.icon, false), "the arrow says it opens")
+        assert(page.content.h == Bottom() and -header.points[1][5] + header.height == page.content.h,
+            "the header last, nothing empty under it")
+        local closedH = page.content.h
+        header.toggle:GetScript("OnClick")(header.toggle)
+        assert(ns.db.devOptionsOpen == true and exportRow.shown and togetherRow.shown, "opened")
+        assert(Arrow(header.icon, true) and page.content.h > closedH and page.content.h == Bottom())
+        header.toggle:GetScript("OnClick")(header.toggle)
+        assert(ns.db.devOptionsOpen == false and not exportRow.shown and page.content.h == closedH, "closed again")
+        -- kept in the saved data: a page made again (after a reload) starts as you left it
+        header.toggle:GetScript("OnClick")(header.toggle)
+        assert(BagBuddyDB == nil or BagBuddyDB.devOptionsOpen == true)
+        local _, header2, exportRow2 = Build()
+        assert(header2 ~= header and exportRow2.shown, "opened, it stays opened")
+        windows.settings, ns.db.devOptionsOpen = oldSettings, oldOpen
 
         CreateFrame = oldCreate
         _G.BagBuddyDebugExport, _G.BagBuddyCalculations = nil, nil
