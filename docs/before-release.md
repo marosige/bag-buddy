@@ -323,10 +323,10 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   while it is still growing: it must turn round at once from where it is, at the same speed, and
   turn round again if you move back in while it shrinks. Move in and out
   quickly several times: it must end in the state the pointer is in (open over it, shrunk back
-  after leaving with the small tolerance), never stuck half open. (0.1.395, 0.1.398) Click the open
-  list anywhere, a task line or a step included: a small pin shows at its top right and it stays open
-  when the pointer leaves; drag it somewhere else, by a line too (it must stay on the screen and keep
-  its place after a `/reload`); click it again: the pin goes. A drag must not toggle it. Once moved it
+  after leaving with the small tolerance), never stuck half open. (0.1.395, 0.1.398, 0.1.399) Click the open
+  list anywhere, a task line or a step included: it stays open when the pointer leaves (nothing is
+  drawn on it: no pin icon); drag it somewhere else, by a line too (it must stay on the screen and keep
+  its place after a `/reload`); click it again: it lets go. A drag must not toggle it. Once moved it
   stands at its place and comes and goes by fading, not by growing out of the bar: click it and it
   fades out where it stands (about an eighth of a second to a quarter); click the shut widget on the
   bar and it fades in again at that place, kept; click the bar once more and it fades out again; a
@@ -334,7 +334,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   peeks over the bar, and a click on it brings it to its place. With no place of its own (after
   Reset) it opens over the bar as before. No tooltip shows anywhere on the open list. A click on a
   line does nothing of its own, except the finished quest items' "Throw away N finished quest items": it
-  opens the Clean Up window, deletes nothing and does not touch the pin; Bag Buddy's requests for a
+  opens the Clean Up window, deletes nothing and does not keep or let go of the list; Bag Buddy's requests for a
   game setting ("Let Bag Buddy sort your ...", "Put back ...", "Use the combined backpack") still act
   on a click and leave things alone on a right click. A click on any other line keeps the list or
   lets it go. With Dungeons & Raids as the loadout you last packed (Bank Buddy's Pack Bags) the pointer
@@ -507,9 +507,9 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   complete until they are closed; do not call them so.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
-  list opens, click it anywhere (0.1.398: a line or an empty spot): the small pin appears and the
-  list stays when you move away. Drag it elsewhere, `/reload`: it is still open, where you left it.
-  Click it again: the pin goes and it closes when you move off. Then pack Dungeons & Raids: the
+  list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
+  away. Drag it elsewhere, `/reload`: it is still open, where you left it.
+  Click it again: it closes when you move off. Then pack Dungeons & Raids: the
   pointer alone opens nothing, a click on the bar opens it. Settings > Windows > To-do list > Reset
   puts a moved list back over the bar. Details: section 3.
 - **AFK 2 - the icons: four ways to choose (0.1.396, on `main`; waiting for your test).**
@@ -544,9 +544,9 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
 - **AFK 1, round two - the widget list: no tooltips, no clicks, a place of its own, a fade (0.1.398, on
   `main`; waiting for your test).** `/reload`, nothing else needed. Test, in this order: (1) rest the
   pointer on the widget until the list opens and hover its lines: no tooltip at all. (2) Click a line's
-  text, a step, the empty spots: each keeps the list (the pin) or lets it go; drag it by a line to move
-  it. (3) With "Throw away N finished quest items" showing: a click opens Clean Up, and the pin does
-  not change; nothing is deleted. (4) With one of Bag Buddy's game-setting requests showing (Let Bag
+  text, a step, the empty spots: each keeps the list or lets it go; drag it by a line to move
+  it. (3) With "Throw away N finished quest items" showing: a click opens Clean Up, and whether the
+  list is kept does not change; nothing is deleted. (4) With one of Bag Buddy's game-setting requests showing (Let Bag
   Buddy sort / fill your bag): it still acts on a click, a right click leaves it. Your decision here:
   you said nothing but Throw away is clickable; these ask your yes before changing a game setting
   (docs/vision.md "The player's UI is theirs"), so I kept them clickable and their tooltip is gone. If
@@ -559,3 +559,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   nothing cut off. If an amount does not fit it loses its copper. Not changed: step 4, "At the bank:
   pack your bags again", is still cut where the list is narrow (it is not an amount, you named only
   the two sell steps); say if it should be shorter too.
+- **Widget list, round three (0.1.399-0.1.401, on `main`; waiting for your test).** Three commits, each
+  `/reload` only, test them in this order. **1 of 3, no pin icon (0.1.399):** open the list and click
+  it so it stays: nothing is drawn on it (no mark over the money any more). It must still stay when
+  you move away, drag by a line or an empty spot, and a click lets it go.

@@ -84,7 +84,8 @@ EVENT_FRAMES = {}
 Minimap = { GetWidth = function() return 140 end, GetEffectiveScale = function() return 1 end,
     GetCenter = function() return 0, 0 end }
 function CreateFrame(kind, name, parent)
-    local f = { scripts = {}, events = {} }
+    -- (what a frame was made as and under: for the tests that ask what a window holds)
+    local f = { scripts = {}, events = {}, bbKind = kind, bbParent = parent }
     ALL_FRAMES[#ALL_FRAMES + 1] = f
     -- (a bag's item button: its bag from the parent's ID, its slot from its own, as the game's)
     if kind == "ItemButton" then
@@ -4231,6 +4232,11 @@ def main():
         RunTimers(0.1)
         CreateFrame = create
         assert(rawget(tree, "scroll"), "the list opened")
+        -- (owner, 0.1.399: "no pin icon on the window") a kept list wears no mark: the one thing in the
+        -- list that is a frame of its own holds its lines
+        local children = {}
+        for _, f in ipairs(ALL_FRAMES) do if rawget(f, "bbParent") == tree then children[#children + 1] = f end end
+        assert(#children == 1, "no pin mark on the open list, only what holds its lines")
         assert(tree.scripts.OnUpdate and st.shown, "it grows")
         assert(st.w == 60 and st.h == 12, "from the bar's own size")
         Step(0.05)

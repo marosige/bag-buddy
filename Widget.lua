@@ -1407,15 +1407,9 @@ local function Create()
     end
     -- (owner, 0.1.395, as the quest tracker) a click on the open list keeps it open and a drag moves it;
     -- a click again lets it go. Kept (db.widgetPinned) and where you left it (db.widgetPoint)
+    -- (owner, 0.1.399: "the pin sits on the money, no pin icon on the window") a kept list shows no mark:
+    -- it stays open and a click lets it go, that is all there is to see
     local function Pinned() return ns.db.widgetPinned == true end
-    local pinMark = CreateFrame("Frame", nil, tree)
-    pinMark:SetSize(14, 14)
-    pinMark:SetPoint("TOPRIGHT", tree, "TOPRIGHT", -5, -4)
-    pinMark:SetFrameLevel((tonumber((tree:GetFrameLevel())) or 1) + 20)
-    local pinTexture = pinMark:CreateTexture(nil, "OVERLAY")
-    pinTexture:SetAllPoints()
-    if not ns.SetAtlas(pinTexture, "Waypoint-MapPin-Tracked") then pinTexture:SetColorTexture(1, 0.82, 0, 1) end
-    pinMark:Hide()
     -- over the bar, or, for a kept list you have moved, where you left it (set when it opens: one that
     -- is being let go stays where it is until it has shrunk; owner, 0.1.398: until it has faded out)
     local function AnchorTree()
@@ -1454,7 +1448,6 @@ local function Create()
     local function Stay() generation = generation + 1; CancelLeave() end
     local function OpenTree()
         Stay()
-        pinMark:SetShown(Pinned())
         if not treeScroll then
             treeScroll = ns.UI.Scroll(tree, WIDTH - 2 * PAD)
             treeScroll:EnableMouseWheel(true)
@@ -1504,7 +1497,6 @@ local function Create()
     end
     local function SetPinned(on)
         ns.db.widgetPinned = on and true or false
-        pinMark:SetShown(on and true or false)
         if on then
             CancelOpen()
             if away then

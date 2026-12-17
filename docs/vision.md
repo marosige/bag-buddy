@@ -238,7 +238,8 @@ back in time keeps it open, and a list already showing stays at once). The movem
 speed both ways: a pointer that leaves while the list is still growing turns it round at once from where it
 is, and one that returns while it shrinks turns it round again, with no jump in between. As the quest
 tracker's (owner, 0.1.395), a click on the open list keeps it open (owner, 0.1.398: anywhere on it, a
-task line or step too): it stays when the pointer leaves, wears a small pin at its top right corner and can
+task line or step too): it stays when the pointer leaves, shows no mark of it (owner, 0.1.399: a pin icon sat on the
+money) and can
 be dragged where you want it (by any line too); a click on it again lets it go. Whether it is kept and where
 it stands are saved (Settings > Windows > To-do list has Reset, which puts it back over the bar). Once
 moved, it stands at its place and comes and goes by fading (a quarter of a second in, an eighth out), not by
