@@ -157,6 +157,25 @@ local function BagEntries()
     return list
 end
 
+-- (the debug export) the letters Fill letter would make now: the plan the mailbox window shows (your
+-- carried items marked Send whose stack can still be identified), whom each is addressed to and what
+-- goes in the first letter (up to `cap` items; the next letter is planned again after you send). Read only
+function ns.MailLetters()
+    local cap = ATTACHMENTS_MAX_SEND or 12
+    local out = { cap = cap, people = {} }
+    for _, g in ipairs(ns.MailPlan(BagEntries(), ns.db.chars)) do
+        local first = math.min(#g.items, cap)
+        local items = {}
+        for i, e in ipairs(g.items) do
+            table.insert(items, { bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count, link = e.link, inFirstLetter = i <= cap })
+        end
+        table.insert(out.people, { to = g.to, name = g.name, display = g.display,
+            addressable = g.name ~= nil and ns.MailName(g.to, ns.db.chars) == g.name,
+            first = first, more = #g.items - first, items = items })
+    end
+    return out
+end
+
 local function FreeAttachment()
     for i = 1, (ATTACHMENTS_MAX_SEND or 12) do
         if not HasSendMailItem(i) then return i end

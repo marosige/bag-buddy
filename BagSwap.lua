@@ -410,6 +410,35 @@ local function OnUpdate(_, elapsed)
     end
 end
 
+-- where the items of a bag would go if it were emptied (the other bags, bags for their kind, then the
+-- open character bank), from the slots as they are; `target` is a slot kept free for the old bag.
+-- Returns { items, free, moves, left } or nil and why. Read only
+local function EmptyPlan(bag, target)
+    local size = Slots(bag)
+    if not size then return nil, "the bag could not be read" end
+    local items = {}
+    for slot = 1, size do
+        local item = Item(bag, slot)
+        if item == nil then return nil, "an item could not be verified" end
+        if item then table.insert(items, item) end
+    end
+    local free = FreeSlots(bag, true, target)
+    if not free then return nil, "available space could not be verified" end
+    local bankSpace = false
+    for _, slot in ipairs(free) do if slot.bank then bankSpace = true; break end end
+    if bankSpace then
+        for _, item in ipairs(items) do
+            local ok, allowed = pcall(function()
+                return C_Bank.IsItemAllowedInBankType(Enum.BankType.Character,
+                    ItemLocation:CreateFromBagAndSlot(item.bag, item.slot))
+            end)
+            item.bankAllowed = ok and allowed == true
+        end
+    end
+    local moves, left = ns.PlanBagEmpty(items, free)
+    return { items = items, free = free, moves = moves, left = left }
+end
+
 local function Start(bag, inv, new, target)
     if InCombatLockdown() or ns.InventoryBusy() then return true end
     if not (UnitGUID and ns.CharKey and ClearCursor and (target and PickupBagFromSlot or not target and PutItemInBag)) then
@@ -421,7 +450,6 @@ local function Start(bag, inv, new, target)
         ns.Print("bag swap is unavailable: the equipped bag could not be verified.")
         return true
     end
-    local items = {}
     local sourceBank = new and SourceBank(new.bag)
     if new and sourceBank == nil then
         ns.Print("bag swap: the dragged bag's inventory is unavailable.")
@@ -442,25 +470,9 @@ local function Start(bag, inv, new, target)
             return true
         end
     end
-    for slot = 1, size do
-        local item = Item(bag, slot)
-        if item == nil then ns.Print("bag swap: an item could not be verified."); return true end
-        if item then table.insert(items, item) end
-    end
-    local free = FreeSlots(bag, true, target)
-    if not free then ns.Print("bag swap: available space could not be verified."); return true end
-    local bankSpace = false
-    for _, slot in ipairs(free) do if slot.bank then bankSpace = true; break end end
-    if bankSpace then
-        for _, item in ipairs(items) do
-            local ok, allowed = pcall(function()
-                return C_Bank.IsItemAllowedInBankType(Enum.BankType.Character,
-                    ItemLocation:CreateFromBagAndSlot(item.bag, item.slot))
-            end)
-            item.bankAllowed = ok and allowed == true
-        end
-    end
-    local moves, left = ns.PlanBagEmpty(items, free)
+    local plan, why = EmptyPlan(bag, target)
+    if not plan then ns.Print("bag swap: " .. why .. "."); return true end
+    local moves, left = plan.moves, plan.left
     if left > 0 then ns.Print("bag swap: " .. left .. " item stack(s) do not fit elsewhere."); return true end
     local bank = sourceBank or nil
     for _, move in ipairs(moves) do if move.to.bank then bank = Enum.BankType.Character end end
@@ -573,3 +585,39 @@ driver:SetScript("OnEvent", function(_, event)
 end)
 
 function ns.BagSwapBusy() return run ~= nil end
+
+-- (the debug export) for each of your bags that holds items: could it be emptied for a swap now, and
+-- where each stack would go. Read only; the bank counts while its character tabs are open
+function ns.BagSwapPlans()
+    local plans = {}
+    for _, bag in ipairs(ns.CarriedBags()) do
+        local size = bag ~= 0 and Slots(bag)
+        if size and size > 0 then
+            local held = 0
+            for slot = 1, size do
+                if C_Container.GetContainerItemInfo(bag, slot) then held = held + 1 end
+            end
+            if held > 0 then
+                local plan, why = EmptyPlan(bag, nil)
+                local row = { bag = bag, size = size, held = held }
+                if plan then
+                    local spare = { bags = 0, special = 0, reagent = 0, bank = 0 }
+                    for _, d in ipairs(plan.free) do
+                        local kind = (d.bank and "bank") or (d.reagent and "reagent") or ((d.family or 0) ~= 0 and "special") or "bags"
+                        spare[kind] = spare[kind] + 1
+                    end
+                    row.spare, row.left, row.moves = spare, plan.left, {}
+                    for _, m in ipairs(plan.moves) do
+                        table.insert(row.moves, { slot = m.item.slot, itemID = m.item.itemID, count = m.item.count,
+                            family = m.item.family, reagent = m.item.reagent, bankAllowed = m.item.bankAllowed,
+                            toBag = m.to.bag, toSlot = m.to.slot, toBank = m.to.bank and true or false })
+                    end
+                else
+                    row.unverified = why
+                end
+                table.insert(plans, row)
+            end
+        end
+    end
+    return plans
+end

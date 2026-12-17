@@ -328,9 +328,61 @@ def main():
     before = snap()
     locked_before = {k: slot_of(k) for k in locks}
 
-    ns.StartSort("bags")
-    steps = drive()
+    def pickups_while(run):
+        """the slots the game was asked to pick up while `run` ran, in order"""
+        lua.execute("""
+            BB_PICKS = {}
+            BB_PICK_RAW = C_Container.PickupContainerItem
+            C_Container.PickupContainerItem = function(bag, slot)
+                table.insert(BB_PICKS, bag .. ":" .. slot)
+                return BB_PICK_RAW(bag, slot)
+            end
+        """)
+        try:
+            run()
+        finally:
+            lua.execute("C_Container.PickupContainerItem = BB_PICK_RAW")
+        return list(g.BB_PICKS.values())
+
+    def sort_plan_ran(plan, picks, what):
+        """(the debug export) the first moves of a sort are the plan's, in its order: each picks up its slot,
+        then the slot it goes to, then its slot again when something is left on the cursor"""
+        i = 0
+        for m in list(plan.moves.values()) + list(plan.nextRound.values()):
+            a, b = f"{m.bag}:{m.slot}", f"{m.toBag}:{m.toSlot}"
+            assert picks[i:i + 2] == [a, b], (what, i, a, b, picks[:14])
+            i += 2
+            leftover = m.kind in ("swap", "redistribute") or (
+                m.kind == "merge" and m.count + m.otherCount > g.ITEMS[m.itemID].stack)
+            if leftover:
+                assert picks[i] == a, (what, i, picks[:14])
+                i += 1
+        return i
+
+    sort_plan = ns.SortPlan("bags")
+    assert sort_plan and sort_plan.scope == "bags" and sort_plan.loadout and len(sort_plan.groups) >= 1
+    assert snap() == before, "planning a sort moves nothing"
+    def sort_bags():
+        ns.StartSort("bags")
+        drive()
+    picks = pickups_while(sort_bags)
     after = snap()
+    planned = sort_plan_ran(sort_plan, picks, "bags")
+    assert planned > 0 or before == after, "an unsorted layout has a first round"
+    for group in sort_plan.groups.values():
+        for item in group["items"].values():
+            assert item.tier is not None and item.classRank is not None and item.itemID, "what each slot is ordered by"
+    # the bags' "Assign to" settings (bag 2: quest items) and the categories each item fits, as the plan says them
+    plan_bags = {b.bag: b for group in sort_plan.groups.values() for b in group["bags"].values()}
+    assert list(plan_bags[2].assigned.values()) == ["quest"] and len(plan_bags[0].assigned) == 0 \
+        and len(plan_bags[1].assigned) == 0 and not plan_bags[2].reagentOnly, "the plan says which bag is assigned to what"
+    plan_items = [item for group in sort_plan.groups.values() for item in group["items"].values()]
+    assert len(plan_items) > 5, "the plan lists what each slot holds"
+    for item in plan_items:
+        kind, quality = g.ITEMS[item.itemID]["class"], g.ITEMS[item.itemID].quality
+        fits = [name for name, yes in (("consumable", kind == 0), ("equip", kind in (2, 4)), ("junk", quality == 0),
+                                       ("profession", kind == 7), ("quest", kind == 12), ("reagent", kind == 5)) if yes]
+        assert sorted(item.cats.values()) == sorted(fits), (item.itemID, list(item.cats.values()), fits)
     assert total(before) == total(after), \
         f"items were lost or created: before={total(before)} after={total(after)} cursor={g.GetCursorInfo()} messages={list(g.PRINTED.values())}"
     assert ns.CursorEmpty(), "a completed sort must leave the cursor empty"
@@ -1521,6 +1573,60 @@ def main():
         local vs = 0
         for _, line in ipairs(lines) do if line:find("^Item stats vs ring") then vs = vs + 1 end end
         assert(vs == 2, "both rings are compared: " .. table.concat(lines, "\\n"))
+        -- (the debug export) the same comparison as data: each slot, what is worn there, the raw changes, the lines
+        -- and what is not worked out; a non-gear link and unloaded data are said apart
+        local effects = ns.GearEffects("candidate", {effective = {}})
+        local first, second = effects.comparisons[1], effects.comparisons[2]
+        assert(#effects.comparisons == 2 and first.slot == 11 and first.worn[1] == "ring1" and second.slot == 12 and second.worn[1] == "ring2",
+            "a ring takes either ring slot")
+        assert(#first.changes == 1 and first.changes[1].key == "ITEM_MOD_SPIRIT_SHORT" and first.changes[1].value == 3
+            and first.changes[1].label == "ITEM_MOD_SPIRIT_SHORT", "the raw change, the label the tooltip uses")
+        assert(first.lines[1] == "+3 ITEM_MOD_SPIRIT_SHORT" and first.derived == false
+            and first.notWorkedOut[1] == "Spirit's health and mana regeneration", "the line and the gap the tooltip shows")
+        -- the name the game gives the stat, and the character sheet's numbers when none are passed
+        ITEM_MOD_SPIRIT_SHORT = "Spirit"
+        ns.ForgetGearComparisons()
+        assert(ns.GearEffects("candidate").comparisons[1].changes[1].label == "Spirit", "the label is the game's name of the stat")
+        ITEM_MOD_SPIRIT_SHORT = nil
+        UnitStat, UnitHPPerStamina, STAMINA_BREAK = function() return 0, 100, 100 end, function() return 10 end, 20
+        C_Item.GetItemStats = function(link) return link == "candidate" and {ITEM_MOD_STAMINA_SHORT=5} or {ITEM_MOD_STAMINA_SHORT=2} end
+        ns.ForgetGearComparisons()
+        local own = ns.GearEffects("candidate").comparisons[1]
+        assert(own.derived == true and own.lines[1] == "+30 Health |cff999999(+3 ITEM_MOD_STAMINA_SHORT)|r" and not own.notWorkedOut[1],
+            "no state passed: your stats now, as the character sheet gives them (100 -> 103 Stamina, 10 Health each, 20 first)")
+        UnitStat, UnitHPPerStamina, STAMINA_BREAK = nil, nil, nil
+        C_Item.GetItemStats = function(link)
+            return link == "candidate" and {ITEM_MOD_SPIRIT_SHORT=4} or {ITEM_MOD_SPIRIT_SHORT=1}
+        end
+        ns.ForgetGearComparisons()
+        -- the export: the comparison of every piece of gear you carry, once for each link, with where it goes, what is
+        -- worn there and the lines; a piece that has the stats of what you wear says so
+        GetAttackPowerForStat, GetSpellCritChanceFromStat = function() return 0 end, function() return 0 end
+        local gearRun = ns.DebugRun("calc.gear", {Entries = function() return {
+            {itemID = 123, link = "candidate", bag = 0, slot = 1}, {itemID = 123, link = "candidate", bag = 0, slot = 2},
+            {itemID = 124, link = "other", bag = 0, slot = 3} }, {} end})
+        GetAttackPowerForStat, GetSpellCritChanceFromStat = nil, nil
+        assert(not gearRun.error and #gearRun.results == 2 and #gearRun.rows == 4, gearRun.error or "one comparison for each link")
+        local gearRows = gearRun.rows
+        assert(gearRows[1].itemID == 123 and gearRows[1].slot == 11 and gearRows[1].against == "ring1"
+            and gearRows[1].lines == "+3 ITEM_MOD_SPIRIT_SHORT" and gearRows[2].slot == 12 and gearRows[2].against == "ring2"
+            and gearRows[3].itemID == 124 and gearRows[3].lines == "The same stats as what you wear.",
+            "each slot, what is worn there, and the lines; the same stats are said so")
+        local formulas = gearRun.inputs.stats.formulas
+        assert(formulas.attackPower == true and formulas.spellCrit == true and formulas.rangedAttackPower == false
+            and formulas.crit == false and gearRun.inputs.setting.showItemStats == true, "which of the game's formulas exist")
+        C_Item.GetItemInfoInstant = function() return 123, "", "", "", 1, 12 end
+        ns.ForgetGearComparisons()
+        assert(ns.GearEffects("candidate", {effective = {}}) == nil, "not gear: nothing to compare")
+        C_Item.GetItemInfoInstant = function() return 123, "", "", "INVTYPE_FINGER", 1, 4 end
+        C_Item.IsItemDataCachedByID = function() return false end
+        ns.ForgetGearComparisons()
+        assert(ns.GearEffects("candidate", {effective = {}}).unavailable:find("still loading", 1, true), "unloaded data is not zero stats")
+        C_Item.IsItemDataCachedByID = nil
+        ns.db.showItemStats = false
+        ns.ForgetGearComparisons()
+        assert(ns.GearEffects("candidate", {effective = {}}) ~= nil, "the export reads the comparison whatever the tooltip switch says")
+        ns.db.showItemStats = nil
         ns.ForgetGearComparisons()
         GameTooltip, C_Container.GetContainerItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink =
             oldTooltip, oldInfo, oldInstant, oldStats, oldWorn
@@ -1733,17 +1839,54 @@ def main():
         ns.ForgetFacts()
         ns.MarkDirty()
     """)
-    ns.Pack("pack")
-    drive()
+    def planned_ids(plan):
+        return sorted(m.itemID for m in plan.moves.values())
+
+    def crossed_during(run):
+        """the items that landed on the other side of the bank (at any moment) while `run` ran"""
+        lua.execute("""
+            BB_SIDE, BB_EVER = {}, {}
+            for bag, slots in pairs(BAGS) do
+                for _, it in pairs(slots) do BB_SIDE[it.itemID] = bag >= 6 end
+            end
+            BB_X_RAW = C_Container.PickupContainerItem
+            C_Container.PickupContainerItem = function(bag, slot)
+                local before = BAGS[bag][slot]
+                BB_X_RAW(bag, slot)
+                local after = BAGS[bag][slot]
+                if after and after ~= before and BB_SIDE[after.itemID] ~= (bag >= 6) then BB_EVER[after.itemID] = true end
+            end
+        """)
+        try:
+            run()
+        finally:
+            lua.execute("C_Container.PickupContainerItem = BB_X_RAW")
+        return sorted(g.BB_EVER.keys())
+
+    def pack_and_check(action):
+        """(the debug export) the plan of a run, made before it, is what the run does: the same items change sides"""
+        before0 = ids(0)
+        plan = ns.PackPlan(action)
+        assert ids(0) == before0, "planning a pack moves nothing"
+        def run_pack():
+            ns.Pack(action)
+            drive()
+        crossed = crossed_during(run_pack)
+        assert planned_ids(plan) == crossed, (action, planned_ids(plan), crossed)
+        return plan
+
+    pack_and_check("pack")
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
-    ns.Pack("sell")
-    drive()
+    sell_plan = pack_and_check("sell")
     assert ids(0) == [2589, 4775] and ids(6) == [929, 6948], (ids(0), ids(6))
     assert g.BAGS[6][1].itemID == 6948, "the Hearthstone at the top left of the bank"
     assert g.BAGS[0][1].itemID == 2589, "sell run: auction items from the top"
-    ns.Pack("pack")
-    drive()
+    assert [m.step for m in sell_plan.moves.values()].count("swap") >= 1 and sell_plan.phases[1] == "clear" \
+        and sell_plan.phases[2] == "fetch", "a sell run swaps what goes in with what comes out first"
+    pack_and_check("pack")
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
+    mail_plan = ns.PackPlan("mail")
+    assert mail_plan.phases[1] == "keep" and mail_plan.phases[2] == "post" and ids(0) == [929, 4775, 6948], "the Sending run's phases"
     print("ok: pack bags and sell run")
 
     # both sides full: a sell run swaps places (0.1.264: it banked only what fit, then took the
@@ -2038,7 +2181,7 @@ def main():
             ns.ForgetFacts()
             BAGS[0] = {{itemID=998603, count=3, guid="parked-original"}}
             BAGS[6], BAGS[7] = {}, {}
-            BB_OLD_PARKED = ns.db.parked[ns.CharKey()]
+            BB_OLD_PARKED = ns.Parked()
             ns.db.parked[ns.CharKey()] = {}
             BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
             BB_KEEP_TEST.items[998603] = true
@@ -2423,6 +2566,22 @@ def main():
             """)
             ns.UpdatePackPreview()
             previewed = {item_id: bool(ns.WillMove(bag, slot)) for (bag, slot), item_id in before.items()}
+            pack_plan = ns.PackPlan("pack")
+            planned = set(m.itemID for m in pack_plan.moves.values())
+            assert planned == {item_id for item_id, yes in previewed.items() if yes}, \
+                (bank_type, scenario, "the export's plan is the preview's")
+            if scenario != "special":
+                free_bags, free_bank = (2, 2) if scenario == "partial" else (0, 0)
+                assert pack_plan.room.bags == free_bags and pack_plan.room.bank == free_bank, \
+                    (bank_type, scenario, pack_plan.room.bags, pack_plan.room.bank)
+                # Questing keeps a fifth of your bag slots free: 1 of 4, and 1 of 2
+                assert pack_plan.freePercent == 20 and pack_plan.bagSlots == g.SIZES[0] and pack_plan.room.keepFree == 1, \
+                    (bank_type, scenario, pack_plan.freePercent, pack_plan.bagSlots, pack_plan.room.keepFree)
+            # the room each side has after the first phase follows the moves of that phase
+            first_phase = [m for m in pack_plan.moves.values() if m.step == pack_plan.phases[1]]
+            to_bank = sum(1 for m in first_phase if not m.fromBank) - sum(1 for m in first_phase if m.fromBank)
+            assert pack_plan.after.bags == pack_plan.room.bags + to_bank \
+                and pack_plan.after.bank == pack_plan.room.bank - to_bank, (bank_type, scenario, "the room after the first phase")
             ns.Pack("pack")
             drive()
             after = {g.BAGS[bag][slot].itemID: bag
@@ -2435,9 +2594,164 @@ def main():
             assert counts_after == counts_before, "packing changed stack counts"
             for item_id in before.values():
                 assert previewed[item_id] == bool(g.BB_CROSSED[item_id]), (bank_type, scenario, item_id)
+            assert planned == {item_id for item_id in before.values() if g.BB_CROSSED[item_id]}, \
+                (bank_type, scenario, "the export's plan is what the run moved")
             assert after[1710] == inactive, "inactive bank was modified"
             movement_restore()
     lua.execute("BB_BENCH_NS.db.showMoves = BB_SAVED_SHOW_MOVES; C_Container.GetContainerNumFreeSlots = BB_SAVED_FREE")
+
+    # (the debug export) the loadout asked for is the one planned, not the one you have: a healing potion stays in the
+    # bags of Questing and goes into the bank with Crafting (one phase, no swap, and nothing is left to move after it,
+    # with the room each side has before and after). A run that does not exist, or a bank that is closed, has no plan
+    movement_fixture()
+    lua.execute("""
+        BAGS[0] = {{itemID=929, count=5}}
+        BAGS[6] = {}
+        BB_BENCH_NS.MarkDirty()
+    """)
+    quest_plan, craft_plan = ns.PackPlan("pack", "quest"), ns.PackPlan("pack", "craft")
+    assert (quest_plan.mode, craft_plan.mode) == ("quest", "craft"), (quest_plan.mode, craft_plan.mode)
+    assert len(quest_plan.moves) == 0 and quest_plan.remaining == False, "Questing keeps the potion in the bags"
+    assert [(m.step, m.itemID, m.fromBank) for m in craft_plan.moves.values()] == [("stash", 929, False)] \
+        and craft_plan.remaining == False, "Crafting banks it, and that settles it"
+    assert (quest_plan.room.keepFree, craft_plan.room.keepFree) == (1, 0), "a fifth of 4 slots, rounded up; Crafting keeps none free"
+    assert (craft_plan.room.bags, craft_plan.room.bank, craft_plan.after.bags, craft_plan.after.bank) == (3, 4, 4, 3)
+    assert (quest_plan.after.bags, quest_plan.after.bank) == (3, 4), "no phase moved anything"
+    plan, why = ns.PackPlan("scroll", "raid")
+    assert plan is None and "no such run" in why, why
+    g.BB_BANK_OPEN = False
+    plan, why = ns.PackPlan("pack", "raid")
+    assert plan is None and "not open" in why, why
+    movement_restore()
+
+    # (the debug export) a sort that only reorders: the plan's first round of swaps and the second round
+    # after it are what the sort does first; the bank's sort too; planning moves nothing
+    for scope in ("bags", "bank"):
+        movement_fixture()
+        if scope == "bags":
+            lua.execute("""
+                BAGS[0] = {{itemID=929, count=5}, {itemID=2589, count=20}, {itemID=6948, count=1}, {itemID=4775, count=1}}
+                BB_BENCH_NS.MarkDirty()
+            """)
+        else:
+            lua.execute("""
+                BAGS[0] = {}
+                BAGS[6] = {{itemID=929, count=5}, {itemID=2589, count=20}, {itemID=6948, count=1}, {itemID=4775, count=1}}
+                BB_BENCH_NS.MarkDirty()
+            """)
+        shape = lambda: {b: [(it.itemID, it.count) if it else None for it in (g.BAGS[b][i] for i in range(1, g.SIZES[b] + 1))]
+                         for b in (0, 6) if g.SIZES[b]}
+        before_slots = shape()
+        sort_plan = ns.SortPlan(scope, 0) if scope == "bank" else ns.SortPlan(scope)
+        assert shape() == before_slots and g.BB_MOVES == 0, "planning a sort moves nothing"
+        assert len(sort_plan.moves) > 0, f"{scope}: a reordering is planned"
+        assert sorted(m.kind for m in sort_plan.moves.values())[0] in ("move", "swap"), f"{scope}: no stacks to merge"
+        if scope == "bank":
+            assert sort_plan.bankType == 0 and sort_plan.scope == "bank"
+        def run_sort():
+            if scope == "bank":
+                ns.StartSort("bank", 0)
+            else:
+                ns.StartSort("bags")
+            drive()
+        picks = pickups_while(run_sort)
+        sort_plan_ran(sort_plan, picks, scope)
+        assert shape() != before_slots, f"{scope}: the sort reordered the slots"
+        movement_restore()
+    # (the debug export) a cycle of three takes two rounds: the plan holds the first round's swap and, after it, the
+    # second round's, numbered, and the sort does both in that order; slots that are still moving have no plan
+    movement_fixture()
+    lua.execute("""
+        BAGS[0] = {{itemID=929, count=5}, {itemID=2589, count=20}, {itemID=6948, count=1}, {itemID=4775, count=1}}
+        BB_BENCH_NS.MarkDirty()
+    """)
+    sort_bags()
+    ordered = [(g.BAGS[0][i].itemID, g.BAGS[0][i].count) for i in range(1, 5)]
+    rotated = [ordered[1], ordered[2], ordered[0], ordered[3]]
+    lua.execute("BAGS[0] = {" + ", ".join("{itemID=%d, count=%d}" % item for item in rotated) + "}; BB_BENCH_NS.MarkDirty()")
+    cycle = ns.SortPlan("bags")
+    assert [(m.round, m.kind) for m in cycle.moves.values()] == [(1, "swap")], list(cycle.moves.values())
+    assert [(m.round, m.kind) for m in cycle.nextRound.values()] == [(2, "swap")], "a cycle of three has a second round"
+    cycle_picks = pickups_while(sort_bags)
+    assert sort_plan_ran(cycle, cycle_picks, "a cycle of three") == 4 + 2, cycle_picks
+    assert [(g.BAGS[0][i].itemID, g.BAGS[0][i].count) for i in range(1, 5)] == ordered, "both rounds put every item in its place"
+    lua.execute("""
+        BB_LOCK_RAW = C_Container.GetContainerItemInfo
+        C_Container.GetContainerItemInfo = function(bag, slot)
+            local info = BB_LOCK_RAW(bag, slot)
+            if info and bag == 0 and slot == 1 then info.isLocked = true end
+            return info
+        end
+    """)
+    plan, why = ns.SortPlan("bags")
+    lua.execute("C_Container.GetContainerItemInfo = BB_LOCK_RAW")
+    assert plan is None and "still moving" in why, "an item that is still moving: no plan"
+    # the reagent bag is a bag of its own kind in the plan: only reagents go in it
+    lua.execute("SIZES[5] = 2; BAGS[5] = {}")
+    reagent_plan = ns.SortPlan("bags")
+    reagent_bags = {b.bag: b for group in reagent_plan.groups.values() for b in group["bags"].values()}
+    assert reagent_bags[5].reagentOnly and not reagent_bags[0].reagentOnly, "the reagent bag takes only reagents"
+    lua.execute("SIZES[5] = nil; BAGS[5] = nil")
+    movement_restore()
+    movement_fixture()
+    g.BB_BANK_OPEN = False
+    plan, why = ns.SortPlan("bank")
+    assert plan is None and "not open" in why, "no plan for a bank that is closed"
+    movement_restore()
+
+    # (the debug export) the moving calculations with the bank open hold the plans of the real planners, plain
+    # values only, and move nothing; closed, they say they were not worked out instead of failing
+    lua.execute("""
+        function BB_PLAIN(v, seen, path)
+            local t = type(v)
+            assert(t == "table" or t == "string" or t == "number" or t == "boolean", path .. " is a " .. t)
+            if t == "number" then assert(v == v and v ~= math.huge and v ~= -math.huge, path) end
+            if t ~= "table" then return end
+            assert(not seen[v], path .. " repeats")
+            seen[v] = true
+            for k, x in pairs(v) do BB_PLAIN(x, seen, path .. "." .. tostring(k)) end
+        end
+    """)
+    movement_fixture()
+    lua.execute("""
+        SIZES[1] = 2
+        BAGS[1] = {{itemID=2589, count=5}}
+        BAGS[0] = {{itemID=2589, count=20}, {itemID=4775, count=1}}
+        BAGS[6] = {{itemID=929, count=5}, {itemID=6948, count=1}}
+        BB_BENCH_NS.MarkDirty()
+    """)
+    moves_before = g.BB_MOVES
+    dump = ns.DebugDump()
+    pack, sort, swap, loot = (dump.calculations[k] for k in ("calc.pack", "calc.sort", "calc.bagswap", "calc.loot"))
+    for rec in (pack, sort, swap, loot):
+        assert rec.error is None, rec.error
+        g.BB_PLAIN(rec, lua.table(), "export")
+    assert g.BB_MOVES == moves_before and g.BAGS[0][1].itemID == 2589 and g.BAGS[6][2].itemID == 6948, "exporting moves nothing"
+    assert pack.results.bankOpen and pack.results.notWorkedOut is None
+    runs = list(pack.results.runs.values())
+    assert [r.id for r in runs] == ["pack." + l.key for l in ns.LOADOUTS.values()] + ["sell", "mail"], [r.id for r in runs]
+    for r in runs:
+        assert r.moves is not None and r.phases[1] and r.phases[2] and r.room.bags is not None and r.after.bank is not None, r.id
+    quest = next(r for r in runs if r.id == "pack.quest")
+    assert any(m.itemID == 6948 and m.fromBank for m in quest.moves.values()), "Questing takes the Hearthstone out of the bank"
+    assert next(r for r in runs if r.id == "mail").phases[1] == "keep" and next(r for r in runs if r.id == "sell").phases[2] == "fetch"
+    assert len(pack.inputs.entries) == 5 and pack.inputs.bankType == 0 and pack.inputs.rules is not None
+    assert sort.results.bank.moves is not None and sort.results.bags.moves is not None and sort.results.bagsSelling.groups is None
+    assert len(swap.results) == 1 and swap.results[1].bag == 1 and swap.results[1].held == 1 \
+        and "could not be verified" in swap.results[1].unverified and swap.results[1].moves is None, \
+        "a bag whose items cannot be verified is reported as such, not planned"
+    assert loot.results.room.free is not None and loot.results.room.reagent is not None and loot.results.lastWindow is None \
+        and loot.results.notWorkedOut is None and loot.results.failed == False, "the room your bags have, with no loot window seen"
+    assert loot.results.unverified == 3 and len(loot.results.candidates) == 0, "items that cannot be verified are counted, not offered"
+    g.BB_BANK_OPEN = False
+    closed = ns.DebugDump()
+    pack, sort = closed.calculations["calc.pack"], closed.calculations["calc.sort"]
+    assert pack.error is None and sort.error is None and swap.error is None
+    assert pack.results.bankOpen == False and "not open" in pack.results.notWorkedOut and len(pack.results.runs) == 0
+    assert "not open" in sort.results.bank.notWorkedOut and sort.results.bags.moves is not None
+    assert g.BB_MOVES == moves_before, "a closed bank moves nothing either"
+    movement_restore()
+    print("ok: sort plans are the sorts' first moves")
     lua.execute("""
         BB_OLD_QUEST_LOG = C_QuestLog
         BB_QUEST_TEXT, BB_QUEST_READY = "Find the old token", false
@@ -2449,6 +2763,30 @@ def main():
         }
         BB_BENCH_NS.ForgetQuestLog()
         assert(BB_BENCH_NS.QuestLogMention("old token"), "prime the one-second log cache")
+        -- (the debug export) the log as the verdicts read it: objectives as the search reads them, whether it waits to be handed in
+        local view = BB_BENCH_NS.QuestLogView()
+        assert(#view == 1 and view[1].id == 42 and view[1].title == "The quest" and view[1].objectives[1] == "find the old token"
+            and view[1].ready == false and #view[1].items == 0, "the quest log as the verdicts read it")
+        BB_QUEST_READY = true
+        BB_BENCH_NS.ForgetQuestLog()
+        assert(BB_BENCH_NS.QuestLogView()[1].ready == true, "a quest that only waits to be handed in")
+        BB_QUEST_READY = false
+        -- the items Questie says it needs (its source item, the tools it requires, its item objectives), in order
+        local oldLoader = QuestieLoader
+        QuestieLoader = { ImportModule = function() return {
+            QueryItemSingle = function() end,
+            QueryQuestSingle = function(q, key)
+                if q ~= 42 then return nil end
+                if key == "sourceItemId" then return 9 end
+                if key == "requiredSourceItems" then return { 7, 3 } end
+                if key == "objectives" then return { nil, nil, { { 5 } } } end
+            end } end }
+        BB_BENCH_NS.ForgetQuestLog()
+        local needs = BB_BENCH_NS.QuestLogView()[1].items
+        QuestieLoader = oldLoader
+        BB_BENCH_NS.ForgetQuestLog()
+        assert(#needs == 4 and needs[1] == 3 and needs[2] == 5 and needs[3] == 7 and needs[4] == 9,
+            "Questie's items for the quest, sorted: " .. table.concat(needs, ","))
     """)
     def quest_event(event):
         for frame in list(g.EVENT_FRAMES.values()):
@@ -2865,6 +3203,30 @@ def main():
         assert(f.free == free and f.total == total)
         local worth = ns.Worth()
         assert(dump.calculations["calc.money.after"].results.total == worth)
+        -- (0.1.410) the tooltip's price lines, the gear comparison, the vendor and letter plans and the quest evidence
+        -- are in it: what the game would show for each stack, with what each was worked out from
+        local tooltipPrices = dump.calculations["calc.tooltip.prices"].results
+        assert(#tooltipPrices > 0, "the stacks you carry")
+        for _, r in ipairs(tooltipPrices) do
+            local want = {}
+            for _, line in ipairs(ns.PriceLines(r.itemID, r.count)) do want[line[1]:find("^Auction") and "auction" or "vendor"] = line[2] end
+            assert(r.stack.vendor == want.vendor and r.stack.auction == want.auction, "the tooltip's lines for " .. r.itemID)
+        end
+        local rules = dump.calculations["calc.decide.quest"].inputs.rules
+        assert(rules.freePercent.quest == 20 and rules.freePercent.raid == 10 and rules.outdatedLevels == 15
+            and dump.calculations["calc.tooltip.prices"].inputs.rules.auctionCut == 0.95, "the numbers the decisions follow")
+        local gear = dump.calculations["calc.gear"]
+        assert(gear.inputs.stats.class == ns.StatState().class and gear.inputs.rules.armorPerAgility == 2
+            and type(gear.inputs.setting.showItemStats) == "boolean" and type(gear.results) == "table", "the gear comparison and its inputs")
+        local vendor = dump.calculations["calc.vendor"]
+        assert(vendor.results.merchantOpen == false and vendor.inputs.autoSell == false and type(vendor.results.items) == "table",
+            "the vendor plan: no window open, no auto-sell")
+        assert(type(dump.calculations["calc.cleanup.quests"].results.candidates) == "table"
+            and type(dump.calculations["calc.cleanup.quests"].inputs.log) == "table", "the quest evidence and the log it read")
+        local fill = dump.calculations["calc.mail.fill"]
+        assert(fill.inputs.attachmentsMax == 12 and fill.inputs.tradeSlots == 6 and type(fill.results.people) == "table", "letters and trades")
+        assert(dump.calculations["calc.pack"].results.notWorkedOut and dump.calculations["calc.sort"].results.bank.notWorkedOut,
+            "the bank is closed: a pack and a bank sort are said not to be worked out")
 
         -- (owner, 0.1.385) the prompts, in this order: a fresh export is there (only that), check, check and
         -- fix (a separate branch, stop after failed attempts); each with a short line; the export's own time
@@ -3426,6 +3788,66 @@ def main():
         assert(BB_NS.CheckedQuestInUse(0, 1, 7001, "Old Note") == false)
         BB_NS.QuestFingerprint, C_Container.GetContainerItemQuestInfo = oldFingerprint, oldInfo
         env.logMention, env.startQuest, env.relatedQuests = oldMention, oldStart, oldRelated
+
+        -- (the debug export) the evidence on every candidate: what the game, the tooltip, the log and Questie said, each
+        -- quest that names the item, and the verdict or the reason it is kept; asking for it changes no verdict
+        local old = { env.logMention, env.startQuest, env.relatedQuests, env.isCompleted, env.isOnQuest, env.questName,
+            env.questZone, env.questLevels }
+        local plain = BB_NS.FindUnneeded()
+        local trace = {}
+        local traced = BB_NS.FindUnneeded(nil, trace)
+        assert(#traced == #plain and #trace == 1 and trace[1].itemID == 7001 and trace[1].listed == true
+            and trace[1].confidence == "medium" and trace[1].isQuest == true and #trace[1].quests == 0
+            and trace[1].questieFound == false and trace[1].game.isQuestItem == false, "a candidate nothing names")
+        assert(trace[1].tooltip.quest == false and trace[1].tooltip.startsQuest == false and trace[1].tooltip.use == false
+            and trace[1].note == nil and trace[1].lore == false, "no tooltip line, no note")
+        env.startQuest, env.relatedQuests = function() return 12 end, function() return { 10, 11 } end
+        env.isCompleted, env.isOnQuest = function(q) return q == 10 or q == 12 end, function() return false end
+        env.questName, env.questZone = function(q) return "Quest " .. q end, function(q) return q == 10 and "Durotar" or nil end
+        env.questLevels = function() return 5, 12 end
+        trace = {}
+        traced = BB_NS.FindUnneeded(nil, trace)
+        local row = trace[1]
+        assert(#traced == 1 and row.listed and row.state == "done" and row.verdictQuest == 12 and row.startQuest == 12
+            and row.confidence == "medium" and row.reason:find("Done: Quest 12", 1, true), "the verdict is the one listed")
+        assert(#row.quests == 3 and row.quests[1].id == 12 and row.quests[1].done == true and row.quests[2].id == 10
+            and row.quests[2].zone == "Durotar" and row.quests[2].minLevel == 5 and row.quests[2].maxLevel == 12
+            and row.quests[3].id == 11 and row.quests[3].done == false and row.quests[3].inLog == false,
+            "the start quest, then the related ones, each with what the log and Questie say")
+        env.logMention = function() return "Hunt for Tusks", 77 end
+        trace = {}
+        traced = BB_NS.FindUnneeded(nil, trace)
+        assert(#traced == 0 and #trace == 1 and trace[1].listed == false and trace[1].inLog.title == "Hunt for Tusks"
+            and trace[1].inLog.questID == 77 and trace[1].kept:find("Hunt for Tusks", 1, true) and trace[1].reason == nil,
+            "a quest in your log needs it: kept, and why")
+        -- the tooltip's own lines, the quest the game names for the stack and a note you wrote, each quest once
+        local oldTip, oldQuestInfo = C_TooltipInfo, C_Container.GetContainerItemQuestInfo
+        ITEM_BIND_QUEST, ITEM_STARTS_QUEST, ITEM_SPELL_TRIGGER_ONUSE = "Quest Item", "This Item Begins a Quest", "Use:"
+        C_TooltipInfo = {GetBagItem = function()
+            return {lines = {{leftText = "Quest Item"}, {leftText = "This Item Begins a Quest"}, {leftText = "Use: Read it"}}}
+        end}
+        C_Container.GetContainerItemQuestInfo = function() return {isQuestItem = true, questID = 13, isActive = true} end
+        BB_NS.NOTES[7001] = {verdict = "junk", note = "Worthless: test"}
+        env.logMention, env.startQuest, env.relatedQuests = function() end, function() return 12 end, function() return { 10, 12 } end
+        env.isCompleted, env.isOnQuest = function() return false end, function() return false end
+        env.questName, env.questZone, env.questLevels = function(q) return "Quest " .. q end, function() end, nil
+        trace = {}
+        BB_NS.FindUnneeded(nil, trace)
+        row = trace[1]
+        assert(row.tooltip.quest == true and row.tooltip.startsQuest == true and row.tooltip.use == true and row.game.questID == 13
+            and row.game.isQuestItem == true and row.game.isActive == true and row.note.verdict == "junk"
+            and row.note.note == "Worthless: test", "what the tooltip, the game and your note said")
+        assert(#row.quests == 3 and row.quests[1].id == 12 and row.quests[2].id == 10 and row.quests[3].id == 13,
+            "the start quest, the related ones, then the game's")
+        C_Container.GetContainerItemQuestInfo = function() return {isQuestItem = true, questID = 10} end
+        trace = {}
+        BB_NS.FindUnneeded(nil, trace)
+        assert(#trace[1].quests == 2 and trace[1].quests[1].id == 12 and trace[1].quests[2].id == 10, "a quest named twice is listed once")
+        C_TooltipInfo, C_Container.GetContainerItemQuestInfo = oldTip, oldQuestInfo
+        BB_NS.NOTES[7001] = nil
+        ITEM_BIND_QUEST, ITEM_STARTS_QUEST, ITEM_SPELL_TRIGGER_ONUSE = nil, nil, nil
+        env.logMention, env.startQuest, env.relatedQuests, env.isCompleted, env.isOnQuest, env.questName, env.questZone,
+            env.questLevels = table.unpack(old, 1, 8)
     """)
     print("ok: checked quest protection")
 
@@ -3921,6 +4343,22 @@ def main():
     one, five = ns.PriceLines(424242, 1), ns.PriceLines(424242, 5)
     assert [tuple(l.values()) for l in one.values()] == [("Vendor:", 20), ("Auction:", 95)], [tuple(l.values()) for l in one.values()]
     assert [tuple(l.values()) for l in five.values()] == [("Vendor |cff66ccffx5|r:", 100), ("Auction |cff66ccffx5|r:", 475)]
+    # (the debug export) the price lines of each stack you carry, worked out by hand: the vendor pays 20 for each, the
+    # auction price is 100, you keep 95% of it; a stack of 5 is 100 and 475 (floor(100 * 5 * 0.95 + 0.5)), Shift shows one
+    lua.execute("""
+        BB_SAVED_BAGS, BB_SAVED_SIZES = BAGS, SIZES
+        SIZES = {[0] = 4}
+        BAGS = {[0] = {{itemID = 424242, count = 5}, {itemID = 424242, count = 1}, {itemID = 424242, count = 5}}}
+        BB_BENCH_NS.ForgetFacts()
+        BB_BENCH_NS.MarkDirty()
+    """)
+    priced = ns.DebugRun("calc.tooltip.prices")
+    lua.execute("BAGS, SIZES = BB_SAVED_BAGS, BB_SAVED_SIZES; BB_BENCH_NS.ForgetFacts(); BB_BENCH_NS.MarkDirty()")
+    stacks = {r.count: r for r in priced.results.values() if r.itemID == 424242}
+    assert sorted(stacks) == [1, 5], "two sizes of stack: three stacks, two lines to work out"
+    assert (stacks[5].stack.vendor, stacks[5].stack.auction) == (100, 475) and (stacks[5].single.vendor, stacks[5].single.auction) == (20, 95)
+    assert (stacks[1].stack.vendor, stacks[1].stack.auction) == (20, 95) and stacks[5].auctionPrice == 100, "one item, and the price behind it"
+    assert priced.inputs.rules.auctionCut == 0.95 and priced.inputs.shown == True
     # and the game's "Sell Price:" is left out where ours say it
     lua.execute("""GameTooltip = GameTooltip or {}
         GameTooltip.GetPrimaryTooltipData = function() return { id = 424242 } end""")
@@ -4423,6 +4861,51 @@ def main():
             error("bag swap did not finish")
         end
         Reset(true)
+        -- (the debug export) the plan for bag 1, made before the swap, moves nothing and is what the swap does first
+        local exported
+        local before = BAGS[1][1] and BAGS[1][1].guid
+        for _, p in ipairs(ns.BagSwapPlans()) do if p.bag == 1 then exported = p end end
+        assert(exported and exported.left == 0 and exported.held == 2 and #exported.moves == 2 and BAGS[1][1].guid == before,
+            "the export plans to empty bag 1 and moves nothing")
+        -- (the debug export) the room by kind: other bags, a bag for its own kind, the reagent bag, the open bank; a bag
+        -- with nothing in it is not listed; with the bags full the stacks go into the bank
+        do
+            local keep = {open = ns.BankOpen, kind = ns.ActiveBankType, bags = ns.BankBags, view = ns.CanViewBank, use = ns.CanUseBank,
+                signature = ns.BankDecisionSignature, free = C_Container.GetContainerNumFreeSlots}
+            SIZES[2], BAGS[2], SIZES[5], BAGS[5], SIZES[20], BAGS[20] = 2, {}, 2, {}, 1, {}
+            C_Container.GetContainerNumFreeSlots = function(b) return 0, b == 2 and 1 or 0 end
+            ns.BankOpen = function() return true end
+            ns.ActiveBankType = function() return Enum.BankType.Character end
+            ns.BankBags = function() return {20}, true end
+            ns.CanViewBank, ns.CanUseBank = function() return true end, function() return true end
+            ns.BankDecisionSignature = function() return "available" end
+            local listed, spare = 0, nil
+            for _, p in ipairs(ns.BagSwapPlans()) do
+                listed = listed + 1
+                if p.bag == 1 then spare = p.spare end
+            end
+            assert(listed == 1 and spare, "bags 2 and 5 hold nothing: only bag 1 is listed")
+            assert(spare.bags == 4 and spare.special == 2 and spare.reagent == 2 and spare.bank == 1,
+                "the room is counted by kind: " .. spare.bags .. "/" .. spare.special .. "/" .. spare.reagent .. "/" .. spare.bank)
+            SIZES[2], BAGS[2], SIZES[5], BAGS[5] = 0, nil, 0, nil
+            for i = 1, 4 do BAGS[0][i] = Stack(998552, "filler-" .. i) end
+            local full
+            for _, p in ipairs(ns.BagSwapPlans()) do if p.bag == 1 then full = p end end
+            assert(full and full.left == 1 and #full.moves == 1 and full.moves[1].toBank == true and full.moves[1].toBag == 20
+                and full.moves[1].bankAllowed == true and full.spare.bags == 0 and full.spare.bank == 1,
+                "with the bags full the stack that fits goes to the bank and one is left")
+            for i = 1, 4 do BAGS[0][i] = nil end
+            SIZES[20], BAGS[20] = nil, nil
+            ns.BankOpen, ns.ActiveBankType, ns.BankBags, ns.CanViewBank, ns.CanUseBank, ns.BankDecisionSignature =
+                keep.open, keep.kind, keep.bags, keep.view, keep.use, keep.signature
+            C_Container.GetContainerNumFreeSlots = keep.free
+            assert(#ns.BagSwapPlans() == 1, "and back")
+        end
+        local picks, rawPickup = {}, C_Container.PickupContainerItem
+        C_Container.PickupContainerItem = function(b, s)
+            table.insert(picks, b .. ":" .. s)
+            return rawPickup(b, s)
+        end
         assert(ns.SwapBagOnDrop(1, 21) and ns.BagSwapBusy())
         assert(ns.InventoryBusy(), "the swap owns the shared inventory action")
         ns.StartSort = old.sort
@@ -4434,6 +4917,11 @@ def main():
         ns.BankOpen = function() return false end
         ns.StartSort = function() sorts = sorts + 1 end
         Drive()
+        C_Container.PickupContainerItem = rawPickup
+        for i, m in ipairs(exported.moves) do
+            assert(picks[2 * i - 1] == "1:" .. m.slot and picks[2 * i] == m.toBag .. ":" .. m.toSlot,
+                "the swap empties the bag as the export planned it")
+        end
         assert(equipment.guid == "new-bag" and sorts == 1, "same-ID bags are confirmed by GUID and sorted afterward")
         assert(BAGS[0][1].guid == "old-item" or BAGS[0][2].guid == "old-item")
         assert(not ns.InventoryBusy(), "the successful swap releases its action")
@@ -4485,6 +4973,11 @@ def main():
         assert(ns.TakeOffBagOnDrop(0, 4))
         Drive()
         assert(not equipment and BAGS[0][4].guid == "old-bag", "taking off verifies the equipped instance")
+        Reset(false)
+        BAGS[0][2], BAGS[0][3] = Stack(998552, "filler-2"), Stack(998552, "filler-3")
+        cursor = {item=equipment, inv=21}
+        assert(ns.TakeOffBagOnDrop(0, 4) and not ns.BagSwapBusy() and not BAGS[0][4] and BAGS[1][1].guid == "old-item",
+            "the slot the old bag is dropped on is never a place for its items")
         Reset(false)
         BAGS[0][2], BAGS[0][3], BAGS[0][4] =
             Stack(998552, "filler-2"), Stack(998552, "filler-3"), Stack(998552, "filler-4")
@@ -6002,6 +6495,52 @@ def main():
     assert g.BB_SALES == 0
     db.vendorApproved = lua.table_from({g.UnitGUID("player"): lua.table_from({4775: True})})
     assert ns.VendorCanSell(snap)
+    # (the debug export) the plan lists the stack decided for a vendor and each check a sale needs, one by one,
+    # with the real functions; it sells nothing
+    old_carried = ns.EvaluateCarried
+    ns.EvaluateCarried = lua.eval("""function() return {
+        {bag=0, slot=1, itemID=4775, count=3, link='item:4775', place='sell', sellTo='vendor', f={price=10, name='Test item'}},
+        {bag=0, slot=2, itemID=5, count=1, link='item:5', place='bank', f={price=3, name='Elsewhere'}},
+        {bag=0, slot=3, itemID=6, count=1, link='item:6', place='sell', sellTo='vendor', f={price=0, name='Worthless'}} } end""")
+    plan = ns.VendorPlan()
+    row = plan["items"][1]
+    assert len(plan["items"]) == 1 and plan.merchantOpen == True and plan.inCombat == False and plan.autoSell == False
+    assert row.itemID == 4775 and row.count == 3 and row.unitPrice == 10 and row.value == 30 and row.approved == True \
+        and row.identified == True and row.unchanged == True and row.lists == "clear" and row.quest == "clear" and row.canSell == True, \
+        "an approved stack nothing keeps can be sold"
+    for field, values, key in (("BB_PROTECTED", (True, None), "lists"), ("BB_QUEST", (True, None), "quest")):
+        for value, said in zip(values, ({"lists": "protected", "quest": "in use"}[key], "unreadable")):
+            setattr(g, field, value)
+            row = ns.VendorPlan()["items"][1]
+            assert getattr(row, key) == said and row.canSell == False, (field, value, said)
+        setattr(g, field, False)
+    ns.VendorPlan()
+    g.BB_LOCKED = True
+    row = ns.VendorPlan()["items"][1]
+    assert row.identified == False and row.canSell is None and row.lists is None, "a locked stack is not identified, so nothing else is read"
+    g.BB_LOCKED = False
+    ns.PlaceOf = lua.eval("function() return { itemID=4775, place='stay' } end")
+    row = ns.VendorPlan()["items"][1]
+    assert row.unchanged == False and row.canSell == False, "a mark that no longer says vendor stops the sale"
+    ns.PlaceOf = lua.eval("function() return { itemID=4775, place='sell', sellTo='vendor' } end")
+    db.vendorApproved = lua.table_from({g.UnitGUID("player"): lua.table_from({})})
+    assert ns.VendorPlan()["items"][1].approved == False and ns.VendorPlan()["items"][1].canSell == False, "a new type is not approved yet"
+    db.vendorApproved = lua.table_from({g.UnitGUID("player"): lua.table_from({4775: True})})
+    g.BB_VENDOR_OPEN = False
+    plan = ns.VendorPlan()
+    assert plan.merchantOpen == False and plan["items"][1].canSell == False and plan["items"][1].lists == "clear", \
+        "with no vendor window the checks are still made and nothing can be sold"
+    g.BB_VENDOR_OPEN = True
+    lua.execute("BB_COMBAT_RAW = InCombatLockdown; InCombatLockdown = function() return true end")
+    plan = ns.VendorPlan()
+    lua.execute("InCombatLockdown = BB_COMBAT_RAW")
+    assert plan.inCombat == True and plan["items"][1].canSell == False, "in combat nothing can be sold"
+    assert ns.VendorPlan().inCombat == False and ns.VendorPlan().autoSell == False
+    db.autoSell = True
+    assert ns.VendorPlan().autoSell == True, "the setting that sells what is approved when the window opens"
+    db.autoSell = False
+    assert g.BB_SALES == 0, "planning sells nothing"
+    ns.EvaluateCarried = old_carried
     held = ns.AcquireInventoryAction("another operation")
     ns.DeleteEntries(lua.table_from([snap]), "sell")
     drive()
@@ -6551,6 +7090,53 @@ def main():
         entry.f.price = 30
         assert(not BB_NS.TradePriceRange(plan, BB_NS.AHPrice), "an inverted price range is unavailable")
         entry.f.price = 0
+        -- (the debug export) the trade plan per person: what is marked for them, what the window would offer in its
+        -- free slots (here all) and the price range it shows; planning offers nothing
+        local oldLetters = BB_NS.MailLetters
+        BB_NS.MailLetters = function() return { cap = 12, people = { { to = "Bob", name = "Bob", display = "Bob", addressable = true,
+            first = 1, more = 0, items = { { bag = 0, slot = 1, itemID = 4775, count = 3, link = "item:4775", inFirstLetter = true } } } } } end
+        local filled = BB_TRADED
+        local fillRun = BB_NS.DebugRun("calc.mail.fill")
+        local trade = fillRun.results.people[1].trade
+        assert(not fillRun.error and trade.partner == "Bob" and trade.slots == 2 and trade.offered == 1 and trade.low == 0 and trade.high == 60
+            and #trade.items == 1 and trade.items[1].identified == true and trade.items[1].offered == true
+            and trade.items[1].auctionPrice == 20 and trade.items[1].vendorPrice == 0 and trade.items[1].vendorPriceKnown == true,
+            fillRun.error or "the export holds the trade plan with the prices behind its range")
+        entry.f.vendorPriceKnown = false
+        trade = BB_NS.DebugRun("calc.mail.fill").results.people[1].trade
+        assert(trade.low == nil and trade.high == nil and trade.items[1].vendorPriceKnown == false,
+            "an unknown vendor price: no range, and the export says why")
+        entry.f.vendorPriceKnown = true
+        -- several items and two people: the window offers as many as it has free slots (here 2), only stacks that can be
+        -- identified, and a character of yours is the person by their name; the letters say what goes in the first one
+        local oldCarried, oldChars = BB_NS.EvaluateCarried, BB_NS.db.chars
+        local function sent(slot, to)
+            return { bag=0, slot=slot, itemID=4775, count=3, link="item:4775", place="send", sendTo=to,
+                f={name="Item", price=0, vendorPriceKnown=true} }
+        end
+        BB_TRADE_BAGS[3] = false
+        BB_NS.EvaluateCarried = function() return { sent(1, "Bob"), sent(2, "Bob"), sent(3, "Bob"), sent(4, "Bob"), sent(5, "Ann-Realm") } end
+        BB_NS.db.chars = { ["Ann-Realm"] = { name = "Ann Smith", short = "Ann" } }
+        BB_NS.MailLetters = function() return { cap = 1, people = {
+            { to = "Bob", name = "Bob", display = "Bob", addressable = true, first = 1, more = 1, items = {
+                { bag = 0, slot = 1, itemID = 4775, count = 3, link = "item:4775", inFirstLetter = true },
+                { bag = 0, slot = 2, itemID = 4775, count = 3, link = "item:4775", inFirstLetter = false } } },
+            { to = "Ann-Realm", name = "Ann", display = "Ann Smith", addressable = true, first = 1, more = 0, items = {
+                { bag = 0, slot = 5, itemID = 4775, count = 3, link = "item:4775", inFirstLetter = true } } } } } end
+        fillRun = BB_NS.DebugRun("calc.mail.fill")
+        local bobTrade, annTrade = fillRun.results.people[1].trade, fillRun.results.people[2].trade
+        assert(not fillRun.error and bobTrade.partner == "Bob" and #bobTrade.items == 4 and bobTrade.slots == 2 and bobTrade.offered == 2
+            and bobTrade.low == 0 and bobTrade.high == 120, fillRun.error or "two of four stacks fill the two slots, priced together")
+        assert(bobTrade.items[1].offered == true and bobTrade.items[2].offered == true and bobTrade.items[3].identified == false
+            and bobTrade.items[3].offered == false and bobTrade.items[4].identified == true and bobTrade.items[4].offered == false,
+            "a stack that cannot be identified is not offered, and the slots are the limit")
+        assert(annTrade.partner == "Ann Smith" and annTrade.offered == 1 and #annTrade.items == 1 and annTrade.items[1].slot == 5,
+            "a character of yours is the partner by name")
+        assert(#fillRun.rows == 3 and fillRun.rows[1].letter == "first" and fillRun.rows[2].letter == "later"
+            and fillRun.rows[3].letter == "first" and fillRun.rows[3].to == "Ann Smith", "which letter each item goes in")
+        BB_NS.EvaluateCarried, BB_NS.db.chars, BB_TRADE_BAGS[3] = oldCarried, oldChars, nil
+        assert(BB_TRADED == filled, "planning a trade offers nothing")
+        BB_NS.MailLetters = oldLetters
         BB_NS.RefreshTrade()
         assert(BB_TRADED == 0, "opening the trade never fills it")
         local function fill() BB_TRADE_WIN.fill.scripts.OnClick() end
@@ -7359,6 +7945,27 @@ def main():
         BB_NS.RefreshMail()
         ATTACHMENTS_MAX_SEND = 1
         BB_NS.RefreshMail()
+        -- (the debug export) the letters the window plans from your bags: the first takes up to the attachment limit
+        local letters = BB_NS.MailLetters()
+        local person = letters.people[1]
+        assert(letters.cap == 1 and #letters.people == 1 and person.to == "Bob" and person.name == "Bob" and person.addressable == true
+            and person.first == 1 and person.more == 1 and #person.items == 2 and person.items[1].itemID == 4775
+            and person.items[1].inFirstLetter == true and person.items[2].inFirstLetter == false,
+            "one item fits the first letter, the other waits for the next")
+        ATTACHMENTS_MAX_SEND = nil
+        letters = BB_NS.MailLetters()
+        assert(letters.cap == 12 and letters.people[1].first == 2 and letters.people[1].more == 0, "the game's default limit is 12")
+        local savedChars, savedTarget = BB_NS.db.chars, BB_MAIL_TARGET
+        BB_NS.db.chars = { ["Bob One-Realm"] = { name = "Bob One", short = "Bob" }, ["Bob Two-Realm"] = { name = "Bob Two", short = "Bob" } }
+        BB_MAIL_TARGET = "Bob One-Realm"
+        person = BB_NS.MailLetters().people[1]
+        assert(person.to == "Bob One-Realm" and person.name == nil and person.addressable == false,
+            "two of your characters share a short name: there is no name to write in the letter")
+        BB_NS.db.chars, BB_MAIL_TARGET = savedChars, savedTarget
+        ATTACHMENTS_MAX_SEND = 1
+        BB_MAIL_CURSOR = true
+        assert(#BB_NS.MailLetters().people == 0, "a locked stack is not planned: only stacks that can be identified")
+        BB_MAIL_CURSOR = false
         BB_MAILWIN.rows[1].scripts.OnClick(BB_MAILWIN.rows[1])
         assert(BB_MAILWIN.itemRows[1].section.text == "This letter" and
             BB_MAILWIN.itemRows[2].section.text == "Later letter", "review separates current and later batches")
@@ -9830,6 +10437,54 @@ def main():
         lootReagent = false
         assert(#lootItems() == 3, "known non-reagent loot remains available")
         reset(); tick(); assert(deleted == 0 and #looted == 0, "no action without click")
+        -- (the debug export) the last loot window's plan is kept for the export, with no GUIDs in it
+        do
+            reset()
+            local oldDismissed, dismissedIndex = up(BB_NS.RefreshLootSwap, "dismissed")
+            local oldLast, lastIndex = up(BB_NS.LastLootSwap, "lastSwap")
+            local stub = up(swap, "window")
+            stub.IsShown = function() return false end
+            debug.setupvalue(BB_NS.RefreshLootSwap, dismissedIndex, false)
+            debug.setupvalue(BB_NS.LastLootSwap, lastIndex, nil)
+            assert(BB_NS.LastLootSwap() == nil, "no loot window planned yet")
+            pcall(BB_NS.RefreshLootSwap)
+            local planned = BB_NS.LastLootSwap()
+            assert(planned and #planned.loot == 3 and #planned.need == 3 and #planned.rows == 3 and planned.space.free == 0
+                and planned.loot[1].slot == 1 and planned.loot[1].itemID == 201 and planned.shown == false,
+                "the refresh keeps the loot, what lacks room and the pairs it planned")
+            -- what would be offered to throw away now: the quest items Clean Up is sure of first, then the rest, with why;
+            -- no GUIDs in it
+            local oldFind, oldRoom, oldSnapshot = BB_NS.FindUnneeded, BB_NS.FindRoom, BB_NS.VendorSnapshot
+            BB_NS.FindUnneeded = function() return {{bag = 0, slot = 1, itemID = 101, confidence = "high", quality = 1, reason = "A finished quest."}} end
+            BB_NS.FindRoom = function() return {{bag = 0, slot = 2, itemID = 102, quality = 0, reason = "Junk."}} end
+            BB_NS.VendorSnapshot = function(e)
+                return {bag = e.bag, slot = e.slot, itemID = e.itemID, count = 1, link = "item:" .. e.itemID, guid = "guid:" .. e.itemID,
+                    quality = e.quality, value = 7}
+            end
+            local room, offered = BB_NS.LootRoom()
+            BB_NS.FindUnneeded, BB_NS.FindRoom, BB_NS.VendorSnapshot = oldFind, oldRoom, oldSnapshot
+            assert(room and room.free == 0 and #offered == 2, "the room your bags have and two things to offer")
+            assert(offered[1].itemID == 101 and offered[1].sure == true and offered[1].reason == "A finished quest."
+                and offered[2].itemID == 102 and offered[2].sure == false and offered[2].value == 7
+                and offered[1].guid == nil and offered[2].guid == nil, "sure quest items first, no GUIDs")
+            debug.setupvalue(BB_NS.LastLootSwap, lastIndex, {at = 1, space = {free = 0}, unavailable = 0,
+                need = {{slot = 1}, {slot = 2}}, loot = {{slot = 1, itemID = 5, link = "item:5", count = 1, guid = "loot-guid", value = 99},
+                    {slot = 2, itemID = 6, link = "item:6", count = 1, value = 3}},
+                cands = {{bag = 0, slot = 1, itemID = 7, link = "item:7", count = 1, guid = "bag-guid"}},
+                rows = {{loot = {slot = 1}, ticked = true,
+                    throw = {bag = 0, slot = 1, itemID = 7, link = "item:7", count = 1, guid = "bag-guid"}},
+                    {loot = {slot = 2}, ticked = false}}})
+            planned = BB_NS.LastLootSwap()
+            assert(planned.candidates[1].itemID == 7 and planned.candidates[1].guid == nil
+                and planned.rows[1].throw.itemID == 7 and planned.rows[1].throw.guid == nil
+                and planned.loot[1].guid == nil, "the exported loot plan carries no GUIDs")
+            assert(planned.loot[1].value == 99 and planned.loot[2].value == 3 and planned.need[2] == 2
+                and planned.rows[1].ticked == true and planned.rows[2].ticked == false and planned.rows[2].lootSlot == 2
+                and planned.rows[2].throw == nil, "what each piece of loot is worth, and which pairs are ticked")
+            stub.IsShown = nil
+            debug.setupvalue(BB_NS.RefreshLootSwap, dismissedIndex, oldDismissed)
+            debug.setupvalue(BB_NS.LastLootSwap, lastIndex, oldLast)
+        end
         local testWindow = up(swap, "window")
         local enable = testWindow.swap.SetEnabled
         testWindow.swap.SetEnabled = function() error("button unavailable") end

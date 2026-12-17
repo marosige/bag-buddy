@@ -39,6 +39,13 @@ function ns.Parked()
     return db.parked[key]
 end
 
+-- the parked stacks as they are, without making the saved table (the planners only read them)
+local NO_PARKED = {}
+local function ParkedView()
+    local all = ns.db.parked
+    return all and all[ns.CharKey()] or NO_PARKED
+end
+
 local function Moved(e, identity, action)
     if e.place ~= "stay" then return end
     local parked = ns.Parked()
@@ -177,8 +184,9 @@ end
 -- Reading and moving
 ---------------------------------------------------------------------------
 
--- every item of the bags and of this bank, decided together, and the empty slots of both sides
-local function Read(bankType)
+-- every item of the bags and of this bank, decided together (for a loadout: the current one unless asked),
+-- and the empty slots of both sides
+local function Read(bankType, mode)
     local entries, status = ns.DecisionEntries()
     if not status[bankType] then error("the active bank could not be read completely") end
     local empty = { [false] = {}, [true] = {} }
@@ -212,9 +220,9 @@ local function Read(bankType)
             end
         end
     end
-    ns.Decide(entries, ns.Context())
+    ns.Decide(entries, ns.Context(mode))
     local discard = ns.DiscardSet()
-    local parked = ns.Parked()
+    local parked = ParkedView()
     local hasParked = next(parked) ~= nil
     for _, e in ipairs(entries) do
         e.discard = discard[e.itemID]
@@ -265,7 +273,7 @@ local function ParkedRemaining(action, entries, moved)
     for _, e in ipairs(entries) do
         if e.parkedGUID and moved and moved[e] and not e.inBank then returned[e.parkedGUID] = true end
     end
-    for guid, record in pairs(ns.Parked()) do
+    for guid, record in pairs(ParkedView()) do
         if type(guid) == "string" and type(record) == "table" and not returned[guid] then return true end
     end
     return false
@@ -325,6 +333,64 @@ local function Done()
     end, true, bankType, mode)
 end
 
+-- the bank Pack Bags works with: the open one, when it can be read and used
+local function ActiveBank()
+    local bankType = ns.ActiveBankType()
+    local _, complete = ns.BankBags(bankType)
+    if bankType == nil or not complete or not ns.CanViewBank(bankType) or not ns.CanUseBank(bankType)
+        or not ns.BankDecisionSignature() then error("the active bank is not available") end
+    return bankType
+end
+
+-- the first round of a pack or a run, planned and not run: the swaps, then the first phase, then the
+-- second one with the first's items on their new side (what the real run plans first, and what the
+-- preview and the debug export show). `before` keeps what the planners read of each entry as it was
+-- (the planning flips inBank); `moves` lists each move in order with the side it leaves
+local PLAN_READS = { "bag", "slot", "itemID", "count", "group", "place", "sellTo", "discard", "active", "parked",
+    "plain", "refused", "decisionOnly", "inBank", "order" }
+local function PlanRound(action, mode, bankType)
+    local entries, empty, total = Read(bankType, mode)
+    local before = {}
+    for i, e in ipairs(entries) do
+        local row = {}
+        for _, k in ipairs(PLAN_READS) do row[k] = e[k] end
+        before[i] = row
+    end
+    local percent = ns.FreePercent(mode)
+    local room = { bags = #empty[false], bank = #empty[true], keepFree = math.ceil(total * percent / 100) }
+    local phases = PHASES[action]
+    local moved, out, moves = {}, {}, {}
+    local function Move(e, step, pair)
+        moved[e] = true
+        out[e.bag .. ":" .. e.slot] = true
+        table.insert(moves, { step = step, pair = pair, bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count,
+            group = e.group, place = e.place, sellTo = e.sellTo, fromBank = e.inBank and true or false })
+    end
+    for n, pair in ipairs(ns.PlanSwaps(action, entries, mode)) do
+        for _, e in ipairs(pair) do
+            Move(e, "swap", n)
+            e.inBank = not e.inBank
+        end
+    end
+    local first = ns.PlanPack(phases[1], entries, room, mode)
+    local toBank = 0
+    for _, e in ipairs(first) do
+        Move(e, phases[1])
+        toBank = toBank + (e.inBank and -1 or 1)
+        e.inBank = not e.inBank
+    end
+    local after = { bags = room.bags + toBank, bank = room.bank - toBank, keepFree = room.keepFree }
+    for _, e in ipairs(ns.PlanPack(phases[2], entries, after, mode)) do
+        if not moved[e] then
+            Move(e, phases[2])
+            e.inBank = not e.inBank
+        end
+    end
+    local remaining = Remaining(entries, action, mode) > 0 or ParkedRemaining(action, entries, moved)
+    return { action = action, mode = mode, bankType = bankType, phases = phases, before = before, room = room,
+        bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining }
+end
+
 -- what Pack Bags (or the sell run) would move now, without moving anything (owner, 0.1.250: Bank
 -- Buddy shows it): the two phases planned one after the other, the first one's items on their new
 -- side for the second. Returns { ["bag:slot"] = true } or nil
@@ -333,44 +399,11 @@ function ns.UpdatePackPreview()
     preview, previewNote = nil, nil
     if run or not ns.BankOpen() or not (ns.db and ns.db.showMoves) then return end
     local ok, err = pcall(function()
-        local action = selling or "pack"
-        local bankType = ns.ActiveBankType()
-        local _, complete = ns.BankBags(bankType)
-        if bankType == nil or not complete or not ns.CanViewBank(bankType) or not ns.CanUseBank(bankType)
-            or not ns.BankDecisionSignature() then error("the active bank is not available") end
-        local entries, empty, total = Read(bankType)
-        local room = { bags = #empty[false], bank = #empty[true],
-            keepFree = math.ceil(total * ns.FreePercent() / 100) }
-        local mode = ns.LoadoutMode()
-        local phases = PHASES[action]
-        local moved, out = {}, {}
-        for _, pair in ipairs(ns.PlanSwaps(action, entries, mode)) do
-            for _, e in ipairs(pair) do
-                moved[e] = true
-                out[e.bag .. ":" .. e.slot] = true
-                e.inBank = not e.inBank
-            end
-        end
-        local first = ns.PlanPack(phases[1], entries, room, mode)
-        local toBank = 0
-        for _, e in ipairs(first) do
-            moved[e] = true
-            out[e.bag .. ":" .. e.slot] = true
-            toBank = toBank + (e.inBank and -1 or 1)
-            e.inBank = not e.inBank
-        end
-        local after = { bags = room.bags + toBank, bank = room.bank - toBank, keepFree = room.keepFree }
-        for _, e in ipairs(ns.PlanPack(phases[2], entries, after, mode)) do
-            if not moved[e] then
-                moved[e] = true
-                out[e.bag .. ":" .. e.slot] = true
-                e.inBank = not e.inBank
-            end
-        end
-        if Remaining(entries, action, mode) > 0 or ParkedRemaining(action, entries, moved) then
+        local plan = PlanRound(selling or "pack", ns.LoadoutMode(), ActiveBank())
+        if plan.remaining then
             previewNote = "Some items may remain; check space, bank restrictions and parked stacks."
         end
-        preview = out
+        preview = plan.out
     end)
     if not ok then
         preview = nil
@@ -383,6 +416,18 @@ function ns.UpdatePackPreview()
     else
         previewError = false
     end
+end
+
+-- (the debug export) the same first round for any run and loadout: action "pack", "sell" or "mail". Read
+-- only. Returns the plan, or nil and why (the bank closed or not readable)
+function ns.PackPlan(action, mode)
+    if not PHASES[action] then return nil, "no such run" end
+    if not ns.BankOpen() then
+        return nil, "The bank is not open: a pack is planned from the bank's slots as they are then."
+    end
+    local ok, plan = pcall(function() return PlanRound(action, mode or ns.LoadoutMode(), ActiveBank()) end)
+    if not ok then return nil, tostring(plan) end
+    return plan
 end
 
 function ns.PackPreviewNote()

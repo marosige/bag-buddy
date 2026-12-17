@@ -377,6 +377,19 @@ function ns.QuestFingerprint()
     return ok and signature or nil
 end
 
+-- (the debug export) your quest log as the verdicts read it: each quest, the text of its objectives (as
+-- the search reads them), the items Questie says it needs and whether it only waits to be handed in
+function ns.QuestLogView()
+    local out = {}
+    for _, quest in ipairs(LogSnapshot()) do
+        local items = {}
+        for id in pairs(quest.items or {}) do table.insert(items, id) end
+        table.sort(items)
+        table.insert(out, { id = quest.id, title = quest.title, objectives = quest.texts, items = items, ready = Ready(quest.id) })
+    end
+    return out
+end
+
 -- the finished quests in your log, as one string: it changes when a mark must (Rules.lua)
 function ns.ReadyQuests()
     local ids = {}
@@ -493,9 +506,39 @@ function ns.NoKnownUse(info, f)
     return not (getSpell and getSpell(info.itemID))
 end
 
+-- (the debug export) what the verdict on one candidate rests on: what the game, the tooltip, your quest
+-- log and Questie say of the item and of each quest that names it
+local function Evidence(c, name)
+    local env, info = ns.env, c.info
+    local row = { bag = c.bag, slot = c.slot, itemID = info.itemID, link = info.hyperlink, name = name,
+        count = info.stackCount or 1, isQuest = c.isQuest and true or false, lore = c.lore and true or false,
+        game = { isQuestItem = c.q.isQuestItem and true or false, questID = c.q.questID, isActive = c.q.isActive and true or false },
+        tooltip = { quest = c.facts.quest and true or false, startsQuest = c.facts.startsQuest and true or false,
+            use = c.facts.use and true or false },
+        note = c.note and { verdict = c.note.verdict, note = c.note.note } or nil,
+        questieFound = env.hasDatabase() and true or false, quests = {} }
+    local title, mentioned = env.logMention(name, info.itemID)
+    if title then row.inLog = { title = title, questID = mentioned } end
+    row.startQuest = env.startQuest(info.itemID)
+    local seen = {}
+    local function Quest(q)
+        if type(q) ~= "number" or q <= 0 or seen[q] then return end
+        seen[q] = true
+        local minLevel, maxLevel
+        if env.questLevels then minLevel, maxLevel = env.questLevels(q) end
+        table.insert(row.quests, { id = q, name = env.questName(q), zone = env.questZone and env.questZone(q),
+            minLevel = minLevel, maxLevel = maxLevel, inLog = env.isOnQuest(q), done = env.isCompleted(q) })
+    end
+    Quest(row.startQuest)
+    for _, q in ipairs(env.relatedQuests(info.itemID) or {}) do Quest(q) end
+    Quest(c.q.questID)
+    return row
+end
+
 -- Scans the carried bags; returns the list, best verdicts first.
 -- bags: which to look in (default your bags; the open bank too for the marks: ns.QuestVerdicts)
-function ns.FindUnneeded(bags)
+-- trace: a list the evidence on every candidate looked at is added to (the debug export)
+function ns.FindUnneeded(bags, trace)
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids, listCache = {}, {}, {}
     if not bags then
@@ -535,9 +578,10 @@ function ns.FindUnneeded(bags)
     local list = {}
     for _, c in ipairs(cands) do
         local info = c.info
+        local itemName = info.itemName or (info.hyperlink and info.hyperlink:match("%[(.-)%]"))
         local verdict, kept = ns.JudgeItem({
             startsQuest = c.facts.startsQuest,
-            name = info.itemName or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
+            name = itemName,
             itemID = info.itemID, isQuest = c.isQuest,
             questID = c.q.questID, isActive = c.q.isActive,
         })
@@ -546,6 +590,16 @@ function ns.FindUnneeded(bags)
         if lore then verdict = { confidence = "low", reason = NO_USE } end
         if c.note and c.note.verdict == "junk" then
             verdict = { confidence = "high", reason = c.note.note }
+        end
+        if trace then
+            local row = Evidence(c, itemName)
+            row.listed = verdict ~= nil
+            if verdict then
+                row.confidence, row.reason, row.state, row.verdictQuest = verdict.confidence, verdict.reason, verdict.state, verdict.quest
+            else
+                row.kept = kept
+            end
+            table.insert(trace, row)
         end
         if verdict then
             local price = select(11, C_Item.GetItemInfo(info.itemID)) or 0

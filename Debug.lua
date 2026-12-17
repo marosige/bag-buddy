@@ -21,8 +21,9 @@ ns.DEBUG_FILE = "World of Warcraft/_forever_/WTF/Account/<your account>/SavedVar
 ns.DEBUG_KEY = "BagBuddyDB.debug"
 local STALE_SCAN = 3 * 86400   -- (as the to-do's "Scan the auction house": 3 days)
 
-local FACTS = { "name", "quality", "classID", "subClassID", "equipLoc", "ilvl", "reqLevel", "skillReq",
-    "price", "maxStack", "isReagent", "spellID", "spellName", "kind", "slots", "book", "crate", "locked" }
+local FACTS = { "name", "quality", "classID", "subClassID", "equipLoc", "ilvl", "reqLevel", "reqLevelKnown", "skillReq",
+    "price", "vendorPriceKnown", "maxStack", "isReagent", "spellID", "spellName", "kind", "slots", "book", "crate", "locked",
+    "classesComplete" }
 
 ---------------------------------------------------------------------------
 -- Plain values
@@ -514,13 +515,37 @@ local DECIDE_COLUMNS = { { key = "where", label = "Where", width = 1 }, ITEM_COL
     { key = "count", label = "Count", kind = "number", width = 1 }, { key = "group", label = "Category", width = 2 },
     { key = "placeText", label = "Place", width = 2 }, { key = "reason", label = "Why", width = 5 } }
 
+-- what the context's own functions answered for these entries (they are functions: not in the copy of
+-- the context): the amount of each category, the item level and the required level of a gear link, the
+-- level you wear in the slot a piece goes to, the auction price of what is sold. { amounts, equipped,
+-- entries = { ["bag:slot"] = { itemLevel, requiredLevel, ahPrice } } }
+local function Derived(ctx, entries)
+    local d = { amounts = {}, equipped = {}, entries = {} }
+    for _, g in ipairs(ns.GROUPS) do
+        if g.amount then d.amounts[g.key] = ctx.Amount(g.key) end
+    end
+    for _, e in ipairs(entries) do
+        local f, row = e.f, {}
+        if f and (f.classID == 2 or f.classID == 4) and e.link then
+            row.itemLevel, row.requiredLevel = ctx.ItemLevel(e.link), ctx.RequiredLevel(e.link)
+            if f.equipLoc and f.equipLoc ~= "" and d.equipped[f.equipLoc] == nil then
+                d.equipped[f.equipLoc] = ctx.Equipped(f.equipLoc) or false
+            end
+        end
+        if e.place == "sell" then row.ahPrice = ctx.AHPrice(e.itemID) end
+        if next(row) then d.entries[e.bag .. ":" .. e.slot] = row end
+    end
+    return d
+end
+
 for _, l in ipairs(ns.LOADOUTS) do
     local mode = l.key
     Add({ id = "calc.decide." .. mode, kind = "calc", path = { "Calculations", "Items", "Decisions" }, title = l.label,
         icon = l.icon, code = "Rules.lua: ns.Decide(entries, ns.Context(\"" .. mode .. "\")) (ns.Judge, ns.ApplyPockets, ns.SendTo, SellTo)",
         uses = { "source.items", "source.character", "source.professions", "source.lists", "source.auction", "source.characters", "source.settings" },
         about = "Every item in your bags and bank, decided together for the " .. l.label .. " loadout: its category, then your lists, "
-            .. "then the bag slots each category gets (the best fill them), what another character of yours uses, and vendor or auction for what is sold.",
+            .. "then the bag slots each category gets (the best fill them), what another character of yours uses, and vendor or auction for what is sold. "
+            .. "Inputs: the context, what its functions answered (derived: amounts, levels, auction prices) and the numbers the rules use (rules).",
         run = function(snap)
             local ctx = ns.Context(mode)
             local entries = ns.Decide(snap.Fresh(), ctx)
@@ -533,7 +558,8 @@ for _, l in ipairs(ns.LOADOUTS) do
                 table.insert(rows, { where = Where(e, carried), itemID = e.itemID, count = e.count, group = e.group,
                     placeText = r.placeText, reason = e.reason, bag = e.bag, slot = e.slot })
             end
-            return { inputs = { context = Copy(ctx), entries = "debug.sources[\"source.items\"].data.entries (bag and slot join them)",
+            return { inputs = { context = Copy(ctx), derived = Copy(Derived(ctx, entries)), rules = Copy(ns.DECISION_RULES),
+                    entries = "debug.sources[\"source.items\"].data.entries (bag and slot join them)",
                     facts = "debug.items[itemID].facts" },
                 results = results, rows = rows, columns = DECIDE_COLUMNS, summary = ContextSummary(ctx) }
         end })
@@ -562,6 +588,54 @@ Add({ id = "calc.places", kind = "calc", path = ITEMS, title = "Shown on your it
                 { "Sure to throw away", Count(discard) } } }
     end })
 
+local GEAR_COLUMNS = { { key = "where", label = "Where", width = 1 }, ITEM_COL, { key = "slot", label = "Slot", kind = "number", width = 1 },
+    { key = "against", label = "Against", width = 3 }, { key = "lines", label = "Item stats", width = 5 } }
+
+-- the character sheet's own numbers behind the stat lines (the game's formula functions themselves are not
+-- values: which of them exist is said)
+local function GearState(state)
+    return { class = state.class, mana = state.mana, effective = Copy(state.effective), hpPerStamina = state.hpPerStamina,
+        staminaBreak = state.staminaBreak, intellectBreak = state.intellectBreak, manaPerIntellect = state.manaPerIntellect,
+        formulas = { attackPower = type(state.attackPower) == "function", rangedAttackPower = type(state.rangedAttackPower) == "function",
+            crit = type(state.crit) == "function", spellCrit = type(state.spellCrit) == "function" } }
+end
+
+Add({ id = "calc.gear", kind = "calc", path = ITEMS, title = "Gear stat comparison",
+    icon = "Interface\\Icons\\INV_Chest_Plate06", code = "Rules.lua: ns.GearEffects(link, state) (ns.RawGearComparisons, ns.RawStatChanges, ns.StatState, ns.ItemStatLines)",
+    uses = { "source.items", "source.character", "source.settings" },
+    about = "What the Item stats lines of a gear tooltip say for each weapon and armor piece in your bags and bank: where it would go and what is worn there, "
+        .. "the stats it has more or less of, and what the game's own formulas make of them at your stats now (Health from Stamina past the first 20 points, "
+        .. "Attack Power, crit chance, Armor from Agility). A stat the game gives no value per point for is said as not worked out, never estimated.",
+    run = function(snap)
+        local state = ns.StatState()
+        local carried = Carried()
+        local results, rows, seen = {}, {}, {}
+        for _, e in ipairs((snap.Entries())) do
+            local link = e.link
+            if type(link) == "string" and not seen[link] then
+                seen[link] = true
+                local effects = ns.GearEffects(link, state)
+                if effects then
+                    table.insert(results, { where = Where(e, carried), itemID = e.itemID, link = link, unavailable = effects.unavailable,
+                        comparisons = effects.comparisons })
+                    for _, c in ipairs(effects.comparisons or {}) do
+                        local lines = c.lines and table.concat(c.lines, "; ") or (c.changes and "The same stats as what you wear." or "Not known yet.")
+                        table.insert(rows, { where = Where(e, carried), itemID = e.itemID, slot = c.slot,
+                            against = #c.worn > 0 and table.concat(c.worn, " + ") or "an empty slot", lines = lines })
+                    end
+                    if effects.unavailable then
+                        table.insert(rows, { where = Where(e, carried), itemID = e.itemID, against = "", lines = effects.unavailable })
+                    end
+                end
+            end
+        end
+        return { inputs = { setting = { showItemStats = ns.db.showItemStats ~= false }, inCombat = InCombatLockdown and InCombatLockdown() and true or false,
+                stats = GearState(state), rules = Copy(ns.GEAR_RULES),
+                worn = "debug.sources[\"source.character\"].data.worn (links, by slot); the item's own stats are the game's GetItemStats of its link" },
+            results = results, rows = rows, columns = GEAR_COLUMNS,
+            summary = { { "Gear pieces", #results }, { "Comparisons", #rows }, { "Shown in tooltips", ns.db.showItemStats ~= false and "yes" or "off" } } }
+    end })
+
 local function Market()
     local key = ns.AuctionKey and ns.AuctionKey()
     return key, key and ns.db.auction and ns.db.auction[key] or nil
@@ -584,8 +658,11 @@ Add({ id = "calc.auction.prices", kind = "calc", path = MONEY, title = "Auction 
             local price = ns.AHPrice(itemID)
             local hasPrice = price ~= nil
             if hasPrice then priced = priced + 1 end
+            -- (what the quest item rule reads of the game: the vendor's price and the item class; nil while it is not loaded)
+            local okInfo, sellPrice, classID = pcall(function() return select(11, C_Item.GetItemInfo(itemID)) end)
             table.insert(results, { itemID = itemID, price = price, days = Count(days), lastDay = last,
-                lastPrice = rec[1], lastAuctions = rec[2], vendorCap = ns.db.vendorSold and ns.db.vendorSold[itemID] })
+                lastPrice = rec[1], lastAuctions = rec[2], vendorCap = ns.db.vendorSold and ns.db.vendorSold[itemID],
+                gameSellPrice = okInfo and sellPrice or nil, gameClassID = okInfo and classID or nil })
         end
         return { inputs = { market = market, today = today, rules = Copy(ns.AUCTION_RULES),
                 days = "debug.sources[\"source.auction\"].data.auction[market].items[itemID] = { [day] = { price, auctions, evidence } }",
@@ -657,6 +734,80 @@ Add({ id = "calc.money.after", kind = "calc", path = MONEY, title = "After selli
                 { "After selling", money + total, "money" } } }
     end })
 
+local VENDOR_COLUMNS = { ITEM_COL, { key = "count", label = "Count", kind = "number", width = 1 },
+    { key = "unitPrice", label = "Each", kind = "money", width = 2 }, { key = "value", label = "Brings", kind = "money", width = 2 },
+    { key = "approved", label = "Approved", width = 1 }, { key = "identified", label = "Stack known", width = 1 },
+    { key = "unchanged", label = "Still marked", width = 1 }, { key = "lists", label = "Lists", width = 1 },
+    { key = "quest", label = "Quests", width = 1 }, { key = "canSell", label = "Can sell now", width = 1 } }
+
+local function YesNo(v)
+    if v == nil then return "" end
+    return v and "yes" or "no"
+end
+
+Add({ id = "calc.vendor", kind = "calc", path = MONEY, title = "Selling at a vendor",
+    icon = "Interface\\MoneyFrame\\UI-GoldIcon", code = "Merchant.lua: ns.VendorPlan() (ns.VendorSnapshot, ns.VendorMatches, ns.VendorCanSell)",
+    uses = { "calc.places", "source.vendor", "source.lists", "source.settings" },
+    about = "What the vendor window would list from your bags: your items decided for a vendor that pays for them. Each stack must be identified, still marked for a vendor, "
+        .. "of a type you approved (a new type is approved when you confirm its sale), on no list that protects it and in no quest's use. A sale also needs the vendor window open and no combat; "
+        .. "Auto-sell, off unless you turned it on, only sells approved types. Ticks in the window are not kept here.",
+    run = function()
+        local plan = ns.VendorPlan()
+        local rows = {}
+        local approved, sellable = 0, 0
+        for _, r in ipairs(plan.items) do
+            if r.approved then approved = approved + 1 end
+            if r.canSell then sellable = sellable + 1 end
+            table.insert(rows, { itemID = r.itemID, count = r.count, unitPrice = r.unitPrice, value = r.value, approved = YesNo(r.approved),
+                identified = YesNo(r.identified), unchanged = YesNo(r.unchanged), lists = r.lists or "", quest = r.quest or "",
+                canSell = YesNo(r.canSell) })
+        end
+        local notes = {}
+        if not plan.merchantOpen then table.insert(notes, "No vendor window is open, so nothing can be sold now; the checks above are made as if it were.") end
+        return { inputs = { mode = ns.Mode(), merchantOpen = plan.merchantOpen, inCombat = plan.inCombat, autoSell = plan.autoSell,
+                confirmSell = ns.db.confirmSell, decisions = "the \"Shown on your items\" calculation (carried items with place sell and a vendor)",
+                approvals = "debug.sources[\"source.vendor\"].data.vendorApproved (by character), debug.sources[\"source.lists\"]" },
+            results = Copy(plan), rows = rows, columns = VENDOR_COLUMNS, notes = notes,
+            summary = { { "Vendor window", plan.merchantOpen and "open" or "closed" }, { "Stacks", #rows }, { "Approved types", approved },
+                { "Can be sold now", sellable }, { "Auto-sell", plan.autoSell and "on" or "off" } } }
+    end })
+
+-- the Vendor and Auction lines of a tooltip, as the money: { vendor = , auction = } (nil: no such line)
+local function PriceMoney(itemID, count)
+    local out = {}
+    for _, line in ipairs(ns.PriceLines(itemID, count)) do
+        out[line[1]:find("^Auction") and "auction" or "vendor"] = line[2]
+    end
+    return out
+end
+
+Add({ id = "calc.tooltip.prices", kind = "calc", path = MONEY, title = "Tooltip prices",
+    icon = "Interface\\MoneyFrame\\UI-GoldIcon", code = "Rules.lua: ns.PriceLines(itemID, count) (ns.AHPrice, the vendor's price, the auction house's cut)",
+    uses = { "calc.auction.prices", "source.items", "source.settings" },
+    about = "The Vendor and Auction lines under the tooltip of each item you carry or banked, for the stack and (with Shift) for one item: what a vendor pays, and what you get "
+        .. "after the auction house's cut when the item has an auction price. A line is left out when its price is not known, so an item with no Auction line has no auction price (see Auction prices).",
+    run = function(snap)
+        local carried = Carried()
+        local results, rows, seen = {}, {}, {}
+        for _, e in ipairs((snap.Entries())) do
+            local key = e.itemID .. ":" .. tostring(e.count)
+            if not seen[key] then
+                seen[key] = true
+                local stack, single = PriceMoney(e.itemID, e.count), PriceMoney(e.itemID, 1)
+                table.insert(results, { where = Where(e, carried), itemID = e.itemID, count = e.count, stack = stack, single = single,
+                    auctionPrice = ns.AHPrice(e.itemID) })
+                table.insert(rows, { where = Where(e, carried), itemID = e.itemID, count = e.count, vendor = stack.vendor, auction = stack.auction })
+            end
+        end
+        return { inputs = { shown = ns.ShowAHPrice and ns.ShowAHPrice() and true or false, mode = ns.Mode(),
+                rules = { auctionCut = ns.DECISION_RULES.ahCut },
+                prices = "debug.calculations[\"calc.auction.prices\"].results (the auction price of one item); the vendor's price is the game's" },
+            results = results, rows = rows,
+            columns = { { key = "where", label = "Where", width = 1 }, ITEM_COL, { key = "count", label = "Count", kind = "number", width = 1 },
+                { key = "vendor", label = "Vendor line", kind = "money", width = 2 }, { key = "auction", label = "Auction line", kind = "money", width = 2 } },
+            summary = { { "Shown on tooltips", ns.ShowAHPrice and ns.ShowAHPrice() and "yes" or "no" }, { "Stacks", #rows } } }
+    end })
+
 Add({ id = "calc.free", kind = "calc", path = BAGS, title = "Free slots",
     icon = "Interface\\Icons\\INV_Misc_Bag_08", code = "MakeRoom.lua: ns.FreeSlots(), ns.BankFree()",
     uses = { "source.banks" },
@@ -689,6 +840,29 @@ Add({ id = "calc.cleanup", kind = "calc", path = BAGS, title = "Clean Up list",
             columns = { ITEM_COL, { key = "count", label = "Count", kind = "number", width = 1 }, { key = "section", label = "Section", kind = "number", width = 1 },
                 { key = "sure", label = "Sure", width = 1 }, { key = "value", label = "Worth", kind = "money", width = 2 }, { key = "reason", label = "Why", width = 5 } },
             summary = { { "Free slots wanted", ns.db.wantFree }, { "Free now", free }, { "Listed", #rows } } }
+    end })
+
+Add({ id = "calc.cleanup.quests", kind = "calc", path = BAGS, title = "Clean Up: quest evidence",
+    icon = "Interface\\GossipFrame\\AvailableQuestIcon", code = "Cleanup.lua: ns.FindUnneeded(bags, trace) (ns.JudgeItem, ns.env, ns.TooltipFacts, ns.QuestLogMention)",
+    uses = { "source.items", "source.lists" },
+    about = "Every candidate the Clean Up quest check looked at in your bags (quest items, items that start a quest, story items, items with a note) with what it read: what the game says, "
+        .. "what the tooltip says, whether your quest log or Questie names it, each quest that names it (in your log, done, zone, levels) and the verdict or the reason it is kept. "
+        .. "Your quest log as it reads it is in the inputs. Questie's item to quest index is built in the background: right after login it may hold fewer quests.",
+    run = function()
+        local trace = {}
+        ns.FindUnneeded(nil, trace)
+        local rows, listed = {}, 0
+        for _, t in ipairs(trace) do
+            if t.listed then listed = listed + 1 end
+            table.insert(rows, { itemID = t.itemID, count = t.count, listed = YesNo(t.listed), sure = t.confidence or "", quests = #t.quests,
+                reason = t.reason or t.kept or "" })
+        end
+        return { inputs = { questie = ns.env.hasDatabase() and true or false, log = ns.QuestLogView(),
+                kept = "debug.sources[\"source.lists\"] (an item on any of your lists is never a candidate)" },
+            results = { candidates = trace }, rows = rows,
+            columns = { ITEM_COL, { key = "count", label = "Count", kind = "number", width = 1 }, { key = "listed", label = "Listed", width = 1 },
+                { key = "sure", label = "Sure", width = 1 }, { key = "quests", label = "Quests", kind = "number", width = 1 }, { key = "reason", label = "Why", width = 6 } },
+            summary = { { "Candidates", #rows }, { "Listed", listed }, { "Questie", ns.env.hasDatabase() and "found" or "not found" } } }
     end })
 
 Add({ id = "calc.widget", kind = "calc", path = BAGS, title = "To-do",
@@ -750,16 +924,254 @@ Add({ id = "calc.targets", kind = "calc", path = MAIL, title = "Who can receive"
             summary = { { "Can receive", #rows } } }
     end })
 
+-- the trade window's plan for one person: the carried items marked Send for them, the ones it can offer now
+-- (as many as there are free trade slots, here all of them free) and the price range it shows for those
+local function TradeFor(person, carried, chars)
+    local known = chars[person.to]
+    local name = known and known.name or person.to
+    local slots = MAX_TRADABLE_ITEMS or 6
+    local items, batch = {}, {}
+    for _, e in ipairs(ns.TradePlan(carried, name, chars)) do
+        local identified = ns.VendorSnapshot(e) ~= nil
+        local offered = identified and #batch < slots
+        if offered then table.insert(batch, e) end
+        table.insert(items, { bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count, identified = identified, offered = offered and true or false,
+            vendorPrice = e.f and e.f.price, vendorPriceKnown = e.f and e.f.vendorPriceKnown and true or false, auctionPrice = ns.AHPrice(e.itemID) })
+    end
+    local low, high = ns.TradePriceRange(batch, ns.AHPrice)
+    return { partner = name, slots = slots, items = items, offered = #batch, low = low, high = high }
+end
+
+Add({ id = "calc.mail.fill", kind = "calc", path = MAIL, title = "Letters and trades",
+    icon = "Interface\\Icons\\INV_Letter_15", code = "Mail.lua: ns.MailLetters() (ns.MailPlan on your bags' items); Trade.lua: ns.TradePlan, ns.TradePriceRange",
+    uses = { "calc.places", "source.characters", "calc.auction.prices" },
+    about = "What filling a letter or a trade would put in for each person, from your bags only: the items marked Send whose stack can still be identified. A letter takes up to "
+        .. (ATTACHMENTS_MAX_SEND or 12) .. " items (the next letter is planned after you send); a trade offers up to " .. (MAX_TRADABLE_ITEMS or 6)
+        .. " items at a time, with the price range the trade window shows (the vendor's price to the auction price, only when both are known). "
+        .. "Filling is never automatic and needs your letter or trade empty; that is not worked out here.",
+    run = function()
+        local letters = ns.MailLetters()
+        local carried = ns.EvaluateCarried()
+        local chars = ns.db.chars or {}
+        local people, rows = {}, {}
+        for _, p in ipairs(letters.people) do
+            local trade = TradeFor(p, carried, chars)
+            table.insert(people, { to = p.to, name = p.name, display = p.display, addressable = p.addressable, first = p.first, more = p.more,
+                items = p.items, trade = trade })
+            for _, it in ipairs(p.items) do
+                table.insert(rows, { to = p.display or p.name, itemID = it.itemID, count = it.count, letter = it.inFirstLetter and "first" or "later" })
+            end
+        end
+        return { inputs = { attachmentsMax = letters.cap, tradeSlots = MAX_TRADABLE_ITEMS or 6, chars = "debug.sources[\"source.characters\"].data.chars",
+                decisions = "the \"Shown on your items\" calculation (items with place send, their recipient in sendTo)" },
+            results = { people = people }, rows = rows,
+            columns = { { key = "to", label = "To", width = 2 }, ITEM_COL, { key = "count", label = "Count", kind = "number", width = 1 },
+                { key = "letter", label = "Letter", width = 1 } },
+            summary = { { "People", #people }, { "Items to send now", #rows }, { "Items per letter", letters.cap } } }
+    end })
+
+---------------------------------------------------------------------------
+-- Moving: what Pack Bags, the sort, a bag swap and the loot swap would do. Each plans from the slots
+-- as they are with the code the real run plans with, and moves nothing
+---------------------------------------------------------------------------
+
+local MOVING = { "Calculations", "Moving" }
+
+-- the loadouts' own packs, then the selling and the sending run (those use the loadout you have now)
+local function PackRuns()
+    local runs = {}
+    for _, l in ipairs(ns.LOADOUTS) do
+        table.insert(runs, { id = "pack." .. l.key, action = "pack", mode = l.key, label = "Pack Bags: " .. l.label })
+    end
+    table.insert(runs, { id = "sell", action = "sell", label = "Selling" })
+    table.insert(runs, { id = "mail", action = "mail", label = "Sending" })
+    return runs
+end
+
+local function PackUses()
+    local uses = { "source.items", "source.banks", "source.settings" }
+    for _, l in ipairs(ns.LOADOUTS) do table.insert(uses, "calc.decide." .. l.key) end
+    return uses
+end
+
+-- what the pack planners read of an item that no loadout changes (what each loadout decided is in its Decisions)
+local function SharedRow(b)
+    local row = { bag = b.bag, slot = b.slot, itemID = b.itemID, count = b.count, order = b.order, plain = b.plain }
+    for _, k in ipairs({ "inBank", "refused", "decisionOnly", "parked", "active", "discard" }) do
+        if b[k] then row[k] = b[k] end
+    end
+    return row
+end
+
+local PACK_COLUMNS = { { key = "run", label = "Run", width = 2 }, { key = "step", label = "Step", width = 1 }, ITEM_COL,
+    { key = "count", label = "Count", kind = "number", width = 1 }, { key = "from", label = "From", width = 1 },
+    { key = "group", label = "Category", width = 2 }, { key = "placeText", label = "Place", width = 2 } }
+
+Add({ id = "calc.pack", kind = "calc", path = MOVING, title = "Pack Bags, Selling and Sending",
+    icon = "Interface\\Minimap\\Tracking\\Banker", code = "Bank.lua: ns.PackPlan(run, loadout) (ns.PlanSwaps, ns.PlanPack, Remaining)",
+    uses = PackUses(),
+    about = "What each run would move first at the bank: the swaps (what goes in with what comes out), then the first phase, then the second with "
+        .. "the first's items on their new side. Pack Bags for each loadout; Selling and Sending with the loadout you have now. The run repeats the "
+        .. "round while anything moved (up to 3 rounds), reading the bags again each time; this is the first round. Needs the bank open.",
+    run = function()
+        local open = ns.BankOpen()
+        local results, rows, notes = { bankOpen = open, runs = {} }, {}, {}
+        local shared
+        if not open then
+            results.notWorkedOut = "The bank is not open: a pack is planned at the bank, from its slots as they are then."
+            table.insert(notes, results.notWorkedOut .. " Open the bank and export again to include it.")
+        end
+        for _, r in ipairs(open and PackRuns() or {}) do
+            local plan, why = ns.PackPlan(r.action, r.mode)
+            local rec = { id = r.id, action = r.action, label = r.label, loadout = r.mode or ns.LoadoutMode() }
+            if plan then
+                if not shared then
+                    shared = { bankType = plan.bankType, entries = {} }
+                    for i, b in ipairs(plan.before) do shared.entries[i] = SharedRow(b) end
+                end
+                rec.phases, rec.bagSlots, rec.freePercent, rec.room, rec.after = plan.phases, plan.bagSlots, plan.freePercent, plan.room, plan.after
+                rec.remaining, rec.moves = plan.remaining, plan.moves
+                for _, m in ipairs(plan.moves) do
+                    table.insert(rows, { run = r.label, step = m.pair and ("swap " .. m.pair) or m.step, itemID = m.itemID, count = m.count,
+                        from = m.fromBank and "Bank" or "Bags", group = m.group, placeText = PlaceText(m) })
+                end
+            else
+                rec.notWorkedOut = why
+                table.insert(notes, r.label .. ": " .. tostring(why))
+            end
+            table.insert(results.runs, rec)
+        end
+        local planned = 0
+        for _, rec in ipairs(results.runs) do if rec.moves then planned = planned + 1 end end
+        return { inputs = { bankType = shared and shared.bankType, loadout = ns.LoadoutMode(), entries = shared and shared.entries or nil,
+                decisions = "calc.decide.<loadout>: the category, place and sale of each bag and slot (Selling and Sending use the loadout you have now)",
+                rules = "Bank.lua ns.PlanPack(phase, entries, room, loadout) and ns.PlanSwaps; the first round only" },
+            results = results, rows = rows, columns = PACK_COLUMNS, notes = notes,
+            summary = { { "Bank", open and "open now" or "closed" }, { "Runs planned", planned }, { "Moves", #rows } } }
+    end })
+
+local SORT_COLUMNS = { { key = "what", label = "Sort", width = 2 }, { key = "round", label = "Round", kind = "number", width = 1 },
+    { key = "kind", label = "Move", width = 1 }, { key = "from", label = "From", width = 1 }, { key = "to", label = "To", width = 1 },
+    ITEM_COL, { key = "count", label = "Count", kind = "number", width = 1 } }
+
+Add({ id = "calc.sort", kind = "calc", path = MOVING, title = "Sorting",
+    icon = "Interface\\Icons\\INV_Misc_Bag_10", code = "Sort.lua: ns.SortPlan(scope, bankType, layout) (ns.PlanSort, ApplyPlaces, BuildGroups)",
+    uses = { "source.items", "calc.places", "source.settings" },
+    about = "The first pass of a sort: for each group of bags of one kind, what each slot holds with the ranks it is ordered by and the bags' "
+        .. "\"Assign to\" settings, then the swaps of the first round and, for a cycle, the second round. Your bags, your bags as the "
+        .. "Selling run lays them out, and the open bank. The sort repeats until nothing is left to move.",
+    run = function()
+        local results, rows, notes = {}, {}, {}
+        local function One(key, label, scope, layout, brief)
+            local plan, why = ns.SortPlan(scope, nil, layout)
+            if not plan then
+                results[key] = { notWorkedOut = why }
+                table.insert(notes, label .. ": " .. tostring(why))
+                return
+            end
+            if brief then plan.groups = nil end
+            results[key] = plan
+            for _, list in ipairs({ plan.moves, plan.nextRound }) do
+                for _, m in ipairs(list) do
+                    table.insert(rows, { what = label, round = m.round, kind = m.kind, from = m.bag .. ":" .. m.slot,
+                        to = m.toBag .. ":" .. m.toSlot, itemID = m.itemID, count = m.count })
+                end
+            end
+        end
+        One("bags", "Your bags", "bags")
+        One("bagsSelling", "Your bags (Selling layout)", "bags", "sell", true)
+        One("bank", "The open bank", "bank")
+        local function Moves(key)
+            local r = results[key]
+            return r and r.moves and (#r.moves .. (#r.nextRound > 0 and (" + " .. #r.nextRound) or "")) or "not worked out"
+        end
+        return { inputs = { loadout = ns.LoadoutMode(), bankOpen = ns.BankOpen(),
+                order = "debug.sources[\"source.settings\"].data.groupOrder (Bag Buddy's order); the bags' flags are in each group's bags",
+                decisions = "the \"Shown on your items\" calculation (the current loadout)" },
+            results = results, rows = rows, columns = SORT_COLUMNS, notes = notes,
+            summary = { { "Your bags", Moves("bags") }, { "Selling layout", Moves("bagsSelling") }, { "The open bank", Moves("bank") } } }
+    end })
+
+Add({ id = "calc.bagswap", kind = "calc", path = MOVING, title = "Swapping a bag",
+    icon = "Interface\\Icons\\INV_Misc_Bag_08", code = "BagSwap.lua: ns.BagSwapPlans() (EmptyPlan, ns.PlanBagEmpty, ns.SwapFits)",
+    uses = { "source.items", "source.banks" },
+    about = "For each of your bags that holds items: could its items go elsewhere (your other bags, bags for their kind, the reagent bag for reagents, "
+        .. "then the open bank's character tabs) if you swapped it, and where each stack would go. A swap moves nothing when anything does not fit.",
+    run = function()
+        local plans = ns.BagSwapPlans()
+        local rows, notes, fit = {}, {}, 0
+        for _, p in ipairs(plans) do
+            local status
+            if p.unverified then
+                status = "not verified: " .. p.unverified
+            elseif p.left > 0 then
+                status = p.left .. " stack(s) do not fit elsewhere"
+            else
+                status = "can be emptied"
+                fit = fit + 1
+            end
+            table.insert(rows, { bag = p.bag, slot = 0, count = p.held, goes = "the whole bag", status = status })
+            for _, m in ipairs(p.moves or {}) do
+                table.insert(rows, { bag = p.bag, slot = m.slot, itemID = m.itemID, count = m.count,
+                    goes = (m.toBank and "Bank " or "Bags ") .. m.toBag .. ":" .. m.toSlot, status = "" })
+            end
+        end
+        if #plans == 0 then table.insert(notes, "None of your bags holds items (the backpack cannot be swapped).") end
+        if not ns.BankOpen() then table.insert(notes, "The bank is closed, so only your bags count as room.") end
+        return { inputs = { bankOpen = ns.BankOpen(), bags = "debug.sources[\"source.items\"].data.entries (bag and slot join them)" },
+            results = Copy(plans), rows = rows, notes = notes,
+            columns = { { key = "bag", label = "Bag", kind = "number", width = 1 }, { key = "slot", label = "Slot", kind = "number", width = 1 }, ITEM_COL,
+                { key = "count", label = "Count", kind = "number", width = 1 }, { key = "goes", label = "Goes to", width = 2 },
+                { key = "status", label = "Result", width = 3 } },
+            summary = { { "Bags with items", #plans }, { "Could be emptied", fit } } }
+    end })
+
+Add({ id = "calc.loot", kind = "calc", path = MOVING, title = "Swapping loot for room",
+    icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue", code = "Loot.lua: ns.LootRoom(), ns.LastLootSwap() (ns.LootFit, ns.PlanSwap, Candidates)",
+    uses = { "calc.cleanup", "source.items", "source.auction" },
+    about = "The room your bags have for loot now, and what would be offered to throw away for it, cheapest first (quest items Clean Up is sure of, "
+        .. "then your cheapest things, never rare or better). The loot window's own rows exist only while it is open: the last swap offered this "
+        .. "session is kept here, with the loot, the room and the pairs as they were planned.",
+    run = function()
+        local space, candidates, unavailable, failed = ns.LootRoom()
+        local last = ns.LastLootSwap()
+        local results = { room = Copy(space), candidates = Copy(candidates), unverified = unavailable, failed = failed and true or false,
+            lastWindow = Copy(last) }
+        local notes = {}
+        if not space then
+            results.notWorkedOut = "The bags could not be read completely."
+            table.insert(notes, results.notWorkedOut)
+        end
+        if not last then table.insert(notes, "No loot window needed a swap this session, so there are no loot rows.") end
+        local rows = {}
+        for _, c in ipairs(candidates) do
+            table.insert(rows, { itemID = c.itemID, count = c.count, value = c.value, sure = c.sure and "yes" or "", reason = c.reason or "" })
+        end
+        return { inputs = { maxThrowQuality = ns.LOOT_MAX_THROW_QUALITY, cleanUp = "the \"Clean Up list\" calculation (its sure quest items first)" },
+            results = results, rows = rows, notes = notes,
+            columns = { ITEM_COL, { key = "count", label = "Count", kind = "number", width = 1 }, { key = "value", label = "Worth", kind = "money", width = 2 },
+                { key = "sure", label = "Sure", width = 1 }, { key = "reason", label = "Why", width = 5 } },
+            summary = { { "Free slots", space and space.free or "-" }, { "Reagent bag slots", space and space.reagent or "-" },
+                { "Could be thrown away", #candidates }, { "Last loot window", last and (#last.rows .. " row(s)") or "none this session" } } }
+    end })
+
 -- what the export does not hold, and why (the list says it rather than claiming everything)
 local NOT_EXPORTED = {
-    { what = "Pack Bags' moves", why = "Worked out at the bank when you press Pack Bags, from the slots as they are then (Bank.lua ns.PlanPack); the glow shows them only at the bank." },
-    { what = "Sorting", why = "Worked out when you sort, as the items move (Sort.lua ns.PlanSort)." },
-    { what = "Swapping loot for room", why = "Only while a loot window is open (Loot.lua)." },
-    { what = "Swapping a bag", why = "Only when you drop a bag on a bag slot (BagSwap.lua)." },
-    { what = "Gear comparison in tooltips", why = "Worked out when you point at an item (Gear.lua)." },
-    { what = "Filling a letter or a trade", why = "Only at a mailbox or trade window when you ask (Mail.lua, Trade.lua); who gets what is in the Mailbox plan." },
-    { what = "The single auctions of a scan", why = "Not kept: a scan keeps one price a day per item (Auction.lua)." },
-    { what = "Your other characters' item decisions", why = "Not worked out: they need that character's level, class and professions as they are now." },
+    { what = "Moves after the first round, and what the game really did",
+        why = "Pack Bags, sorting, a bag swap and the loot swap export the first round each plans (what moves and from where, for the bank that is open). The run "
+            .. "itself reads the bags again after every step, picks the empty slot each item lands in, checks your cursor and each stack's identity, and plans the "
+            .. "next rounds then (Bank.lua, Sort.lua, BagSwap.lua, Loot.lua)." },
+    { what = "The single auctions of a scan",
+        why = "Not kept: a scan keeps one price a day per item, with how many auctions it saw and the evidence it was worked out from, not the listings (Auction.lua)." },
+    { what = "Windows you have open and what you typed",
+        why = "The ticks in the vendor window, a letter or trade you started, your cursor and the Shift key exist only while you use them (Merchant.lua, Mail.lua, Trade.lua). "
+            .. "The vendor, letter and trade calculations say what Bag Buddy would offer, not what you picked." },
+    { what = "Questie's own data",
+        why = "Only its answers for the items Clean Up looked at are exported (Clean Up: quest evidence), not its quest and item database; its item to quest index is built in the background." },
+    { what = "Your other characters' item decisions",
+        why = "Not worked out: they need that character's level, class and professions as they are now. Their saved bags, banks and settings are in the data sources." },
+    { what = "The loot window before one was seen",
+        why = "The loot window exists only while you loot: the last swap it offered this session is kept, and none is after a reload (Loot.lua)." },
 }
 
 ---------------------------------------------------------------------------
@@ -931,7 +1343,7 @@ function ns.DebugDump(snap, gaps, usedCurrent)
                 rec.data = Copy(result.data) or {}
                 for _, key in ipairs(def.keys and def.keys() or {}) do rec.data[key] = Copy(ns.db[key]) end
             else
-                rec.inputs, rec.results = Copy(result.inputs), Copy(result.results)
+                rec.inputs, rec.results, rec.notes = Copy(result.inputs), Copy(result.results), Copy(result.notes)
             end
             table.insert(dump.coverage.exported, def.id)
         else

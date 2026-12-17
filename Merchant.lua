@@ -97,22 +97,61 @@ function ns.ConfirmVendorSale(e)
     e.approvalPending = nil
 end
 
-local function ToSell()
-    local list, unavailable = {}, 0
+-- your carried items decided for a vendor that it pays for, each with what its snapshot is made from
+local function SaleCandidates()
+    local list = {}
     for _, e in ipairs(ns.EvaluateCarried()) do
         if e.place == "sell" and e.sellTo == "vendor" and (e.f.price or 0) > 0 then
-            local snap = ns.VendorSnapshot({ bag = e.bag, slot = e.slot, itemID = e.itemID,
+            table.insert(list, { entry = e, input = { bag = e.bag, slot = e.slot, itemID = e.itemID,
                 count = e.count, link = e.link, icon = e.icon, quality = e.quality,
-                name = e.f.name, value = e.f.price * e.count })
-            if snap then
-                snap.requireVendor = true
-                table.insert(list, snap)
-            else
-                unavailable = unavailable + 1
-            end
+                name = e.f.name, value = e.f.price * e.count } })
+        end
+    end
+    return list
+end
+
+local function ToSell()
+    local list, unavailable = {}, 0
+    for _, c in ipairs(SaleCandidates()) do
+        local snap = ns.VendorSnapshot(c.input)
+        if snap then
+            snap.requireVendor = true
+            table.insert(list, snap)
+        else
+            unavailable = unavailable + 1
         end
     end
     return list, unavailable
+end
+
+-- (the debug export) what the vendor window would list from your bags now, and what each stack passes
+-- before it can be sold: still the stack that was decided on, a type you approved, on no list that
+-- protects it, no quest using it. Read only; a sale needs the vendor window open and no combat too
+function ns.VendorPlan()
+    local plan = { merchantOpen = ns.MerchantOpen() and true or false, inCombat = InCombatLockdown() and true or false,
+        autoSell = ns.Full() and ns.db.autoSell and true or false, items = {} }
+    for _, c in ipairs(SaleCandidates()) do
+        local e = c.entry
+        local row = { bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count, link = e.link,
+            unitPrice = e.f.price, value = c.input.value, approved = ns.VendorApproved(e.itemID) }
+        local snap = ns.VendorSnapshot(c.input)
+        row.identified = snap ~= nil
+        if snap then
+            snap.requireVendor = true
+            row.unchanged = ns.VendorMatches(snap) and true or false   -- the stack is the one read and its mark still says vendor
+            local listed = "unreadable"
+            if ns.OnProtectingList then
+                local ok, protected = pcall(ns.OnProtectingList, e.itemID, e.link)
+                if ok and protected == false then listed = "clear" elseif ok and protected == true then listed = "protected" end
+            end
+            row.lists = listed
+            local quest = ns.CheckedQuestInUse and ns.CheckedQuestInUse(e.bag, e.slot, e.itemID, snap.name)
+            row.quest = quest == false and "clear" or (quest == nil and "unreadable" or "in use")
+            row.canSell = ns.VendorCanSell(snap) and true or false
+        end
+        table.insert(plan.items, row)
+    end
+    return plan
 end
 
 local Render

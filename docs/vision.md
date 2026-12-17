@@ -403,9 +403,14 @@ Closed at first: its header opens it, and it stays as you left it (0.1.385).
   Off, everything opens and closes as it always did.
 - **Debug export**: a button. It puts into the saved variables all of Bag Buddy's saved data, every
   item it knows of, every kept auction scan day, and each calculation's real inputs and results as
-  tables, with where each came from, how fresh it is and what is not in it. It only reads: nothing
-  moves, sells, mails or deletes, no auction house request. When something the calculations use is
-  missing or old, a warning says what and the step that helps; "Use current data" exports anyway
+  tables, with where each came from, how fresh it is and what is not in it. The calculations cover
+  what Bag Buddy works out for your items: each loadout's decisions with the numbers they follow, the
+  first round of Pack Bags, Selling and Sending, the sort, a bag swap and the loot swap, the vendor
+  list, the gear comparison, the tooltip's prices, the Clean Up quest evidence, and what a letter or a
+  trade would be filled with (0.1.410). What it does not hold is listed in the export itself, so it
+  is never called complete. It only reads: nothing moves, sells, mails or deletes, no auction house
+  request. When something the calculations use is missing or old, a warning says what and the step
+  that helps; "Use current data" exports anyway
   (and the export says so), "I'll update the data" goes back to the game. The game writes the file
   only on a reload or logout: the window says so, with Reload and Cancel (Cancel keeps it for later),
   and how big the export will be in the file, in MB, as an estimate (the game gives no file sizes).

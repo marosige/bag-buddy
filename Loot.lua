@@ -13,6 +13,7 @@ local ADDON, ns = ...
 local LOOT_ITEM = (Enum and Enum.LootSlotType and Enum.LootSlotType.Item) or 1
 local REAGENT_BAG = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
 local MAX_THROW_QUALITY = 2   -- (rare and better are never offered)
+ns.LOOT_MAX_THROW_QUALITY = MAX_THROW_QUALITY
 
 ---------------------------------------------------------------------------
 -- Pure logic (tested in the smoke test)
@@ -207,6 +208,7 @@ local window, rows, cands, unavailable = nil, {}, {}, 0
 local dismissed = false   -- Cancel: not again until the next loot window
 local reviewed = false
 local reportedUnreadable = false
+local lastSwap   -- (the debug export) the last swap planned this session
 
 local function ReportUnreadable()
     if reportedUnreadable then return end
@@ -380,6 +382,8 @@ function ns.RefreshLootSwap(keep)
         local fresh = ns.PlanSwap(need, cands)
         if reviewed then PreserveSelection(rows, fresh, cands) end
         rows = fresh
+        lastSwap = { at = time and time() or 0, space = space, loot = loot, need = need, cands = cands,
+            unavailable = unavailable, rows = rows }
     end
     if not window then
         local ok, err = pcall(CreateWindow)
@@ -410,6 +414,44 @@ function ns.RefreshLootSwap(keep)
     if not window:Place() then return end
     window:Show()
     reviewed = true
+end
+
+local LOOT_KEYS = { "slot", "itemID", "count", "link", "quality", "quest", "maxStack", "family", "reagent", "value" }
+local THROW_KEYS = { "bag", "slot", "itemID", "count", "link", "quality", "value", "reason", "sure", "place", "sellTo",
+    "yours", "active" }
+local function Picked(x, keys)
+    if not x then return nil end
+    local out = {}
+    for _, k in ipairs(keys) do out[k] = x[k] end
+    return out
+end
+
+-- (the debug export) the room your bags have for loot now, and what would be offered to throw away for
+-- it, cheapest first: read only. Returns the room, the list, how many items could not be verified, and
+-- whether it failed
+function ns.LootRoom()
+    local space = Space()
+    local list, unavailableCount, failed = Candidates()
+    local out = {}
+    for _, c in ipairs(list) do table.insert(out, Picked(c, THROW_KEYS)) end
+    return space, out, unavailableCount, failed
+end
+
+-- (the debug export) the last loot window that needed a swap this session, as it was planned (the ticks
+-- follow what the player clicked since): the loot, the room, what was offered and the pairs. nil: none yet
+function ns.LastLootSwap()
+    local s = lastSwap
+    if not s then return nil end
+    local out = { at = s.at, space = s.space, unavailable = s.unavailable, need = {}, loot = {}, candidates = {}, rows = {},
+        shown = window and window:IsShown() and true or false }
+    for _, l in ipairs(s.loot) do table.insert(out.loot, Picked(l, LOOT_KEYS)) end
+    for _, l in ipairs(s.need) do table.insert(out.need, l.slot) end
+    for _, c in ipairs(s.cands) do table.insert(out.candidates, Picked(c, THROW_KEYS)) end
+    for _, row in ipairs(s.rows) do
+        table.insert(out.rows, { lootSlot = row.loot.slot, ticked = row.ticked and true or false,
+            throw = Picked(row.throw, THROW_KEYS) })
+    end
+    return out
 end
 
 ---------------------------------------------------------------------------

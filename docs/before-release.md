@@ -519,9 +519,12 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   price on the widget's lines and the Waylaid Crate category), 0.1.383 (the bag-slot row with the
   keyring in the Bag Buddy window and in Bank Buddy, none beside the widget; section 3 has the
   checks), and in 0.1.384-0.1.388 everything in section 6 except Shift-B.
-- Open from earlier: the debug export's coverage gaps. The export and List calculations are not
-  complete until they are closed; do not call them so.
-- **Order for the return (0.1.409).** The numbers below are not in the order they were made, so test
+- Open from earlier: the debug export's coverage gaps, narrowed in 0.1.410 to the six the export lists
+  itself under `coverage.notExported`: the moves after a run's first round and what the game really did,
+  the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
+  other characters' item decisions, and the loot window before one was seen. The export and List
+  calculations are not complete while any of them stands; do not call them so.
+- **Order for the return (0.1.410).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -529,8 +532,8 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   a bank bag lights its places (0.1.404); (6) AFK 6, the tooltip's missing auction price (0.1.405:
   scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
-  lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409). Each is its own commit, so a topic you do not like can be taken
-  out alone. Nothing is pushed.
+  lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
+  (0.1.410). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -757,3 +760,60 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   which is not in the source I can read, so I did not guess; (c) talents, buffs and forms that change a
   stat by a percentage are not counted, as before. Not verified in game: all of it, above all the
   numbers against the sheet and the end line's wording.
+- **AFK 11 - the debug export's coverage: the moving, selling, gear, letter and price calculations
+  (0.1.410, on `main`; waiting for your test).** `/reload`, nothing else needed. Your words (the AFK
+  request): close the export's coverage need, audit it again from the real code, add the inputs, outputs
+  and decisions so each calculation can be repeated and checked, keep it started by you and local, and
+  do not call it complete while anything is missing. What the audit found: the export held what was
+  decided about each item, but not what Pack Bags, the sort, a bag swap, the loot swap, the vendor
+  window, a letter or a trade, the gear tooltip, the tooltip's price lines and the Clean Up quest check
+  work out from it, and not the numbers the decisions follow. What is new (all read only: each plans with
+  the code the real run plans with, and moves, sells, mails or deletes nothing; the format is still
+  version 1, the old entries stay): (1) each loadout's Decisions now hold the numbers the rules follow
+  (`inputs.rules`: the free space each loadout keeps, how far below your level counts as outdated, the
+  auction house's cut and margins) and what the context answered (`inputs.derived`: the bag slots each
+  category gets, item and required levels, the level you wear in the slot, the auction price of what is
+  sold); (2) Calculations > Moving: "Pack Bags, Selling and Sending" (at the bank, for each loadout, the
+  Selling and the Sending run: the swaps and the two phases of the first round, each move with the side
+  it leaves, the room, the share kept free and what is left after), "Sorting" (your bags, your bags in
+  the Selling layout and the open bank: each group of bags with the ranks its slots are ordered by and
+  the bags' Assign to flags, the first round's swaps and a cycle's second round), "Swapping a bag" (each
+  bag that holds items: does it fit elsewhere, where each stack would go) and "Swapping loot for room"
+  (the room your bags have, what would be offered to throw away cheapest first, and the last loot swap
+  the game offered this session); (3) "Selling at a vendor" (each stack the vendor window would list:
+  identified, approved type, still marked for a vendor, on a list, in a quest's use, can it be sold now,
+  and whether Auto-sell is on); (4) "Tooltip prices" (the Vendor and Auction lines of each stack you hold,
+  for the stack and for one item, the auction price behind them and the cut); (5) "Gear stat
+  comparison" (the Item stats of each piece of gear: the slot, what is worn there, the raw changes, the
+  lines, and your stats now as the character sheet gives them, with which of its formulas exist); (6)
+  "Clean Up: quest evidence" (each candidate with what the game, the tooltip, your quest log and Questie
+  say, and the verdict or why it is kept; your quest log as it reads it); (7) "Letters and trades" (for
+  each person, what filling a letter would put in, up to 12 items, and what a trade would offer, 6 at a
+  time, with the price range; two characters with the same first name cannot be addressed by it and
+  say so); (8) Auction prices also holds the vendor's price and the item class the quest-item rule
+  reads. What it still does not hold is `coverage.notExported`: six lines, none says complete. Test, in
+  this order: (1) At the bank, with Bank Buddy's gold glow on: Settings > Developer Options > Debug
+  export (Use current data if it asks), Reload, then open `BagBuddyDB.debug` in the saved variables
+  file or List calculations. Under Moving, "Pack Bags, Selling and Sending" has one record for each
+  loadout plus Selling and Sending, and the slots in the `moves` of the loadout you picked (the Selling
+  or Sending record while that is picked) are exactly the slots that glow. Press Pack Bags: the first
+  things that move are the items its first round lists (later rounds may move more). (2) Walk away
+  from the bank and export again: the Pack calculation says the bank is not open and plans nothing,
+  and the sort lists your bags only. (3) At a vendor, window open: "Selling at a vendor" says so and
+  has a row for each stack the sell list shows; the rows the window would sell say yes under "Can sell
+  now" (a type you never approved says no until you confirm its sale); the export sold nothing. (4) At
+  a mailbox: "Letters and trades" names the people and items the Send window lists, up to 12 for a
+  letter; nothing was filled. (5) Hover a piece of gear and a stack of something with a price: its
+  "Item stats" lines are in "Gear stat comparison" and its Vendor and Auction lines are in "Tooltip
+  prices" (hold Shift: the single item's); an item with no auction price has no Auction line there
+  either. (6) A Clean Up candidate (a quest item of a finished quest, a story item) is in "Clean Up:
+  quest evidence" with the reason that matches the Clean Up window. (7) After every export your bags,
+  bank, money and the mailbox are as they were, and the auction house was not asked for anything. (8)
+  The export is a local file: the game writes it only on a reload or logout, nothing is sent anywhere.
+  Open, for you: the six lines of `coverage.notExported` are still open, each with its reason: the
+  later rounds of a run and what the game really did (the run reads the bags again after every step),
+  the single auctions of a scan (never kept), what you ticked or typed in a window, Questie's own data,
+  your other characters' item decisions (they need that character as it is now) and a loot window
+  before one was seen; say which of them you want and how. Not verified in game: all of it, above all
+  that the planned first rounds equal what the real runs do and that the vendor, mailbox and trade
+  fills match the windows.

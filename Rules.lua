@@ -125,6 +125,10 @@ ns.LOADOUTS = {
 -- percent of the bags Pack Bags leaves empty; Crafting has none (it fills up)
 local FREE = { quest = 20, raid = 10 }
 
+-- (the debug export records the numbers the decisions follow, next to their inputs)
+ns.DECISION_RULES = { outdatedLevels = OUTDATED, outdatedSkill = OUTDATED_SKILL, ahCut = AH_CUT, ahMargin = AH_MARGIN,
+    ahFloor = AH_FLOOR, ahShares = ns.AH_SHARES, freePercent = FREE }
+
 -- a loadout's name with its picture, for menus and titles
 function ns.LoadoutText(l, label)
     return "|T" .. l.icon .. ":14|t " .. (label or l.label)
@@ -338,6 +342,8 @@ end
 -- left out too: which classes the sheet says it for is in the game's strings, not in its code
 local NOT_WORKED_OUT = { ITEM_MOD_SPIRIT_SHORT = "Spirit's health and mana regeneration",
     ITEM_MOD_AGILITY_SHORT = "the Dodge chance Agility adds" }
+-- (the debug export) the constants the stat lines are worked out with
+ns.GEAR_RULES = { statIndex = STAT_INDEX, armorPerAgility = ARMOR_PER_AGILITY, notWorkedOut = NOT_WORKED_OUT }
 
 -- pure: each changed stat as one line, with what the game's own formulas make of it at your stats
 -- now (the character sheet's: Health and Mana past the first 20 points, Attack Power, crit chance,
@@ -434,6 +440,30 @@ function ns.AddItemStats(tooltip, link)
         .. (#gaps > 0 and ("Not worked out: " .. table.concat(gaps, "; ") .. ". ") or "")
         .. "Not counted: effects the game does not list as stats (Equip effects, procs, set bonuses, percentage changes).",
         0.6, 0.6, 0.6, true)
+end
+
+-- (the debug export) what the item stats part of a gear tooltip shows, as data: for each slot the item
+-- would take, what is worn there, the raw stat changes and the lines worked out from `state` (your stats
+-- now: ns.StatState(), made once for a list). nil: not gear (or nothing to compare); { unavailable = text }
+-- when it cannot be read now
+function ns.GearEffects(link, state)
+    local comparisons, unavailable = ns.RawGearComparisons(link)
+    if unavailable then return { unavailable = unavailable } end
+    if not comparisons or #comparisons == 0 then return nil end
+    state = state or ns.StatState()
+    local out = { comparisons = {} }
+    for _, comparison in ipairs(comparisons) do
+        local row = { slot = comparison.slot, worn = comparison.links }
+        if comparison.changes then
+            row.changes = {}
+            for _, c in ipairs(comparison.changes) do
+                table.insert(row.changes, { key = c.key, label = _G[c.key] or c.key, value = c.value })
+            end
+            if #row.changes > 0 then row.lines, row.derived, row.notWorkedOut = ns.ItemStatLines(comparison.changes, state) end
+        end
+        table.insert(out.comparisons, row)
+    end
+    return out
 end
 
 ---------------------------------------------------------------------------

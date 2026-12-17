@@ -595,13 +595,12 @@ local function Exec(op)
     return true
 end
 
-local function Plan()
-    if run.passes >= MAX_PASSES then return Abort("too many passes") end
-    local groups = BuildGroups(run.scope, run.bankType)
-    if AnyLocked(groups) then
-        run.groups, run.state, run.execAt = groups, "locked", GetTime()
-        return
-    end
+-- one pass planned and not run: the moves of this round and, for a cycle, the second round's, from the
+-- bags as they are. Returns queue, pending, groups; or nil, nil, groups, why ("locked": an item is still
+-- moving; else why no plan is safe)
+local function PlanPass(scope, bankType, layout)
+    local groups = BuildGroups(scope, bankType)
+    if AnyLocked(groups) then return nil, nil, groups, "locked" end
     for _, g in ipairs(groups) do
         g.cur, g.expected = {}, {}
         for i, s in ipairs(g.slots) do
@@ -609,11 +608,11 @@ local function Plan()
             g.expected[i] = ns.SlotIdentity(s.bag, s.slot)
             if g.expected[i] == nil or (g.cur[i] and not g.expected[i])
                 or (not g.cur[i] and g.expected[i]) then
-                return Abort("an item could not be verified")
+                return nil, nil, groups, "an item could not be verified"
             end
         end
     end
-    ApplyPlaces(groups, run.scope, run.layout)
+    ApplyPlaces(groups, scope, layout)
     local queue, pending = {}, nil
     for _, g in ipairs(groups) do
         local ops, nextRound = ns.PlanSort(g.cur, #g.slots, g.pos)
@@ -649,16 +648,28 @@ local function Plan()
         end
         for _, op in ipairs(ops) do
             local move = Prepare(op)
-            if not move then return Abort("stack movement could not be planned safely") end
+            if not move then return nil, nil, groups, "stack movement could not be planned safely" end
             table.insert(queue, move)
             g.expected[move.a], g.expected[move.b] = move.afterSource, move.afterTarget
         end
         for _, op in ipairs(nextRound or {}) do
             local move = Prepare(op)
-            if not move then return Abort("stack movement could not be planned safely") end
+            if not move then return nil, nil, groups, "stack movement could not be planned safely" end
             pending = pending or {}
             table.insert(pending, move)
         end
+    end
+    return queue, pending, groups
+end
+
+local function Plan()
+    if run.passes >= MAX_PASSES then return Abort("too many passes") end
+    local queue, pending, groups, why = PlanPass(run.scope, run.bankType, run.layout)
+    if why == "locked" then
+        run.groups, run.state, run.execAt = groups, "locked", GetTime()
+        return
+    elseif why then
+        return Abort(why)
     end
     run.groups = groups
     if #queue > 0 then
@@ -801,6 +812,62 @@ ns.On("decisionsChanged", function() if run then Abort("the character's item dec
 
 function ns.IsSorting()
     return run ~= nil
+end
+
+-- (the debug export) the first pass of a sort of the bags or of the open bank, planned and not run, from
+-- the slots as they are: what each slot holds with the ranks it is ordered by, then the moves of this
+-- round and the second round of a cycle. Returns the plan, or nil and why there is none now. Read only
+function ns.SortPlan(scope, bankType, layout)
+    scope = scope == "bank" and "bank" or "bags"
+    if scope == "bank" then
+        if not ns.BankOpen() then return nil, "The bank is not open." end
+        bankType = bankType or ns.ActiveBankType()
+        local _, complete = ns.BankBags(bankType)
+        if bankType == nil or not complete or not ns.CanViewBank(bankType) or not ns.CanUseBank(bankType) then
+            return nil, "The active bank is not available for sorting."
+        end
+    end
+    local ok, queue, pending, groups, why = pcall(PlanPass, scope, bankType, layout)
+    if not ok then return nil, tostring(queue) end
+    if why == "locked" then return nil, "An item is still moving: a sort waits until the slots are unlocked." end
+    if why then return nil, why end
+    local plan = { scope = scope, bankType = bankType, layout = layout, loadout = ns.LoadoutMode(),
+        groups = {}, moves = {}, nextRound = {} }
+    for _, g in ipairs(groups) do
+        local bags, seen, items = {}, {}, {}
+        for _, p in ipairs(g.pos) do
+            if not seen[p.bag] then
+                seen[p.bag] = true
+                local assigned = {}
+                for c in pairs(p.cats or {}) do table.insert(assigned, c) end
+                table.sort(assigned)
+                table.insert(bags, { bag = p.bag, assigned = assigned, reagentOnly = p.reagentOnly and true or false })
+            end
+        end
+        for i, e in ipairs(g.cur) do
+            if e then
+                local cats = {}
+                for c in pairs(e.cats or {}) do table.insert(cats, c) end
+                table.sort(cats)
+                table.insert(items, { bag = g.slots[i].bag, slot = g.slots[i].slot, itemID = e.itemID, count = e.count,
+                    link = e.link, maxStack = e.maxStack, quality = e.quality, classRank = e.classRank, tier = e.tier,
+                    slotRank = e.slotRank, ilvl = e.ilvl, subClassID = e.subClassID, isReagent = e.isReagent and true or false,
+                    cats = cats })
+            end
+        end
+        table.insert(plan.groups, { slots = #g.slots, bags = bags, items = items })
+    end
+    local function Moves(list, round, out)
+        for _, m in ipairs(list or {}) do
+            local kind = m.merge and "merge" or m.redistribute and "redistribute" or (m.target and "swap" or "move")
+            table.insert(out, { round = round, kind = kind, bag = m.A.bag, slot = m.A.slot, toBag = m.B.bag, toSlot = m.B.slot,
+                itemID = m.source and m.source.itemID, count = m.source and m.source.count,
+                otherItemID = m.target and m.target.itemID or nil, otherCount = m.target and m.target.count or nil })
+        end
+    end
+    Moves(queue, 1, plan.moves)
+    Moves(pending, 2, plan.nextRound)
+    return plan
 end
 
 -- scope "bags" (default): the carried bags; "bank": the open bank (its character or warband tabs).
