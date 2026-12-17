@@ -339,7 +339,8 @@ At the bottom of Settings, for testing and bug reports; nothing in them changes 
   moves, sells, mails or deletes, no auction house request. When something the calculations use is
   missing or old, a warning says what and the step that helps; "Use current data" exports anyway
   (and the export says so), "I'll update the data" goes back to the game. The game writes the file
-  only on a reload or logout: the window says so, with Reload and Cancel (Cancel keeps it for later).
+  only on a reload or logout: the window says so, with Reload and Cancel (Cancel keeps it for later),
+  and how big the export will be in the file, in MB, as an estimate (the game gives no file sizes).
   Copyable prompts ask whoever checks it to work the results out again independently and, for a fix,
   to work on a separate branch and stop after a few failed attempts. Bag Buddy runs no AI itself.
 - **List calculations**: a reader like a code editor: a folder tree of calculations and data sources,

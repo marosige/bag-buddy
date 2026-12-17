@@ -20,6 +20,13 @@ local function Height(fs, least)
     return math.max(least or 12, math.ceil(tonumber((fs:GetStringHeight())) or 12))
 end
 
+-- (owner, 0.1.385: the export opened under the Settings window) in front of the window it was opened
+-- from: the click there has just raised that one; also when it was open already, behind it
+local function Front(f)
+    f:Show()
+    if f.Raise then f:Raise() end
+end
+
 ---------------------------------------------------------------------------
 -- The export window
 ---------------------------------------------------------------------------
@@ -103,7 +110,8 @@ local function BuildExport()
         for _ in pairs(dump.sources or {}) do sources = sources + 1 end
         local missing = {}
         for _, n in ipairs(dump.coverage and dump.coverage.notExported or {}) do table.insert(missing, n.what) end
-        local text = string.format("%d items, %d calculations, %d data sources.", items, calcs, sources)
+        local text = string.format("%d items, %d calculations, %d data sources. Size in the file: %s.", items, calcs,
+            sources, ns.DebugSizeText(dump.size))
         if #(dump.errors or {}) > 0 then
             text = text .. " |cffff4040Could not export: " .. table.concat(dump.errors, "; ") .. "|r"
         end
@@ -133,6 +141,8 @@ local function BuildExport()
         end
         self.status:SetText("")
     end
+    -- (made shown: hidden now, so that opening it shows and raises it, the first time too)
+    f:Hide()
     return f
 end
 
@@ -151,7 +161,7 @@ function ns.ShowDebugExport()
         exportWindow = result
     end
     exportWindow:Fill(dump, state)
-    exportWindow:Show()
+    Front(exportWindow)
 end
 
 ---------------------------------------------------------------------------
@@ -689,7 +699,7 @@ function ns.OpenCalculations(id)
         end
         calcWindow = result
     end
-    calcWindow:Show()
+    Front(calcWindow)
     if id then calcWindow:OpenTab(id) end
     return calcWindow
 end

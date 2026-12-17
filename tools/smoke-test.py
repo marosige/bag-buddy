@@ -2611,6 +2611,7 @@ def main():
         function M:SetScrollChild(c) self.child = c end
         function M:GetScrollChild() return self.child end
         function M:SetAttribute(k, v) self[k] = v end
+        function M:Raise() self.raised = (self.raised or 0) + 1 end
         local oldCreate = CreateFrame
         CreateFrame = Rich
 
@@ -2638,7 +2639,19 @@ def main():
         dialog.OnAccept()
         local dump, state = ns.DebugLast()
         assert(dump and dump == ns.db.debug and state == "pending", "made now: on disk only after a reload")
-        assert(dump.usedCurrentData and dump.gaps[1] and ns.DebugLastText():find("after a reload or logout", 1, true))
+        assert(dump.usedCurrentData and dump.gaps[1] and ns.DebugLastText():find(", on disk after a reload", 1, true))
+        assert(#ns.DebugLastText() <= 40, "(owner, 0.1.385) one short line in the Settings row: " .. ns.DebugLastText())
+        -- (owner, 0.1.385) its size in the file, an estimate (the game gives no file sizes): the bytes
+        -- as the saved-variables writer lays them out, one value a line, CRLF, no indent
+        local known = { format = 1, log = { "a", 'say "hi"' }, ok = true, [255721] = {} }
+        local lines = { '{', '["format"] = 1,', '["log"] = {', '"a",', '"say \\\\"hi\\\\"",', '},', '["ok"] = true,',
+            '[255721] = {', '},', '}' }
+        assert(ns.DebugBytes(known) == #table.concat(lines, "\\r\\n"), ns.DebugBytes(known))
+        assert(dump.size.estimate and dump.size.of == "BagBuddyDB.debug" and dump.size.bytes > 0)
+        local whole = #'["debug"] = ' + ns.DebugBytes(dump) + 3
+        assert(math.abs(dump.size.bytes - whole) < 20, "the export as it is written")
+        assert(ns.DebugSizeText(nil) == "size not known" and ns.DebugSizeText({ bytes = 50000 }) == "under 0.1 MB (estimate)"
+            and ns.DebugSizeText({ bytes = 12345678 }) == "about 12.3 MB (estimate)")
         ns.ProfessionsUnscanned = oldUnscanned
 
         assert(#calls == 0, "the export only reads: " .. table.concat(calls, ", "))
@@ -2727,6 +2740,12 @@ def main():
         -- the export window: Reload while it waits for the disk, Cancel only closes and keeps it
         local win = _G.BagBuddyDebugExport
         assert(win and win:IsShown(), "the export opens its window")
+        assert(win.raised and win.raised >= 1, "(owner, 0.1.385) in front of the Settings window it was opened from")
+        local counts = up(win.Fill, "head").counts:GetText()
+        assert(counts:find("Size in the file: ", 1, true) and counts:find("MB (estimate)", 1, true), counts)
+        local raised = win.raised
+        ns.ShowDebugExport()
+        assert(win.raised == raised + 1, "open already, perhaps behind Settings: in front again")
         assert(win.reload:IsShown() and win.reload:GetText() == "Reload" and win.cancel:GetText() == "Cancel")
         win.cancel:GetScript("OnClick")(win.cancel)
         assert(not win:IsShown() and ns.db.debug == again and #calls == 0, "Cancel neither reloads nor forgets")
@@ -2780,6 +2799,7 @@ def main():
         -- Compact folders over the tree; worked out only when opened, nothing listened to while shut
         local w = ns.OpenCalculations("calc.decide.quest")
         assert(w and w:IsShown() and _G.BagBuddyCalculations == w, "the window opens")
+        assert(w.raised == 1, "in front of the Settings window")
         local st = w.state
         assert(#st.tabs == 1 and st.tabs[1].id == "calc.decide.quest" and st.active == 1 and st.tabs[1].result
             and #st.tabs[1].result.rows > 0 and not st.tabs[1].result.error, "the calculation run as it is now")
@@ -3285,6 +3305,11 @@ def main():
         assert(ns.DEFAULTS.devOpenTogether == false)
         local settings = up(up(up(ns.OpenSettings, "OpenPage"), "Create"), "SETTINGS")
         assert(settings.devOpenTogether.full and not settings.debugExport.full, "the export also next to another bag addon")
+        -- (owner, 0.1.385) each grey line fits its row: the 298 px line cut a 69-letter one at about 50
+        for _, key in ipairs({ "devOpenTogether", "debugExport", "debugCalc" }) do
+            local text = settings[key].about()
+            assert(#text <= 40, key .. ": " .. text)
+        end
         for _, section in ipairs(pages.settings.sections) do
             for _, key in ipairs(section.keys) do
                 assert(key ~= "packFor" and key ~= "order" and not key:find("^amount:"), "no packing rows in Settings: " .. key)

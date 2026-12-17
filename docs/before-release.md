@@ -436,7 +436,10 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 - Debug export with something missing (no auction scan, a profession not read): the warning lists
   it with the step that helps. "I'll update the data" closes it, nothing exported; "Use current data"
   exports and the window says it used the data as it was.
-- The export window: "not on disk yet", the file and `BagBuddyDB.debug`, three prompts that copy
+- The export window opens in front of Settings (0.1.385), also when it was open behind it, and its
+  buttons work. The Developer Options' grey lines are whole, not cut. The window shows "not on disk
+  yet", the file and `BagBuddyDB.debug`, the counts with "Size in the file: about N MB (estimate)"
+  (after the reload compare it with the growth of `BagBuddy.lua`), three prompts that copy
   with Ctrl/Cmd+C. Cancel closes it and the Last export row stays ("on disk after a reload or
   logout"); Show opens it again. Reload reloads; afterwards the row says "on disk" and the file
   holds the export. Nothing moved, sold, mailed or deleted, no auction house request.

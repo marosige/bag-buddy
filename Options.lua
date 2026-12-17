@@ -55,14 +55,14 @@ local SETTINGS = {
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
     devOpenTogether = { full = true, label = "Open both windows together",
-        about = function() return "For testing: Bag Buddy and Bank Buddy open and stay open side by side" end },
+        about = function() return "For testing: Bag Buddy beside Bank Buddy" end },
     debugExport = { label = "Debug export",
-        about = function() return "Your saved data and Bag Buddy's calculations, kept on this computer to check" end },
+        about = function() return "Your data and calculations, to check" end },
     debugLast = { label = "Last export",
         when = function() return ns.DebugLast and ns.DebugLast() ~= nil end,
         about = function() return ns.DebugLastText and ns.DebugLastText() or "" end },
     debugCalc = { label = "List calculations",
-        about = function() return "What Bag Buddy works out, from what, and why" end },
+        about = function() return "What Bag Buddy works out, and why" end },
 }
 for _, group in ipairs(AMOUNT_GROUPS) do
     SETTINGS["amount:" .. group] = { full = true, label = ns.GROUP[group].label, amount = group }

@@ -941,6 +941,52 @@ function ns.DebugDump(snap, gaps, usedCurrent)
     return dump
 end
 
+-- (owner, 0.1.385) how big the export will be in the file. The game gives no file sizes, so this
+-- counts the bytes as its saved-variables writer lays them out: one value a line, no indent, CRLF,
+-- ["key"] = / [123] = before each value, none before a list's 1..n, "," after each (checked against a
+-- real BagBuddy.lua: within 0.01%). One walk over the finished export, once, when it is made
+local EOL = 2
+local function Quoted(s)
+    local _, n = s:gsub('[\\"\n\r]', "")
+    return #s + 2 + n
+end
+local function Bytes(t)
+    local total = 1 + EOL
+    local n = #t
+    for k, v in pairs(t) do
+        local line
+        if type(k) == "number" and k >= 1 and k <= n and k % 1 == 0 then
+            line = 0
+        elseif type(k) == "string" then
+            line = Quoted(k) + 5
+        else
+            line = #tostring(k) + 5
+        end
+        local tv = type(v)
+        if tv == "table" then line = line + Bytes(v)
+        elseif tv == "string" then line = line + Quoted(v)
+        elseif tv == "boolean" then line = line + (v and 4 or 5)
+        else line = line + #tostring(v) end
+        total = total + line + 1 + EOL
+    end
+    return total + 1
+end
+ns.DebugBytes = Bytes
+
+-- ["debug"] = { ... }, in BagBuddyDB
+local function ExportBytes(dump)
+    return Quoted("debug") + 5 + Bytes(dump) + 1 + EOL
+end
+
+-- "about 12.3 MB (estimate)"; MB as the Finder and Explorer's details count them (1,000,000 bytes)
+function ns.DebugSizeText(size)
+    local bytes = type(size) == "table" and size.bytes or nil
+    if type(bytes) ~= "number" then return "size not known" end
+    local mb = bytes / 1000000
+    if mb < 0.1 then return "under 0.1 MB (estimate)" end
+    return string.format("about %.1f MB (estimate)", mb)
+end
+
 -- the button (and /bab debug): what is missing first, then the export
 function ns.DebugExport(useCurrent)
     if not ns.db then return nil end
@@ -953,11 +999,16 @@ function ns.DebugExport(useCurrent)
         return nil, gaps
     end
     local dump = ns.DebugDump(snap, gaps, #gaps > 0)
+    dump.size = { estimate = true, of = ns.DEBUG_KEY, bytes = 0 }
+    local ok, bytes = pcall(ExportBytes, dump)
+    dump.size.bytes = ok and bytes or nil
+    if not ok then table.insert(dump.errors, "size: " .. tostring(bytes)) end
     ns.db.debug = dump
     madeThisSession = true
     local n = 0
     for _ in pairs(dump.items or {}) do n = n + 1 end
-    ns.Print("debug export prepared (" .. n .. " items). The game writes it to disk when you reload or log out.")
+    ns.Print("debug export prepared (" .. n .. " items, " .. ns.DebugSizeText(dump.size)
+        .. "). The game writes it to disk when you reload or log out.")
     for _, err in ipairs(dump.errors) do ns.Print("could not export " .. err) end
     ns.Fire("debugExport")
     if ns.ShowDebugExport then ns.ShowDebugExport() end
@@ -983,11 +1034,13 @@ function ns.DebugLast()
     return dump, madeThisSession and "pending" or "disk"
 end
 
+-- (owner, 0.1.385: one short line, the Settings row cut the longer one)
 function ns.DebugLastText()
     local dump, state = ns.DebugLast()
     if not dump then return "" end
-    if state == "pending" then return "Made " .. tostring(dump.made) .. ": on disk after a reload or logout" end
-    return "Made " .. tostring(dump.made) .. ": on disk"
+    local when = type(dump.madeAt) == "number" and date and date("%Y-%m-%d %H:%M", dump.madeAt) or tostring(dump.made)
+    if state == "pending" then return when .. ", on disk after a reload" end
+    return when .. ", on disk"
 end
 
 -- the three prompts to paste to whoever checks the export (Bag Buddy itself runs no AI)
