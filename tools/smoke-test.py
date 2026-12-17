@@ -59,7 +59,25 @@ function ClearCursor()
         cursor = nil
     end
 end
-C_Timer = { After = function(_, f) end }
+-- timers run only when a test lets time pass (RunTimers), in the order they fall due
+BB_TIMERS = {}
+C_Timer = { After = function(_, f) end,
+    NewTimer = function(delay, fn)
+        local t = { at = now + delay, fn = fn }
+        function t:Cancel() self.cancelled = true end
+        BB_TIMERS[#BB_TIMERS + 1] = t
+        return t
+    end }
+function RunTimers(dt)
+    now = now + dt
+    local fired = true
+    while fired do
+        fired = false
+        for _, t in ipairs(BB_TIMERS) do
+            if not t.done and not t.cancelled and t.at <= now then t.done = true; fired = true; t.fn() end
+        end
+    end
+end
 C_Texture = { GetAtlasInfo = function() return nil end }
 ALL_FRAMES = {}
 EVENT_FRAMES = {}
@@ -4140,6 +4158,8 @@ def main():
             return f
         end
         widget.scripts.OnEnter(widget)
+        assert(not rawget(widget.tree, "scroll"), "(owner, 0.1.391) the pointer must rest on the bar first")
+        RunTimers(0.4)
         CreateFrame = create
         local tree = widget.tree
         assert(rawget(tree, "scroll"), "the list opened")
@@ -4330,9 +4350,60 @@ def main():
         tree.SetSize = function(_, width) openWidth = width end
         text.GetUnboundedStringWidth = function() return 350 end
         w.scripts.OnEnter(w)
+        RunTimers(0.4)
         tree.scripts.OnUpdate(tree, 1)
         assert(w:GetRight() - openWidth - 8 > menuRight, "the open list's border clears the question mark too")
         w.GetWidth, w.GetRight, tree.SetSize, text.GetUnboundedStringWidth = oldWidth, oldRight, oldSize, oldMeasure
+
+        -- (owner, 0.1.391: "very instant and jumps") the open list is delayed both ways: a pointer
+        -- passing over the bar opens nothing, one resting on it opens it; it stays a while after the
+        -- pointer has gone, and a pointer that comes back in time keeps it
+        -- (the list's frame is a plain mock: it gets a shown state and a size of its own here)
+        local st = { shown = true, w = 0, h = 0 }
+        tree.IsShown, tree.Show, tree.Hide = function() return st.shown end, function() st.shown = true end, function() st.shown = false end
+        tree.SetSize, tree.GetWidth, tree.GetHeight = function(_, a, b) st.w, st.h = a, b end, function() return st.w end, function() return st.h end
+        tree.IsMouseOver = function() return false end
+        local function Finish() if tree.scripts.OnUpdate then tree.scripts.OnUpdate(tree, 1) end end
+        ns.RefreshWidget()
+        Finish()
+        w.scripts.OnLeave(w)
+        RunTimers(0.5)
+        assert(tree:IsShown() and not tree.scripts.OnUpdate, "it stays a while after the pointer left")
+        tree.scripts.OnEnter(tree)
+        RunTimers(1)
+        assert(tree:IsShown() and not tree.scripts.OnUpdate, "the pointer came back in time: it stays open")
+        w.scripts.OnLeave(w)
+        RunTimers(0.5)
+        assert(tree:IsShown() and not tree.scripts.OnUpdate, "the delay runs again from the new leave")
+        RunTimers(0.2)
+        assert(tree.scripts.OnUpdate, "then it shrinks")
+        Finish()
+        assert(not tree:IsShown(), "shrunk away")
+        w.scripts.OnEnter(w)
+        RunTimers(0.2)
+        w.scripts.OnLeave(w)
+        RunTimers(2)
+        assert(not tree:IsShown() and not tree.scripts.OnUpdate, "passing over the bar opens nothing")
+        w.scripts.OnEnter(w)
+        RunTimers(0.2)
+        assert(not tree:IsShown(), "still waiting for it to rest")
+        RunTimers(0.2)
+        assert(tree:IsShown() and tree.scripts.OnUpdate, "resting on the bar opens it")
+        Finish()
+        w.scripts.OnLeave(w)
+        RunTimers(2)
+        Finish()
+        assert(not tree:IsShown())
+        -- a bag on the cursor while it waits: it does not open
+        local oldCursor = CursorHasItem
+        w.scripts.OnEnter(w)
+        CursorHasItem = function() return true end
+        RunTimers(1)
+        CursorHasItem = oldCursor
+        assert(not tree:IsShown(), "a bag on the cursor keeps it shut")
+        w.scripts.OnLeave(w)
+        tree.IsShown, tree.Show, tree.Hide, tree.SetSize, tree.GetWidth, tree.GetHeight, tree.IsMouseOver =
+            nil, nil, nil, nil, nil, nil, nil
         menuBottom = 120
         ns.RefreshWidget()
         assert(bar:GetWidth() == wide and leftmost:GetWidth() == 45, "a menu on another row takes no room")

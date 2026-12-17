@@ -227,10 +227,12 @@ Like a small quest tracker, not a phone widget: a terse to-do, coloured by task 
 first: more places to do it; the bank when the bags are full of useful things), "Scan the auction
 house: it has been a while" (in a city). Bag Buddy's own requests live here too (below).
 
-The widget uses colours by task type (pink for sending). The mouse anywhere on the bar grows the
+The widget uses colours by task type (pink for sending). The mouse resting on the bar for a moment
+(about a third of a second: a pointer only passing over it opens nothing) grows the
 whole list upward over it in a short animation (no handle: it took the amounts' room), every task
 once with its steps, for example bank → Selling → auction → pack again; it shrinks back when the
-mouse leaves, with a small pointer-exit tolerance. The open list is opaque, above the action bars,
+mouse has been away for a while (about half a second, with a small pointer-exit tolerance; coming
+back in time keeps it open, and a list already showing stays at once). The open list is opaque, above the action bars,
 one line per task or step, as wide as its longest line and kept on the screen; its lines take the
 clicks. The narrow bar shows the two most urgent tasks with their amounts, small, on the right.
 Amounts belong only where something is sold: a vendor's or the auction's line, the auction step of

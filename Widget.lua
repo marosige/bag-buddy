@@ -1090,6 +1090,9 @@ local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do"
 -- growing up from the bar in a short animation, and shrinking back when the mouse leaves
 local PAD, STEP_INDENT = 6, 26
 local ANIM = 0.15   -- seconds to grow or shrink
+-- (owner, 0.1.391: "very instant and jumps") the list waits for the pointer to rest on the bar before
+-- it grows, and for it to be gone a while before it shrinks, so passing over the bar changes nothing
+local OPEN_DELAY, LEAVE_DELAY = 0.35, 0.6
 local treeScroll, treeOpen, anim
 
 -- lays the open list out for its tasks; returns the size it wants
@@ -1297,9 +1300,12 @@ local function Create()
     Dress(tree)
     tree:Hide()
     widget.tree = tree
-    local generation, leaveTimer = 0, nil
+    local generation, leaveTimer, openTimer = 0, nil, nil
     local function CancelLeave()
         if leaveTimer then leaveTimer:Cancel(); leaveTimer = nil end
+    end
+    local function CancelOpen()
+        if openTimer then openTimer:Cancel(); openTimer = nil end
     end
     local function Near(f)
         if not GetCursorPosition then return false end
@@ -1346,7 +1352,7 @@ local function Create()
                 ShrinkTree()
             end
         end
-        leaveTimer = C_Timer.NewTimer(0.25, Check)
+        leaveTimer = C_Timer.NewTimer(LEAVE_DELAY, Check)
     end
     -- its lines keep it open while the mouse moves over them
     tree.Keep = function(b)
@@ -1358,9 +1364,16 @@ local function Create()
     widget:EnableMouse(true)
     widget:SetScript("OnEnter", function()
         if CursorHasItem and CursorHasItem() then return end
-        OpenTree()
+        -- one already showing (it is shrinking, or the pointer came back to it) stays at once
+        if treeOpen or tree:IsShown() == true then OpenTree() return end
+        CancelOpen()
+        openTimer = C_Timer.NewTimer(OPEN_DELAY, function()
+            openTimer = nil
+            if CursorHasItem and CursorHasItem() then return end
+            OpenTree()
+        end)
     end)
-    widget:SetScript("OnLeave", function() LeaveTree() end)
+    widget:SetScript("OnLeave", function() CancelOpen() LeaveTree() end)
     local function Drop()
         local slot = SlotUnderMouse()
         local put = slot and slot:GetScript("OnReceiveDrag")
@@ -1373,6 +1386,7 @@ local function Create()
     tree:HookScript("OnHide", function() generation = generation + 1 CancelLeave() end)
     widget:HookScript("OnHide", function()
         generation = generation + 1
+        CancelOpen()
         CancelLeave()
         treeOpen, anim = false, nil
         tree:SetScript("OnUpdate", nil)
