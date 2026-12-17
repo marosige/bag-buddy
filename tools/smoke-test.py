@@ -1255,6 +1255,36 @@ def main():
         UnitFactionGroup, GetRealmName, C_Map, AuctionHouseFrame = old.faction, old.realm, old.map, old.host
         GetServerTime, time, C_GameRules = old.server, old.clock, old.rules
     """, ns)
+    # (0.1.405) the export's auction price list: "Items priced" counts the items that have a price, not every
+    # item scanned (older scans prove one auction a day: two days of them give no price, although the days
+    # are there and show in the list)
+    lua.execute("""
+        local ns = ...
+        local old = { auction = ns.db.auction, faction = UnitFactionGroup, realm = GetRealmName,
+            server = GetServerTime, clock = time }
+        UnitFactionGroup = function() return "Horde" end
+        GetRealmName = function() return "ExportTest" end
+        GetServerTime, time = function() return 200 * 86400 end, function() return 200 * 86400 end
+        ns.db.auction = { ["Horde ExportTest"] = { items = {
+            [900001] = { [200] = { 2706, 65 }, [199] = { 2673, 51 } },
+            [900002] = { [200] = { 300, 5, 2 } },
+            [900003] = { [200] = { 400, 1, 2 } },
+        } } }
+        assert(ns.AHPrice(900001) == nil and ns.AHPrice(900002) == 300 and ns.AHPrice(900003) == nil)
+        local result = ns.DebugEntry("calc.auction.prices").run()
+        local summary = {}
+        for _, pair in ipairs(result.summary) do summary[pair[1]] = pair[2] end
+        assert(summary["Items scanned"] == 3, "every item scanned")
+        assert(summary["Items priced"] == 1, "only the one that has a price: " .. tostring(summary["Items priced"]))
+        local priced = 0
+        for _, row in ipairs(result.rows) do
+            if row.price then priced = priced + 1 end
+        end
+        assert(priced == summary["Items priced"], "the summary is what the rows show")
+        ns.db.auction, UnitFactionGroup, GetRealmName, GetServerTime, time =
+            old.auction, old.faction, old.realm, old.server, old.clock
+    """, ns)
+    print("ok: the export's auction prices count the items that have one")
     # vendor or auction house
     sold = lambda c, **kw: (lambda e: (decide(c, e), e.sellTo)[1])(item(**kw))
     armor = dict(itemID=900, cls=4, sub=1, loc="INVTYPE_CHEST", quality=2, price=100, req=1)

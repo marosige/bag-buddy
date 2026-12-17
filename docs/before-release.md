@@ -610,3 +610,19 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   did not change: rest the pointer on a bank bag slot there; if its places do not light, tell me. Open
   question: the light is drawn 5 px beyond each slot with the game's `store-item-highlight` picture, a
   guess of the size the game gives it in your bags; say if it looks bigger or smaller.
+- **AFK 6 - why a tooltip shows no auction price (0.1.405, on `main`; waiting for your test).**
+  Finding, not a price fix: nothing in the price code is wrong. Your saved scan ("Horde mode 15",
+  7,606 items) was written before the evidence marker of 0.1.360, and a day without it proves one
+  auction, however many it lists. The Large Green Sack has two such days, which count as 2 auctions,
+  fewer than the 3 needed, so it has no price and the tooltip says "No auction prices for it yet"
+  (right, by the rules as they are). All 7,606 items are in that state; the calculation list said
+  "Items priced: 7606" because it counted every scanned item. It now says "Items scanned" and
+  "Items priced" apart, the second only the items that have a price. I added no fallback price.
+  `/reload`. Test, in this order: (1) at the auction house press Scan Prices and let it finish (the
+  server allows one about every 15 minutes). (2) Rest the pointer on the Large Green Sack: an
+  "Auction:" line shows under "Vendor:" (it needs "Show auction estimates on items" in the auction
+  companion, on by default, and Bag Buddy mode, not Sidekick). Try a few more items; one with fewer
+  than 3 auctions in the scan has no price, as intended. (3) Settings > Developer Options > List
+  calculations > Auction prices: "Items priced" is lower than "Items scanned" only by the items too
+  rare to price. (4) If the sack still shows no price after a fresh scan, my reading is wrong: run
+  `/bab debug`, `/reload` and tell me; the list has the sack's days, last price and auctions.

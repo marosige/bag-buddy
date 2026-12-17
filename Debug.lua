@@ -575,13 +575,16 @@ Add({ id = "calc.auction.prices", kind = "calc", path = MONEY, title = "Auction 
     run = function()
         local market, store = Market()
         local today = ns.AuctionToday and ns.AuctionToday()
-        local results = {}
+        local results, priced = {}, 0
         for _, itemID in ipairs(SortedKeys(store and store.items)) do
             local days = store.items[itemID]
             local last
             for day in pairs(days) do if not last or day > last then last = day end end
             local rec = last and days[last] or {}
-            table.insert(results, { itemID = itemID, price = ns.AHPrice(itemID), days = Count(days), lastDay = last,
+            local price = ns.AHPrice(itemID)
+            local hasPrice = price ~= nil
+            if hasPrice then priced = priced + 1 end
+            table.insert(results, { itemID = itemID, price = price, days = Count(days), lastDay = last,
                 lastPrice = rec[1], lastAuctions = rec[2], vendorCap = ns.db.vendorSold and ns.db.vendorSold[itemID] })
         end
         return { inputs = { market = market, today = today, rules = Copy(ns.AUCTION_RULES),
@@ -591,7 +594,8 @@ Add({ id = "calc.auction.prices", kind = "calc", path = MONEY, title = "Auction 
             columns = { ITEM_COL, { key = "price", label = "Price", kind = "money", width = 2 },
                 { key = "days", label = "Days", kind = "number", width = 1 }, { key = "lastPrice", label = "Last day", kind = "money", width = 2 },
                 { key = "lastAuctions", label = "Auctions", kind = "number", width = 1 }, { key = "vendorCap", label = "Vendor sells", kind = "money", width = 2 } },
-            summary = { { "Auction house", market or "not known" }, { "Day", today }, { "Items priced", #results } } }
+            summary = { { "Auction house", market or "not known" }, { "Day", today }, { "Items scanned", #results },
+                { "Items priced", priced } } }
     end })
 
 local function AuctionItems()
