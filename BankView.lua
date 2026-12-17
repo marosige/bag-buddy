@@ -219,6 +219,12 @@ local function Slot(i)
     end
     b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.frame:SetAllPoints()
+    -- the game's blue light for the bag the mouse is on (what its item buttons' BagIndicator draws)
+    b.glow = b:CreateTexture(nil, "OVERLAY", nil, -1)
+    b.glow:SetTexture("Interface\\Store\\store-item-highlight")
+    b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -5, 5)
+    b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 5, -5)
+    b.glow:Hide()
     b.count:SetFontObject("NumberFontNormal")
     b:SetScript("OnEnter", function(self)
         if not self.itemID then return end
@@ -241,6 +247,15 @@ local function Slot(i)
     end)
     window.slots[i] = b
     return b
+end
+
+-- (owner, 0.1.404: "the bag's places lit, as in your bags") the slots of the bank bag the mouse is on
+-- (window.lightBag, set by its bag slot) take the blue light, those this page shows; another page's, none
+local function LightSlots()
+    local bag = window.lightBag
+    for _, b in ipairs(window.slots) do
+        b.glow:SetShown(bag ~= nil and b.bag == bag)
+    end
 end
 
 -- one of the bank's bag slots along the bottom (the game draws them at three quarters size)
@@ -280,8 +295,14 @@ local function BagSlot(i)
                 or (_G.BANK_BAG_PURCHASE or "Purchasable Bank Slot"))
         end
         GameTooltip:Show()
+        window.lightBag = self.bag
+        LightSlots()
     end)
-    b:SetScript("OnLeave", HideTooltip)
+    b:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+        window.lightBag = nil
+        LightSlots()
+    end)
     window.bags[i] = b
     return b
 end
@@ -448,6 +469,7 @@ function Fill()
             table.insert(snapshot, string.format("%q", tostring(value)))
         end
         local b = Slot(i)
+        b.bag = s.bag
         b.itemID, b.link = e and e.itemID, e and e.link
         b.gearCandidate = nil
         ns.UI.SetItem(b, e and e.icon, e and e.quality, e and e.count)
@@ -470,7 +492,11 @@ function Fill()
         ns.ShowMarks(b, ns.Full() and ns.db.showCoin and verdict or nil, true, carried)
         b:Show()
     end
-    for i = shown + 1, #window.slots do window.slots[i]:Hide() end
+    for i = shown + 1, #window.slots do
+        window.slots[i].bag = nil
+        window.slots[i]:Hide()
+    end
+    LightSlots()
     snapshot = table.concat(snapshot, "\001")
     if window.snapshot and window.snapshot ~= snapshot then ChangeView() end
     window.snapshot = snapshot
@@ -497,6 +523,7 @@ function Fill()
         local b = BagSlot(i)
         b.carried = carried
         b.bought, b.link = tab ~= nil, tab and tab.link
+        b.bag = tab and tab.bag
         b.icon:SetTexture(tab and tab.icon)
         b.lock:SetShown(tab == nil and not carried)
         b:Show()
@@ -904,6 +931,7 @@ local function Open()
         window = result
     end
     window:Show()
+    window.lightBag = nil   -- (a bag slot hidden under the mouse never saw it leave)
     if window.pockets then window.pockets:RefreshPockets() end
     local ok, err = pcall(Fill)
     if not ok then ns.Print("could not fill the window: " .. tostring(err)) end

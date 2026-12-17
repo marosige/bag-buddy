@@ -126,6 +126,9 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   coins).
 - Bottom right your money in the bank's black framed box; bottom left what you would have after
   selling (maybe a better name).
+- Rest the pointer on one of the bank's bag slots: that bag's places in the bank take the blue light
+  your own bags' places take (owner, 0.1.404). At the bank the game does it; in the saved view Bag
+  Buddy does, on the page shown (a bag's places on another page, or a bag slot with no bag: nothing).
 - A click on the icon picks the icon (owner, 0.1.368: no menus, no right-click), at the bank and away.
 - The icons (owner, 0.1.372; the pair, 0.1.402): one Bag Buddy window for both, whichever icon was
   clicked. The style is chosen for the pair: Bag Buddy (our own backpack and chest), Blizzard (the

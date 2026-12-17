@@ -599,3 +599,14 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   its keyring (the end of its bag slot row) lights the keys on their rows in the middle. (5) Rest the
   pointer on the keyring and press B to close the bag window, then open it again: no stale light on the
   keys. Not part of this: the blue light of the bank's bag slots in the saved bank view (the next item).
+- **AFK 5 - a bank bag lights its places in the saved bank (0.1.404, on `main`; waiting for your
+  test).** `/reload`, nothing else needed. Test, in this order: (1) away from a banker, open the saved
+  bank ("As you last saw it", "View only"); rest the pointer on a bank bag slot in the "Bag Slots:" row
+  that holds a bag: that bag's slots among the bank's take the blue light, as your own bags' slots do in
+  the middle; move off: the light goes. (2) A bag whose slots are on the other page lights nothing on
+  this page; open that page from its side tab and rest the pointer on the bag again: they light. (3) A
+  locked or empty bag slot lights nothing. (4) Another character's saved bags and bank (the character
+  header's menu): the same. (5) At the banker the game's own light does this on the live bank, which I
+  did not change: rest the pointer on a bank bag slot there; if its places do not light, tell me. Open
+  question: the light is drawn 5 px beyond each slot with the game's `store-item-highlight` picture, a
+  guess of the size the game gives it in your bags; say if it looks bigger or smaller.

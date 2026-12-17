@@ -7654,6 +7654,105 @@ def main():
     """)
     print("ok: the saved view's snapshot covers every shown slot")
 
+    # (owner, 0.1.404: "a bank bag lights its places, as in your bags") in the saved bank the mouse on a bank
+    # bag slot gives the slots of that bag the blue light, those the page shows; no bag, or a bag on another
+    # page: nothing; a refill under the mouse keeps it; it goes with the mouse and with a reopening
+    lua.execute("""
+        local function up(fn, wanted)
+            for i = 1, 50 do
+                local name, value = debug.getupvalue(fn, i)
+                if not name then break end
+                if name == wanted then return value, i end
+            end
+            error("missing upvalue " .. wanted)
+        end
+        local open = up(BB_NS.ShowItems, "Open")
+        local create = up(open, "Create")
+        local fill = up(create, "Fill")
+        local view = up(fill, "view")
+        local oldLayout, oldBankOpen, oldTip, oldMarks = BB_NS.BankLayout, BB_NS.BankOpen, GameTooltip, BB_NS.ShowMarks
+        local oldKey, oldWhich, oldPage, oldIcon = view.key, view.which, view.page, BB_NS.UI.ItemIcon
+        GameTooltip = setmetatable({}, { __index = function() return function() end end })
+        BB_NS.ShowMarks = function() end   -- (the marks are not what is looked at)
+        local quiet = function() return function() end end
+        local function Texture()   -- (a texture that remembers whether it shows)
+            return setmetatable({ lit = false, SetShown = function(self, v) self.lit = v end,
+                Hide = function(self) self.lit = false end }, { __index = quiet })
+        end
+        -- (the slots made from here on draw their own textures)
+        BB_NS.UI.ItemIcon = function(...)
+            local b = oldIcon(...)
+            rawset(b, "CreateTexture", Texture)
+            return b
+        end
+        local layout = { tabs = { { bag = 7, size = 4 }, { bag = 8, size = 3, icon = 20, link = "item:20" },
+            { bag = 9, size = 2 } }, items = { [7] = {} }, max = 4 }
+        BB_NS.BankLayout = function(which) if which == "char" then return layout end end
+        BB_NS.BankOpen = function() return false end
+        BB_NS.ShowItems(nil, "char")
+        local window = up(fill, "window")
+        for _, b in ipairs(window.slots) do   -- (the ones made before: their light, seen)
+            rawset(b, "glow", Texture())
+        end
+        local function Lit()
+            local list = {}
+            for i, b in ipairs(window.slots) do
+                if b.glow.lit == true then table.insert(list, i) end
+            end
+            return table.concat(list, ",")
+        end
+        local bags = window.bags
+        assert(Lit() == "", "no light until the mouse comes")
+        bags[1].scripts.OnEnter(bags[1])
+        assert(Lit() == "5,6,7", "the first bank bag's three slots, after the bank's four: " .. Lit())
+        bags[1].scripts.OnLeave(bags[1])
+        assert(Lit() == "", "the mouse leaves: the light goes")
+        bags[2].scripts.OnEnter(bags[2])
+        assert(Lit() == "8,9", Lit())
+        layout.tabs[3].size = 3   -- (the bag grew while the mouse was on it)
+        fill()
+        assert(Lit() == "8,9,10", "a refill under the mouse: the light follows what changed: " .. Lit())
+        layout.tabs[3].size = 2
+        BB_NS.ShowItems(nil, "char")
+        assert(Lit() == "", "opened again: no light left from before")
+        bags[3].scripts.OnEnter(bags[3])
+        assert(Lit() == "", "a bag slot with no bag lights nothing")
+        bags[3].scripts.OnLeave(bags[3])
+        -- (only what the page shows: the second bag is on the next page of 88; a stand-in for its side tab)
+        window.tabs[2] = setmetatable({ Icon = setmetatable({}, { __index = quiet }) }, { __index = quiet })
+        layout = { tabs = { { bag = 7, size = 88 }, { bag = 8, size = 3 } }, items = { [7] = {} }, max = 2 }
+        view.page = 1
+        fill()
+        bags[1].scripts.OnEnter(bags[1])
+        assert(Lit() == "", "that bag's slots are on the next page")
+        bags[1].scripts.OnLeave(bags[1])
+        view.page = 2
+        fill()
+        bags[1].scripts.OnEnter(bags[1])
+        assert(Lit() == "1,2,3", "on its own page they light: " .. Lit())
+        bags[1].scripts.OnLeave(bags[1])
+        -- (a bag over two pages: the slots the next page leaves empty are not lit from the last one)
+        layout = { tabs = { { bag = 6, size = 2 }, { bag = 7, size = 90 } }, items = { [6] = {} }, max = 2 }
+        view.page = 1
+        fill()
+        local first = {}
+        for i = 3, 88 do table.insert(first, i) end
+        bags[1].scripts.OnEnter(bags[1])
+        assert(Lit() == table.concat(first, ","), "the bag's slots on the first page")
+        bags[1].scripts.OnLeave(bags[1])
+        view.page = 2
+        fill()
+        bags[1].scripts.OnEnter(bags[1])
+        assert(Lit() == "1,2,3,4", "the rest on the second page, the empty ones left dark: " .. Lit())
+        bags[1].scripts.OnLeave(bags[1])
+        window.tabs[2] = nil
+        BB_NS.CloseBankView()
+        BB_NS.BankLayout, BB_NS.BankOpen, GameTooltip, BB_NS.ShowMarks = oldLayout, oldBankOpen, oldTip, oldMarks
+        BB_NS.UI.ItemIcon = oldIcon
+        view.key, view.which, view.page = oldKey, oldWhich, oldPage
+    """)
+    print("ok: a saved bank bag lights its own places")
+
     lua.execute("""
         local function up(fn, wanted)
             for i = 1, 60 do
