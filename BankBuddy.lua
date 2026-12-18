@@ -288,11 +288,13 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- glow of a chosen talent and a small black box with a check at its corner; one that can be picked is lit, one that
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
-local TITLE_H = 44                     -- (the title and its line)
+local TITLE_H = 46                     -- (the title and its line)
 local CAPTION_H = 22                   -- ("At the bank" between the loadouts and the runs)
 local NODE_PAD, LABEL_H = 4, 30       -- (the air round a node, the name under its picture: two lines)
 local LINK_H = 22                      -- (the arrow between two nodes of a column)
 local ICON_MIN, ICON_MAX = 34, 42
+local BANNER_H = 30
+local BANNER_COLOR = { 0.62, 0.45, 1 }   -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 local RIM_LIT, RIM_DARK = { 0.62, 0.62, 0.64 }, { 0.22, 0.22, 0.24 }
 -- the talent window's own node frames, one for each state (a plain rim in four lines where the client lacks them)
@@ -458,13 +460,14 @@ local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending 
 local MAX_STEPS = 4
 local STEP_ROW, STEP_ICON_SIZE = 24, 16
 
--- a gold line that fades out to the right, as under a talent tree's name (a plain faint line where the client has no gradient)
-local function FadeLine(tex)
-    local ok = false
+-- a colour that grows towards the top, as the kinds' banners (PocketTab's Card): clear at the foot, `top` at the head
+local function FadeUp(tex, r, g, b, top)
     if tex.SetGradient and CreateColor then
-        ok = pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(1, 0.72, 0.2, 0.75), CreateColor(1, 0.72, 0.2, 0))
+        tex:SetColorTexture(1, 1, 1, 1)
+        tex:SetGradient("VERTICAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, top))
+    else
+        tex:SetColorTexture(r, g, b, top / 2)
     end
-    if not ok then tex:SetColorTexture(1, 0.82, 0, 0.3) end
 end
 
 -- (owner, 2026-12-18: no bar, the n/total on the first step is enough; "the status filled the whole tall box: the title on
@@ -475,14 +478,7 @@ local function BuildStatus()
     local s = CreateFrame("Button", nil, packArea)
     s:SetAllPoints(packArea)
     s:Hide()
-    s.title = s:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    s.title:SetPoint("TOPLEFT", s, "TOPLEFT", BOX_PAD + 6, -14)
-    s.title:SetJustifyH("LEFT")
-    s.line = s:CreateTexture(nil, "ARTWORK")
-    s.line:SetHeight(1)
-    s.line:SetPoint("TOPLEFT", s, "TOPLEFT", BOX_PAD + 2, -(TITLE_H - 10))
-    s.line:SetPoint("TOPRIGHT", s, "TOPRIGHT", -(BOX_PAD + 2), -(TITLE_H - 10))
-    FadeLine(s.line)
+    s.title = packArea.title   -- (the banner's own words: "Packing for Questing", then "Done")
     s.sub = s:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     s.sub:SetPoint("TOPLEFT", s, "TOPLEFT", BOX_PAD + 6, -(TITLE_H + 2))
     s.sub:SetPoint("RIGHT", s, "RIGHT", -BOX_PAD, 0)
@@ -525,7 +521,7 @@ local function ShowSteps(steps)
 end
 
 -- (owner, 2026-12-18: "with no bank the broom, the sort; at an open bank something handy that packs") the picture of the
--- Packing tab and of the panel's medallion: the game's bag-sorting broom while only your bags can be sorted, a box
+-- Packing tab: the game's bag-sorting broom while only your bags can be sorted, a box
 -- (things put into it) at an open bank, where the options pack between your bags and the bank. Pure for the test.
 function ns.PackLook(atBank)
     if atBank then return { icon = "Interface\\Icons\\INV_Box_01" } end
@@ -544,15 +540,17 @@ local function SetPackLook(atBank)
     local look = ns.PackLook(atBank)
     local tab = frame and frame.pockets and frame.pockets.packTab
     if tab and tab.Icon then ApplyLook(tab.Icon, look) end
-    if packArea and packArea.medal then ApplyLook(packArea.medal, look) end
 end
 
 local function ShowOptions(on)
     packArea.optionsShown = on
     -- (owner, 2026-12-18) with no bank open the options only sort your bags
-    if on and packArea.title then packArea.title:SetText(ns.BankOpen() and "Pack your bags for" or "Sort your bags for") end
+    if on and packArea.title then
+        packArea.title:SetText(ns.BankOpen() and "Pack your bags for" or "Sort your bags for")
+        packArea.title:SetTextColor(1, 1, 1)
+    end
     if on then SetPackLook(ns.BankOpen()) end
-    for _, k in ipairs({ "title", "titleLine", "medal", "medalRing", "caption" }) do
+    for _, k in ipairs({ "caption" }) do
         if packArea[k] then packArea[k]:SetShown(on and (packArea.captionWanted ~= false or not k:find("^caption"))) end
     end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
@@ -709,7 +707,7 @@ PaintLinks = function()
     end
 end
 
--- the panel: dark with a thin bronze edge and a tint at its top; the title left with its medallion over a fading gold line
+-- the panel: dark with a thin bronze edge and a tint at its top, the title on a banner of its own colour
 local function Box()
     local bg = packArea:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(packArea)
@@ -737,28 +735,38 @@ local function Box()
             line:SetPoint("BOTTOM" .. side, packArea, "BOTTOM" .. side, 0, 0)
         end
     end
-    -- the medallion: the broom of the Packing tab in a small gold ring, as a talent tree's emblem
-    packArea.medal = packArea:CreateTexture(nil, "ARTWORK")
-    packArea.medal:SetSize(24, 24)
-    packArea.medal:SetPoint("TOPLEFT", packArea, "TOPLEFT", BOX_PAD + 4, -10)
-    if not ns.SetAtlas(packArea.medal, "bags-button-autosort-up") then
-        packArea.medal:SetTexture("Interface\\Icons\\INV_Pet_Broom")
-        packArea.medal:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- the banner (owner, 2026-12-18: "a frame like the Primary tab, drawn like the kinds' flags, a colour that none of the
+    -- filters has, the words in the middle, no little picture"): violet, dark under a faint shine, a bright line along its top
+    local c = BANNER_COLOR
+    local banner = {}
+    banner.tint = packArea:CreateTexture(nil, "BACKGROUND", nil, 2)
+    banner.shine = packArea:CreateTexture(nil, "BACKGROUND", nil, 3)
+    for _, tex in ipairs({ banner.tint, banner.shine }) do
+        tex:SetPoint("TOPLEFT", packArea, "TOPLEFT", 8, -8)
+        tex:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -8, -8)
+        tex:SetHeight(BANNER_H)
     end
-    packArea.medalRing = packArea:CreateTexture(nil, "OVERLAY")
-    packArea.medalRing:SetPoint("CENTER", packArea.medal, "CENTER", 0, 0)
-    packArea.medalRing:SetSize(34, 34)
-    packArea.medalRing:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    packArea.medalRing:SetBlendMode("ADD")
-    packArea.medalRing:SetVertexColor(1, 0.82, 0.2, 0.6)
-    packArea.title = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    packArea.title:SetPoint("LEFT", packArea.medal, "RIGHT", 10, 0)
+    FadeUp(banner.tint, c[1] * 0.14, c[2] * 0.14, c[3] * 0.14, 0.95)
+    FadeUp(banner.shine, c[1], c[2], c[3], 0.3)
+    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local line = packArea:CreateTexture(nil, "BORDER")
+        local bright = side == "TOP"
+        line:SetColorTexture(c[1], c[2], c[3], bright and 0.95 or 0.5)
+        if side == "TOP" or side == "BOTTOM" then
+            line:SetHeight(1)
+            line:SetPoint(side .. "LEFT", banner.tint, side .. "LEFT", 0, 0)
+            line:SetPoint(side .. "RIGHT", banner.tint, side .. "RIGHT", 0, 0)
+        else
+            line:SetWidth(1)
+            line:SetPoint("TOP" .. side, banner.tint, "TOP" .. side, 0, 0)
+            line:SetPoint("BOTTOM" .. side, banner.tint, "BOTTOM" .. side, 0, 0)
+        end
+    end
+    packArea.banner = banner
+    packArea.title = packArea:CreateFontString(nil, "OVERLAY", _G.GameFontHighlightMedium and "GameFontHighlightMedium" or "GameFontHighlight")
+    packArea.title:SetPoint("CENTER", banner.tint, "CENTER", 0, 0)
+    packArea.title:SetJustifyH("CENTER")
     packArea.title:SetText("Pack your bags for")
-    packArea.titleLine = packArea:CreateTexture(nil, "ARTWORK")
-    packArea.titleLine:SetHeight(1)
-    packArea.titleLine:SetPoint("TOPLEFT", packArea, "TOPLEFT", BOX_PAD + 2, -(TITLE_H - 10))
-    packArea.titleLine:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -(BOX_PAD + 2), -(TITLE_H - 10))
-    FadeLine(packArea.titleLine)
     packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     packArea.caption:SetText("At the bank")
     -- the arrows: a line and a head, as between two talents
