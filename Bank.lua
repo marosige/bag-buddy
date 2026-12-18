@@ -379,13 +379,15 @@ local function Remaining(entries, action, mode)
 end
 
 -- the parked stacks a pack leaves behind (nil: none). Settled: planned to come out of the bank (moved, the
--- planning only) or lying in your bags already
+-- planning only), lying in your bags already, or lying in the bank under a rule that is not "Leave where it
+-- is" any more (no pack brings that back: it goes where its rule says)
 local function ParkedLeft(action, entries, moved)
     if action ~= "pack" then return nil end
     local settled = {}
     for _, e in ipairs(entries) do
         if e.parkedGUID and moved and moved[e] and not e.inBank then settled[e.parkedGUID] = true end
         if e.parkedHeld then settled[e.parkedHeld] = true end
+        if e.parkedGUID and e.place ~= "stay" then settled[e.parkedGUID] = true end
     end
     local left
     for guid, record in pairs(ParkedView()) do
@@ -403,11 +405,13 @@ local function ParkedLeft(action, entries, moved)
     return left
 end
 
--- a stack Selling put away that you took out yourself is yours again: its record is finished
-local function ForgetHeld(action, entries)
+-- a record is finished once its stack is yours again (it lies in your bags) or its rule moved on (it lies in
+-- the bank, but no longer under "Leave where it is": a pack puts it where the rule says)
+local function ForgetEnded(action, entries)
     if action ~= "pack" then return end
     for _, e in ipairs(entries) do
         if e.parkedHeld then ns.Parked()[e.parkedHeld] = nil end
+        if e.parkedGUID and e.place ~= "stay" then ns.Parked()[e.parkedGUID] = nil end
     end
 end
 
@@ -453,7 +457,7 @@ local function Done()
     if remaining > 0 then
         return Stop(string.format("%d items still need moving; check space and bank restrictions", remaining))
     end
-    ForgetHeld(action, entries)
+    ForgetEnded(action, entries)
     local left = ParkedLeft(action, entries)
     if left then return Stop(ParkedMessage(left)) end
     Stop()

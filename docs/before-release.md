@@ -525,7 +525,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
   other characters' item decisions, and the loot window before one was seen. The export and List
   calculations are not complete while any of them stands; do not call them so.
-- **Order for the return (0.1.413).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.414).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -534,7 +534,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
   lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
-  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -837,15 +837,16 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   click the scan line; check the list does not open before you can click, and still opens when you rest
   on the bar. Not verified in game: all of it, above all the click on the bar's line (the pointer
   passing between the bar and its line without flicker).
-- **AFK 13 - the parked stack that stopped every pack (0.1.413, on `main`; an urgent blocker, waiting
+- **AFK 13 - the parked stack that stopped every pack (0.1.413, 0.1.414, on `main`; an urgent blocker, waiting
   for your test).** `/reload` is enough. Your words: you cannot pack any more, it always says "packing
   stopped: a parked stack remains or cannot be identified". What was wrong: the pack's moves had run, only
   its end refused, because a record of what Selling parked no longer matched; and Bag Buddy's own bank sort
   was one cause: it merged a parked partial stack into another partial stack of the same item, so the stack
   the record names (its count) was gone and every later pack stopped (reproduced in the smoke test). What
   it does now: (1) the sorts leave a parked stack exactly where Selling put it (the other partial stacks
-  still merge); (2) a stack you took out yourself, or whose rule changed so that the pack takes it back as
-  an ordinary item, ends its record; (3) the stop names the stacks (three at most) and `/bab parked` lists
+  still merge); (2) a stack you took out yourself, or whose rule changed (the pack takes it back as an
+  ordinary item, or, on a Bank list or a vendor rule, leaves it in the bank: 0.1.414, that last one had
+  still stopped every pack at its end), ends its record; (3) the stop names the stacks (three at most) and `/bab parked` lists
   every one and where it is now (in the bank as parked, in your bags, changed in the bank, in neither, or
   what could not be read, such as the warband bank or a shut bank), reading only, moving nothing; (4) a pack that moved something and then stopped
   no longer leaves the earlier "packed for" claim (the widget said "Packed for Selling" over a bank that
@@ -854,5 +855,6 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   `/bab parked`: send me the lines of a stuck one (item and status); (b) after looking, `/bab forgetparked`
   ends the tracking of all of them and moves nothing, the stacks stay in the bank; (c) a Selling run with a
   Keep item that has a second partial stack in the bank, then Pack Bags: that Keep stack comes back alone
-  and the pack finishes; (d) take a parked stack out by hand, Pack Bags: it finishes. Not verified in game:
+  and the pack finishes; (d) take a parked stack out by hand, Pack Bags: it finishes; (e) put a parked Keep
+  item on a Bank list, Pack Bags: it finishes and the item stays in the bank. Not verified in game:
   all of it (the game's stack identity, the sort skipping the parked slot in the real bank).

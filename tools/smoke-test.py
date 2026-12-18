@@ -2262,7 +2262,7 @@ def main():
     # (0.1.413) Selling parks a "Leave where it is" stack in the bank and the next pack brings back exactly that
     # stack. Bag Buddy's own sort must not change it, and a stack whose rule changed or that you took out yourself
     # must not leave a record that stops every later pack
-    for parked_case in ("own-sort", "rule-changed", "taken-out"):
+    for parked_case in ("own-sort", "rule-changed", "taken-out", "bank-rule", "taken-out-bank-rule"):
         movement_fixture()
         lua.execute("""
             local ns = BB_BENCH_NS
@@ -2299,24 +2299,42 @@ def main():
             """)
         elif parked_case == "taken-out":
             lua.execute("BAGS[0][1], BAGS[6][BB_PARKED_SLOT] = BAGS[6][BB_PARKED_SLOT], nil")
-        if parked_case == "taken-out":
-            assert not ns.PackPlan("pack").remaining, "the preview does not wait for a stack that is in your bags"
+        elif parked_case in ("bank-rule", "taken-out-bank-rule"):
+            # the item went onto a Bank list meanwhile: whichever side it lies on, the pack leaves it in the bank
+            lua.execute("""
+                local ns = BB_BENCH_NS
+                ns.DeletePocket(BB_KEEP_TEST)
+                BB_KEEP_TEST = nil
+                BB_BANK_TEST = ns.NewPocket("stash", "Bank test")
+                BB_BANK_TEST.items[998603] = true
+                BB_BANK_TEST.live[ns.LoadoutMode()] = true
+            """)
+            if parked_case == "taken-out-bank-rule":
+                lua.execute("BAGS[0][1], BAGS[6][BB_PARKED_SLOT] = BAGS[6][BB_PARKED_SLOT], nil")
+        if parked_case in ("taken-out", "bank-rule"):
+            assert not ns.PackPlan("pack").remaining, \
+                "the preview does not wait for a stack that is in your bags or that the rule keeps in the bank"
         lua.execute("PRINTED = {}")
         ns.Pack("pack")
         drive()
         carried = {item.guid: item.count for item in g.BAGS[0].values()}
-        assert carried == {"parked-original": 3}, (parked_case, carried)
-        assert not list(ns.Parked().values()), (parked_case, "its record ends once the stack is back in your bags")
         assert not any("packing stopped" in message for message in g.PRINTED.values()), \
             (parked_case, list(g.PRINTED.values()))
+        assert not list(ns.Parked().values()), (parked_case, "its record ends once the stack is back in your bags")
         assert ns.db.packedFor[ns.CharKey()] == lua.eval("BB_BENCH_NS.LoadoutMode()"), (parked_case, "the pack finished")
-        assert [item.guid for item in g.BAGS[6].values()] == (
-            [] if parked_case == "rule-changed" else ["bank-original"]), "what was in the bank before stays there"
+        if parked_case in ("bank-rule", "taken-out-bank-rule"):
+            banked = sum(item.count for item in g.BAGS[6].values())
+            assert not carried and banked == 5, (parked_case, carried, banked, "the Bank list keeps all of it in the bank")
+        else:
+            assert carried == {"parked-original": 3}, (parked_case, carried)
+            assert [item.guid for item in g.BAGS[6].values()] == (
+                [] if parked_case == "rule-changed" else ["bank-original"]), "what was in the bank before stays there"
         lua.execute("""
             local ns = BB_BENCH_NS
             if BB_KEEP_TEST then ns.DeletePocket(BB_KEEP_TEST) end
             if BB_CARRY_TEST then ns.DeletePocket(BB_CARRY_TEST) end
-            BB_KEEP_TEST, BB_CARRY_TEST = nil, nil
+            if BB_BANK_TEST then ns.DeletePocket(BB_BANK_TEST) end
+            BB_KEEP_TEST, BB_CARRY_TEST, BB_BANK_TEST = nil, nil, nil
             ns.db.parked[ns.CharKey()] = BB_OLD_PARKED
             ITEMS[998603] = nil
             ns.ForgetFacts()
