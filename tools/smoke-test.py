@@ -4393,6 +4393,29 @@ def main():
         ns.db.showKeyring = true
         refresh()
         assert(buttons[-2] and #buttons[-2] == 4, "the keys under your bags")
+        -- (owner, 0.1.418: the Craftsman's Writ had its big "!" in the bank and none in your bags) these
+        -- buttons are ours: the game's quest "!" or border is asked for with the game's own facts, for a
+        -- quest you are not on as for one in the log, and an ordinary or emptied slot clears it
+        local oldQuest = C_Container.GetContainerItemQuestInfo
+        local plain = assert(buttons[0] and buttons[0][1], "a slot of the first bag")
+        C_Container.GetContainerItemQuestInfo = function(bag, slot)
+            if bag == 0 and slot == 1 then return { isQuestItem = true, questID = 71, isActive = false } end
+            if bag == -2 and slot == 2 then return { isQuestItem = true, questID = 72, isActive = true } end
+            if bag == -2 and slot == 3 then return { isQuestItem = true } end
+            return { isQuestItem = false }
+        end
+        local asked = {}
+        local watched = { plain, buttons[-2][2], buttons[-2][3], buttons[-2][4] }
+        for i, b in ipairs(watched) do
+            rawset(b, "UpdateQuestItem", function(_, isQuestItem, questID, isActive) asked[i] = { isQuestItem, questID, isActive } end)
+        end
+        refresh()
+        assert(asked[1][1] == true and asked[1][2] == 71 and asked[1][3] == false, "your bags: a quest the item begins")
+        assert(asked[2][1] == true and asked[2][2] == 72 and asked[2][3] == true, "the keys: a quest in the log")
+        assert(asked[3][1] == true and asked[3][2] == nil, "a quest item that belongs to no quest")
+        assert(asked[4][1] == false and asked[4][2] == nil, "an ordinary slot asks to clear it")
+        C_Container.GetContainerItemQuestInfo = oldQuest
+        for _, b in ipairs(watched) do rawset(b, "UpdateQuestItem", nil) end
         -- (0.1.403) the mouse on the keyring lights the keys' slots (the game's blue light) while they
         -- show; hidden, nothing; a click while the mouse stays follows the keys, once they are laid out.
         -- (These frames keep no scripts, so the mouse is the slot's own flag, as its enter and leave set it.)
@@ -4800,6 +4823,24 @@ def main():
         for _, b in ipairs(keys) do
             rawset(b, "BagIndicator", { on = false, SetShown = function(self, v) self.on = v and true or false end })
         end
+        -- (owner, 0.1.418) the key and reagent slots of the bag window are ours too: the game's quest
+        -- "!" or border is asked for here as well
+        local oldQuest = C_Container.GetContainerItemQuestInfo
+        C_Container.GetContainerItemQuestInfo = function(bag, slot)
+            if bag == -2 and slot == 1 then return { isQuestItem = true, questID = 71, isActive = false } end
+            if bag == -2 and slot == 2 then return { isQuestItem = true, questID = 72, isActive = true } end
+            return { isQuestItem = false }
+        end
+        local asked = {}
+        for i, b in ipairs(keys) do
+            rawset(b, "UpdateQuestItem", function(_, isQuestItem, questID, isActive) asked[i] = { isQuestItem, questID, isActive } end)
+        end
+        refresh()
+        assert(asked[1][2] == 71 and asked[1][3] == false, "a quest the item begins")
+        assert(asked[2][2] == 72 and asked[2][3] == true, "a quest in the log")
+        assert(asked[3][1] == false and asked[3][2] == nil, "an ordinary slot asks to clear it")
+        C_Container.GetContainerItemQuestInfo = oldQuest
+        for _, b in ipairs(keys) do rawset(b, "UpdateQuestItem", nil) end
         local function Lit(want)
             for _, b in ipairs(keys) do
                 if b.BagIndicator.on ~= want then return false end

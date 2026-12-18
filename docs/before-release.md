@@ -527,7 +527,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
   other characters' item decisions, and the loot window before one was seen. The export and List
   calculations are not complete while any of them stands; do not call them so.
-- **Order for the return (0.1.417).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.418).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -536,7 +536,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   scan prices once first; 0.1.416: AFK 14 says what that scan must print); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
   lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
-  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together); (15) AFK 15, the quest "!" on the items in Bank Buddy's bags (0.1.418). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -904,3 +904,19 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the line and how far it had read (the same is in `/bab debug`). Send me that line, or the words after
   "stopped:", and I need neither your saved file nor another wait. No price is invented and three auctions
   are still needed.
+- **AFK 15 - the quest "!" on the Craftsman's Writ in Bank Buddy's bags (0.1.418, on `main`; waiting
+  for your test).** `/reload` is enough. Your words: in the bank the item has the big yellow "!", in the
+  bag it does not, and you want the cause, not a cover. The cause: the game draws that "!" (an item that
+  begins a quest you are not on) and the quest border in its own update of its own item buttons, with
+  `UpdateQuestItem` and what `GetContainerItemQuestInfo` says. The bank's slots are the game's, so they
+  had it. While the bank is open Bank Buddy hides the game's bag windows and shows your bags as buttons
+  of its own (the reagent and key slots of the bag window are ours too); Bag Buddy filled them by hand
+  and never asked the game for the "!". No rule of ours decided it, so no quest log is involved, and the
+  tooltip's "This Item Begins a Quest" case is the one fixed. Now those buttons ask the same way
+  (`ns.UpdateQuestOverlay`). Not proven in your game; the smoke test checks the question is asked for
+  both places and for a quest you are not on. Test: (1) `/reload`; with the bank open, the Craftsman's
+  Writ in Bank Buddy's "Your bags" has the big yellow "!" like in the bank. (2) A quest item for a quest
+  you are on shows the yellow quest border instead; one you are not on shows the "!". (3) Take the Writ
+  out of the slot (or hand it in): the "!" goes with it. (4) Type something the Writ does not match in
+  the bank's search box: its "!" fades with the slot. (5) Without the bank the game's own bag shows the
+  "!" as before; a key that is a quest item shows it in the bag window's key slots.

@@ -264,6 +264,18 @@ function ns.ShowPocketBorder(button, e)
     f:SetShown(found and true or false)
 end
 
+-- The game draws a quest item's big "!" (it begins a quest you are not on) or its border in the update of
+-- its own item buttons; the slots of ours, filled by hand (Bank Buddy's "Your bags", the reagent and key
+-- slots), asked for it in no place, so the Craftsman's Writ had its "!" in the bank and none in your bags
+-- (owner, 0.1.418). The game's own method, with the facts it asks the game for: no quest log of ours
+-- decides, and an emptied slot clears what the last item left.
+function ns.UpdateQuestOverlay(button, bag, slot)
+    if not (button.UpdateQuestItem and button.IconQuestTexture) then return end
+    local ok, info = pcall(C_Container.GetContainerItemQuestInfo, bag, slot)
+    if not ok or type(info) ~= "table" then info = {} end
+    button:UpdateQuestItem(info.isQuestItem, info.questID, info.isActive)
+end
+
 local function RefreshButton(button)
     local bag, slot = BagSlot(button)
     if not bag then return end

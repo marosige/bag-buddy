@@ -143,6 +143,7 @@ local function Fill(b, bag, slot)
     if SetItemButtonQuality then SetItemButtonQuality(b, info and info.quality, info and info.hyperlink) end
     if SetItemButtonCount then SetItemButtonCount(b, info and info.stackCount or 0) end
     if SetItemButtonDesaturated then SetItemButtonDesaturated(b, info and info.isLocked) end
+    if ns.UpdateQuestOverlay then ns.UpdateQuestOverlay(b, bag, slot) end
     if b.UpdateCooldown then b:UpdateCooldown(icon) end
     if b.SetMatchesSearch then b:SetMatchesSearch(not (info and info.isFiltered)) end
     if ns.RefreshOneButton then ns.RefreshOneButton(b) end
