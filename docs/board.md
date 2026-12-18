@@ -117,13 +117,28 @@ Order is the first guess; the owner decides what comes next.
    combination, then more whole packages); a recipe picker for Crafting when space is short (valid
    for that pack only, asks to open the profession window when recipe data is missing).
 
+### Widget: the owner's list (2026-12-18, for when the widget is worked on; screenshot: "Go and sell: few free slots" on the bar)
+Write down only; nothing started. They belong together with item 6 (widget state logic).
+- **W1. Wording.** With few free slots and nothing else to do the line says "Go and sell: few free slots";
+  it should say "Vendor sell: few free slots".
+- **W2. Colour by urgency, not only by line.** The few-slots line is lemon yellow when no vendor is near
+  (e.g. the minimap says Mulgore), orange-yellow when a vendor is here (a city, a camp or village with a
+  vendor such as Camp Taurajo or the Crossroads: now is the time; otherwise it is not so urgent). The
+  owner then noticed that many to-do lines are yellow (throw away, the game-setting requests, the
+  clickable actions, this one): go through all the to-do colours and colour them by importance.
+- **W3. Alignment.** The line in the bar sat vertically centred; the owner wants it at the top, not
+  centred (to confirm the exact wording of this when it is worked on).
+- **W4. No growing on mouseover when it all fits.** If the list holds no more than the bar already
+  shows, the mouse over the bar must not grow it. Clicking still keeps it open and it stays movable;
+  where the list is pinned it opens where it belongs (at its own place).
+
 ### Later: Bank Buddy pages
 - Owner (2026-12-18): the bank's pages will be arranged around Bank Buddy's pack view; for now a pager shows only
   when there is more than one page (the owner has one). Design when the owner picks it up.
 
 ### Later: Bank Buddy layout
 - Owner (2026-12-18): the filters above the pack box will need more room, so the Bank Buddy layout may be
-  reworked; the pack box (`PACK_H`, now 136) may grow or move with it. The pack options are the addon's main
+  reworked; the Packing tab and its rows may move with it. The pack options are the addon's main
   step: keep them prominent in any rework.
 
 ### Known bugs and safety work
