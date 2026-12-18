@@ -524,7 +524,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
   other characters' item decisions, and the loot window before one was seen. The export and List
   calculations are not complete while any of them stands; do not call them so.
-- **Order for the return (0.1.410).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.412).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -533,7 +533,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
   lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
-  (0.1.410). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  (0.1.410); (12) AFK 12, the widget's actions (0.1.412). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -817,3 +817,22 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   before one was seen; say which of them you want and how. Not verified in game: all of it, above all
   that the planned first rounds equal what the real runs do and that the vendor, mailbox and trade
   fills match the windows.
+- **AFK 12 - the widget's yellow action lines (0.1.412, on `main`; waiting for your test).** `/reload`
+  is enough. Your words: the widget has no tooltip and its lines are no buttons, but a line that can
+  really be done where you are is yellow and clickable. What it does: (1) at the open bank the
+  "Pack for Selling" line is yellow; a click starts the same packing for the selling run as the
+  Selling run in the bag button's menu. (2) At the open vendor, Auto-sell off: a yellow "Vendor sell:
+  N items" line; a click does what the vendor window's Approve & sell does (the stacks are checked
+  again, a new type is approved as there); with that window not on screen the click only shows it and
+  sells nothing. With Auto-sell on there is no such line. (3) At the open auction house, when a scan is
+  due: a yellow "Scan the auction house" line; a click starts the scan like the companion's button; no
+  line while a scan runs or the server's wait is on. (4) "Auction sell" has no action: left open for
+  you to decide; nothing is put up for auction. (5) On the shut bar a yellow line can be clicked: the
+  list now waits 0.7 s before it opens over it when the bar has such a line (0.175 s otherwise), and
+  the list grows a little faster (0.5 s, was 0.6). A click on the line does its action, and is not the
+  pin toggle; Throw away and the game-setting requests stay clickable as before. The blue
+  "Packed for ...: back to a bank" colour is unchanged. Test: at the bank with things to sell, hover
+  the bar, click the yellow line, see the packing; at a vendor click "Vendor sell"; at the auction house
+  click the scan line; check the list does not open before you can click, and still opens when you rest
+  on the bar. Not verified in game: all of it, above all the click on the bar's line (the pointer
+  passing between the bar and its line without flicker).

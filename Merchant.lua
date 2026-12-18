@@ -228,6 +228,25 @@ Render = function(list)
     window.auto:SetChecked(ns.db.autoSell)
 end
 
+-- the window's Approve & sell: the ticked stacks of the list shown, each checked again before it goes
+function ns.SellShown()
+    if not ns.MerchantOpen() or ns.IsDeleting() then return end
+    if InCombatLockdown() then
+        ns.Print("you can't sell in combat.")
+        return
+    end
+    local selected = {}
+    for _, e in ipairs(shown) do
+        if e.selected and not ns.VendorMatches(e) then
+            ns.Print("the list changed; review it again.")
+            return
+        end
+        if e.selected then table.insert(selected, e) end
+    end
+    for _, e in ipairs(selected) do e.approvalPending = not ns.VendorApproved(e.itemID) end
+    ns.DeleteEntries(selected, "sell")
+end
+
 local function Create()
     local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 460, host, function()
         if ns.StopSelling then ns.StopSelling() end
@@ -257,23 +276,7 @@ local function Create()
     f.status:SetWordWrap(false)
     ns.UI.Tooltip(f.sell, { "Approve and sell the items shown",
         "A new item is approved for this character only after its sale is confirmed. Auto-sell uses that list only when enabled." })
-    f.sell:SetScript("OnClick", function()
-        if not ns.MerchantOpen() or ns.IsDeleting() then return end
-        if InCombatLockdown() then
-            ns.Print("you can't sell in combat.")
-            return
-        end
-        local selected = {}
-        for _, e in ipairs(shown) do
-            if e.selected and not ns.VendorMatches(e) then
-                ns.Print("the list changed; review it again.")
-                return
-            end
-            if e.selected then table.insert(selected, e) end
-        end
-        for _, e in ipairs(selected) do e.approvalPending = not ns.VendorApproved(e.itemID) end
-        ns.DeleteEntries(selected, "sell")
-    end)
+    f.sell:SetScript("OnClick", function() ns.SellShown() end)
     f.forget = ns.UI.Button(f.toolbar, "Forget approvals", 125, 22)
     f.forget:SetPoint("RIGHT", 0, 0)
     f.total:SetPoint("RIGHT", f.forget, "LEFT", -8, 0)
@@ -333,6 +336,18 @@ local function Show(list, expected)
     if expected and (not visitOpen or visit ~= expected or host ~= _G.MerchantFrame or not host:IsShown()) then return false end
     window:Show()
     return expected and VisitVisible(expected) or not expected and window:IsVisible() and host:IsShown()
+end
+
+-- (owner, 0.1.412) the to-do's "Vendor sell" line, clicked at an open vendor: the same action as the
+-- window's own button, and only while that window is on screen showing what would be sold; else the
+-- click shows the window and sells nothing
+function ns.WidgetVendorSell()
+    if not ns.MerchantOpen() then return end
+    if window and window:IsShown() then
+        ns.SellShown()
+    elseif ns.Full() then
+        Show((ToSell()))
+    end
 end
 
 function ns.RequestVendorSale(entries)

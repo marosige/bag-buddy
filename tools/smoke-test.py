@@ -4625,7 +4625,41 @@ def main():
     outliers[96] = lua.table(10, 3, 2)
     assert ns.PriceMood(outliers, 100, None, True)[0] == 1, "mood uses the same accepted days as the estimate"
     assert tasks(sell=12, discard=1) == [("discard", "yellow"), ("sell", "green")]
-    assert tasks(sell=12, at="vendor") == []
+    # (owner, 0.1.412) at an open vendor with Auto-sell off the carried vendor items are one yellow line that
+    # a click sells from; with Auto-sell on there is no line (it sells by itself); never a line when none to sell
+    assert tasks(sell=12, at="vendor") == [("vendorsell", "yellow")], tasks(sell=12, at="vendor")
+    assert tasks(sell=12, at="vendor", autoSell=True) == []
+    assert tasks(sell=0, at="vendor") == []
+    def doing(**kw):
+        st = dict(free=20, sell=0, sellAH=0, bank=0, discard=0, send=lua.table(), scanWanted=True, here=lua.table())
+        st.update(kw)
+        return [(t.key, t.doing, t.colour, ns.WidgetClickable(t)) for t in ns.WidgetTasks(lua.table_from(st)).values()]
+    assert doing(sell=12, at="vendor") == [("vendorsell", "vendorsell", "yellow", True)]
+    # the bank is open: the run's pack line is yellow and does the packing; not open (only in town): grey/green, no click
+    bank_open = dict(bankAH=30, here=lua.table_from({"bank": True}), at="bank", scanAge=3600)
+    assert doing(**bank_open) == [("sellrun", "packsell", "yellow", True)], doing(**bank_open)
+    assert doing(bankAH=30, here=lua.table_from({"bank": True, "auction": True}), scanAge=3600) == [("sellrun", None, "green", False)]
+    # the auction house is open: the suggested scan is yellow and starts it, unless one runs or the server's wait is on
+    ah = dict(here=lua.table_from({"auction": True}), at="auction")
+    assert doing(**ah) == [("scan", "scan", "yellow", True)]
+    assert doing(scanAge=4 * 86400, **ah) == [("scan", "scan", "yellow", True)]
+    assert doing(scanAge=3600, **ah) == [] and doing(scanBusy=True, **ah) == []
+    assert doing(here=lua.table_from({"auction": True})) == [("scan", None, "grey", False)], "in town only: grey, no click"
+    # Auction sell is not an action: no automation of auctions
+    assert doing(sellAH=4, scanAge=3600, **ah) == [("auction", None, "green", False)] or doing(sellAH=4, scanAge=3600, **ah) == []
+    # what a click does
+    lua.execute("""
+        local ns = ...
+        local calls = {}
+        local old = {ns.Pack, ns.ScanAuctions, ns.WidgetVendorSell, ns.BankOpen}
+        ns.Pack = function(a) table.insert(calls, "pack:" .. a) end
+        ns.ScanAuctions = function() table.insert(calls, "scan") end
+        ns.WidgetVendorSell = function() table.insert(calls, "vendor") end
+        ns.BankOpen = function() return true end
+        ns.WidgetDo("packsell") ns.WidgetDo("scan") ns.WidgetDo("vendorsell") ns.WidgetDo("nothing")
+        assert(table.concat(calls, ",") == "pack:sell,scan,vendor", table.concat(calls, ","))
+        ns.Pack, ns.ScanAuctions, ns.WidgetVendorSell, ns.BankOpen = old[1], old[2], old[3], old[4]
+    """, ns)
     town = ("bank", "auction", "mail", "vendor")
     # what waits in the bank for the auction house: bank, then auction, one line
     assert tasks(sellAH=3, bankAH=30, here=town, scanAge=3600) == [("sellrun", "green")], \
@@ -5217,23 +5251,37 @@ def main():
         assert(Near(st.h, w1))
         Step(0.1)
         assert(not st.shown and tree.scripts.OnUpdate == nil, "and away")
-        -- (owner, 0.1.393) slow: 0.6 s from the bar to the whole list; one that stands open waits
+        -- (owner, 0.1.393; 0.1.412 a little faster) 0.5 s from the bar to the whole list; one that stands open waits
         -- 0.3 s after the pointer left before it shrinks
         widget.scripts.OnEnter(widget)
         RunTimers(0.2)
-        Step(0.55)
-        assert(tree.scripts.OnUpdate, "still growing after 0.55 s")
+        Step(0.45)
+        assert(tree.scripts.OnUpdate, "still growing after 0.45 s")
         Step(0.1)
-        assert(tree.scripts.OnUpdate == nil and st.shown, "open after 0.65 s")
+        assert(tree.scripts.OnUpdate == nil and st.shown, "open after 0.55 s")
         tree.scripts.OnLeave(tree)
         RunTimers(0.2)
         assert(tree.scripts.OnUpdate == nil and st.shown, "it waits after the pointer left")
         RunTimers(0.2)
         assert(tree.scripts.OnUpdate, "then it shrinks")
-        Step(0.55)
-        assert(tree.scripts.OnUpdate, "slowly: still shrinking after 0.55 s")
+        Step(0.45)
+        assert(tree.scripts.OnUpdate, "slowly: still shrinking after 0.45 s")
         Step(0.1)
         assert(not st.shown and tree.scripts.OnUpdate == nil)
+        -- (owner, 0.1.412) a yellow line on the bar that can be clicked: the list waits much longer before
+        -- it opens over it; the line takes the mouse and the pointer on it counts as the pointer on the bar
+        local saveTasks = widget.tasks
+        widget.tasks = { { key = "scan", doing = "scan", colour = "yellow", text = "Scan" } }
+        widget.scripts.OnEnter(widget)
+        RunTimers(0.5)
+        assert(not st.shown and tree.scripts.OnUpdate == nil, "still not open after 0.5 s: time to click")
+        RunTimers(0.3)
+        assert(tree.scripts.OnUpdate or st.shown, "it opens after the longer wait")
+        widget.scripts.OnLeave(widget)
+        RunTimers(1)
+        for _ = 1, 4 do if tree.scripts.OnUpdate then Step(0.5) end end
+        assert(not st.shown, "closed again")
+        widget.tasks = saveTasks
         -- one that is shrinking turns round again when the pointer returns, no jump
         widget.scripts.OnEnter(widget)
         RunTimers(0.4)

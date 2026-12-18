@@ -35,6 +35,7 @@ local function Colour(key)
 end
 
 local function TaskColour(task)
+    if task.doing then return "yellow" end   -- (a line that can be done here and now, by a click)
     if task.key:match("^send:") then return "pink" end
     if task.key == "bank" or task.key == "packed" or task.key == "repack" then return "blue" end
     if task.key == "sell" or task.key == "auction" or task.key == "sellrun" then return "orange" end
@@ -47,7 +48,7 @@ end
 -- the player's yes, docs/vision.md "The player's UI is theirs"). Every other line is the list's own:
 -- a click on it keeps the list or lets it go, a drag on it moves a kept list
 function ns.WidgetClickable(task)
-    return task.act ~= nil or task.open ~= nil or task.decline ~= nil
+    return task.act ~= nil or task.open ~= nil or task.decline ~= nil or task.doing ~= nil
 end
 
 function ns.WidgetSteps(task)
@@ -266,6 +267,8 @@ function ns.WidgetTasks(s)
                 tip = "At the bank, pick Selling and press Pack Bags: it takes out "
                     .. Plural(waiting, "item", "items") .. " to sell"
                     .. (carried > 0 and (", with the " .. carried .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) }
+            -- (owner, 0.1.412) the bank is open: the line is the player's to click, it packs for the run
+            if s.at == "bank" then sellRun.doing, sellRun.colour = "packsell", "yellow" end
         end
         local hasRun = sellRun ~= nil
         -- (owner, 0.1.361) the plain pack only when no packing for a run is asked for here: "pack your
@@ -300,6 +303,13 @@ function ns.WidgetTasks(s)
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
     end
+    -- (owner, 0.1.412) at an open vendor with Auto-sell off: the carried vendor items are one yellow line,
+    -- and a click does what the vendor window's own button does (nothing sells by itself)
+    if s.at == "vendor" and vendor > 0 and not s.autoSell then
+        Add({ key = "vendorsell", colour = "yellow", place = "vendor", doing = "vendorsell",
+            text = "Vendor sell: " .. Plural(vendor, "item", "items"), short = "Vendor sell: " .. vendor,
+            money = s.sellMoney, tip = items(vendor) .. " things for a vendor." })
+    end
     if s.at ~= "mail" then
         -- (owner, 0.1.348) what you carry goes at any mailbox; what is in the bank first comes out
         for _, p in ipairs(s.send or {}) do
@@ -318,7 +328,14 @@ function ns.WidgetTasks(s)
             end
         end
     end
-    if s.scanWanted and here.auction and s.at ~= "auction" and (not s.scanAge or s.scanAge > SCAN_OLD) then
+    -- (owner, 0.1.412) at the open auction house the suggestion is a yellow line that starts the scan (the
+    -- one the companion's button starts), unless one runs or the server has not answered a scan lately
+    local scanDue = s.scanWanted and (not s.scanAge or s.scanAge > SCAN_OLD)
+    if scanDue and s.at == "auction" and not s.scanBusy then
+        Add({ key = "scan", colour = "yellow", place = "auction", doing = "scan",
+            text = s.scanAge and ("Scan the auction house: " .. Days(s.scanAge) .. " old") or "Scan the auction house",
+            tip = "Prices change: a new scan keeps selling right." })
+    elseif scanDue and here.auction and s.at ~= "auction" then
         Add({ key = "scan", colour = "grey", place = "auction",
             text = s.scanAge and ("Scan the auction house: " .. Days(s.scanAge) .. " old") or "Scan the auction house",
             tip = s.scanAge and "Prices change: a new scan keeps selling right."
@@ -596,6 +613,8 @@ local function State()
         sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, bankSellMoney = 0, discard = 0, send = {}, at = at,
         scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor(),
         asks = ns.GameAsks(), library = ns.LibraryHere and ns.LibraryHere() }
+    s.autoSell = ns.Full() and ns.db.autoSell and true or false
+    s.scanBusy = (ns.IsScanningAuctions and ns.IsScanningAuctions()) or (ns.ScanWait and ns.ScanWait() > 0) or false
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
     local carried = ns.CarriedBags()
@@ -666,6 +685,18 @@ end
 -- is the point, and nothing clickable but Throw away") no tooltip at all; a line of the open list
 -- takes the mouse only when it has something to do of its own (ns.WidgetClickable) and lights up
 -- under the pointer then; the others take none, so a click or a drag on them is the list's
+-- (owner, 0.1.412) what a yellow line does when clicked: the existing action of its place, started by
+-- the player; nothing is sold, deleted or put up for auction by it
+local DOING = {
+    packsell = function() if ns.BankOpen() and not (ns.PackBusy and ns.PackBusy()) then ns.Pack("sell") end end,
+    vendorsell = function() ns.WidgetVendorSell() end,
+    scan = function() ns.ScanAuctions() end,
+}
+function ns.WidgetDo(what)
+    local f = DOING[what]
+    if f then f() end
+end
+
 local function TaskButton(parent)
     local b = CreateFrame("Button", nil, parent)
     b:SetHeight(LINE_H)
@@ -700,6 +731,9 @@ local function TaskButton(parent)
         if t.act then
             t.act()
             ns.RefreshWidget()
+        elseif t.doing then
+            ns.WidgetDo(t.doing)
+            ns.RefreshWidget()
         elseif t.open == "cleanup" then
             ns.ToggleCleanup()
         end
@@ -722,8 +756,9 @@ local function Line(i)
     local b = lines[i]
     if b then return b end
     b = TaskButton(widget)
-    b:EnableMouse(false)   -- (the bar opens the list; its lines take the clicks)
+    b:EnableMouse(false)   -- (the bar opens the list; only a line with something to do here takes the mouse)
     lines[i] = b
+    if widget.KeepBar then widget.KeepBar(b) end
     return b
 end
 
@@ -1098,12 +1133,15 @@ local ALL_SET = { key = "done", colour = "grey", text = "All set: nothing to do"
 local PAD, STEP_INDENT = 6, 26
 -- (owner, 0.1.393: half as fast again as 0.1.392's 0.3, which was half as fast as 0.1.391's 0.15)
 -- seconds from the bar's size to the whole list, or back
-local ANIM = 0.6
+local ANIM = 0.5   -- (owner, 0.1.412: a little faster; was 0.6)
 -- (owner, 0.1.391: "very instant and jumps") the list waits for the pointer to rest on the bar before
 -- it grows, and for it to be gone a while before it shrinks, so passing over the bar changes nothing
 -- (owner, 0.1.393: a slower movement, half the wait before it starts: 0.35 and 0.6 s before).
 -- (owner, 0.1.392) a pointer that leaves while it is still growing turns it round after TURN_DELAY
 local OPEN_DELAY, LEAVE_DELAY, TURN_DELAY = 0.175, 0.3, 0.05
+-- (owner, 0.1.412) a yellow line on the bar can be clicked: the pointer must rest longer on the bar
+-- before the list grows over it, so there is time to click
+local ACTION_DELAY = 0.7
 local treeOpen
 -- how open the list is: 0 = the bar's size, 1 = all of it. It moves at one speed either way along one
 -- curve, so a leave (or a return) halfway turns it round from where it is, at the speed it had
@@ -1316,6 +1354,7 @@ function ns.RefreshWidget()
         local t = tasks[i]
         local b = Line(i)
         SetTask(b, t, inBar, true)
+        b:EnableMouse(t.doing ~= nil)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", widget, "TOPLEFT", 4, -top - (i - 1) * LINE_H)
         b:SetPoint("RIGHT", widget, "RIGHT", -6, 0)
@@ -1534,13 +1573,25 @@ local function Create()
         -- itself; a click on the bar opens it
         if ns.PackedFor and ns.PackedFor() == "raid" then return end
         CancelOpen()
-        openTimer = C_Timer.NewTimer(OPEN_DELAY, function()
+        local acts = false
+        for _, t in ipairs(widget.tasks or {}) do if t.doing then acts = true end end
+        openTimer = C_Timer.NewTimer(acts and ACTION_DELAY or OPEN_DELAY, function()
             openTimer = nil
             if CursorHasItem and CursorHasItem() then return end
             OpenTree()
         end)
     end)
     widget:SetScript("OnLeave", function() CancelOpen() LeaveTree() end)
+    -- (owner, 0.1.412) a line on the bar that can be done here takes the mouse: the pointer on it is the
+    -- pointer on the bar (the same wait before the list grows), and a click on it does its action and
+    -- is neither the bar's click nor a kept list's toggle
+    widget.KeepBar = function(b)
+        b:HookScript("OnEnter", function() local enter = widget:GetScript("OnEnter") if enter then enter(widget) end end)
+        b:HookScript("OnLeave", function() CancelOpen() LeaveTree() end)
+        b:HookScript("OnMouseDown", function() listDragged = false end)
+        b:HookScript("OnClick", function() CancelOpen() end)
+    end
+    for _, b in ipairs(lines) do widget.KeepBar(b) end
     local function Drop()
         local slot = SlotUnderMouse()
         local put = slot and slot:GetScript("OnReceiveDrag")
