@@ -29,7 +29,8 @@ local EXTRA = BAGS_W + POCKETS_W
 local TOP, BOTTOM = 32, 116      -- the bags' area: under the character, above the bag slots
 -- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker's box,
 -- bottom right, under the pockets (0.1.421: five options with their names, two columns)
-local PACK_H = 106
+local PACK_H = 128   -- (owner, 2026-12-18: a title over the options: 22 more than before)
+local PACK_HEADER = 30
 local SLOT_LINE = 87             -- the bag slots' line from the bottom (the bank's own: 115 x 0.75)
 local BAR = 28                   -- the bottom bar (money)
 
@@ -449,6 +450,8 @@ local function ShowSteps(steps)
 end
 
 local function ShowOptions(on)
+    if packArea.header then packArea.header:SetShown(on) end
+    if packArea.headerLine then packArea.headerLine:SetShown(on) end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
 end
 
@@ -562,11 +565,11 @@ local function LayoutPack()
         local natural = label.GetUnboundedStringWidth and label:GetUnboundedStringWidth() or label:GetStringWidth()
         widths[i] = math.ceil(tonumber((natural)) or 0)
     end
-    local plan = ns.PackLayout(w, h, widths, #ns.LOADOUTS)
+    local plan = ns.PackLayout(w, h - PACK_HEADER, widths, #ns.LOADOUTS)
     for i, b in ipairs(loadouts) do
         local cell = plan.cells[i]
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", cell.x, -cell.top)
+        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", cell.x, -(cell.top + PACK_HEADER))
         b:SetSize(cell.width, STANCE)
         b.label:SetWidth(cell.labelWidth)
     end
@@ -578,6 +581,16 @@ local function Picker()
     table.insert(loadouts, Option(MAIL))
     -- (they dim while a packing or a sort runs: nothing starts on top of it)
     ns.On("inventoryAction", function() ns.RefreshBankBuddyTop() end)
+    -- (owner, 2026-12-18: "the buttons just sit there: a frame, a title, Pack Bags for") a title over the options
+    -- with a gold line under it, the way the pockets' kinds carry theirs; it gives way to the status
+    packArea.header = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    packArea.header:SetPoint("TOPLEFT", packArea, "TOPLEFT", 14, -9)
+    packArea.header:SetText("Pack Bags for")
+    packArea.headerLine = packArea:CreateTexture(nil, "ARTWORK")
+    packArea.headerLine:SetColorTexture(1, 0.82, 0, 0.35)
+    packArea.headerLine:SetHeight(1)
+    packArea.headerLine:SetPoint("TOPLEFT", packArea, "TOPLEFT", 8, -(PACK_HEADER - 6))
+    packArea.headerLine:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -8, -(PACK_HEADER - 6))
     status = BuildStatus()
     packArea:SetScript("OnUpdate", function(_, elapsed)
         UpdateStatus(elapsed)
