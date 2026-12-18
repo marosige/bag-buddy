@@ -30,7 +30,7 @@ feedback on the picker (2026-12-18): status with a percent while it runs instead
 "Done" for 1-2 s then the list (a click brings it back at once); the options should be a nicer UX
 element than two plain columns; Sending with no list should open its tab instead of lighting up (every
 pack option when its lists are completely empty); a click that changes nothing should say the bags are
-already set. Done: the status and percent, Done / Already set / Stopped, the tab opening, the tooltip.
+already set. Done: the status with a percent and the steps like a quest log (done / going on / left), Done / Already set / Stopped, the tab opening, the tooltip.
 Open: the look of the options (owner's wish, not designed), a lasting "already right" mark (only a
 flash after a click now). Open owner questions for AFK 17 from before: (a) a hand-reordered stack as
 a mess? (b) a changed Carry list or rule clears the mark? (c) Selling stays marked after everything is

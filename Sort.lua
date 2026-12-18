@@ -540,6 +540,7 @@ end
 
 -- (owner, 2026-12-18: a time or percent while it works) how far the sort is: the moves done of the moves it
 -- has planned so far (the round running and the next one planned with it), 0..1
+function ns.SortScope() return run and run.scope or nil end
 function ns.SortProgress()
     if not run then return 0 end
     local total = (run.moves or 0) + (run.roundMoves or 0) + (run.pending and #run.pending or 0)
@@ -556,11 +557,11 @@ local function Finish()
             ns.Print(string.format("sorted: %d moves in %.1f seconds.", run.moves, GetTime() - run.start))
         end
     end
-    local moved = run.moves
+    local moved, scope = run.moves, run.scope
     Stop()
     ns.sortMoves = moved   -- (a pack asks how much its sorts moved)
     if done then done()
-    elseif ns.NotePackOutcome then ns.NotePackOutcome({ ok = true, nochange = moved == 0, sort = true, key = ns.LoadoutMode() }) end
+    elseif ns.NotePackOutcome then ns.NotePackOutcome({ ok = true, nochange = moved == 0, sort = true, scope = scope, key = ns.LoadoutMode() }) end
 end
 
 local function ContextUnchanged(active)

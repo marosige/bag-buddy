@@ -1006,7 +1006,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   light up: open its tab (every pack option, when its lists are completely empty); a click that changes
   nothing (Questing then Dungeons with the same bags) should say the bags are already set. What changed:
   (1) The five options are replaced by a status while a pack or a sort runs: "Packing for <name>" (or
-  "Sorting for <name>" away from the bank), a bar with a percent; the number is the moves done of the moves
+  "Sorting for <name>" away from the bank), a bar with a percent on the left, and on the right the steps like a quest log: Move items (n/total), Sort your bags, Sort the bank, each done (check, grey), going on (arrow, yellow) or left (clock); the number is the moves done of the moves
   planned (0-70 %), then the sort of your bags (70-85), then the bank's (85-100); it rises in steps and
   eases between them, and it is an estimate: later rounds can add moves, so it waits at most at 97 % of its
   stage until done. (2) At the end "Done" (with "Packed for <name>") stays 1.5 s, then the options come

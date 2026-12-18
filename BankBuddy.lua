@@ -387,15 +387,24 @@ function ns.PackStatusText(st, o)
     return "Stopped", "See the chat for why."
 end
 
+local STEP_ICON = { done = "Interface\\RaidFrame\\ReadyCheck-Ready", active = "Interface\\ChatFrame\\ChatFrameExpandArrow",
+    pending = "Interface\\RaidFrame\\ReadyCheck-Waiting" }
+local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending = { 0.7, 0.7, 0.7 } }
+local MAX_STEPS = 3
+
+-- (owner, 2026-12-18) left: what it is doing, the bar with its percent; right: the steps like a quest log,
+-- done (check, grey), going on (arrow, yellow), left (clock, light grey)
 local function BuildStatus()
     local s = CreateFrame("Button", nil, packArea)
     s:SetAllPoints(packArea)
     s:Hide()
-    s.title = s:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    s.title:SetPoint("TOP", s, "TOP", 0, -14)
+    s.title = s:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    s.title:SetPoint("TOPLEFT", s, "TOPLEFT", 14, -14)
+    s.title:SetWidth(124)
+    s.title:SetJustifyH("LEFT")
     s.bar = CreateFrame("StatusBar", nil, s)
-    s.bar:SetSize(250, 16)
-    s.bar:SetPoint("TOP", s.title, "BOTTOM", 0, -10)
+    s.bar:SetSize(124, 14)
+    s.bar:SetPoint("TOPLEFT", s, "TOPLEFT", 14, -52)
     s.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     s.bar:SetMinMaxValues(0, 100)
     local back = s.bar:CreateTexture(nil, "BACKGROUND")
@@ -404,13 +413,42 @@ local function BuildStatus()
     s.pct = s.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     s.pct:SetPoint("CENTER", s.bar, "CENTER", 0, 0)
     s.sub = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    s.sub:SetPoint("TOP", s.bar, "BOTTOM", 0, -8)
+    s.sub:SetPoint("TOPLEFT", s.bar, "BOTTOMLEFT", 0, -6)
+    s.sub:SetWidth(124)
+    s.sub:SetJustifyH("LEFT")
     s.sub:SetTextColor(0.7, 0.7, 0.7)
+    s.rows = {}
+    for i = 1, MAX_STEPS do
+        local row = {}
+        row.icon = s:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(14, 14)
+        row.icon:SetPoint("TOPLEFT", s, "TOPLEFT", 152, -16 - (i - 1) * 24)
+        row.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+        row.text:SetPoint("RIGHT", s, "RIGHT", -6, 0)
+        row.text:SetJustifyH("LEFT")
+        row.text:SetWordWrap(false)
+        s.rows[i] = row
+    end
     s:SetScript("OnClick", function(self)
         if flash then flash.until_ = 0 end
         ns.RefreshBankBuddyTop()
     end)
     return s
+end
+
+local function ShowSteps(steps)
+    for i, row in ipairs(status.rows) do
+        local step = steps and steps[i]
+        row.icon:SetShown(step ~= nil)
+        row.text:SetShown(step ~= nil)
+        if step then
+            row.icon:SetTexture(STEP_ICON[step.state])
+            row.text:SetText(step.text)
+            local c = STEP_COLOR[step.state]
+            row.text:SetTextColor(c[1], c[2], c[3])
+        end
+    end
 end
 
 local function ShowOptions(on)
@@ -436,6 +474,7 @@ local function UpdateStatus(elapsed)
         status.bar:SetValue(display)
         status.pct:SetText(st and string.format("%d%%", math.floor(display + 0.5)) or "")
         status.sub:SetText("")
+        ShowSteps(st and st.steps)
         status:EnableMouse(false)
         status:Show()
         ShowOptions(false)
@@ -457,6 +496,8 @@ local function UpdateStatus(elapsed)
         status.bar:SetValue(100)
         status.pct:SetText(flash.o.nochange and "no moves needed" or "100%")
         status.sub:SetText(sub or "")
+        local o = flash.o
+        ShowSteps(ok and ns.PackSteps(o.sort and "sort" or "pack", "done", o.moved, o.moved, o.scope) or nil)
         status:EnableMouse(true)
         status:Show()
         ShowOptions(false)

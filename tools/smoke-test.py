@@ -10172,6 +10172,21 @@ def main():
         title, sub = T(nil, { ok = true, key = "raid", nochange = true, sort = true })
         assert(title == "Already set" and sub:find("already in order", 1, true), "nothing to move: the choice says it is already right")
         assert(T(nil, { ok = false }) == "Stopped", "a stop is shown too, the chat says why")
+        -- the steps, like a quest log
+        local function Names(list) local out = {} for i, st in ipairs(list) do out[i] = st.state end return table.concat(out, ",") end
+        local steps = BB_NS.PackSteps("pack", 1, 4, 10)
+        assert(Names(steps) == "active,pending,pending" and steps[1].text == "Move items (4/10)", "moving: the first step is going on")
+        steps = BB_NS.PackSteps("pack", 2, 10, 10)
+        assert(Names(steps) == "done,active,pending" and steps[1].text == "Move items (10/10)", "sorting the bags")
+        assert(Names(BB_NS.PackSteps("pack", 3, 10, 10)) == "done,done,active", "sorting the bank")
+        steps = BB_NS.PackSteps("pack", 1, 12, 10)
+        assert(steps[1].text == "Move items (12/12)", "more moves than planned: the total grows with them")
+        steps = BB_NS.PackSteps("pack", 1, 0, 0)
+        assert(steps[1].text == "Move items", "nothing planned: no count")
+        assert(Names(BB_NS.PackSteps("pack", "done", 3, 3)) == "done,done,done", "all done")
+        steps = BB_NS.PackSteps("sort", "sort", 0, 0, "bags")
+        assert(#steps == 1 and steps[1].text == "Sort your bags" and steps[1].state == "active", "a sort alone has one step")
+        assert(BB_NS.PackSteps("sort", "done", 0, 0, "bank")[1].text == "Sort the bank", "the bank's sort")
         -- which lists a pack option works from, with the real pockets
         assert(BB_NS.PackNeedsList("sell") == nil, "Selling works from the prices, not a list")
         local mail = BB_NS.PackNeedsList("mail")

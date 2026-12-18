@@ -449,6 +449,29 @@ function ns.PackPercent(stage, frac)
     return math.floor(100 * frac)
 end
 
+-- pure (owner, 2026-12-18: "like the quest log: what is done, what is going on, what is left"): the steps
+-- of a pack or a sort, each { text, state = "done" | "active" | "pending" }. kind "pack": move the items
+-- (stage 1, with how many of the planned moves are done), sort your bags (2), sort the bank (3); kind "sort":
+-- the one sort. stage "done": all done
+local STEPS_TEXT = { "Move items", "Sort your bags", "Sort the bank" }
+function ns.PackSteps(kind, stage, moved, planned, scope)
+    if kind == "sort" then
+        return { { text = scope == "bank" and STEPS_TEXT[3] or STEPS_TEXT[2], state = stage == "done" and "done" or "active" } }
+    end
+    local list = {}
+    for i, text in ipairs(STEPS_TEXT) do
+        local state = (stage == "done" and "done") or (i < stage and "done") or (i == stage and "active") or "pending"
+        if i == 1 and state ~= "pending" then
+            local total = math.max(planned or 0, moved or 0)
+            if total > 0 then
+                text = string.format("%s (%d/%d)", text, math.min(moved or 0, total), total)
+            end
+        end
+        list[i] = { text = text, state = state }
+    end
+    return list
+end
+
 -- what is going on, or nil: { key = a loadout, "sell" or "mail", kind = "pack" | "sort", percent }
 function ns.PackStatus()
     if not run and not ns.IsSorting() then
@@ -458,13 +481,16 @@ function ns.PackStatus()
     if run then
         local estimate = run.estimate or 0
         local frac = estimate > 0 and math.min((run.moves or 0) / estimate, 0.97) or 0
-        return { key = run.action == "pack" and run.mode or run.action, kind = "pack", percent = ns.PackPercent(1, frac) }
+        return { key = run.action == "pack" and run.mode or run.action, kind = "pack", percent = ns.PackPercent(1, frac),
+            steps = ns.PackSteps("pack", 1, run.moves, estimate) }
     end
     local frac = ns.SortProgress and ns.SortProgress() or 0
     if chain then
-        return { key = chain.key, kind = "pack", percent = ns.PackPercent(chain.stage, frac) }
+        return { key = chain.key, kind = "pack", percent = ns.PackPercent(chain.stage, frac),
+            steps = ns.PackSteps("pack", chain.stage, chain.moved, chain.moved) }
     end
-    return { key = ns.LoadoutMode(), kind = "sort", percent = ns.PackPercent("sort", frac) }
+    return { key = ns.LoadoutMode(), kind = "sort", percent = ns.PackPercent("sort", frac),
+        steps = ns.PackSteps("sort", "sort", 0, 0, ns.SortScope and ns.SortScope()) }
 end
 
 local function Stop(why)
@@ -517,11 +543,12 @@ local function Done()
     Stop()
     local key = action == "pack" and mode or action
     local moved = out + back
-    chain = { key = key, stage = 2 }
+    chain = { key = key, stage = 2, moved = moved }
+    local first = moved
     local function Complete()
         moved = moved + (ns.sortMoves or 0)
         chain = nil
-        ns.NotePackOutcome({ ok = true, key = key, nochange = moved == 0 })
+        ns.NotePackOutcome({ ok = true, key = key, nochange = moved == 0, moved = first })
         ns.db.packedFor = ns.db.packedFor or {}
         ns.db.packedFor[owner] = action == "pack" and mode or action
         -- (what the bank holds now, to tell later whether it was touched: ns.PackedNow)
