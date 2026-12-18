@@ -10041,27 +10041,23 @@ def main():
     print("ok: Bank Buddy away from the bank: your bags in the saved view, the options that sort, View only")
 
     lua.execute("""
-        -- (2026-12-18) the pack box: under the title the loadouts one under another, "At the bank", the runs side by side;
-        -- the rows share the room
-        local plan = BB_NS.PackRows(280, 200, 5, 3)
-        local c, h = plan.cells, plan.rowH
-        assert(#c == 5 and h >= 24 and h <= 34, "five rows of 24 to 34: " .. tostring(h))
-        for i = 1, 3 do assert(c[i].x == 12 and c[i].width == 256, "the loadouts the full width inside the frame") end
-        assert(c[1].y >= 38, "under the title and its line")
-        assert(c[2].y - c[1].y == h + 2 and c[3].y - c[2].y == h + 2, "one under another, 2 apart")
-        assert(plan.caption and plan.caption.y == c[3].y + h and c[4].y == plan.caption.y + 20, "At the bank between them")
-        assert(c[4].y == c[5].y and c[4].x == 12 and c[5].x + c[5].width == 268 and c[4].x + c[4].width < c[5].x,
-            "the runs side by side inside the frame")
-        assert(c[4].y + h <= 200 - 12, "all of it inside the box")
-        plan = BB_NS.PackRows(280, 420, 5, 3)
-        assert(plan.rowH == 34 and plan.cells[1].y > 38, "a tall box: rows at their largest, the block in the middle")
-        assert(plan.cells[4].y + 34 <= 420 - 12)
-        plan = BB_NS.PackRows(280, 120, 5, 3)
-        assert(plan.rowH == 24, "a short box: rows at their least")
-        plan = BB_NS.PackRows(280, 200, 3, 3)
+        -- (2026-12-18) the pack panel: under the title the loadouts as nodes in a row, "At the bank", the runs in a row
+        local plan = BB_NS.PackRows(300, 300, 5, 3)
+        local c, ic = plan.cells, plan.icon
+        assert(#c == 5 and ic >= 34 and ic <= 54, "five nodes, pictures of 34 to 54: " .. tostring(ic))
+        assert(c[1].y == c[2].y and c[2].y == c[3].y and c[1].x < c[2].x and c[2].x < c[3].x, "the loadouts side by side")
+        assert(c[1].y >= 44, "under the title and its line")
+        assert(plan.caption and plan.caption.y == c[1].y + c[1].height and c[4].y == plan.caption.y + 22, "At the bank between the rows")
+        assert(c[4].y == c[5].y and c[4].x < c[5].x and c[5].x + c[5].width <= 300 - 12, "the runs side by side inside the panel")
+        assert(c[4].y + c[4].height <= 300 - 12, "all of it inside the panel")
+        plan = BB_NS.PackRows(300, 600, 5, 3)
+        assert(plan.icon == 54, "a tall panel: pictures at their largest")
+        plan = BB_NS.PackRows(300, 140, 5, 3)
+        assert(plan.icon == 34, "a short panel: pictures at their least")
+        plan = BB_NS.PackRows(300, 300, 3, 3)
         assert(#plan.cells == 3 and plan.caption == nil, "no runs: no caption")
-        plan = BB_NS.PackRows(50, 200, 5, 3)
-        assert(plan.cells[1].width >= 40, "a narrow box keeps something to draw")
+        plan = BB_NS.PackRows(60, 300, 5, 3)
+        assert(plan.cells[1].width >= 10, "a narrow panel keeps something to draw")
 
         -- the boxes: the picker's has the border only; the middle's shadows hang from its top edge
         local function up(fn, wanted)
@@ -10126,7 +10122,7 @@ def main():
         b:Look(false, true, false)
         assert(b.calls.SetChecked[1] == false and b.label.calls.SetTextColor[2] == 1 and b.calls.SetAlpha[1] == 1, "not marked: white")
         b:Look(false, false, false)
-        assert(b.icon.calls.SetDesaturated[1] == true and b.icon.calls.SetAlpha[1] == 0.5 and b.label.calls.SetTextColor[1] == 0.5,
+        assert(b.icon.calls.SetDesaturated[1] == true and b.icon.calls.SetAlpha[1] == 0.45 and b.label.calls.SetTextColor[1] == 0.5,
             "not possible here: grey")
         b:Look(true, false, false)
         assert(b.calls.SetChecked[1] == true and b.label.calls.SetTextColor[1] == 1 and b.label.calls.SetTextColor[2] == 0.82
