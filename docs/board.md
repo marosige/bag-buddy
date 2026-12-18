@@ -172,7 +172,7 @@ Write down only; nothing started. They belong together with item 6 (widget state
     bags hold. The `ObjectiveShape` fix (n/m) does not cover this. **Fixed on `fix/pack-options` (waiting for the owner's test):** `ns.QuestFingerprint(true)` (Bank.lua, Sort.lua) leaves the completion flag out; the marks (Rules.lua) keep the full print. Ideas that were weighed: leave the
     completion flag out of the fingerprint a pack compares (it changes with the pack's own moves); or compare
     it only for quests whose items the pack does not move; the Clean Up verdicts stay computed from the live flag.
-    Also: the two "items still need moving" stops (23, then 26 left) show a pack that cannot finish; with
+    The stop line now says what is left ("N items still need moving (a from your bags: Food 3, ...; b from the bank: ...)"), so the next report tells why (not fixed: cause unknown). Also: the two "items still need moving" stops (23, then 26 left) show a pack that cannot finish; with
     the quest stop that may be one cause or a second one: check space and the bank's restrictions.
 11. **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap. Not started.
 12. **Debug export:** six gaps it lists itself (`coverage.notExported`). Not complete.

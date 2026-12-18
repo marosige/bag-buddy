@@ -2659,6 +2659,8 @@ def main():
         drive()
         assert g.BB_MOVES == 0 and ns.db.packedFor[ns.CharKey()] == "before", incomplete
         assert any("still need moving" in message for message in g.PRINTED.values()), incomplete
+        assert any("still need moving (" in message and " from " in message for message in g.PRINTED.values()), \
+            "the stop line says how many are left in which direction and of what"
         lua.execute("""
             C_Bank.IsItemAllowedInBankType = BB_OLD_ALLOWED
             if BB_FULL_KEEP then BB_BENCH_NS.DeletePocket(BB_FULL_KEEP); BB_FULL_KEEP = nil end

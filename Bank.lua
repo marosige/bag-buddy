@@ -382,10 +382,28 @@ local function Remaining(entries, action, mode)
         e.refused = nil
     end
     local phases = PHASES[action]
-    local remaining = #ns.PlanPack(phases[1], entries, ENDLESS, mode)
-        + #ns.PlanPack(phases[2], entries, ENDLESS, mode)
+    local first = ns.PlanPack(phases[1], entries, ENDLESS, mode)
+    local second = ns.PlanPack(phases[2], entries, ENDLESS, mode)
     for _, e in ipairs(entries) do e.refused = refused[e] end
-    return remaining
+    -- (owner, 2026-12-18: "23 items still need moving", then "26", and nothing to say why) what is left, by direction and
+    -- by category, so the stop line can say it
+    local function Words(list)
+        local by, order = {}, {}
+        for _, e in ipairs(list) do
+            local g = ns.GROUP[e.group]
+            local label = g and (g.short or g.label) or tostring(e.group)
+            if not by[label] then by[label] = 0; table.insert(order, label) end
+            by[label] = by[label] + 1
+        end
+        table.sort(order, function(a, b) if by[a] ~= by[b] then return by[a] > by[b] end return a < b end)
+        local out = {}
+        for i = 1, math.min(3, #order) do out[i] = order[i] .. " " .. by[order[i]] end
+        return table.concat(out, ", ") .. (#order > 3 and ", ..." or "")
+    end
+    local detail = {}
+    if #first > 0 then table.insert(detail, string.format("%d from %s: %s", #first, phases[1] == "stash" and "your bags" or "the first step", Words(first))) end
+    if #second > 0 then table.insert(detail, string.format("%d from %s: %s", #second, phases[2] == "take" and "the bank" or "the second step", Words(second))) end
+    return #first + #second, table.concat(detail, "; ")
 end
 
 -- the parked stacks a pack leaves behind (nil: none). Settled: planned to come out of the bank (moved, the
@@ -532,9 +550,9 @@ local function Done()
     local action, bankType, out, back = run.action, run.bankType, run.out, run.back
     local mode, owner = run.mode, ns.CharKey()
     local entries = Read(bankType)
-    local remaining = Remaining(entries, action, mode)
+    local remaining, detail = Remaining(entries, action, mode)
     if remaining > 0 then
-        return Stop(string.format("%d items still need moving; check space and bank restrictions", remaining))
+        return Stop(string.format("%d items still need moving (%s); check space and bank restrictions", remaining, detail))
     end
     ForgetEnded(action, entries)
     local left = ParkedLeft(action, entries)
