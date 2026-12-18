@@ -1006,7 +1006,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   light up: open its tab (every pack option, when its lists are completely empty); a click that changes
   nothing (Questing then Dungeons with the same bags) should say the bags are already set. What changed:
   (1) The five options are replaced by a status while a pack or a sort runs: "Packing for <name>" (or
-  "Sorting for <name>" away from the bank), the steps like a quest log (no bar, no percent: your call, the n/total is enough): Calculating (the first moment after the click), Move items (n/total), Sort your bags, Sort the bank, each done (check, grey), going on (arrow, yellow) or left (clock). The total can grow when a later round adds moves. Away from the bank: Calculating, then the sort. (2) At the end "Done" (with "Packed for <name>") stays 3 s, then the options come
+  "Sorting for <name>" away from the bank), the steps like a quest log (no bar, no percent: your call, the n/total is enough): Calculating (the first moment after the click), Move items (n/total), Sort your bags, Sort the bank, each done (green check, grey), in progress (arrow, yellow) or to do (empty box, light grey), all four showing at once. The total can grow when a later round adds moves. Away from the bank: Calculating, then the sort. (2) At the end "Done" (with "Packed for <name>") stays 3 s, then the options come
   back; a click on it brings them at once. A pack that found nothing to move says "Already set"; one that
   stopped says "Stopped" (the chat line says why). A sort from the bag window does the same here. (3) An
   option with nothing on its lists opens that tab and packs nothing: Sending with no Send list items opens

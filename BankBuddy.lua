@@ -387,10 +387,13 @@ function ns.PackStatusText(st, o)
     return "Stopped", "See the chat for why."
 end
 
+-- (owner, 2026-12-18: the four steps did not fit: the panel built three rows) all four at once, as a to-do list:
+-- done (green check, grey text), in progress (yellow arrow, yellow text), to do (empty box, light grey text)
 local STEP_ICON = { done = "Interface\\RaidFrame\\ReadyCheck-Ready", active = "Interface\\ChatFrame\\ChatFrameExpandArrow",
-    pending = "Interface\\RaidFrame\\ReadyCheck-Waiting" }
-local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending = { 0.7, 0.7, 0.7 } }
-local MAX_STEPS = 3
+    pending = "Interface\\Buttons\\UI-CheckBox-Up" }
+local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending = { 0.8, 0.8, 0.8 } }
+local MAX_STEPS = 4
+local STEP_ROW, STEP_ICON_SIZE = 20, 16
 
 -- (owner, 2026-12-18: no bar, the n/total on the first step is enough) left: what it is doing; right: the steps like a quest log,
 -- done (check, grey), going on (arrow, yellow), left (clock, light grey)
@@ -411,10 +414,12 @@ local function BuildStatus()
     for i = 1, MAX_STEPS do
         local row = {}
         row.icon = s:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(14, 14)
-        row.icon:SetPoint("TOPLEFT", s, "TOPLEFT", 152, -16 - (i - 1) * 24)
+        row.icon:SetSize(STEP_ICON_SIZE, STEP_ICON_SIZE)
+        -- (the rows in the middle of the box: its height less the rows' own)
+        local top = math.max(4, math.floor((PACK_H - MAX_STEPS * STEP_ROW) / 2))
+        row.icon:SetPoint("TOPLEFT", s, "TOPLEFT", 148, -(top + (i - 1) * STEP_ROW))
         row.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+        row.text:SetPoint("LEFT", row.icon, "RIGHT", 5, 0)
         row.text:SetPoint("RIGHT", s, "RIGHT", -6, 0)
         row.text:SetJustifyH("LEFT")
         row.text:SetWordWrap(false)
@@ -437,6 +442,8 @@ local function ShowSteps(steps)
             row.text:SetText(step.text)
             local c = STEP_COLOR[step.state]
             row.text:SetTextColor(c[1], c[2], c[3])
+            -- (the empty box is padded art: a little paler, so it reads as "not yet")
+            row.icon:SetAlpha(step.state == "pending" and 0.7 or 1)
         end
     end
 end

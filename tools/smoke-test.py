@@ -10249,6 +10249,12 @@ def main():
         BB_NS.DeletePocket(carry)
     """)
     print("ok: Bank Buddy's picker box: five options with their names in two columns, a click is the pack, no shadow behind")
+    # the status panel builds a row for every step of a pack (it once built three for four steps: the last never showed)
+    import re as _re
+    _rows = int(_re.search(r"local MAX_STEPS = (\d+)", open("BankBuddy.lua").read()).group(1))
+    _steps = int(lua.eval("#BB_NS.PackSteps('pack', 1, 0, 0)"))
+    assert _rows >= _steps, f"the status panel has {_rows} rows for {_steps} steps"
+    print("ok: the status panel has a row for every step")
 
     lua.execute("""
         local function up(fn, wanted)
