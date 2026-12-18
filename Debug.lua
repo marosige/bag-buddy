@@ -211,11 +211,12 @@ Add({ id = "source.settings", kind = "source", path = SAVED, title = "Settings",
 Add({ id = "source.auction", kind = "source", path = SAVED, title = "Auction scans",
     icon = "Interface\\Minimap\\Tracking\\Auctioneer", code = "Auction.lua: BagBuddyDB.auction",
     about = "For each auction house (faction and ruleset): per item one price a day for the last days and how many auctions it was worked out from.",
-    keys = function() return { "auction", "auctionAsked" } end,
+    keys = function() return { "auction", "auctionAsked", "auctionScan" } end,
     run = function()
         local rules = ns.AUCTION_RULES or {}
         local current = ns.AuctionKey and ns.AuctionKey()
         local rows, fresh = {}, nil
+        local attempt = type(ns.db.auctionScan) == "table" and ns.db.auctionScan or nil
         for _, market in ipairs(SortedKeys(ns.db.auction)) do
             local store = ns.db.auction[market]
             local days = 0
@@ -233,7 +234,10 @@ Add({ id = "source.auction", kind = "source", path = SAVED, title = "Auction sca
             columns = { { key = "market", label = "Auction house", width = 3 }, { key = "current", label = "Here", width = 1 },
                 { key = "last", label = "Last scan", width = 2 }, { key = "age", label = "Age", width = 1 },
                 { key = "items", label = "Items", kind = "number", width = 1 }, { key = "days", label = "Prices", kind = "number", width = 1 } },
-            summary = { { "Auction house here", current or "not known" }, { "Last scan here", When(fresh) or "never" } } }
+            summary = { { "Auction house here", current or "not known" }, { "Last scan here", When(fresh) or "never" },
+                { "Last scan or check tried", attempt and ((When(attempt.at) or "?") .. " (" .. tostring(attempt.version or "?") .. "): "
+                    .. tostring(attempt.text) .. " [stage " .. tostring(attempt.stage) .. ", read " .. tostring(attempt.read)
+                    .. " of " .. tostring(attempt.total) .. ", waited " .. tostring(attempt.waited) .. " s]") or "none recorded" } } }
     end })
 
 Add({ id = "source.banks", kind = "source", path = SAVED, title = "Banks as last seen",

@@ -1208,6 +1208,8 @@ def main():
         begin(list); finish()
         assert(store.items == originalItems and days[200] == original,
             "a processing error leaves the previous history untouched")
+        assert(ns.db.auctionScan.text:find("processing failed %(.*attempt"),
+            "(0.1.417) the line and the saved record carry the error: " .. ns.db.auctionScan.text)
         store.items[999999] = nil
         begin(list)
         local getMap = C_Map.GetBestMapForUnit
@@ -1225,6 +1227,9 @@ def main():
             "an exception while receiving results also stops the scan")
         begin({list[1], {itemID=4775, count=1}, list[3]}); finish()
         assert(days[200] == original, "missing critical fields cannot overwrite good data")
+        assert(ns.db.auctionScan.text:find("auction 2: itemID 4775, count 1, buyout nil", 1, true)
+            and ns.db.auctionScan.stage == "read" and ns.db.auctionScan.total == 3,
+            "(0.1.417) the stop says which auction and what it lacked: " .. ns.db.auctionScan.text)
         local many = {}
         for i = 1, 1000 do many[i] = list[1] end
         many[1001] = {itemID=4775, buyout=120}
@@ -1340,6 +1345,39 @@ def main():
         run()
         assert(ns.db.auction["Horde AHTest"].items == scanned,
             "with item data arriving, a change of the auctions between the two reads is still rejected")
+        assert(ns.db.auctionScan.text:find("(auction 1: itemID 5601, count 1, buyout 2710; now itemID 5575, count 1, buyout 2701)", 1, true),
+            "(0.1.417) the stop shows the auction as first read and as read again: " .. ns.db.auctionScan.text)
+        -- (0.1.417) how a scan ended is kept: a finished one says so, with the version that ran it
+        local hadAddOns = _G.C_AddOns
+        _G.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and "9.8.7" or nil end }
+        begin(gameList); run()
+        _G.C_AddOns = hadAddOns
+        local done = ns.db.auctionScan
+        assert(done.text:find("^auction house scanned: 2500 auctions") and done.stage == "verify" and done.total == 2500
+            and not done.check and done.version == "9.8.7", "a finished scan is recorded with the version that ran it: " .. done.text)
+        -- (0.1.417) the check: the auctions the game already holds, read the same way and to the same end, with
+        -- nothing asked of the server (its limit may be on) and nothing saved
+        local asks = 0
+        C_AuctionHouse.ReplicateItems = function() asks = asks + 1 end
+        ns.db.auctionAsked = now - 60
+        local keepItems, keepAsked = ns.db.auction["Horde AHTest"].items, ns.db.auctionAsked
+        ns.ScanAuctions(true)
+        assert(ns.IsScanningAuctions(), "a check runs while the server limit is on")
+        run()
+        assert(asks == 0 and ns.db.auctionAsked == keepAsked and ns.db.auction["Horde AHTest"].items == keepItems,
+            "a check asks for nothing and saves nothing")
+        done = ns.db.auctionScan
+        assert(done.check == true and done.text:find("^auction house check: the 2500 auctions the game holds"),
+            "a check says what it found: " .. done.text)
+        gameList[7] = {itemID = 5575, count = 0, buyout = 2700}
+        ns.ScanAuctions(true); run()
+        assert(ns.db.auction["Horde AHTest"].items == keepItems
+            and ns.db.auctionScan.text:find("^auction house check stopped: an auction was incomplete %(auction 7: itemID 5575, count 0, buyout 2700%)"),
+            "a check that cannot read the auctions names the one: " .. ns.db.auctionScan.text)
+        records, total = {}, 0
+        ns.ScanAuctions(true)
+        assert(not ns.IsScanningAuctions() and ns.db.auctionScan.text:find("the game holds no auctions right now", 1, true),
+            "with nothing held the check says so at once")
         rawset(events, "UnregisterEvent", nil)
         local update = up(ns.ScanAuctions, "UpdateButton")
 

@@ -527,7 +527,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
   other characters' item decisions, and the loot window before one was seen. The export and List
   calculations are not complete while any of them stands; do not call them so.
-- **Order for the return (0.1.416).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.417).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -536,7 +536,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   scan prices once first; 0.1.416: AFK 14 says what that scan must print); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
   lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
-  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416; it is step 6's test, do them together). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -865,7 +865,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   matching your items with quests, ...): if it stops again, send me the words in the brackets and what
   you had just done (a quest handed in or accepted, a level, a change of gear). Not verified in game:
   all of it (the game's stack identity, the sort skipping the parked slot in the real bank).
-- **AFK 14 - the scan that never saved: it stopped on the game's own item updates (0.1.416, on `main`;
+- **AFK 14 - the scan that never saved: it stopped on the game's own item updates (0.1.416, 0.1.417, on `main`;
   waiting for your test).** `/reload` is enough. Your words: Scan Prices finished and the Large Green Sack
   still shows no auction price. What I found in your saved file ("Horde mode 15", 7,606 items): not one
   day in it was written by the scan of 0.1.360 or later, and the last request for a scan was made about 17
@@ -887,3 +887,20 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   house scan stopped: ..." instead, send me the words after "stopped:" and anything the game printed in
   red; after a `/reload` I read the saved file (nothing is invented). (4) Settings > Developer Options >
   List calculations > Auction prices: the market's last scan is now, "Items scanned" a few thousand.
+  0.1.417, after your retest ("always 2 days ago"): the request time in your saved file is 87 seconds
+  after 0.1.416 was made and the file was saved 50 seconds after the request, so that press most likely
+  ran the old code (a game that was already running keeps the files it loaded; only a `/reload` after the
+  update loads the new ones). That is my reading of two timestamps, not proof, and the chat line of that
+  press is gone, so I could not see why it stopped. A new scan costs 15 minutes, so now a stop explains
+  itself. (5) At the auction house type `/bab scancheck`, right after the `/reload`, also while the button
+  says "Server limit": it reads the auctions the game still holds from your earlier scan the same way a
+  scan does, asks the server for nothing and saves nothing, so you can repeat it at once. The chat says
+  "auction house check: the N auctions the game holds (M items) read the same twice and could be saved;
+  nothing was changed." (a real scan can then save them), or "auction house check stopped: ..." with the
+  auction's number and the values it could not use (or "reading auction N failed", or "processing failed"
+  with the error), or "the game holds no auctions right now; a scan gets them" (then only a real scan can
+  tell). (6) How every scan or check ended is kept with the version that ran it: Settings > Developer
+  Options > List calculations > Auction scans shows "Last scan or check tried" with the time, the version,
+  the line and how far it had read (the same is in `/bab debug`). Send me that line, or the words after
+  "stopped:", and I need neither your saved file nor another wait. No price is invented and three auctions
+  are still needed.

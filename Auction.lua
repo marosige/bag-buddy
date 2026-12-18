@@ -23,6 +23,10 @@ local function Today()
 end
 ns.AuctionToday = Today   -- (the day the prices are counted from: the debug export records it)
 
+local function Version()
+    return C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or nil
+end
+
 ---------------------------------------------------------------------------
 -- The math (pure)
 ---------------------------------------------------------------------------
@@ -416,12 +420,31 @@ local function ScanContextValid()
     return scan == s and valid
 end
 
+-- (owner, 0.1.417) how the last scan ended is kept with the prices (stage, how far it had read, what
+-- it said, the version that ran it): the chat line alone is gone after a reload, and a scan can be
+-- asked for only every 15 minutes
 local function Finish(message)
+    local s = scan
     driver:SetScript("OnUpdate", nil)
     events:UnregisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     scan = nil
+    if s and s.check and message then message = (message:gsub("^auction house scan stopped", "auction house check stopped")) end
+    if s and ns.db then
+        ns.db.auctionScan = { at = time(), text = message or "", stage = s.state, read = s.index, total = s.total,
+            waited = math.floor(s.waited or 0), check = s.check or nil, version = Version() }
+    end
     if message then ns.Print(message) end
     if UpdateButton then UpdateButton() end
+end
+
+-- one auction as read, for the lines that say why a scan stopped
+local function Row(i, itemID, count, buyout)
+    return string.format("auction %d: itemID %s, count %s, buyout %s", i + 1, tostring(itemID), tostring(count), tostring(buyout))
+end
+
+-- a Lua error, short enough for a chat line
+local function Failed(err)
+    return "auction house scan stopped: processing failed (" .. tostring(err):gsub("%s+", " "):sub(1, 160) .. ")."
 end
 
 -- Build a replacement without touching the visible history until verification succeeds.
@@ -471,20 +494,26 @@ local function Read(verify)
     local api = C_AuctionHouse
     local ok, total = pcall(api.GetNumReplicateItems)
     if scan ~= s then return end
-    if not ok or total ~= s.total then return Finish("auction house scan stopped: the number of auctions changed.") end
+    if not ok or total ~= s.total then
+        return Finish("auction house scan stopped: the number of auctions changed (" .. tostring(s.total) .. " to " .. tostring(total) .. ").")
+    end
     local last = math.min(s.index + READ_BATCH - 1, s.total - 1)
     for i = s.index, last do
-        local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(api.GetReplicateItemInfo, i)
+        local ok, first, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(api.GetReplicateItemInfo, i)
         if scan ~= s then return end
-        if not ok or type(itemID) ~= "number" or itemID <= 0 or itemID % 1 ~= 0
+        if not ok then
+            return Finish("auction house scan stopped: reading auction " .. (i + 1) .. " failed (" .. tostring(first):sub(1, 120) .. ").")
+        end
+        if type(itemID) ~= "number" or itemID <= 0 or itemID % 1 ~= 0
             or type(count) ~= "number" or count <= 0 or count % 1 ~= 0
             or type(buyout) ~= "number" or buyout < 0 or buyout == math.huge or buyout % 1 ~= 0 then
-            return Finish("auction house scan stopped: an auction was incomplete.")
+            return Finish("auction house scan stopped: an auction was incomplete (" .. Row(i, itemID, count, buyout) .. ").")
         end
         if verify then
             local old = s.rows[i + 1]
             if not old or old[1] ~= itemID or old[2] ~= count or old[3] ~= buyout then
-                return Finish("auction house scan stopped: the auctions changed while they were read.")
+                return Finish("auction house scan stopped: the auctions changed while they were read ("
+                    .. Row(i, old and old[1], old and old[2], old and old[3]) .. "; now " .. Row(i, itemID, count, buyout):gsub("^auction %d+: ", "") .. ").")
             end
         else
             s.rows[i + 1] = { itemID, count, buyout }
@@ -508,6 +537,10 @@ local function Read(verify)
             if scan ~= s then return end
             if not valid or store ~= s.store or store.items ~= s.oldItems or store.last ~= s.oldLast then
                 return Finish("auction house scan stopped: the market changed.")
+            end
+            if s.check then
+                return Finish(string.format("auction house check: the %d auctions the game holds (%d items) read the same twice and could be saved; nothing was changed.",
+                    s.auctions, s.done))
             end
             local savedAt = time()
             if scan ~= s then return end
@@ -553,7 +586,7 @@ local function OnUpdate(_, elapsed)
         local ok, err = coroutine.resume(s.worker)
         if scan ~= s then return end
         if not ok then
-            Finish("auction house scan stopped: processing failed.")
+            Finish(Failed(err))
             if geterrorhandler then pcall(geterrorhandler(), err) end
             return
         end
@@ -565,7 +598,7 @@ local function SafeUpdate(frame, elapsed)
     local s = scan
     local ok, err = pcall(OnUpdate, frame, elapsed)
     if not ok then
-        if scan == s and s then Finish("auction house scan stopped: processing failed.") end
+        if scan == s and s then Finish(Failed(err)) end
         if geterrorhandler then pcall(geterrorhandler(), err) end
     end
 end
@@ -600,15 +633,18 @@ events:SetScript("OnEvent", function(frame, event)
     local s = scan
     local ok, err = pcall(OnEvent, frame, event)
     if not ok then
-        if scan == s and s then Finish("auction house scan stopped: processing failed.") end
+        if scan == s and s then Finish(Failed(err)) end
         if geterrorhandler then pcall(geterrorhandler(), err) end
     end
 end)
 pcall(events.RegisterEvent, events, "AUCTION_HOUSE_CLOSED")
 
-function ns.ScanAuctions()
+-- check: read the auctions the game already holds (from an earlier scan), the same way and to the same
+-- end, but ask the server for nothing and save nothing: whether a scan could save them, at once instead
+-- of after the next 15 minutes (owner, 0.1.417)
+function ns.ScanAuctions(check)
     if scan then return end
-    if ns.ScanWait() > 0 then
+    if not check and ns.ScanWait() > 0 then
         ns.Print("the server limit is still active.")
         return
     end
@@ -627,7 +663,17 @@ function ns.ScanAuctions()
     end
     scan = { state = "wait", waited = 0, auctions = 0, items = 0, done = 0, rows = {},
         byItem = {}, prices = {}, counts = {},
-        which = which, market = market, day = Today() }
+        which = which, market = market, day = Today(), check = check and true or nil }
+    if check then
+        local ok, total = pcall(C_AuctionHouse.GetNumReplicateItems)
+        if not ok or type(total) ~= "number" or total <= 0 or total == math.huge or total % 1 ~= 0 then
+            return Finish("auction house check: the game holds no auctions right now; a scan gets them.")
+        end
+        scan.state, scan.index, scan.total = "read", 0, total
+        driver:SetScript("OnUpdate", SafeUpdate)
+        if UpdateButton then UpdateButton() end
+        return
+    end
     -- remembered at once (and saved): the wait counts even if you close the window or reload
     scan.askedBefore, ns.db.auctionAsked = ns.db.auctionAsked, time()
     events:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")

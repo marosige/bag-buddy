@@ -167,7 +167,7 @@ end
 -- what was learned or remembered, not chosen, and your pockets (your own work): kept when the
 -- settings start over
 local SCHEMA = 3
-local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked",
+local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan",
     "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
 
 -- when something was last read from the game (db.seen[what][key] = time()): the debug export says
@@ -224,6 +224,7 @@ local HELP = {
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
     { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
     { "/bab sellrun", "at the bank: pack for Selling (everything to sell into your bags, the rest into the bank)" },
+    { "/bab scancheck", "at the auction house: read the auctions the game already holds and say whether a scan could save them; asks the server for nothing" },
     { "/bab parked", "list the stacks Selling put away and where each one is now; moves nothing" },
     { "/bab forgetparked", "forget parked stack tracking after checking both banks; moves nothing" },
     { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
@@ -236,8 +237,8 @@ SLASH_BAGBUDDY2 = "/bagbuddy"
 SlashCmdList["BAGBUDDY"] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
     local rest = (msg or ""):match("^%s*%S+%s+(.*)$")
-    local packing = cmd == "sort" or cmd == "pack" or cmd == "sellrun"
-    if packing and not ns.Full() then
+    local needsFull = cmd == "sort" or cmd == "pack" or cmd == "sellrun" or cmd == "scancheck"
+    if needsFull and not ns.Full() then
         ns.Print("for that, let Bag Buddy run your bags (/bab options).")
     elseif cmd == "help" or cmd == "?" then
         ns.Print("commands:")
@@ -252,6 +253,8 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.Pack("pack")
     elseif cmd == "sellrun" then
         ns.Pack("sell")
+    elseif cmd == "scancheck" then
+        ns.ScanAuctions(true)
     elseif cmd == "parked" then
         ns.PrintParked()
     elseif cmd == "forgetparked" then
