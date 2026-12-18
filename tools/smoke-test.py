@@ -2983,6 +2983,7 @@ def main():
             movement_tick()
             assert ns.PackBusy(), (action, "run did not continue after an unchanged event")
             moves_before_change = g.BB_MOVES
+            lua.execute("PRINTED = {}")
             if change == "objective":
                 lua.execute('BB_QUEST_TEXT = "Find the new token"')
             elif change == "complete":
@@ -2994,6 +2995,12 @@ def main():
             else:
                 quest_event("QUEST_ACCEPTED" if change == "accepted" else "QUEST_LOG_UPDATE")
             assert not ns.PackBusy() and g.BB_MOVES == moves_before_change, (action, change)
+            # the stop line says which change it saw (the owner met a bare "decisions changed" and could not tell)
+            seen = {"objective": "your quest log changed", "complete": "your quest log changed",
+                    "unreadable": "your quest log could not be read exactly", "accepted": "you accepted a quest",
+                    "index": "Bag Buddy finished matching your items with quests"}[change]
+            stops = [m for m in g.PRINTED.values() if "item decisions changed" in m]
+            assert len(stops) == 1 and f"changed ({seen})" in stops[0], (action, change, stops)
             if change == "objective":
                 assert ns.QuestLogMention("new token"), "changed objectives must invalidate the cached log immediately"
             if change == "unreadable":

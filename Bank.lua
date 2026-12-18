@@ -841,17 +841,17 @@ driver:SetScript("OnEvent", function(_, event, bag)
     elseif event == "QUEST_LOG_UPDATE" then
         local current = ns.QuestFingerprint()
         if not current or not run.questState or current ~= run.questState then
-            Stop("the character's item decisions changed")
+            Stop(ns.DecisionsChangedText(event, current, run.questState))
         end
     elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP"
         or event == "SKILL_LINES_CHANGED" or event == "QUEST_ACCEPTED"
         or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
-        Stop("the character's item decisions changed")
+        Stop(ns.DecisionsChangedText(event))
     end
 end)
 
 ns.On("rulesChanged", function() if run then Stop("the lists changed") end end)
-ns.On("decisionsChanged", function() if run then Stop("the character's item decisions changed") end end)
+ns.On("decisionsChanged", function() if run then Stop(ns.DecisionsChangedText("decisionsChanged")) end end)
 
 local tipShown = false
 

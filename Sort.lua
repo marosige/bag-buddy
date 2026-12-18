@@ -802,17 +802,17 @@ driver:SetScript("OnEvent", function(self, event, bag)
     elseif event == "QUEST_LOG_UPDATE" then
         local current = ns.QuestFingerprint()
         if not current or not run.questState or current ~= run.questState then
-            Abort("the character's item decisions changed")
+            Abort(ns.DecisionsChangedText(event, current, run.questState))
         end
     elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP"
         or event == "SKILL_LINES_CHANGED" or event == "QUEST_ACCEPTED"
         or event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
-        Abort("the character's item decisions changed")
+        Abort(ns.DecisionsChangedText(event))
     end
 end)
 
 ns.On("rulesChanged", function() if run then Abort("the lists changed") end end)
-ns.On("decisionsChanged", function() if run then Abort("the character's item decisions changed") end end)
+ns.On("decisionsChanged", function() if run then Abort(ns.DecisionsChangedText("decisionsChanged")) end end)
 
 function ns.IsSorting()
     return run ~= nil

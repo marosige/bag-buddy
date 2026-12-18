@@ -377,6 +377,25 @@ function ns.QuestFingerprint()
     return ok and signature or nil
 end
 
+-- (a packing or a sort that stops because the character's item decisions changed says which change it saw:
+-- a run may not go on under rules it no longer follows, and the one stop line did not say what happened)
+local DECISION_CHANGE = {
+    PLAYER_EQUIPMENT_CHANGED = "what you wear changed",
+    PLAYER_LEVEL_UP = "you levelled up",
+    SKILL_LINES_CHANGED = "your skills changed",
+    QUEST_ACCEPTED = "you accepted a quest",
+    QUEST_REMOVED = "a quest left your log",
+    QUEST_TURNED_IN = "you handed in a quest",
+    decisionsChanged = "Bag Buddy finished matching your items with quests",
+}
+function ns.DecisionsChangedText(event, now, before)
+    local why = DECISION_CHANGE[event]
+    if event == "QUEST_LOG_UPDATE" then
+        why = (not now or not before) and "your quest log could not be read exactly" or "your quest log changed"
+    end
+    return "the character's item decisions changed (" .. (why or event) .. ")"
+end
+
 -- (the debug export) your quest log as the verdicts read it: each quest, the text of its objectives (as
 -- the search reads them), the items Questie says it needs and whether it only waits to be handed in
 function ns.QuestLogView()
