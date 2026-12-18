@@ -688,21 +688,94 @@ function ns.PackPlan(action, mode)
 end
 
 -- (owner, 2026-12-18: "in the bottom right number it shows how many slot moves a pack needs, from the bank into the bags or
--- from the bags into the bank, so it says how much a bank run matters, discreetly") the first round's moves for each
--- option: { quest = n, raid = n, craft = n, sell = n, mail = n }, or nil away from the bank or while something runs.
--- Read only, the same plan the gold glow shows
+-- from the bags into the bank, so it says how much a bank run matters, discreetly"; "also when it is not opened at the
+-- bank: I know what is in the bank, and the number tells me whether a trip there is worth it") the moves of the first
+-- round for one option, planned from the bank as you last saw it when none is open. Read only; nil when the bank was never
+-- seen. Parked stacks (Selling's) are not known away from the bank, so the number can be a little low then
+local function AwayCount(action, mode)
+    local character = Enum and Enum.BankType and Enum.BankType.Character
+    local bankFree = ns.BankFree and ns.BankFree()
+    if character == nil or not bankFree or not (ns.db.bank and ns.db.bank[ns.CharKey()]) then return nil end
+    local all, entries = ns.DecisionEntries(), {}
+    for _, e in ipairs(all) do
+        -- (your own bank only: the warband bank is another pack)
+        if e.decisionBankType == nil or e.decisionBankType == character then table.insert(entries, e) end
+    end
+    for _, e in ipairs(entries) do
+        e.inBank = e.decisionBankType ~= nil
+        e.decisionOnly = nil   -- (the remembered stacks stand in for slots)
+        e.plain = true
+    end
+    ns.Decide(entries, ns.Context(mode))
+    local discard = ns.DiscardSet()
+    for _, e in ipairs(entries) do
+        e.discard = discard[e.itemID]
+        e.active = (not e.inBank and e.quest and not e.discard and ns.QuestInUse
+            and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
+    end
+    -- the empty slots of your plain bags, counted as a pack counts them (quivers, herb bags and the reagent bag take nothing here)
+    local used = {}
+    for _, e in ipairs(entries) do
+        if not e.inBank then used[e.bag .. ":" .. e.slot] = true end
+    end
+    local free, total = 0, 0
+    for _, bag in ipairs(ns.CarriedBags()) do
+        local size = C_Container.GetContainerNumSlots(bag) or 0
+        local _, family = C_Container.GetContainerNumFreeSlots(bag)
+        if size > 0 and (family or 0) == 0 and bag <= (NUM_BAG_SLOTS or 4) then
+            total = total + size
+            for slot = 1, size do
+                if not used[bag .. ":" .. slot] then free = free + 1 end
+            end
+        end
+    end
+    local room = { bags = free, bank = bankFree.free, keepFree = math.ceil(total * ns.FreePercent(mode) / 100) }
+    local phases = PHASES[action]
+    local moved, count = {}, 0
+    for _, pair in ipairs(ns.PlanSwaps(action, entries, mode)) do
+        for _, e in ipairs(pair) do
+            moved[e] = true
+            count = count + 1
+            e.inBank = not e.inBank
+        end
+    end
+    local toBank = 0
+    for _, e in ipairs(ns.PlanPack(phases[1], entries, room, mode)) do
+        moved[e] = true
+        count = count + 1
+        toBank = toBank + (e.inBank and -1 or 1)
+        e.inBank = not e.inBank
+    end
+    local after = { bags = room.bags + toBank, bank = room.bank - toBank, keepFree = room.keepFree }
+    for _, e in ipairs(ns.PlanPack(phases[2], entries, after, mode)) do
+        if not moved[e] then count = count + 1 end
+    end
+    return count
+end
+
+-- { quest = n, raid = n, craft = n, sell = n, mail = n }; nil while something runs, or when it cannot be told
 function ns.PackMoveCounts()
-    if run or not ns.BankOpen() then return nil end
-    local counts = {}
+    if run then return nil end
+    local counts, any = {}, false
     local mode = ns.LoadoutMode()
-    for _, l in ipairs(ns.LOADOUTS) do
-        local plan = ns.PackPlan("pack", l.key)
-        counts[l.key] = plan and #plan.moves or nil
+    local atBank = ns.BankOpen()
+    local function Count(action, loadout)
+        local n
+        if atBank then
+            local plan = ns.PackPlan(action, loadout)
+            n = plan and #plan.moves or nil
+        else
+            local ok, got = pcall(AwayCount, action, loadout)
+            n = ok and got or nil
+        end
+        if n then any = true end
+        return n
     end
-    for _, action in ipairs({ "sell", "mail" }) do
-        local plan = ns.PackPlan(action, mode)
-        counts[action] = plan and #plan.moves or nil
-    end
+    for _, l in ipairs(ns.LOADOUTS) do counts[l.key] = Count("pack", l.key) end
+    counts.sell = Count("sell", mode)
+    counts.mail = Count("mail", mode)
+    if not any then return nil end
+    counts.away = not atBank
     return counts
 end
 

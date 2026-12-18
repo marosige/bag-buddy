@@ -298,10 +298,13 @@ local BANNER_H = 30
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 -- the talent window's own node art (Blizzard_TalentButtonArt: the Square set): the frame by state and the shadow (owner:
--- no green, no glitter); a plain rim in four lines where the client lacks them
-local NODE_ART = { chosen = "talents-node-square-yellow", ready = "talents-node-square-gray",
+-- no glitter, no pulsing); a plain rim in four lines where the client lacks them; the number at the corner has the frame's
+-- colour, as a talent's rank has
+local NODE_ART = { chosen = "talents-node-square-yellow", ready = "talents-node-square-green",
     off = "talents-node-square-gray", shadow = "talents-node-square-shadow" }
-local RIM = { chosen = GOLD, ready = { 0.55, 0.55, 0.58 }, off = { 0.3, 0.3, 0.32 } }
+local RIM = { chosen = GOLD, ready = { 0.3, 0.8, 0.3 }, off = { 0.3, 0.3, 0.32 } }
+-- the number's colours: a talent's own yellow and green, grey where the option is grey (owner: the grey ones too)
+local COUNT_COLOR = { chosen = { 1, 0.82, 0 }, ready = { 0.1, 1, 0.1 }, off = { 0.55, 0.55, 0.55 } }
 
 local function Option(l)
     local b = CreateFrame("CheckButton", nil, packArea)
@@ -341,25 +344,13 @@ local function Option(l)
     b.hover:SetAllPoints(b.icon)
     b.hover:SetColorTexture(1, 1, 1, 0.15)
     b.hover:Hide()
-    -- the mark of the one your bags are packed for: a small black box with a check, like a talent's rank
-    b.badgeBack = b:CreateTexture(nil, "OVERLAY", nil, 3)
-    b.badgeBack:SetColorTexture(0, 0, 0, 0.95)
-    b.badgeBack:SetSize(14, 14)
-    b.badgeBack:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -6, 6)
-    b.badgeBack:Hide()
-    b.badge = b:CreateTexture(nil, "OVERLAY", nil, 4)
-    b.badge:SetSize(11, 11)
-    b.badge:SetPoint("CENTER", b.badgeBack, "CENTER", 0, 0)
-    b.badge:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-    b.badge:Hide()
     -- (owner, 2026-12-18) where a talent shows its rank, at the picture's bottom right: how many slot moves this pack
-    -- needs (a bank run's weight), small and quiet; nothing when none, or away from the bank
+    -- needs (a bank run's weight), small and quiet, also away from the bank (counted from the bank as last seen); nothing when none
     b.count = b:CreateFontString(nil, "OVERLAY", _G.NumberFontNormalSmall and "NumberFontNormalSmall" or "GameFontHighlightSmall")
     b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 5, -4)
-    b.count:SetTextColor(0.85, 0.85, 0.85)
     b.count:Hide()
-    function b:SetCount(n)
-        self.moves = n
+    function b:SetCount(n, away)
+        self.moves, self.movesAway = n, away
         self.count:SetText(n and n > 0 and tostring(n) or "")
         self.count:SetShown(n and n > 0 and true or false)
     end
@@ -401,6 +392,10 @@ local function Option(l)
         if self.marked then
             GameTooltip:AddLine("Your bags were last packed for this.", 0.7, 0.7, 0.7, true)
         end
+        if type(self.moves) == "number" and self.moves > 0 then
+            GameTooltip:AddLine(string.format("%d slot moves between your bags and the bank%s.", self.moves,
+                self.movesAway and ", counted from the bank as you last saw it" or ""), 0.7, 0.7, 0.7, true)
+        end
         GameTooltip:Show()
     end)
     -- (motion enabled while disabled, for the tooltip of a run away from the bank)
@@ -418,18 +413,18 @@ local function Option(l)
         self:SetAlpha(busy and 0.6 or 1)
         local c = (marked and GOLD) or (off and GREY) or WHITE
         self.label:SetTextColor(c[1], c[2], c[3])
-        -- the one your bags are packed for is a learned talent (yellow); the others are grey, the ones that cannot be done here
-        -- dim as well
+        -- the one your bags are packed for is a learned talent (yellow); one you can pick is a selectable one (green); one that
+        -- cannot be done here is grey and dim
         local state = (marked and "chosen") or (off and "off") or "ready"
         local framed = ns.SetAtlas(self.frameTex, NODE_ART[state], true) and true or false
         self.frameTex:SetShown(framed)
+        local rank = COUNT_COLOR[state]
+        self.count:SetTextColor(rank[1], rank[2], rank[3])
         local rim = RIM[state]
         for _, line in ipairs(self.rim) do
             line:SetColorTexture(rim[1], rim[2], rim[3], 1)
             line:SetShown(not framed)
         end
-        self.badge:SetShown(marked and true or false)
-        self.badgeBack:SetShown(marked and true or false)
     end
     b.key = l.key
     return b
@@ -826,7 +821,7 @@ local function Picker()
         if dirty and GetTime() - last > 1 and packArea:IsShown() then
             dirty, last = false, GetTime()
             local counts = ns.PackMoveCounts and ns.PackMoveCounts()
-            for _, b in ipairs(loadouts) do b:SetCount(counts and counts[b.key]) end
+            for _, b in ipairs(loadouts) do b:SetCount(counts and counts[b.key], counts and counts.away) end
         end
     end)
     frame.LayoutPack = LayoutPack

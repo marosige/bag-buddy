@@ -2165,6 +2165,27 @@ def main():
     """)
     movement_restore()
 
+    # (owner, 2026-12-18) the slot moves a pack needs, counted at the bank and, with the bank closed, from the bank as last seen
+    movement_fixture()
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        BAGS[6][1] = {itemID=2589, count=20}
+        BAGS[6][2] = {itemID=4775, count=1}
+        BB_BANK_OPEN = true
+        ns.RememberBank()
+        local live = ns.PackMoveCounts()
+        BB_BANK_OPEN = false
+        local away = ns.PackMoveCounts()
+        BB_COUNTS = { live = live, away = away }
+    """)
+    counts = lua.eval("BB_COUNTS")
+    assert counts["live"] and counts["away"] and counts["away"]["away"] is True and counts["live"]["away"] is False, \
+        "counts at the bank and, with it closed, from the remembered bank"
+    for key in ("quest", "raid", "craft", "sell", "mail"):
+        assert counts["away"][key] == counts["live"][key], ("the remembered bank plans as the live one: " + key,
+            counts["away"][key], counts["live"][key])
+    movement_restore()
+
     for action in ("pack", "sort-bank"):
         for access in ("unknown", "view", "use", "duplicates"):
             movement_fixture()
@@ -10063,7 +10084,8 @@ def main():
         assert(plan.link == 26, "a tall panel: the arrow's room at its largest")
         plan = BB_NS.PackRows(300, 140, keys)
         assert(plan.link == 14, "a short panel: at its least")
-        assert(BB_NS.PackMoveCounts == nil or BB_NS.PackMoveCounts() == nil, "away from the bank no move counts are made")
+        local okCounts, counts = pcall(BB_NS.PackMoveCounts)
+        assert(okCounts and (counts == nil or counts.away == true), "away from the bank the counts come from the remembered bank or not at all")
         plan = BB_NS.PackRows(300, 300, { "quest", "raid", "craft" })
         assert(#plan.cells == 3 and #plan.links == 1 and plan.caption == nil, "no runs: no bank column, no caption")
 
@@ -10121,9 +10143,14 @@ def main():
         CreateFrame = oldCreate
         assert(b.label.calls.SetText[1] == "Dungeons & Raids", "its name is on it, always")
         b:Look(true, true, false)
-        assert(b.badge.calls.SetShown[1] == true, "marked: the check and the chosen frame")
         b:Look(false, true, false)
-        assert(b.badge.calls.SetShown[1] == false, "one to pick: no check")
+        -- the number has its frame's colour: yellow chosen, green to pick, grey where it is grey
+        b:Look(true, true, false)
+        assert(b.count.calls.SetTextColor[1] == 1 and b.count.calls.SetTextColor[2] == 0.82, "chosen: a yellow number")
+        b:Look(false, true, false)
+        assert(b.count.calls.SetTextColor[2] == 1 and b.count.calls.SetTextColor[1] == 0.1, "to pick: a green number")
+        b:Look(false, false, false)
+        assert(b.count.calls.SetTextColor[1] == 0.55 and b.count.calls.SetTextColor[2] == 0.55, "not here: a grey number")
         b:SetCount(7)
         assert(b.count.calls.SetText[1] == "7" and b.count.calls.SetShown[1] == true, "the moves it needs, small at the picture's corner")
         b:SetCount(0)
