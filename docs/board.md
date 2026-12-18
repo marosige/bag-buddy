@@ -26,11 +26,11 @@ Rules that bind every session (from the earlier sessions, owner):
 ## Active topic
 
 **Pack options, round two (branch `fix/pack-options`, committed, not tested in game).** The owner's
-feedback on the picker (2026-12-18): status with a percent while it runs instead of five dimmed buttons;
+feedback on the picker (2026-12-18): a status with the steps (like a quest log, no bar, no percent) while it runs instead of five dimmed buttons, a Calculating step first, Done on screen for 3 s;
 "Done" for 1-2 s then the list (a click brings it back at once); the options should be a nicer UX
 element than two plain columns; Sending with no list should open its tab instead of lighting up (every
 pack option when its lists are completely empty); a click that changes nothing should say the bags are
-already set. Done: the status with a percent and the steps like a quest log (done / going on / left), Done / Already set / Stopped, the tab opening, the tooltip.
+already set. Done: the status with Calculating / Move items (n/total) / Sort your bags / Sort the bank (done / going on / left), a fix for the status jumping between stages, and a fix for the quest-log stop (see below), Done / Already set / Stopped, the tab opening, the tooltip.
 Open: the look of the options (owner's wish, not designed), a lasting "already right" mark (only a
 flash after a click now). Open owner questions for AFK 17 from before: (a) a hand-reordered stack as
 a mess? (b) a changed Carry list or rule clears the mark? (c) Selling stays marked after everything is
@@ -59,7 +59,7 @@ All on local `main`, one commit per topic, nothing pushed. Test in this order, o
 | 14 | Scan that never saved (`/bab scancheck`, then a fresh scan) | 0.1.416-0.1.417 | open auction house |
 | 15 | Quest "!" in Bank Buddy's bags | 0.1.418 | `/reload` |
 | 16 | Widget review: wait, bottom line, copper, last step | 0.1.419-0.1.420 | `/reload` |
-| 17 | Pack options: one click packs, the mark; round two on `fix/pack-options` (status, percent, empty list opens its tab) | 0.1.421 + branch | `/reload` |
+| 17 | Pack options: one click packs, the mark; round two on `fix/pack-options` (status steps, empty list opens its tab, quest-log stop fix) | 0.1.421 + branch | `/reload` |
 
 Also untested: 0.1.382 (run price on the widget lines, Waylaid Crate category), 0.1.383 (bag-slot row
 with the keyring), the rest of section 6 (Developer Options). Approved already: 0.1.389, 0.1.390,
@@ -118,8 +118,10 @@ Order is the first guess; the owner decides what comes next.
    for that pack only, asks to open the profession window when recipe data is missing).
 
 ### Known bugs and safety work
-10. **Sorting stops** with "packing stopped: the character's item decisions changed" (several tries
-    before it works). 0.1.415 names the change it saw; cause not proven. Part of AFK 13.
+10. **Sorting stops** with "packing stopped: the character's item decisions changed (your quest log
+    changed)". Likely cause found (2026-12-18, not proven in game): the quest-log print included each
+    objective's n/m, and packing moves quest items, so each move changed it. Fixed on `fix/pack-options`
+    (`ns.ObjectiveShape`); the stop line now shows where the prints differed. Waiting for the owner's test.
 11. **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap. Not started.
 12. **Debug export:** six gaps it lists itself (`coverage.notExported`). Not complete.
 13. **Sort mark gaps:** a move with the other bank than the pack's, stacks reordered by hand (see

@@ -429,39 +429,34 @@ end
 local run
 local driver = CreateFrame("Frame")
 
--- (owner, 2026-12-18: while it packs the options say what is going on, with a percent, and when it has
+-- (owner, 2026-12-18: while it packs the options say what is going on, step by step, and when it has
 -- finished they say so for a moment) the last thing a pack or a sort ended with, for Bank Buddy's picker:
 -- { ok, key, nochange, why, at }; and the pack in its sorting stages (the packing run is over by then)
 local outcome, chain
 function ns.NotePackOutcome(o)
     o.at = GetTime()
     outcome = o
+    chain = nil
 end
 function ns.PackOutcome() return outcome end
-
--- pure: how far along in percent. stage 1: the moves between bags and bank (0..70), 2: the sort of your bags
--- (70..85), 3: the sort of the bank (85..100), "sort": a sort on its own (0..100); frac 0..1 within the stage
-function ns.PackPercent(stage, frac)
-    frac = math.max(0, math.min(1, tonumber(frac) or 0))
-    if stage == 1 then return math.floor(70 * frac) end
-    if stage == 2 then return 70 + math.floor(15 * frac) end
-    if stage == 3 then return 85 + math.floor(15 * frac) end
-    return math.floor(100 * frac)
-end
 
 -- pure (owner, 2026-12-18: "like the quest log: what is done, what is going on, what is left"): the steps
 -- of a pack or a sort, each { text, state = "done" | "active" | "pending" }. kind "pack": move the items
 -- (stage 1, with how many of the planned moves are done), sort your bags (2), sort the bank (3); kind "sort":
 -- the one sort. stage "done": all done
-local STEPS_TEXT = { "Move items", "Sort your bags", "Sort the bank" }
+local STEPS_TEXT = { "Calculating", "Move items", "Sort your bags", "Sort the bank" }
 function ns.PackSteps(kind, stage, moved, planned, scope)
     if kind == "sort" then
-        return { { text = scope == "bank" and STEPS_TEXT[3] or STEPS_TEXT[2], state = stage == "done" and "done" or "active" } }
+        local sorting = scope == "bank" and STEPS_TEXT[4] or STEPS_TEXT[3]
+        return {
+            { text = STEPS_TEXT[1], state = (stage == "done" or stage ~= 1) and "done" or "active" },
+            { text = sorting, state = (stage == "done" and "done") or (stage == 1 and "pending") or "active" },
+        }
     end
     local list = {}
     for i, text in ipairs(STEPS_TEXT) do
         local state = (stage == "done" and "done") or (i < stage and "done") or (i == stage and "active") or "pending"
-        if i == 1 and state ~= "pending" then
+        if i == 2 and state ~= "pending" then
             local total = math.max(planned or 0, moved or 0)
             if total > 0 then
                 text = string.format("%s (%d/%d)", text, math.min(moved or 0, total), total)
@@ -472,25 +467,20 @@ function ns.PackSteps(kind, stage, moved, planned, scope)
     return list
 end
 
--- what is going on, or nil: { key = a loadout, "sell" or "mail", kind = "pack" | "sort", percent }
+-- what is going on, or nil: { key = a loadout, "sell" or "mail", kind = "pack" | "sort", steps }
 function ns.PackStatus()
-    if not run and not ns.IsSorting() then
-        chain = nil
-        return nil
-    end
+    -- (the gaps between the stages are synchronous, so a chain with nothing running for a second is dead)
+    if chain and not run and not ns.IsSorting() and GetTime() - chain.at > 1 then chain = nil end
     if run then
-        local estimate = run.estimate or 0
-        local frac = estimate > 0 and math.min((run.moves or 0) / estimate, 0.97) or 0
-        return { key = run.action == "pack" and run.mode or run.action, kind = "pack", percent = ns.PackPercent(1, frac),
-            steps = ns.PackSteps("pack", 1, run.moves, estimate) }
+        return { key = run.action == "pack" and run.mode or run.action, kind = "pack",
+            steps = ns.PackSteps("pack", run.estimate == nil and 1 or 2, run.moves, run.estimate or 0) }
     end
-    local frac = ns.SortProgress and ns.SortProgress() or 0
     if chain then
-        return { key = chain.key, kind = "pack", percent = ns.PackPercent(chain.stage, frac),
-            steps = ns.PackSteps("pack", chain.stage, chain.moved, chain.moved) }
+        return { key = chain.key, kind = "pack", steps = ns.PackSteps("pack", chain.stage, chain.moved, chain.moved) }
     end
-    return { key = ns.LoadoutMode(), kind = "sort", percent = ns.PackPercent("sort", frac),
-        steps = ns.PackSteps("sort", "sort", 0, 0, ns.SortScope and ns.SortScope()) }
+    if not ns.IsSorting() then return nil end
+    return { key = ns.LoadoutMode(), kind = "sort",
+        steps = ns.PackSteps("sort", ns.SortPlanning and ns.SortPlanning() and 1 or 2, 0, 0, ns.SortScope and ns.SortScope()) }
 end
 
 local function Stop(why)
@@ -540,11 +530,12 @@ local function Done()
     ForgetEnded(action, entries)
     local left = ParkedLeft(action, entries)
     if left then return Stop(ParkedMessage(left)) end
-    Stop()
+    -- (the chain first: Stop() lets go of the inventory, and the picker looks at once; it must not see a gap)
     local key = action == "pack" and mode or action
     local moved = out + back
-    chain = { key = key, stage = 2, moved = moved }
+    chain = { key = key, stage = 3, moved = moved, at = GetTime() }
     local first = moved
+    Stop()
     local function Complete()
         moved = moved + (ns.sortMoves or 0)
         chain = nil
@@ -567,7 +558,7 @@ local function Done()
     end
     ns.StartSort("bags", nil, action == "sell" and "sell" or nil, function()
         moved = moved + (ns.sortMoves or 0)
-        if chain then chain.stage = 3 end
+        if chain then chain.stage, chain.at = 4, GetTime() end
         ns.StartSort("bank", bankType, nil, Complete, true, bankType, mode)
     end, true, bankType, mode)
 end
@@ -808,6 +799,12 @@ local function Step()
     if ns.LoadoutMode() ~= run.mode then return Stop("the loadout changed") end
     if InCombatLockdown() then return Stop("combat started") end
     if not ns.CursorEmpty() then return Stop("the cursor is occupied or unavailable") end
+    -- (owner, 2026-12-18: a "Calculating" step first) the first tick works out how many moves there will be; it comes
+    -- 0.1 s after the click, so the picker has shown the step before the work is done
+    if run.estimate == nil then
+        local planned, plan = pcall(PlanRound, run.action, run.mode, run.bankType)
+        run.estimate = planned and #plan.moves or 0
+    end
     if run.pending then return ConfirmMove() end
     if not run.queue then return Plan() end
     for bag in pairs(run.dirty) do
@@ -979,12 +976,11 @@ function ns.Pack(action)
             tipShown = true
             ns.Print("tip: open your profession windows once, so Bag Buddy knows which materials your recipes still need.")
         end
-        local planned, plan = pcall(PlanRound, action, ns.LoadoutMode(), bankType)
         local state = { action = action, phase = 1, round = 1, moves = 0, bankType = bankType,
-            estimate = planned and #plan.moves or 0,
-            mode = ns.LoadoutMode(), wait = 0, out = 0, back = 0, questState = ns.QuestFingerprint(),
+            mode = ns.LoadoutMode(), wait = 0.1, out = 0, back = 0, questState = ns.QuestFingerprint(),
             actionToken = actionToken, bankSignature = ns.BankDecisionSignature() }
         if not ns.OwnsInventoryAction(actionToken) then return end
+        chain = nil
         run = state
         driver:SetScript("OnUpdate", OnUpdate)
     end)

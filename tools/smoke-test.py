@@ -3169,9 +3169,11 @@ def main():
                 frame.scripts["OnEvent"](frame, event)
 
     for action in ("pack", "sort"):
-        for change in ("objective", "complete", "unreadable", "accepted", "index"):
+        for change in ("objective", "complete", "unreadable", "accepted", "index", "progress"):
             movement_fixture()
             lua.execute('BB_QUEST_TEXT, BB_QUEST_READY = "Find the old token", false')
+            if change == "progress":
+                lua.execute('BB_QUEST_TEXT = "Find the old token 0/5"')
             if action == "pack":
                 ns.Pack("pack")
             else:
@@ -3184,6 +3186,9 @@ def main():
             lua.execute("PRINTED = {}")
             if change == "objective":
                 lua.execute('BB_QUEST_TEXT = "Find the new token"')
+            elif change == "progress":
+                # packing moves quest items, the game counts the ones in your bags: the objective's n/m changes
+                lua.execute('BB_QUEST_TEXT = "Find the old token 3/5"')
             elif change == "complete":
                 g.BB_QUEST_READY = True
             elif change == "unreadable":
@@ -3192,13 +3197,20 @@ def main():
                 ns.Fire("decisionsChanged")
             else:
                 quest_event("QUEST_ACCEPTED" if change == "accepted" else "QUEST_LOG_UPDATE")
+            if change == "progress":
+                assert ns.PackBusy() and not [m for m in g.PRINTED.values() if "item decisions changed" in m], \
+                    (action, "a change of the progress alone stopped the run")
+                quest_event("QUEST_ACCEPTED")   # (ends the run for the next round of the loop)
+                assert not ns.PackBusy()
+                movement_restore()
+                continue
             assert not ns.PackBusy() and g.BB_MOVES == moves_before_change, (action, change)
             # the stop line says which change it saw (the owner met a bare "decisions changed" and could not tell)
             seen = {"objective": "your quest log changed", "complete": "your quest log changed",
                     "unreadable": "your quest log could not be read exactly", "accepted": "you accepted a quest",
                     "index": "Bag Buddy finished matching your items with quests"}[change]
             stops = [m for m in g.PRINTED.values() if "item decisions changed" in m]
-            assert len(stops) == 1 and f"changed ({seen})" in stops[0], (action, change, stops)
+            assert len(stops) == 1 and f"changed ({seen}" in stops[0], (action, change, stops)
             if change == "objective":
                 assert ns.QuestLogMention("new token"), "changed objectives must invalidate the cached log immediately"
             if change == "unreadable":
@@ -10159,10 +10171,6 @@ def main():
         BB_NS.PackBusy, BB_NS.InventoryBusy, BB_NS.Print, BB_NS.BankOpen = old.PackBusy, old.InventoryBusy, old.Print, oldBankOpen
         BB_NS.PackNeedsList, BB_NS.ShowPocketKind = oldNeed, oldShow
         BB_NS.SetBankSelling(false)
-        -- the percent: the moves 0..70, the sort of the bags 70..85, the bank's 85..100, a sort alone 0..100
-        local P = BB_NS.PackPercent
-        assert(P(1, 0) == 0 and P(1, 1) == 70 and P(2, 0) == 70 and P(2, 1) == 85 and P(3, 0) == 85 and P(3, 1) == 100
-            and P("sort", 0.5) == 50 and P(1, 5) == 70 and P(1, -1) == 0, "the percent of a pack and of a sort")
         local T = BB_NS.PackStatusText
         assert(T({ key = "raid", kind = "pack" }, nil) == "Packing for " .. BB_NS.LoadoutLabel("raid"), "packing for a loadout")
         assert(T({ key = "sell", kind = "pack" }, nil) == "Packing for Selling" and T({ key = "mail", kind = "pack" }, nil) == "Packing for Sending")
@@ -10172,21 +10180,44 @@ def main():
         title, sub = T(nil, { ok = true, key = "raid", nochange = true, sort = true })
         assert(title == "Already set" and sub:find("already in order", 1, true), "nothing to move: the choice says it is already right")
         assert(T(nil, { ok = false }) == "Stopped", "a stop is shown too, the chat says why")
+        -- the quest log's print ignores an objective's progress (packing moves quest items, which changes it) but not its name
+        local oldLog = C_QuestLog
+        local progress, name, text = "0/5", "Tusk", nil
+        C_QuestLog = { GetNumQuestLogEntries = function() return 1 end,
+            GetInfo = function() return { questID = 1, title = "Q", isHeader = false } end,
+            IsComplete = function() return false end,
+            GetQuestObjectives = function() return { { text = name .. ": " .. progress } } end }
+        local first = BB_NS.QuestFingerprint()
+        progress = "3/5"
+        assert(first and BB_NS.QuestFingerprint() == first, "moving a quest item changes the progress, not the print")
+        progress = "40%"
+        local pct = BB_NS.QuestFingerprint()
+        progress = "90%"
+        assert(pct and BB_NS.QuestFingerprint() == pct, "a percent objective too")
+        name = "Hide"
+        assert(BB_NS.QuestFingerprint() ~= first, "another objective is a change")
+        local said = BB_NS.DecisionsChangedText("QUEST_LOG_UPDATE", BB_NS.QuestFingerprint(), first)
+        assert(said:find("your quest log changed", 1, true) and said:find("was", 1, true) and said:find("Tusk", 1, true),
+            "the stop line says what differed")
+        C_QuestLog = oldLog
         -- the steps, like a quest log
         local function Names(list) local out = {} for i, st in ipairs(list) do out[i] = st.state end return table.concat(out, ",") end
-        local steps = BB_NS.PackSteps("pack", 1, 4, 10)
-        assert(Names(steps) == "active,pending,pending" and steps[1].text == "Move items (4/10)", "moving: the first step is going on")
-        steps = BB_NS.PackSteps("pack", 2, 10, 10)
-        assert(Names(steps) == "done,active,pending" and steps[1].text == "Move items (10/10)", "sorting the bags")
-        assert(Names(BB_NS.PackSteps("pack", 3, 10, 10)) == "done,done,active", "sorting the bank")
-        steps = BB_NS.PackSteps("pack", 1, 12, 10)
-        assert(steps[1].text == "Move items (12/12)", "more moves than planned: the total grows with them")
-        steps = BB_NS.PackSteps("pack", 1, 0, 0)
-        assert(steps[1].text == "Move items", "nothing planned: no count")
-        assert(Names(BB_NS.PackSteps("pack", "done", 3, 3)) == "done,done,done", "all done")
-        steps = BB_NS.PackSteps("sort", "sort", 0, 0, "bags")
-        assert(#steps == 1 and steps[1].text == "Sort your bags" and steps[1].state == "active", "a sort alone has one step")
-        assert(BB_NS.PackSteps("sort", "done", 0, 0, "bank")[1].text == "Sort the bank", "the bank's sort")
+        local steps = BB_NS.PackSteps("pack", 1, 0, 0)
+        assert(Names(steps) == "active,pending,pending,pending" and steps[1].text == "Calculating", "first it works out what to move")
+        steps = BB_NS.PackSteps("pack", 2, 4, 10)
+        assert(Names(steps) == "done,active,pending,pending" and steps[2].text == "Move items (4/10)", "moving")
+        steps = BB_NS.PackSteps("pack", 3, 10, 10)
+        assert(Names(steps) == "done,done,active,pending" and steps[2].text == "Move items (10/10)", "sorting the bags")
+        assert(Names(BB_NS.PackSteps("pack", 4, 10, 10)) == "done,done,done,active", "sorting the bank")
+        steps = BB_NS.PackSteps("pack", 2, 12, 10)
+        assert(steps[2].text == "Move items (12/12)", "more moves than planned: the total grows with them")
+        steps = BB_NS.PackSteps("pack", 2, 0, 0)
+        assert(steps[2].text == "Move items", "nothing planned: no count")
+        assert(Names(BB_NS.PackSteps("pack", "done", 3, 3)) == "done,done,done,done", "all done")
+        steps = BB_NS.PackSteps("sort", 1, 0, 0, "bags")
+        assert(#steps == 2 and Names(steps) == "active,pending" and steps[2].text == "Sort your bags", "a sort works it out first")
+        assert(Names(BB_NS.PackSteps("sort", 2, 0, 0, "bags")) == "done,active", "then it sorts")
+        assert(BB_NS.PackSteps("sort", "done", 0, 0, "bank")[2].text == "Sort the bank", "the bank's sort")
         -- which lists a pack option works from, with the real pockets
         assert(BB_NS.PackNeedsList("sell") == nil, "Selling works from the prices, not a list")
         local mail = BB_NS.PackNeedsList("mail")

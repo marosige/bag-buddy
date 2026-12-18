@@ -333,6 +333,17 @@ function ns.ForgetQuestLog()
     logSnapshot, logTime = nil, -10
 end
 
+-- (owner, 2026-12-18: "packing stopped: your quest log changed", with the quest log untouched, at the bank) an
+-- objective's text carries its progress ("Bloodscalp Tusk: 3/9"). Packing moves quest items between the bank and
+-- your bags, and the game counts the ones in your bags, so each such move changed the text, and the run took
+-- it for a changed quest log and stopped: it took several tries, each moving a few items more. The decisions read
+-- the objective for the item's name only (QuestLogMention), so the progress numbers are left out of the print.
+function ns.ObjectiveShape(text)
+    text = tostring(text or "")
+    text = text:gsub("%d+%s*/%s*%d+", "#"):gsub("%d+%s*%%", "#")
+    return text
+end
+
 -- Only an exact, readable log can prove that a noisy update did not change item decisions.
 function ns.QuestFingerprint()
     local log = C_QuestLog
@@ -368,7 +379,7 @@ function ns.QuestFingerprint()
                 for _, objective in ipairs(objectives) do
                     assert(type(objective) == "table")
                     assert(objective.text == nil or type(objective.text) == "string")
-                    Add(objective.text or "")
+                    Add(ns.ObjectiveShape(objective.text))
                 end
             end
         end
@@ -392,6 +403,13 @@ function ns.DecisionsChangedText(event, now, before)
     local why = DECISION_CHANGE[event]
     if event == "QUEST_LOG_UPDATE" then
         why = (not now or not before) and "your quest log could not be read exactly" or "your quest log changed"
+        if now and before then
+            -- where the two prints first differ, so the next report says what moved (the parts read "length:text")
+            local i = 1
+            while i <= #now and i <= #before and now:sub(i, i) == before:sub(i, i) do i = i + 1 end
+            local from = math.max(1, i - 30)
+            why = why .. string.format(": was \"%s\", now \"%s\"", before:sub(from, i + 30), now:sub(from, i + 30))
+        end
     end
     return "the character's item decisions changed (" .. (why or event) .. ")"
 end

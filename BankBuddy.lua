@@ -362,12 +362,12 @@ local function Option(l)
 end
 
 ---------------------------------------------------------------------------
--- (owner, 2026-12-18: "while it packs not five dimmed buttons: say what is going on, with a percent; when it is
+-- (owner, 2026-12-18: "while it packs not five dimmed buttons: say what is going on, step by step; when it is
 -- done say so for a second or two, a click on it brings the list back at once") the status that takes the
 -- options' place while a pack or a sort runs, and for a moment after it
 ---------------------------------------------------------------------------
-local status, display, flash, seen = nil, 0, nil, nil
-local DONE_FOR = 1.5
+local status, flash, seen = nil, nil, nil
+local DONE_FOR = 3
 
 -- pure: the words. st: ns.PackStatus(); o: ns.PackOutcome()
 function ns.PackStatusText(st, o)
@@ -392,7 +392,7 @@ local STEP_ICON = { done = "Interface\\RaidFrame\\ReadyCheck-Ready", active = "I
 local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending = { 0.7, 0.7, 0.7 } }
 local MAX_STEPS = 3
 
--- (owner, 2026-12-18) left: what it is doing, the bar with its percent; right: the steps like a quest log,
+-- (owner, 2026-12-18: no bar, the n/total on the first step is enough) left: what it is doing; right: the steps like a quest log,
 -- done (check, grey), going on (arrow, yellow), left (clock, light grey)
 local function BuildStatus()
     local s = CreateFrame("Button", nil, packArea)
@@ -402,18 +402,8 @@ local function BuildStatus()
     s.title:SetPoint("TOPLEFT", s, "TOPLEFT", 14, -14)
     s.title:SetWidth(124)
     s.title:SetJustifyH("LEFT")
-    s.bar = CreateFrame("StatusBar", nil, s)
-    s.bar:SetSize(124, 14)
-    s.bar:SetPoint("TOPLEFT", s, "TOPLEFT", 14, -52)
-    s.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    s.bar:SetMinMaxValues(0, 100)
-    local back = s.bar:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints(s.bar)
-    back:SetColorTexture(0, 0, 0, 0.55)
-    s.pct = s.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    s.pct:SetPoint("CENTER", s.bar, "CENTER", 0, 0)
     s.sub = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    s.sub:SetPoint("TOPLEFT", s.bar, "BOTTOMLEFT", 0, -6)
+    s.sub:SetPoint("TOPLEFT", s.title, "BOTTOMLEFT", 0, -8)
     s.sub:SetWidth(124)
     s.sub:SetJustifyH("LEFT")
     s.sub:SetTextColor(0.7, 0.7, 0.7)
@@ -462,17 +452,13 @@ local function UpdateStatus(elapsed)
     local now = GetTime()
     if st or (ns.InventoryBusy and ns.InventoryBusy()) then
         flash = nil
-        local target = st and st.percent or 0
-        if not status.working then display, status.working = 0, true end
-        display = display + (target - display) * math.min(1, (elapsed or 0) * 6)
+        status.working = true
+        -- (busy with no steps to show: the moment before a run starts, or another action: keep what shows)
+        if not st and status:IsShown() then return end
         local title = ns.PackStatusText(st, nil)
         if not st then title = "Working..." end
         status.title:SetText(title)
         status.title:SetTextColor(1, 0.82, 0)
-        status.bar:SetShown(st ~= nil)
-        status.bar:SetStatusBarColor(1, 0.7, 0.1)
-        status.bar:SetValue(display)
-        status.pct:SetText(st and string.format("%d%%", math.floor(display + 0.5)) or "")
         status.sub:SetText("")
         ShowSteps(st and st.steps)
         status:EnableMouse(false)
@@ -491,10 +477,6 @@ local function UpdateStatus(elapsed)
         local title, sub = ns.PackStatusText(nil, flash.o)
         status.title:SetText(title)
         if ok then status.title:SetTextColor(0.3, 0.9, 0.3) else status.title:SetTextColor(1, 0.3, 0.3) end
-        status.bar:SetShown(ok)
-        status.bar:SetStatusBarColor(0.3, 0.8, 0.3)
-        status.bar:SetValue(100)
-        status.pct:SetText(flash.o.nochange and "no moves needed" or "100%")
         status.sub:SetText(sub or "")
         local o = flash.o
         ShowSteps(ok and ns.PackSteps(o.sort and "sort" or "pack", "done", o.moved, o.moved, o.scope) or nil)

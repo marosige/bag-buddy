@@ -538,15 +538,8 @@ local function Abort(why)
     if ns.NotePackOutcome then ns.NotePackOutcome({ ok = false, why = why, sort = true }) end
 end
 
--- (owner, 2026-12-18: a time or percent while it works) how far the sort is: the moves done of the moves it
--- has planned so far (the round running and the next one planned with it), 0..1
 function ns.SortScope() return run and run.scope or nil end
-function ns.SortProgress()
-    if not run then return 0 end
-    local total = (run.moves or 0) + (run.roundMoves or 0) + (run.pending and #run.pending or 0)
-    if total <= 0 then return 0 end
-    return math.min(1, (run.moves or 0) / total)
-end
+function ns.SortPlanning() return run ~= nil and (run.passes or 0) == 0 end
 
 local function Finish()
     local done, quiet = run.onDone, run.quiet
@@ -762,7 +755,6 @@ local function Step()
             return
         end
         run.moves = run.moves + run.roundMoves
-        run.roundMoves = 0
         local pending = run.pending
         run.pending = nil
         if pending then
