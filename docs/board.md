@@ -160,6 +160,20 @@ Write down only; nothing started. They belong together with item 6 (widget state
     Also found in the owner's test (error "a bag's capacity or family could not be read", Bank.lua:311): a pack
     read the family of a bag slot with no bag in it (no slots, no family); the sort skips such a slot, the
     pack now does too, and the message names the bag. Waiting for the owner's test.
+    **Second sight at it (owner's screenshot, 2026-12-18, a pack at the bank):** the chat showed, in order,
+    "packing stopped: 23 items still need moving, check space and bank restrictions", "2 into the bank, 7
+    into your bags.", "packing stopped: 26 items still need moving; check space and bank restrictions", and
+    then "packing stopped: the character's item decisions changed (your quest log changed: was
+    "quest3:57517:Supply and Demand4:true1:128:# Large River Croc", now "quest3:57517:Supply and
+    Demand5:false1:128:# Large River Croc")". Read the prints as the fingerprint writes them (length:text):
+    the objective text is the same, and what changed is the quest's completion flag, `4:true` to
+    `5:false`. So the quest "Supply and Demand" was ready to hand in and became not complete while the pack
+    moved its quest item (Large River Croc) from the bags into the bank: the game's `IsComplete` follows what the
+    bags hold. The `ObjectiveShape` fix (n/m) does not cover this. Not fixed. Ideas for the fix, to decide: leave the
+    completion flag out of the fingerprint a pack compares (it changes with the pack's own moves); or compare
+    it only for quests whose items the pack does not move; the Clean Up verdicts stay computed from the live flag.
+    Also: the two "items still need moving" stops (23, then 26 left) show a pack that cannot finish; with
+    the quest stop that may be one cause or a second one: check space and the bank's restrictions.
 11. **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap. Not started.
 12. **Debug export:** six gaps it lists itself (`coverage.notExported`). Not complete.
 13. **Sort mark gaps:** a move with the other bank than the pack's, stacks reordered by hand (see
