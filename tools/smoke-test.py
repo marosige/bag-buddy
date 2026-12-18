@@ -4660,7 +4660,7 @@ def main():
         for _, panel in ipairs(panels) do
             assert(#panel.tabs == #ns.POCKET_KINDS and #ns.POCKET_KINDS == 5, "the kinds' tabs, and the Packing tab apart")
             assert(panel.homeRow == nil and panel.packing == nil)
-            assert(panel.packTab and panel.packRow and panel.lastTab == panel.packTab, "the Packing tab ends the strip, its header beside it")
+            assert(panel.packTab and panel.packRow == nil and panel.lastTab == panel.packTab, "the Packing tab ends the strip")
         end
     """)
     ns.ShowPocketKind(None)
@@ -9225,16 +9225,17 @@ def main():
         ns.ShowPocketKind(nil)
         assert(page.kind == nil and not page.intro.shown, "no intro of its own on the launcher")
         assert(#page.kindRows == 5 and page.homeRow == nil and page.packing == nil)
-        -- (2026-12-18) the pack options' header: gold, beside the Packing tab, only on this screen
-        assert(page.packRow.shown and page.packRow.points[1][1] == "RIGHT" and page.packRow.points[1][2] == page.packTab,
-            "the pack header level with the Packing tab")
-        assert(page.packRow.name.text == "Pack your bags for", "its words")
+        -- (2026-12-18) the Packing tab is Home: lit there; a kind open, it is not; the kind's tab again or the Packing
+        -- tab closes the kind
         assert(page.packTab.checked, "the Packing tab lit on Home")
+        -- (owner: "not the Carry picture, not always yellow around it") the game's broom, the tab's own colours
+        local packEntry = up(ns.PocketPanel, "PACK_ENTRY")
+        assert(packEntry.color == nil and packEntry.atlas == "bags-button-autosort-up" and packEntry.icon ~= ns.PocketIcon("pouch"),
+            "the Packing tab: the game's broom, no colour of its own")
         Click(1)
-        assert(not page.packRow.shown and not page.packTab.checked and page.tabs[1].checked, "a kind open: the pack header gone")
+        assert(not page.packTab.checked and page.tabs[1].checked, "a kind open: the Packing tab not lit")
         Click(1)
-        assert(page.kind == nil and page.packRow.shown and page.packTab.checked and not page.tabs[1].checked,
-            "the kind's tab again: Home, with the pack header")
+        assert(page.kind == nil and page.packTab.checked and not page.tabs[1].checked, "the kind's tab again: Home")
         page.packTab.mouseUp(page.packTab, "LeftButton")
         assert(page.kind == nil, "the Packing tab is Home")
         Click(3)
@@ -10036,20 +10037,27 @@ def main():
     print("ok: Bank Buddy away from the bank: your bags in the saved view, the options that sort, View only")
 
     lua.execute("""
-        -- (2026-12-18) the pack list: the loadouts one under another, a gap, the runs side by side
-        local plan = BB_NS.PackRows(300, 5, 3)
-        local c = plan.cells
-        assert(#c == 5 and c[1].width == 284 and c[2].width == 284 and c[3].width == 284, "the loadouts the full width")
-        assert(c[1].y == 0 and c[2].y == 25 and c[3].y == 50, "one under another, 3 apart")
-        assert(c[4].y == c[5].y and c[4].y > c[3].y + 22, "the runs on a line of their own, after a gap")
-        assert(c[4].x < c[5].x and c[4].x + c[4].width < c[5].x and c[5].x + c[5].width == 292, "side by side inside the margins")
-        assert(plan.height == c[4].y + 22 and plan.divider and plan.divider.y > c[3].y + 22 and plan.divider.y < c[4].y,
-            "a line between the groups")
-        assert(plan.height + 28 + 6 <= 136, "the whole list fits the box")
-        plan = BB_NS.PackRows(300, 3, 3)
-        assert(#plan.cells == 3 and plan.divider == nil, "no runs: no line")
-        plan = BB_NS.PackRows(50, 5, 3)
-        assert(plan.cells[1].width >= 34, "a narrow box keeps something to draw")
+        -- (2026-12-18) the pack box: under the title the loadouts one under another, "At the bank", the runs side by side;
+        -- the rows share the room
+        local plan = BB_NS.PackRows(280, 200, 5, 3)
+        local c, h = plan.cells, plan.rowH
+        assert(#c == 5 and h >= 24 and h <= 34, "five rows of 24 to 34: " .. tostring(h))
+        for i = 1, 3 do assert(c[i].x == 12 and c[i].width == 256, "the loadouts the full width inside the frame") end
+        assert(c[1].y >= 38, "under the title and its line")
+        assert(c[2].y - c[1].y == h + 2 and c[3].y - c[2].y == h + 2, "one under another, 2 apart")
+        assert(plan.caption and plan.caption.y == c[3].y + h and c[4].y == plan.caption.y + 20, "At the bank between them")
+        assert(c[4].y == c[5].y and c[4].x == 12 and c[5].x + c[5].width == 268 and c[4].x + c[4].width < c[5].x,
+            "the runs side by side inside the frame")
+        assert(c[4].y + h <= 200 - 12, "all of it inside the box")
+        plan = BB_NS.PackRows(280, 420, 5, 3)
+        assert(plan.rowH == 34 and plan.cells[1].y > 38, "a tall box: rows at their largest, the block in the middle")
+        assert(plan.cells[4].y + 34 <= 420 - 12)
+        plan = BB_NS.PackRows(280, 120, 5, 3)
+        assert(plan.rowH == 24, "a short box: rows at their least")
+        plan = BB_NS.PackRows(280, 200, 3, 3)
+        assert(#plan.cells == 3 and plan.caption == nil, "no runs: no caption")
+        plan = BB_NS.PackRows(50, 200, 5, 3)
+        assert(plan.cells[1].width >= 40, "a narrow box keeps something to draw")
 
         -- the boxes: the picker's has the border only; the middle's shadows hang from its top edge
         local function up(fn, wanted)
@@ -10105,9 +10113,9 @@ def main():
         CreateFrame = oldCreate
         assert(b.label.calls.SetText[1] == "Dungeons & Raids", "its name is on it, always")
         b:Look(true, true, false)
-        assert(b.badge.calls.SetShown[1] == true, "marked: the check badge")
+        assert(b.badge.calls.SetShown[1] == true and b.glow.calls.SetShown[1] == true, "marked: the gold glow and the check")
         b:Look(false, true, false)
-        assert(b.badge.calls.SetShown[1] == false, "not marked: no badge")
+        assert(b.badge.calls.SetShown[1] == false and b.glow.calls.SetShown[1] == false, "not marked: no glow, no check")
         b:Look(true, true, false)
         assert(b.calls.SetChecked[1] == true and b.label.calls.SetTextColor[1] == 1 and b.label.calls.SetTextColor[2] == 0.82,
             "marked: lit, its name gold")

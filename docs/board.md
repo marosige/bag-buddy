@@ -31,8 +31,13 @@ feedback on the picker (2026-12-18): a status with the steps (like a quest log, 
 element than two plain columns; Sending with no list should open its tab instead of lighting up (every
 pack option when its lists are completely empty); a click that changes nothing should say the bags are
 already set. Done: the status with Calculating / Move items (n/total) / Sort your bags / Sort the bank (done / going on / left), a fix for the status jumping between stages, and a fix for the quest-log stop (see below), Done / Already set / Stopped, the tab opening, the tooltip.
-Done: the options are tiles under a "Pack Bags for" band (waiting for the owner's look). Open: whether the tiles please the owner, a lasting "already right" mark (only a
-flash after a click now). Open owner questions for AFK 17 from before: (a) a hand-reordered stack as
+Done since: the options' look went through tiles, a bottom bar and flat rows under a gold ribbon (all
+dropped by the owner); now a Packing tab under the kinds (the game's broom, untinted; it is Home and
+closes an open kind) with a dialog-framed "Pack your bags for" box beside it, rows like equipment sets,
+the packed one in the quest log's gold glow (waiting for the owner's look). The "Re-add default
+packages" button is out for now (lists task, backlog). The bank's page tab shows only with more than
+one page. Open: whether the box pleases the owner, a lasting "already right" mark (only a flash after a
+click now). Open owner questions for AFK 17 from before: (a) a hand-reordered stack as
 a mess? (b) a changed Carry list or rule clears the mark? (c) Selling stays marked after everything is
 sold? Then merge `fix/pack-options` into `main` only after the owner's approval in the game.
 

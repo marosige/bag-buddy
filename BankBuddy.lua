@@ -29,7 +29,6 @@ local EXTRA = BAGS_W + POCKETS_W
 local TOP, BOTTOM = 32, 116      -- the bags' area: under the character, above the bag slots
 -- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker's box,
 -- bottom right, under the pockets (0.1.421: five options with their names, two columns)
-local PACK_H = 112   -- (owner, 2026-12-18: the rows, under the Packing header)
 local SLOT_LINE = 87             -- the bag slots' line from the bottom (the bank's own: 115 x 0.75)
 local BAR = 28                   -- the bottom bar (money)
 
@@ -281,82 +280,63 @@ local SELL = { key = "sell", label = "Selling", icon = "Interface\\Icons\\INV_Mi
 -- (owner, 0.1.276) what you send waits in the bank; this takes it out
 local MAIL = { key = "mail", label = "Sending", icon = "Interface\\Icons\\INV_Letter_15", color = { 1, 0.45, 0.7 } }
 local RUNS = { sell = SELL, mail = MAIL }
--- (owner, 2026-12-18: "the main step of the addon: it must not look like Windows 98"; "rows with the names whole", on the
--- Home screen under the kinds) five rows, each the picture, its whole name and its kind's colour as a bar on its left (the
--- loadouts the Carry teal, Selling the Sell gold, Sending the Send rose, as the kinds' tabs); the one your bags were packed
--- for is lit gold with a check and "Packed" at its right end
-local ROW_H, ICON = 22, 16
-local TILE_TOP = 4                     -- (under the Packing header)
-local ROW_GAP, GROUP_GAP, MARGIN = 3, 8, 8
+-- (owner, 2026-12-18: "the main step of the addon: it must not look like Windows 98"; tiles, a bottom bar and flat
+-- rows under a ribbon were tried and dropped: "the kinds' ribbons are good, here something else is needed") a box of
+-- its own in the language of Settings' mode choice, the other choice everything depends on: the game's Dialog frame
+-- on its dark background, "Pack your bags for" over a thin gold line, then the options as rows like the game's
+-- equipment sets: the picture in a slot, the whole name; the one your bags were packed for wears the quest log's gold
+-- glow, a gold name and a check. The loadouts, then "At the bank" between two lines, then Selling and Sending.
+local BOX_PAD = 12                     -- (inside the Dialog frame's border)
+local TITLE_H = 38                     -- (the title and its line)
+local CAPTION_H = 20                   -- ("At the bank" between the loadouts and the runs)
+local ROW_MIN, ROW_MAX, ROW_GAP = 24, 34, 2
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
-local LOADOUT_COLOR = { 0.2, 0.85, 0.8 }
-
--- the glows of a tile are drawn on its picture
-local function OnIcon(b, tex, size)
-    if not tex then return end
-    tex:ClearAllPoints()
-    tex:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
-    tex:SetSize(size, size)
-end
-
-local function Edges(b)
-    b.edges = {}
-    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-        { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-        local t = b:CreateTexture(nil, "BORDER")
-        t:SetPoint(e[1], b, e[1], 0, 0)
-        t:SetPoint(e[2], b, e[2], 0, 0)
-        if e[3] then t:SetHeight(1) else t:SetWidth(1) end
-        table.insert(b.edges, t)
-    end
-    function b:SetEdge(r, g, bl, a)
-        for _, t in ipairs(self.edges) do t:SetColorTexture(r, g, bl, a) end
-    end
-end
 
 local function Option(l)
     local b = CreateFrame("CheckButton", nil, packArea)
-    b:SetSize(120, ROW_H)   -- (LayoutPack gives it its place and width)
-    local color = l.color or LOADOUT_COLOR
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints(b)
-    Edges(b)
-    -- the kind's colour as a bar on its left edge
-    b.accent = b:CreateTexture(nil, "ARTWORK")
-    b.accent:SetWidth(3)
-    b.accent:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
-    b.accent:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 1, 1)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetSize(ICON, ICON)
-    b.icon:SetPoint("LEFT", b, "LEFT", 9, 0)
-    b.icon:SetTexture(l.icon)
-    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    -- the hover: a light over the whole row
+    b:SetSize(120, ROW_MIN)   -- (LayoutPack gives it its place and size)
+    -- the packed one's glow: the quest log's, as on Settings' mode choice
+    b.glow = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+    b.glow:SetAllPoints(b)
+    b.glow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    b.glow:SetBlendMode("ADD")
+    b.glow:SetVertexColor(1, 0.75, 0.25)
+    b.glow:Hide()
+    -- the hover: a faint light over the whole row
     b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
     local hover = b:GetHighlightTexture()
     if hover then
         hover:SetAllPoints(b)
-        hover:SetVertexColor(1, 1, 1, 0.10)
+        hover:SetVertexColor(1, 1, 1, 0.06)
     end
-    -- the state at the right end, for the one your bags are packed for
-    b.state = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.state:SetPoint("RIGHT", b, "RIGHT", -8, 0)
-    b.state:SetText("Packed")
-    b.state:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-    b.state:Hide()
-    -- its name, always there: a click does the pack, so it must be read before it
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.label:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
-    b.label:SetPoint("RIGHT", b.state, "LEFT", -4, 0)
+    -- the picture in a slot, as an equipment set's
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("LEFT", b, "LEFT", 6, 0)
+    b.icon:SetTexture(l.icon)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.slot = b:CreateTexture(nil, "OVERLAY")
+    b.slot:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
+    b.slot:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+    -- the mark of the one your bags are packed for
+    b.badge = b:CreateTexture(nil, "OVERLAY")
+    b.badge:SetSize(14, 14)
+    b.badge:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+    b.badge:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    b.badge:Hide()
+    -- its name, always there and whole: a click does the pack, so it must be read before it
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("LEFT", b.icon, "RIGHT", 9, 0)
+    b.label:SetPoint("RIGHT", b.badge, "LEFT", -4, 0)
     b.label:SetJustifyH("LEFT")
     b.label:SetWordWrap(false)
     b.label:SetText(l.label)
-    -- the mark of the one your bags are packed for
-    b.badge = b:CreateTexture(nil, "OVERLAY")
-    b.badge:SetSize(11, 11)
-    b.badge:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 4, -3)
-    b.badge:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-    b.badge:Hide()
+    -- the picture follows the row's height
+    function b:Size(h)
+        local icon = math.max(16, h - 8)
+        self.icon:SetSize(icon, icon)
+        self.slot:SetSize(icon * 64 / 36, icon * 64 / 36)
+    end
+    b:Size(ROW_MIN)
     b:SetScript("OnClick", function()
         ns.PackFor(l.key)
         ns.RefreshBankBuddyTop()   -- (a click flips the check by itself: the mark is not the click's to set)
@@ -392,24 +372,12 @@ local function Option(l)
         local dim = not usable and not marked
         self.icon:SetDesaturated(dim)
         self.icon:SetAlpha(dim and 0.5 or 1)
+        self.slot:SetAlpha(dim and 0.5 or 1)
         self:SetAlpha(busy and 0.6 or 1)
         local c = (marked and GOLD) or (not usable and GREY) or WHITE
         self.label:SetTextColor(c[1], c[2], c[3])
         self.badge:SetShown(marked and true or false)
-        self.state:SetShown(marked and true or false)
-        if marked then
-            self.bg:SetColorTexture(0.17, 0.13, 0.04, 0.95)
-            self:SetEdge(GOLD[1], GOLD[2], GOLD[3], 0.95)
-            self.accent:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
-        elseif not usable then
-            self.bg:SetColorTexture(0.05, 0.05, 0.05, 0.8)
-            self:SetEdge(0.35, 0.35, 0.35, 0.5)
-            self.accent:SetColorTexture(color[1], color[2], color[3], 0.3)
-        else
-            self.bg:SetColorTexture(0.07, 0.065, 0.06, 0.9)
-            self:SetEdge(color[1], color[2], color[3], 0.5)
-            self.accent:SetColorTexture(color[1], color[2], color[3], 0.9)
-        end
+        self.glow:SetShown(marked and true or false)
     end
     b.key = l.key
     return b
@@ -456,7 +424,7 @@ local function BuildStatus()
     s:SetAllPoints(packArea)
     s:Hide()
     s.title = s:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    s.title:SetPoint("TOPLEFT", s, "TOPLEFT", 14, -14)
+    s.title:SetPoint("BOTTOMLEFT", s, "LEFT", 18, 6)   -- (the status sits in the middle of the box, whatever its height)
     s.title:SetWidth(124)
     s.title:SetJustifyH("LEFT")
     s.sub = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -469,12 +437,11 @@ local function BuildStatus()
         local row = {}
         row.icon = s:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(STEP_ICON_SIZE, STEP_ICON_SIZE)
-        -- (the rows in the middle of the box: its height less the rows' own)
-        local top = math.max(4, math.floor((PACK_H - MAX_STEPS * STEP_ROW) / 2))
-        row.icon:SetPoint("TOPLEFT", s, "TOPLEFT", 148, -(top + (i - 1) * STEP_ROW))
+        -- (the rows in the middle of the box)
+        row.icon:SetPoint("LEFT", s, "LEFT", 150, (MAX_STEPS - 1) * STEP_ROW / 2 - (i - 1) * STEP_ROW)
         row.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.text:SetPoint("LEFT", row.icon, "RIGHT", 5, 0)
-        row.text:SetPoint("RIGHT", s, "RIGHT", -6, 0)
+        row.text:SetPoint("RIGHT", s, "RIGHT", -BOX_PAD, 0)
         row.text:SetJustifyH("LEFT")
         row.text:SetWordWrap(false)
         s.rows[i] = row
@@ -503,10 +470,9 @@ local function ShowSteps(steps)
 end
 
 local function ShowOptions(on)
-    for _, k in ipairs({ "divider" }) do
-        if packArea[k] then
-            packArea[k]:SetShown(on and (k ~= "divider" or packArea.dividerWanted ~= false))
-        end
+    packArea.optionsShown = on
+    for _, k in ipairs({ "title", "titleLine", "caption", "captionLeft", "captionRight" }) do
+        if packArea[k] then packArea[k]:SetShown(on and (packArea.captionWanted ~= false or not k:find("^caption"))) end
     end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
 end
@@ -571,67 +537,107 @@ function ns.RefreshBankBuddyTop()
     UpdateStatus(0)
 end
 
--- pure: the rows in a box w wide: the loadouts (split: how many) one under another, the full width, a gap, then the runs
--- side by side (two) or one under another; each cell = { x, y, width } with y from the top of the rows' area.
--- Returns also the height of it all.
-function ns.PackRows(w, count, split)
+-- pure: the rows in a box w x h: under the title the loadouts (split: how many) one under another, the full width; then,
+-- after "At the bank", the runs side by side (two) or one under another. The rows share the room, each ROW_MIN to
+-- ROW_MAX high, the block in the middle of what is left under the title. cells[i] = { x, y, width } with y from the
+-- box's top; also rowH, caption = { y } (nil with no runs) and height (the block's).
+function ns.PackRows(w, h, count, split)
     split = math.max(0, math.min(split or count, count))
-    local inner = math.max(40, w - 2 * MARGIN)
-    local cells, y = {}, 0
-    for i = 1, split do
-        cells[i] = { x = MARGIN, y = y, width = inner }
-        y = y + ROW_H + ROW_GAP
-    end
     local runs = count - split
+    local inner = math.max(40, w - 2 * BOX_PAD)
+    local lines = split + ((runs == 2) and 1 or runs)
+    local caption = (runs > 0 and split > 0) and CAPTION_H or 0
+    local room = h - TITLE_H - BOX_PAD - caption - math.max(0, lines - 1 - (caption > 0 and 1 or 0)) * ROW_GAP
+    local rowH = math.max(ROW_MIN, math.min(ROW_MAX, math.floor(room / math.max(lines, 1))))
+    local block = lines * rowH + math.max(0, lines - 1 - (caption > 0 and 1 or 0)) * ROW_GAP + caption
+    local y = TITLE_H + math.max(0, math.floor((h - TITLE_H - BOX_PAD - block) / 2))
+    local cells = {}
+    for i = 1, split do
+        cells[i] = { x = BOX_PAD, y = y, width = inner }
+        y = y + rowH + ROW_GAP
+    end
+    local captionAt
     if runs > 0 then
-        y = y - ROW_GAP + GROUP_GAP
+        if split > 0 then
+            y = y - ROW_GAP
+            captionAt = { y = y }
+            y = y + caption
+        end
         if runs == 2 then
             local half = math.floor((inner - ROW_GAP) / 2)
-            cells[split + 1] = { x = MARGIN, y = y, width = half }
-            cells[split + 2] = { x = MARGIN + half + ROW_GAP, y = y, width = inner - half - ROW_GAP }
-            y = y + ROW_H + ROW_GAP
+            cells[split + 1] = { x = BOX_PAD, y = y, width = half }
+            cells[split + 2] = { x = BOX_PAD + half + ROW_GAP, y = y, width = inner - half - ROW_GAP }
         else
             for i = split + 1, count do
-                cells[i] = { x = MARGIN, y = y, width = inner }
-                y = y + ROW_H + ROW_GAP
+                cells[i] = { x = BOX_PAD, y = y, width = inner }
+                y = y + rowH + ROW_GAP
             end
         end
     end
-    return { cells = cells, height = y - ROW_GAP, divider = runs > 0 and split > 0 and { y = (split * (ROW_H + ROW_GAP) - ROW_GAP) + GROUP_GAP / 2 } or nil }
+    return { cells = cells, rowH = rowH, caption = captionAt, height = block }
 end
 
 local function LayoutPack()
-    local w = tonumber((packArea:GetWidth())) or 0
-    if w < 100 then return end
-    local plan = ns.PackRows(w, #loadouts, #ns.LOADOUTS)
+    local w, h = tonumber((packArea:GetWidth())) or 0, tonumber((packArea:GetHeight())) or 0
+    if w < 100 or h < 60 then return end
+    local plan = ns.PackRows(w, h, #loadouts, #ns.LOADOUTS)
     for i, b in ipairs(loadouts) do
         local cell = plan.cells[i]
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", cell.x, -(TILE_TOP + cell.y))
-        b:SetSize(cell.width, ROW_H)
+        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", cell.x, -cell.y)
+        b:SetSize(cell.width, plan.rowH)
+        b:Size(plan.rowH)
     end
-    -- a thin line between the loadouts and the runs
-    local divider = packArea.divider
-    if divider and plan.divider then
-        divider:ClearAllPoints()
-        divider:SetPoint("TOPLEFT", packArea, "TOPLEFT", MARGIN, -(TILE_TOP + plan.divider.y))
-        divider:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -MARGIN, -(TILE_TOP + plan.divider.y))
-        divider:SetHeight(1)
-        packArea.dividerWanted = true
-    else
-        packArea.dividerWanted = false
+    -- "At the bank" between two thin lines
+    local caption = packArea.caption
+    packArea.captionWanted = plan.caption ~= nil
+    if caption and plan.caption then
+        caption:ClearAllPoints()
+        caption:SetPoint("CENTER", packArea, "TOP", 0, -(plan.caption.y + CAPTION_H / 2))
+        packArea.captionLeft:ClearAllPoints()
+        packArea.captionLeft:SetPoint("LEFT", packArea, "TOPLEFT", BOX_PAD + 4, -(plan.caption.y + CAPTION_H / 2))
+        packArea.captionLeft:SetPoint("RIGHT", caption, "LEFT", -8, 0)
+        packArea.captionRight:ClearAllPoints()
+        packArea.captionRight:SetPoint("LEFT", caption, "RIGHT", 8, 0)
+        packArea.captionRight:SetPoint("RIGHT", packArea, "TOPRIGHT", -(BOX_PAD + 4), -(plan.caption.y + CAPTION_H / 2))
     end
-    if packArea.optionsShown ~= false and divider then divider:SetShown(packArea.dividerWanted) end
+    if packArea.optionsShown ~= false then ShowOptions(true) end
+end
+
+-- the box: the game's Dialog frame on its dark background, the title over a thin gold line
+local function Box()
+    local bg = packArea:CreateTexture(nil, "BACKGROUND")
+    bg:SetPoint("TOPLEFT", 4, -4)
+    bg:SetPoint("BOTTOMRIGHT", -4, 4)
+    bg:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background-Dark")
+    if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
+        pcall(NineSliceUtil.ApplyLayoutByName, packArea, "Dialog")
+    end
+    packArea.title = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    packArea.title:SetPoint("TOP", packArea, "TOP", 0, -14)
+    packArea.title:SetText("Pack your bags for")
+    packArea.titleLine = packArea:CreateTexture(nil, "ARTWORK")
+    packArea.titleLine:SetHeight(1)
+    packArea.titleLine:SetPoint("TOPLEFT", packArea, "TOPLEFT", BOX_PAD + 4, -(TITLE_H - 6))
+    packArea.titleLine:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -(BOX_PAD + 4), -(TITLE_H - 6))
+    packArea.titleLine:SetColorTexture(1, 0.82, 0, 0.35)
+    packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    packArea.caption:SetText("At the bank")
+    for _, k in ipairs({ "captionLeft", "captionRight" }) do
+        local line = packArea:CreateTexture(nil, "ARTWORK")
+        line:SetHeight(1)
+        line:SetColorTexture(1, 1, 1, 0.12)
+        packArea[k] = line
+    end
 end
 
 local function Picker()
+    Box()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Option(l) end
     table.insert(loadouts, Option(SELL))
     table.insert(loadouts, Option(MAIL))
     -- (they dim while a packing or a sort runs: nothing starts on top of it)
     ns.On("inventoryAction", function() ns.RefreshBankBuddyTop() end)
-    packArea.divider = packArea:CreateTexture(nil, "ARTWORK")
-    packArea.divider:SetColorTexture(1, 1, 1, 0.12)
     status = BuildStatus()
     packArea:SetScript("OnUpdate", function(_, elapsed)
         UpdateStatus(elapsed)
@@ -1118,16 +1124,21 @@ local function Create()
     p.footer:ClearAllPoints()
     p.footer:SetPoint("BOTTOMLEFT", 6, BAR + 7)
     p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + 7)
-    -- the pack options (owner, 2026-12-18): the rows under the Packing header, on the Home screen only
+    -- the pack options (owner, 2026-12-18): a box from the Packing tab's top down to the column's foot, from the
+    -- list's left edge to the tab, on the Home screen only (placed once the pockets have made the tab)
     packArea = CreateFrame("Frame", nil, p)
-    packArea:SetHeight(PACK_H)
+    packArea:SetFrameLevel(p:GetFrameLevel() + 20)
     Picker()
     -- (owner, 2026-12-18: "the Home screen: the kinds on top, the pack list right under them; a kind open (edit) has the
     -- whole column, the pack list gone; the tab again and it is Home again") the pockets tell which is showing
-    p.onKind = function(kind) packArea:SetShown(kind == nil) end
+    p.onKind = function(kind) packArea:SetShown(kind == nil and p.packTab ~= nil) end
     ns.PocketPanel(p, true, bank)
-    packArea:SetPoint("TOPLEFT", p.packRow, "BOTTOMLEFT", 0, -4)
-    packArea:SetPoint("TOPRIGHT", p.packRow, "BOTTOMRIGHT", 0, -4)
+    if p.packTab then
+        packArea:SetPoint("TOPRIGHT", p.packTab, "TOPLEFT", 2, 0)
+        packArea:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, BAR + 2)
+    else
+        packArea:Hide()
+    end
     ns.HookPockets()
     f.pockets = p
     -- (the open kind's items get a border, PocketTab.lua; none once the bank closes)

@@ -1198,9 +1198,10 @@ local function Ribbon(frame, c)
 end
 
 -- (owner, 2026-12-18) the Packing tab under the kinds, after a gap: where Bank Buddy's pack options live. It is Home:
--- no kind open. Its colour is gold, its picture a bag.
-local PACK_ENTRY = { key = "pack", home = true, label = "Packing", color = { 1, 0.82, 0.2 },
-    icon = "Interface\\Icons\\INV_Misc_Bag_08",
+-- no kind open. Its picture is the game's own bag-sorting broom (owner: "not the Carry one, and not always yellow
+-- around it"): the tab keeps the game's own look, lit only while it is the open one.
+local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags-button-autosort-up",
+    icon = "Interface\\Icons\\INV_Pet_Broom",
     about = "Pack your bags for what you are about to do. Press a kind's tab again to come back here." }
 local PACK_GAP = 16
 -- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
@@ -1245,24 +1246,6 @@ local function KindRow(window, entry)
         Refresh(window)
     end)
     row.entry = entry
-    return row
-end
-
--- the pack options' header, level with the Packing tab: the same ribbon, in gold (owner, 2026-12-18: "a flag fade of
--- its own colour; the text Pack your bags for, under it the list")
-local function PackRow(window)
-    local row = ns.UI.Row(window, 50)
-    row:SetFrameLevel(window:GetFrameLevel() + 20)
-    Ribbon(row, PACK_ENTRY.color)
-    row.name = ns.UI.Text(row, "GameFontNormalLarge")
-    row.name:SetPoint("TOPLEFT", 10, -7)
-    row.name:SetText("Pack your bags for")
-    row.about = ns.UI.Text(row, "GameFontHighlightSmall")
-    row.about:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-    row.about:SetWordWrap(true)
-    row.about:SetText("Click one: your bags are packed for it at once.")
-    if row.EnableMouse then row:EnableMouse(false) end
-    row:Hide()
     return row
 end
 
@@ -1404,10 +1387,6 @@ local function Launcher(window)
     window.drops:HideFrom(1)
     window.recips:HideFrom(1)
     ReAdd(window, last, frames)
-    -- the pack options' header beside the Packing tab
-    if window.packRow and window.tabsOn and window.packTab then
-        Beside(window, window.packRow, window.packTab, width)
-    end
     ns.UI.Stack(window.content, frames)
 end
 
@@ -1463,7 +1442,6 @@ Refresh = function(window)
     if not kind then return Launcher(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.reAdd then window.reAdd:Hide() end
-    if window.packRow then window.packRow:Hide() end
     window.intro.eye:Show()
     window.intro.eye:Paint()
     local k = ns.POCKET_KIND[kind]
@@ -1609,8 +1587,12 @@ local function SideTab(f, parent, entry)
         -- colour (the game's art, tinted), and the selected glow in it
         tab.Icon:SetSize(30, 30)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        if entry.icon then tab.Icon:SetTexture(entry.icon) else ns.SetPocketIcon(tab.Icon, kind, true) end
-        local k = entry.home and entry or ns.POCKET_KIND[kind]
+        if entry.home then
+            if not (entry.atlas and ns.SetAtlas(tab.Icon, entry.atlas)) then tab.Icon:SetTexture(entry.icon) end
+        else
+            ns.SetPocketIcon(tab.Icon, kind, true)
+        end
+        local k = (not entry.home) and ns.POCKET_KIND[kind] or nil
         local black = tab:CreateTexture(nil, "BORDER")
         if tab.Mask and black.AddMaskTexture then
             black:SetAllPoints(tab.Mask)
@@ -1620,12 +1602,12 @@ local function SideTab(f, parent, entry)
             black:SetPoint("BOTTOMRIGHT", -5, 5)
         end
         black:SetColorTexture(0, 0, 0, 0.9)
-        local c = k.color
-        if tab.Background then
+        local c = k and k.color
+        if c and tab.Background then
             if tab.Background.SetDesaturated then tab.Background:SetDesaturated(true) end
             tab.Background:SetVertexColor(math.min(1, c[1] * 1.15), math.min(1, c[2] * 1.15), math.min(1, c[3] * 1.15))
         end
-        for _, glow in ipairs({ tab.SelectedTexture, tab.TabGlow }) do
+        for _, glow in ipairs(c and { tab.SelectedTexture, tab.TabGlow } or {}) do
             if glow.SetDesaturated then glow:SetDesaturated(true) end
             glow:SetVertexColor(math.min(1, c[1] * 1.2), math.min(1, c[2] * 1.2), math.min(1, c[3] * 1.2))
         end
@@ -1639,8 +1621,8 @@ local function SideTab(f, parent, entry)
     else
         tab = CreateFrame("Button", nil, parent)
         tab:SetSize(34, 34)
-        tab:SetNormalTexture(entry.icon or ns.PocketIcon(kind))
-        if not entry.icon then ns.SetPocketIcon(tab:GetNormalTexture(), kind) end
+        tab:SetNormalTexture(entry.home and entry.icon or ns.PocketIcon(kind))
+        if not entry.home then ns.SetPocketIcon(tab:GetNormalTexture(), kind) end
         tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         tab:SetScript("OnClick", function()
             f.kind = (not entry.home and f.kind ~= kind) and kind or nil
@@ -1713,8 +1695,6 @@ function ns.PocketPanel(f, narrow, tabsOn)
         f.packTab = pack
         above = pack
         pack:Paint()
-        f.packRow = PackRow(f)
-        f.packRow:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)   -- (the launcher puts it beside the tab)
     end
     f.lastTab = above
     f.intro = Intro(f.content)
