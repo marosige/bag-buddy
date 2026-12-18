@@ -75,6 +75,7 @@ AFK mode is the exception, only when the owner says they are away:
 - Branch and folder names are neutral and say what the topic is: no employer, brand, abbreviation or account-derived name. If an automatic name has one, rename it before the first commit; if that cannot be done safely, stop and say so.
 - The app's active work folder and other work stay where they are: never move, reset or overwrite them. A work folder stays outside the game's `Interface/AddOns` folder, which the game scans.
 - Never push, and never force push, in AFK mode or for a rename: only when the owner asks, to a known target branch checked first.
+- Mac power: while AFK work runs, the display is off but the machine stays awake (it must not sleep, or the work stops). The keep-awake lasts until the assigned work is finished and its final report has been delivered; then it is released and the machine may sleep. Sleep is never forced while another application still has a task in progress: nothing another app is doing is cut off by it.
 - Each finished topic goes on the owner's review list, `docs/before-release.md` "7. After an AFK session", in the same commit: branch, version, what changed, the concrete in-game test, status.
 - On return the owner reviews it all: the results are shown and tested one at a time, never in parallel. A topic is merged into `main` only after the owner approves it in the game; only then the next one is shown. A topic that is not approved stays on its branch and the owner's remarks become its next steps.
 
