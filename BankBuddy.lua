@@ -415,32 +415,37 @@ local STEP_ICON = { done = "Interface\\RaidFrame\\ReadyCheck-Ready", active = "I
     pending = "Interface\\Buttons\\UI-CheckBox-Up" }
 local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending = { 0.8, 0.8, 0.8 } }
 local MAX_STEPS = 4
-local STEP_ROW, STEP_ICON_SIZE = 20, 16
+local STEP_ROW, STEP_ICON_SIZE = 24, 16
 
--- (owner, 2026-12-18: no bar, the n/total on the first step is enough) left: what it is doing; right: the steps like a quest log,
--- done (check, grey), going on (arrow, yellow), left (clock, light grey)
+-- (owner, 2026-12-18: no bar, the n/total on the first step is enough; "the status filled the whole tall box: the title on
+-- top, under it what it is, then the full-width list") the title as the box's own, a thin gold line under it, the words
+-- under that, then the steps one under another across the box, each done (green check, grey), in progress (arrow, yellow)
+-- or to do (empty box)
 local function BuildStatus()
     local s = CreateFrame("Button", nil, packArea)
     s:SetAllPoints(packArea)
     s:Hide()
-    s.title = s:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    s.title:SetPoint("BOTTOMLEFT", s, "LEFT", 18, 6)   -- (the status sits in the middle of the box, whatever its height)
-    s.title:SetWidth(124)
-    s.title:SetJustifyH("LEFT")
-    s.sub = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    s.sub:SetPoint("TOPLEFT", s.title, "BOTTOMLEFT", 0, -8)
-    s.sub:SetWidth(124)
-    s.sub:SetJustifyH("LEFT")
+    s.title = s:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    s.title:SetPoint("TOP", s, "TOP", 0, -14)
+    s.line = s:CreateTexture(nil, "ARTWORK")
+    s.line:SetHeight(1)
+    s.line:SetPoint("TOPLEFT", s, "TOPLEFT", BOX_PAD + 4, -(TITLE_H - 6))
+    s.line:SetPoint("TOPRIGHT", s, "TOPRIGHT", -(BOX_PAD + 4), -(TITLE_H - 6))
+    s.line:SetColorTexture(1, 0.82, 0, 0.35)
+    s.sub = s:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    s.sub:SetPoint("TOP", s, "TOP", 0, -(TITLE_H + 2))
+    s.sub:SetPoint("LEFT", s, "LEFT", BOX_PAD, 0)
+    s.sub:SetPoint("RIGHT", s, "RIGHT", -BOX_PAD, 0)
+    s.sub:SetJustifyH("CENTER")
     s.sub:SetTextColor(0.7, 0.7, 0.7)
     s.rows = {}
     for i = 1, MAX_STEPS do
         local row = {}
         row.icon = s:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(STEP_ICON_SIZE, STEP_ICON_SIZE)
-        -- (the rows in the middle of the box)
-        row.icon:SetPoint("LEFT", s, "LEFT", 150, (MAX_STEPS - 1) * STEP_ROW / 2 - (i - 1) * STEP_ROW)
-        row.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.text:SetPoint("LEFT", row.icon, "RIGHT", 5, 0)
+        row.icon:SetPoint("TOPLEFT", s, "TOPLEFT", BOX_PAD + 8, -(TITLE_H + 28 + (i - 1) * STEP_ROW))
+        row.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.text:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
         row.text:SetPoint("RIGHT", s, "RIGHT", -BOX_PAD, 0)
         row.text:SetJustifyH("LEFT")
         row.text:SetWordWrap(false)
