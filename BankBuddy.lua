@@ -284,14 +284,15 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- and a Dialog-framed list were tried and dropped; "the feel of the talent tree: you choose the direction, not a copy,
 -- only inspiration and a few design elements") a panel in the talent window's mood: a dark panel with a thin bronze
 -- edge and a tint at its top, the title left with a gold line that fades to the right, and the options as talent
--- nodes: a big square picture on black, the name under it; the one your bags were packed for wears the gold rim and
+-- nodes: a square picture on black, the name under it; the one your bags were packed for wears the gold rim and
 -- glow of a chosen talent and a small black box with a check at its corner; one that can be picked is lit, one that
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
 local TITLE_H = 44                     -- (the title and its line)
 local CAPTION_H = 22                   -- ("At the bank" between the loadouts and the runs)
-local NODE_PAD, ROW_GAP = 6, 4         -- (the air round a node, between two rows)
-local ICON_MIN, ICON_MAX = 30, 42
+local NODE_PAD, LABEL_H = 4, 30       -- (the air round a node, the name under its picture: two lines)
+local LINK_H = 22                      -- (the arrow between two nodes of a column)
+local ICON_MIN, ICON_MAX = 34, 42
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 local RIM_LIT, RIM_DARK = { 0.62, 0.62, 0.64 }, { 0.22, 0.22, 0.24 }
 -- the talent window's own node frames, one for each state (a plain rim in four lines where the client lacks them)
@@ -344,24 +345,26 @@ local function Option(l)
     b.badgeBack = b:CreateTexture(nil, "OVERLAY", nil, 3)
     b.badgeBack:SetColorTexture(0, 0, 0, 0.95)
     b.badgeBack:SetSize(14, 14)
-    b.badgeBack:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -4, 4)
+    b.badgeBack:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -5, 5)
     b.badgeBack:Hide()
     b.badge = b:CreateTexture(nil, "OVERLAY", nil, 4)
     b.badge:SetSize(11, 11)
     b.badge:SetPoint("CENTER", b.badgeBack, "CENTER", 0, 0)
     b.badge:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
     b.badge:Hide()
-    -- its name to the right of the picture, large, always there and whole: a click does the pack, so it must be read before it
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    b.label:SetPoint("LEFT", b.icon, "RIGHT", 14, 0)
-    b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-    b.label:SetJustifyH("LEFT")
-    b.label:SetWordWrap(false)
+    -- its name under the picture, whole (two lines where it must): a click does the pack, so it must be read before it
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("TOP", b.icon, "BOTTOM", 0, -5)
+    b.label:SetPoint("LEFT", b, "LEFT", 2, 0)
+    b.label:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+    b.label:SetJustifyH("CENTER")
+    b.label:SetWordWrap(true)
+    b.label:SetMaxLines(2)
     b.label:SetText(l.label)
     -- the picture's size follows the room (LayoutPack)
     function b:Size(icon)
         self.icon:ClearAllPoints()
-        self.icon:SetPoint("LEFT", self, "LEFT", 12, 0)
+        self.icon:SetPoint("TOP", self, "TOP", 0, -NODE_PAD - 3)
         self.icon:SetSize(icon, icon)
     end
     b:Size(ICON_MIN)
@@ -549,10 +552,11 @@ local function ShowOptions(on)
     -- (owner, 2026-12-18) with no bank open the options only sort your bags
     if on and packArea.title then packArea.title:SetText(ns.BankOpen() and "Pack your bags for" or "Sort your bags for") end
     if on then SetPackLook(ns.BankOpen()) end
-    for _, k in ipairs({ "title", "titleLine", "medal", "medalRing", "caption", "captionLeft", "captionRight" }) do
+    for _, k in ipairs({ "title", "titleLine", "medal", "medalRing", "caption" }) do
         if packArea[k] then packArea[k]:SetShown(on and (packArea.captionWanted ~= false or not k:find("^caption"))) end
     end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
+    for _, link in ipairs(packArea.links or {}) do link.line:SetShown(on); link.head:SetShown(on) end
 end
 
 -- called on every refresh and every tenth of a second while the picker shows
@@ -601,6 +605,7 @@ local function UpdateStatus(elapsed)
 end
 ns.UpdatePackStatus = UpdateStatus
 
+local PaintLinks   -- (below, where the arrows are laid out)
 function ns.RefreshBankBuddyTop()
     if not frame then return end
     -- (owner, 0.1.370) away from the bank only your bags can be sorted: the runs take items out of the bank
@@ -613,49 +618,56 @@ function ns.RefreshBankBuddyTop()
         b:SetEnabled(usable and not busy)
         b:Look(b.key == packed, usable, busy)
     end
+    PaintLinks()
     UpdateStatus(0)
 end
 
--- pure: the nodes in a panel w x h: under the title the loadouts one under another, the full width (split: how many),
--- then, after "At the bank", the runs side by side. A node is a row: the picture at its left, the name to the right;
+-- the mini talent tree (owner, 2026-12-18: "top left Questing, an arrow down to raiding; in the middle Crafting, nothing
+-- under it; the right column Sending, an arrow down to Selling"): where each option stands, { column, row }, and the
+-- arrows between two of them
+local PACK_GRID = { quest = { 1, 1 }, raid = { 1, 2 }, craft = { 2, 1 }, mail = { 3, 1 }, sell = { 3, 2 } }
+local PACK_LINKS = { { "quest", "raid" }, { "mail", "sell" } }
+
+-- pure: the nodes in a panel w x h for the options `keys` (in PACK_GRID's places): three columns, two rows, the
+-- picture of each at the top of its cell with its name under it; the right column's caption "At the bank" over it;
 -- the pictures share the room, ICON_MIN to ICON_MAX, the block in the middle of what is left under the title.
--- cells[i] = { x, y, width, height } with y from the panel's top; also icon, caption = { y } (nil with no runs or no
--- loadouts), height.
-function ns.PackRows(w, h, count, split)
-    split = math.max(0, math.min(split or count, count))
-    local runs = count - split
-    local inner = math.max(40, w - 2 * BOX_PAD)
-    local rows = split + (runs > 0 and 1 or 0)
-    local caption = (split > 0 and runs > 0) and CAPTION_H or 0
-    local avail = h - TITLE_H - BOX_PAD - caption
-    local icon = math.floor((avail - math.max(0, rows - 1) * ROW_GAP) / math.max(rows, 1)) - 2 * NODE_PAD
+-- cells[i] = { x, y, width, height } with y from the panel's top; also icon, links = { { x, y, y2, from, to } } (the
+-- arrow's x and its top and bottom), caption = { x, y } (nil when the bank's column is not there), height.
+function ns.PackRows(w, h, keys)
+    local inner = math.max(60, w - 2 * BOX_PAD)
+    local cw = math.floor(inner / 3)
+    local avail = h - TITLE_H - BOX_PAD - CAPTION_H
+    local icon = math.floor((avail - LINK_H) / 2) - LABEL_H - 2 * NODE_PAD - 3
     icon = math.max(ICON_MIN, math.min(ICON_MAX, icon))
-    local nodeH = icon + 2 * NODE_PAD
-    local block = rows * nodeH + math.max(0, rows - 1) * ROW_GAP + caption
-    local y = TITLE_H + math.max(0, math.floor((avail - (block - caption)) / 2))
-    local cells, captionAt = {}, nil
-    for i = 1, split do
-        cells[i] = { x = BOX_PAD, y = y, width = inner, height = nodeH }
-        y = y + nodeH + ROW_GAP
-    end
-    if runs > 0 then
-        if split > 0 then
-            y = y - ROW_GAP
-            captionAt = { y = y }
-            y = y + caption
-        end
-        local cw = math.floor((inner - (runs - 1) * ROW_GAP) / runs)
-        for i = 1, runs do
-            cells[split + i] = { x = BOX_PAD + (i - 1) * (cw + ROW_GAP), y = y, width = cw, height = nodeH }
+    local nodeH = icon + LABEL_H + 2 * NODE_PAD + 3
+    local block = 2 * nodeH + LINK_H
+    local top = TITLE_H + CAPTION_H + math.max(0, math.floor((avail - block) / 2))
+    local cells, at, caption = {}, {}, nil
+    for i, key in ipairs(keys) do
+        local g = PACK_GRID[key] or { 1, 1 }
+        cells[i] = { x = BOX_PAD + (g[1] - 1) * cw, y = top + (g[2] - 1) * (nodeH + LINK_H), width = cw, height = nodeH }
+        at[key] = cells[i]
+        if key == "mail" or key == "sell" then
+            caption = { x = BOX_PAD + 2 * cw + math.floor(cw / 2), y = top - CAPTION_H }
         end
     end
-    return { cells = cells, icon = icon, caption = captionAt, height = block }
+    local links = {}
+    for _, link in ipairs(PACK_LINKS) do
+        local from, to = at[link[1]], at[link[2]]
+        if from and to then
+            table.insert(links, { x = from.x + math.floor(from.width / 2), y = from.y + from.height, y2 = to.y + NODE_PAD + 3,
+                from = link[1], to = link[2] })
+        end
+    end
+    return { cells = cells, icon = icon, links = links, caption = caption, height = block }
 end
 
 local function LayoutPack()
     local w, h = tonumber((packArea:GetWidth())) or 0, tonumber((packArea:GetHeight())) or 0
     if w < 100 or h < 60 then return end
-    local plan = ns.PackRows(w, h, #loadouts, #ns.LOADOUTS)
+    local keys = {}
+    for i, b in ipairs(loadouts) do keys[i] = b.key end
+    local plan = ns.PackRows(w, h, keys)
     for i, b in ipairs(loadouts) do
         local cell = plan.cells[i]
         b:ClearAllPoints()
@@ -663,21 +675,38 @@ local function LayoutPack()
         b:SetSize(cell.width, cell.height)
         b:Size(plan.icon)
     end
-    -- "At the bank" between two thin lines
+    -- the arrows between the nodes of a column
+    for i, link in ipairs(packArea.links) do
+        local l = plan.links[i]
+        link.plan = l
+        if l then
+            link.line:ClearAllPoints()
+            link.line:SetPoint("TOP", packArea, "TOPLEFT", l.x, -l.y)
+            link.line:SetPoint("BOTTOM", packArea, "TOPLEFT", l.x, -(l.y2 - 7))
+            link.line:SetWidth(2)
+            link.head:ClearAllPoints()
+            link.head:SetPoint("TOP", link.line, "BOTTOM", 0, 1)
+        end
+    end
     local caption = packArea.caption
     packArea.captionWanted = plan.caption ~= nil
     if caption and plan.caption then
-        local mid = -(plan.caption.y + CAPTION_H / 2)
         caption:ClearAllPoints()
-        caption:SetPoint("CENTER", packArea, "TOP", 0, mid)
-        packArea.captionLeft:ClearAllPoints()
-        packArea.captionLeft:SetPoint("LEFT", packArea, "TOPLEFT", BOX_PAD + 4, mid)
-        packArea.captionLeft:SetPoint("RIGHT", caption, "LEFT", -8, 0)
-        packArea.captionRight:ClearAllPoints()
-        packArea.captionRight:SetPoint("LEFT", caption, "RIGHT", 8, 0)
-        packArea.captionRight:SetPoint("RIGHT", packArea, "TOPRIGHT", -(BOX_PAD + 4), mid)
+        caption:SetPoint("CENTER", packArea, "TOPLEFT", plan.caption.x, -(plan.caption.y + CAPTION_H / 2))
     end
     if packArea.optionsShown ~= false then ShowOptions(true) end
+end
+
+-- the arrows are gold when either end is the chosen one, grey else; a talent's own arrow where the client has one
+PaintLinks = function()
+    local packed = ns.PackedNow and ns.PackedNow()
+    for _, link in ipairs(packArea.links or {}) do
+        local l = link.plan
+        local lit = l and (l.from == packed or l.to == packed)
+        local c = lit and { 1, 0.82, 0.2, 0.9 } or { 0.5, 0.5, 0.52, 0.8 }
+        link.line:SetColorTexture(c[1], c[2], c[3], c[4])
+        if link.headAtlas then link.head:SetVertexColor(c[1], c[2], c[3], 1) end
+    end
 end
 
 -- the panel: dark with a thin bronze edge and a tint at its top; the title left with its medallion over a fading gold line
@@ -732,11 +761,18 @@ local function Box()
     FadeLine(packArea.titleLine)
     packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     packArea.caption:SetText("At the bank")
-    for _, k in ipairs({ "captionLeft", "captionRight" }) do
-        local line = packArea:CreateTexture(nil, "ARTWORK")
-        line:SetHeight(1)
-        line:SetColorTexture(1, 1, 1, 0.12)
-        packArea[k] = line
+    -- the arrows: a line and a head, as between two talents
+    packArea.links = {}
+    for i = 1, #PACK_LINKS do
+        local link = { line = packArea:CreateTexture(nil, "ARTWORK"), head = packArea:CreateTexture(nil, "ARTWORK") }
+        link.line:SetColorTexture(0.5, 0.5, 0.52, 0.8)
+        link.head:SetSize(14, 14)
+        link.headAtlas = ns.SetAtlas(link.head, "talents-arrow-head-down") and true or false
+        if not link.headAtlas then
+            link.head:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+            link.head:SetTexCoord(0.2, 0.8, 0.45, 0.95)
+        end
+        packArea.links[i] = link
     end
 end
 

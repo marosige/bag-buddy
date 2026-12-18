@@ -10043,25 +10043,27 @@ def main():
     print("ok: Bank Buddy away from the bank: your bags in the saved view, the options that sort, View only")
 
     lua.execute("""
-        -- (2026-12-18) the pack panel: under the title the loadouts as talent rows one under another, "At the bank", the runs
-        -- side by side
-        local plan = BB_NS.PackRows(300, 300, 5, 3)
+        -- (2026-12-18) the pack panel as a mini talent tree: Questing top left with an arrow down to Dungeons & Raids,
+        -- Crafting in the middle with nothing under it, Sending in the right column with an arrow down to Selling
+        local keys = { "quest", "raid", "craft", "sell", "mail" }
+        local plan = BB_NS.PackRows(300, 300, keys)
         local c, ic = plan.cells, plan.icon
-        assert(#c == 5 and ic >= 30 and ic <= 42, "five nodes, pictures of 30 to 42: " .. tostring(ic))
-        assert(c[1].x == c[2].x and c[2].x == c[3].x and c[1].y < c[2].y and c[2].y < c[3].y, "the loadouts one under another")
-        assert(c[1].width == 276 and c[1].height == ic + 12, "full width, the picture and its air")
-        assert(c[1].y >= 44, "under the title and its line")
-        assert(plan.caption and plan.caption.y == c[3].y + c[3].height and c[4].y == plan.caption.y + 22, "At the bank between the rows")
-        assert(c[4].y == c[5].y and c[4].x < c[5].x and c[5].x + c[5].width <= 300 - 12, "the runs side by side inside the panel")
-        assert(c[4].y + c[4].height <= 300 - 12, "all of it inside the panel")
-        plan = BB_NS.PackRows(300, 600, 5, 3)
+        assert(#c == 5 and ic >= 34 and ic <= 42, "five nodes, pictures of 34 to 42: " .. tostring(ic))
+        assert(c[1].x == c[2].x and c[1].y < c[2].y, "Dungeons & Raids under Questing")
+        assert(c[3].y == c[1].y and c[3].x > c[1].x and c[5].x > c[3].x and c[5].y == c[1].y, "Crafting in the middle, Sending right, on the top row")
+        assert(c[4].x == c[5].x and c[4].y == c[2].y, "Selling under Sending")
+        assert(c[1].y >= 44 + 22, "under the title and the caption")
+        assert(#plan.links == 2 and plan.links[1].from == "quest" and plan.links[1].to == "raid"
+            and plan.links[2].from == "mail" and plan.links[2].to == "sell", "an arrow down from Questing and from Sending")
+        assert(plan.links[1].y < plan.links[1].y2 and plan.links[1].y2 <= c[2].y + 10, "the arrow runs from a node to the next")
+        assert(plan.caption and plan.caption.x > c[3].x, "At the bank over the right column")
+        assert(c[4].y + c[4].height <= 300 - 12 and c[5].x + c[5].width <= 300 - 12, "all of it inside the panel")
+        plan = BB_NS.PackRows(300, 600, keys)
         assert(plan.icon == 42, "a tall panel: pictures at their largest")
-        plan = BB_NS.PackRows(300, 140, 5, 3)
-        assert(plan.icon == 30, "a short panel: pictures at their least")
-        plan = BB_NS.PackRows(300, 300, 3, 3)
-        assert(#plan.cells == 3 and plan.caption == nil, "no runs: no caption")
-        plan = BB_NS.PackRows(60, 300, 5, 3)
-        assert(plan.cells[1].width >= 10, "a narrow panel keeps something to draw")
+        plan = BB_NS.PackRows(300, 140, keys)
+        assert(plan.icon == 34, "a short panel: pictures at their least")
+        plan = BB_NS.PackRows(300, 300, { "quest", "raid", "craft" })
+        assert(#plan.cells == 3 and #plan.links == 1 and plan.caption == nil, "no runs: no bank column, no caption")
 
         -- the boxes: the picker's has the border only; the middle's shadows hang from its top edge
         local function up(fn, wanted)
