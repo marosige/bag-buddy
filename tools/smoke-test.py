@@ -10006,20 +10006,26 @@ def main():
     print("ok: Bank Buddy away from the bank: your bags in the saved view, the options that sort, View only")
 
     lua.execute("""
-        -- (2026-12-18) the picker's tiles: five cards across, the loadouts, a wider gap, the runs, in the middle
-        local plan = BB_NS.PackTiles(350, 5, 3)
+        -- (2026-12-18) the pack bar: five buttons in a row, to the right, the loadouts, a wider gap, the runs
+        local nat = { 80, 130, 74, 70, 72 }
+        local plan = BB_NS.PackBar(700, nat, 3, 85)
         local c = plan.cells
-        assert(#c == 5 and c[1].width == c[5].width and c[1].width <= 66 and c[1].width >= 44, "five tiles of one width")
-        assert(c[2].x - (c[1].x + c[1].width) == 5 and c[3].x - (c[2].x + c[2].width) == 5, "the loadouts a small gap apart")
-        assert(c[4].x - (c[3].x + c[3].width) == 14 and c[5].x - (c[4].x + c[4].width) == 5, "the runs a wider gap after them")
-        assert(math.abs(c[1].x - (350 - (c[5].x + c[5].width))) <= 1, "the row in the middle of the box")
-        assert(c[1].x >= 10 and c[5].x + c[5].width <= 340, "inside the margins")
-        plan = BB_NS.PackTiles(240, 5, 3)
-        assert(plan.cells[1].width == 44 or plan.cells[1].width < 66, "a narrow box: smaller tiles")
-        assert(plan.cells[1].x >= 10, "a narrow box keeps its margin")
-        plan = BB_NS.PackTiles(800, 5, 3)
-        assert(plan.cells[1].width == 66, "a wide box does not grow them past their largest")
-        plan = BB_NS.PackTiles(350, 3, 3)
+        assert(#c == 5 and c[1].width == 80 and c[2].width == 130, "every button as wide as its own name")
+        assert(c[2].x - (c[1].x + c[1].width) == 4 and c[3].x - (c[2].x + c[2].width) == 4, "the loadouts a small gap apart")
+        assert(c[4].x - (c[3].x + c[3].width) == 14 and c[5].x - (c[4].x + c[4].width) == 4, "the runs a wider gap after them")
+        assert(c[5].x + c[5].width == 700 - 6, "to the right: the last ends at the margin")
+        assert(plan.title == true, "room for the title: it shows")
+        plan = BB_NS.PackBar(480, nat, 3, 85)
+        c = plan.cells
+        assert(c[1].x >= 6 and c[5].x + c[5].width <= 474, "a narrow bar: inside the margins")
+        assert(plan.title == false, "no room for the title: it goes")
+        plan = BB_NS.PackBar(400, nat, 3, 85)
+        c = plan.cells
+        assert(c[1].x >= 6 and c[5].x + c[5].width <= 394, "a bar too narrow for the names: the longest are cut short")
+        assert(c[2].width < 130 and c[1].width >= 52 and c[5].width >= 52, "none below the least")
+        plan = BB_NS.PackBar(300, nat, 3, 85)
+        assert(plan.cells[1].width == 52 or plan.cells[1].x >= 6, "never below the least, even when nothing fits")
+        plan = BB_NS.PackBar(700, { 80, 130, 74 }, 3, 85)
         assert(#plan.cells == 3 and plan.groupGap == 0, "no runs: no group gap")
         local text, marked = BB_NS.PackedLine(nil)
         assert(not marked and text:find("Pick one", 1, true), "nothing packed: what to do")
@@ -10236,7 +10242,7 @@ def main():
         BB_NS.DeletePocket(send)
         BB_NS.DeletePocket(carry)
     """)
-    print("ok: Bank Buddy's picker box: five tiles with their names, a click is the pack, no shadow behind")
+    print("ok: Bank Buddy's pack bar: five buttons with their names, a click is the pack")
     # the status panel builds a row for every step of a pack (it once built three for four steps: the last never showed)
     import re as _re
     _rows = int(_re.search(r"local MAX_STEPS = (\d+)", open("BankBuddy.lua").read()).group(1))

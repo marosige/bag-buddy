@@ -119,7 +119,7 @@ Order is the first guess; the owner decides what comes next.
 
 ### Later: Bank Buddy layout
 - Owner (2026-12-18): the filters above the pack box will need more room, so the Bank Buddy layout may be
-  reworked; the pack box (`PACK_H`, now 136) may grow or move with it. The pack options are the addon's main
+  reworked; the pack options are a bottom bar now. The pack options are the addon's main
   step: keep them prominent in any rework.
 
 ### Known bugs and safety work
