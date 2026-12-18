@@ -471,7 +471,7 @@ local function Read(verify)
     local api = C_AuctionHouse
     local ok, total = pcall(api.GetNumReplicateItems)
     if scan ~= s then return end
-    if not ok or total ~= s.total then return Finish("auction house scan stopped: the results changed.") end
+    if not ok or total ~= s.total then return Finish("auction house scan stopped: the number of auctions changed.") end
     local last = math.min(s.index + READ_BATCH - 1, s.total - 1)
     for i = s.index, last do
         local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(api.GetReplicateItemInfo, i)
@@ -484,7 +484,7 @@ local function Read(verify)
         if verify then
             local old = s.rows[i + 1]
             if not old or old[1] ~= itemID or old[2] ~= count or old[3] ~= buyout then
-                return Finish("auction house scan stopped: the results changed.")
+                return Finish("auction house scan stopped: the auctions changed while they were read.")
             end
         else
             s.rows[i + 1] = { itemID, count, buyout }
@@ -573,7 +573,11 @@ end
 local function OnEvent(_, event)
     if event == "REPLICATE_ITEM_LIST_UPDATE" and scan then
         local s = scan
-        if s.state ~= "wait" then return Finish("auction house scan stopped: the results changed.") end
+        -- only the first answer starts the read. The game fires this event again for every item it
+        -- fetches while the auctions are read: no new answer, so a later one proves nothing (the second
+        -- read compares every auction with the first, which is what shows a real change)
+        if s.state ~= "wait" then return end
+        events:UnregisterEvent("REPLICATE_ITEM_LIST_UPDATE")
         local valid = ScanContextValid()
         if scan ~= s then return end
         if not valid then return Finish("auction house scan stopped: the market changed or closed.") end

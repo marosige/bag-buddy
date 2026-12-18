@@ -112,7 +112,9 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   only after a complete response; change market or close the window mid-scan and verify previous
   prices remain. Check faction and neutral-market separation, the ruleset and the next day. Verify
   the client provides count, buyout and item ID even when other listing information is missing, and
-  that a second pass and an unchanged result event behave as expected on Forever. With many listings,
+  that a second pass behaves as expected on Forever, and that the result event the game fires again for each item it
+  fetches while the auctions are read (0.1.416) does not stop the scan: it must end with "auction house scanned: N
+  auctions, M items." With many listings,
   watch responsiveness during reading, pricing, verification and saving. The mock measurements are
   not client measurements.
 - With a willing partner, put separate disposable items on Send lists for that partner and another
@@ -525,16 +527,16 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
   other characters' item decisions, and the loot window before one was seen. The export and List
   calculations are not complete while any of them stands; do not call them so.
-- **Order for the return (0.1.415).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.416).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
   `/reload` does not load new pictures); (4) AFK 4, the keyring's blue light (0.1.403); (5) AFK 5,
   a bank bag lights its places (0.1.404); (6) AFK 6, the tooltip's missing auction price (0.1.405:
-  scan prices once first); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
+  scan prices once first; 0.1.416: AFK 14 says what that scan must print); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
   lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
-  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416; it is step 6's test, do them together). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -653,7 +655,8 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   than 3 auctions in the scan has no price, as intended. (3) Settings > Developer Options > List
   calculations > Auction prices: "Items priced" is lower than "Items scanned" only by the items too
   rare to price. (4) If the sack still shows no price after a fresh scan, my reading is wrong: run
-  `/bab debug`, `/reload` and tell me; the list has the sack's days, last price and auctions.
+  `/bab debug`, `/reload` and tell me; the list has the sack's days, last price and auctions. (0.1.416: it
+  was only half right, the fresh scan could not finish: AFK 14.)
 - **AFK 7 - the settings in the game's options, Clean Up without tabs (0.1.406, on `main`; waiting for
   your test).** `/reload`, nothing else needed (no new picture). The settings are no longer a tab of
   the Bag Buddy window: they are a page of the game's own options, and the Settings tab and its side
@@ -862,3 +865,25 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   matching your items with quests, ...): if it stops again, send me the words in the brackets and what
   you had just done (a quest handed in or accepted, a level, a change of gear). Not verified in game:
   all of it (the game's stack identity, the sort skipping the parked slot in the real bank).
+- **AFK 14 - the scan that never saved: it stopped on the game's own item updates (0.1.416, on `main`;
+  waiting for your test).** `/reload` is enough. Your words: Scan Prices finished and the Large Green Sack
+  still shows no auction price. What I found in your saved file ("Horde mode 15", 7,606 items): not one
+  day in it was written by the scan of 0.1.360 or later, and the last request for a scan was made about 17
+  minutes before the file was saved, so a scan was asked for and nothing came of it. The cause: 0.1.360
+  stopped the scan at any second result event ("auction house scan stopped: the results changed"). The game
+  fires that event again for each item it has to fetch while the auctions are read (the Warcraft wiki says
+  so; before 0.1.360 Bag Buddy stopped listening after the first answer), so a scan with any item the
+  client had not met yet stopped in its first moments and saved nothing; the AFK 6 finding (old days count
+  as one auction each) was true, but a fresh scan was the way out and that one could not finish. Now only
+  the first event is the answer. A real change is still caught by the data: the number of auctions is
+  checked on every batch, and the second read must match the first auction by auction; the two stops say
+  "the number of auctions changed" and "the auctions changed while they were read". I added no price and
+  changed no threshold (three auctions still needed). Not proven in your game: I had your saved file, not
+  the chat line of that attempt; the smoke test reproduces the event after every frame (it saved nothing
+  before the fix and saves now). Test: (1) `/reload`; at the auction house press Scan Prices and keep the
+  window open until it ends: the chat must say "Bag Buddy: auction house scanned: N auctions, M items."
+  (the server allows one scan about every 15 minutes: if it says the limit is active, wait). (2) Rest the
+  pointer on the Large Green Sack: an "Auction:" line under "Vendor:". (3) If the chat says "auction
+  house scan stopped: ..." instead, send me the words after "stopped:" and anything the game printed in
+  red; after a `/reload` I read the saved file (nothing is invented). (4) Settings > Developer Options >
+  List calculations > Auction prices: the market's last scan is now, "Items scanned" a few thousand.

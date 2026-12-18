@@ -1171,8 +1171,11 @@ def main():
         records[2] = previous
         begin(list); tick()
         events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE")
-        assert(not ns.IsScanningAuctions() and store.items == originalItems,
-            "another result event cancels processing")
+        assert(ns.IsScanningAuctions(), "another result event is only the game caching item data: no reason to stop")
+        records[2] = {itemID=4775, count=1, buyout=121}
+        finish()
+        assert(store.items == originalItems, "a change of the auctions is still caught by the second read")
+        records[2] = previous
         local readItem = C_AuctionHouse.GetReplicateItemInfo
         begin(list)
         C_AuctionHouse.GetReplicateItemInfo = function(i)
@@ -1306,7 +1309,40 @@ def main():
         ns.ScanAuctions()
         assert(not ns.IsScanningAuctions(), "an unknown market cannot start a scan")
         map = 1
+        -- (0.1.416) what the game does while the auctions are read: every item it has to fetch from the
+        -- server fires REPLICATE_ITEM_LIST_UPDATE again. That is not a new answer: the scan goes on and
+        -- the second read still compares every auction
+        rawset(events, "UnregisterEvent", function(self, e) self.events[e] = nil end)
+        local function frame()
+            tick()
+            if ns.IsScanningAuctions() then events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE") end
+        end
+        local function run()
+            for i = 1, 40 do if not ns.IsScanningAuctions() then return end; frame() end
+            error("scan did not finish")
+        end
+        local gameList = {}
+        for i = 1, 2500 do
+            gameList[i] = {itemID = i % 2 == 0 and 5575 or 5600 + i % 40, count = 1, buyout = 2700 + i % 7 * 10}
+        end
+        local beforeItems = ns.db.auction["Horde AHTest"].items
+        begin(gameList)
+        assert(not events.events["REPLICATE_ITEM_LIST_UPDATE"], "only the first answer is listened for")
+        run()
+        local scanned = ns.db.auction["Horde AHTest"].items
+        local today = math.floor(now / 86400)
+        assert(scanned ~= beforeItems and scanned[5575][today][2] >= 3 and scanned[5575][today][3] == 2,
+            "item data arriving while the auctions are read does not stop the scan")
+        local price = ns.AHPrice(5575)
+        assert(price and price >= 2700 and price <= 2760, "the scanned auctions give the item its price")
+        begin(gameList); frame()
+        gameList[1] = {itemID = 5575, count = 1, buyout = 2701}
+        run()
+        assert(ns.db.auction["Horde AHTest"].items == scanned,
+            "with item data arriving, a change of the auctions between the two reads is still rejected")
+        rawset(events, "UnregisterEvent", nil)
         local update = up(ns.ScanAuctions, "UpdateButton")
+
         local oldButton, oldWindow = up(update, "button"), up(update, "window")
         local oldText, oldEnabled, oldNote = up(update, "buttonText"), up(update, "buttonEnabled"), up(update, "noteText")
         local writes = 0
