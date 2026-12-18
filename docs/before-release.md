@@ -999,3 +999,24 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the option under the pointer. Not verified in game: all of it, above all the widths of the two columns
   (the box is 298 px wide; "Dungeons & Raids" needs about 100 px in the game's font) and that the
   game's check button keeps showing the mark after a click.
+
+  **AFK 17, round two (branch `fix/pack-options`; waiting for your test).** Your words: while it packs,
+  say "packing for Questing / Selling..." with a percent instead of five dimmed buttons; when done show
+  "Done" for a second or two, a click brings the list back at once; Sending with no list should not just
+  light up: open its tab (every pack option, when its lists are completely empty); a click that changes
+  nothing (Questing then Dungeons with the same bags) should say the bags are already set. What changed:
+  (1) The five options are replaced by a status while a pack or a sort runs: "Packing for <name>" (or
+  "Sorting for <name>" away from the bank), a bar with a percent; the number is the moves done of the moves
+  planned (0-70 %), then the sort of your bags (70-85), then the bank's (85-100); it rises in steps and
+  eases between them, and it is an estimate: later rounds can add moves, so it waits at most at 97 % of its
+  stage until done. (2) At the end "Done" (with "Packed for <name>") stays 1.5 s, then the options come
+  back; a click on it brings them at once. A pack that found nothing to move says "Already set"; one that
+  stopped says "Stopped" (the chat line says why). A sort from the bag window does the same here. (3) An
+  option with nothing on its lists opens that tab and packs nothing: Sending with no Send list items opens
+  Send; a loadout with no Carry list lit in it (Crafting at first) opens Carry; Selling works from the
+  prices and never does this. The tooltip says so. Test: (a) bank open, click Questing: the status
+  with a rising percent, then Done, then the options. (b) Click Done while it shows: the options at once.
+  (c) Click Questing again with nothing changed: "Already set". (d) With no Send list click Sending: the
+  Send tab opens, nothing packs. (e) Away from the bank click Questing, then Dungeons & Raids when the order
+  is the same: "Already set". Not made: a lasting mark on the option for "already right" (only the flash
+  says it), and a nicer element than two columns: your call, see the board.

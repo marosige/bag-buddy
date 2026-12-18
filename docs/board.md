@@ -25,16 +25,16 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Pack mark: what it can tell (0.1.422, docs only, not committed yet).** The investigation is written
-into `CLAUDE.md` (Bank Buddy, pack options) and `docs/before-release.md` (AFK 17). Result: only what the
-bank holds can tell; loot, use, sales and any sort never end the mark. Waiting for the owner's three
-answers (below), then commit as `0.1.422`.
-
-Owner questions for AFK 17:
-- (a) Should reordering the stacks the pack left count as a mess? (Measurable with stack GUIDs, but a
-  hand, the game's sort and another addon look the same; how much reordering is the owner's call.)
-- (b) Should changing a Carry list or a rule after a pack clear the mark? Now it does not.
-- (c) Should Selling stay marked after everything is sold, until the next pack? Now it does.
+**Pack options, round two (branch `fix/pack-options`, committed, not tested in game).** The owner's
+feedback on the picker (2026-12-18): status with a percent while it runs instead of five dimmed buttons;
+"Done" for 1-2 s then the list (a click brings it back at once); the options should be a nicer UX
+element than two plain columns; Sending with no list should open its tab instead of lighting up (every
+pack option when its lists are completely empty); a click that changes nothing should say the bags are
+already set. Done: the status and percent, Done / Already set / Stopped, the tab opening, the tooltip.
+Open: the look of the options (owner's wish, not designed), a lasting "already right" mark (only a
+flash after a click now). Open owner questions for AFK 17 from before: (a) a hand-reordered stack as
+a mess? (b) a changed Carry list or rule clears the mark? (c) Selling stays marked after everything is
+sold? Then merge `fix/pack-options` into `main` only after the owner's approval in the game.
 
 ## Waiting for the owner's game test
 
@@ -59,7 +59,7 @@ All on local `main`, one commit per topic, nothing pushed. Test in this order, o
 | 14 | Scan that never saved (`/bab scancheck`, then a fresh scan) | 0.1.416-0.1.417 | open auction house |
 | 15 | Quest "!" in Bank Buddy's bags | 0.1.418 | `/reload` |
 | 16 | Widget review: wait, bottom line, copper, last step | 0.1.419-0.1.420 | `/reload` |
-| 17 | Pack options: one click packs, the mark | 0.1.421 | `/reload` |
+| 17 | Pack options: one click packs, the mark; round two on `fix/pack-options` (status, percent, empty list opens its tab) | 0.1.421 + branch | `/reload` |
 
 Also untested: 0.1.382 (run price on the widget lines, Waylaid Crate category), 0.1.383 (bag-slot row
 with the keyring), the rest of section 6 (Developer Options). Approved already: 0.1.389, 0.1.390,

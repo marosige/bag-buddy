@@ -10122,6 +10122,10 @@ def main():
         BB_NS.Print = function(t) table.insert(said, t) end
         local packing, inventory = false, false
         BB_NS.PackBusy, BB_NS.InventoryBusy = function() return packing end, function() return inventory end
+        local oldNeed, oldShow = BB_NS.PackNeedsList, BB_NS.ShowPocketKind
+        local needs, opened = nil, nil
+        BB_NS.PackNeedsList = function(key) return needs and needs[key] or nil end
+        BB_NS.ShowPocketKind = function(kind) opened = kind end
         local function Press(key)
             calls, said = {}, {}
             BB_NS.PackFor(key)
@@ -10135,13 +10139,55 @@ def main():
         BB_NS.BankOpen = function() return false end
         assert(Press("craft") == "mode:craft,sort:bags", "away from the bank a loadout sorts your bags")
         assert(Press("sell") == "" and #said == 1 and said[1]:find("open the bank first", 1, true), "a run needs the bank")
+        -- (owner, 2026-12-18) an option with nothing on its lists opens their tab and packs nothing
+        BB_NS.BankOpen = function() return true end
+        needs = { mail = "hoard", craft = "pouch" }
+        opened = nil
+        assert(Press("mail") == "" and opened == "hoard", "Sending with no Send list opens the Send tab, no pack")
+        opened = nil
+        assert(Press("craft") == "" and opened == "pouch" and BB_NS.BankSelling() == false,
+            "a loadout with no Carry list lit opens the Carry tab: no pack, no loadout change")
+        opened = nil
+        assert(Press("sell") == "pack:sell" and opened == nil, "Selling works from the prices: it never opens a tab")
+        needs = nil
+        BB_NS.BankOpen = function() return false end
         packing = true
         assert(Press("raid") == "" and Press("craft") == "", "while a packing or a sort runs a click does nothing, not even the loadout changes")
         packing, inventory = false, true
         assert(Press("raid") == "", "nor while another inventory action runs")
         BB_NS.Pack, BB_NS.StartSort, BB_NS.SetLoadoutMode = old.Pack, old.StartSort, old.SetLoadoutMode
         BB_NS.PackBusy, BB_NS.InventoryBusy, BB_NS.Print, BB_NS.BankOpen = old.PackBusy, old.InventoryBusy, old.Print, oldBankOpen
+        BB_NS.PackNeedsList, BB_NS.ShowPocketKind = oldNeed, oldShow
         BB_NS.SetBankSelling(false)
+        -- the percent: the moves 0..70, the sort of the bags 70..85, the bank's 85..100, a sort alone 0..100
+        local P = BB_NS.PackPercent
+        assert(P(1, 0) == 0 and P(1, 1) == 70 and P(2, 0) == 70 and P(2, 1) == 85 and P(3, 0) == 85 and P(3, 1) == 100
+            and P("sort", 0.5) == 50 and P(1, 5) == 70 and P(1, -1) == 0, "the percent of a pack and of a sort")
+        local T = BB_NS.PackStatusText
+        assert(T({ key = "raid", kind = "pack" }, nil) == "Packing for " .. BB_NS.LoadoutLabel("raid"), "packing for a loadout")
+        assert(T({ key = "sell", kind = "pack" }, nil) == "Packing for Selling" and T({ key = "mail", kind = "pack" }, nil) == "Packing for Sending")
+        assert(T({ key = "quest", kind = "sort" }, nil) == "Sorting for " .. BB_NS.LoadoutLabel("quest"), "away from the bank it sorts")
+        local title, sub = T(nil, { ok = true, key = "quest" })
+        assert(title == "Done" and sub == "Packed for " .. BB_NS.LoadoutLabel("quest"), "done")
+        title, sub = T(nil, { ok = true, key = "raid", nochange = true, sort = true })
+        assert(title == "Already set" and sub:find("already in order", 1, true), "nothing to move: the choice says it is already right")
+        assert(T(nil, { ok = false }) == "Stopped", "a stop is shown too, the chat says why")
+        -- which lists a pack option works from, with the real pockets
+        assert(BB_NS.PackNeedsList("sell") == nil, "Selling works from the prices, not a list")
+        local mail = BB_NS.PackNeedsList("mail")
+        local send = BB_NS.NewPocket("hoard", "Smoke send")
+        assert(mail == "hoard" or mail == nil, "Sending with no Send list asks for the Send tab")
+        assert(BB_NS.PackNeedsList("mail") == (mail and "hoard" or nil), "an empty Send list is still nothing to send")
+        BB_NS.PocketAdd(send, 12345)
+        assert(BB_NS.PackNeedsList("mail") == nil, "a Send list with an item: Sending has something to do")
+        local carry = BB_NS.NewPocket("pouch", "Smoke carry")
+        local lit = BB_NS.PackNeedsList("craft")
+        BB_NS.PocketAdd(carry, 12346)
+        assert(BB_NS.PackNeedsList("craft") == lit, "a Carry list that is not lit in the loadout does not count")
+        carry.live.craft = true
+        assert(BB_NS.PackNeedsList("craft") == nil, "a Carry list lit in the loadout with an item: it has something to do")
+        BB_NS.DeletePocket(send)
+        BB_NS.DeletePocket(carry)
     """)
     print("ok: Bank Buddy's picker box: five options with their names in two columns, a click is the pack, no shadow behind")
 

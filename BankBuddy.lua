@@ -326,6 +326,13 @@ local function Option(l)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(l.label)
         local atBank = ns.BankOpen()
+        local need = ns.PackNeedsList and ns.PackNeedsList(l.key)
+        if need then
+            GameTooltip:AddLine("Nothing set up for this yet: a click opens the "
+                .. ns.POCKET_KIND[need].label .. " tab.", 1, 1, 1, true)
+            GameTooltip:Show()
+            return
+        end
         GameTooltip:AddLine((not atBank and RUNS[l.key] and "Only at the bank: it takes items out of the bank.")
             or (not atBank and ("Click to sort your bags for " .. l.label .. ". Packing between your bags and the bank needs a banker."))
             or ("Click: " .. ns.PackTooltip(l.key)), 1, 1, 1, true)
@@ -354,6 +361,113 @@ local function Option(l)
     return b
 end
 
+---------------------------------------------------------------------------
+-- (owner, 2026-12-18: "while it packs not five dimmed buttons: say what is going on, with a percent; when it is
+-- done say so for a second or two, a click on it brings the list back at once") the status that takes the
+-- options' place while a pack or a sort runs, and for a moment after it
+---------------------------------------------------------------------------
+local status, display, flash, seen = nil, 0, nil, nil
+local DONE_FOR = 1.5
+
+-- pure: the words. st: ns.PackStatus(); o: ns.PackOutcome()
+function ns.PackStatusText(st, o)
+    local function What(key)
+        if key == "sell" then return "Selling" end
+        if key == "mail" then return "Sending" end
+        return ns.LoadoutLabel(key)
+    end
+    if st then
+        return (st.kind == "sort" and "Sorting for " or "Packing for ") .. What(st.key), nil
+    end
+    if o and o.ok and o.nochange then
+        return "Already set", (o.sort and "Your bags are already in order for " or "Your bags are already packed for ")
+            .. What(o.key or ns.LoadoutMode())
+    end
+    if o and o.ok then return "Done", o.key and ((o.sort and "Sorted for " or "Packed for ") .. What(o.key)) or nil end
+    return "Stopped", "See the chat for why."
+end
+
+local function BuildStatus()
+    local s = CreateFrame("Button", nil, packArea)
+    s:SetAllPoints(packArea)
+    s:Hide()
+    s.title = s:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    s.title:SetPoint("TOP", s, "TOP", 0, -14)
+    s.bar = CreateFrame("StatusBar", nil, s)
+    s.bar:SetSize(250, 16)
+    s.bar:SetPoint("TOP", s.title, "BOTTOM", 0, -10)
+    s.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    s.bar:SetMinMaxValues(0, 100)
+    local back = s.bar:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints(s.bar)
+    back:SetColorTexture(0, 0, 0, 0.55)
+    s.pct = s.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    s.pct:SetPoint("CENTER", s.bar, "CENTER", 0, 0)
+    s.sub = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    s.sub:SetPoint("TOP", s.bar, "BOTTOM", 0, -8)
+    s.sub:SetTextColor(0.7, 0.7, 0.7)
+    s:SetScript("OnClick", function(self)
+        if flash then flash.until_ = 0 end
+        ns.RefreshBankBuddyTop()
+    end)
+    return s
+end
+
+local function ShowOptions(on)
+    for _, b in ipairs(loadouts) do b:SetShown(on) end
+end
+
+-- called on every refresh and every tenth of a second while the picker shows
+local function UpdateStatus(elapsed)
+    if not (status and packArea) then return end
+    local st = ns.PackStatus and ns.PackStatus()
+    local now = GetTime()
+    if st or (ns.InventoryBusy and ns.InventoryBusy()) then
+        flash = nil
+        local target = st and st.percent or 0
+        if not status.working then display, status.working = 0, true end
+        display = display + (target - display) * math.min(1, (elapsed or 0) * 6)
+        local title = ns.PackStatusText(st, nil)
+        if not st then title = "Working..." end
+        status.title:SetText(title)
+        status.title:SetTextColor(1, 0.82, 0)
+        status.bar:SetShown(st ~= nil)
+        status.bar:SetStatusBarColor(1, 0.7, 0.1)
+        status.bar:SetValue(display)
+        status.pct:SetText(st and string.format("%d%%", math.floor(display + 0.5)) or "")
+        status.sub:SetText("")
+        status:EnableMouse(false)
+        status:Show()
+        ShowOptions(false)
+        return
+    end
+    status.working = nil
+    local o = ns.PackOutcome and ns.PackOutcome()
+    if o and o ~= seen and now - o.at < 2 then
+        seen = o
+        flash = { o = o, until_ = now + DONE_FOR }
+    end
+    if flash and now < flash.until_ then
+        local ok = flash.o.ok
+        local title, sub = ns.PackStatusText(nil, flash.o)
+        status.title:SetText(title)
+        if ok then status.title:SetTextColor(0.3, 0.9, 0.3) else status.title:SetTextColor(1, 0.3, 0.3) end
+        status.bar:SetShown(ok)
+        status.bar:SetStatusBarColor(0.3, 0.8, 0.3)
+        status.bar:SetValue(100)
+        status.pct:SetText(flash.o.nochange and "no moves needed" or "100%")
+        status.sub:SetText(sub or "")
+        status:EnableMouse(true)
+        status:Show()
+        ShowOptions(false)
+        return
+    end
+    flash = nil
+    status:Hide()
+    ShowOptions(true)
+end
+ns.UpdatePackStatus = UpdateStatus
+
 function ns.RefreshBankBuddyTop()
     if not frame then return end
     -- (owner, 0.1.370) away from the bank only your bags can be sorted: the runs take items out of the bank
@@ -365,6 +479,7 @@ function ns.RefreshBankBuddyTop()
         b:SetEnabled(usable and not busy)
         b:Look(b.key == packed, usable, busy)
     end
+    UpdateStatus(0)
 end
 
 -- pure: where the options go in a w x h box, from its top left: the loadouts in the first column and the
@@ -433,6 +548,10 @@ local function Picker()
     table.insert(loadouts, Option(MAIL))
     -- (they dim while a packing or a sort runs: nothing starts on top of it)
     ns.On("inventoryAction", function() ns.RefreshBankBuddyTop() end)
+    status = BuildStatus()
+    packArea:SetScript("OnUpdate", function(_, elapsed)
+        UpdateStatus(elapsed)
+    end)
     frame.LayoutPack = LayoutPack
     packArea:SetScript("OnSizeChanged", LayoutPack)
     LayoutPack()

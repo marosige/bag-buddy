@@ -400,6 +400,24 @@ function ns.PocketsOf(kind, key)
     return out
 end
 
+-- (owner, 2026-12-18: "a pack button opens the tab of its lists when they are completely empty") the kind of
+-- list a pack option works from, when there is nothing on it yet, else nil: a loadout reads the Carry lists lit
+-- in it, Sending the Send lists. Selling works from the prices, not from a list, so it is never "empty".
+-- A list holds something when it has an item, a category or an amount.
+function ns.PackNeedsList(key)
+    local kind, mode
+    if key == "sell" then return nil
+    elseif key == "mail" then kind = "hoard"
+    else kind, mode = "pouch", key end
+    for _, p in ipairs(ns.Pockets()) do
+        if p.kind == kind and (not mode or (p.live and p.live[mode]))
+            and (next(p.items or {}) or next(p.groups or {}) or next(p.amounts or {})) then
+            return nil
+        end
+    end
+    return kind
+end
+
 function ns.OtherPocket(kind)
     for _, p in ipairs(ns.Pockets()) do
         if p.kind == kind and p.fixed then return p end

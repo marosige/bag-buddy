@@ -429,6 +429,44 @@ end
 local run
 local driver = CreateFrame("Frame")
 
+-- (owner, 2026-12-18: while it packs the options say what is going on, with a percent, and when it has
+-- finished they say so for a moment) the last thing a pack or a sort ended with, for Bank Buddy's picker:
+-- { ok, key, nochange, why, at }; and the pack in its sorting stages (the packing run is over by then)
+local outcome, chain
+function ns.NotePackOutcome(o)
+    o.at = GetTime()
+    outcome = o
+end
+function ns.PackOutcome() return outcome end
+
+-- pure: how far along in percent. stage 1: the moves between bags and bank (0..70), 2: the sort of your bags
+-- (70..85), 3: the sort of the bank (85..100), "sort": a sort on its own (0..100); frac 0..1 within the stage
+function ns.PackPercent(stage, frac)
+    frac = math.max(0, math.min(1, tonumber(frac) or 0))
+    if stage == 1 then return math.floor(70 * frac) end
+    if stage == 2 then return 70 + math.floor(15 * frac) end
+    if stage == 3 then return 85 + math.floor(15 * frac) end
+    return math.floor(100 * frac)
+end
+
+-- what is going on, or nil: { key = a loadout, "sell" or "mail", kind = "pack" | "sort", percent }
+function ns.PackStatus()
+    if not run and not ns.IsSorting() then
+        chain = nil
+        return nil
+    end
+    if run then
+        local estimate = run.estimate or 0
+        local frac = estimate > 0 and math.min((run.moves or 0) / estimate, 0.97) or 0
+        return { key = run.action == "pack" and run.mode or run.action, kind = "pack", percent = ns.PackPercent(1, frac) }
+    end
+    local frac = ns.SortProgress and ns.SortProgress() or 0
+    if chain then
+        return { key = chain.key, kind = "pack", percent = ns.PackPercent(chain.stage, frac) }
+    end
+    return { key = ns.LoadoutMode(), kind = "sort", percent = ns.PackPercent("sort", frac) }
+end
+
 local function Stop(why)
     local old = run
     run = nil
@@ -439,7 +477,9 @@ local function Stop(why)
         if geterrorhandler then pcall(geterrorhandler(), err) end
     end
     if why then
+        chain = nil
         ns.Print("packing stopped: " .. why)
+        ns.NotePackOutcome({ ok = false, why = why, key = old and (old.action == "pack" and old.mode or old.action) })
     end
 end
 
@@ -475,7 +515,13 @@ local function Done()
     local left = ParkedLeft(action, entries)
     if left then return Stop(ParkedMessage(left)) end
     Stop()
+    local key = action == "pack" and mode or action
+    local moved = out + back
+    chain = { key = key, stage = 2 }
     local function Complete()
+        moved = moved + (ns.sortMoves or 0)
+        chain = nil
+        ns.NotePackOutcome({ ok = true, key = key, nochange = moved == 0 })
         ns.db.packedFor = ns.db.packedFor or {}
         ns.db.packedFor[owner] = action == "pack" and mode or action
         -- (what the bank holds now, to tell later whether it was touched: ns.PackedNow)
@@ -493,6 +539,8 @@ local function Done()
         end
     end
     ns.StartSort("bags", nil, action == "sell" and "sell" or nil, function()
+        moved = moved + (ns.sortMoves or 0)
+        if chain then chain.stage = 3 end
         ns.StartSort("bank", bankType, nil, Complete, true, bankType, mode)
     end, true, bankType, mode)
 end
@@ -904,7 +952,9 @@ function ns.Pack(action)
             tipShown = true
             ns.Print("tip: open your profession windows once, so Bag Buddy knows which materials your recipes still need.")
         end
+        local planned, plan = pcall(PlanRound, action, ns.LoadoutMode(), bankType)
         local state = { action = action, phase = 1, round = 1, moves = 0, bankType = bankType,
+            estimate = planned and #plan.moves or 0,
             mode = ns.LoadoutMode(), wait = 0, out = 0, back = 0, questState = ns.QuestFingerprint(),
             actionToken = actionToken, bankSignature = ns.BankDecisionSignature() }
         if not ns.OwnsInventoryAction(actionToken) then return end
@@ -955,6 +1005,13 @@ ns.UseLoadout = Use
 -- loadout would stop it ("the lists changed")
 function ns.PackFor(key)
     if ns.PackBusy() or ns.InventoryBusy() then return end
+    -- (owner, 2026-12-18: Sending was not set up, and the click only marked it) with nothing on its lists the
+    -- option has nothing to pack: it opens the tab of that kind of list instead
+    local need = ns.PackNeedsList and ns.PackNeedsList(key)
+    if need then
+        if ns.ShowPocketKind then ns.ShowPocketKind(need) end
+        return
+    end
     if key == "sell" or key == "mail" then
         if not ns.BankOpen() then
             ns.Print("open the bank first.")
