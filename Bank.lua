@@ -687,6 +687,25 @@ function ns.PackPlan(action, mode)
     return plan
 end
 
+-- (owner, 2026-12-18: "in the bottom right number it shows how many slot moves a pack needs, from the bank into the bags or
+-- from the bags into the bank, so it says how much a bank run matters, discreetly") the first round's moves for each
+-- option: { quest = n, raid = n, craft = n, sell = n, mail = n }, or nil away from the bank or while something runs.
+-- Read only, the same plan the gold glow shows
+function ns.PackMoveCounts()
+    if run or not ns.BankOpen() then return nil end
+    local counts = {}
+    local mode = ns.LoadoutMode()
+    for _, l in ipairs(ns.LOADOUTS) do
+        local plan = ns.PackPlan("pack", l.key)
+        counts[l.key] = plan and #plan.moves or nil
+    end
+    for _, action in ipairs({ "sell", "mail" }) do
+        local plan = ns.PackPlan(action, mode)
+        counts[action] = plan and #plan.moves or nil
+    end
+    return counts
+end
+
 function ns.PackPreviewNote()
     return previewNote
 end

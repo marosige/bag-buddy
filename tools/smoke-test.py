@@ -10047,21 +10047,23 @@ def main():
         -- Crafting in the middle with nothing under it, Sending in the right column with an arrow down to Selling
         local keys = { "quest", "raid", "craft", "sell", "mail" }
         local plan = BB_NS.PackRows(300, 300, keys)
-        local c, ic = plan.cells, plan.icon
-        assert(#c == 5 and ic >= 34 and ic <= 42, "five nodes, pictures of 34 to 42: " .. tostring(ic))
+        local c = plan.cells
+        assert(#c == 5, "five nodes")
         assert(c[1].x == c[2].x and c[1].y < c[2].y, "Dungeons & Raids under Questing")
         assert(c[3].y == c[1].y and c[3].x > c[1].x and c[5].x > c[3].x and c[5].y == c[1].y, "Crafting in the middle, Sending right, on the top row")
         assert(c[4].x == c[5].x and c[4].y == c[2].y, "Selling under Sending")
-        assert(c[1].y >= 44 + 22, "under the title and the caption")
+        assert(c[1].y >= 46 + 18, "under the banner and the caption")
         assert(#plan.links == 2 and plan.links[1].from == "quest" and plan.links[1].to == "raid"
             and plan.links[2].from == "mail" and plan.links[2].to == "sell", "an arrow down from Questing and from Sending")
         assert(plan.links[1].y < plan.links[1].y2 and plan.links[1].y2 <= c[2].y + 10, "the arrow runs from a node to the next")
         assert(plan.caption and plan.caption.x > c[3].x, "At the bank over the right column")
         assert(c[4].y + c[4].height <= 300 - 12 and c[5].x + c[5].width <= 300 - 12, "all of it inside the panel")
+        assert(plan.link >= 14 and plan.link <= 26, "the arrow's room stays between its bounds")
         plan = BB_NS.PackRows(300, 600, keys)
-        assert(plan.icon == 42, "a tall panel: pictures at their largest")
+        assert(plan.link == 26, "a tall panel: the arrow's room at its largest")
         plan = BB_NS.PackRows(300, 140, keys)
-        assert(plan.icon == 34, "a short panel: pictures at their least")
+        assert(plan.link == 14, "a short panel: at its least")
+        assert(BB_NS.PackMoveCounts == nil or BB_NS.PackMoveCounts() == nil, "away from the bank no move counts are made")
         plan = BB_NS.PackRows(300, 300, { "quest", "raid", "craft" })
         assert(#plan.cells == 3 and #plan.links == 1 and plan.caption == nil, "no runs: no bank column, no caption")
 
@@ -10119,9 +10121,16 @@ def main():
         CreateFrame = oldCreate
         assert(b.label.calls.SetText[1] == "Dungeons & Raids", "its name is on it, always")
         b:Look(true, true, false)
-        assert(b.badge.calls.SetShown[1] == true and b.glow.calls.SetShown[1] == true, "marked: the gold glow and the check")
+        assert(b.badge.calls.SetShown[1] == true and b.glow.calls.SetShown[1] == false, "marked: the check, the chosen frame, no pulse")
         b:Look(false, true, false)
-        assert(b.badge.calls.SetShown[1] == false and b.glow.calls.SetShown[1] == false, "not marked: no glow, no check")
+        assert(b.badge.calls.SetShown[1] == false and b.glow.calls.SetShown[1] == b.hasGlow, "one to pick: no check, the green glow pulses")
+        b:Look(false, false, false)
+        assert(b.glow.calls.SetShown[1] == false and b.pulse.calls.Stop, "one not possible here: no pulse")
+        b:SetCount(7)
+        assert(b.count.calls.SetText[1] == "7" and b.count.calls.SetShown[1] == true, "the moves it needs, small at the picture's corner")
+        b:SetCount(0)
+        local shown = b.count.calls.SetShown
+        assert(shown[#shown] == false and b.count.calls.SetText[#b.count.calls.SetText] == "", "none: nothing shown")
         b:Look(true, true, false)
         assert(b.calls.SetChecked[1] == true and b.label.calls.SetTextColor[1] == 1 and b.label.calls.SetTextColor[2] == 0.82,
             "marked: lit, its name gold")

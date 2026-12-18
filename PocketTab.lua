@@ -1202,7 +1202,7 @@ end
 -- around it"): the game's art in a neutral rim, lit only while it is the open one.
 local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags-button-autosort-up",
     icon = "Interface\\Icons\\INV_Pet_Broom",
-    tint = { 0.62, 0.64, 0.7 },   -- (a neutral silver-grey rim: the game's own art is gold, which looked selected all the time)
+    tint = ns.PACK_COLOR,   -- (violet, as the pack panel's banner and frame: none of the kinds' colours; the game's own gold rim looked selected all the time)
     about = "Pack your bags for what you are about to do. Press a kind's tab again to come back here." }
 local PACK_GAP = 16
 -- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again

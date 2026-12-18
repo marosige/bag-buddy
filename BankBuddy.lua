@@ -288,30 +288,25 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- glow of a chosen talent and a small black box with a check at its corner; one that can be picked is lit, one that
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
-local TITLE_H = 46                     -- (the title and its line)
-local CAPTION_H = 22                   -- ("At the bank" between the loadouts and the runs)
-local NODE_PAD, LABEL_H = 4, 30       -- (the air round a node, the name under its picture: two lines)
-local LINK_H = 22                      -- (the arrow between two nodes of a column)
-local ICON_MIN, ICON_MAX = 34, 42
+local TITLE_H = 46                     -- (the banner and the air under it)
+local CAPTION_H = 18                   -- ("At the bank" over the right column)
+local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
+local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
+local NAME_GAP, LABEL_H = 7, 28        -- (air between frame and name; the name: two lines)
+local LINK_MIN, LINK_MAX = 14, 26      -- (the arrow between two nodes of a column)
 local BANNER_H = 30
-local BANNER_COLOR = { 0.62, 0.45, 1 }   -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
+local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
-local RIM_LIT, RIM_DARK = { 0.62, 0.62, 0.64 }, { 0.22, 0.22, 0.24 }
--- the talent window's own node frames, one for each state (a plain rim in four lines where the client lacks them)
-local NODE_ATLAS = { active = "talents-node-square-yellow", ready = "talents-node-square-gray",
-    locked = "talents-node-square-locked" }
+-- the talent window's own node art (Blizzard_TalentButtonArt: the Square set): the frame by state, the shadow, the
+-- pulsing glow of a node you can pick; a plain rim in four lines where the client lacks them
+local NODE_ART = { chosen = "talents-node-square-yellow", ready = "talents-node-square-green",
+    off = "talents-node-square-gray", shadow = "talents-node-square-shadow", glow = "talents-node-square-greenglow" }
+local RIM = { chosen = GOLD, ready = { 0.3, 0.85, 0.3 }, off = { 0.3, 0.3, 0.32 } }
 
 local function Option(l)
     local b = CreateFrame("CheckButton", nil, packArea)
-    b:SetSize(120, 44)   -- (LayoutPack gives it its place and size)
-    -- the chosen row's light: the quest log's gold, faint, behind it
-    b.glow = b:CreateTexture(nil, "BACKGROUND")
-    b.glow:SetAllPoints(b)
-    b.glow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-    b.glow:SetBlendMode("ADD")
-    b.glow:SetVertexColor(1, 0.75, 0.25, 0.55)
-    b.glow:Hide()
-    -- the node: black, the picture on it, the talent window's frame round it
+    b:SetSize(120, 80)   -- (LayoutPack gives it its place and size)
+    -- the node: the picture on black, the talent window's shadow and frame round it (drawn in the picture's middle)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetTexture(l.icon)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -319,9 +314,25 @@ local function Option(l)
     b.back:SetColorTexture(0, 0, 0, 0.9)
     b.back:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -2, 2)
     b.back:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 2, -2)
+    b.shadow = b:CreateTexture(nil, "BACKGROUND")
+    b.shadow:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
+    b.hasShadow = ns.SetAtlas(b.shadow, NODE_ART.shadow, true) and true or false
+    b.shadow:SetShown(b.hasShadow)
     b.frameTex = b:CreateTexture(nil, "OVERLAY")
-    b.frameTex:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -5, 5)
-    b.frameTex:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 5, -5)
+    b.frameTex:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
+    -- the pulse of a node you can pick: the game's green glow, in and out (0.36 s each way, as a talent's)
+    b.glow = b:CreateTexture(nil, "OVERLAY", nil, 1)
+    b.glow:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
+    b.glow:SetBlendMode("ADD")
+    b.glow:SetSize(62, 62)
+    b.hasGlow = ns.SetAtlas(b.glow, NODE_ART.glow) and true or false
+    b.glow:Hide()
+    b.pulse = b.glow:CreateAnimationGroup()
+    b.pulse:SetLooping("REPEAT")
+    local up = b.pulse:CreateAnimation("Alpha")
+    up:SetFromAlpha(0); up:SetToAlpha(1); up:SetDuration(0.36); up:SetOrder(1); up:SetSmoothing("OUT")
+    local down = b.pulse:CreateAnimation("Alpha")
+    down:SetFromAlpha(1); down:SetToAlpha(0); down:SetDuration(0.36); down:SetOrder(2); down:SetSmoothing("IN")
     b.rim = {}
     for i = 1, 4 do
         local line = b:CreateTexture(nil, "OVERLAY")
@@ -347,29 +358,40 @@ local function Option(l)
     b.badgeBack = b:CreateTexture(nil, "OVERLAY", nil, 3)
     b.badgeBack:SetColorTexture(0, 0, 0, 0.95)
     b.badgeBack:SetSize(14, 14)
-    b.badgeBack:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -5, 5)
+    b.badgeBack:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -6, 6)
     b.badgeBack:Hide()
     b.badge = b:CreateTexture(nil, "OVERLAY", nil, 4)
     b.badge:SetSize(11, 11)
     b.badge:SetPoint("CENTER", b.badgeBack, "CENTER", 0, 0)
     b.badge:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
     b.badge:Hide()
+    -- (owner, 2026-12-18) where a talent shows its rank, at the picture's bottom right: how many slot moves this pack
+    -- needs (a bank run's weight), small and quiet; nothing when none, or away from the bank
+    b.count = b:CreateFontString(nil, "OVERLAY", _G.NumberFontNormalSmall and "NumberFontNormalSmall" or "GameFontHighlightSmall")
+    b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 5, -4)
+    b.count:SetTextColor(0.85, 0.85, 0.85)
+    b.count:Hide()
+    function b:SetCount(n)
+        self.moves = n
+        self.count:SetText(n and n > 0 and tostring(n) or "")
+        self.count:SetShown(n and n > 0 and true or false)
+    end
     -- its name under the picture, whole (two lines where it must): a click does the pack, so it must be read before it
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    b.label:SetPoint("TOP", b.icon, "BOTTOM", 0, -5)
+    b.label:SetPoint("TOP", b.icon, "BOTTOM", 0, -(FRAME_PAD + NAME_GAP))
     b.label:SetPoint("LEFT", b, "LEFT", 2, 0)
     b.label:SetPoint("RIGHT", b, "RIGHT", -2, 0)
     b.label:SetJustifyH("CENTER")
     b.label:SetWordWrap(true)
     b.label:SetMaxLines(2)
     b.label:SetText(l.label)
-    -- the picture's size follows the room (LayoutPack)
-    function b:Size(icon)
+    -- the picture's place at the top of its cell (LayoutPack)
+    function b:Size()
         self.icon:ClearAllPoints()
-        self.icon:SetPoint("TOP", self, "TOP", 0, -NODE_PAD - 3)
-        self.icon:SetSize(icon, icon)
+        self.icon:SetPoint("TOP", self, "TOP", 0, -FRAME_PAD)
+        self.icon:SetSize(ICON, ICON)
     end
-    b:Size(ICON_MIN)
+    b:Size()
     b:SetScript("OnClick", function()
         ns.PackFor(l.key)
         ns.RefreshBankBuddyTop()   -- (a click flips the check by itself: the mark is not the click's to set)
@@ -403,24 +425,27 @@ local function Option(l)
     function b:Look(marked, usable, busy)
         self.marked = marked
         self:SetChecked(marked)
-        local dim = not usable and not marked
-        self.icon:SetDesaturated(dim)
-        self.icon:SetAlpha(dim and 0.45 or 1)
+        local off = not usable and not marked
+        self.icon:SetDesaturated(off)
+        self.icon:SetAlpha(off and 0.45 or 1)
         self:SetAlpha(busy and 0.6 or 1)
-        local c = (marked and GOLD) or (not usable and GREY) or WHITE
+        local c = (marked and GOLD) or (off and GREY) or WHITE
         self.label:SetTextColor(c[1], c[2], c[3])
-        local rim = (marked and GOLD) or (dim and RIM_DARK) or RIM_LIT
-        -- the chosen one is an active talent, one that can be picked an available one, the rest locked
-        local atlas = (marked and NODE_ATLAS.active) or (dim and NODE_ATLAS.locked) or NODE_ATLAS.ready
-        local framed = ns.SetAtlas(self.frameTex, atlas) and true or false
+        -- the one your bags are packed for is a learned talent (yellow); one you can pick is a selectable one (green, pulsing);
+        -- one that cannot be done here is an unavailable one (grey)
+        local state = (marked and "chosen") or (off and "off") or "ready"
+        local framed = ns.SetAtlas(self.frameTex, NODE_ART[state], true) and true or false
         self.frameTex:SetShown(framed)
+        local rim = RIM[state]
         for _, line in ipairs(self.rim) do
             line:SetColorTexture(rim[1], rim[2], rim[3], 1)
             line:SetShown(not framed)
         end
         self.badge:SetShown(marked and true or false)
         self.badgeBack:SetShown(marked and true or false)
-        self.glow:SetShown(marked and true or false)
+        local pulsing = state == "ready" and not busy
+        self.glow:SetShown(pulsing and self.hasGlow)
+        if pulsing and self.hasGlow then self.pulse:Play() else self.pulse:Stop() end
     end
     b.key = l.key
     return b
@@ -627,37 +652,39 @@ local PACK_GRID = { quest = { 1, 1 }, raid = { 1, 2 }, craft = { 2, 1 }, mail = 
 local PACK_LINKS = { { "quest", "raid" }, { "mail", "sell" } }
 
 -- pure: the nodes in a panel w x h for the options `keys` (in PACK_GRID's places): three columns, two rows, the
--- picture of each at the top of its cell with its name under it; the right column's caption "At the bank" over it;
--- the pictures share the room, ICON_MIN to ICON_MAX, the block in the middle of what is left under the title.
--- cells[i] = { x, y, width, height } with y from the panel's top; also icon, links = { { x, y, y2, from, to } } (the
--- arrow's x and its top and bottom), caption = { x, y } (nil when the bank's column is not there), height.
+-- picture of each at the top of its cell (the node frame reaching FRAME_PAD round it) with its name under it; the
+-- right column's caption "At the bank" over it; the arrow's room between the rows is what the height leaves, LINK_MIN
+-- to LINK_MAX; the block in the middle of what is left under the banner.
+-- cells[i] = { x, y, width, height } with y from the panel's top; also links = { { x, y, y2, head, from, to } } (the
+-- arrow's x, its top and bottom, where its head points), caption = { x, y } (nil when the bank's column is not there),
+-- height.
 function ns.PackRows(w, h, keys)
     local inner = math.max(60, w - 2 * BOX_PAD)
     local cw = math.floor(inner / 3)
+    local nodeH = FRAME_PAD * 2 + ICON + NAME_GAP + LABEL_H
     local avail = h - TITLE_H - BOX_PAD - CAPTION_H
-    local icon = math.floor((avail - LINK_H) / 2) - LABEL_H - 2 * NODE_PAD - 3
-    icon = math.max(ICON_MIN, math.min(ICON_MAX, icon))
-    local nodeH = icon + LABEL_H + 2 * NODE_PAD + 3
-    local block = 2 * nodeH + LINK_H
+    local link = math.max(LINK_MIN, math.min(LINK_MAX, avail - 2 * nodeH))
+    local block = 2 * nodeH + link
     local top = TITLE_H + CAPTION_H + math.max(0, math.floor((avail - block) / 2))
     local cells, at, caption = {}, {}, nil
     for i, key in ipairs(keys) do
         local g = PACK_GRID[key] or { 1, 1 }
-        cells[i] = { x = BOX_PAD + (g[1] - 1) * cw, y = top + (g[2] - 1) * (nodeH + LINK_H), width = cw, height = nodeH }
+        cells[i] = { x = BOX_PAD + (g[1] - 1) * cw, y = top + (g[2] - 1) * (nodeH + link), width = cw, height = nodeH }
         at[key] = cells[i]
         if key == "mail" or key == "sell" then
             caption = { x = BOX_PAD + 2 * cw + math.floor(cw / 2), y = top - CAPTION_H }
         end
     end
     local links = {}
-    for _, link in ipairs(PACK_LINKS) do
-        local from, to = at[link[1]], at[link[2]]
+    for _, l in ipairs(PACK_LINKS) do
+        local from, to = at[l[1]], at[l[2]]
         if from and to then
-            table.insert(links, { x = from.x + math.floor(from.width / 2), y = from.y + from.height, y2 = to.y + NODE_PAD + 3,
-                from = link[1], to = link[2] })
+            -- from under the upper node's name to the lower node's frame, whose top edge the head touches
+            table.insert(links, { x = from.x + math.floor(from.width / 2), y = from.y + from.height - 4,
+                y2 = to.y + 2, head = to.y + 2, from = l[1], to = l[2] })
         end
     end
-    return { cells = cells, icon = icon, links = links, caption = caption, height = block }
+    return { cells = cells, links = links, caption = caption, height = block, link = link }
 end
 
 local function LayoutPack()
@@ -671,19 +698,18 @@ local function LayoutPack()
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", packArea, "TOPLEFT", cell.x, -cell.y)
         b:SetSize(cell.width, cell.height)
-        b:Size(plan.icon)
+        b:Size()
     end
-    -- the arrows between the nodes of a column
+    -- the arrows between the nodes of a column: the game's own line and head, one on a frame above the nodes' cells
     for i, link in ipairs(packArea.links) do
         local l = plan.links[i]
         link.plan = l
         if l then
             link.line:ClearAllPoints()
-            link.line:SetPoint("TOP", packArea, "TOPLEFT", l.x, -l.y)
-            link.line:SetPoint("BOTTOM", packArea, "TOPLEFT", l.x, -(l.y2 - 7))
-            link.line:SetWidth(2)
+            link.line:SetPoint("TOP", packArea.arrows, "TOPLEFT", l.x, -l.y)
+            link.line:SetSize(6, math.max(2, l.y2 - l.y - 8))
             link.head:ClearAllPoints()
-            link.head:SetPoint("TOP", link.line, "BOTTOM", 0, 1)
+            link.head:SetPoint("TOP", packArea.arrows, "TOPLEFT", l.x, -(l.y2 - 14))
         end
     end
     local caption = packArea.caption
@@ -695,93 +721,126 @@ local function LayoutPack()
     if packArea.optionsShown ~= false then ShowOptions(true) end
 end
 
--- the arrows are gold when either end is the chosen one, grey else; a talent's own arrow where the client has one
+-- an arrow is yellow when either end is the chosen one, grey else: the game's own line and head
 PaintLinks = function()
     local packed = ns.PackedNow and ns.PackedNow()
     for _, link in ipairs(packArea.links or {}) do
         local l = link.plan
         local lit = l and (l.from == packed or l.to == packed)
-        local c = lit and { 1, 0.82, 0.2, 0.9 } or { 0.5, 0.5, 0.52, 0.8 }
-        link.line:SetColorTexture(c[1], c[2], c[3], c[4])
-        if link.headAtlas then link.head:SetVertexColor(c[1], c[2], c[3], 1) end
+        local colour = lit and "yellow" or "gray"
+        if not (link.lineOk and ns.SetAtlas(link.line, "talents-arrow-line-" .. colour)) then
+            local c = lit and { 1, 0.82, 0.2, 0.95 } or { 0.55, 0.55, 0.58, 0.9 }
+            link.line:SetColorTexture(c[1], c[2], c[3], c[4])
+        end
+        if link.headOk then ns.SetAtlas(link.head, "talents-arrow-head-" .. colour, true) end
     end
 end
 
--- the panel: dark with a thin bronze edge and a tint at its top, the title on a banner of its own colour
+-- a one pixel line that is `a` strong at its top and `b` at its foot (a plain line where the client has no gradient)
+local function FadeSide(tex, c, top, bottom)
+    if tex.SetGradient and CreateColor then
+        tex:SetColorTexture(1, 1, 1, 1)
+        tex:SetGradient("VERTICAL", CreateColor(c[1], c[2], c[3], bottom), CreateColor(c[1], c[2], c[3], top))
+    else
+        tex:SetColorTexture(c[1], c[2], c[3], (top + bottom) / 2)
+    end
+end
+
+-- the panel (owner, 2026-12-18: "the flag of the kinds turned a quarter, fading downwards; a frame along its top and
+-- sides; where the bookmark tab is the line bends out, goes round the tab on three sides in the active colour, comes
+-- back with a little air and turns down; the whole lower part has a frame too"): dark, the banner's violet fading
+-- from its top down to nothing, the words in the middle of it. The frame lines that meet the tab are laid by
+-- `AttachPackFrame` once the tab exists.
 local function Box()
+    local c = BANNER_COLOR
     local bg = packArea:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(packArea)
-    bg:SetColorTexture(0.035, 0.035, 0.045, 0.96)
-    local tint = packArea:CreateTexture(nil, "BACKGROUND", nil, 1)
-    tint:SetPoint("TOPLEFT", packArea, "TOPLEFT", 1, -1)
-    tint:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -1, -1)
-    tint:SetHeight(90)
-    local tinted = false
-    if tint.SetGradient and CreateColor then
-        tinted = pcall(tint.SetGradient, tint, "VERTICAL", CreateColor(0.05, 0.05, 0.06, 0), CreateColor(0.5, 0.33, 0.1, 0.3))
-    end
-    if not tinted then tint:SetColorTexture(0.5, 0.33, 0.1, 0.08) end
-    local edge = { 0.55, 0.4, 0.15, 0.9 }
-    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-        local line = packArea:CreateTexture(nil, "BORDER")
-        line:SetColorTexture(edge[1], edge[2], edge[3], edge[4])
-        if side == "TOP" or side == "BOTTOM" then
-            line:SetHeight(1)
-            line:SetPoint(side .. "LEFT", packArea, side .. "LEFT", 0, 0)
-            line:SetPoint(side .. "RIGHT", packArea, side .. "RIGHT", 0, 0)
-        else
-            line:SetWidth(1)
-            line:SetPoint("TOP" .. side, packArea, "TOP" .. side, 0, 0)
-            line:SetPoint("BOTTOM" .. side, packArea, "BOTTOM" .. side, 0, 0)
-        end
-    end
-    -- the banner (owner, 2026-12-18: "a frame like the Primary tab, drawn like the kinds' flags, a colour that none of the
-    -- filters has, the words in the middle, no little picture"): violet, dark under a faint shine, a bright line along its top
-    local c = BANNER_COLOR
+    bg:SetColorTexture(0.035, 0.035, 0.045, 0.92)
     local banner = {}
     banner.tint = packArea:CreateTexture(nil, "BACKGROUND", nil, 2)
     banner.shine = packArea:CreateTexture(nil, "BACKGROUND", nil, 3)
     for _, tex in ipairs({ banner.tint, banner.shine }) do
-        tex:SetPoint("TOPLEFT", packArea, "TOPLEFT", 8, -8)
-        tex:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -8, -8)
-        tex:SetHeight(BANNER_H)
+        tex:SetPoint("TOPLEFT", packArea, "TOPLEFT", 1, -1)
+        tex:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -1, -1)
+        tex:SetHeight(BANNER_H + 34)
     end
-    FadeUp(banner.tint, c[1] * 0.14, c[2] * 0.14, c[3] * 0.14, 0.95)
+    FadeUp(banner.tint, c[1] * 0.3, c[2] * 0.3, c[3] * 0.3, 0.95)
     FadeUp(banner.shine, c[1], c[2], c[3], 0.3)
-    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+    -- the frame: down the left, along the foot, down the right below the tab; the top is laid with the tab
+    banner.left = packArea:CreateTexture(nil, "BORDER")
+    banner.left:SetWidth(1)
+    banner.left:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
+    banner.left:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
+    FadeSide(banner.left, c, 0.95, 0.3)
+    banner.bottom = packArea:CreateTexture(nil, "BORDER")
+    banner.bottom:SetHeight(1)
+    banner.bottom:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
+    banner.bottom:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
+    banner.bottom:SetColorTexture(c[1], c[2], c[3], 0.3)
+    banner.right = packArea:CreateTexture(nil, "BORDER")
+    banner.right:SetWidth(1)
+    banner.right:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
+    banner.right:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, -BANNER_H - 4)   -- (AttachPackFrame: below the tab)
+    FadeSide(banner.right, c, 0.5, 0.3)
+    banner.top = packArea:CreateTexture(nil, "BORDER")
+    banner.top:SetHeight(1)
+    banner.top:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
+    banner.top:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, 0)
+    banner.top:SetColorTexture(c[1], c[2], c[3], 0.95)
+    -- three lines round the tab, in the active colour
+    banner.tabLines = {}
+    for i = 1, 3 do
         local line = packArea:CreateTexture(nil, "BORDER")
-        local bright = side == "TOP"
-        line:SetColorTexture(c[1], c[2], c[3], bright and 0.95 or 0.5)
-        if side == "TOP" or side == "BOTTOM" then
-            line:SetHeight(1)
-            line:SetPoint(side .. "LEFT", banner.tint, side .. "LEFT", 0, 0)
-            line:SetPoint(side .. "RIGHT", banner.tint, side .. "RIGHT", 0, 0)
-        else
-            line:SetWidth(1)
-            line:SetPoint("TOP" .. side, banner.tint, "TOP" .. side, 0, 0)
-            line:SetPoint("BOTTOM" .. side, banner.tint, "BOTTOM" .. side, 0, 0)
-        end
+        line:SetColorTexture(c[1], c[2], c[3], 0.95)
+        banner.tabLines[i] = line
     end
     packArea.banner = banner
     packArea.title = packArea:CreateFontString(nil, "OVERLAY", _G.GameFontHighlightMedium and "GameFontHighlightMedium" or "GameFontHighlight")
-    packArea.title:SetPoint("CENTER", banner.tint, "CENTER", 0, 0)
+    packArea.title:SetPoint("TOP", packArea, "TOP", 0, -math.floor((BANNER_H - 14) / 2) - 1)
     packArea.title:SetJustifyH("CENTER")
     packArea.title:SetText("Pack your bags for")
     packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     packArea.caption:SetText("At the bank")
-    -- the arrows: a line and a head, as between two talents
+    -- the arrows: the game's line and head, on a frame of their own above the cells
+    packArea.arrows = CreateFrame("Frame", nil, packArea)
+    packArea.arrows:SetAllPoints(packArea)
+    packArea.arrows:SetFrameLevel(packArea:GetFrameLevel() + 1)
     packArea.links = {}
     for i = 1, #PACK_LINKS do
-        local link = { line = packArea:CreateTexture(nil, "ARTWORK"), head = packArea:CreateTexture(nil, "ARTWORK") }
-        link.line:SetColorTexture(0.5, 0.5, 0.52, 0.8)
-        link.head:SetSize(14, 14)
-        link.headAtlas = ns.SetAtlas(link.head, "talents-arrow-head-down") and true or false
-        if not link.headAtlas then
+        local link = { line = packArea.arrows:CreateTexture(nil, "ARTWORK"), head = packArea.arrows:CreateTexture(nil, "OVERLAY") }
+        link.lineOk = ns.SetAtlas(link.line, "talents-arrow-line-gray") and true or false
+        link.headOk = ns.SetAtlas(link.head, "talents-arrow-head-gray", true) and true or false
+        if not link.headOk then
+            link.head:SetSize(14, 14)
             link.head:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
             link.head:SetTexCoord(0.2, 0.8, 0.45, 0.95)
         end
         packArea.links[i] = link
     end
+end
+
+-- (once the Packing tab exists) the top line runs on over the tab, round it on three sides, and the panel's right edge
+-- takes up again a little below it
+local function AttachPackFrame(tab)
+    local banner = packArea.banner
+    if not (banner and tab) then return end
+    banner.top:ClearAllPoints()
+    banner.top:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
+    banner.top:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, 0)
+    local right, bottom, back = banner.tabLines[1], banner.tabLines[2], banner.tabLines[3]
+    right:SetWidth(1)
+    right:ClearAllPoints()
+    right:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, 0)
+    right:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+    bottom:SetHeight(1)
+    bottom:ClearAllPoints()
+    bottom:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+    bottom:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
+    back:Hide()
+    banner.right:ClearAllPoints()
+    banner.right:SetWidth(1)
+    banner.right:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
+    banner.right:SetPoint("TOPRIGHT", tab, "BOTTOMLEFT", 0, -4)
 end
 
 local function Picker()
@@ -792,8 +851,19 @@ local function Picker()
     -- (they dim while a packing or a sort runs: nothing starts on top of it)
     ns.On("inventoryAction", function() ns.RefreshBankBuddyTop() end)
     status = BuildStatus()
+    -- (owner, 2026-12-18) the slot moves each pack needs, on the nodes: planned again a second after the bags, the bank or
+    -- the places changed, never while something runs, and only at the bank
+    local dirty, last = true, 0
+    local function Dirty() dirty = true end
+    for _, event in ipairs({ "placesChanged", "inventoryAction", "rulesChanged" }) do ns.On(event, Dirty) end
+    packArea:HookScript("OnShow", Dirty)
     packArea:SetScript("OnUpdate", function(_, elapsed)
         UpdateStatus(elapsed)
+        if dirty and GetTime() - last > 1 and packArea:IsShown() then
+            dirty, last = false, GetTime()
+            local counts = ns.PackMoveCounts and ns.PackMoveCounts()
+            for _, b in ipairs(loadouts) do b:SetCount(counts and counts[b.key]) end
+        end
     end)
     frame.LayoutPack = LayoutPack
     packArea:SetScript("OnSizeChanged", LayoutPack)
@@ -1287,6 +1357,7 @@ local function Create()
     p.onKind = function(kind) packArea:SetShown(kind == nil and p.packTab ~= nil) end
     ns.PocketPanel(p, true, bank)
     if p.packTab then
+        AttachPackFrame(p.packTab)
         packArea:SetPoint("TOPRIGHT", p.packTab, "TOPLEFT", 2, 0)
         packArea:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, BAR + 2)
     else
