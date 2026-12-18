@@ -31,7 +31,7 @@ feedback on the picker (2026-12-18): a status with the steps (like a quest log, 
 element than two plain columns; Sending with no list should open its tab instead of lighting up (every
 pack option when its lists are completely empty); a click that changes nothing should say the bags are
 already set. Done: the status with Calculating / Move items (n/total) / Sort your bags / Sort the bank (done / going on / left), a fix for the status jumping between stages, and a fix for the quest-log stop (see below), Done / Already set / Stopped, the tab opening, the tooltip.
-Open: the look of the options (owner's wish, not designed), a lasting "already right" mark (only a
+Done: the options are tiles under a "Pack Bags for" band (waiting for the owner's look). Open: whether the tiles please the owner, a lasting "already right" mark (only a
 flash after a click now). Open owner questions for AFK 17 from before: (a) a hand-reordered stack as
 a mess? (b) a changed Carry list or rule clears the mark? (c) Selling stays marked after everything is
 sold? Then merge `fix/pack-options` into `main` only after the owner's approval in the game.
@@ -116,6 +116,11 @@ Order is the first guess; the owner decides what comes next.
    Pack Bags asks which packages to take (default: the most slots filled, then the Hearthstone/camp
    combination, then more whole packages); a recipe picker for Crafting when space is short (valid
    for that pack only, asks to open the profession window when recipe data is missing).
+
+### Later: Bank Buddy layout
+- Owner (2026-12-18): the filters above the pack box will need more room, so the Bank Buddy layout may be
+  reworked; the pack box (`PACK_H`, now 136) may grow or move with it. The pack options are the addon's main
+  step: keep them prominent in any rework.
 
 ### Known bugs and safety work
 10. **Sorting stops** with "packing stopped: the character's item decisions changed (your quest log

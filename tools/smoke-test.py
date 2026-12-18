@@ -10006,42 +10006,27 @@ def main():
     print("ok: Bank Buddy away from the bank: your bags in the saved view, the options that sort, View only")
 
     lua.execute("""
-        -- (0.1.421) the picker's box: five options, each a picture with its name beside it; the loadouts in
-        -- the first column, the runs in the second, the whole in the middle of the box
-        local function Inside(plan, w, h, why)
-            for i, c in ipairs(plan.cells) do
-                assert(c.x >= 6 and c.x + c.width <= w - 6 and c.top >= 2 and c.top + 28 <= h - 2,
-                    why .. ": option " .. i .. " inside the box")
-            end
-        end
-        local names = { 40, 100, 52, 38, 44 }   -- (Questing, Dungeons & Raids, Crafting, Selling, Sending)
-        local plan = BB_NS.PackLayout(298, 106, names, 3)
+        -- (2026-12-18) the picker's tiles: five cards across, the loadouts, a wider gap, the runs, in the middle
+        local plan = BB_NS.PackTiles(350, 5, 3)
         local c = plan.cells
-        assert(#c == 5, "five options")
-        Inside(plan, 298, 106, "Bank Buddy's box")
-        assert(c[1].x == c[2].x and c[2].x == c[3].x and c[4].x == c[5].x and c[4].x > c[1].x, "two columns")
-        assert(c[4].top == c[1].top and c[5].top == c[2].top and c[2].top - c[1].top == 28 + 4
-            and c[3].top - c[2].top == 28 + 4, "the runs on the loadouts' first rows, a row 28 and a gap of 4 apart")
-        assert(c[4].x - (c[1].x + c[1].width) == 32, "room to spare: the columns a gap of 32 apart")
-        assert(math.abs(c[1].x - (298 - (c[4].x + c[4].width))) <= 1, "the block in the middle of the box")
-        assert(math.abs(c[1].top - (106 - (c[3].top + 28))) <= 1, "and between its top and bottom")
-        for i = 1, 5 do assert(c[i].labelWidth >= names[i], "room for every name whole: " .. i) end
-        assert(c[1].labelWidth == 100 and c[4].labelWidth == 44, "a column's names get the room of its longest")
-        -- a narrow box: the gap between the columns gives way first, then the longest name is cut short
-        plan = BB_NS.PackLayout(200, 106, names, 3)
-        Inside(plan, 200, 106, "a narrow box")
-        c = plan.cells
-        assert(c[4].x - (c[1].x + c[1].width) == 12, "the gap down to its least")
-        assert(c[1].labelWidth < 100 and c[1].labelWidth >= 24 and c[4].labelWidth == 44, "only the longest name is cut")
-        -- one that fits with the gap shrunk keeps every name whole
-        plan = BB_NS.PackLayout(262, 106, names, 3)
-        Inside(plan, 262, 106, "a box needing the smaller gap")
-        assert(plan.cells[1].labelWidth == 100, "the names whole while the gap can still give")
-        -- names not measured yet (0) or no runs: still a valid layout
-        plan = BB_NS.PackLayout(298, 106, { 0, 0, 0, 0, 0 }, 3)
-        Inside(plan, 298, 106, "unmeasured names")
-        plan = BB_NS.PackLayout(298, 106, { 40, 100, 52 }, 3)
-        assert(#plan.cells == 3 and plan.cells[3].top > plan.cells[1].top, "three options in one column")
+        assert(#c == 5 and c[1].width == c[5].width and c[1].width <= 66 and c[1].width >= 44, "five tiles of one width")
+        assert(c[2].x - (c[1].x + c[1].width) == 5 and c[3].x - (c[2].x + c[2].width) == 5, "the loadouts a small gap apart")
+        assert(c[4].x - (c[3].x + c[3].width) == 14 and c[5].x - (c[4].x + c[4].width) == 5, "the runs a wider gap after them")
+        assert(math.abs(c[1].x - (350 - (c[5].x + c[5].width))) <= 1, "the row in the middle of the box")
+        assert(c[1].x >= 10 and c[5].x + c[5].width <= 340, "inside the margins")
+        plan = BB_NS.PackTiles(240, 5, 3)
+        assert(plan.cells[1].width == 44 or plan.cells[1].width < 66, "a narrow box: smaller tiles")
+        assert(plan.cells[1].x >= 10, "a narrow box keeps its margin")
+        plan = BB_NS.PackTiles(800, 5, 3)
+        assert(plan.cells[1].width == 66, "a wide box does not grow them past their largest")
+        plan = BB_NS.PackTiles(350, 3, 3)
+        assert(#plan.cells == 3 and plan.groupGap == 0, "no runs: no group gap")
+        local text, marked = BB_NS.PackedLine(nil)
+        assert(not marked and text:find("Pick one", 1, true), "nothing packed: what to do")
+        text, marked = BB_NS.PackedLine("sell")
+        assert(marked and text == "Your bags are packed for Selling.", "packed for a run")
+        text = BB_NS.PackedLine("raid")
+        assert(text == "Your bags are packed for " .. BB_NS.LoadoutLabel("raid") .. ".", "packed for a loadout")
 
         -- the boxes: the picker's has the border only; the middle's shadows hang from its top edge
         local function up(fn, wanted)
@@ -10095,8 +10080,11 @@ def main():
         local b = option({ key = "raid", label = "Dungeons & Raids", icon = "icon" })
         local run = option({ key = "sell", label = "Selling", icon = "icon" })
         CreateFrame = oldCreate
-        assert(b.label.calls.SetText[1] == "Dungeons & Raids" and b.label.calls.SetPoint[4] == 28 + 7,
-            "its name is on it, always, beside its picture")
+        assert(b.label.calls.SetText[1] == "Dungeons & Raids", "its name is on it, always")
+        b:Look(true, true, false)
+        assert(b.badge.calls.SetShown[1] == true, "marked: the check badge")
+        b:Look(false, true, false)
+        assert(b.badge.calls.SetShown[1] == false, "not marked: no badge")
         b:Look(true, true, false)
         assert(b.calls.SetChecked[1] == true and b.label.calls.SetTextColor[1] == 1 and b.label.calls.SetTextColor[2] == 0.82,
             "marked: lit, its name gold")
@@ -10248,7 +10236,7 @@ def main():
         BB_NS.DeletePocket(send)
         BB_NS.DeletePocket(carry)
     """)
-    print("ok: Bank Buddy's picker box: five options with their names in two columns, a click is the pack, no shadow behind")
+    print("ok: Bank Buddy's picker box: five tiles with their names, a click is the pack, no shadow behind")
     # the status panel builds a row for every step of a pack (it once built three for four steps: the last never showed)
     import re as _re
     _rows = int(_re.search(r"local MAX_STEPS = (\d+)", open("BankBuddy.lua").read()).group(1))
