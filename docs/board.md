@@ -1,0 +1,140 @@
+# Bag Buddy board
+
+The one place for what is going on: the active topic, what waits for the owner's test, the backlog.
+Kept current by the AI in every session (owner, 0.1.422): update it in the same commit as the change,
+and at the start of a session read it first. Test steps live in `docs/before-release.md` section 7
+(AFK 1-17); long-term design in `docs/vision.md`. Nothing here is verified in game unless it says so.
+
+Rules that bind every session (from the earlier sessions, owner):
+- One active topic until the owner has tried it in the game and approved it. New requests go to the
+  backlog, not into the work. When nothing is active, offer the next topic as a menu.
+- No push, merge, branch change or git config change without an explicit ask. Never stage the 22
+  mode-only files (file permission changes: `Bindings.xml`, `Cooperation.lua`, `DebugView.lua`,
+  `Gear.lua`, `Trade.lua`, the `.tga` and `icon/` files, `tools/*.py`); stage explicit files only.
+- Never claim in-game verification. Never invent prices. Do not lower safety or evidence thresholds.
+- Never write a workplace, brand, abbreviation or account-derived name into files, commits, branch
+  names or replies (also not the names of automatically named branches or work folders). Never print
+  the SavedVariables account path.
+- Quest and loot items gained on the way are not "irregular". Nothing is deleted, sold, sent or
+  auctioned without the player's click.
+- No Co-authored-by trailer in commits (owner's earlier instruction; confirm if in doubt).
+- Versions: the TOC version changes only on `main` at a release. Topic branches are `feat/<topic>` or
+  `fix/<topic>`; commit messages are Conventional Commits; no version numbers in either (owner, 2026-12-18).
+  The `0.1.x` numbers in this board are the old commits' names; new rows name the topic or branch.
+- Everything in the addon and its docs is English; the owner writes Hungarian in chat.
+
+## Active topic
+
+**Pack mark: what it can tell (0.1.422, docs only, not committed yet).** The investigation is written
+into `CLAUDE.md` (Bank Buddy, pack options) and `docs/before-release.md` (AFK 17). Result: only what the
+bank holds can tell; loot, use, sales and any sort never end the mark. Waiting for the owner's three
+answers (below), then commit as `0.1.422`.
+
+Owner questions for AFK 17:
+- (a) Should reordering the stacks the pack left count as a mess? (Measurable with stack GUIDs, but a
+  hand, the game's sort and another addon look the same; how much reordering is the owner's call.)
+- (b) Should changing a Carry list or a rule after a pack clear the mark? Now it does not.
+- (c) Should Selling stay marked after everything is sold, until the next pack? Now it does.
+
+## Waiting for the owner's game test
+
+All on local `main`, one commit per topic, nothing pushed. Test in this order, one at a time, answer
+"ok" or what is wrong before the next (details: `docs/before-release.md` section 7):
+
+| # | Topic | Version | Needs |
+|---|---|---|---|
+| 1 | Widget list: kept open, movable, no tooltips, fade, rounds 2 and 3 | 0.1.395-0.1.401 | `/reload` |
+| 2 | Selling run named by what it sells (Pack for Selling / Vendor / Auction) | 0.1.397 | `/reload` |
+| 3 | Icon pair in three styles | 0.1.396, 0.1.402 | full game restart |
+| 4 | Keyring's blue light | 0.1.403 | `/reload` |
+| 5 | A bank bag lights its places | 0.1.404 | `/reload` |
+| 6 | Missing auction price in the tooltip (with 14) | 0.1.405 | fresh Scan Prices |
+| 7 | Settings in the game's options, Clean Up without tabs | 0.1.406 | `/reload` |
+| 8 | Kinds' header banner | 0.1.407 | `/reload` |
+| 9 | Bank Buddy tabs, default packages, slots on Carry lists | 0.1.408 | `/reload` |
+| 10 | Gear comparison (switch, not-worked-out stats) | 0.1.409 | `/reload` |
+| 11 | Debug export coverage | 0.1.410 | `/reload` |
+| 12 | Widget's yellow action lines | 0.1.412 | `/reload` |
+| 13 | Parked stack that stopped every pack (urgent blocker) | 0.1.413-0.1.415 | `/reload`, `/bab parked` first |
+| 14 | Scan that never saved (`/bab scancheck`, then a fresh scan) | 0.1.416-0.1.417 | open auction house |
+| 15 | Quest "!" in Bank Buddy's bags | 0.1.418 | `/reload` |
+| 16 | Widget review: wait, bottom line, copper, last step | 0.1.419-0.1.420 | `/reload` |
+| 17 | Pack options: one click packs, the mark | 0.1.421 | `/reload` |
+
+Also untested: 0.1.382 (run price on the widget lines, Waylaid Crate category), 0.1.383 (bag-slot row
+with the keyring), the rest of section 6 (Developer Options). Approved already: 0.1.389, 0.1.390,
+0.1.391-0.1.393. Settings/Clean Up split: the owner said it works (0.1.406 still to be formally
+approved in the list above).
+
+## Backlog
+
+Order is the first guess; the owner decides what comes next.
+
+### Needs a decision first
+1. **Free row and junk threshold (Bank Buddy).** `Free: n / m` level with the bank's `Cost` line; the
+   real Free stays large on the right, to its left smaller framed numbers without totals: the most
+   free slots a correct pack gives (Bag Buddy icon), after vendor sales (vendor icon), after throwing
+   away worthless junk. A `throw suggest junk threshold` setting as a share of the player's money (like
+   the auction one; example 0.05%); default and limit open. Never auto-delete. Earlier layout requests
+   conflict: clear them first.
+2. **Bag and bank bar, left end.** The default WoW bag icon always there, not movable. Owner does not
+   remember the exact idea; do not guess.
+3. **Packages still open** (`docs/before-release.md` AFK 9, `docs/vision.md`): (a) Camp package
+   (Hearthstone + camping bag): Judge carries them in every loadout, a Carry list not lit in Crafting
+   would bank them; light Crafting too, or take the Hearthstone out of Crafting? (b) profession and
+   gathering packages (contents to check); (c) quantity of one item (camping chair 1 slot; only
+   categories have numbers now); (d) a Bank/Keep/Send/Sell list that names a category decides before a
+   Carry slot: keep or let the slot win? (e) free bag space / which package fits.
+4. **Opening the two windows.** Normal opening logic of Bag Buddy and Bank Buddy still to be talked
+   through. Possible bug, unverified: "Interface action failed" in combat at the bank with the Bank
+   Buddy button or Shift-B.
+
+### Design directions
+5. **One city run.** In place of separate Pack for Selling / Sending / throw away: a shared city run,
+   one unpack from the bank, the player picks all or some tasks, state kept like a quest log. A fresh
+   scan before auctioning; a "later is better" hint with the expected gold difference only from real,
+   sufficient price history; the player may sell now. Sending may be postponed. Do not remove the
+   existing separate actions on "might be superfluous". Auction sell has no action yet (undecided).
+6. **Widget state logic.** The bank step is ticked only after a full pack for selling; a half pack
+   or leaving the bank early is not "done"; a started run keeps its state. Loot from quests or
+   dungeons is not a mess. No forced selling run without a real space shortage; in a dungeon or raid
+   no vendor suggestion, instead the space low-value junk would free, opening the throw-away list.
+   Threshold by research, not by guess.
+7. **Your bags icon, automatic.** By default the best / largest equipped bag, refreshed on change, the
+   bank's from the bank bags, independent of each other; right click on the bar picks a bag, first
+   entry is "automatic" (shows what it would pick), `Reset to best` after a custom pick. Ranking only
+   by facts the game gives (no made-up item level).
+8. **Own icons' look.** The owner's latest review: too light and cartoonish next to the game's bar;
+   darker, matching the game's icons, keep the eyes and the recognisable design. Check against what
+   0.1.402 delivered before starting.
+9. **MVP package rules not built** (from the earlier coordinator session's notes, summarised here because they are not in the repo):
+   Send gets one recipient per list; one item type goes to one recipient; smaller bags collected for
+   alts only if worse than the smallest worn bag, unknown size is flagged; a pre-made list for a
+   not-yet-existing alt is offered to a new character with the same name; a player-started "take out
+   this package" button (not for Keep, not away from the bank, never partial, shows the space needed);
+   equal-detail exclusive conflicts are flagged when the rule is made; when Carry lists do not fit,
+   Pack Bags asks which packages to take (default: the most slots filled, then the Hearthstone/camp
+   combination, then more whole packages); a recipe picker for Crafting when space is short (valid
+   for that pack only, asks to open the profession window when recipe data is missing).
+
+### Known bugs and safety work
+10. **Sorting stops** with "packing stopped: the character's item decisions changed" (several tries
+    before it works). 0.1.415 names the change it saw; cause not proven. Part of AFK 13.
+11. **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap. Not started.
+12. **Debug export:** six gaps it lists itself (`coverage.notExported`). Not complete.
+13. **Sort mark gaps:** a move with the other bank than the pack's, stacks reordered by hand (see
+    owner question (a)).
+
+### Other repositories and rules
+14. The shared AI base repository (`ai-project-seed`): the rules for focused backlog handling, the
+    AFK / Mac display rule and the Developer Options template were committed locally; its push failed
+    with a 403 (access). The Developer Options template waits for Bag Buddy's debug feature to settle.
+    Not touched from here.
+
+## How to keep this board
+
+- A new request: add to the topic it belongs to, else a new backlog entry; say so in chat in one line.
+- A commit that finishes a topic: move it to "Waiting for the owner's game test" in the same commit,
+  with its `before-release.md` entry.
+- The owner's approval in the game: remove the row here and its AFK entry there.
+- Update the active topic when it changes hands (end of session included).

@@ -980,10 +980,21 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   from the bank click Questing: your bags sort and Questing becomes the loadout in use; the mark does not
   move (it only follows a pack). (7) While a pack runs the options are dim and clicks do nothing. (8)
   Hover an option: its name, what a click does, and "Your bags were last packed for this." on the marked
-  one. Questions I did not decide for you: (a) should a sort or another move inside your bags count as
-  "changed by hand"? Now it does not, only a change of what the bank holds does; (b) should changing a
-  Carry list or a rule after a pack clear the mark? Now it does not; (c) Selling stays marked after
-  everything is sold, until the next pack (the widget then says "All sold: pack your bags again"). The
+  one. What the mark can tell (looked into in 0.1.422): only what the bank holds. It is the other half
+  of every move between the bags and the bank, so it changes when you, another addon or Bag Buddy's own
+  library take-out make one, and it does not change for loot, use, selling, mail, deleting or any sort.
+  Nothing on the bag side tells a hand from the game: its events carry no cause, and a gain is loot, a
+  purchase, a letter, a trade or a withdrawal, a loss is use, a sale, a letter, a trade, a deletion or a
+  deposit. Moving a stack to another slot, splitting, merging and the game's own sort change only where
+  things lie, so they leave the mark; I did not call them a mess. Not seen: a move with the other bank
+  than the one the pack was made at, and stacks reordered by hand. The mark also ends too soon in two
+  cases: a pack at the warband bank ends with any character's change there, and banking loot by hand (what
+  the pack would do) ends it. Questions I did not decide for you: (a) should reordering the stacks the
+  pack left count as a mess? It can be measured exactly with each stack's GUID (loot and use never cross
+  two stacks that stay), but a hand, the game's sort and another addon look the same, and how much
+  reordering (one stack moved? several?) is yours to say; (b) should changing a Carry list or a rule
+  after a pack clear the mark? Now it does not; (c) Selling stays marked after everything is sold, until
+  the next pack (the widget then says "All sold: pack your bags again"). The
   gold glow of what a pack would move still follows the loadout in use (or the run you clicked last), not
   the option under the pointer. Not verified in game: all of it, above all the widths of the two columns
   (the box is 298 px wide; "Dungeons & Raids" needs about 100 px in the game's font) and that the
