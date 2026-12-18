@@ -471,6 +471,8 @@ end
 
 local function ShowOptions(on)
     packArea.optionsShown = on
+    -- (owner, 2026-12-18) with no bank open the options only sort your bags
+    if on and packArea.title then packArea.title:SetText(ns.BankOpen() and "Pack your bags for" or "Sort your bags for") end
     for _, k in ipairs({ "title", "titleLine", "caption", "captionLeft", "captionRight" }) do
         if packArea[k] then packArea[k]:SetShown(on and (packArea.captionWanted ~= false or not k:find("^caption"))) end
     end

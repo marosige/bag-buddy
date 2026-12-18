@@ -1199,9 +1199,10 @@ end
 
 -- (owner, 2026-12-18) the Packing tab under the kinds, after a gap: where Bank Buddy's pack options live. It is Home:
 -- no kind open. Its picture is the game's own bag-sorting broom (owner: "not the Carry one, and not always yellow
--- around it"): the tab keeps the game's own look, lit only while it is the open one.
+-- around it"): the game's art in a neutral rim, lit only while it is the open one.
 local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags-button-autosort-up",
     icon = "Interface\\Icons\\INV_Pet_Broom",
+    tint = { 0.62, 0.64, 0.7 },   -- (a neutral silver-grey rim: the game's own art is gold, which looked selected all the time)
     about = "Pack your bags for what you are about to do. Press a kind's tab again to come back here." }
 local PACK_GAP = 16
 -- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
@@ -1602,7 +1603,7 @@ local function SideTab(f, parent, entry)
             black:SetPoint("BOTTOMRIGHT", -5, 5)
         end
         black:SetColorTexture(0, 0, 0, 0.9)
-        local c = k and k.color
+        local c = (k and k.color) or entry.tint
         if c and tab.Background then
             if tab.Background.SetDesaturated then tab.Background:SetDesaturated(true) end
             tab.Background:SetVertexColor(math.min(1, c[1] * 1.15), math.min(1, c[2] * 1.15), math.min(1, c[3] * 1.15))
@@ -1618,6 +1619,16 @@ local function SideTab(f, parent, entry)
                 Refresh(f)
             end
         end)
+        if entry.home then
+            -- (owner, 2026-12-18: "pressing Packing with a kind open must close it, as Home did") Home is idempotent, so a
+            -- second way in does no harm if the template's own handler is not the one that runs
+            tab:HookScript("OnMouseUp", function(self, button)
+                if button == "LeftButton" and f.kind ~= nil and (not self.IsMouseOver or self:IsMouseOver()) then
+                    f.kind = nil
+                    Refresh(f)
+                end
+            end)
+        end
     else
         tab = CreateFrame("Button", nil, parent)
         tab:SetSize(34, 34)
