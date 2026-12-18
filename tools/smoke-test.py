@@ -10144,15 +10144,19 @@ def main():
         assert(b.label.calls.SetText[1] == "Dungeons", "its name is on it, always: the short one where the full one does not fit")
         b:Look(true, true, false)
         b:Look(false, true, false)
-        -- the number has its frame's colour: yellow chosen, green to pick, grey where it is grey
-        b:Look(true, true, false)
-        assert(b.count.calls.SetTextColor[1] == 1 and b.count.calls.SetTextColor[2] == 0.82, "chosen: a yellow number")
         b:Look(false, true, false)
-        assert(b.count.calls.SetTextColor[2] == 1 and b.count.calls.SetTextColor[1] == 0.1, "to pick: a green number")
-        b:Look(false, false, false)
-        assert(b.count.calls.SetTextColor[1] == 0.55 and b.count.calls.SetTextColor[2] == 0.55, "not here: a grey number")
         b:SetCount(7)
         assert(b.count.calls.SetText[1] == "7" and b.count.calls.SetShown[1] == true, "the moves it needs, small at the picture's corner")
+        assert(b.count.calls.SetTextColor[1] == 0.6, "one you could pick: a grey number")
+        b:Look(true, true, false)
+        assert(b.count.calls.SetTextColor[1] == 0.1 and b.count.calls.SetTextColor[2] == 1, "the packed-for one with moves left: a green number")
+        b:SetCount(0)
+        b:Look(true, true, false)
+        local shownNow = b.count.calls.SetShown
+        assert(shownNow[#shownNow] == false and b.frameTex.calls.SetShown, "the packed-for one with nothing to move: yellow, no number")
+        b:Look(false, false, false)
+        assert(b.count.calls.SetTextColor[1] == 0.5, "not here: a grey number")
+        b:SetCount(7)
         b:SetCount(0)
         local shown = b.count.calls.SetShown
         assert(shown[#shown] == false and b.count.calls.SetText[#b.count.calls.SetText] == "", "none: nothing shown")
@@ -10162,7 +10166,7 @@ def main():
         b:Look(false, true, false)
         assert(b.calls.SetChecked[1] == false and b.label.calls.SetTextColor[2] == 1 and b.calls.SetAlpha[1] == 1, "not marked: white")
         b:Look(false, false, false)
-        assert(b.icon.calls.SetDesaturated[1] == true and b.icon.calls.SetAlpha[1] == 0.45 and b.label.calls.SetTextColor[1] == 0.5,
+        assert(b.icon.calls.SetDesaturated[1] == true and b.icon.calls.SetAlpha[1] == 0.55 and b.label.calls.SetTextColor[1] == 0.5,
             "not possible here: grey")
         b:Look(true, false, false)
         assert(b.calls.SetChecked[1] == true and b.label.calls.SetTextColor[1] == 1 and b.label.calls.SetTextColor[2] == 0.82

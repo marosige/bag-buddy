@@ -300,13 +300,14 @@ local BANNER_H = 30
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 -- the talent window's own node art (Blizzard_TalentButtonArt: the Square set): the frame by state and the shadow (owner:
--- no glitter, no pulsing); a plain rim in four lines where the client lacks them; the number at the corner has the frame's
--- colour, as a talent's rank has
-local NODE_ART = { chosen = "talents-node-square-yellow", ready = "talents-node-square-green",
-    off = "talents-node-square-gray", shadow = "talents-node-square-shadow" }
-local RIM = { chosen = GOLD, ready = { 0.3, 0.8, 0.3 }, off = { 0.3, 0.3, 0.32 } }
--- the number's colours: a talent's own yellow and green, grey where the option is grey (owner: the grey ones too)
-local COUNT_COLOR = { chosen = { 1, 0.82, 0 }, ready = { 0.1, 1, 0.1 }, off = { 0.55, 0.55, 0.55 } }
+-- no glitter, no pulsing); a plain rim in four lines where the client lacks them. The frame is grey; the option your bags
+-- were packed for is yellow when everything is in order (you may leave the bank) and green, with its moves in green, while
+-- something is left to move; the others show a grey number; one not possible here has a grey picture too
+local NODE_ART = { chosen = "talents-node-square-yellow", pending = "talents-node-square-green",
+    ready = "talents-node-square-gray", off = "talents-node-square-gray", shadow = "talents-node-square-shadow" }
+local RIM = { chosen = GOLD, pending = { 0.3, 0.8, 0.3 }, ready = { 0.5, 0.5, 0.53 }, off = { 0.3, 0.3, 0.32 } }
+-- the number's colours (owner, 2026-12-18): green where the packed-for option still has moves to make, grey for the rest
+local COUNT_COLOR = { pending = { 0.1, 1, 0.1 }, ready = { 0.6, 0.6, 0.6 }, off = { 0.5, 0.5, 0.5 }, chosen = { 1, 0.82, 0 } }
 
 local function Option(l)
     local b = CreateFrame("CheckButton", nil, packArea)
@@ -355,6 +356,8 @@ local function Option(l)
         self.moves, self.movesAway = n, away
         self.count:SetText(n and n > 0 and tostring(n) or "")
         self.count:SetShown(n and n > 0 and true or false)
+        -- (the packed-for option's frame depends on whether it has moves left)
+        if self.lookArgs then self:Look(self.lookArgs[1], self.lookArgs[2], self.lookArgs[3]) end
     end
     -- its name under the picture, whole: a click does the pack, so it must be read before it
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -408,16 +411,18 @@ local function Option(l)
     -- see away from the bank, with its items in your bags)
     function b:Look(marked, usable, busy)
         self.marked = marked
+        self.lookArgs = { marked, usable, busy }
         self:SetChecked(marked)
         local off = not usable and not marked
+        -- the picture is in colour for every option that can be done here; grey where it cannot
         self.icon:SetDesaturated(off)
-        self.icon:SetAlpha(off and 0.45 or 1)
+        self.icon:SetAlpha(off and 0.55 or 1)
         self:SetAlpha(busy and 0.6 or 1)
         local c = (marked and GOLD) or (off and GREY) or WHITE
         self.label:SetTextColor(c[1], c[2], c[3])
-        -- the one your bags are packed for is a learned talent (yellow); one you can pick is a selectable one (green); one that
-        -- cannot be done here is grey and dim
-        local state = (marked and "chosen") or (off and "off") or "ready"
+        -- the one your bags were packed for: yellow when nothing is left to move, green while something is; the rest grey
+        local pending = marked and type(self.moves) == "number" and self.moves > 0
+        local state = (pending and "pending") or (marked and "chosen") or (off and "off") or "ready"
         local framed = ns.SetAtlas(self.frameTex, NODE_ART[state], true) and true or false
         self.frameTex:SetShown(framed)
         local rank = COUNT_COLOR[state]
