@@ -52,9 +52,10 @@ function ns.WidgetClickable(task)
 end
 
 -- (owner, 0.1.419: "'At the bank: pack your bags a...' is cut: something shorter, Pack for adventure?") the last
--- step of a run: back at the bank, pack the loadout you go out with (Questing, Dungeons & Raids ...: the pick
--- is the player's, made in Bank Buddy)
-local LAST_STEP = "Pack for adventure"
+-- step of a run: back at the bank, pack the loadout you go on with. That is the player's pick: Questing,
+-- Dungeons & Raids or Crafting (ns.LOADOUTS), so the text names none of them (0.1.420: "adventure" was
+-- wrong for a crafter)
+local LAST_STEP = "Pack for what's next"
 
 function ns.WidgetSteps(task)
     if task.steps then return task.steps end

@@ -527,7 +527,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
   other characters' item decisions, and the loot window before one was seen. The export and List
   calculations are not complete while any of them stands; do not call them so.
-- **Order for the return (0.1.419).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.420).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -536,7 +536,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   scan prices once first; 0.1.416: AFK 14 says what that scan must print); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
   lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
-  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together); (15) AFK 15, the quest "!" on the items in Bank Buddy's bags (0.1.418); (16) AFK 16, the widget review: the wait before the list opens, the clickable bottom line, copper in the amounts, the last step's text (0.1.419). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together); (15) AFK 15, the quest "!" on the items in Bank Buddy's bags (0.1.418); (16) AFK 16, the widget review: the wait before the list opens, the clickable bottom line, copper in the amounts, the last step's text (0.1.419, 0.1.420). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -599,7 +599,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   nothing cut off. (0.1.401: an amount no longer loses its copper only when it does not fit: every amount
   is its two largest coins, see "Widget list, round three" below.) Not changed: step 4, "At the bank:
   pack your bags again", is still cut where the list is narrow (it is not an amount, you named only
-  the two sell steps); say if it should be shorter too. (0.1.419: it now reads "Pack for adventure", AFK 16.)
+  the two sell steps); say if it should be shorter too. (0.1.419: it now reads "Pack for what's next", AFK 16.)
 - **Widget list, round three (0.1.399-0.1.401, on `main`; waiting for your test).** Three commits, each
   `/reload` only, test them in this order. **1 of 3, no pin icon (0.1.399):** open the list and click
   it so it stays: nothing is drawn on it (no mark over the money any more). It must still stay when
@@ -935,8 +935,9 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the bar is such a line; with none it opens after 0.175 s as before. Copper: an amount shows its whole
   value (gold, silver and copper) when the line keeps its whole text and the amount still fits, on the
   shut bar, on the open list's lines and on its steps; when it does not fit it shows the two largest coins
-  as before, and no price is made up. The last step of a run is "Pack for adventure" (back at the bank,
-  pack the loadout you go out with, Questing or Dungeons & Raids: you pick it there). Not changed on
+  as before, and no price is made up. The last step of a run is "Pack for what's next" (back at the bank,
+  pack the loadout you go on with: Questing, Dungeons & Raids or Crafting, you pick it there; 0.1.419 said
+  "Pack for adventure", which is wrong for a crafter, so 0.1.420 names no goal). Not changed on
   purpose: if you leave the list and come back within about 0.8 s (the 0.3 s it waits to close plus the
   0.5 s it shrinks) it opens again at once, so the list does not flicker (0.1.392); say if that should wait
   too. Test: (1) `/reload`; make a bar with the yellow "Throw away" line (finished quest items) as one of
@@ -946,5 +947,5 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   A bar with no yellow line and no request: the list opens quickly (0.175 s) as before. (4) Bank some
   vendor and auction items and stand in a town: the steps and the bar's run line show the copper
   ("1 gold 40 silver 71 copper" with the coin icons) when there is room, two coins when there is not. (5)
-  The 4th step reads "Pack for adventure", whole. Not verified in game: all of it, above all whether 1.2 s
+  The 4th step reads "Pack for what's next", whole. Not verified in game: all of it, above all whether 1.2 s
   is the right wait (it is one number, `ACTION_DELAY` in Widget.lua) and how the widths fall on your screen.

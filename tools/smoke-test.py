@@ -4990,10 +4990,14 @@ def main():
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
     assert list(ns.WidgetSteps(lua.table(key="sellrun")).values()) == [
         "At the bank: pack for Selling", "Auction sell",
-        "Pack for adventure"]
+        "Pack for what's next"]
     assert list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[2] == "Review it and press Send"
-    # (owner, 0.1.419) the last step is short, so the list does not cut it
-    assert list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[3] == "Pack for adventure"
+    # (owner, 0.1.419) the last step is short, so the list does not cut it; (0.1.420) and it names no loadout
+    # or goal: the player may pack Questing, Dungeons & Raids or Crafting there
+    last = list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[3]
+    assert last == "Pack for what's next" and len(last) <= 24, last
+    for loadout in ns.LOADOUTS.values():
+        assert loadout.label not in last and "adventure" not in last, (loadout.label, last)
     assert len(ns.WidgetSteps(lua.table(key="send:Ann", place="mail"))) == 0
     assert tasks(here=town, scanAge=3600) == []
     coin = lambda n, kind: "%d|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t" % (n, kind)
@@ -5049,7 +5053,7 @@ def main():
         local steps = ns.WidgetSteps(list[1])
         -- (0.1.398: "Vendor sell / Auction sell, just that, so it fits") the selling steps by their short names
         assert(#steps == 4 and steps[1] == "At the bank: pack for Selling" and steps[2] == "Vendor sell"
-            and steps[3] == "Auction sell" and steps[4] == "Pack for adventure")
+            and steps[3] == "Auction sell" and steps[4] == "Pack for what's next")
         assert(list[1].stepMoney[2] == 500 and list[1].stepMoney[3] == 9000, "each step holds what it may bring")
         assert(ns.WidgetMoney(list[1]) == 9500, "the bar's line says what the vendor and the auction would bring")
         assert(not byKey.sell, "the carried vendor items are in the run, not a line of their own")
@@ -5701,7 +5705,7 @@ def main():
                     plain = "Sell at auction: 22 items", short = "Auction: 22 items", money = 13084 },
                 { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items (prices up)",
                     plain = "Pack for Selling: 22 items", short = "Pack for Selling: 22",
-                    steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "Pack for adventure" },
+                    steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "Pack for what's next" },
                     stepMoney = { [2] = 14071, [3] = 13084 } } }
         end
         local content = tree.content
@@ -5776,7 +5780,7 @@ def main():
         ns.WidgetTasks = function()
             return { { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items",
                 short = "Pack for Selling: 22",
-                steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "Pack for adventure" },
+                steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "Pack for what's next" },
                 stepMoney = { [2] = 14071, [3] = 13084 } } }
         end
         local barLines, keptBar = {}, {}
