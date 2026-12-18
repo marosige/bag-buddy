@@ -117,6 +117,12 @@ Order is the first guess; the owner decides what comes next.
    combination, then more whole packages); a recipe picker for Crafting when space is short (valid
    for that pack only, asks to open the profession window when recipe data is missing).
 
+### Lists (the kinds): creating and working, and getting a default package back (owner, 2026-12-18)
+- The "Re-add default packages" button is out of the Home screen for now (`READD_VISIBLE` in `PocketTab.lua`;
+  the menu and `ns.AddDefaultPackages` stay built and tested, never shown).
+- Task: go through how lists are created and how they work (Carry, Bank, Keep, Send, Sell), and in that
+  decide how a deleted default package is added again (where the control lives, one by one or all, who may).
+
 ### Widget: the owner's list (2026-12-18, for when the widget is worked on; screenshot: "Go and sell: few free slots" on the bar)
 Write down only; nothing started. They belong together with item 6 (widget state logic).
 - **W1. Wording.** With few free slots and nothing else to do the line says "Go and sell: few free slots";

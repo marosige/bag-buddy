@@ -1202,7 +1202,10 @@ end
 local PACK_ENTRY = { key = "pack", home = true, label = "Packing", color = { 1, 0.82, 0.2 },
     icon = "Interface\\Icons\\INV_Misc_Bag_08",
     about = "Pack your bags for what you are about to do. Press a kind's tab again to come back here." }
-local PACK_GAP = 48   -- (room for "Re-add default packages" between the kinds and this tab)
+local PACK_GAP = 16
+-- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
+-- is decided with the lists' creation task, board) the button and its menu stay built, never shown
+local READD_VISIBLE = false
 
 -- The launcher (owner, 0.1.252: when no kind is open; 0.1.408: no Home tab and no title of its own):
 -- each kind with a line and how much it holds (a click opens it). (0.1.266: no settings here, the eyes
@@ -1357,7 +1360,7 @@ local function ReAdd(window, below, frames)
         holder:ClearAllPoints()
         holder:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -6)
         holder:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 0, -6)
-        holder:Show()
+        holder:SetShown(READD_VISIBLE)
     else
         table.insert(frames, holder)
     end

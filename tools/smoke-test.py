@@ -9250,15 +9250,16 @@ def main():
         assert(page.kindRows[1].count.text == "7 in 2", "Carry holds the default lists' seven categories: " .. tostring(page.kindRows[1].count.text))
         assert(page.kindRows[2].count.text == "empty" and page.kindRows[5].count.text == "empty")
         local reAdd = page.reAdd
-        assert(reAdd.shown and reAdd.points[1][1] == "TOPLEFT" and reAdd.points[1][2] == page.kindRows[5]
-            and reAdd.points[1][3] == "BOTTOMLEFT", "the button under the last row")
+        assert(not reAdd.shown, "(2026-12-18) the Re-add button is out of the launcher for now")
+        assert(reAdd.points[1][1] == "TOPLEFT" and reAdd.points[1][2] == page.kindRows[5]
+            and reAdd.points[1][3] == "BOTTOMLEFT", "built under the last row, not shown")
         assert(reAdd.button.text == "Re-add default packages" and reAdd.button.scripts.OnClick)
         page.kindRows[3].scripts.OnClick(page.kindRows[3])
         assert(page.kind == "coffer" and page.tabs[3].checked and page.intro.shown, "a click on a row opens the kind")
         assert(not page.kindRows[3].shown and not page.kindRows[1].shown and not reAdd.shown,
             "an open kind: no launcher rows, no button")
         Click(3)
-        assert(page.kind == nil and page.kindRows[3].shown and reAdd.shown and not page.intro.shown, "and the launcher is back")
+        assert(page.kind == nil and page.kindRows[3].shown and not reAdd.shown and not page.intro.shown, "and the launcher is back")
         assert(ns.pocketKind == nil, "another character's view marks nothing")
 
         -- Carry: the default lists, their categories as slots, the number in the picture's corner
