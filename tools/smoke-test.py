@@ -9232,6 +9232,8 @@ def main():
         -- tab closes the kind
         assert(page.packTab.checked, "the Packing tab lit on Home")
         -- (owner: "not the Carry picture, not always yellow around it") the game's broom, the tab's own colours
+        assert(BB_NS.PackLook(false).atlas == "bags-button-autosort-up" and BB_NS.PackLook(true).atlas == nil
+            and BB_NS.PackLook(true).icon ~= BB_NS.PackLook(false).icon, "the broom with no bank, a box that packs at one")
         local packEntry = up(ns.PocketPanel, "PACK_ENTRY")
         assert(packEntry.tint and packEntry.tint[1] < 0.8, "a neutral rim, never the game's gold")
         assert(packEntry.color == nil and packEntry.atlas == "bags-button-autosort-up" and packEntry.icon ~= ns.PocketIcon("pouch"),

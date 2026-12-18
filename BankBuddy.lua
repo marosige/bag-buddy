@@ -512,10 +512,34 @@ local function ShowSteps(steps)
     end
 end
 
+-- (owner, 2026-12-18: "with no bank the broom, the sort; at an open bank something handy that packs") the picture of the
+-- Packing tab and of the panel's medallion: the game's bag-sorting broom while only your bags can be sorted, a box
+-- (things put into it) at an open bank, where the options pack between your bags and the bank. Pure for the test.
+function ns.PackLook(atBank)
+    if atBank then return { icon = "Interface\\Icons\\INV_Box_01" } end
+    return { atlas = "bags-button-autosort-up", icon = "Interface\\Icons\\INV_Pet_Broom" }
+end
+local function ApplyLook(tex, look)
+    if look.atlas and ns.SetAtlas(tex, look.atlas) then return end
+    tex:SetTexture(look.icon)
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+end
+local lookAtBank
+local function SetPackLook(atBank)
+    atBank = atBank and true or false
+    if lookAtBank == atBank then return end
+    lookAtBank = atBank
+    local look = ns.PackLook(atBank)
+    local tab = frame and frame.pockets and frame.pockets.packTab
+    if tab and tab.Icon then ApplyLook(tab.Icon, look) end
+    if packArea and packArea.medal then ApplyLook(packArea.medal, look) end
+end
+
 local function ShowOptions(on)
     packArea.optionsShown = on
     -- (owner, 2026-12-18) with no bank open the options only sort your bags
     if on and packArea.title then packArea.title:SetText(ns.BankOpen() and "Pack your bags for" or "Sort your bags for") end
+    if on then SetPackLook(ns.BankOpen()) end
     for _, k in ipairs({ "title", "titleLine", "medal", "medalRing", "caption", "captionLeft", "captionRight" }) do
         if packArea[k] then packArea[k]:SetShown(on and (packArea.captionWanted ~= false or not k:find("^caption"))) end
     end
@@ -574,6 +598,7 @@ function ns.RefreshBankBuddyTop()
     local atBank = ns.BankOpen()
     local busy = ns.InventoryBusy()
     local packed = ns.PackedNow and ns.PackedNow()
+    SetPackLook(atBank)
     for _, b in ipairs(loadouts) do
         local usable = atBank or not RUNS[b.key]
         b:SetEnabled(usable and not busy)
