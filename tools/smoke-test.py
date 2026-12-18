@@ -10043,19 +10043,21 @@ def main():
     print("ok: Bank Buddy away from the bank: your bags in the saved view, the options that sort, View only")
 
     lua.execute("""
-        -- (2026-12-18) the pack panel: under the title the loadouts as nodes in a row, "At the bank", the runs in a row
+        -- (2026-12-18) the pack panel: under the title the loadouts as talent rows one under another, "At the bank", the runs
+        -- side by side
         local plan = BB_NS.PackRows(300, 300, 5, 3)
         local c, ic = plan.cells, plan.icon
-        assert(#c == 5 and ic >= 34 and ic <= 54, "five nodes, pictures of 34 to 54: " .. tostring(ic))
-        assert(c[1].y == c[2].y and c[2].y == c[3].y and c[1].x < c[2].x and c[2].x < c[3].x, "the loadouts side by side")
+        assert(#c == 5 and ic >= 30 and ic <= 42, "five nodes, pictures of 30 to 42: " .. tostring(ic))
+        assert(c[1].x == c[2].x and c[2].x == c[3].x and c[1].y < c[2].y and c[2].y < c[3].y, "the loadouts one under another")
+        assert(c[1].width == 276 and c[1].height == ic + 12, "full width, the picture and its air")
         assert(c[1].y >= 44, "under the title and its line")
-        assert(plan.caption and plan.caption.y == c[1].y + c[1].height and c[4].y == plan.caption.y + 22, "At the bank between the rows")
+        assert(plan.caption and plan.caption.y == c[3].y + c[3].height and c[4].y == plan.caption.y + 22, "At the bank between the rows")
         assert(c[4].y == c[5].y and c[4].x < c[5].x and c[5].x + c[5].width <= 300 - 12, "the runs side by side inside the panel")
         assert(c[4].y + c[4].height <= 300 - 12, "all of it inside the panel")
         plan = BB_NS.PackRows(300, 600, 5, 3)
-        assert(plan.icon == 54, "a tall panel: pictures at their largest")
+        assert(plan.icon == 42, "a tall panel: pictures at their largest")
         plan = BB_NS.PackRows(300, 140, 5, 3)
-        assert(plan.icon == 34, "a short panel: pictures at their least")
+        assert(plan.icon == 30, "a short panel: pictures at their least")
         plan = BB_NS.PackRows(300, 300, 3, 3)
         assert(#plan.cells == 3 and plan.caption == nil, "no runs: no caption")
         plan = BB_NS.PackRows(60, 300, 5, 3)

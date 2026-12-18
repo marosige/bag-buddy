@@ -290,29 +290,35 @@ local RUNS = { sell = SELL, mail = MAIL }
 local BOX_PAD = 12                     -- (inside the panel's edge)
 local TITLE_H = 44                     -- (the title and its line)
 local CAPTION_H = 22                   -- ("At the bank" between the loadouts and the runs)
-local LABEL_H, NODE_PAD = 16, 8        -- (the name under a node, the air round a node)
-local ICON_MIN, ICON_MAX = 34, 54
+local NODE_PAD, ROW_GAP = 6, 4         -- (the air round a node, between two rows)
+local ICON_MIN, ICON_MAX = 30, 42
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 local RIM_LIT, RIM_DARK = { 0.62, 0.62, 0.64 }, { 0.22, 0.22, 0.24 }
+-- the talent window's own node frames, one for each state (a plain rim in four lines where the client lacks them)
+local NODE_ATLAS = { active = "talents-node-square-yellow", ready = "talents-node-square-gray",
+    locked = "talents-node-square-locked" }
 
 local function Option(l)
     local b = CreateFrame("CheckButton", nil, packArea)
-    b:SetSize(90, 80)   -- (LayoutPack gives it its place and size)
-    -- the chosen talent's glow: the action button's gold border, round the picture
+    b:SetSize(120, 44)   -- (LayoutPack gives it its place and size)
+    -- the chosen row's light: the quest log's gold, faint, behind it
     b.glow = b:CreateTexture(nil, "BACKGROUND")
-    b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    b.glow:SetAllPoints(b)
+    b.glow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
     b.glow:SetBlendMode("ADD")
-    b.glow:SetVertexColor(1, 0.82, 0.2, 0.9)
-    b.glow:SetPoint("CENTER", b, "TOP", 0, -NODE_PAD - 24)
+    b.glow:SetVertexColor(1, 0.75, 0.25, 0.55)
     b.glow:Hide()
-    -- the node: black, the picture on it, a rim in four lines
-    b.back = b:CreateTexture(nil, "BACKGROUND", nil, 1)
-    b.back:SetColorTexture(0, 0, 0, 0.9)
+    -- the node: black, the picture on it, the talent window's frame round it
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetTexture(l.icon)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.back = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.back:SetColorTexture(0, 0, 0, 0.9)
     b.back:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -2, 2)
     b.back:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 2, -2)
+    b.frameTex = b:CreateTexture(nil, "OVERLAY")
+    b.frameTex:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -5, 5)
+    b.frameTex:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 5, -5)
     b.rim = {}
     for i = 1, 4 do
         local line = b:CreateTexture(nil, "OVERLAY")
@@ -337,30 +343,26 @@ local function Option(l)
     -- the mark of the one your bags are packed for: a small black box with a check, like a talent's rank
     b.badgeBack = b:CreateTexture(nil, "OVERLAY", nil, 3)
     b.badgeBack:SetColorTexture(0, 0, 0, 0.95)
-    b.badgeBack:SetSize(16, 16)
-    b.badgeBack:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -3, 3)
+    b.badgeBack:SetSize(14, 14)
+    b.badgeBack:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -4, 4)
     b.badgeBack:Hide()
     b.badge = b:CreateTexture(nil, "OVERLAY", nil, 4)
-    b.badge:SetSize(13, 13)
+    b.badge:SetSize(11, 11)
     b.badge:SetPoint("CENTER", b.badgeBack, "CENTER", 0, 0)
     b.badge:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
     b.badge:Hide()
-    -- its name, always there and whole: a click does the pack, so it must be read before it
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.label:SetPoint("TOP", b.icon, "BOTTOM", 0, -6)
-    b.label:SetPoint("LEFT", b, "LEFT", 0, 0)
-    b.label:SetPoint("RIGHT", b, "RIGHT", 0, 0)
-    b.label:SetJustifyH("CENTER")
+    -- its name to the right of the picture, large, always there and whole: a click does the pack, so it must be read before it
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    b.label:SetPoint("LEFT", b.icon, "RIGHT", 14, 0)
+    b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+    b.label:SetJustifyH("LEFT")
     b.label:SetWordWrap(false)
     b.label:SetText(l.label)
     -- the picture's size follows the room (LayoutPack)
     function b:Size(icon)
         self.icon:ClearAllPoints()
-        self.icon:SetPoint("TOP", self, "TOP", 0, -NODE_PAD)
+        self.icon:SetPoint("LEFT", self, "LEFT", 12, 0)
         self.icon:SetSize(icon, icon)
-        self.glow:SetSize(icon * 1.9, icon * 1.9)
-        self.glow:ClearAllPoints()
-        self.glow:SetPoint("CENTER", self.icon, "CENTER", 0, 0)
     end
     b:Size(ICON_MIN)
     b:SetScript("OnClick", function()
@@ -403,7 +405,14 @@ local function Option(l)
         local c = (marked and GOLD) or (not usable and GREY) or WHITE
         self.label:SetTextColor(c[1], c[2], c[3])
         local rim = (marked and GOLD) or (dim and RIM_DARK) or RIM_LIT
-        for _, line in ipairs(self.rim) do line:SetColorTexture(rim[1], rim[2], rim[3], 1) end
+        -- the chosen one is an active talent, one that can be picked an available one, the rest locked
+        local atlas = (marked and NODE_ATLAS.active) or (dim and NODE_ATLAS.locked) or NODE_ATLAS.ready
+        local framed = ns.SetAtlas(self.frameTex, atlas) and true or false
+        self.frameTex:SetShown(framed)
+        for _, line in ipairs(self.rim) do
+            line:SetColorTexture(rim[1], rim[2], rim[3], 1)
+            line:SetShown(not framed)
+        end
         self.badge:SetShown(marked and true or false)
         self.badgeBack:SetShown(marked and true or false)
         self.glow:SetShown(marked and true or false)
@@ -607,36 +616,38 @@ function ns.RefreshBankBuddyTop()
     UpdateStatus(0)
 end
 
--- pure: the nodes in a panel w x h: under the title the loadouts (split: how many) in a row, then, after "At the bank",
--- the runs in a row. Each node is a cell (name included) with the picture centred at its top; the pictures share the
--- room, ICON_MIN to ICON_MAX, the block in the middle of what is left under the title. cells[i] = { x, y, width,
--- height } with y from the panel's top; also icon, caption = { y } (nil with no runs or no loadouts), height.
+-- pure: the nodes in a panel w x h: under the title the loadouts one under another, the full width (split: how many),
+-- then, after "At the bank", the runs side by side. A node is a row: the picture at its left, the name to the right;
+-- the pictures share the room, ICON_MIN to ICON_MAX, the block in the middle of what is left under the title.
+-- cells[i] = { x, y, width, height } with y from the panel's top; also icon, caption = { y } (nil with no runs or no
+-- loadouts), height.
 function ns.PackRows(w, h, count, split)
     split = math.max(0, math.min(split or count, count))
     local runs = count - split
     local inner = math.max(40, w - 2 * BOX_PAD)
-    local rows = (split > 0 and 1 or 0) + (runs > 0 and 1 or 0)
+    local rows = split + (runs > 0 and 1 or 0)
     local caption = (split > 0 and runs > 0) and CAPTION_H or 0
     local avail = h - TITLE_H - BOX_PAD - caption
-    local widest = inner / math.max(split, runs, 1)
-    local icon = math.floor(math.min(ICON_MAX, widest - 14, avail / math.max(rows, 1) - LABEL_H - 2 * NODE_PAD + 6))
-    icon = math.max(ICON_MIN, icon)
-    local nodeH = icon + LABEL_H + NODE_PAD * 2
-    local block = rows * nodeH + caption
-    local y = TITLE_H + math.max(0, math.floor((avail - rows * nodeH) / 2))
+    local icon = math.floor((avail - math.max(0, rows - 1) * ROW_GAP) / math.max(rows, 1)) - 2 * NODE_PAD
+    icon = math.max(ICON_MIN, math.min(ICON_MAX, icon))
+    local nodeH = icon + 2 * NODE_PAD
+    local block = rows * nodeH + math.max(0, rows - 1) * ROW_GAP + caption
+    local y = TITLE_H + math.max(0, math.floor((avail - (block - caption)) / 2))
     local cells, captionAt = {}, nil
-    local function Row(first, n)
-        local cw = inner / n
-        for i = 1, n do
-            cells[first + i - 1] = { x = BOX_PAD + math.floor((i - 1) * cw), y = y,
-                width = math.floor(cw), height = nodeH }
-        end
-        y = y + nodeH
+    for i = 1, split do
+        cells[i] = { x = BOX_PAD, y = y, width = inner, height = nodeH }
+        y = y + nodeH + ROW_GAP
     end
-    if split > 0 then Row(1, split) end
     if runs > 0 then
-        if split > 0 then captionAt = { y = y }; y = y + caption end
-        Row(split + 1, runs)
+        if split > 0 then
+            y = y - ROW_GAP
+            captionAt = { y = y }
+            y = y + caption
+        end
+        local cw = math.floor((inner - (runs - 1) * ROW_GAP) / runs)
+        for i = 1, runs do
+            cells[split + i] = { x = BOX_PAD + (i - 1) * (cw + ROW_GAP), y = y, width = cw, height = nodeH }
+        end
     end
     return { cells = cells, icon = icon, caption = captionAt, height = block }
 end
