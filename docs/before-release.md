@@ -527,7 +527,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
   other characters' item decisions, and the loot window before one was seen. The export and List
   calculations are not complete while any of them stands; do not call them so.
-- **Order for the return (0.1.420).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.421).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -536,7 +536,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   scan prices once first; 0.1.416: AFK 14 says what that scan must print); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
   lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
-  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together); (15) AFK 15, the quest "!" on the items in Bank Buddy's bags (0.1.418); (16) AFK 16, the widget review: the wait before the list opens, the clickable bottom line, copper in the amounts, the last step's text (0.1.419, 0.1.420). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together); (15) AFK 15, the quest "!" on the items in Bank Buddy's bags (0.1.418); (16) AFK 16, the widget review: the wait before the list opens, the clickable bottom line, copper in the amounts, the last step's text (0.1.419, 0.1.420); (17) AFK 17, the pack options: one click starts the pack, the mark is what your bags were last packed for (0.1.421). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -949,3 +949,42 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   ("1 gold 40 silver 71 copper" with the coin icons) when there is room, two coins when there is not. (5)
   The 4th step reads "Pack for what's next", whole. Not verified in game: all of it, above all whether 1.2 s
   is the right wait (it is one number, `ACTION_DELAY` in Widget.lua) and how the widths fall on your screen.
+- **AFK 17 - the pack options: one click starts the pack, the mark is what your bags were last packed
+  for (0.1.421, on `main`; waiting for your test).** `/reload` is enough (no new picture). Your words:
+  choosing a mode and then pressing the button is an unnecessary double click; every option should be the
+  click that starts the pack; the marked one is the one packed last, and when the bags are changed by hand
+  none is marked; the name must not appear only after a click, because a click now also sorts, so put it
+  beside or below. What changed: the box bottom right under the lists has five options, Questing,
+  Dungeons & Raids and Crafting in the left column, Selling and Sending in the right, each the stance
+  picture with its name beside it, always visible. The name above the row and the Pack Bags / Sort Bags
+  button under it are gone, and with the button its right-click menu (Clean Up stays in the bag window's
+  header, on the minimap button and in `/bab`). A click on an option is the pack itself, on the same
+  conditions as the button had: at the bank a loadout packs (what belongs in the bank goes in, what it
+  wants comes out, both sorted) and Selling / Sending take their items out; away from the bank a loadout
+  sorts your bags and becomes the loadout in use, and Selling / Sending are grey (they need the bank).
+  While a pack or a sort runs all five dim and a click does nothing, not even the loadout changes (that
+  would stop the run). The mark: when a pack finishes Bag Buddy keeps what the bank held at that moment,
+  each item with how many of it lie there, not where; the option stays marked while the bank still holds
+  exactly that. Taking something out of the bank or putting something in by hand clears the mark, and
+  putting it back as it was brings it back. Loot, using things, selling and moving things around in your
+  bags (a sort too) do not clear it, so what you pick up on a quest or in a dungeon is not a "mess". A
+  pack made before 0.1.421 has no record, so nothing is marked until the next pack. A marked option
+  stays in full colour (gold name, lit) where it cannot be clicked, for example Selling away from the
+  bank. Test: (1) `/reload`, open the bank: five options with their names whole, two columns, the block
+  in the middle of the box, no button under it, no name above it (say if a name is cut or it is
+  crowded). (2) Click Questing: it packs at once, and when it has finished only Questing is marked. (3)
+  Take one item out of the bank by hand: a moment later none is marked; put it back: Questing is marked
+  again. (4) Loot or use something, sell a grey, sort the bags: the mark stays. (5) Click Selling: it
+  takes out what is to sell, then Selling is marked. Close the bank, open Bank Buddy from the chest icon:
+  Selling is still marked (gold) but cannot be clicked, and its tooltip says "Only at the bank". (6) Away
+  from the bank click Questing: your bags sort and Questing becomes the loadout in use; the mark does not
+  move (it only follows a pack). (7) While a pack runs the options are dim and clicks do nothing. (8)
+  Hover an option: its name, what a click does, and "Your bags were last packed for this." on the marked
+  one. Questions I did not decide for you: (a) should a sort or another move inside your bags count as
+  "changed by hand"? Now it does not, only a change of what the bank holds does; (b) should changing a
+  Carry list or a rule after a pack clear the mark? Now it does not; (c) Selling stays marked after
+  everything is sold, until the next pack (the widget then says "All sold: pack your bags again"). The
+  gold glow of what a pack would move still follows the loadout in use (or the run you clicked last), not
+  the option under the pointer. Not verified in game: all of it, above all the widths of the two columns
+  (the box is 298 px wide; "Dungeons & Raids" needs about 100 px in the game's font) and that the
+  game's check button keeps showing the mark after a click.

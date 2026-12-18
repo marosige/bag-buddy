@@ -195,8 +195,8 @@ function ns.WidgetTasks(s)
         Add({ key = "repack", colour = "orange", place = "bank",
             text = what .. ": pack your bags again",
             short = "Pack your bags again",
-            tip = "Your bags are still packed for " .. packed .. ". At the bank, pick Questing or Dungeons & Raids "
-                .. "and press Pack Bags: what you take out comes back into your bags." })
+            tip = "Your bags are still packed for " .. packed .. ". At the bank, click Questing or Dungeons & Raids "
+                .. "in Bank Buddy: what you take out comes back into your bags." })
     end
     local items = function(n) return Plural(n, "slot holds", "slots hold") end
     if s.free <= LOW then
@@ -218,7 +218,7 @@ function ns.WidgetTasks(s)
             table.insert(ways, { key = "bank", place = "bank",
                 text = full and "Bags full: go to a bank" or "Go to a bank and pack: few free slots",
                 short = full and "Bags full: bank" or "Bank: bags nearly full",
-                tip = items(s.bank) .. " things for the bank. Pack Bags puts them away." })
+                tip = items(s.bank) .. " things for the bank. A click on your loadout in Bank Buddy puts them away." })
         end
         if s.discard > 0 then
             table.insert(ways, { key = "discard", open = "cleanup",
@@ -242,8 +242,8 @@ function ns.WidgetTasks(s)
                 short = "Review quest items: " .. s.discard,
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
-        -- (owner, 0.1.321) what waits in the bank to be sold: the steps on one line. Pack Bags' Selling
-        -- takes it out, then the vendor and the auction house; what you carry goes along.
+        -- (owner, 0.1.321) what waits in the bank to be sold: the steps on one line. The Selling
+        -- pack takes it out, then the vendor and the auction house; what you carry goes along.
         -- (owner, 0.1.397) named by what is to be sold: "Pack for Selling" when a vendor and the
         -- auction house are both needed, else "Pack for Vendor" or "Pack for Auction". Auction prices
         -- down: the auction part waits (grey) and what a vendor takes is not held back with it
@@ -281,7 +281,7 @@ function ns.WidgetTasks(s)
                 text = runText .. MoodText(s.ahMood), plain = runText,
                 short = atBank and ("Pack for " .. kind .. ": " .. waiting) or ("Bank, then " .. to .. ": " .. all),
                 steps = steps, stepMoney = stepMoney,
-                tip = "At the bank, pick Selling and press Pack Bags: it takes out "
+                tip = "At the bank, click Selling in Bank Buddy: it takes out "
                     .. Plural(waiting, "item", "items") .. " to sell"
                     .. (carried > 0 and (", with the " .. carried .. " you carry.") or ".") .. Mood(s.ahMood, s.ahSource) }
             -- (owner, 0.1.412) the bank is open: the line is the player's to click, it packs for the run
@@ -300,7 +300,7 @@ function ns.WidgetTasks(s)
         elseif s.bank > 0 and here.bank and s.at ~= "bank" and not packRun then
             Add({ key = "bank", colour = "green", place = "bank", text = "At the bank: pack your bags",
                 short = "Bank: pack",
-                tip = items(s.bank) .. " things for the bank. Pack Bags puts them away and takes out what you carry." })
+                tip = items(s.bank) .. " things for the bank. A click on your loadout in Bank Buddy puts them away and takes out what you carry." })
         end
         -- (a run that includes the vendor has taken the carried vendor items into its steps)
         if vendor > 0 and s.at ~= "vendor" and not (hasRun and wantVendor) and (here.vendor or vendor >= MANY_TO_SELL) then
@@ -341,7 +341,7 @@ function ns.WidgetTasks(s)
                 Add({ key = "send:" .. p.name, colour = "green", place = "bank",
                     text = "Bank, then mailbox: " .. Plural(banked, "item", "items") .. " for " .. p.name,
                     short = "Bank, then send: " .. banked,
-                    tip = "1. At the bank: pick Sending and press Pack Bags. It takes them out.\n2. At a mailbox: use Fill letter, then review and send it yourself." })
+                    tip = "1. At the bank: click Sending in Bank Buddy. It takes them out.\n2. At a mailbox: use Fill letter, then review and send it yourself." })
             end
         end
     end
@@ -370,7 +370,7 @@ function ns.WidgetTasks(s)
         Add({ key = "librarybank", colour = "green", place = "bank",
             text = "Bank, then library: " .. Plural(lib.bank, "book", "books") .. " for " .. lib.name,
             short = "Bank, then library: " .. lib.bank,
-            tip = "1. At the bank: \"Take them out\" when Bag Buddy asks, then Pack Bags.\n2. Hand them in to "
+            tip = "1. At the bank: \"Take them out\" when Bag Buddy asks, then pack your bags.\n2. Hand them in to "
                 .. lib.name .. " here in " .. lib.city .. "." })
     end
     -- (owner, 0.1.332; docs/vision.md "The player's UI is theirs") Bag Buddy's own requests: a game

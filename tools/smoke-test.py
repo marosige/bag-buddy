@@ -2494,6 +2494,120 @@ def main():
     """)
     movement_restore()
 
+    # (0.1.421: "the marked one is the one packed last; if the bags are changed by hand, none") what the bags
+    # are packed for is the last pack that finished, while the bank still holds what it left. Loot, use and
+    # sales change only the bags; a move between the bags and the bank, by hand or by anything, ends it
+    movement_fixture()
+    lua.execute("""
+        local db = BB_BENCH_NS.db
+        BB_OLD_PACKED_BANK, BB_OLD_BANK, BB_OLD_WARBAND = db.packedBank, db.bank[BB_BENCH_NS.CharKey()], db.warband
+        db.packedBank = nil
+    """)
+    assert ns.PackedNow() is None, "a pack recorded before the bank was kept with it: nothing is claimed"
+    ns.Pack("pack")
+    drive()
+    mode = lua.eval("BB_BENCH_NS.LoadoutMode()")
+    assert ns.db.packedFor[ns.CharKey()] == mode and ns.PackedNow() == mode, "the pack that finished is what the bags are packed for"
+    assert ns.db.packedBank[ns.CharKey()].sig and ns.db.packedBank[ns.CharKey()].type == 0, \
+        "kept with what the character bank held when it finished"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        for slot = 1, SIZES[0] do
+            if not BAGS[0][slot] then BAGS[0][slot] = {itemID=6948, count=1} break end   -- loot
+        end
+        for slot, item in pairs(BAGS[0]) do
+            if item.itemID ~= 6948 then BAGS[0][slot] = nil break end   -- used up or sold
+        end
+        ns.RememberBank()
+    """)
+    assert ns.PackedNow() == mode, "loot, use and sales change only the bags: still packed"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        BB_TOOK = nil
+        for slot, item in pairs(BAGS[6]) do
+            for free = 1, SIZES[0] do
+                if not BAGS[0][free] then
+                    BAGS[0][free], BAGS[6][slot] = item, nil
+                    BB_TOOK = { slot = slot, free = free, item = item }
+                    break
+                end
+            end
+            if BB_TOOK then break end
+        end
+        ns.RememberBank()
+    """)
+    assert lua.eval("BB_TOOK ~= nil"), "the pack left something in the bank to take out by hand"
+    assert ns.PackedNow() is None, "something taken out of the bank by hand: none is marked"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        BAGS[6][BB_TOOK.slot], BAGS[0][BB_TOOK.free] = BB_TOOK.item, nil
+        ns.RememberBank()
+    """)
+    assert ns.PackedNow() == mode, "put back as it was: the bank holds what the pack left again"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        for slot, item in pairs(BAGS[6]) do
+            for free = 1, SIZES[6] do
+                if not BAGS[6][free] then BAGS[6][free], BAGS[6][slot] = item, nil break end
+            end
+            break
+        end
+        ns.RememberBank()
+    """)
+    assert ns.PackedNow() == mode, "an item moved to another slot of the bank, as a sort does: where things lie does not count"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        for _, item in pairs(BAGS[6]) do item.count = item.count + 3 BB_MORE = item break end   -- more of it put in by hand
+        ns.RememberBank()
+    """)
+    assert ns.PackedNow() is None, "more of an item in the bank than the pack left: none is marked"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        BB_MORE.count = BB_MORE.count - 3
+        BB_MORE = nil
+        ns.RememberBank()
+    """)
+    assert ns.PackedNow() == mode, "and the same count again: marked again"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        for slot = 1, SIZES[6] do
+            if not BAGS[6][slot] then BAGS[6][slot] = {itemID=6948, count=1} break end   -- put in by hand
+        end
+        ns.RememberBank()
+    """)
+    assert ns.PackedNow() is None, "something put into the bank by hand: none is marked"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        ns.db.packedBank[ns.CharKey()] = { type = 0 }
+        ns.db.bank[ns.CharKey()] = nil
+    """)
+    assert ns.PackedNow() is None, "a bank that could not be read when it finished, or never seen: nothing is claimed"
+    movement_restore()
+    # the warband bank is its own: a pack made there is ended by a change there, not in the character bank
+    movement_fixture()
+    lua.execute("BB_BANK_TYPE = 1")
+    ns.Pack("pack")
+    drive()
+    assert ns.PackedNow() == mode and ns.db.packedBank[ns.CharKey()].type == 1, "a pack at the warband bank"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        BAGS[6][4] = {itemID=6948, count=1}
+        ns.RememberBank()
+    """)
+    assert ns.PackedNow() == mode, "the character bank is not what that pack was about"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        BAGS[7][4] = {itemID=6948, count=1}
+        ns.RememberBank()
+    """)
+    assert ns.PackedNow() is None, "the warband bank changed: none is marked"
+    lua.execute("""
+        local db = BB_BENCH_NS.db
+        db.packedBank, db.bank[BB_BENCH_NS.CharKey()], db.warband = BB_OLD_PACKED_BANK, BB_OLD_BANK, BB_OLD_WARBAND
+        BB_OLD_PACKED_BANK, BB_OLD_BANK, BB_OLD_WARBAND = nil, nil, nil
+    """)
+    movement_restore()
+
     for incomplete in ("no-space", "same-stack", "bank-refuses"):
         movement_fixture()
         lua.execute("""
@@ -4725,36 +4839,8 @@ def main():
     assert lua.eval("BB_SEARCH_POINT[1] == 'TOPRIGHT' and BB_SEARCH_POINT[2] == BB_NS_HEADER.cleanup"), \
         "the search box ends left of Clean Up"
     lua.execute("BagItemSearchBox, BB_SEARCH_POINT, BB_NS_HEADER, GameTooltip = nil, nil, nil, BB_TIP")
-    lua.execute("""
-        MENU = {}
-        local root = {}
-        function root:CreateButton(text) MENU[#MENU + 1] = text end
-        function root:CreateTitle(text) MENU[#MENU + 1] = text end
-        function root:CreateCheckbox(text) MENU[#MENU + 1] = text; return { SetResponse = function() end } end
-        function root:CreateDivider() end
-        function root:CreateRadio(text, on, pick) MENU[#MENU + 1] = text; PICK = PICK or {}; PICK[text] = pick; return { SetResponse = function() end } end
-        MenuUtil = { CreateContextMenu = function(owner, fill) fill(owner, root) end }
-        MenuResponse = { Close = 1 }
-    """)
-    # Bank Buddy's Pack Bags right-click, bank closed: make room, then what to sort for
-    opened, ns.BankOpen = ns.BankOpen, lambda: False
-    ns.PackClick(None, "RightButton")
-    ns.BankOpen = opened
-    menu = list(g.MENU.values())
-    assert "Clean up" in menu and all(any(l.label in m for m in menu) for l in ns.LOADOUTS.values()), menu
-    assert not any("Sell Run" in m for m in menu), "no sell run without the bank"
-    # picking a loadout switches to it and sorts at once
-    started, real_sort = [], ns.StartSort
-    ns.StartSort = lambda *a: started.append(a[0])
-    opened, ns.BankOpen = ns.BankOpen, lambda: False
-    was = ns.LoadoutMode()
-    g.PICK[ns.LoadoutText(ns.LOADOUTS[2])]()
-    assert ns.LoadoutMode() == "raid" and started == ["bags"], (ns.LoadoutMode(), started)
-    ns.SetLoadoutMode(was)
-    ns.BankOpen, ns.StartSort = opened, real_sort
     # the bag window: its name where the game writes it, a gear for the settings, moved by its title
     ns.SetupBagWindow(combined)
-    lua.execute("MenuUtil, MENU = nil, nil")
     # things saved under the first name alone move to the whole name
     lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")
     db.recipes = db.recipes or lua.table()
@@ -9783,24 +9869,36 @@ def main():
         BB_NS.db.devOpenTogether = oldTogether
         assert(bags.parent ~= UIParent)
         BB_NS.ShowItems, BB_NS.BankBuddyShown, BB_NS.BagWindowShown = oldShowItems, oldShown, oldBagShown
-        -- the packing row: Sort Bags, no runs away from the bank
-        local quest, sell = Rec({key = "quest", icon = Rec()}), Rec({key = "sell", icon = Rec()})
-        function quest:Paint(on) self.checked = on end
-        function sell:Paint(on) self.checked = on end
-        function quest.icon:SetDesaturated(v) self.grey = v end
-        function sell.icon:SetDesaturated(v) self.grey = v end
-        function quest.icon:SetAlpha() end
-        function sell.icon:SetAlpha() end
-        local oldMode = BB_NS.LoadoutMode
-        BB_NS.LoadoutMode = function() return "quest" end
+        -- (0.1.421) the options: a loadout can be clicked away from the bank (it sorts), a run only at the
+        -- bank; what is marked is what the bags were last packed for, not the loadout in use
+        local quest, sell = Rec({key = "quest"}), Rec({key = "sell"})
+        function quest:Look(marked, usable, busy) self.marked, self.usable, self.busy = marked, usable, busy end
+        function sell:Look(marked, usable, busy) self.marked, self.usable, self.busy = marked, usable, busy end
+        local oldMode, oldPacked = BB_NS.LoadoutMode, BB_NS.PackedNow
+        BB_NS.LoadoutMode = function() return "sell" end
+        BB_NS.PackedNow = function() return "quest" end
         debug.setupvalue(top, loadI, {quest, sell})
         fake.LayoutPack = nil
         BB_NS.RefreshBankBuddyTop()
-        assert(fake.pack.text == "Sort Bags" and quest.enabled and not sell.enabled and sell.icon.grey
-            and quest.checked and not sell.checked, "away from the bank only the bags sort")
+        assert(quest.enabled and quest.usable and not sell.enabled and not sell.usable
+            and quest.marked and not sell.marked, "away from the bank only the bags sort; the mark is the last pack, not the loadout in use")
+        BB_NS.PackedNow = function() return "sell" end
+        BB_NS.RefreshBankBuddyTop()
+        assert(sell.marked and not sell.usable and not sell.enabled and not quest.marked,
+            "packed for Selling and away from the bank: marked, though it cannot be clicked here")
+        BB_NS.PackedNow = function() return "quest" end
         BB_NS.BankOpen = function() return true end
         BB_NS.RefreshBankBuddyTop()
-        assert(fake.pack.text == "Pack Bags" and sell.enabled, "at the bank Pack Bags and the runs")
+        assert(sell.enabled and sell.usable and quest.enabled, "at the bank the runs too")
+        BB_NS.PackedNow = function() return nil end
+        BB_NS.RefreshBankBuddyTop()
+        assert(not quest.marked and not sell.marked, "no pack that still holds: nothing is marked")
+        local oldBusy = BB_NS.InventoryBusy
+        BB_NS.InventoryBusy = function() return true end
+        BB_NS.RefreshBankBuddyTop()
+        assert(not quest.enabled and not sell.enabled and quest.busy and sell.busy, "nothing can be clicked while a packing or a sort runs")
+        BB_NS.InventoryBusy = oldBusy
+        BB_NS.PackedNow = oldPacked
         assert(BB_NS.HostBankBuddy(Rec(), 480) == nil and fake.parent == view, "an open bank hosts nothing new")
         BB_NS.BankOpen = function() return false end
         BB_NS.HostBankBuddy(nil)
@@ -9880,39 +9978,45 @@ def main():
         BB_NS.CloseBankView()
         BB_NS.BankLayout, BB_NS.Full, BB_NS.BankOpen, vw.key = oldLayout, oldFull, oldOpen, oldKey
     """)
-    print("ok: Bank Buddy away from the bank: your bags in the saved view, Sort Bags, View only")
+    print("ok: Bank Buddy away from the bank: your bags in the saved view, the options that sort, View only")
 
     lua.execute("""
-        -- (0.1.378) the picker's box: the name at the top margin, the row on the bag slots' line, the
-        -- button under it as wide as the box, the bottom margin as the top's
-        local SLOT_ROW = 87 - 28   -- (the bag slots' line in the box: the window's minus the money bar)
-        local function Check(plan, w, h, nameH, why)
-            local nameTop = plan.nameBottom - nameH
-            local b = plan.button
-            assert(nameTop >= 6 and plan.nameBottom < plan.rowTop, why .. ": the name inside, over the row")
-            assert(b.x >= 6 and b.x + b.width <= w - 6 and b.top + b.height <= h - 6, why .. ": the button inside")
-            return nameTop, h - (b.top + b.height)
+        -- (0.1.421) the picker's box: five options, each a picture with its name beside it; the loadouts in
+        -- the first column, the runs in the second, the whole in the middle of the box
+        local function Inside(plan, w, h, why)
+            for i, c in ipairs(plan.cells) do
+                assert(c.x >= 6 and c.x + c.width <= w - 6 and c.top >= 2 and c.top + 28 <= h - 2,
+                    why .. ": option " .. i .. " inside the box")
+            end
         end
-        local plan = BB_NS.PackLayout(298, 106, 16, 5)
-        assert(plan.stacked, "Bank Buddy's box has room for three lines")
-        local top, bottom = Check(plan, 298, 106, 16, "16 px")
-        assert(top == 12 and bottom == 12, "the same margin above and below, nothing left over")
-        assert(106 - (plan.rowTop + 14) == SLOT_ROW, "the row on the bag slots' line")
-        assert(plan.button.top >= plan.rowTop + 28 + 5, "the button under the row, not on it")
-        assert(plan.button.x == 12 and plan.button.width == 274, "the button as wide as the box")
-        -- (GameFontNormalOutline: 12 px; the gold art's caps take 12 a side: 8 px a letter is generous)
-        for _, label in ipairs({ "Pack Bags", "Sort Bags" }) do
-            assert(plan.button.width - 24 >= #label * 8, label .. " fits inside the gold art")
-        end
-        -- a larger font takes from the margins, the same above and below
-        plan = BB_NS.PackLayout(298, 106, 18, 5)
-        top, bottom = Check(plan, 298, 106, 18, "18 px")
-        assert(plan.stacked and math.abs(top - bottom) <= 1, "18 px: still three lines, even margins")
-        -- a box too low: the name and the row centred, the button beside the row, never narrower than its art
-        plan = BB_NS.PackLayout(298, 70, 16, 5)
-        Check(plan, 298, 70, 16, "70 px")
-        assert(not plan.stacked and plan.button.width >= 96 and plan.button.x > 12 + 5 * 32 - 4,
-            "a low box: the button right of the row")
+        local names = { 40, 100, 52, 38, 44 }   -- (Questing, Dungeons & Raids, Crafting, Selling, Sending)
+        local plan = BB_NS.PackLayout(298, 106, names, 3)
+        local c = plan.cells
+        assert(#c == 5, "five options")
+        Inside(plan, 298, 106, "Bank Buddy's box")
+        assert(c[1].x == c[2].x and c[2].x == c[3].x and c[4].x == c[5].x and c[4].x > c[1].x, "two columns")
+        assert(c[4].top == c[1].top and c[5].top == c[2].top and c[2].top - c[1].top == 28 + 4
+            and c[3].top - c[2].top == 28 + 4, "the runs on the loadouts' first rows, a row 28 and a gap of 4 apart")
+        assert(c[4].x - (c[1].x + c[1].width) == 32, "room to spare: the columns a gap of 32 apart")
+        assert(math.abs(c[1].x - (298 - (c[4].x + c[4].width))) <= 1, "the block in the middle of the box")
+        assert(math.abs(c[1].top - (106 - (c[3].top + 28))) <= 1, "and between its top and bottom")
+        for i = 1, 5 do assert(c[i].labelWidth >= names[i], "room for every name whole: " .. i) end
+        assert(c[1].labelWidth == 100 and c[4].labelWidth == 44, "a column's names get the room of its longest")
+        -- a narrow box: the gap between the columns gives way first, then the longest name is cut short
+        plan = BB_NS.PackLayout(200, 106, names, 3)
+        Inside(plan, 200, 106, "a narrow box")
+        c = plan.cells
+        assert(c[4].x - (c[1].x + c[1].width) == 12, "the gap down to its least")
+        assert(c[1].labelWidth < 100 and c[1].labelWidth >= 24 and c[4].labelWidth == 44, "only the longest name is cut")
+        -- one that fits with the gap shrunk keeps every name whole
+        plan = BB_NS.PackLayout(262, 106, names, 3)
+        Inside(plan, 262, 106, "a box needing the smaller gap")
+        assert(plan.cells[1].labelWidth == 100, "the names whole while the gap can still give")
+        -- names not measured yet (0) or no runs: still a valid layout
+        plan = BB_NS.PackLayout(298, 106, { 0, 0, 0, 0, 0 }, 3)
+        Inside(plan, 298, 106, "unmeasured names")
+        plan = BB_NS.PackLayout(298, 106, { 40, 100, 52 }, 3)
+        assert(#plan.cells == 3 and plan.cells[3].top > plan.cells[1].top, "three options in one column")
 
         -- the boxes: the picker's has the border only; the middle's shadows hang from its top edge
         local function up(fn, wanted)
@@ -9943,8 +10047,103 @@ def main():
         assert(p1[1] == "TOPLEFT" and p1[2] == full and p1[5] == 20,
             "moved up so the template's corners (22 down) sit 2 inside the top edge")
         CreateFrame = oldCreate
+
+        -- (0.1.421) an option: its name beside its picture, a click that is the pack, its mark painted from
+        -- what the bags were last packed for
+        local option = up(up(up(up(BB_NS.OpenBankBuddy, "Ensure"), "Create"), "Picker"), "Option")
+        local function Any()
+            local o = { calls = {}, scripts = {} }
+            return setmetatable(o, { __index = function(t, k)
+                if k == "CreateTexture" or k == "CreateFontString" or k:match("^Get%a+Texture$") then
+                    return function(self) local child = Any() self.calls[k] = child return child end
+                end
+                if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn return self end end
+                return function(self, ...) self.calls[k] = { ... } return self end
+            end })
+        end
+        local oldTip, oldBankOpen, oldPackFor, oldTop = GameTooltip, BB_NS.BankOpen, BB_NS.PackFor, BB_NS.RefreshBankBuddyTop
+        local lines
+        GameTooltip = { SetOwner = function() lines = {} end, Show = function() end, Hide = function() end,
+            SetText = function(_, text) table.insert(lines, text) end,
+            AddLine = function(_, text) table.insert(lines, text) end }
+        CreateFrame = function() return Any() end
+        local b = option({ key = "raid", label = "Dungeons & Raids", icon = "icon" })
+        local run = option({ key = "sell", label = "Selling", icon = "icon" })
+        CreateFrame = oldCreate
+        assert(b.label.calls.SetText[1] == "Dungeons & Raids" and b.label.calls.SetPoint[4] == 28 + 7,
+            "its name is on it, always, beside its picture")
+        b:Look(true, true, false)
+        assert(b.calls.SetChecked[1] == true and b.label.calls.SetTextColor[1] == 1 and b.label.calls.SetTextColor[2] == 0.82,
+            "marked: lit, its name gold")
+        b:Look(false, true, false)
+        assert(b.calls.SetChecked[1] == false and b.label.calls.SetTextColor[2] == 1 and b.calls.SetAlpha[1] == 1, "not marked: white")
+        b:Look(false, false, false)
+        assert(b.icon.calls.SetDesaturated[1] == true and b.icon.calls.SetAlpha[1] == 0.5 and b.label.calls.SetTextColor[1] == 0.5,
+            "not possible here: grey")
+        b:Look(true, false, false)
+        assert(b.calls.SetChecked[1] == true and b.label.calls.SetTextColor[1] == 1 and b.label.calls.SetTextColor[2] == 0.82
+            and b.icon.calls.SetDesaturated[1] == false and b.icon.calls.SetAlpha[1] == 1,
+            "the mark in full where it cannot be clicked: your bags are packed for it, and that is what you look for")
+        b:Look(false, true, true)
+        assert(b.calls.SetAlpha[1] == 0.6 and b.icon.calls.SetDesaturated[1] == false, "dim while a packing or a sort runs")
+        -- a click is the pack; the check it flips by itself is painted over again
+        local pressed, painted = {}, 0
+        BB_NS.PackFor = function(key) table.insert(pressed, key) end
+        BB_NS.RefreshBankBuddyTop = function() painted = painted + 1 end
+        b.scripts.OnClick(b)
+        run.scripts.OnClick(run)
+        assert(#pressed == 2 and pressed[1] == "raid" and pressed[2] == "sell" and painted == 2,
+            "a click is the pack of that option, and the mark is painted again")
+        BB_NS.PackFor, BB_NS.RefreshBankBuddyTop = oldPackFor, oldTop
+        -- what the tooltip says
+        local atBank = true
+        BB_NS.BankOpen = function() return atBank end
+        b:Look(true, true, false)
+        b.scripts.OnEnter(b)
+        assert(lines[1] == "Dungeons & Raids" and lines[2]:find("^Click: ") and lines[2]:find("Dungeons & Raids", 1, true)
+            and lines[3] == "Your bags were last packed for this.", "at the bank: what the click does, and the mark explained")
+        b:Look(false, true, false)
+        b.scripts.OnEnter(b)
+        assert(#lines == 2, "no note on an option that is not marked")
+        atBank = false
+        b.scripts.OnEnter(b)
+        assert(lines[2]:find("sort your bags for Dungeons & Raids", 1, true), "away from the bank a click sorts")
+        run.scripts.OnEnter(run)
+        assert(lines[2]:find("Only at the bank", 1, true), "a run needs the bank")
+        BB_NS.BankOpen, GameTooltip = oldBankOpen, oldTip
+
+        -- a click does the pack on the conditions the Pack Bags button had
+        local calls, said = {}, {}
+        local old = { Pack = BB_NS.Pack, StartSort = BB_NS.StartSort, SetLoadoutMode = BB_NS.SetLoadoutMode,
+            PackBusy = BB_NS.PackBusy, InventoryBusy = BB_NS.InventoryBusy, Print = BB_NS.Print }
+        BB_NS.Pack = function(a) table.insert(calls, "pack:" .. tostring(a)) end
+        BB_NS.StartSort = function(scope) table.insert(calls, "sort:" .. tostring(scope)) end
+        BB_NS.SetLoadoutMode = function(k) table.insert(calls, "mode:" .. k) end
+        BB_NS.Print = function(t) table.insert(said, t) end
+        local packing, inventory = false, false
+        BB_NS.PackBusy, BB_NS.InventoryBusy = function() return packing end, function() return inventory end
+        local function Press(key)
+            calls, said = {}, {}
+            BB_NS.PackFor(key)
+            return table.concat(calls, ",")
+        end
+        BB_NS.BankOpen = function() return true end
+        assert(Press("raid") == "mode:raid,pack:pack", "at the bank a loadout is picked and packs at once")
+        assert(Press("sell") == "pack:sell" and BB_NS.BankSelling() == "sell", "Selling takes its items out at once")
+        assert(Press("mail") == "pack:mail" and BB_NS.BankSelling() == "mail", "and so does Sending")
+        assert(Press("quest") == "mode:quest,pack:pack" and BB_NS.BankSelling() == false, "a loadout ends the run in use")
+        BB_NS.BankOpen = function() return false end
+        assert(Press("craft") == "mode:craft,sort:bags", "away from the bank a loadout sorts your bags")
+        assert(Press("sell") == "" and #said == 1 and said[1]:find("open the bank first", 1, true), "a run needs the bank")
+        packing = true
+        assert(Press("raid") == "" and Press("craft") == "", "while a packing or a sort runs a click does nothing, not even the loadout changes")
+        packing, inventory = false, true
+        assert(Press("raid") == "", "nor while another inventory action runs")
+        BB_NS.Pack, BB_NS.StartSort, BB_NS.SetLoadoutMode = old.Pack, old.StartSort, old.SetLoadoutMode
+        BB_NS.PackBusy, BB_NS.InventoryBusy, BB_NS.Print, BB_NS.BankOpen = old.PackBusy, old.InventoryBusy, old.Print, oldBankOpen
+        BB_NS.SetBankSelling(false)
     """)
-    print("ok: Bank Buddy's picker box: three lines filling it, Sort Bags fits, no shadow behind")
+    print("ok: Bank Buddy's picker box: five options with their names in two columns, a click is the pack, no shadow behind")
 
     lua.execute("""
         local function up(fn, wanted)

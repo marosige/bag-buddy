@@ -161,7 +161,8 @@ function ns.PrintParked()
     end
 end
 
--- a sell run instead of Pack Bags (this visit only; Bank Buddy's picker)
+-- a run (Selling or Sending) instead of a loadout's pack: the one clicked last, this visit only
+-- (Bank Buddy's options)
 local selling = false
 
 ---------------------------------------------------------------------------
@@ -449,6 +450,19 @@ function ns.PackedFor()
     return t and t[ns.CharKey()]
 end
 
+-- (owner, 0.1.421: "the marked one is the one packed last; if the bags are changed by hand, none") what your
+-- bags are packed for as far as it can be told: the last pack that finished (ns.PackedFor), and only while
+-- the bank holds what that pack left in it (ns.BankSignature, kept with it by Done). Taking something out of
+-- the bank or putting something in, by hand or by anything else, ends it. Loot, use and sales change only
+-- the bags, so they do not (the owner: quest and dungeon loot is not a mess). With no record of what the
+-- pack left (one made before it was kept) or a bank that cannot be read, nothing is claimed
+function ns.PackedNow()
+    local mode = ns.PackedFor()
+    local kept = mode and ns.db.packedBank and ns.db.packedBank[ns.CharKey()]
+    if not (kept and kept.sig) then return nil end
+    return ns.BankSignature(kept.type) == kept.sig and mode or nil
+end
+
 local function Done()
     local action, bankType, out, back = run.action, run.bankType, run.out, run.back
     local mode, owner = run.mode, ns.CharKey()
@@ -464,6 +478,10 @@ local function Done()
     local function Complete()
         ns.db.packedFor = ns.db.packedFor or {}
         ns.db.packedFor[owner] = action == "pack" and mode or action
+        -- (what the bank holds now, to tell later whether it was touched: ns.PackedNow)
+        ns.RememberBank()
+        ns.db.packedBank = ns.db.packedBank or {}
+        ns.db.packedBank[owner] = { type = bankType, sig = ns.BankSignature(bankType) }
         ns.Fire("placesChanged")
         if out + back > 0 then
             ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
@@ -901,13 +919,8 @@ function ns.Pack(action)
 end
 
 ---------------------------------------------------------------------------
--- The button on the bank window, and its menu
+-- What a click on one of Bank Buddy's options does (BankBuddy.lua)
 ---------------------------------------------------------------------------
-
--- the mode picker: the three loadouts (Pack Bags) or Selling (a sell run). Selling is for this
--- visit only; the loadout is the saved one. (`selling` is declared at the top)
-local SELL_RUN = "|TInterface\\Icons\\INV_Misc_Coin_01:14|t Selling"
-local MAIL_RUN = "|TInterface\\Icons\\INV_Letter_15:14|t Sending"
 
 -- the search box over the bank's items (owner: as wide as their six middle columns, 6 x 37 and 5
 -- gaps of 13, centred; its left border is drawn 5 outside the box). The window is wider than the
@@ -925,8 +938,7 @@ function ns.SetBankSelling(on)
     ShowMode()
 end
 
--- the button's right-click menu (owner): picking a loadout switches to it and does the work at once:
--- with the bank open it packs, else it sorts. A sell run needs the bank.
+-- picking a loadout switches to it and does the work at once: with the bank open it packs, else it sorts
 local function Use(key)
     selling = false
     ns.SetLoadoutMode(key)
@@ -936,41 +948,32 @@ end
 -- (the bag window's header strip picks a loadout the same way, BagWindow.lua)
 ns.UseLoadout = Use
 
-local function ShowMenu(owner)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("Bag Buddy")
-        for _, l in ipairs(ns.LOADOUTS) do
-            root:CreateRadio(ns.LoadoutText(l),
-                function() return ns.LoadoutMode() == l.key end,
-                function() Use(l.key) end):SetResponse(MenuResponse.Close)
+-- (owner, 0.1.421: "every option is the click that starts the pack") a click on an option of Bank Buddy's
+-- picker does it at once, on the conditions the Pack Bags button had: with the bank open a loadout packs
+-- and Selling or Sending take their items out (ns.Pack); away from the bank a loadout sorts your bags and
+-- a run says it needs the bank. While a packing or a sort still runs a click does nothing: switching the
+-- loadout would stop it ("the lists changed")
+function ns.PackFor(key)
+    if ns.PackBusy() or ns.InventoryBusy() then return end
+    if key == "sell" or key == "mail" then
+        if not ns.BankOpen() then
+            ns.Print("open the bank first.")
+            return
         end
-        if ns.BankOpen() then
-            root:CreateButton(SELL_RUN, function() ns.Pack("sell") end)
-            root:CreateButton(MAIL_RUN, function() ns.Pack("mail") end)
-        else
-            root:CreateDivider()
-            root:CreateButton("Clean up", ns.ToggleCleanup)
-        end
-    end)
-end
-
--- the Pack Bags button (on the bags and on the bank)
-function ns.PackClick(owner, mouse)
-    if not ns.BankOpen() then
-        if mouse == "RightButton" then ShowMenu(owner) else ns.StartSort("bags") end
-    elseif mouse == "RightButton" then
-        ShowMenu(owner)
+        ns.SetBankSelling(key)
+        ns.Pack(key)
     else
-        ns.Pack(selling or "pack")
+        Use(key)
     end
 end
 
-function ns.PackTooltip()
-    if selling == "sell" then return "Takes out everything to sell and puts what you keep into the bank." end
-    if selling == "mail" then return "Takes out what you send, for the mailbox." end
+-- what a click on an option does at the bank (key: a loadout, "sell" or "mail"; none: the one in use)
+function ns.PackTooltip(key)
+    key = key or selling or ns.LoadoutMode()
+    if key == "sell" then return "Takes out everything to sell and puts what you keep into the bank." end
+    if key == "mail" then return "Takes out what you send, for the mailbox." end
     return string.format("Puts away what belongs in the bank, takes out what you carry for %s, then sorts both.",
-        ns.LoadoutLabel())
+        ns.LoadoutLabel(key))
 end
 
 local searchY

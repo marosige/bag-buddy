@@ -1648,6 +1648,35 @@ function ns.BankLayout(which, key)
     return { tabs = tabs, max = shape and shape.max, items = items, cost = shape and shape.cost }
 end
 
+-- (owner, 0.1.421: "if the bags are changed by hand, none is marked") what the remembered bank of one
+-- type holds, as one line: each item once, with how many of it lie there in all, by item number. Where
+-- they lie is not in it, nor which tab, nor anything about your bags: loot, use and sales never change
+-- it, only a move between your bags and the bank does (Bank.lua, ns.PackedNow). nil: never seen
+function ns.BankSignature(bankType)
+    if bankType == nil then return nil end
+    for _, store in ipairs(BankStores()) do
+        if store.type == bankType then
+            local list = store.table[store.key]
+            if not list then return nil end
+            local totals, ids = {}, {}
+            for _, rec in ipairs(list) do
+                local id = rec.itemID
+                if id then
+                    if not totals[id] then
+                        totals[id] = 0
+                        ids[#ids + 1] = id
+                    end
+                    totals[id] = totals[id] + (rec.count or 1)
+                end
+            end
+            table.sort(ids)
+            local parts = {}
+            for i, id in ipairs(ids) do parts[i] = id .. "x" .. totals[id] end
+            return table.concat(parts, ",")
+        end
+    end
+end
+
 -- the remembered bank as entries, or nil when it was never seen
 function ns.RememberedBank()
     local entries, seen = {}, false

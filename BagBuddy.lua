@@ -83,7 +83,7 @@ function ns.CharKey()
 end
 
 -- what was saved under the first name alone (up to 0.1.162) is yours: taken over once
-local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked", "gearRoles", "profileRoles", "friendProfiles" }
+local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor", "packedBank", "gameChanges", "gameDeclined", "parked", "gearRoles", "profileRoles", "friendProfiles" }
 function ns.AdoptOldKey()
     local old, new = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?"), ns.CharKey()
     if old == new or not ns.db then return end
@@ -168,7 +168,7 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "packedBank", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
 
 -- when something was last read from the game (db.seen[what][key] = time()): the debug export says
 -- how fresh each saved thing is. what: "bags", "bank" (key: a character or "warband"), "professions"
@@ -222,7 +222,7 @@ local HELP = {
     { "/bab", "open the Clean Up list" },
     { "/bab options", "open Bag Buddy's settings in the game's options" },
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
-    { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
+    { "/bab pack", "at the bank: pack for your loadout (a click on a loadout in Bank Buddy does the same)" },
     { "/bab sellrun", "at the bank: pack for Selling (everything to sell into your bags, the rest into the bank)" },
     { "/bab scancheck", "at the auction house: read the auctions the game already holds and say whether a scan could save them; asks the server for nothing" },
     { "/bab parked", "list the stacks Selling put away and where each one is now; moves nothing" },

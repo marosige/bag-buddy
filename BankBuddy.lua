@@ -4,14 +4,14 @@ grown out of the bank). The game's bank frame is made wider; its own part stays 
 bag slots, cost; the search box over its items, Bank.lua) and ours fills the rest: in the middle
 your bags (the reagent bag under them) and your bag slots in one row with the bank's; on the right
 the pockets, their kinds as side tabs down the window's right edge (ours from the top, the bank's
-own page tabs under them after a gap), and under them, level with the bag slots, the loadout picker
-and Pack Bags (owner, 0.1.259). Bottom left the money after selling (as on the bags); your money
-sits bottom right.
+own page tabs under them after a gap), and under them the picker (owner, 0.1.259; 0.1.421: its options
+are the packs, with their names beside them, and there is no Pack Bags button). Bottom left the money
+after selling (as on the bags); your money sits bottom right.
 While it is open the game's own bag windows are out of sight (their parent is a hidden frame, as the
 reagent bag's own window is; ReagentBag.lua), and they come back when the bank closes.
 Away from the bank (owner, 0.1.370: "it should look the same as at the bank") the same middle and
 right live in the saved view of your bank (BankView.lua, ns.HostBankBuddy): your bags usable in the
-middle, the lists, the loadouts with Sort Bags in place of Pack Bags; the bank's part only shows.
+middle, the lists, the loadouts (a click sorts your bags there); the bank's part only shows.
 
 The bag slots are the game's item buttons (ContainerFrameItemButtonTemplate): bag from the parent's
 ID, slot from their own, so using an item runs the game's code untainted. Never set button.bagID,
@@ -27,8 +27,8 @@ local BAGS_W = PAD * 2 + COLUMNS * SIZE + (COLUMNS - 1) * SPACING
 local POCKETS_W = 300
 local EXTRA = BAGS_W + POCKETS_W
 local TOP, BOTTOM = 32, 116      -- the bags' area: under the character, above the bag slots
--- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker
--- and Pack Bags, bottom right, their row on the bag slots' line, the name above it, the button under it
+-- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker's box,
+-- bottom right, under the pockets (0.1.421: five options with their names, two columns)
 local PACK_H = 106
 local SLOT_LINE = 87             -- the bag slots' line from the bottom (the bank's own: 115 x 0.75)
 local BAR = 28                   -- the bottom bar (money)
@@ -269,168 +269,170 @@ local function LayoutBagSlots()
 end
 
 ---------------------------------------------------------------------------
--- The picker and Pack Bags (owner, 0.1.245: a nicer look; 0.1.259: bottom right, under the pockets,
--- level with the bag slots; 0.1.261: like the stance bar): the loadouts and the sell run as a row of
--- action buttons, one checked; the name of that one above the row; Pack Bags beside it
+-- The picker (owner, 0.1.245: a nicer look; 0.1.259: bottom right, under the pockets; 0.1.261: like the
+-- stance bar; 0.1.421: "an unnecessary double click"): the loadouts and the runs as five options, each the
+-- stance bar's picture with its name beside it, and a click on one is the pack itself (ns.PackFor; away
+-- from the bank a loadout sorts your bags). What is marked is not what was picked but what your bags were
+-- last packed for, while that still holds (ns.PackedNow): none after something was moved by hand between
+-- your bags and the bank. There is no Pack Bags button any more.
 ---------------------------------------------------------------------------
 
 local SELL = { key = "sell", label = "Selling", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
 -- (owner, 0.1.276) what you send waits in the bank; this takes it out
 local MAIL = { key = "mail", label = "Sending", icon = "Interface\\Icons\\INV_Letter_15" }
 local RUNS = { sell = SELL, mail = MAIL }
-local STANCE, STANCE_GAP = 28, 4
+local STANCE, ROW_GAP, LABEL_GAP = 28, 4, 7
+local MARGIN, COL_GAP, COL_GAP_MIN = 12, 32, 12
+local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 
-local function Current()
-    return ns.BankSelling and ns.BankSelling() or ns.LoadoutMode()
+-- the stance bar's art belongs on the picture: an option is as wide as its picture and its name
+local function OnPicture(b, tex, size)
+    if not tex then return end
+    tex:ClearAllPoints()
+    tex:SetPoint("CENTER", b, "LEFT", STANCE / 2, 0)
+    tex:SetSize(size, size)
 end
 
-local function Loadout(i, l)
+local function Option(l)
     local b = CreateFrame("CheckButton", nil, packArea)
-    b:SetSize(STANCE, STANCE)
+    b:SetSize(STANCE, STANCE)   -- (LayoutPack gives it the width of its picture and its name)
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
+    b.icon:SetSize(STANCE, STANCE)
+    b.icon:SetPoint("LEFT", b, "LEFT", 0, 0)
     b.icon:SetTexture(l.icon)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     -- the stance bar's look: the quick slot frame, pushed, the checked light, the hover square
     b:SetNormalTexture("Interface\\Buttons\\UI-Quickslot2")
-    local normal = b:GetNormalTexture()
-    if normal then
-        normal:ClearAllPoints()
-        normal:SetPoint("CENTER")
-        normal:SetSize(STANCE * 64 / 36, STANCE * 64 / 36)
-    end
+    OnPicture(b, b:GetNormalTexture(), STANCE * 64 / 36)
     b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+    OnPicture(b, b:GetPushedTexture(), STANCE)
     b:SetCheckedTexture("Interface\\Buttons\\CheckButtonHilight")
     local checked = b:GetCheckedTexture()
     if checked then checked:SetBlendMode("ADD") end
+    OnPicture(b, checked, STANCE)
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    OnPicture(b, b:GetHighlightTexture(), STANCE)
+    -- its name, always there: a click does the pack, so it must be read before it
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("LEFT", b, "LEFT", STANCE + LABEL_GAP, 0)
+    b.label:SetJustifyH("LEFT")
+    b.label:SetWordWrap(false)
+    b.label:SetText(l.label)
     b:SetScript("OnClick", function()
-        if RUNS[l.key] then
-            ns.SetBankSelling(l.key)
-        else
-            ns.SetBankSelling(false)
-            ns.SetLoadoutMode(l.key)
-        end
-        ns.RefreshBankBuddyTop()   -- (one is always checked: a click on it again keeps it)
+        ns.PackFor(l.key)
+        ns.RefreshBankBuddyTop()   -- (a click flips the check by itself: the mark is not the click's to set)
     end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(l.label)
         local atBank = ns.BankOpen()
         GameTooltip:AddLine((not atBank and RUNS[l.key] and "Only at the bank: it takes items out of the bank.")
-            or (not atBank and ("Sort Bags sorts your bags for " .. l.label .. "."))
-            or (l.key == "sell" and "Pack Bags for selling: everything to sell comes out, what you keep goes in.")
-            or (l.key == "mail" and "Pack Bags takes out what you send, for the mailbox.")
-            or ("Pack Bags packs for " .. l.label .. "."), 1, 1, 1, true)
+            or (not atBank and ("Click to sort your bags for " .. l.label .. ". Packing between your bags and the bank needs a banker."))
+            or ("Click: " .. ns.PackTooltip(l.key)), 1, 1, 1, true)
+        if self.marked then
+            GameTooltip:AddLine("Your bags were last packed for this.", 0.7, 0.7, 0.7, true)
+        end
         GameTooltip:Show()
     end)
     -- (motion enabled while disabled, for the tooltip of a run away from the bank)
     if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    function b:Paint(on) self:SetChecked(on) end
+    -- marked: your bags were last packed for this; usable: it can be done here; busy: a packing or a sort runs
+    -- (the mark shows in full also where the option cannot be clicked: Selling is the mark you most want to
+    -- see away from the bank, with its items in your bags)
+    function b:Look(marked, usable, busy)
+        self.marked = marked
+        self:SetChecked(marked)
+        local dim = not usable and not marked
+        self.icon:SetDesaturated(dim)
+        self.icon:SetAlpha(dim and 0.5 or 1)
+        self:SetAlpha(busy and 0.6 or 1)
+        local c = (marked and GOLD) or (not usable and GREY) or WHITE
+        self.label:SetTextColor(c[1], c[2], c[3])
+    end
     b.key = l.key
     return b
 end
 
 function ns.RefreshBankBuddyTop()
     if not frame then return end
-    -- (owner, 0.1.370) away from the bank only your bags can be sorted: no runs, Sort Bags (owner,
-    -- 0.1.378: "Sort Backpack" ran out of the button; the bag window's own button says Sort Bags)
+    -- (owner, 0.1.370) away from the bank only your bags can be sorted: the runs take items out of the bank
     local atBank = ns.BankOpen()
-    local now = atBank and Current() or ns.LoadoutMode()
+    local busy = ns.InventoryBusy()
+    local packed = ns.PackedNow and ns.PackedNow()
     for _, b in ipairs(loadouts) do
-        b:Paint(b.key == now)
         local usable = atBank or not RUNS[b.key]
-        b:SetEnabled(usable)
-        b.icon:SetDesaturated(not usable)
-        b.icon:SetAlpha(usable and 1 or 0.5)
+        b:SetEnabled(usable and not busy)
+        b:Look(b.key == packed, usable, busy)
     end
-    frame.mode:SetText((RUNS[now] and RUNS[now].label or ns.LoadoutLabel(now)) or "")
-    -- (owner, 0.1.263: also for the sell run; the name above says which)
-    frame.pack:SetText(atBank and "Pack Bags" or "Sort Bags")
-    if frame.LayoutPack then frame.LayoutPack() end
 end
 
--- (owner, 0.1.289: it always looked off) laid out from the box's own size, the same margin on every
--- side. (owner, 0.1.378: "in the middle with a little padding, though there is room above and
--- below"; the button's text ran out of it) three lines filling the box: the name at the top margin,
--- the row on the bag slots' line, the button under it as wide as the box, the bottom margin as the
--- top's. A box too low for that: the name and the row centred, the button beside the row
-local MARGIN, MIN_MARGIN, NAME_GAP, ROW_GAP, BUTTON_H, BUTTON_MIN = 12, 6, 5, 5, 28, 96
--- pure: where the name (its bottom line), the row and the button go in a w x h box, from its top;
--- nameH: the name's font size; count: the buttons on the row
-function ns.PackLayout(w, h, nameH, count)
-    nameH = math.floor((tonumber(nameH) or 16) + 0.5)
-    count = count or #loadouts
-    local spare = h - (nameH + NAME_GAP + STANCE + ROW_GAP + BUTTON_H)
-    if spare >= 2 * MIN_MARGIN then
-        -- (a larger font takes from the margins first, the same above and below)
-        local m = math.min(MARGIN, math.floor(spare / 2))
-        local rowTop = math.floor(h - (SLOT_LINE - BAR) - STANCE / 2 + 0.5)   -- (on the bag slots' line)
-        rowTop = math.max(m + nameH + NAME_GAP, math.min(rowTop, h - m - BUTTON_H - ROW_GAP - STANCE))
-        return { stacked = true, rowTop = rowTop, nameBottom = rowTop - NAME_GAP,
-            button = { x = MARGIN, top = rowTop + STANCE + ROW_GAP, width = w - 2 * MARGIN, height = BUTTON_H } }
+-- pure: where the options go in a w x h box, from its top left: the loadouts in the first column and the
+-- runs in the second (split: how many stand in the first), the rows as many as the longer column needs,
+-- the whole in the middle of the box. An option is its picture with its name beside it; widths[i] is the
+-- i-th name's width. cells[i] = { x, top, width, labelWidth }. (owner, 0.1.421: the name beside the picture,
+-- as the picture alone said nothing of what a click now does)
+function ns.PackLayout(w, h, widths, split)
+    local count = #widths
+    split = math.max(0, math.min(split or count, count))
+    local rows = math.max(split, count - split, 1)
+    local top = math.max(2, math.floor((h - (rows * STANCE + (rows - 1) * ROW_GAP)) / 2))
+    local function Widest(first, last)
+        local widest = 0
+        for i = first, last do widest = math.max(widest, widths[i] or 0) end
+        return widest
     end
-    local rowTop = math.floor((h - (nameH + NAME_GAP + STANCE)) / 2 + 0.5) + nameH + NAME_GAP
-    local x = MARGIN + count * (STANCE + STANCE_GAP) - STANCE_GAP + MARGIN
-    return { stacked = false, rowTop = rowTop, nameBottom = rowTop - NAME_GAP,
-        button = { x = x, top = rowTop - 1, width = math.max(BUTTON_MIN, w - MARGIN - x), height = STANCE + 2 } }
+    local label1, label2 = Widest(1, split), Widest(split + 1, count)
+    local gap = (split > 0 and count > split) and COL_GAP or 0
+    local over = (split > 0 and STANCE + LABEL_GAP + label1 or 0) + gap
+        + (count > split and STANCE + LABEL_GAP + label2 or 0) - (w - 2 * MARGIN)
+    -- (too narrow: the gap between the columns gives way first, then the longer name is cut short)
+    if over > 0 and gap > 0 then
+        local less = math.min(over, gap - COL_GAP_MIN)
+        gap, over = gap - less, over - less
+    end
+    if over > 0 then
+        if split > 0 and label1 >= label2 then label1 = math.max(24, label1 - over)
+        else label2 = math.max(24, label2 - over) end
+    end
+    local c1 = split > 0 and STANCE + LABEL_GAP + label1 or 0
+    local c2 = count > split and STANCE + LABEL_GAP + label2 or 0
+    local left = math.max(MARGIN, math.floor((w - (c1 + gap + c2)) / 2))
+    local cells = {}
+    for i = 1, count do
+        local first = i <= split
+        local row = first and i or i - split
+        cells[i] = { x = first and left or left + c1 + gap, top = top + (row - 1) * (STANCE + ROW_GAP),
+            width = first and c1 or c2, labelWidth = first and label1 or label2 }
+    end
+    return { cells = cells }
 end
 
 local function LayoutPack()
     local w, h = tonumber((packArea:GetWidth())) or 0, tonumber((packArea:GetHeight())) or 0
     if w < 100 or h < 40 then return end
-    -- (owner, 0.1.293: still high) the font's size, not the string's box (taller than the letters),
-    -- and the name placed by its bottom line, a fixed gap over the row
-    local _, size = frame.mode:GetFont()
-    local plan = ns.PackLayout(w, h, size)
-    frame.mode:ClearAllPoints()
-    frame.mode:SetPoint("BOTTOMLEFT", packArea, "TOPLEFT", MARGIN + 1, -plan.nameBottom)
-    local x = MARGIN
-    for _, b in ipairs(loadouts) do
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", x, -plan.rowTop)
-        x = x + STANCE + STANCE_GAP
+    local widths = {}
+    for i, b in ipairs(loadouts) do
+        local label = b.label
+        local natural = label.GetUnboundedStringWidth and label:GetUnboundedStringWidth() or label:GetStringWidth()
+        widths[i] = math.ceil(tonumber((natural)) or 0)
     end
-    local button = plan.button
-    frame.pack:ClearAllPoints()
-    frame.pack:SetPoint("TOPLEFT", packArea, "TOPLEFT", button.x, -button.top)
-    frame.pack:SetSize(button.width, button.height)
+    local plan = ns.PackLayout(w, h, widths, #ns.LOADOUTS)
+    for i, b in ipairs(loadouts) do
+        local cell = plan.cells[i]
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", packArea, "TOPLEFT", cell.x, -cell.top)
+        b:SetSize(cell.width, STANCE)
+        b.label:SetWidth(cell.labelWidth)
+    end
 end
 
 local function Picker()
-    for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Loadout(i, l) end
-    table.insert(loadouts, Loadout(#loadouts + 1, SELL))
-    table.insert(loadouts, Loadout(#loadouts + 1, MAIL))
-    -- the one in use, by name, above the row (changes with a click)
-    -- (owner, 0.1.262: larger, white)
-    frame.mode = packArea:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    frame.mode:SetJustifyH("LEFT")
-    local ok, pack = pcall(CreateFrame, "Button", nil, packArea, "UIPanelGoldButtonTemplate")
-    if not ok or not pack then pack = CreateFrame("Button", nil, packArea, "UIPanelButtonTemplate") end
-    pack:SetSize(110, BUTTON_H)
-    pack:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    pack:SetScript("OnClick", function(self, mouse) ns.PackClick(self, mouse) end)
-    pack:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(self:GetText())
-        if ns.BankOpen() then
-            GameTooltip:AddLine(ns.PackTooltip(), 1, 1, 1, true)
-            GameTooltip:AddLine("Right-click: switch loadout and pack, or Selling.", 0.7, 0.7, 0.7, true)
-        else
-            GameTooltip:AddLine(string.format("Sorts your bags for %s. Packing between your bags and the bank needs a banker.",
-                ns.LoadoutLabel()), 1, 1, 1, true)
-            GameTooltip:AddLine("Right-click: switch loadout and sort.", 0.7, 0.7, 0.7, true)
-        end
-        GameTooltip:Show()
-    end)
-    pack:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local function UpdatePack()
-        pack:SetEnabled(not ns.InventoryBusy())
-    end
-    ns.On("inventoryAction", UpdatePack)
-    UpdatePack()
-    frame.pack = pack
+    for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Option(l) end
+    table.insert(loadouts, Option(SELL))
+    table.insert(loadouts, Option(MAIL))
+    -- (they dim while a packing or a sort runs: nothing starts on top of it)
+    ns.On("inventoryAction", function() ns.RefreshBankBuddyTop() end)
     frame.LayoutPack = LayoutPack
     packArea:SetScript("OnSizeChanged", LayoutPack)
     LayoutPack()
@@ -856,7 +858,7 @@ local function Create()
     end)
     eye:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Show what Pack Bags moves")
+        GameTooltip:SetText("Show what a pack moves")
         GameTooltip:AddLine(ns.db.showMoves and "On: a gold glow on what would go between your bags and the bank. Click: off."
             or "Off. Click: a gold glow on what would go between your bags and the bank.", 1, 1, 1, true)
         if ns.db.showMoves then
@@ -909,7 +911,7 @@ local function Create()
     p.footer:ClearAllPoints()
     p.footer:SetPoint("BOTTOMLEFT", 6, BAR + PACK_H + 9)   -- (0.1.265: off the box under it)
     p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + PACK_H + 9)
-    -- under them: the picker and Pack Bags, an inset of their own
+    -- under them: the picker, an inset of its own
     packArea = Inset(p, true)
     packArea:SetPoint("BOTTOMLEFT", 0, BAR)
     packArea:SetPoint("BOTTOMRIGHT", -2, BAR)

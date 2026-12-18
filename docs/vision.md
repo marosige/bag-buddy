@@ -169,11 +169,16 @@ has its own line in the game's Key Bindings (AddOns > Bag Buddy).
 Open Bank Buddy from anywhere with the separate, eyed bank Buddy icon beside the backpack. At a bank
 it is the live hub; leaving closes that live view. Away from the bank it shows remembered items and
 editable lists: no moves. For your own bank it looks as at the bank (owner, 0.1.370): your bags in
-the middle (usable; the bag window closes while they are here), the lists and the loadouts on the
-right, "Sort Bags" in place of Pack Bags (Selling and Sending need the bank), and "View only:
-visit a banker to move items" with a lock where the bank's search box sits. The loadouts' box
-(owner, 0.1.378): the loadout's name at the top, its row on the bag slots' line, Pack Bags (or Sort
-Bags) under it as wide as the box, the same margin above and below, no shadow behind it. Another character's
+the middle (usable; the bag window closes while they are here), the lists and the pack options on
+the right (Selling and Sending need the bank; away from it a loadout's click sorts your bags), and
+"View only: visit a banker to move items" with a lock where the bank's search box sits. The pack
+options' box (owner, 0.1.421; it was a name above a row of pictures with a Pack Bags / Sort Bags
+button under it, "an unnecessary double click"): the loadouts (Questing, Dungeons & Raids,
+Crafting) and the runs (Selling, Sending) as five options, each its picture with its name beside it,
+in two columns in the middle of the box, no button, no shadow behind it. A click on an option is the
+pack itself, on the conditions the button had; while a pack or a sort runs they do nothing. The
+marked one is what your bags were last packed for, and only while that holds: it goes when something
+is taken out of the bank or put into it by hand, not when you loot, use or sell. Another character's
 saved view is the bank's part and their lists. The character chooser shows class icon, class-coloured name and level,
 with an arrow only for other characters. Choosing an alt closes the live bank first and opens their
 saved view. Gear filters and dungeon preparation are available in both views; list editing uses the
