@@ -297,11 +297,11 @@ local LINK_MIN, LINK_MAX = 14, 26      -- (the arrow between two nodes of a colu
 local BANNER_H = 30
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
--- the talent window's own node art (Blizzard_TalentButtonArt: the Square set): the frame by state, the shadow, the
--- pulsing glow of a node you can pick; a plain rim in four lines where the client lacks them
-local NODE_ART = { chosen = "talents-node-square-yellow", ready = "talents-node-square-green",
-    off = "talents-node-square-gray", shadow = "talents-node-square-shadow", glow = "talents-node-square-greenglow" }
-local RIM = { chosen = GOLD, ready = { 0.3, 0.85, 0.3 }, off = { 0.3, 0.3, 0.32 } }
+-- the talent window's own node art (Blizzard_TalentButtonArt: the Square set): the frame by state and the shadow (owner:
+-- no green, no glitter); a plain rim in four lines where the client lacks them
+local NODE_ART = { chosen = "talents-node-square-yellow", ready = "talents-node-square-gray",
+    off = "talents-node-square-gray", shadow = "talents-node-square-shadow" }
+local RIM = { chosen = GOLD, ready = { 0.55, 0.55, 0.58 }, off = { 0.3, 0.3, 0.32 } }
 
 local function Option(l)
     local b = CreateFrame("CheckButton", nil, packArea)
@@ -320,19 +320,6 @@ local function Option(l)
     b.shadow:SetShown(b.hasShadow)
     b.frameTex = b:CreateTexture(nil, "OVERLAY")
     b.frameTex:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
-    -- the pulse of a node you can pick: the game's green glow, in and out (0.36 s each way, as a talent's)
-    b.glow = b:CreateTexture(nil, "OVERLAY", nil, 1)
-    b.glow:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
-    b.glow:SetBlendMode("ADD")
-    b.glow:SetSize(62, 62)
-    b.hasGlow = ns.SetAtlas(b.glow, NODE_ART.glow) and true or false
-    b.glow:Hide()
-    b.pulse = b.glow:CreateAnimationGroup()
-    b.pulse:SetLooping("REPEAT")
-    local up = b.pulse:CreateAnimation("Alpha")
-    up:SetFromAlpha(0); up:SetToAlpha(1); up:SetDuration(0.36); up:SetOrder(1); up:SetSmoothing("OUT")
-    local down = b.pulse:CreateAnimation("Alpha")
-    down:SetFromAlpha(1); down:SetToAlpha(0); down:SetDuration(0.36); down:SetOrder(2); down:SetSmoothing("IN")
     b.rim = {}
     for i = 1, 4 do
         local line = b:CreateTexture(nil, "OVERLAY")
@@ -431,8 +418,8 @@ local function Option(l)
         self:SetAlpha(busy and 0.6 or 1)
         local c = (marked and GOLD) or (off and GREY) or WHITE
         self.label:SetTextColor(c[1], c[2], c[3])
-        -- the one your bags are packed for is a learned talent (yellow); one you can pick is a selectable one (green, pulsing);
-        -- one that cannot be done here is an unavailable one (grey)
+        -- the one your bags are packed for is a learned talent (yellow); the others are grey, the ones that cannot be done here
+        -- dim as well
         local state = (marked and "chosen") or (off and "off") or "ready"
         local framed = ns.SetAtlas(self.frameTex, NODE_ART[state], true) and true or false
         self.frameTex:SetShown(framed)
@@ -443,9 +430,6 @@ local function Option(l)
         end
         self.badge:SetShown(marked and true or false)
         self.badgeBack:SetShown(marked and true or false)
-        local pulsing = state == "ready" and not busy
-        self.glow:SetShown(pulsing and self.hasGlow)
-        if pulsing and self.hasGlow then self.pulse:Play() else self.pulse:Stop() end
     end
     b.key = l.key
     return b
@@ -747,8 +731,8 @@ local function FadeSide(tex, c, top, bottom)
 end
 
 -- the panel (owner, 2026-12-18: "the flag of the kinds turned a quarter, fading downwards; a frame along its top and
--- sides; where the bookmark tab is the line bends out, goes round the tab on three sides in the active colour, comes
--- back with a little air and turns down; the whole lower part has a frame too"): dark, the banner's violet fading
+-- sides, running together with the tab's own rim as the kinds' flags do; the whole lower part has a frame too"): dark,
+-- a muted violet (owner: not neon, as the kinds' soft tones) fading
 -- from its top down to nothing, the words in the middle of it. The frame lines that meet the tab are laid by
 -- `AttachPackFrame` once the tab exists.
 local function Box()
@@ -764,36 +748,29 @@ local function Box()
         tex:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -1, -1)
         tex:SetHeight(BANNER_H + 34)
     end
-    FadeUp(banner.tint, c[1] * 0.3, c[2] * 0.3, c[3] * 0.3, 0.95)
-    FadeUp(banner.shine, c[1], c[2], c[3], 0.3)
+    FadeUp(banner.tint, c[1] * 0.16, c[2] * 0.16, c[3] * 0.16, 0.9)
+    FadeUp(banner.shine, c[1], c[2], c[3], 0.13)
     -- the frame: down the left, along the foot, down the right below the tab; the top is laid with the tab
     banner.left = packArea:CreateTexture(nil, "BORDER")
     banner.left:SetWidth(1)
     banner.left:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
     banner.left:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
-    FadeSide(banner.left, c, 0.95, 0.3)
+    FadeSide(banner.left, c, 0.75, 0.2)
     banner.bottom = packArea:CreateTexture(nil, "BORDER")
     banner.bottom:SetHeight(1)
     banner.bottom:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
     banner.bottom:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
-    banner.bottom:SetColorTexture(c[1], c[2], c[3], 0.3)
+    banner.bottom:SetColorTexture(c[1], c[2], c[3], 0.2)
     banner.right = packArea:CreateTexture(nil, "BORDER")
     banner.right:SetWidth(1)
     banner.right:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
     banner.right:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, -BANNER_H - 4)   -- (AttachPackFrame: below the tab)
-    FadeSide(banner.right, c, 0.5, 0.3)
+    FadeSide(banner.right, c, 0.4, 0.2)
     banner.top = packArea:CreateTexture(nil, "BORDER")
     banner.top:SetHeight(1)
     banner.top:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
     banner.top:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, 0)
-    banner.top:SetColorTexture(c[1], c[2], c[3], 0.95)
-    -- three lines round the tab, in the active colour
-    banner.tabLines = {}
-    for i = 1, 3 do
-        local line = packArea:CreateTexture(nil, "BORDER")
-        line:SetColorTexture(c[1], c[2], c[3], 0.95)
-        banner.tabLines[i] = line
-    end
+    banner.top:SetColorTexture(c[1], c[2], c[3], 0.85)
     packArea.banner = banner
     packArea.title = packArea:CreateFontString(nil, "OVERLAY", _G.GameFontHighlightMedium and "GameFontHighlightMedium" or "GameFontHighlight")
     packArea.title:SetPoint("TOP", packArea, "TOP", 0, -math.floor((BANNER_H - 14) / 2) - 1)
@@ -819,24 +796,11 @@ local function Box()
     end
 end
 
--- (once the Packing tab exists) the top line runs on over the tab, round it on three sides, and the panel's right edge
--- takes up again a little below it
+-- (once the Packing tab exists) the panel's top line meets the tab's own rim, as a kind's flag does, and the right edge
+-- takes up again a little below the tab (owner, 2026-12-18: no extra frame round the tab)
 local function AttachPackFrame(tab)
     local banner = packArea.banner
     if not (banner and tab) then return end
-    banner.top:ClearAllPoints()
-    banner.top:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
-    banner.top:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, 0)
-    local right, bottom, back = banner.tabLines[1], banner.tabLines[2], banner.tabLines[3]
-    right:SetWidth(1)
-    right:ClearAllPoints()
-    right:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, 0)
-    right:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
-    bottom:SetHeight(1)
-    bottom:ClearAllPoints()
-    bottom:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
-    bottom:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
-    back:Hide()
     banner.right:ClearAllPoints()
     banner.right:SetWidth(1)
     banner.right:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)

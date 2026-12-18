@@ -10121,11 +10121,9 @@ def main():
         CreateFrame = oldCreate
         assert(b.label.calls.SetText[1] == "Dungeons & Raids", "its name is on it, always")
         b:Look(true, true, false)
-        assert(b.badge.calls.SetShown[1] == true and b.glow.calls.SetShown[1] == false, "marked: the check, the chosen frame, no pulse")
+        assert(b.badge.calls.SetShown[1] == true, "marked: the check and the chosen frame")
         b:Look(false, true, false)
-        assert(b.badge.calls.SetShown[1] == false and b.glow.calls.SetShown[1] == b.hasGlow, "one to pick: no check, the green glow pulses")
-        b:Look(false, false, false)
-        assert(b.glow.calls.SetShown[1] == false and b.pulse.calls.Stop, "one not possible here: no pulse")
+        assert(b.badge.calls.SetShown[1] == false, "one to pick: no check")
         b:SetCount(7)
         assert(b.count.calls.SetText[1] == "7" and b.count.calls.SetShown[1] == true, "the moves it needs, small at the picture's corner")
         b:SetCount(0)
