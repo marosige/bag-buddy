@@ -10141,7 +10141,7 @@ def main():
         local b = option({ key = "raid", label = "Dungeons & Raids", icon = "icon" })
         local run = option({ key = "sell", label = "Selling", icon = "icon" })
         CreateFrame = oldCreate
-        assert(b.label.calls.SetText[1] == "Dungeons & Raids", "its name is on it, always")
+        assert(b.label.calls.SetText[1] == "Dungeons", "its name is on it, always: the short one where the full one does not fit")
         b:Look(true, true, false)
         b:Look(false, true, false)
         -- the number has its frame's colour: yellow chosen, green to pick, grey where it is grey

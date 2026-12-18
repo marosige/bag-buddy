@@ -292,7 +292,9 @@ local TITLE_H = 46                     -- (the banner and the air under it)
 local CAPTION_H = 18                   -- ("At the bank" over the right column)
 local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
 local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
-local NAME_GAP, LABEL_H = 7, 28        -- (air between frame and name; the name: two lines)
+local NAME_GAP, LABEL_H = 6, 16        -- (air between frame and name; the name: one line)
+-- (owner, 2026-12-18: "Dungeons & Raids does not fit") the words under a node, where the full name is too long
+local SHORT_NAME = { raid = "Dungeons" }
 local LINK_MIN, LINK_MAX = 14, 26      -- (the arrow between two nodes of a column)
 local BANNER_H = 30
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
@@ -354,15 +356,15 @@ local function Option(l)
         self.count:SetText(n and n > 0 and tostring(n) or "")
         self.count:SetShown(n and n > 0 and true or false)
     end
-    -- its name under the picture, whole (two lines where it must): a click does the pack, so it must be read before it
+    -- its name under the picture, whole: a click does the pack, so it must be read before it
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     b.label:SetPoint("TOP", b.icon, "BOTTOM", 0, -(FRAME_PAD + NAME_GAP))
     b.label:SetPoint("LEFT", b, "LEFT", 2, 0)
     b.label:SetPoint("RIGHT", b, "RIGHT", -2, 0)
     b.label:SetJustifyH("CENTER")
-    b.label:SetWordWrap(true)
-    b.label:SetMaxLines(2)
-    b.label:SetText(l.label)
+    b.label:SetWordWrap(false)
+    b.label:SetMaxLines(1)
+    b.label:SetText(SHORT_NAME[l.key] or l.label)
     -- the picture's place at the top of its cell (LayoutPack)
     function b:Size()
         self.icon:ClearAllPoints()
