@@ -295,7 +295,7 @@ local FRAME_PAD = 9                    -- (the node frame's reach round the pict
 local NAME_GAP, LABEL_H = 6, 16        -- (air between frame and name; the name: one line)
 -- (owner, 2026-12-18: "Dungeons & Raids does not fit") the words under a node, where the full name is too long
 local SHORT_NAME = { raid = "Dungeons" }
-local LINK_MIN, LINK_MAX = 14, 26      -- (the arrow between two nodes of a column)
+local LINK_MIN, LINK_MAX = 18, 26      -- (the line between two nodes of a column)
 local BANNER_H = 30
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
@@ -560,7 +560,7 @@ local function ShowOptions(on)
         if packArea[k] then packArea[k]:SetShown(on and (packArea.captionWanted ~= false or not k:find("^caption"))) end
     end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
-    for _, link in ipairs(packArea.links or {}) do link.line:SetShown(on); link.head:SetShown(on) end
+    for _, link in ipairs(packArea.links or {}) do link.line:SetShown(on) end
 end
 
 -- called on every refresh and every tenth of a second while the picker shows
@@ -636,8 +636,8 @@ local PACK_LINKS = { { "quest", "raid" }, { "mail", "sell" } }
 -- picture of each at the top of its cell (the node frame reaching FRAME_PAD round it) with its name under it; the
 -- right column's caption "At the bank" over it; the arrow's room between the rows is what the height leaves, LINK_MIN
 -- to LINK_MAX; the block in the middle of what is left under the banner.
--- cells[i] = { x, y, width, height } with y from the panel's top; also links = { { x, y, y2, head, from, to } } (the
--- arrow's x, its top and bottom, where its head points), caption = { x, y } (nil when the bank's column is not there),
+-- cells[i] = { x, y, width, height } with y from the panel's top; also links = { { x, y, y2, from, to } } (the
+-- line's x, its top and bottom), caption = { x, y } (nil when the bank's column is not there),
 -- height.
 function ns.PackRows(w, h, keys)
     local inner = math.max(60, w - 2 * BOX_PAD)
@@ -660,9 +660,9 @@ function ns.PackRows(w, h, keys)
     for _, l in ipairs(PACK_LINKS) do
         local from, to = at[l[1]], at[l[2]]
         if from and to then
-            -- from under the upper node's name to the lower node's frame, whose top edge the head touches
+            -- from under the upper node's name to the lower node's frame
             table.insert(links, { x = from.x + math.floor(from.width / 2), y = from.y + from.height - 4,
-                y2 = to.y + 2, head = to.y + 2, from = l[1], to = l[2] })
+                y2 = to.y + 2, from = l[1], to = l[2] })
         end
     end
     return { cells = cells, links = links, caption = caption, height = block, link = link }
@@ -681,16 +681,14 @@ local function LayoutPack()
         b:SetSize(cell.width, cell.height)
         b:Size()
     end
-    -- the arrows between the nodes of a column: the game's own line and head, one on a frame above the nodes' cells
+    -- the lines between the nodes of a column, on a frame above the nodes' cells
     for i, link in ipairs(packArea.links) do
         local l = plan.links[i]
         link.plan = l
         if l then
             link.line:ClearAllPoints()
             link.line:SetPoint("TOP", packArea.arrows, "TOPLEFT", l.x, -l.y)
-            link.line:SetSize(6, math.max(2, l.y2 - l.y - 8))
-            link.head:ClearAllPoints()
-            link.head:SetPoint("TOP", packArea.arrows, "TOPLEFT", l.x, -(l.y2 - 14))
+            link.line:SetSize(2, math.max(2, l.y2 - l.y))
         end
     end
     local caption = packArea.caption
@@ -702,18 +700,15 @@ local function LayoutPack()
     if packArea.optionsShown ~= false then ShowOptions(true) end
 end
 
--- an arrow is yellow when either end is the chosen one, grey else: the game's own line and head
+-- (owner, 2026-12-18: "the arrow does not fit, a plain line only") a plain line between two nodes of a column: yellow when
+-- either end is the chosen one, grey else
 PaintLinks = function()
     local packed = ns.PackedNow and ns.PackedNow()
     for _, link in ipairs(packArea.links or {}) do
         local l = link.plan
         local lit = l and (l.from == packed or l.to == packed)
-        local colour = lit and "yellow" or "gray"
-        if not (link.lineOk and ns.SetAtlas(link.line, "talents-arrow-line-" .. colour)) then
-            local c = lit and { 1, 0.82, 0.2, 0.95 } or { 0.55, 0.55, 0.58, 0.9 }
-            link.line:SetColorTexture(c[1], c[2], c[3], c[4])
-        end
-        if link.headOk then ns.SetAtlas(link.head, "talents-arrow-head-" .. colour, true) end
+        local c = lit and { 1, 0.82, 0.2, 0.95 } or { 0.5, 0.5, 0.53, 0.9 }
+        link.line:SetColorTexture(c[1], c[2], c[3], c[4])
     end
 end
 
@@ -775,21 +770,14 @@ local function Box()
     packArea.title:SetText("Pack your bags for")
     packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     packArea.caption:SetText("At the bank")
-    -- the arrows: the game's line and head, on a frame of their own above the cells
+    -- the lines between the nodes of a column, on a frame of their own above the cells
     packArea.arrows = CreateFrame("Frame", nil, packArea)
     packArea.arrows:SetAllPoints(packArea)
     packArea.arrows:SetFrameLevel(packArea:GetFrameLevel() + 1)
     packArea.links = {}
     for i = 1, #PACK_LINKS do
-        local link = { line = packArea.arrows:CreateTexture(nil, "ARTWORK"), head = packArea.arrows:CreateTexture(nil, "OVERLAY") }
-        link.lineOk = ns.SetAtlas(link.line, "talents-arrow-line-gray") and true or false
-        link.headOk = ns.SetAtlas(link.head, "talents-arrow-head-gray", true) and true or false
-        if not link.headOk then
-            link.head:SetSize(14, 14)
-            link.head:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
-            link.head:SetTexCoord(0.2, 0.8, 0.45, 0.95)
-        end
-        packArea.links[i] = link
+        packArea.links[i] = { line = packArea.arrows:CreateTexture(nil, "ARTWORK") }
+        packArea.links[i].line:SetColorTexture(0.5, 0.5, 0.53, 0.9)
     end
 end
 
