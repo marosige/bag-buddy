@@ -306,9 +306,18 @@ local function Read(bankType, mode)
         local bank, bags = side[1], side[2]
         for _, bag in ipairs(bags) do
             local size = C_Container.GetContainerNumSlots(bag)
-            local _, family = C_Container.GetContainerNumFreeSlots(bag)
-            if type(size) ~= "number" or size < 0 or type(family) ~= "number" then
-                error("a bag's capacity or family could not be read")
+            if type(size) ~= "number" or size < 0 then
+                error(string.format("a bag's capacity could not be read (bag %s)", tostring(bag)))
+            end
+            -- (owner, 2026-12-18: "a bag's capacity or family could not be read" at the start of a pack) a bag slot with
+            -- no bag in it has no slots and gives no family; the sort skips it the same way
+            local family = 0
+            if size > 0 then
+                local _, kind = C_Container.GetContainerNumFreeSlots(bag)
+                if type(kind) ~= "number" then
+                    error(string.format("a bag's family could not be read (bag %s, %d slots)", tostring(bag), size))
+                end
+                family = kind
             end
             -- quivers, herb bags, the reagent bag: nothing is put into them here
             local plain = family == 0 and (bank or bag <= (NUM_BAG_SLOTS or 4))

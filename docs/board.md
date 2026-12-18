@@ -122,6 +122,9 @@ Order is the first guess; the owner decides what comes next.
     changed)". Likely cause found (2026-12-18, not proven in game): the quest-log print included each
     objective's n/m, and packing moves quest items, so each move changed it. Fixed on `fix/pack-options`
     (`ns.ObjectiveShape`); the stop line now shows where the prints differed. Waiting for the owner's test.
+    Also found in the owner's test (error "a bag's capacity or family could not be read", Bank.lua:311): a pack
+    read the family of a bag slot with no bag in it (no slots, no family); the sort skips such a slot, the
+    pack now does too, and the message names the bag. Waiting for the owner's test.
 11. **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap. Not started.
 12. **Debug export:** six gaps it lists itself (`coverage.notExported`). Not complete.
 13. **Sort mark gaps:** a move with the other bank than the pack's, stacks reordered by hand (see

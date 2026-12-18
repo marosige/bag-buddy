@@ -2188,6 +2188,19 @@ def main():
             lua.execute("C_Bank.CanViewBank, C_Bank.CanUseBank, C_Bank.FetchPurchasedBankTabData = BB_OLD_VIEW, BB_OLD_USE, BB_OLD_TABS")
             movement_restore()
 
+    # a bag slot with no bag in it (no slots, no family) does not break the reading of a pack
+    movement_fixture()
+    lua.execute("""
+        local oldSlots, oldFree = C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots
+        C_Container.GetContainerNumSlots = function(bag) if bag == 2 then return 0 end return oldSlots(bag) end
+        C_Container.GetContainerNumFreeSlots = function(bag) if bag == 2 then return 0 end return oldFree(bag) end
+        local plan, why = BB_BENCH_NS.PackPlan("pack")
+        C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots = oldSlots, oldFree
+        assert(plan, "an empty bag slot must not break the pack: " .. tostring(why))
+    """)
+    movement_restore()
+    print("ok: a bag slot with no bag does not break a pack")
+
     for change in ("other-view", "other-use", "other-tabs", "other-item"):
         movement_fixture()
         lua.execute("""
