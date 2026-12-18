@@ -169,7 +169,7 @@ Write down only; nothing started. They belong together with item 6 (widget state
     the objective text is the same, and what changed is the quest's completion flag, `4:true` to
     `5:false`. So the quest "Supply and Demand" was ready to hand in and became not complete while the pack
     moved its quest item (Large River Croc) from the bags into the bank: the game's `IsComplete` follows what the
-    bags hold. The `ObjectiveShape` fix (n/m) does not cover this. Not fixed. Ideas for the fix, to decide: leave the
+    bags hold. The `ObjectiveShape` fix (n/m) does not cover this. **Fixed on `fix/pack-options` (waiting for the owner's test):** `ns.QuestFingerprint(true)` (Bank.lua, Sort.lua) leaves the completion flag out; the marks (Rules.lua) keep the full print. Ideas that were weighed: leave the
     completion flag out of the fingerprint a pack compares (it changes with the pack's own moves); or compare
     it only for quests whose items the pack does not move; the Clean Up verdicts stay computed from the live flag.
     Also: the two "items still need moving" stops (23, then 26 left) show a pack that cannot finish; with

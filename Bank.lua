@@ -938,7 +938,7 @@ driver:SetScript("OnEvent", function(_, event, bag)
     elseif run.inventory and event == "PLAYERBANKSLOTS_CHANGED" then
         for id in pairs(run.bankBags) do run.dirty[id] = true end
     elseif event == "QUEST_LOG_UPDATE" then
-        local current = ns.QuestFingerprint()
+        local current = ns.QuestFingerprint(true)
         if not current or not run.questState or current ~= run.questState then
             Stop(ns.DecisionsChangedText(event, current, run.questState))
         end
@@ -986,7 +986,7 @@ function ns.Pack(action)
             ns.Print("tip: open your profession windows once, so Bag Buddy knows which materials your recipes still need.")
         end
         local state = { action = action, phase = 1, round = 1, moves = 0, bankType = bankType,
-            mode = ns.LoadoutMode(), wait = 0.1, out = 0, back = 0, questState = ns.QuestFingerprint(),
+            mode = ns.LoadoutMode(), wait = 0.1, out = 0, back = 0, questState = ns.QuestFingerprint(true),
             actionToken = actionToken, bankSignature = ns.BankDecisionSignature() }
         if not ns.OwnsInventoryAction(actionToken) then return end
         chain = nil

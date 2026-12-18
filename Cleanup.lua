@@ -345,7 +345,11 @@ function ns.ObjectiveShape(text)
 end
 
 -- Only an exact, readable log can prove that a noisy update did not change item decisions.
-function ns.QuestFingerprint()
+-- (owner, 2026-12-18: "packing stopped: your quest log changed: was ...Supply and Demand4:true..., now ...5:false...") a
+-- quest's completion follows the items your bags hold, and a pack moves quest items to the bank and back, so its own
+-- moves flipped the flag and the run took it for a changed log. `forRun` leaves the flag out: the runs compare it;
+-- the marks (Rules.lua) keep the full print, so they still redraw when a quest completes.
+function ns.QuestFingerprint(forRun)
     local log = C_QuestLog
     local ready = log and (log.IsComplete or log.ReadyForTurnIn)
     if not (log and log.GetNumQuestLogEntries and log.GetInfo and log.GetQuestObjectives and ready) then return nil end
@@ -374,7 +378,7 @@ function ns.QuestFingerprint()
                 end
                 Add(info.questID)
                 Add(info.title or "")
-                Add(complete)
+                if not forRun then Add(complete) end
                 Add(#objectives)
                 for _, objective in ipairs(objectives) do
                     assert(type(objective) == "table")

@@ -3183,6 +3183,7 @@ def main():
 
     for action in ("pack", "sort"):
         for change in ("objective", "complete", "unreadable", "accepted", "index", "progress"):
+            # ("complete": a pack's own moves flip a quest's completion with the items in your bags, so it is no stop)
             movement_fixture()
             lua.execute('BB_QUEST_TEXT, BB_QUEST_READY = "Find the old token", false')
             if change == "progress":
@@ -3210,16 +3211,16 @@ def main():
                 ns.Fire("decisionsChanged")
             else:
                 quest_event("QUEST_ACCEPTED" if change == "accepted" else "QUEST_LOG_UPDATE")
-            if change == "progress":
+            if change in ("progress", "complete"):
                 assert ns.PackBusy() and not [m for m in g.PRINTED.values() if "item decisions changed" in m], \
-                    (action, "a change of the progress alone stopped the run")
+                    (action, "a change of the progress or completion alone stopped the run")
                 quest_event("QUEST_ACCEPTED")   # (ends the run for the next round of the loop)
                 assert not ns.PackBusy()
                 movement_restore()
                 continue
             assert not ns.PackBusy() and g.BB_MOVES == moves_before_change, (action, change)
             # the stop line says which change it saw (the owner met a bare "decisions changed" and could not tell)
-            seen = {"objective": "your quest log changed", "complete": "your quest log changed",
+            seen = {"objective": "your quest log changed",
                     "unreadable": "your quest log could not be read exactly", "accepted": "you accepted a quest",
                     "index": "Bag Buddy finished matching your items with quests"}[change]
             stops = [m for m in g.PRINTED.values() if "item decisions changed" in m]
@@ -10232,6 +10233,14 @@ def main():
         local said = BB_NS.DecisionsChangedText("QUEST_LOG_UPDATE", BB_NS.QuestFingerprint(), first)
         assert(said:find("your quest log changed", 1, true) and said:find("was", 1, true) and said:find("Tusk", 1, true),
             "the stop line says what differed")
+        -- a quest that completes or not as its item moves: the run's print ignores the flag, the marks' print does not
+        local done = false
+        C_QuestLog.IsComplete = function() return done end
+        name = "Hide"
+        local runA, fullA = BB_NS.QuestFingerprint(true), BB_NS.QuestFingerprint()
+        done = true
+        assert(BB_NS.QuestFingerprint(true) == runA, "a pack's own move flips the completion flag: not a changed log")
+        assert(BB_NS.QuestFingerprint() ~= fullA, "the marks still see a quest complete")
         C_QuestLog = oldLog
         -- the steps, like a quest log
         local function Names(list) local out = {} for i, st in ipairs(list) do out[i] = st.state end return table.concat(out, ",") end

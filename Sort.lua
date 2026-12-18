@@ -807,7 +807,7 @@ driver:SetScript("OnEvent", function(self, event, bag)
     elseif event == "PLAYERBANKSLOTS_CHANGED" and run.contextBags then
         run.contextDirty = true
     elseif event == "QUEST_LOG_UPDATE" then
-        local current = ns.QuestFingerprint()
+        local current = ns.QuestFingerprint(true)
         if not current or not run.questState or current ~= run.questState then
             Abort(ns.DecisionsChangedText(event, current, run.questState))
         end
@@ -923,7 +923,7 @@ function ns.StartSort(scope, bankType, layout, onDone, quiet, requiredBank, requ
     local ok, err = pcall(function()
         local state = { start = GetTime(), moves = 0, passes = 0, state = "plan", acc = THROTTLE,
             scope = scope, bankType = bankType, requiredBank = requiredBank, bankWasClosed = not ns.BankOpen(),
-            requiredMode = requiredMode, layout = layout, onDone = onDone, quiet = quiet, questState = ns.QuestFingerprint(),
+            requiredMode = requiredMode, layout = layout, onDone = onDone, quiet = quiet, questState = ns.QuestFingerprint(true),
             actionToken = actionToken, bankSignature = ns.BankDecisionSignature() }
         if not ns.OwnsInventoryAction(actionToken) then return end
         run = state
