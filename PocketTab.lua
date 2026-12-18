@@ -1417,6 +1417,8 @@ end
 Refresh = function(window)
     if not window:IsVisible() then return end
     local kind = window.kind
+    -- (owner, 2026-12-18: Bank Buddy's pack options are the Home screen's lower half; an open kind has the column)
+    if window.onKind then window.onKind(kind) end
     if window.pocketLastKind ~= kind or window.pocketLastOwner ~= window.characterKey then
         window.pocketEpoch = (window.pocketEpoch or 0) + 1
         window.pocketLastKind, window.pocketLastOwner = kind, window.characterKey
