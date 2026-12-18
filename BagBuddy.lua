@@ -224,6 +224,7 @@ local HELP = {
     { "/bab sort [bank]", "sort the bags (or the open bank); the game's cleanup button does the same" },
     { "/bab pack", "at the bank: Pack Bags (the button on the bank window does the same)" },
     { "/bab sellrun", "at the bank: pack for Selling (everything to sell into your bags, the rest into the bank)" },
+    { "/bab parked", "list the stacks Selling put away and where each one is now; moves nothing" },
     { "/bab forgetparked", "forget parked stack tracking after checking both banks; moves nothing" },
     { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
     { "/bab why <item>", "what Bag Buddy knows about a quest item" },
@@ -251,6 +252,8 @@ SlashCmdList["BAGBUDDY"] = function(msg)
         ns.Pack("pack")
     elseif cmd == "sellrun" then
         ns.Pack("sell")
+    elseif cmd == "parked" then
+        ns.PrintParked()
     elseif cmd == "forgetparked" then
         if ns.InventoryBusy() then
             ns.Print("finish the current inventory operation first.")

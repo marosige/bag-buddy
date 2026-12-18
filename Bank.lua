@@ -56,6 +56,111 @@ local function Moved(e, identity, action)
     end
 end
 
+-- whether this slot holds a parked stack exactly as Selling put it away (a sort leaves it alone: a merge
+-- or a redistribution would change the stack the next pack looks for, Sort.lua)
+function ns.IsParkedStack(bag, slot)
+    local records = ParkedView()
+    if next(records) == nil then return false end
+    local identity = ns.SlotIdentity(bag, slot)
+    local record = type(identity) == "table" and records[identity.guid]
+    return record and record.link == identity.link and record.count == identity.count or false
+end
+
+-- (read-only, /bab parked) every stack Selling put away and where it is now. where: "bank" = the exact
+-- stack lies in an open bank, "bags" = in your bags, "changed" = a stack with that identity lies in a bank
+-- but as another count or variant, "gone" = in neither (the banks are open and read), "unknown" = not in
+-- your bags and a bank is closed or could not be read (unread: what could not be, nil with the bank shut)
+function ns.ParkedStatus()
+    local records = ParkedView()
+    local list = {}
+    for guid, record in pairs(records) do
+        if type(guid) == "string" and type(record) == "table" then
+            table.insert(list, { guid = guid, link = record.link, count = record.count })
+        end
+    end
+    table.sort(list, function(a, b)
+        if (a.link or "") ~= (b.link or "") then return (a.link or "") < (b.link or "") end
+        return a.guid < b.guid
+    end)
+    if #list == 0 then return list end
+    local found, open = {}, ns.BankOpen() and true or false
+    local unread = {}
+    local function Scan(bags, side)
+        for _, bag in ipairs(bags) do
+            for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+                local identity = ns.SlotIdentity(bag, slot)
+                if identity == nil then
+                    unread["some slots"] = true
+                elseif identity and records[identity.guid] then
+                    found[identity.guid] = { side = side, link = identity.link, count = identity.count }
+                end
+            end
+        end
+    end
+    Scan(ns.CarriedBags(), "bags")
+    if open then
+        local types = Enum and Enum.BankType or {}
+        for _, bankType in ipairs({ types.Character, types.Account }) do
+            if bankType ~= nil then
+                local bags, complete = ns.BankBags(bankType)
+                if ns.CanViewBank(bankType) and complete then
+                    Scan(bags, "bank")
+                else
+                    unread[bankType == types.Account and "the warband bank" or "the character bank"] = true
+                end
+            end
+        end
+    end
+    local names = {}
+    for _, name in ipairs({ "the character bank", "the warband bank", "some slots" }) do
+        if unread[name] then table.insert(names, name) end
+    end
+    for _, r in ipairs(list) do
+        local at = found[r.guid]
+        if at then
+            local exact = at.link == r.link and at.count == r.count
+            r.where = (at.side == "bags" or exact) and at.side or "changed"
+            r.nowCount = at.count
+        elseif open and #names == 0 then
+            r.where = "gone"
+        else
+            r.where, r.unread = "unknown", open and names or nil
+        end
+    end
+    return list
+end
+
+-- /bab parked: the same, in the chat (reads only, moves nothing)
+local PARKED_WHERE = {
+    bank = "in the bank, as parked.",
+    bags = "in your bags.",
+    gone = "in neither your bags nor the open banks.",
+    unknown = "not in your bags; open the bank to look in it.",
+}
+function ns.PrintParked()
+    local list = ns.ParkedStatus()
+    if #list == 0 then
+        ns.Print("no stack is parked.")
+        return
+    end
+    ns.Print(string.format("%d parked %s (Selling put %s away; a pack brings back each one that is as it was):",
+        #list, #list == 1 and "stack" or "stacks", #list == 1 and "it" or "them"))
+    local stuck
+    for _, r in ipairs(list) do
+        local where = PARKED_WHERE[r.where]
+        if r.where == "changed" then
+            where = string.format("in the bank, but now x%d: a pack cannot return it.", r.nowCount or 0)
+        elseif r.unread then
+            where = "not in your bags or the places that could be read (not read: " .. table.concat(r.unread, ", ") .. ")."
+        end
+        if r.where ~= "bank" and r.where ~= "bags" then stuck = true end
+        DEFAULT_CHAT_FRAME:AddMessage(string.format("  %s x%d: %s", r.link or "?", r.count or 1, where))
+    end
+    if stuck then
+        ns.Print("a stack that is changed or missing stops every pack; /bab forgetparked ends the tracking of all of them (it moves nothing).")
+    end
+end
+
 -- a sell run instead of Pack Bags (this visit only; Bank Buddy's picker)
 local selling = false
 
@@ -234,6 +339,12 @@ local function Read(bankType, mode)
         local saved = identity and parked[identity.guid]
         e.parked = saved and saved.link == identity.link and saved.count == identity.count or nil
         e.parkedGUID = e.parked and identity.guid or nil
+        -- a parked stack that lies in your bags: it was taken out, so it is not parked any more
+        e.parkedHeld = nil
+        if hasParked and not e.inBank then
+            local held = ns.SlotIdentity(e.bag, e.slot)
+            if type(held) == "table" and parked[held.guid] then e.parkedHeld = held.guid end
+        end
         e.active = (e.quest and not e.discard and ns.QuestInUse
             and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
     end
@@ -267,16 +378,47 @@ local function Remaining(entries, action, mode)
     return remaining
 end
 
-local function ParkedRemaining(action, entries, moved)
-    if action ~= "pack" then return false end
-    local returned = {}
+-- the parked stacks a pack leaves behind (nil: none). Settled: planned to come out of the bank (moved, the
+-- planning only) or lying in your bags already
+local function ParkedLeft(action, entries, moved)
+    if action ~= "pack" then return nil end
+    local settled = {}
     for _, e in ipairs(entries) do
-        if e.parkedGUID and moved and moved[e] and not e.inBank then returned[e.parkedGUID] = true end
+        if e.parkedGUID and moved and moved[e] and not e.inBank then settled[e.parkedGUID] = true end
+        if e.parkedHeld then settled[e.parkedHeld] = true end
     end
+    local left
     for guid, record in pairs(ParkedView()) do
-        if type(guid) == "string" and type(record) == "table" and not returned[guid] then return true end
+        if type(guid) == "string" and type(record) == "table" and not settled[guid] then
+            left = left or {}
+            table.insert(left, { guid = guid, link = record.link, count = record.count })
+        end
     end
-    return false
+    if left then
+        table.sort(left, function(a, b)
+            if (a.link or "") ~= (b.link or "") then return (a.link or "") < (b.link or "") end
+            return a.guid < b.guid
+        end)
+    end
+    return left
+end
+
+-- a stack Selling put away that you took out yourself is yours again: its record is finished
+local function ForgetHeld(action, entries)
+    if action ~= "pack" then return end
+    for _, e in ipairs(entries) do
+        if e.parkedHeld then ns.Parked()[e.parkedHeld] = nil end
+    end
+end
+
+local function ParkedMessage(left)
+    local names = {}
+    for i = 1, math.min(#left, 3) do
+        names[i] = string.format("%s x%d", left[i].link or "?", left[i].count or 1)
+    end
+    return "a parked stack remains or cannot be identified: " .. table.concat(names, ", ")
+        .. (#left > 3 and string.format(" and %d more", #left - 3) or "")
+        .. "; check both banks (/bab parked lists them), then use /bab forgetparked if needed"
 end
 
 local run
@@ -311,9 +453,9 @@ local function Done()
     if remaining > 0 then
         return Stop(string.format("%d items still need moving; check space and bank restrictions", remaining))
     end
-    if ParkedRemaining(action, entries) then
-        return Stop("a parked stack remains or cannot be identified; check both banks, then use /bab forgetparked if needed")
-    end
+    ForgetHeld(action, entries)
+    local left = ParkedLeft(action, entries)
+    if left then return Stop(ParkedMessage(left)) end
     Stop()
     local function Complete()
         ns.db.packedFor = ns.db.packedFor or {}
@@ -386,7 +528,7 @@ local function PlanRound(action, mode, bankType)
             e.inBank = not e.inBank
         end
     end
-    local remaining = Remaining(entries, action, mode) > 0 or ParkedRemaining(action, entries, moved)
+    local remaining = Remaining(entries, action, mode) > 0 or ParkedLeft(action, entries, moved) ~= nil
     return { action = action, mode = mode, bankType = bankType, phases = phases, before = before, room = room,
         bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining }
 end
@@ -531,6 +673,12 @@ local function ConfirmMove()
         run.inventory[move.to.bag][move.to.slot] = move.source
         run.moves, run.planned = run.moves + 1, run.planned + 1
         run.pending, run.locked = nil, 0
+        -- what your bags were last packed for is no longer so once a run changes them, finished or not
+        if not run.voided then
+            run.voided = true
+            local packed = ns.db.packedFor
+            if packed then packed[ns.CharKey()] = nil end
+        end
     else
         run.locked = (run.locked or 0) + STEP
         if run.locked > TIMEOUT then return Stop("a move could not be confirmed") end

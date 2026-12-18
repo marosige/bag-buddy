@@ -370,8 +370,12 @@ local function BuildGroups(scope, bankType)
             end
             local cats = BagCategories(bag)
             for slot = 1, size do
-                table.insert(g.slots, { bag = bag, slot = slot })
-                table.insert(g.pos, { bag = bag, cats = cats, reagentOnly = reagentOnly })
+                -- (a bank sort leaves what Selling parked exactly as it lies: a merge or a redistribution
+                -- would change the stack the next pack looks for, and every pack would then stop)
+                if not (scope == "bank" and ns.IsParkedStack(bag, slot)) then
+                    table.insert(g.slots, { bag = bag, slot = slot })
+                    table.insert(g.pos, { bag = bag, cats = cats, reagentOnly = reagentOnly })
+                end
             end
         end
     end

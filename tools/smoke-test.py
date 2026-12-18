@@ -2173,7 +2173,7 @@ def main():
             "identical full or partial stacks are not treated as an exchange")
     """)
 
-    for parked_change in ("unchanged", "merged", "variant"):
+    for parked_change in ("unchanged", "merged", "variant", "gone"):
         movement_fixture()
         lua.execute("""
             local ns = BB_BENCH_NS
@@ -2201,6 +2201,8 @@ def main():
         """)
         if parked_change == "merged":
             lua.execute("BAGS[6][BB_PARKED_SLOT].count = 5")
+        elif parked_change == "gone":
+            lua.execute("BAGS[6][BB_PARKED_SLOT] = nil")
         elif parked_change == "variant":
             lua.execute("""
                 BB_VARIANT_INFO = C_Container.GetContainerItemInfo
@@ -2219,9 +2221,32 @@ def main():
         else:
             assert not carried, f"{parked_change}: a changed parked stack cannot authorize a different return"
             assert ns.db.packedFor[ns.CharKey()] == "sell", "an unconfirmed parked stack is not a completed pack"
-            assert any("parked stack remains" in message for message in g.PRINTED.values())
+            stops = [message for message in g.PRINTED.values() if "parked stack remains" in message]
+            assert len(stops) == 1 and "item:998603 x3" in stops[0] and "/bab parked" in stops[0], \
+                "the stop names the stack that holds the pack up"
+            statuses = [record.where for record in ns.ParkedStatus().values()]
+            assert statuses == ["gone" if parked_change == "gone" else "changed"], (parked_change, statuses)
+            assert ns.PackPlan("pack").remaining, "the preview says the pack will not finish"
+            g.BB_BANK_OPEN = False
+            assert [record.where for record in ns.ParkedStatus().values()] == ["unknown"], \
+                "with the bank shut nothing is claimed about a stack that is not in your bags"
+            g.BB_BANK_OPEN = True
+            if parked_change == "gone":
+                lua.execute("BB_VIEW = C_Bank.CanViewBank; C_Bank.CanViewBank = function(t) return t == 0 end")
+                status = list(ns.ParkedStatus().values())[0]
+                assert status.where == "unknown" and list(status.unread.values()) == ["the warband bank"], \
+                    "a bank that cannot be read never lets a missing stack count as gone"
+                lua.execute("PRINTED = {}")
+                ns.PrintParked()
+                assert "the warband bank" in " ".join(g.PRINTED.values())
+                lua.execute("C_Bank.CanViewBank = BB_VIEW")
+            lua.execute("PRINTED = {}")
+            ns.PrintParked()
+            listing = " ".join(g.PRINTED.values())
+            assert "item:998603 x3" in listing and ("neither your bags" in listing if parked_change == "gone"
+                                                    else "a pack cannot return it" in listing), listing
             lua.execute('SlashCmdList["BAGBUDDY"]("forgetparked")')
-            assert not list(ns.Parked().values()) and g.BAGS[6][g.BB_PARKED_SLOT].count > 0, \
+            assert not list(ns.Parked().values()) and (parked_change == "gone" or g.BAGS[6][g.BB_PARKED_SLOT].count > 0), \
                 "explicitly forgetting tracking never moves an item"
         if parked_change == "variant":
             lua.execute("C_Container.GetContainerItemInfo = BB_VARIANT_INFO")
@@ -2233,6 +2258,139 @@ def main():
             ns.ForgetFacts()
         """)
         movement_restore()
+
+    # (0.1.413) Selling parks a "Leave where it is" stack in the bank and the next pack brings back exactly that
+    # stack. Bag Buddy's own sort must not change it, and a stack whose rule changed or that you took out yourself
+    # must not leave a record that stops every later pack
+    for parked_case in ("own-sort", "rule-changed", "taken-out"):
+        movement_fixture()
+        lua.execute("""
+            local ns = BB_BENCH_NS
+            ITEMS[998603] = {name="Kept stack", class=15, sub=0, quality=1, stack=20}
+            ns.ForgetFacts()
+            BAGS[0] = {{itemID=998603, count=3, guid="parked-original"}}
+            BAGS[6], BAGS[7] = {}, {}
+            BB_OLD_PARKED = ns.Parked()
+            ns.db.parked[ns.CharKey()] = {}
+            BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
+            BB_KEEP_TEST.items[998603] = true
+        """)
+        if parked_case != "rule-changed":
+            lua.execute('BAGS[6][1] = {itemID=998603, count=2, guid="bank-original"}')
+        ns.Pack("sell")
+        drive()
+        lua.execute("""
+            BB_PARKED_SLOT = nil
+            for slot, item in pairs(BAGS[6]) do
+                if item.guid == "parked-original" then BB_PARKED_SLOT = slot end
+            end
+        """)
+        assert g.BAGS[6][g.BB_PARKED_SLOT].count == 3 and ns.Parked()["parked-original"].count == 3, \
+            "the sort that ends Selling leaves the stack it just parked as it is, whatever else is in the bank"
+        assert [record.where for record in ns.ParkedStatus().values()] == ["bank"]
+        if parked_case == "rule-changed":
+            lua.execute("""
+                local ns = BB_BENCH_NS
+                ns.DeletePocket(BB_KEEP_TEST)
+                BB_KEEP_TEST = nil
+                BB_CARRY_TEST = ns.NewPocket("pouch", "Carry test")
+                BB_CARRY_TEST.items[998603] = true
+                BB_CARRY_TEST.live[ns.LoadoutMode()] = true
+            """)
+        elif parked_case == "taken-out":
+            lua.execute("BAGS[0][1], BAGS[6][BB_PARKED_SLOT] = BAGS[6][BB_PARKED_SLOT], nil")
+        if parked_case == "taken-out":
+            assert not ns.PackPlan("pack").remaining, "the preview does not wait for a stack that is in your bags"
+        lua.execute("PRINTED = {}")
+        ns.Pack("pack")
+        drive()
+        carried = {item.guid: item.count for item in g.BAGS[0].values()}
+        assert carried == {"parked-original": 3}, (parked_case, carried)
+        assert not list(ns.Parked().values()), (parked_case, "its record ends once the stack is back in your bags")
+        assert not any("packing stopped" in message for message in g.PRINTED.values()), \
+            (parked_case, list(g.PRINTED.values()))
+        assert ns.db.packedFor[ns.CharKey()] == lua.eval("BB_BENCH_NS.LoadoutMode()"), (parked_case, "the pack finished")
+        assert [item.guid for item in g.BAGS[6].values()] == (
+            [] if parked_case == "rule-changed" else ["bank-original"]), "what was in the bank before stays there"
+        lua.execute("""
+            local ns = BB_BENCH_NS
+            if BB_KEEP_TEST then ns.DeletePocket(BB_KEEP_TEST) end
+            if BB_CARRY_TEST then ns.DeletePocket(BB_CARRY_TEST) end
+            BB_KEEP_TEST, BB_CARRY_TEST = nil, nil
+            ns.db.parked[ns.CharKey()] = BB_OLD_PARKED
+            ITEMS[998603] = nil
+            ns.ForgetFacts()
+        """)
+        movement_restore()
+
+    # a bank sort of the player's own (and every one Bag Buddy runs) merges the other partial stacks but not the
+    # parked one
+    movement_fixture()
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        ITEMS[998603] = {name="Kept stack", class=15, sub=0, quality=1, stack=20}
+        ns.ForgetFacts()
+        BAGS[0] = {}
+        BAGS[6] = {{itemID=998603, count=2, guid="bank-a"}, {itemID=998603, count=3, guid="parked-original"},
+            {itemID=998603, count=4, guid="bank-b"}}
+        BAGS[7] = {}
+        BB_OLD_PARKED = ns.Parked()
+        ns.db.parked[ns.CharKey()] = { ["parked-original"] = { link = C_Container.GetContainerItemInfo(6, 2).hyperlink, count = 3 } }
+        BB_BENCH_NS.StartSort("bank", 0, nil, nil, true)
+    """)
+    drive()
+    stacks = {item.guid: item.count for item in g.BAGS[6].values()}
+    assert stacks.get("parked-original") == 3 and g.BAGS[6][2].guid == "parked-original", stacks
+    assert sorted(count for guid, count in stacks.items() if guid != "parked-original") == [6], \
+        f"the other partial stacks still merge: {stacks}"
+    lua.execute("""
+        BB_BENCH_NS.db.parked[BB_BENCH_NS.CharKey()] = BB_OLD_PARKED
+        ITEMS[998603] = nil
+        BB_BENCH_NS.ForgetFacts()
+    """)
+    movement_restore()
+
+    # a pack that moved things and then stopped at a parked stack no longer says what the bags were packed for
+    # before (0.1.413: "Packed for Selling" stood over a bank that held things to sell)
+    movement_fixture()
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        ITEMS[998603] = {name="Kept stack", class=15, sub=0, quality=1, stack=20}
+        ns.ForgetFacts()
+        BAGS[0] = {{itemID=998603, count=3, guid="parked-original"}}
+        BAGS[6], BAGS[7] = {}, {}
+        BB_OLD_PARKED = ns.Parked()
+        ns.db.parked[ns.CharKey()] = {}
+        BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
+        BB_KEEP_TEST.items[998603] = true
+    """)
+    ns.Pack("sell")
+    drive()
+    assert ns.db.packedFor[ns.CharKey()] == "sell"
+    lua.execute("""
+        for slot, item in pairs(BAGS[6]) do
+            if item.guid == "parked-original" then item.count = 5 end
+        end
+        for slot = 1, SIZES[6] do
+            if not BAGS[6][slot] then BAGS[6][slot] = {itemID=6948, count=1}; break end
+        end
+        PRINTED = {}
+    """)
+    moves_before = g.BB_MOVES
+    ns.Pack("pack")
+    drive()
+    assert g.BB_MOVES > moves_before and any(item.itemID == 6948 for item in g.BAGS[0].values()), \
+        "the pack moved the Hearthstone out of the bank before it stopped"
+    assert any("parked stack remains" in message for message in g.PRINTED.values())
+    assert ns.db.packedFor[ns.CharKey()] is None, "after a stopped pack that moved things, nothing is claimed"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        ns.DeletePocket(BB_KEEP_TEST)
+        ns.db.parked[ns.CharKey()] = BB_OLD_PARKED
+        ITEMS[998603] = nil
+        ns.ForgetFacts()
+    """)
+    movement_restore()
 
     for incomplete in ("no-space", "same-stack", "bank-refuses"):
         movement_fixture()
@@ -2515,7 +2673,8 @@ def main():
     assert ns.IsSorting(), "pack did not reach its dependent sort"
     g.BB_BANK_OPEN = False
     movement_tick()
-    assert not ns.PackBusy() and ns.db.packedFor[ns.CharKey()] == "before", "interrupted sort completed pack"
+    assert not ns.PackBusy() and ns.db.packedFor[ns.CharKey()] is None, \
+        "an interrupted pack that already moved things claims neither the old packing nor a finished one"
     movement_restore()
 
     # Preview describes the same accessible-bank transfers, including full and special bags.
