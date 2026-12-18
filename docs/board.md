@@ -117,6 +117,10 @@ Order is the first guess; the owner decides what comes next.
    combination, then more whole packages); a recipe picker for Crafting when space is short (valid
    for that pack only, asks to open the profession window when recipe data is missing).
 
+### Later: Bank Buddy pages
+- Owner (2026-12-18): the bank's pages will be arranged around Bank Buddy's pack view; for now a pager shows only
+  when there is more than one page (the owner has one). Design when the owner picks it up.
+
 ### Later: Bank Buddy layout
 - Owner (2026-12-18): the filters above the pack box will need more room, so the Bank Buddy layout may be
   reworked; the pack box (`PACK_H`, now 136) may grow or move with it. The pack options are the addon's main

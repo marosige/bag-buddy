@@ -29,7 +29,7 @@ local EXTRA = BAGS_W + POCKETS_W
 local TOP, BOTTOM = 32, 116      -- the bags' area: under the character, above the bag slots
 -- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker's box,
 -- bottom right, under the pockets (0.1.421: five options with their names, two columns)
-local PACK_H = 136   -- (owner, 2026-12-18: tiles under a title band, a line under them)
+local PACK_H = 112   -- (owner, 2026-12-18: the rows, under the Packing header)
 local SLOT_LINE = 87             -- the bag slots' line from the bottom (the bank's own: 115 x 0.75)
 local BAR = 28                   -- the bottom bar (money)
 
@@ -286,7 +286,7 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- loadouts the Carry teal, Selling the Sell gold, Sending the Send rose, as the kinds' tabs); the one your bags were packed
 -- for is lit gold with a check and "Packed" at its right end
 local ROW_H, ICON = 22, 16
-local TILE_TOP = 28                    -- (under the title band)
+local TILE_TOP = 4                     -- (under the Packing header)
 local ROW_GAP, GROUP_GAP, MARGIN = 3, 8, 8
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 local LOADOUT_COLOR = { 0.2, 0.85, 0.8 }
@@ -503,7 +503,7 @@ local function ShowSteps(steps)
 end
 
 local function ShowOptions(on)
-    for _, k in ipairs({ "header", "divider", "bannerTint", "bannerShine", "bannerTop" }) do
+    for _, k in ipairs({ "divider" }) do
         if packArea[k] then
             packArea[k]:SetShown(on and (k ~= "divider" or packArea.dividerWanted ~= false))
         end
@@ -630,31 +630,6 @@ local function Picker()
     table.insert(loadouts, Option(MAIL))
     -- (they dim while a packing or a sort runs: nothing starts on top of it)
     ns.On("inventoryAction", function() ns.RefreshBankBuddyTop() end)
-    -- the title band: the colour hangs from the top and fades out under the title, as the kinds' banners do
-    packArea.bannerTint = packArea:CreateTexture(nil, "BACKGROUND")
-    packArea.bannerShine = packArea:CreateTexture(nil, "BORDER")
-    for _, t in ipairs({ packArea.bannerTint, packArea.bannerShine }) do
-        t:SetPoint("TOPLEFT", packArea, "TOPLEFT", 3, -3)
-        t:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -3, -3)
-        t:SetHeight(TILE_TOP)
-        t:SetColorTexture(1, 1, 1, 1)
-    end
-    if packArea.bannerTint.SetGradient and CreateColor then
-        packArea.bannerTint:SetGradient("VERTICAL", CreateColor(0.1, 0.08, 0.02, 0), CreateColor(0.12, 0.1, 0.02, 0.95))
-        packArea.bannerShine:SetGradient("VERTICAL", CreateColor(1, 0.82, 0.2, 0), CreateColor(1, 0.82, 0.2, 0.28))
-    else
-        packArea.bannerTint:SetColorTexture(0.12, 0.1, 0.02, 0.5)
-        packArea.bannerShine:SetColorTexture(1, 0.82, 0.2, 0.1)
-    end
-    packArea.bannerTop = packArea:CreateTexture(nil, "BORDER")
-    packArea.bannerTop:SetHeight(1)
-    packArea.bannerTop:SetPoint("TOPLEFT", packArea, "TOPLEFT", 3, -3)
-    packArea.bannerTop:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -3, -3)
-    packArea.bannerTop:SetColorTexture(1, 0.82, 0.2, 0.9)
-    -- (owner, 2026-12-18: "a Pack Bags for title") the main step of the addon, so its title is large
-    packArea.header = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    packArea.header:SetPoint("TOPLEFT", packArea, "TOPLEFT", 12, -7)
-    packArea.header:SetText("Pack Bags for")
     packArea.divider = packArea:CreateTexture(nil, "ARTWORK")
     packArea.divider:SetColorTexture(1, 1, 1, 0.12)
     status = BuildStatus()
@@ -842,7 +817,11 @@ BankTabsBelow = function()
     local pool = bank.bankPageTabPool
     local last = frame and frame.pockets and frame.pockets.lastTab
     if not (pool and pool.EnumerateActive and last) then return end
+    -- (owner, 2026-12-18: the pages go around the pack view later; with only one page there is no pager)
+    local pages = 0
+    for _ in pool:EnumerateActive() do pages = pages + 1 end
     for tab in pool:EnumerateActive() do
+        tab:SetShown(pages > 1)
         local _, relative = tab:GetPoint(1)
         if relative == bank then
             SavePoints(tab)
@@ -1135,27 +1114,20 @@ local function Create()
     p.toolbar:Hide()
     p.body:ClearAllPoints()
     p.body:SetPoint("TOPLEFT", 0, -21)
-    p.body:SetPoint("BOTTOMRIGHT", -2, BAR + PACK_H + 4)   -- (0.1.291: no footer: New list is in the list)
+    p.body:SetPoint("BOTTOMRIGHT", -2, BAR + 2)   -- (0.1.291: no footer: New list is in the list)
     p.footer:ClearAllPoints()
-    p.footer:SetPoint("BOTTOMLEFT", 6, BAR + PACK_H + 9)   -- (0.1.265: off the box under it)
-    p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + PACK_H + 9)
-    -- under them: the picker, an inset of its own
-    packArea = Inset(p, true)
-    packArea:SetPoint("BOTTOMLEFT", 0, BAR)
-    packArea:SetPoint("BOTTOMRIGHT", -2, BAR)
+    p.footer:SetPoint("BOTTOMLEFT", 6, BAR + 7)
+    p.footer:SetPoint("BOTTOMRIGHT", -8, BAR + 7)
+    -- the pack options (owner, 2026-12-18): the rows under the Packing header, on the Home screen only
+    packArea = CreateFrame("Frame", nil, p)
     packArea:SetHeight(PACK_H)
     Picker()
     -- (owner, 2026-12-18: "the Home screen: the kinds on top, the pack list right under them; a kind open (edit) has the
     -- whole column, the pack list gone; the tab again and it is Home again") the pockets tell which is showing
-    p.onKind = function(kind)
-        local home = kind == nil
-        packArea:SetShown(home)
-        local low = home and (BAR + PACK_H + 4) or (BAR + 2)
-        p.body:SetPoint("BOTTOMRIGHT", -2, low)
-        p.footer:SetPoint("BOTTOMLEFT", 6, low + 5)
-        p.footer:SetPoint("BOTTOMRIGHT", -8, low + 5)
-    end
+    p.onKind = function(kind) packArea:SetShown(kind == nil) end
     ns.PocketPanel(p, true, bank)
+    packArea:SetPoint("TOPLEFT", p.packRow, "BOTTOMLEFT", 0, -4)
+    packArea:SetPoint("TOPRIGHT", p.packRow, "BOTTOMRIGHT", 0, -4)
     ns.HookPockets()
     f.pockets = p
     -- (the open kind's items get a border, PocketTab.lua; none once the bank closes)

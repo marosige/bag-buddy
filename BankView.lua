@@ -544,7 +544,7 @@ function Fill()
             tab.tooltipText = string.format(_G.PAGE_NUMBER or "Page %d", p.page)
         end
         if tab.SetChecked then tab:SetChecked(p.which == view.which and p.page == view.page) end
-        tab:Show()
+        tab:SetShown(#list > 1)   -- (owner, 2026-12-18: no pager with one page)
     end
     for i = #list + 1, #window.tabs do window.tabs[i]:Hide() end
     -- (as at the bank: the bank's page tabs under the lists' kinds, a gap between)

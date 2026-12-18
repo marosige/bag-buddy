@@ -1197,6 +1197,13 @@ local function Ribbon(frame, c)
     for _, line in ipairs(lines) do Band(line, c, 0.9) end
 end
 
+-- (owner, 2026-12-18) the Packing tab under the kinds, after a gap: where Bank Buddy's pack options live. It is Home:
+-- no kind open. Its colour is gold, its picture a bag.
+local PACK_ENTRY = { key = "pack", home = true, label = "Packing", color = { 1, 0.82, 0.2 },
+    icon = "Interface\\Icons\\INV_Misc_Bag_08",
+    about = "Pack your bags for what you are about to do. Press a kind's tab again to come back here." }
+local PACK_GAP = 48   -- (room for "Re-add default packages" between the kinds and this tab)
+
 -- The launcher (owner, 0.1.252: when no kind is open; 0.1.408: no Home tab and no title of its own):
 -- each kind with a line and how much it holds (a click opens it). (0.1.266: no settings here, the eyes
 -- do it) (owner, 0.1.280: with the tabs on the window's edge each row sits level with its tab, no icon
@@ -1235,6 +1242,24 @@ local function KindRow(window, entry)
         Refresh(window)
     end)
     row.entry = entry
+    return row
+end
+
+-- the pack options' header, level with the Packing tab: the same ribbon, in gold (owner, 2026-12-18: "a flag fade of
+-- its own colour; the text Pack your bags for, under it the list")
+local function PackRow(window)
+    local row = ns.UI.Row(window, 50)
+    row:SetFrameLevel(window:GetFrameLevel() + 20)
+    Ribbon(row, PACK_ENTRY.color)
+    row.name = ns.UI.Text(row, "GameFontNormalLarge")
+    row.name:SetPoint("TOPLEFT", 10, -7)
+    row.name:SetText("Pack your bags for")
+    row.about = ns.UI.Text(row, "GameFontHighlightSmall")
+    row.about:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+    row.about:SetWordWrap(true)
+    row.about:SetText("Click one: your bags are packed for it at once.")
+    if row.EnableMouse then row:EnableMouse(false) end
+    row:Hide()
     return row
 end
 
@@ -1376,6 +1401,10 @@ local function Launcher(window)
     window.drops:HideFrom(1)
     window.recips:HideFrom(1)
     ReAdd(window, last, frames)
+    -- the pack options' header beside the Packing tab
+    if window.packRow and window.tabsOn and window.packTab then
+        Beside(window, window.packRow, window.packTab, width)
+    end
     ns.UI.Stack(window.content, frames)
 end
 
@@ -1427,9 +1456,11 @@ Refresh = function(window)
         ns.SetPocketKind((not window.characterKey or window.characterKey == ns.CharKey()) and kind or nil)
     end
     for _, tab in ipairs(window.tabs) do tab:Paint() end
+    if window.packTab then window.packTab:Paint() end
     if not kind then return Launcher(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.reAdd then window.reAdd:Hide() end
+    if window.packRow then window.packRow:Hide() end
     window.intro.eye:Show()
     window.intro.eye:Paint()
     local k = ns.POCKET_KIND[kind]
@@ -1568,15 +1599,15 @@ end
 -- look says which is open: owner, 0.1.247, no colour bar)
 local function SideTab(f, parent, entry)
     local kind = entry.key
-    local title = ns.PocketKindText(kind, entry.plural)
+    local title = entry.home and entry.label or ns.PocketKindText(kind, entry.plural)
     local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
     if ok and tab and tab.Icon then
         -- (owner, 0.1.290: big looked bad) the picture small, on black; only the rim in the kind's
         -- colour (the game's art, tinted), and the selected glow in it
         tab.Icon:SetSize(30, 30)
         tab.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        ns.SetPocketIcon(tab.Icon, kind, true)
-        local k = ns.POCKET_KIND[kind]
+        if entry.icon then tab.Icon:SetTexture(entry.icon) else ns.SetPocketIcon(tab.Icon, kind, true) end
+        local k = entry.home and entry or ns.POCKET_KIND[kind]
         local black = tab:CreateTexture(nil, "BORDER")
         if tab.Mask and black.AddMaskTexture then
             black:SetAllPoints(tab.Mask)
@@ -1597,19 +1628,19 @@ local function SideTab(f, parent, entry)
         end
         tab:SetCustomOnMouseUpHandler(function(_, button)
             if button == "LeftButton" then
-                -- (owner, 0.1.408: the open one again: the launcher)
-                f.kind = f.kind ~= kind and kind or nil
+                -- (owner, 0.1.408: the open one again: the launcher; 2026-12-18: Home, with the pack options)
+                f.kind = (not entry.home and f.kind ~= kind) and kind or nil
                 Refresh(f)
             end
         end)
     else
         tab = CreateFrame("Button", nil, parent)
         tab:SetSize(34, 34)
-        tab:SetNormalTexture(ns.PocketIcon(kind))
-        ns.SetPocketIcon(tab:GetNormalTexture(), kind)
+        tab:SetNormalTexture(entry.icon or ns.PocketIcon(kind))
+        if not entry.icon then ns.SetPocketIcon(tab:GetNormalTexture(), kind) end
         tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         tab:SetScript("OnClick", function()
-            f.kind = f.kind ~= kind and kind or nil
+            f.kind = (not entry.home and f.kind ~= kind) and kind or nil
             Refresh(f)
         end)
     end
@@ -1622,7 +1653,7 @@ local function SideTab(f, parent, entry)
     end)
     tab:HookScript("OnLeave", function() GameTooltip:Hide() end)
     function tab:Paint()
-        local on = f.kind == kind
+        local on = entry.home and f.kind == nil or f.kind == kind
         if self.SetChecked then self:SetChecked(on) else self:SetAlpha(on and 1 or 0.7) end
     end
     return tab
@@ -1637,6 +1668,11 @@ function ns.PocketTabsOn(f, host)
         tab:SetParent(host)
         if tab.SetFrameStrata then tab:SetFrameStrata(host:GetFrameStrata()) end
         tab:SetFrameLevel((tonumber((host:GetFrameLevel())) or 0) + 1)
+    end
+    if f.packTab then
+        f.packTab:SetParent(host)
+        if f.packTab.SetFrameStrata then f.packTab:SetFrameStrata(host:GetFrameStrata()) end
+        f.packTab:SetFrameLevel((tonumber((host:GetFrameLevel())) or 0) + 1)
     end
     f.tabs[1]:ClearAllPoints()
     f.tabs[1]:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, -44)
@@ -1666,6 +1702,16 @@ function ns.PocketPanel(f, narrow, tabsOn)
         above = tab
         f.tabs[i] = tab
         tab:Paint()
+    end
+    -- the Packing tab, after a gap (owner, 2026-12-18); the bank's own page tabs hang from it
+    if tabsOn and above then
+        local pack = SideTab(f, tabsOn, PACK_ENTRY)
+        pack:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -PACK_GAP)
+        f.packTab = pack
+        above = pack
+        pack:Paint()
+        f.packRow = PackRow(f)
+        f.packRow:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)   -- (the launcher puts it beside the tab)
     end
     f.lastTab = above
     f.intro = Intro(f.content)

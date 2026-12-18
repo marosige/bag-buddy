@@ -4658,8 +4658,9 @@ def main():
         local panels = up(ns.RefreshPockets, "panels")
         assert(#panels > 0, "Bank Buddy has a pockets panel")
         for _, panel in ipairs(panels) do
-            assert(#panel.tabs == #ns.POCKET_KINDS and #ns.POCKET_KINDS == 5, "the kinds' tabs only: no Home, no Packing")
-            assert(panel.homeRow == nil and panel.packRow == nil and panel.packing == nil)
+            assert(#panel.tabs == #ns.POCKET_KINDS and #ns.POCKET_KINDS == 5, "the kinds' tabs, and the Packing tab apart")
+            assert(panel.homeRow == nil and panel.packing == nil)
+            assert(panel.packTab and panel.packRow and panel.lastTab == panel.packTab, "the Packing tab ends the strip, its header beside it")
         end
     """)
     ns.ShowPocketKind(None)
@@ -9181,12 +9182,14 @@ def main():
         local KINDS = { "pouch", "stash", "coffer", "hoard", "trade" }
         assert(#page.tabs == 5 and #ns.POCKET_KINDS == 5, "five tabs: no Home, no Packing")
         for i, key in ipairs(KINDS) do assert(ns.POCKET_KINDS[i].key == key, "Carry, Bank, Keep, Send, Sell") end
+        assert(page.packTab and page.lastTab == page.packTab and page.packTab.points[1][2] == page.tabs[5]
+            and page.packTab.points[1][5] < -2, "the Packing tab under the last kind, after a gap")
         assert(page.tabs[1].parent == host and page.tabs[1].points[1][1] == "TOPLEFT" and page.tabs[1].points[1][2] == host,
             "the first tab on the window's edge")
         for i = 2, 5 do
             assert(page.tabs[i].points[1][2] == page.tabs[i - 1] and page.tabs[i].points[1][3] == "BOTTOMLEFT", "one under the other")
         end
-        assert(page.lastTab == page.tabs[5], "the bank's own tabs hang from the last of ours")
+        assert(page.lastTab == page.packTab, "the bank's own tabs hang from the Packing tab")
 
         -- (2026-12-18) Home shows the pack list under the kinds; an open kind has the whole column, the tab again is Home
         local seenKinds = {}
@@ -9221,7 +9224,22 @@ def main():
         page.characterKey = alt
         ns.ShowPocketKind(nil)
         assert(page.kind == nil and not page.intro.shown, "no intro of its own on the launcher")
-        assert(#page.kindRows == 5 and page.homeRow == nil and page.packRow == nil and page.packing == nil)
+        assert(#page.kindRows == 5 and page.homeRow == nil and page.packing == nil)
+        -- (2026-12-18) the pack options' header: gold, beside the Packing tab, only on this screen
+        assert(page.packRow.shown and page.packRow.points[1][1] == "RIGHT" and page.packRow.points[1][2] == page.packTab,
+            "the pack header level with the Packing tab")
+        assert(page.packRow.name.text == "Pack your bags for", "its words")
+        assert(page.packTab.checked, "the Packing tab lit on Home")
+        Click(1)
+        assert(not page.packRow.shown and not page.packTab.checked and page.tabs[1].checked, "a kind open: the pack header gone")
+        Click(1)
+        assert(page.kind == nil and page.packRow.shown and page.packTab.checked and not page.tabs[1].checked,
+            "the kind's tab again: Home, with the pack header")
+        page.packTab.mouseUp(page.packTab, "LeftButton")
+        assert(page.kind == nil, "the Packing tab is Home")
+        Click(3)
+        page.packTab.mouseUp(page.packTab, "LeftButton")
+        assert(page.kind == nil and page.packTab.checked, "the Packing tab from a kind: Home")
         for i, key in ipairs(KINDS) do
             local row = page.kindRows[i]
             assert(row.entry.key == key and row.shown, "a row per kind, in the tabs' order")
