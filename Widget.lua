@@ -51,15 +51,19 @@ function ns.WidgetClickable(task)
     return task.act ~= nil or task.open ~= nil or task.decline ~= nil or task.doing ~= nil
 end
 
+-- (owner, 0.1.419: "'At the bank: pack your bags a...' is cut: something shorter, Pack for adventure?") the last
+-- step of a run: back at the bank, pack the loadout you go out with (Questing, Dungeons & Raids ...: the pick
+-- is the player's, made in Bank Buddy)
+local LAST_STEP = "Pack for adventure"
+
 function ns.WidgetSteps(task)
     if task.steps then return task.steps end
     if task.key == "sellrun" then
-        return { "At the bank: pack for Selling", "Auction sell",
-            "At the bank: pack your bags again" }
+        return { "At the bank: pack for Selling", "Auction sell", LAST_STEP }
     end
     if task.key:match("^send:") and task.place == "bank" then
         return { "At the bank: pack for Sending", "At the mailbox: fill a letter",
-            "Review it and press Send", "At the bank: pack your bags again" }
+            "Review it and press Send", LAST_STEP }
     end
     return {}
 end
@@ -100,21 +104,33 @@ end
 -- (owner, 0.1.328-329: what it brings, to make it worth the walk; 0.1.401: "gold and silver, no copper;
 -- with no gold, silver and copper") every amount the widget shows is its two largest coins, as white
 -- numbers with the coin icons: gold and silver, else silver and copper, else copper alone. Only how it
--- is written: what it is worth is never changed. The open list's coins are 12 px, the bar's 10
+-- is written: what it is worth is never changed. The open list's coins are 12 px, the bar's 10.
+-- (owner, 0.1.419: "the copper would fit too") full: all the coins there are, which a line takes when
+-- that costs it nothing (ns.WidgetAmount)
 local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t"
 local SMALL_COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:10:10:1:0|t"
-local function TwoCoins(copper, coin)
+local function Coins(copper, coin, full)
     copper = math.floor(copper or 0)
     if copper <= 0 then return "" end
     local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
     local parts = {}
     if g > 0 then table.insert(parts, g .. coin:format("Gold")) end
     if s > 0 then table.insert(parts, s .. coin:format("Silver")) end
-    if c > 0 and g == 0 then table.insert(parts, c .. coin:format("Copper")) end
+    if c > 0 and (g == 0 or full) then table.insert(parts, c .. coin:format("Copper")) end
     return table.concat(parts, " ")
 end
-function ns.WidgetCoins(copper) return TwoCoins(copper, COIN) end
-function ns.WidgetSmallCoins(copper) return TwoCoins(copper, SMALL_COIN) end
+function ns.WidgetCoins(copper, full) return Coins(copper, COIN, full) end
+function ns.WidgetSmallCoins(copper, full) return Coins(copper, SMALL_COIN, full) end
+
+-- (pure) an amount in all its coins when the line loses nothing by it, else in its two largest as
+-- before. fits(text) says whether the line, with that amount written, still shows all it showed with
+-- the short one and stays inside its room. Never changes what the amount is worth
+function ns.WidgetAmount(copper, small, fits)
+    local coins = small and ns.WidgetSmallCoins or ns.WidgetCoins
+    local short, all = coins(copper), coins(copper, true)
+    if all ~= short and fits(all) then return all end
+    return short
+end
 
 -- (pure) the money a line shows: only where the selling happens (a vendor's line, the auction's, a
 -- run's auction step). (owner, MVP list) The bar's line of a run says what its selling step brings;
@@ -254,7 +270,7 @@ function ns.WidgetTasks(s)
                 table.insert(steps, "Auction sell")
                 stepMoney[#steps] = (s.sellAHMoney or 0) + (s.bankAHMoney or 0)
             end
-            table.insert(steps, "At the bank: pack your bags again")
+            table.insert(steps, LAST_STEP)
             -- (owner, 0.1.361) packing brings no money: what the vendor and the auction may pay is on their steps.
             -- (owner, 0.1.401: "the text must fit") plain: the line without its price note, for a list
             -- too narrow for all of it
@@ -743,20 +759,24 @@ end
 
 -- a task on a line: its colour, its amount (shown: the tasks shown with it). The amount is its two
 -- largest coins: small on the bar, the list's size in the open list
+local function SetValue(b, text)
+    b.value:SetText(text)
+    b.value:SetWidth(b.money > 0 and math.ceil(Width(b.value)) + 1 or 1)
+end
+
 local function SetTask(b, task, shown, small)
     b.task = task
     b.money = ns.WidgetMoney(task, not small)
     b.text:SetTextColor(Colour(TaskColour(task)))
     local coins = small and ns.WidgetSmallCoins or ns.WidgetCoins
-    b.value:SetText(coins(b.money))
-    b.value:SetWidth(b.money > 0 and math.ceil(Width(b.value)) + 1 or 1)
+    SetValue(b, coins(b.money))
 end
 
 local function Line(i)
     local b = lines[i]
     if b then return b end
     b = TaskButton(widget)
-    b:EnableMouse(false)   -- (the bar opens the list; only a line with something to do here takes the mouse)
+    b:EnableMouse(false)   -- (the bar opens the list; only a line that takes a click takes the mouse: RefreshWidget)
     lines[i] = b
     if widget.KeepBar then widget.KeepBar(b) end
     return b
@@ -1140,8 +1160,12 @@ local ANIM = 0.5   -- (owner, 0.1.412: a little faster; was 0.6)
 -- (owner, 0.1.392) a pointer that leaves while it is still growing turns it round after TURN_DELAY
 local OPEN_DELAY, LEAVE_DELAY, TURN_DELAY = 0.175, 0.3, 0.05
 -- (owner, 0.1.412) a yellow line on the bar can be clicked: the pointer must rest longer on the bar
--- before the list grows over it, so there is time to click
-local ACTION_DELAY = 0.7
+-- before the list grows over it, so there is time to click.
+-- (owner, 0.1.419: "no chance to click the line at the bottom ... wait longer") 0.7 was too short, and
+-- it was given only to a line that does something here (doing): Throw away, yellow too and clickable,
+-- had the 0.175 s and no mouse on the bar at all. Now any line on the bar that takes a click (the first
+-- SHOWN tasks are the bar's lines) gets the long wait, and 1.2 s
+local ACTION_DELAY = 1.2
 local treeOpen
 -- how open the list is: 0 = the bar's size, 1 = all of it. It moves at one speed either way along one
 -- curve, so a leave (or a return) halfway turns it round from where it is, at the speed it had
@@ -1184,12 +1208,24 @@ local function RefreshTree(tasks)
         SetTask(b, task, tasks, false)
         b:EnableMouse(ns.WidgetClickable(task))
         -- (owner, 0.1.401: "the text must fit") the whole line beside its amount, else without its price note
-        local amountW = b.money > 0 and Width(b.value) or 0
         local function Measure(text)
             b.text:SetText(text)
             return Width(b.text)
         end
-        b.text:SetText(ns.WidgetListText(task, lineMax - 14 - VALUE_GAP - amountW, Measure))
+        local function Text()
+            return ns.WidgetListText(task, lineMax - 14 - VALUE_GAP - (b.money > 0 and Width(b.value) or 0), Measure)
+        end
+        if b.money > 0 then
+            -- (owner, 0.1.419: "the copper would fit too") all its coins when the line keeps its text and fits
+            local short = Text()
+            SetValue(b, ns.WidgetAmount(b.money, false, function(all)
+                SetValue(b, all)
+                local text = Text()
+                return text == short and 14 + Measure(text) + VALUE_GAP + Width(b.value) <= lineMax
+            end))
+        end
+        local amountW = b.money > 0 and Width(b.value) or 0
+        b.text:SetText(Text())
         widest = math.max(widest, 14 + Width(b.text) + VALUE_GAP + amountW)
     end
     for i = #tasks + 1, #rows do rows[i]:Hide() end
@@ -1211,10 +1247,14 @@ local function RefreshTree(tasks)
                 stepValues[n] = value
             end
             fs:SetText(k .. ". " .. step)
-            -- (owner, 0.1.361) a run's money on the step that sells
+            -- (owner, 0.1.361) a run's money on the step that sells; (0.1.419: "the copper would fit too") all
+            -- its coins when the step and the amount fit the list's room
             local copper = task.stepMoney and task.stepMoney[k] or 0
             local value = stepValues[n]
-            value:SetText(ns.WidgetCoins(copper))
+            value:SetText(ns.WidgetAmount(copper, false, function(all)
+                value:SetText(all)
+                return STEP_INDENT + Width(fs) + VALUE_GAP + Width(value) <= lineMax
+            end))
             value.copper = copper
             widest = math.max(widest, STEP_INDENT + Width(fs) + (copper > 0 and VALUE_GAP + Width(value) or 0))
         end
@@ -1354,17 +1394,30 @@ function ns.RefreshWidget()
         local t = tasks[i]
         local b = Line(i)
         SetTask(b, t, inBar, true)
-        b:EnableMouse(t.doing ~= nil)
+        -- (owner, 0.1.419: "no chance to click the line at the bottom": Throw away is yellow and a click on
+        -- it was the open list's only) every line with something to do takes the mouse on the bar too
+        b:EnableMouse(ns.WidgetClickable(t))
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", widget, "TOPLEFT", 4, -top - (i - 1) * LINE_H)
         b:SetPoint("RIGHT", widget, "RIGHT", -6, 0)
-        local width = math.max(0, (tonumber((widget:GetWidth())) or WIDTH) - 4 - 6 - 14
-            - (b.money > 0 and (tonumber((b.value:GetWidth())) or 0) + VALUE_GAP or 0))
         local function Measure(text)
             b.text:SetText(text)
             return Width(b.text)
         end
-        b.text:SetText(ns.WidgetFit(t, width, Measure))
+        local function Room()
+            return math.max(0, (tonumber((widget:GetWidth())) or WIDTH) - 4 - 6 - 14
+                - (b.money > 0 and (math.ceil(Width(b.value)) + 1 + VALUE_GAP) or 0))
+        end
+        if b.money > 0 then
+            -- (owner, 0.1.419: "the copper would fit too") all its coins when the line says as much with them
+            local short = ns.WidgetFit(t, Room(), Measure)
+            SetValue(b, ns.WidgetAmount(b.money, true, function(all)
+                SetValue(b, all)
+                local text = ns.WidgetFit(t, Room(), Measure)
+                return text == short and Measure(text) <= Room()
+            end))
+        end
+        b.text:SetText(ns.WidgetFit(t, Room(), Measure))
         b:Show()
     end
     for i = shown + 1, #lines do lines[i]:Hide() end
@@ -1574,7 +1627,10 @@ local function Create()
         if ns.PackedFor and ns.PackedFor() == "raid" then return end
         CancelOpen()
         local acts = false
-        for _, t in ipairs(widget.tasks or {}) do if t.doing then acts = true end end
+        for i, t in ipairs(widget.tasks or {}) do
+            if i > SHOWN then break end
+            if ns.WidgetClickable(t) then acts = true end
+        end
         openTimer = C_Timer.NewTimer(acts and ACTION_DELAY or OPEN_DELAY, function()
             openTimer = nil
             if CursorHasItem and CursorHasItem() then return end

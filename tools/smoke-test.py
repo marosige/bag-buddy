@@ -98,6 +98,16 @@ function CreateFrame(kind, name, parent)
     end
     setmetatable(f, { __index = function(t, k)
         if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+        -- (the hooks a frame was given, for the tests that press a line the way the game does: its own script, then these)
+        if k == "HookScript" then
+            return function(self, n, fn)
+                local hooked = rawget(self, "hooked")
+                if not hooked then hooked = {} rawset(self, "hooked", hooked) end
+                hooked[n] = hooked[n] or {}
+                table.insert(hooked[n], fn)
+                return self
+            end
+        end
         if k == "RegisterEvent" then return function(self, e) self.events[e] = true; EVENT_FRAMES[#EVENT_FRAMES + 1] = self end end
         if k == "SetClipsChildren" then return function(self, on) self.bbClips = on return self end end
         return function() return f end
@@ -4980,8 +4990,10 @@ def main():
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [("send:Ann", "green")]
     assert list(ns.WidgetSteps(lua.table(key="sellrun")).values()) == [
         "At the bank: pack for Selling", "Auction sell",
-        "At the bank: pack your bags again"]
+        "Pack for adventure"]
     assert list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[2] == "Review it and press Send"
+    # (owner, 0.1.419) the last step is short, so the list does not cut it
+    assert list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[3] == "Pack for adventure"
     assert len(ns.WidgetSteps(lua.table(key="send:Ann", place="mail"))) == 0
     assert tasks(here=town, scanAge=3600) == []
     coin = lambda n, kind: "%d|TInterface\\MoneyFrame\\UI-%sIcon:12:12:2:0|t" % (n, kind)
@@ -5037,7 +5049,7 @@ def main():
         local steps = ns.WidgetSteps(list[1])
         -- (0.1.398: "Vendor sell / Auction sell, just that, so it fits") the selling steps by their short names
         assert(#steps == 4 and steps[1] == "At the bank: pack for Selling" and steps[2] == "Vendor sell"
-            and steps[3] == "Auction sell" and steps[4] == "At the bank: pack your bags again")
+            and steps[3] == "Auction sell" and steps[4] == "Pack for adventure")
         assert(list[1].stepMoney[2] == 500 and list[1].stepMoney[3] == 9000, "each step holds what it may bring")
         assert(ns.WidgetMoney(list[1]) == 9500, "the bar's line says what the vendor and the auction would bring")
         assert(not byKey.sell, "the carried vendor items are in the run, not a line of their own")
@@ -5569,18 +5581,45 @@ def main():
         assert(not st.shown and tree.scripts.OnUpdate == nil)
         -- (owner, 0.1.412) a yellow line on the bar that can be clicked: the list waits much longer before
         -- it opens over it; the line takes the mouse and the pointer on it counts as the pointer on the bar
+        -- (owner, 0.1.419: "no chance to click the line at the bottom ... wait longer") 1.2 s, and for every line
+        -- of the bar that takes a click: Throw away is yellow and clickable too, it had the short wait and no
+        -- mouse; a clickable line in the list only (the bar shows two) lengthens nothing
         local saveTasks = widget.tasks
-        widget.tasks = { { key = "scan", doing = "scan", colour = "yellow", text = "Scan" } }
-        widget.scripts.OnEnter(widget)
-        RunTimers(0.5)
-        assert(not st.shown and tree.scripts.OnUpdate == nil, "still not open after 0.5 s: time to click")
-        RunTimers(0.3)
+        local function Hover(list)
+            widget.tasks = list
+            widget.scripts.OnEnter(widget)
+        end
+        local function Rest()
+            widget.scripts.OnLeave(widget)
+            RunTimers(1)
+            for _ = 1, 4 do if tree.scripts.OnUpdate then Step(0.5) end end
+            assert(not st.shown, "closed again")
+        end
+        local scanLine = { key = "scan", doing = "scan", colour = "yellow", text = "Scan" }
+        local throwAway = { key = "discard", open = "cleanup", colour = "yellow", text = "Throw away 6 finished quest items" }
+        local plain = { key = "sell", colour = "green", text = "Sell" }
+        Hover({ scanLine })
+        RunTimers(1.1)
+        assert(not st.shown and tree.scripts.OnUpdate == nil, "still not open after 1.1 s: time to click")
+        RunTimers(0.2)
         assert(tree.scripts.OnUpdate or st.shown, "it opens after the longer wait")
-        widget.scripts.OnLeave(widget)
-        RunTimers(1)
-        for _ = 1, 4 do if tree.scripts.OnUpdate then Step(0.5) end end
-        assert(not st.shown, "closed again")
+        Rest()
+        Hover({ plain, throwAway })
+        RunTimers(1.1)
+        assert(not st.shown and tree.scripts.OnUpdate == nil, "Throw away, the bar's lower line: the long wait too")
+        RunTimers(0.2)
+        assert(tree.scripts.OnUpdate or st.shown, "and it opens after it")
+        Rest()
+        Hover({ plain, { key = "x", colour = "grey", text = "x" }, scanLine })
+        RunTimers(0.2)
+        assert(tree.scripts.OnUpdate or st.shown, "a clickable line that is only in the list: the short wait")
+        Rest()
+        Hover({ plain })
+        RunTimers(0.2)
+        assert(tree.scripts.OnUpdate or st.shown, "nothing on the bar to click: it opens soon")
+        Rest()
         widget.tasks = saveTasks
+        for _, row in ipairs(tree.rows) do row.task = nil end   -- (rows of these short lists: the real list fills its own)
         -- one that is shrinking turns round again when the pointer returns, no jump
         widget.scripts.OnEnter(widget)
         RunTimers(0.4)
@@ -5662,7 +5701,7 @@ def main():
                     plain = "Sell at auction: 22 items", short = "Auction: 22 items", money = 13084 },
                 { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items (prices up)",
                     plain = "Pack for Selling: 22 items", short = "Pack for Selling: 22",
-                    steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "At the bank: pack your bags again" },
+                    steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "Pack for adventure" },
                     stepMoney = { [2] = 14071, [3] = 13084 } } }
         end
         local content = tree.content
@@ -5679,21 +5718,23 @@ def main():
         Step(1)
         local rows = tree.rows
         assert(rows[1].text.written == "Sell at a vendor: 27 items", "the item count stays")
-        assert(rows[1].value.written == ns.WidgetCoins(14071) and rows[2].value.written == ns.WidgetCoins(13084),
-            "the lines' amounts: their two largest coins")
-        assert(not rows[1].value.written:find("71", 1, true), "no copper beside gold")
+        -- (owner, 0.1.419: "the copper would fit too") with room for it a line shows all its coins, copper
+        -- too, and keeps its text; the narrower cases below fall back to the two largest
+        assert(rows[1].value.written == ns.WidgetCoins(14071, true) and rows[2].value.written == ns.WidgetCoins(13084, true),
+            "the lines' amounts: all their coins while the room is there")
+        assert(rows[1].value.written:find("71", 1, true), "copper beside gold")
         assert(rows[2].text.written == "Sell at auction: 22 items (prices down)", "room enough: the price note stays")
         assert(rows[3].text.written == "Pack for Selling: 22 items (prices up)" and rows[3].value.written == "",
             "a run: no amount on its line in the list")
         assert(tree.steps[2].written == "2. Vendor sell" and tree.steps[3].written == "3. Auction sell", "the short names on the steps")
-        assert(tree.stepValues[2].written == ns.WidgetCoins(14071) and tree.stepValues[3].written == ns.WidgetCoins(13084),
-            "the steps' amounts: their two largest coins")
+        assert(tree.stepValues[2].written == ns.WidgetCoins(14071, true) and tree.stepValues[3].written == ns.WidgetCoins(13084, true),
+            "the steps' amounts: all their coins")
         -- a little narrower: the auction line no longer fits beside its amount, the run's (no amount) still does
         widget.GetRight = function() return 260 end
         ns.RefreshWidget()
         Step(1)
-        assert(rows[2].text.written == "Sell at auction: 22 items" and rows[2].value.written == ns.WidgetCoins(13084),
-            "no room beside its amount for the price note: the line without it, its amount kept")
+        assert(rows[2].text.written == "Sell at auction: 22 items" and rows[2].value.written == ns.WidgetCoins(13084, true),
+            "no room beside its amount for the price note: the line without it, all its coins still fit")
         assert(rows[3].text.written == "Pack for Selling: 22 items (prices up)", "a line with no amount has room for its note yet")
         -- narrower (the game menu moved nearer): the price notes go, the item counts and amounts stay
         widget.GetRight = function() return 226 end
@@ -5702,21 +5743,40 @@ def main():
         assert(rows[1].text.written == "Sell at a vendor: 27 items" and rows[1].value.written == ns.WidgetCoins(14071),
             "the vendor line fits whole with its two coins (three would not have)")
         assert(rows[2].text.written == "Sell at auction: 22 items" and rows[2].value.written == ns.WidgetCoins(13084),
-            "no room for the price note: the line without it, its amount kept")
+            "no room for the price note: the line without it, its two largest coins kept")
+        assert(not rows[1].value.written:find("71", 1, true), "no copper beside gold where it would not fit")
         assert(rows[3].text.written == "Pack for Selling: 22 items", "the run's price note goes too")
-        assert(tree.stepValues[2].written == ns.WidgetCoins(14071) and tree.stepValues[3].written == ns.WidgetCoins(13084),
-            "the steps' amounts stay")
+        assert(tree.stepValues[2].written == ns.WidgetCoins(14071, true) and tree.stepValues[3].written == ns.WidgetCoins(13084, true),
+            "the steps are short (Vendor sell, Auction sell): their copper fits where the lines' does not")
         assert(rows[1].money == 14071 and tree.stepValues[2].copper == 14071 and tree.stepValues[3].copper == 13084,
             "what they are worth is the same")
+        -- narrower still: not even a step and its copper fit, so the steps keep their two largest coins too
+        widget.GetRight = function() return 150 end
+        ns.RefreshWidget()
+        Step(1)
+        assert(tree.stepValues[2].written == ns.WidgetCoins(14071) and tree.stepValues[3].written == ns.WidgetCoins(13084),
+            "no room for the copper beside a step: the two largest coins")
         widget.GetRight = function() return 400 end
         ns.RefreshWidget()
         Step(1)
         assert(rows[2].text.written == "Sell at auction: 22 items (prices down)", "wide again: the price note is back")
+        -- (0.1.419) the pure chooser: all the coins only when asked-and-fitting, and only when there are more
+        local asked = {}
+        local function fitsAlways(text) asked[#asked + 1] = text return true end
+        assert(ns.WidgetAmount(14071, false, fitsAlways) == ns.WidgetCoins(14071, true) and #asked == 1)
+        assert(ns.WidgetAmount(14071, false, function() return false end) == ns.WidgetCoins(14071))
+        assert(ns.WidgetAmount(14071, true, fitsAlways) == ns.WidgetSmallCoins(14071, true))
+        asked = {}
+        assert(ns.WidgetAmount(14000, false, fitsAlways) == ns.WidgetCoins(14000) and #asked == 0,
+            "no copper to show: nothing to ask")
+        assert(ns.WidgetAmount(0, false, fitsAlways) == "" and ns.WidgetAmount(7, false, fitsAlways) == ns.WidgetCoins(7))
+        assert(ns.WidgetCoins(10005, true):find("5", 1, true) and not ns.WidgetCoins(10005):find("5", 1, true),
+            "1 gold and 5 copper: the copper only in the full form")
         -- the shut bar's line of a run says what its selling steps bring, small
         ns.WidgetTasks = function()
             return { { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items",
                 short = "Pack for Selling: 22",
-                steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "At the bank: pack your bags again" },
+                steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "Pack for adventure" },
                 stepMoney = { [2] = 14071, [3] = 13084 } } }
         end
         local barLines, keptBar = {}, {}
@@ -5731,6 +5791,68 @@ def main():
         ns.RefreshWidget()
         assert(barLines[1].value.written == ns.WidgetSmallCoins(14071 + 13084) and barLines[1].value.written ~= "",
             "the shut bar's run line shows the sum of its steps, two small coins")
+        -- (0.1.419: "the copper would fit too") the bar's line takes all its coins when its text stays whole
+        -- beside them: 240 px has room for the copper, 210 would cut the text for it, so it keeps two coins
+        local barTask = { key = "sell", colour = "green", place = "vendor", text = "Sell at a vendor: 27 items",
+            short = "Sell: 27 items", money = 14071 }
+        ns.WidgetTasks = function() return { barTask } end
+        local sixty = widget.GetWidth
+        widget.GetWidth = function() return 240 end
+        ns.RefreshWidget()
+        assert(barLines[1].value.written == ns.WidgetSmallCoins(14071, true) and barLines[1].text.written == barTask.text,
+            "the bar's line: all its coins, its text whole")
+        widget.GetWidth = function() return 210 end
+        ns.RefreshWidget()
+        assert(barLines[1].value.written == ns.WidgetSmallCoins(14071) and barLines[1].text.written == barTask.text,
+            "no copper where it would cost the line its text")
+        widget.GetWidth = sixty
+        -- (0.1.419) every line that takes a click takes the mouse on the bar too (Throw away, a request for a game
+        -- setting, a yellow action); the others leave it to the bar. A click on Throw away on the bar opens
+        -- Clean Up, starts nothing else, and ends the wait before the list opens
+        assert(#barLines >= 2, "the bar's two lines")
+        for _, line in ipairs(barLines) do line.EnableMouse = function(self, on) self.mouseOn = on end end
+        local note = { key = "bank", colour = "green", text = "At the bank: pack your bags" }
+        local away = { key = "discard", open = "cleanup", colour = "yellow", text = "Throw away 6 finished quest items" }
+        local ask = { key = "ignore:0", colour = "yellow", text = "Let Bag Buddy sort your Backpack",
+            act = function() end, decline = function() end }
+        local action = { key = "scan", doing = "scan", colour = "yellow", text = "Scan the auction house" }
+        ns.WidgetTasks = function() return { note, away } end
+        ns.RefreshWidget()
+        assert(barLines[1].mouseOn == false and barLines[2].mouseOn == true, "Throw away takes the mouse on the bar")
+        ns.WidgetTasks = function() return { ask, action } end
+        ns.RefreshWidget()
+        assert(barLines[1].mouseOn == true and barLines[2].mouseOn == true, "a game setting request and an action too")
+        ns.WidgetTasks = function() return { note, { key = "sell", colour = "green", text = "Sell" } } end
+        ns.RefreshWidget()
+        assert(barLines[1].mouseOn == false and barLines[2].mouseOn == false, "nothing to click: the bar's own")
+        ns.WidgetTasks = function() return { note, away } end
+        ns.RefreshWidget()
+        tree.scripts.OnLeave(tree)
+        RunTimers(1)
+        for _ = 1, 4 do if tree.scripts.OnUpdate then Step(0.5) end end
+        assert(not st.shown, "shut before the click")
+        local toggled, wasToggle = 0, ns.ToggleCleanup
+        ns.ToggleCleanup = function() toggled = toggled + 1 end
+        local pinned = ns.db.widgetPinned
+        widget.scripts.OnEnter(widget)   -- (the wait before the list opens is running)
+        local line = barLines[2]
+        local function Fire(f, name, ...)   -- (its own script, then the hooks KeepBar put after it)
+            if f.scripts[name] then f.scripts[name](f, ...) end
+            local hooked = rawget(f, "hooked")
+            for _, fn in ipairs(hooked and hooked[name] or {}) do fn(f, ...) end
+        end
+        Fire(line, "OnMouseDown", "LeftButton")
+        Fire(line, "OnClick", "LeftButton")
+        RunTimers(2)
+        assert(toggled == 1 and ns.db.widgetPinned == pinned and not st.shown,
+            "a click on Throw away on the bar opens Clean Up only: no pin toggle, and the list does not open after it")
+        ns.ToggleCleanup = wasToggle
+        widget.scripts.OnLeave(widget)
+        RunTimers(1)
+        widget.scripts.OnEnter(widget)   -- (open again, as what follows has it)
+        RunTimers(1.3)
+        Step(1)
+        assert(st.shown and tree.scripts.OnUpdate == nil, "open again for what follows")
         for line, kept in pairs(keptBar) do line.text, line.value = kept[1], kept[2] end
         for row, kept in pairs(keptStrings) do row.text, row.value = kept[1], kept[2] end
         widget.GetRight = rightBefore
@@ -5889,6 +6011,8 @@ def main():
         at = nil
         widget.scripts.OnEnter(widget)
         RunTimers(0.2)
+        assert(not st.shown, "(0.1.419) a request for a game setting is on the bar: the long wait")
+        RunTimers(1.1)
         assert(st.shown and at[1] == "BOTTOMRIGHT", "the pointer's list opens over the bar, with a place remembered")
         Step(0.1)
         assert(alpha == 1 and tree.scripts.OnUpdate, "and it grows, it does not fade")

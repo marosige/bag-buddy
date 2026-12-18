@@ -527,7 +527,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   the single auctions of a scan, the windows you have open and what you typed, Questie's own data, your
   other characters' item decisions, and the loot window before one was seen. The export and List
   calculations are not complete while any of them stands; do not call them so.
-- **Order for the return (0.1.418).** The numbers below are not in the order they were made, so test
+- **Order for the return (0.1.419).** The numbers below are not in the order they were made, so test
   in this order, one at a time, saying "ok" or what is wrong before the next: (1) AFK 1, the widget
   list, with its rounds two and three (0.1.395-0.1.401); (2) AFK 3, the selling run's names
   (0.1.397); (3) AFK 2, the icons (0.1.396, reworked 0.1.402: quit the game completely first, a
@@ -536,7 +536,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   scan prices once first; 0.1.416: AFK 14 says what that scan must print); (7) AFK 7, the settings in the game's options (0.1.406); (8) AFK 8, the
   kinds' header banner (0.1.407); (9) AFK 9, the tabs, the default packages and the slots on the Carry
   lists (0.1.408); (10) AFK 10, the gear comparison (0.1.409); (11) AFK 11, the debug export's coverage
-  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together); (15) AFK 15, the quest "!" on the items in Bank Buddy's bags (0.1.418). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
+  (0.1.410); (12) AFK 12, the widget's actions (0.1.412); (13) AFK 13, the parked stack that stopped every pack (0.1.413, 0.1.414, 0.1.415); (14) AFK 14, the scan that never saved (0.1.416, 0.1.417; it is step 6's test, do them together); (15) AFK 15, the quest "!" on the items in Bank Buddy's bags (0.1.418); (16) AFK 16, the widget review: the wait before the list opens, the clickable bottom line, copper in the amounts, the last step's text (0.1.419). Each is its own commit, so a topic you do not like can be taken out alone. Nothing is pushed.
 - **AFK 1 - the widget list kept open and movable (0.1.395, on `main`; waiting for your test).**
   `/reload`, nothing else needed. Test: pack Questing first. Rest the pointer on the widget until the
   list opens, click it anywhere (0.1.398: a line or an empty spot): the list stays when you move
@@ -599,7 +599,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   nothing cut off. (0.1.401: an amount no longer loses its copper only when it does not fit: every amount
   is its two largest coins, see "Widget list, round three" below.) Not changed: step 4, "At the bank:
   pack your bags again", is still cut where the list is narrow (it is not an amount, you named only
-  the two sell steps); say if it should be shorter too.
+  the two sell steps); say if it should be shorter too. (0.1.419: it now reads "Pack for adventure", AFK 16.)
 - **Widget list, round three (0.1.399-0.1.401, on `main`; waiting for your test).** Three commits, each
   `/reload` only, test them in this order. **1 of 3, no pin icon (0.1.399):** open the list and click
   it so it stays: nothing is drawn on it (no mark over the money any more). It must still stay when
@@ -832,7 +832,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   due: a yellow "Scan the auction house" line; a click starts the scan like the companion's button; no
   line while a scan runs or the server's wait is on. (4) "Auction sell" has no action: left open for
   you to decide; nothing is put up for auction. (5) On the shut bar a yellow line can be clicked: the
-  list now waits 0.7 s before it opens over it when the bar has such a line (0.175 s otherwise), and
+  list now waits 0.7 s (0.1.419: 1.2 s, AFK 16) before it opens over it when the bar has such a line (0.175 s otherwise), and
   the list grows a little faster (0.5 s, was 0.6). A click on the line does its action, and is not the
   pin toggle; Throw away and the game-setting requests stay clickable as before. The blue
   "Packed for ...: back to a bank" colour is unchanged. Test: at the bank with things to sell, hover
@@ -920,3 +920,31 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   out of the slot (or hand it in): the "!" goes with it. (4) Type something the Writ does not match in
   the bank's search box: its "!" fades with the slot. (5) Without the bank the game's own bag shows the
   "!" as before; a key that is a quest item shows it in the bag window's key slots.
+- **AFK 16 - the widget review: the wait, the bottom line, copper, the last step (0.1.419, on `main`;
+  waiting for your test).** `/reload` is enough (no new picture). Your words: the list comes up too fast,
+  it seemed right and then something made it fast again, there is no chance to click the bottom line;
+  opening and closing by itself is good but it must wait longer. The vendor and auction amounts could show
+  their copper now that the names are shorter. And step 4, "At the bank: pack your bags ...", is cut off.
+  What was wrong: 0.1.412 gave the long wait, and the mouse on the bar, only to a line the game can do
+  now (Pack for Selling at the bank, Vendor sell at the vendor, the auction scan). The yellow "Throw away"
+  line, which you click in the picture, is a line of another kind: it had neither, so the list opened after
+  0.175 s over the bottom line and the bar line took no mouse. It also explains "good, then fast": while a
+  Pack for Selling line stands the wait is long, and when that line is done (the packing finished) the
+  wait is the short one again. Now every line you can click (an action, Throw away, a request for a game
+  setting) takes the mouse on the bar, and the list waits 1.2 s (was 0.7 s) when one of the two lines on
+  the bar is such a line; with none it opens after 0.175 s as before. Copper: an amount shows its whole
+  value (gold, silver and copper) when the line keeps its whole text and the amount still fits, on the
+  shut bar, on the open list's lines and on its steps; when it does not fit it shows the two largest coins
+  as before, and no price is made up. The last step of a run is "Pack for adventure" (back at the bank,
+  pack the loadout you go out with, Questing or Dungeons & Raids: you pick it there). Not changed on
+  purpose: if you leave the list and come back within about 0.8 s (the 0.3 s it waits to close plus the
+  0.5 s it shrinks) it opens again at once, so the list does not flicker (0.1.392); say if that should wait
+  too. Test: (1) `/reload`; make a bar with the yellow "Throw away" line (finished quest items) as one of
+  its two lines, rest the pointer on the bar without moving: the list comes about 1.2 s later, and a click
+  on the yellow line before it does opens Clean Up and does not open or pin the list. (2) At the open bank
+  with things to sell: the yellow "Pack for Selling" line, the same wait, a click starts the packing. (3)
+  A bar with no yellow line and no request: the list opens quickly (0.175 s) as before. (4) Bank some
+  vendor and auction items and stand in a town: the steps and the bar's run line show the copper
+  ("1 gold 40 silver 71 copper" with the coin icons) when there is room, two coins when there is not. (5)
+  The 4th step reads "Pack for adventure", whole. Not verified in game: all of it, above all whether 1.2 s
+  is the right wait (it is one number, `ACTION_DELAY` in Widget.lua) and how the widths fall on your screen.
