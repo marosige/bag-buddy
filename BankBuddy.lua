@@ -288,7 +288,7 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- glow of a chosen talent and a small black box with a check at its corner; one that can be picked is lit, one that
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
-local TITLE_H = 46                     -- (the banner and the air under it)
+local TITLE_H = 38                     -- (the banner and the air under it)
 local CAPTION_H = 18                   -- ("At the bank" over the right column)
 local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
 local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
@@ -646,7 +646,7 @@ function ns.PackRows(w, h, keys)
     local avail = h - TITLE_H - BOX_PAD - CAPTION_H
     local link = math.max(LINK_MIN, math.min(LINK_MAX, avail - 2 * nodeH))
     local block = 2 * nodeH + link
-    local top = TITLE_H + CAPTION_H + math.max(0, math.floor((avail - block) / 2))
+    local top = TITLE_H + CAPTION_H + math.min(6, math.max(0, math.floor((avail - block) / 2)))   -- (owner: not much air at the top)
     local cells, at, caption = {}, {}, nil
     for i, key in ipairs(keys) do
         local g = PACK_GRID[key] or { 1, 1 }
