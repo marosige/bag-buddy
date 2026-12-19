@@ -2240,6 +2240,29 @@ def main():
         BB_BENCH_NS.ForgetFacts()
     """)
     movement_restore()
+    # (owner, 2026-12-19) a parked stack alone among empty slots goes up to the first empty slot, as it is
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        ITEMS[998604] = {name="Parked thing", class=15, sub=0, quality=1, stack=1}
+        ITEMS[998605] = {name="Other thing", class=15, sub=0, quality=1, stack=1}
+        ns.ForgetFacts()
+        BAGS[0] = {}
+        BAGS[6] = {{itemID=998605, count=1, guid="stay-a"}, nil, nil, {itemID=998604, count=1, guid="parked-lone"}}
+        BAGS[7] = {}
+        BB_OLD_PARKED = ns.Parked()
+        ns.db.parked[ns.CharKey()] = { ["parked-lone"] = { link = C_Container.GetContainerItemInfo(6, 4).hyperlink, count = 1 } }
+        BB_BENCH_NS.StartSort("bank", 0, nil, nil, true)
+    """)
+    drive()
+    lone = [slot for slot, item in g.BAGS[6].items() if item.guid == "parked-lone"]
+    assert lone and lone[0] == 2 and g.BAGS[6][2].count == 1, f"the lone parked stack moves up to the first empty slot: {lone}"
+    assert ns.Parked()["parked-lone"].count == 1, "its record still names it"
+    lua.execute("""
+        BB_BENCH_NS.db.parked[BB_BENCH_NS.CharKey()] = BB_OLD_PARKED
+        ITEMS[998604], ITEMS[998605] = nil, nil
+        BB_BENCH_NS.ForgetFacts()
+    """)
+    movement_restore()
 
     # a pack that moved things and then stopped at a parked stack no longer says what the bags were packed for
     # before (0.1.413: "Packed for Selling" stood over a bank that held things to sell)

@@ -478,8 +478,9 @@ local function AnyLocked(groups)
     return false
 end
 
-local function ContextSlots(groups)
+local function ContextSlots(groups, moving)
     local bags, seen, sorted = {}, {}, {}
+    for _, slot in ipairs(moving or {}) do sorted[slot.bag .. ":" .. slot.slot] = true end   -- (a parked stack this pass moves itself)
     for _, group in ipairs(groups) do
         for _, slot in ipairs(group.slots) do sorted[slot.bag .. ":" .. slot.slot] = true end
     end
@@ -607,6 +608,42 @@ end
 -- one pass planned and not run: the moves of this round and, for a cycle, the second round's, from the
 -- bags as they are. Returns queue, pending, groups; or nil, nil, groups, why ("locked": an item is still
 -- moving; else why no plan is safe)
+-- (owner, 2026-12-19) a bank sort leaves a parked stack where Selling put it (above), which can be a lone item
+-- in the middle of the empty slots once its neighbours are gone: when nothing else is left to move, it goes
+-- into the first empty slot before it (a plain move into an empty slot: the stack, its count and its
+-- identity stay, so the record still names it; never onto another stack, never between bag kinds)
+local function TidyMove(groups, scope, bankType)
+    if scope ~= "bank" then return nil end
+    local firstEmpty = {}
+    for _, bag in ipairs(ScopeBags(scope, bankType)) do
+        local size = C_Container.GetContainerNumSlots(bag)
+        if size and size > 0 and not AutoSortDisabled(bag) then
+            local _, family = C_Container.GetContainerNumFreeSlots(bag)
+            if type(family) ~= "number" then return nil end
+            for slot = 1, size do
+                if ns.IsParkedStack(bag, slot) then
+                    local to = firstEmpty[family]
+                    local identity = to and ns.SlotIdentity(bag, slot)
+                    if to and type(identity) == "table" then
+                        for _, g in ipairs(groups) do
+                            for i, s in ipairs(g.slots) do
+                                if s.bag == to.bag and s.slot == to.slot then
+                                    local move = { A = { bag = bag, slot = slot }, B = s, source = identity, target = false,
+                                        afterSource = false, afterTarget = identity, group = g, b = i, tidy = true }
+                                    return move
+                                end
+                            end
+                        end
+                    end
+                elseif not firstEmpty[family] and ns.SlotIdentity(bag, slot) == false then
+                    firstEmpty[family] = { bag = bag, slot = slot }
+                end
+            end
+        end
+    end
+    return nil
+end
+
 local function PlanPass(scope, bankType, layout)
     local groups = BuildGroups(scope, bankType)
     if AnyLocked(groups) then return nil, nil, groups, "locked" end
@@ -668,6 +705,13 @@ local function PlanPass(scope, bankType, layout)
             table.insert(pending, move)
         end
     end
+    if #queue == 0 and not pending then
+        local tidy = TidyMove(groups, scope, bankType)
+        if tidy then
+            table.insert(queue, tidy)
+            tidy.group.expected[tidy.b] = tidy.afterTarget
+        end
+    end
     return queue, pending, groups
 end
 
@@ -682,7 +726,9 @@ local function Plan()
     end
     run.groups = groups
     if #queue > 0 then
-        run.contextSlots, run.contextBags = ContextSlots(groups)
+        local moving = {}
+        for _, op in ipairs(queue) do if op.tidy then table.insert(moving, op.A) end end
+        run.contextSlots, run.contextBags = ContextSlots(groups, moving)
         if not run.contextSlots then return Abort("the other inventory could not be verified") end
     end
     return queue, pending
