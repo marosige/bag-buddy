@@ -133,6 +133,11 @@ Write down only; nothing started. They belong together with item 6 (widget state
 
 - **W6. The widget's texts, a serious review (owner, 2026-12-19): just before the release, not earlier** (many functions can still change). The checklist is `docs/before-release.md` section 8: every line in a city, outside a town, in a small village, with every use case. Not started.
 
+### Auction scan: how it looks while it runs (owner, 2026-12-19, seen in the test of topic 6)
+- **A1. No flicker while a scan runs.** In the bags the coin marks on the items flickered and "After selling" kept changing during the scan. Wanted: refresh the prices, marks and the sum only when the scan ends (finished or stopped), not while it runs.
+- **A2. The scan's progress somewhere else.** The scan took over 2 minutes and stood long at single percents between 50% and 80%. Wanted: the status not on the Scan Prices button's text (the button can just be disabled), but elsewhere in the auction window. The owner brought the idea from when the button was the only place. Candidate: the "Auction prices" companion's status line (`ns.ScanStatus()`). Why it stands at a percent for long (reading versus pricing stage) is not looked into yet.
+Not started.
+
 ### Later: Bank Buddy pages
 - Owner (2026-12-18): the bank's pages will be arranged around Bank Buddy's pack view; for now a pager shows only
   when there is more than one page (the owner has one). Design when the owner picks it up.
