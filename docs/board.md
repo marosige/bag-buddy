@@ -25,7 +25,7 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Test round (owner, 2026-12-19): the 17 waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Now: **1, the widget list** (owner: 1 and 2 of AFK 1 are fine; 3 needed a fix, on `fix/widget-raid-hover`: the list no longer opens on the pointer when the last loadout picked is Dungeons & Raids, also when it was only sorted for, away from the bank; waiting for the owner's test of 3 onwards) (kept open, movable, no tooltips, fade, rounds 2 and 3; test steps: `docs/before-release.md` section 7, "AFK 1", "AFK 1, round two", "Widget list, round three"). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval; the owner's remarks become the next steps.
+**Test round (owner, 2026-12-19): the waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Done: **1, the widget list** (approved; fixes merged: no hover-open after a Dungeons & Raids pick, a click on the bar gives the kept list there, drag the list onto the bar to reset its place with a blue glow, a reset also lets it go). Now: **2, the selling run named by what it sells** (`docs/before-release.md` section 7, "AFK 3"). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval.
 
 ## Waiting for the owner's game test
 
@@ -34,7 +34,7 @@ All on local `main`, one commit per topic, nothing pushed. Test in this order, o
 
 | # | Topic | Version | Needs |
 |---|---|---|---|
-| 1 | Widget list: kept open, movable, no tooltips, fade, rounds 2 and 3 | 0.1.395-0.1.401 | `/reload` |
+| 1 | ~~Widget list~~ approved and merged 2026-12-19 | 0.1.395-0.1.401 | done |
 | 2 | Selling run named by what it sells (Pack for Selling / Vendor / Auction) | 0.1.397 | `/reload` |
 | 3 | Icon pair in three styles | 0.1.396, 0.1.402 | full game restart |
 | 4 | Keyring's blue light | 0.1.403 | `/reload` |
@@ -129,7 +129,7 @@ Write down only; nothing started. They belong together with item 6 (widget state
   shows, the mouse over the bar must not grow it. Clicking still keeps it open and it stays movable;
   where the list is pinned it opens where it belongs (at its own place).
 
-- **W5. (done on `fix/widget-raid-hover`, waiting for the owner's test) Drag the list back onto the bar to reset it (owner, 2026-12-19, found while testing the widget list).** Take the kept, moved list and drag it onto the shut two-line widget: the widget shows a blue glow (a selection glow) to say that letting go resets the list's place (as Settings > Windows > To-do list > Reset does), so the Settings page is not needed for it. Releasing elsewhere keeps the new place. Built: `widget.resetGlow`, `widget.dragWatch` in Widget.lua (a blue glow while the pointer is on the bar during the drag).
+- **W5. (done, approved, merged) Drag the list back onto the bar to reset it (owner, 2026-12-19, found while testing the widget list).** Take the kept, moved list and drag it onto the shut two-line widget: the widget shows a blue glow (a selection glow) to say that letting go resets the list's place (as Settings > Windows > To-do list > Reset does), so the Settings page is not needed for it. Releasing elsewhere keeps the new place. Built: `widget.resetGlow`, `widget.dragWatch` in Widget.lua (a blue glow while the pointer is on the bar during the drag).
 
 ### Later: Bank Buddy pages
 - Owner (2026-12-18): the bank's pages will be arranged around Bank Buddy's pack view; for now a pager shows only
