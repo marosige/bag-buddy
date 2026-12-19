@@ -1587,6 +1587,29 @@ local function Create()
     -- A drag is not also a click. (A line that does something of its own keeps doing it, and its click
     -- is not the list's: TaskButton)
     local dragging = false
+    -- (owner, 2026-12-19, W5) a kept list dragged onto the shut bar: the bar glows blue, and letting go there puts the list back
+    -- over the bar (as Settings > Windows > To-do list > Reset does); letting go elsewhere keeps the new place
+    local glow = widget:CreateTexture(nil, "OVERLAY")
+    glow:SetPoint("TOPLEFT", widget, "TOPLEFT", -4, 4)
+    glow:SetPoint("BOTTOMRIGHT", widget, "BOTTOMRIGHT", 4, -4)
+    glow:SetBlendMode("ADD")
+    glow:SetColorTexture(0.25, 0.55, 1, 0.35)
+    glow:Hide()
+    widget.resetGlow = glow
+    local watch = CreateFrame("Frame")
+    local function OverBar() return widget:IsMouseOver() == true end
+    local function Watch(on)
+        if on then
+            watch:SetScript("OnUpdate", function()
+                if OverBar() then glow:Show() else glow:Hide() end
+            end)
+        else
+            watch:SetScript("OnUpdate", nil)
+            glow:Hide()
+        end
+    end
+    widget.WatchDrag = Watch
+    widget.dragWatch = watch
     Clickable = function(f, line)
         f:RegisterForDrag("LeftButton")
         f:SetScript("OnMouseDown", function() listDragged = false end)
@@ -1600,12 +1623,19 @@ local function Create()
             listDragged, dragging = true, true
             tree:SetMovable(true)
             tree:StartMoving()
+            Watch(true)
         end)
         f:SetScript("OnDragStop", function()
             if not dragging then return end
             dragging = false
             tree:StopMovingOrSizing()
-            SaveSpot()
+            local reset = OverBar()
+            Watch(false)
+            if reset then
+                ns.ResetWidgetPosition()
+            else
+                SaveSpot()
+            end
         end)
     end
     Clickable(tree)

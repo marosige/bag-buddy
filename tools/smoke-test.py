@@ -6164,6 +6164,22 @@ def main():
         Step(1)
         ns.ResetWidgetPosition()
         assert(ns.db.widgetPoint == nil and at[1] == "BOTTOMRIGHT", "Reset puts it back over the bar")
+        -- (owner, 2026-12-19, W5) a kept list dragged onto the bar: the bar glows, and letting go there resets its place
+        ns.db.widgetPoint = { x = 300, y = 500 }
+        local over, lit = false, false
+        widget.IsMouseOver = function() return over end
+        widget.resetGlow.Show = function() lit = true end
+        widget.resetGlow.Hide = function() lit = false end
+        tree.scripts.OnMouseDown(tree, "LeftButton")
+        tree.scripts.OnDragStart(tree)
+        assert(not lit, "no glow while the list is away from the bar")
+        over = true
+        widget.dragWatch.scripts.OnUpdate(widget.dragWatch, 0.1)
+        assert(lit, "the bar glows while the list is over it")
+        tree.scripts.OnDragStop(tree)
+        assert(ns.db.widgetPoint == nil, "letting go over the bar resets the list's place")
+        assert(not lit, "and the glow goes")
+        widget.IsMouseOver = nil
         ns.db.widgetPinned = false
         Close()
         assert(not st.shown)

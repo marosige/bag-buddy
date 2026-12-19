@@ -129,7 +129,7 @@ Write down only; nothing started. They belong together with item 6 (widget state
   shows, the mouse over the bar must not grow it. Clicking still keeps it open and it stays movable;
   where the list is pinned it opens where it belongs (at its own place).
 
-- **W5. Drag the list back onto the bar to reset it (owner, 2026-12-19, found while testing the widget list).** Take the kept, moved list and drag it onto the shut two-line widget: the widget shows a blue glow (a selection glow) to say that letting go resets the list's place (as Settings > Windows > To-do list > Reset does), so the Settings page is not needed for it. Releasing elsewhere keeps the new place. Not started.
+- **W5. (done on `fix/widget-raid-hover`, waiting for the owner's test) Drag the list back onto the bar to reset it (owner, 2026-12-19, found while testing the widget list).** Take the kept, moved list and drag it onto the shut two-line widget: the widget shows a blue glow (a selection glow) to say that letting go resets the list's place (as Settings > Windows > To-do list > Reset does), so the Settings page is not needed for it. Releasing elsewhere keeps the new place. Built: `widget.resetGlow`, `widget.dragWatch` in Widget.lua (a blue glow while the pointer is on the bar during the drag).
 
 ### Later: Bank Buddy pages
 - Owner (2026-12-18): the bank's pages will be arranged around Bank Buddy's pack view; for now a pager shows only
