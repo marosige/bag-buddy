@@ -1320,7 +1320,7 @@ local function Create()
         if not row then return end
         packArea:ClearAllPoints()
         packArea:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -4)
-        packArea:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, BAR + 2)
+        packArea:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, BAR + 9)   -- (a little air under the foot line)
         PackGroup(row)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end

@@ -1195,6 +1195,7 @@ local function Ribbon(frame, c)
     end
     Band(r, c, 0.3)
     for _, line in ipairs(lines) do Band(line, c, 0.9) end
+    return lines
 end
 
 -- (owner, 2026-12-18) the Packing tab under the kinds, after a gap: where Bank Buddy's pack options live. It is Home:
@@ -1219,7 +1220,9 @@ local function KindRow(window, entry)
     local c = entry.color or ns.POCKET_KIND[entry.key].color
     if beside then
         row:SetFrameLevel(window:GetFrameLevel() + 20)
-        Ribbon(row, c)
+        row.lines = Ribbon(row, c)
+        -- (owner, 2026-12-18: the pack flag has no line under it: the block under it carries on from it)
+        if entry.static and row.lines[2] then row.lines[2]:Hide() end
     else
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(28, 28)
