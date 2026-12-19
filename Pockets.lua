@@ -190,7 +190,19 @@ function ns.ApplyPockets(e, ctx, names)
     e.pocketContext = ctx
     local p, live, coffer = ns.PocketVerdict(ctx.pockets, e.itemID, e.group, ctx.mode, e.f, ctx, e.link)
     e.sendList = nil
+    e.listRank = nil
     if not (p or coffer) then return false end
+    if p and p.kind == "pouch" and live then
+        -- (the sort: Carry lists in their order, what is on one in the order it was added)
+        local index = 0
+        for _, q in ipairs(ctx.pockets or {}) do
+            if q.kind == "pouch" then
+                index = index + 1
+                if q == p then break end
+            end
+        end
+        e.listRank = index * 1000 + math.min(ns.PocketPosition(p, e.itemID, e.group, e.f) or 999, 999) / 1000
+    end
     if p then
         local kind = ns.POCKET_KIND[p.kind].label
         if p.kind == "pouch" and live then
@@ -288,6 +300,74 @@ end
 
 local owners = setmetatable({}, { __mode = "k" })
 
+-- (owner, 2026-12-19: "the order of the groups, and of what is added inside a group, counts in the sort") a list
+-- keeps its entries in the order they were added, p.order = { "i:<itemID>" | "g:<category key>" ... }; the
+-- order of the lists is their order in the store. Kept right lazily: what is on the list and not in the order
+-- goes last (by key, so it is the same every time), what is no longer on it drops out
+local version, posCache = 0, setmetatable({}, { __mode = "k" })
+
+local function OnList(p, key)
+    local kind, value = key:match("^(%a):(.+)$")
+    if kind == "i" then return p.items[tonumber(value)] == true end
+    if kind == "g" then return p.groups[value] == true or (p.amounts and p.amounts[value] ~= nil) or false end
+    return false
+end
+
+function ns.PocketEntries(p)
+    local out, have = {}, {}
+    for _, key in ipairs(p.order or {}) do
+        if not have[key] and OnList(p, key) then have[key] = true table.insert(out, key) end
+    end
+    local extra = {}
+    for id in pairs(p.items or {}) do
+        local key = "i:" .. id
+        if not have[key] then table.insert(extra, key) end
+    end
+    local seen = {}
+    for g in pairs(p.groups or {}) do seen[g] = true end
+    for g in pairs(p.amounts or {}) do seen[g] = true end
+    for g in pairs(seen) do
+        local key = "g:" .. g
+        if not have[key] then table.insert(extra, key) end
+    end
+    table.sort(extra)
+    for _, key in ipairs(extra) do table.insert(out, key) end
+    p.order = out
+    return out
+end
+
+local function Positions(p)
+    local c = posCache[p]
+    if c and c.version == version then return c.map end
+    local map = {}
+    for i, key in ipairs(ns.PocketEntries(p)) do map[key] = i end
+    posCache[p] = { version = version, map = map }
+    return map
+end
+
+-- where the entry that names this item stands on the list: the item itself, else the first of its
+-- category, subclass, parent category, class or gear rule that is on it
+function ns.PocketPosition(p, itemID, group, facts)
+    local map = Positions(p)
+    if p.items[itemID] then return map["i:" .. itemID] end
+    local best
+    local function Try(key)
+        local at = map[key]
+        if at and (not best or at < best) then best = at end
+    end
+    if group then Try("g:" .. group) end
+    if facts and facts.classID ~= nil then
+        if facts.subClassID ~= nil then Try("g:subclass:" .. facts.classID .. ":" .. facts.subClassID) end
+        Try("g:class:" .. facts.classID)
+    end
+    local parent = ns.CategoryParent and group and ns.CategoryParent(group)
+    if parent then Try("g:" .. parent.key) end
+    for key, at in pairs(map) do
+        if key:find("^g:gear:") then Try(key) end
+    end
+    return best
+end
+
 ---------------------------------------------------------------------------
 -- The default packages (owner, 0.1.408: the Packing tab is gone, these Carry lists take its place)
 ---------------------------------------------------------------------------
@@ -298,14 +378,21 @@ local owners = setmetatable({}, { __mode = "k" })
 -- are lit in `live`, and the larger demand of two counts, so the Dungeon list only asks for what is
 -- more than the Supplies list does. A list made from one carries default = id.
 ns.DEFAULT_PACKAGES = {
+    -- (owner, 2026-12-19: the lists decide the order of the bags) top left of the bags: what you reach for; in every
+    -- loadout, as Bag Buddy always carried them
+    { id = "camp", category = "Camp", name = "Camp", live = { "quest", "raid", "craft" },
+      about = "The Hearthstone, the sleeping bag and camp things, your gathering tools: always at the top.",
+      groups = { "hearthstone", "camping", "gathering" } },
     { id = "supplies", category = "Supplies", name = "Supplies", live = { "quest", "raid" },
       about = "Food, drink, bandages and potions, for Questing and Dungeons & Raids.",
+      order = { "food", "drink", "bandage", "healing", "power" },
       amounts = function(class)
           local drink = ns.UsesMana(class) and 1 or nil   -- (a warrior or a rogue drinks nothing)
           return { food = 1, drink = drink, bandage = 2, healing = 2, power = 2 }
       end },
     { id = "dungeon", category = "Supplies", name = "Dungeon supplies", live = { "raid" },
       about = "More healing and power potions, for Dungeons & Raids.",
+      order = { "healing", "power" },
       amounts = function() return { healing = 4, power = 4 } end },
 }
 
@@ -329,8 +416,14 @@ end
 local function MakeDefault(s, key, def)
     local live = {}
     for _, mode in ipairs(def.live) do live[mode] = true end
-    local p = { id = s.next, kind = "pouch", name = def.name, items = {}, groups = {}, live = live,
-        amounts = def.amounts(CharClass(key)), default = def.id }
+    local groups, order = {}, {}
+    for _, g in ipairs(def.groups or {}) do groups[g] = true table.insert(order, "g:" .. g) end
+    local amounts = def.amounts and def.amounts(CharClass(key)) or nil
+    for _, g in ipairs(def.order or {}) do
+        if amounts and amounts[g] then table.insert(order, "g:" .. g) end
+    end
+    local p = { id = s.next, kind = "pouch", name = def.name, items = {}, groups = groups, live = live,
+        amounts = amounts, default = def.id, order = order }
     s.next = s.next + 1
     table.insert(s.list, p)
     owners[p] = key
@@ -428,7 +521,17 @@ function ns.OtherPocket(kind)
     end
 end
 
-local function Changed() ns.Fire("rulesChanged") end
+local function Changed()
+    version = version + 1
+    ns.Fire("rulesChanged")
+end
+
+-- a new entry goes last on its list (the list's old entries keep their places first)
+local function Append(p, key)
+    for _, k in ipairs(p.order or {}) do if k == key then return end end
+    p.order = p.order or {}
+    table.insert(p.order, key)
+end
 
 -- a new pocket: a Pouch lives in no loadout until you tick one, the put-away kinds in all
 function ns.NewPocket(kind, name, key)
@@ -627,8 +730,10 @@ end
 
 function ns.PocketAddGroup(p, group)
     if not (p and group) then return end
+    ns.PocketEntries(p)
     p.groups[group] = true
     if p.amounts then p.amounts[group] = nil end
+    Append(p, "g:" .. group)
     Changed()
 end
 
@@ -658,13 +763,17 @@ function ns.PocketAdd(p, itemID, asGroup)
     if asGroup then
         local group = ns.GroupOf(itemID)
         if not group then return nil end
+        ns.PocketEntries(p)
         p.groups[group] = true
         if p.amounts then p.amounts[group] = nil end
+        Append(p, "g:" .. group)
         Changed()
         return group
     end
 
+    ns.PocketEntries(p)
     p.items[itemID] = true
+    Append(p, "i:" .. itemID)
     Changed()
     return "item"
 end
@@ -679,7 +788,8 @@ function ns.PocketAddDungeonItems(p, key, items)
     for _, itemID in ipairs(items) do
         if type(itemID) ~= "number" or itemID < 1 or itemID ~= math.floor(itemID) then return false end
     end
-    for _, itemID in ipairs(items) do p.items[itemID] = true end
+    ns.PocketEntries(p)
+    for _, itemID in ipairs(items) do p.items[itemID] = true Append(p, "i:" .. itemID) end
     p.live.raid = true
     Changed()
     return true
@@ -695,22 +805,61 @@ function ns.PocketMove(from, to, c, asGroup, chosenGroup)
     if c.group and not from.groups[c.group] then return nil end
     if c.itemID and not from.items[c.itemID] then return nil end
     if not (c.group or c.itemID) then return nil end
+    ns.PocketEntries(from)
+    ns.PocketEntries(to)
     if c.group then
         if not asGroup or from == to then return nil end
         to.groups[c.group] = true
         if to.amounts then to.amounts[c.group] = nil end
+        Append(to, "g:" .. c.group)
         from.groups[c.group] = nil
     elseif asGroup then
         local group = chosenGroup or (owner == ns.CharKey() and ns.GroupOf(c.itemID, c.link))
         if not group then return nil end
         to.groups[group] = true
         if to.amounts then to.amounts[group] = nil end
+        Append(to, "g:" .. group)
         from.items[c.itemID] = nil
     else
         if from == to then return nil end
         to.items[c.itemID] = true
+        Append(to, "i:" .. c.itemID)
         from.items[c.itemID] = nil
     end
+    Changed()
+    return true
+end
+
+-- (the order) an entry one place up (-1) or down (+1) on its list; a list one place up or down among the
+-- lists of its kind. Both return whether anything moved
+function ns.MovePocketEntry(p, key, delta)
+    local order = ns.PocketEntries(p)
+    for i, k in ipairs(order) do
+        if k == key then
+            local to = i + delta
+            if to < 1 or to > #order then return false end
+            order[i], order[to] = order[to], order[i]
+            Changed()
+            return true
+        end
+    end
+    return false
+end
+
+function ns.MovePocket(p, delta)
+    local owner = owners[p]
+    if not owner or p.fixed then return false end
+    local list = Store(owner).list
+    local at
+    for i, q in ipairs(list) do if q == p then at = i break end end
+    if not at then return false end
+    local to = at + delta
+    while list[to] and (list[to].kind ~= p.kind or list[to].fixed) do
+        if list[to].fixed and list[to].kind == p.kind then return false end
+        to = to + delta
+    end
+    if not list[to] then return false end
+    list[at], list[to] = list[to], list[at]
     Changed()
     return true
 end
@@ -732,7 +881,11 @@ function ns.PocketAddWorn(p)
     for slot = 1, 18 do
         if slot ~= 4 then   -- (not the shirt)
             local id = GetInventoryItemID("player", slot)
-            if id then p.items[id] = true end
+            if id then
+                ns.PocketEntries(p)
+                p.items[id] = true
+                Append(p, "i:" .. id)
+            end
         end
     end
     Changed()

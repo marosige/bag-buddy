@@ -84,6 +84,17 @@ local function PanelRequest(panel, p, anchor)
     end
 end
 
+local function ArrowButton(parent, way, point, rel, relPoint, x)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(14, 14)
+    b:SetPoint(point, rel, relPoint, x, 0)
+    local name = way == "up" and "UI-ScrollBar-ScrollUpButton" or "UI-ScrollBar-ScrollDownButton"
+    b:SetNormalTexture("Interface\\Buttons\\" .. name .. "-Up")
+    b:SetPushedTexture("Interface\\Buttons\\" .. name .. "-Down")
+    b:SetHighlightTexture("Interface\\Buttons\\" .. name .. "-Highlight", "ADD")
+    return b
+end
+
 local function Header(parent)
     local h = CreateFrame("Button", nil, parent)
     h.height = HEADER_H
@@ -125,6 +136,13 @@ local function Header(parent)
         end
     end)
     ns.UI.Tooltip(h.edit, { "Delete the list", "Its items stay where they are; Bag Buddy decides for them again." })
+    -- (owner, 2026-12-19) the order of the lists is the order of the bags: up and down
+    h.up = ArrowButton(h, "up", "RIGHT", h.edit, "LEFT", -4)
+    h.down = ArrowButton(h, "down", "RIGHT", h.up, "LEFT", 0)
+    h.up:SetScript("OnClick", function() if h.pocket then ns.MovePocket(h.pocket, -1) end end)
+    h.down:SetScript("OnClick", function() if h.pocket then ns.MovePocket(h.pocket, 1) end end)
+    ns.UI.Tooltip(h.up, { "Earlier in your bags" })
+    ns.UI.Tooltip(h.down, { "Later in your bags" })
     -- the loadouts it lives in: lit icons, a click switches one
     h.loadouts = {}
     local previous
@@ -132,7 +150,7 @@ local function Header(parent)
         local l = ns.LOADOUTS[i]
         local b = CreateFrame("Button", nil, h)
         b:SetSize(20, 20)
-        b:SetPoint("RIGHT", previous or h.edit, "LEFT", previous and -4 or -10, 0)
+        b:SetPoint("RIGHT", previous or h.down, "LEFT", previous and -4 or -10, 0)
         b.tex = b:CreateTexture(nil, "ARTWORK")
         b.tex:SetAllPoints()
         b.tex:SetTexture(l.icon)
@@ -444,7 +462,7 @@ local function Row(parent, narrow)
     row.have = ns.UI.Text(row, "GameFontDisableSmall")
     row.have:SetJustifyH("RIGHT")
     row.have:SetWidth(narrow and 55 or 80)
-    row.have:SetPoint("RIGHT", -34, 0)
+    row.have:SetPoint("RIGHT", -62, 0)
     row.name:SetPoint("RIGHT", row.have, "LEFT", -6, 0)
     row.remove = CreateFrame("Button", nil, row)
     row.remove:SetSize(16, 16)
@@ -458,6 +476,19 @@ local function Row(parent, narrow)
         if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
     end)
     ns.UI.Tooltip(row.remove, { "Take it off the list" })
+    -- (owner, 2026-12-19) the order on the list is the order of the bags: up and down
+    row.up = ArrowButton(row, "up", "RIGHT", row.remove, "LEFT", -2)
+    row.down = ArrowButton(row, "down", "RIGHT", row.up, "LEFT", 0)
+    row.up:SetScript("OnClick", function()
+        if row.pocket and row.content then ns.MovePocketEntry(row.pocket, row.content.key, -1) end
+    end)
+    row.down:SetScript("OnClick", function()
+        if row.pocket and row.content then ns.MovePocketEntry(row.pocket, row.content.key, 1) end
+    end)
+    ns.UI.Tooltip(row.up, { "Earlier in your bags" })
+    ns.UI.Tooltip(row.down, { "Later in your bags" })
+    row:Track(row.up)
+    row:Track(row.down)
     ns.UI.Tooltip(row, function(tip)
         local c = row.content
         if not c then return end
@@ -1113,32 +1144,27 @@ local function GroupLabel(group)
 end
 
 local function Contents(p)
+    -- (owner, 2026-12-19) in the order they were added: it is the order of the sort
     local out = {}
-    for itemID in pairs(p.items) do
-        local name, link, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
-        table.insert(out, { itemID = itemID, label = name or ("item " .. itemID), link = link, quality = quality,
-            icon = icon or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)) })
+    for _, key in ipairs(ns.PocketEntries(p)) do
+        local kind, value = key:match("^(%a):(.+)$")
+        if kind == "i" then
+            local itemID = tonumber(value)
+            local name, link, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+            table.insert(out, { itemID = itemID, key = key, label = name or ("item " .. itemID), link = link, quality = quality,
+                icon = icon or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)) })
+        elseif kind == "g" then
+            local group = value
+            local amount = p.amounts and p.amounts[group]
+            if amount then
+                table.insert(out, { group = group, key = key, amount = amount, label = GroupLabel(group), icon = GroupIcon(group) })
+            else
+                local label = GroupLabel(group)
+                if not group:match("^gear:") then label = "All " .. label:lower() end
+                table.insert(out, { group = group, key = key, label = label, icon = GroupIcon(group) })
+            end
+        end
     end
-    table.sort(out, function(a, b) return a.label < b.label end)
-    local groups = {}
-    for group in pairs(p.groups) do
-        local label = GroupLabel(group)
-        if not group:match("^gear:") then label = "All " .. label:lower() end
-        table.insert(groups, { group = group, label = label,
-            icon = GroupIcon(group) })
-    end
-    table.sort(groups, function(a, b) return a.label < b.label end)
-    for _, g in ipairs(groups) do table.insert(out, g) end
-    -- (owner, 0.1.408) a Carry list's categories as slots, in Bag Buddy's category order, after the
-    -- ones it carries whole
-    local asked = {}
-    for group, n in pairs(p.amounts or {}) do
-        local g = ns.GROUP[group]
-        table.insert(asked, { group = group, amount = n, label = GroupLabel(group), icon = GroupIcon(group),
-            order = g and g.index or 0 })
-    end
-    table.sort(asked, function(a, b) return a.order < b.order end)
-    for _, g in ipairs(asked) do table.insert(out, g) end
     return out
 end
 
@@ -1508,9 +1534,11 @@ Refresh = function(window)
         h.mirror = mirror
         h.name:SetText(ns.PocketKindText(own, p.name))
         h.edit:SetShown(not p.fixed and not mirror)
+        h.up:SetShown(not p.fixed and not mirror)
+        h.down:SetShown(not p.fixed and not mirror)
         h.rename:EnableMouse(not p.fixed and not mirror)
         local always = ns.PocketAlways(p)
-        local right = always and h.edit or h.loadouts[1]
+        local right = always and h.down or h.loadouts[1]
         h.owner:SetPoint("RIGHT", right, "LEFT", -4, 0)
         h.owner:SetShown(mirror)
         h.name:SetPoint("RIGHT", mirror and h.owner or right, "LEFT", -6, 0)

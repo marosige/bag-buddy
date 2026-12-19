@@ -399,6 +399,15 @@ local function Rank(e, discard, ranks)
     -- quest items you can throw away: the very end, after the junk
     if discard[e.itemID] then tier = 5 end
     local rank = ns.GroupRank(e.group, ranks) * 10
+    if e.listRank then
+        -- (owner, 2026-12-19) what is on a Carry list lit in this loadout comes first, the lists in their order and
+        -- what is on a list in the order it was added; everything else after it, as before
+        local sub = 0
+        if e.group == "camping" then sub = CAMP_RANK[e.itemID] or 6
+        elseif e.group == "gathering" then sub = GATHERING_RANK
+        elseif e.group == "quest" then sub = QuestRank(e) end
+        return e.listRank - 100000 + sub / 100000, tier
+    end
     if e.group == "camping" then
         rank = rank + (CAMP_RANK[e.itemID] or 6)
     elseif e.group == "gathering" then
@@ -412,7 +421,7 @@ local function Rank(e, discard, ranks)
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)
     end
-    return rank, tier
+    return rank + 1000000, tier   -- (after everything a list put first)
 end
 
 -- sorts decided entries (ns.Evaluate) the way they lie in your bags, for lists

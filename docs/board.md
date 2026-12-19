@@ -26,9 +26,17 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Filters as the only model** (backlog topic 1, owner 2026-12-19). The design is written: `docs/filters.md`.
-Revised with the owner (2026-12-19): decisions in its section 7, the developer's brief in section 10.
-Ready to build: the owner starts it with "Build docs/filters.md, section 10".
+**Bag groups: the lists decide the order of the bags** (owner, 2026-12-19; branch `feat/bag-groups`, from
+the tabbed lists on `main`). The owner's idea: the lists you already have are the rules. A Carry list is a
+group of the bags, the lists are in an order, and what is added to a list keeps the order it was added
+in; both together are the sort order of the bags (Camp, Supplies and Dungeon supplies are the default
+lists: the Hearthstone and camp things first, then food, drink, bandages and potions). Every Carry list is
+lit for Questing, Dungeons & Raids or Crafting. What no list names sorts as before (Bag Buddy's category
+order, items by the game's own order). Built: the order (`ns.PocketEntries`, `ns.MovePocketEntry`,
+`ns.MovePocket`), the Camp default list, the sort reading it, up and down arrows on lists and rows. Not
+verified in game. The old single filter list is parked on `feat/filters`, not used.
+Still to talk through with the owner: Bank and Sell as fewer, simpler lists (what you bank "just because"
+and what is not worth keeping), and whether the unlisted items should follow the game's own sort.
 
 ## Backlog
 

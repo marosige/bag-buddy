@@ -163,11 +163,12 @@ C_Item = {
     end,
     GetItemInfoInstant = function(x)
         local id = type(x) == "string" and tonumber(x:match("item:(%d+)")) or x
-        local d = ITEMS[id]; return id, "", "", d.loc or "", 0, d.class, d.sub
+        local d = ITEMS[id]; if not d then return nil end
+        return id, "", "", d.loc or "", 0, d.class, d.sub
     end,
     GetItemInfo = function(x)
         local id = type(x) == "string" and tonumber(x:match("item:(%d+)")) or x
-        local d = ITEMS[id]
+        local d = ITEMS[id]; if not d then return nil end
         return d.name, "item:" .. id, d.quality, d.ilvl or 1, d.req or 1, "", "", d.stack, d.loc or "", 0,
             d.price or 10, d.class, d.sub, 0, 0, 0, d.reagent or false
     end,
@@ -1045,6 +1046,8 @@ def main():
     ns.SetKept(2589, False)
     assert not ns.IsKept(2589)
     # (owner, 0.1.356) on any list, never thrown away
+    lua.execute("ITEMS[2589] = ITEMS[2589] or { name = 'Linen Cloth', class = 7, sub = 5, quality = 1, stack = 20 }")
+    ns.ForgetFacts()
     assert not ns.OnAList(2589)
     ns.PocketAdd(ns.OtherPocket("stash"), 2589)
     assert ns.OnAList(2589), "on a Bank list: yours, not thrown away"
@@ -1053,7 +1056,6 @@ def main():
     ns.PocketAddGroup(ns.OtherPocket("stash"), "class:7")
     assert ns.OnAList(2589), "a native type filter also protects its items"
     ns.PocketRemoveGroup(ns.OtherPocket("stash"), "class:7")
-    lua.execute("ITEMS[2589] = nil")
     ns.ForgetFacts()
     assert not ns.OnAList(2589)
     p = ns.NewPocket("pouch")
@@ -3817,7 +3819,9 @@ def main():
     # character starts with the default lists
     assert ns.SetAmount is None and ns.CustomAmount is None, "no Packing amounts"
     defaults = {p["default"]: p for p in ns.Pockets().values() if p["default"]}
-    assert set(defaults) == {"supplies", "dungeon"}, "a character starts with the default Carry lists"
+    assert set(defaults) == {"camp", "supplies", "dungeon"}, "a character starts with the default Carry lists"
+    assert list(ns.PocketEntries(defaults["camp"]).values()) == ["g:hearthstone", "g:camping", "g:gathering"]
+    assert list(ns.PocketEntries(defaults["supplies"]).values()) == ["g:food", "g:drink", "g:bandage", "g:healing", "g:power"]
     sup, dun = defaults["supplies"], defaults["dungeon"]
     assert dict(sup["amounts"].items()) == {"food": 1, "drink": 1, "bandage": 2, "healing": 2, "power": 2}
     assert dict(dun["amounts"].items()) == {"healing": 4, "power": 4}
@@ -3911,7 +3915,7 @@ def main():
         ns.db.chars["War-Realm"] = { name = "War", realm = "Realm", class = "WARRIOR" }
     ''', ns)
     war = {p["default"]: p for p in ns.Pockets("War-Realm").values() if p["default"]}
-    assert set(war) == {"supplies", "dungeon"} and not war["supplies"]["amounts"]["drink"] and war["supplies"]["amounts"]["food"] == 1
+    assert set(war) == {"camp", "supplies", "dungeon"} and not war["supplies"]["amounts"]["drink"] and war["supplies"]["amounts"]["food"] == 1
     assert ns.Pockets("Alt-Realm") and {p["default"]: p for p in ns.Pockets("Alt-Realm").values() if p["default"]}["supplies"]["amounts"]["drink"] == 1
     assert not [p for p in ns.Pockets("Nobody-Realm").values() if p["default"]] and ns.db.pockets["Nobody-Realm"]["defaults"] is None
     ns.db.pockets["Nobody-Realm"], ns.db.pockets["War-Realm"], ns.db.chars["War-Realm"] = None, None, None
@@ -9152,7 +9156,7 @@ def main():
             assert(at[1] == "RIGHT" and at[2] == page.tabs[i] and at[3] == "LEFT", "level with its tab")
             assert(row.name.text:find(ns.POCKET_KINDS[i].label, 1, true) and row.about.text == ns.POCKET_KINDS[i].about)
         end
-        assert(page.kindRows[1].count.text == "7 in 2", "Carry holds the default lists' seven categories: " .. tostring(page.kindRows[1].count.text))
+        assert(page.kindRows[1].count.text == "10 in 3", "Carry holds the default lists' ten categories: " .. tostring(page.kindRows[1].count.text))
         assert(page.kindRows[2].count.text == "empty" and page.kindRows[5].count.text == "empty")
         local reAdd = page.reAdd
         assert(not reAdd.shown, "(2026-12-18) the Re-add button is out of the launcher for now")
@@ -9174,10 +9178,12 @@ def main():
             if p.default == "supplies" then supplies = p elseif p.default == "dungeon" then dungeon = p end
         end
         assert(supplies and dungeon and page.kind == "pouch")
-        assert(page.headers.frames[1].name.text:find("Supplies", 1, true) and page.headers.frames[2].name.text:find("Dungeon supplies", 1, true))
-        local rows = page.rows.frames
-        local want = { { "Food", 1, "1 slot" }, { "Drink", 1, "1 slot" }, { "Healing potions and healthstones", 2, "2 slots" },
-            { "Mana, rage and energy potions", 2, "2 slots" }, { "Bandages", 2, "2 slots" },
+        assert(page.headers.frames[1].name.text:find("Camp", 1, true) and page.headers.frames[2].name.text:find("Supplies", 1, true)
+            and page.headers.frames[3].name.text:find("Dungeon supplies", 1, true))
+        local rows = {}
+        for i = 4, #page.rows.frames do rows[i - 3] = page.rows.frames[i] end   -- (after the Camp list's three)
+        local want = { { "Food", 1, "1 slot" }, { "Drink", 1, "1 slot" }, { "Bandages", 2, "2 slots" },
+            { "Healing potions and healthstones", 2, "2 slots" }, { "Mana, rage and energy potions", 2, "2 slots" },
             { "Healing potions and healthstones", 4, "4 slots" }, { "Mana, rage and energy potions", 4, "4 slots" } }
         for i, w in ipairs(want) do
             local row = rows[i]
@@ -9262,12 +9268,13 @@ def main():
         cloth.scripts.OnClick(cloth)
         assert(menu == nil, "no slots for a category with no amount")
         cloth.hooked.OnEnter[1](cloth)
-        assert(#lines == 2, "no hint of a click there")
+        assert(#lines == 2, "no hint of a click there: " .. table.concat(lines, "|"))
         ns.PocketRemoveGroup(supplies, "cloth")
         Click(2)
         local bankList = ns.PocketsOf("stash", alt)[1]
         ns.PocketAddGroup(bankList, "food")
         ns.RefreshPockets()
+        rows = page.rows.frames
         assert(page.kind == "stash" and rows[1].content.group == "food")
         rows[1].scripts.OnClick(rows[1])
         assert(menu == nil, "a Bank list has no slots")
@@ -9279,6 +9286,7 @@ def main():
 
         -- Re-add default packages: the button on the launcher, one by one, by category or all; never a change
         local function Open() reAdd.button.scripts.OnClick(reAdd.button) return menu end
+        local camp = table.remove(ns.DEFAULT_PACKAGES, 1)   -- (the menu tests below are about the other two; Camp is tested apart)
         local m = Open()
         assert(m.anchor == reAdd.button)
         assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies",
@@ -9363,6 +9371,7 @@ def main():
         for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
         assert(#ns.MissingDefaultPackages(alt) == 0 and #ns.Pockets() == mine, "for the view's character, not the active one")
 
+        table.insert(ns.DEFAULT_PACKAGES, 1, camp)
         -- (the page's Settings row for the category order is tested with the Settings page)
         for i, p in ipairs(panels) do if p == page then table.remove(panels, i) break end end
         ns.db.chars[alt], ns.db.pockets[alt] = nil, nil
@@ -9370,6 +9379,31 @@ def main():
             old.create, old.menu, old.print, old.marks, old.bank, old.kind, old.tip, old.items
     """)
     print("ok: tabs are the kinds, the launcher, Re-add default packages, slots of a category")
+
+    # (owner, 2026-12-19) the order of the lists and of what is on them is the order of the bags
+    lua.execute("""
+        local ns = BB_NS
+        local a = ns.NewPocket("pouch", "Order A")
+        local b = ns.NewPocket("pouch", "Order B")
+        a.live.quest, b.live.quest = true, true
+        ns.PocketAdd(a, 2589)
+        ns.PocketAddGroup(a, "cloth")
+        ns.PocketAdd(b, 2592)
+        local e = ns.PocketEntries(a)
+        assert(e[1] == "i:2589" and e[2] == "g:cloth", "added order: " .. table.concat(e, ","))
+        assert(ns.PocketPosition(a, 2589, "cloth") == 1 and ns.PocketPosition(a, 2592, "cloth") == 2, "an item beats its category's place")
+        assert(ns.MovePocketEntry(a, "g:cloth", -1) and ns.PocketEntries(a)[1] == "g:cloth", "moved up")
+        assert(not ns.MovePocketEntry(a, "g:cloth", -1), "not past the top")
+        ns.PocketRemoveGroup(a, "cloth")
+        assert(#ns.PocketEntries(a) == 1, "a removed entry drops out")
+        local list = ns.Pockets()
+        local function At(p) for i, q in ipairs(list) do if q == p then return i end end end
+        local before = At(a) < At(b)
+        assert(ns.MovePocket(b, -1) and At(b) < At(a) == true and before, "a list one up")
+        ns.DeletePocket(a)
+        ns.DeletePocket(b)
+    """)
+    print("ok: the order of lists and entries")
 
     lua.execute("""
         local ns = BB_NS
