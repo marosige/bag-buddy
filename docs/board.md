@@ -9,9 +9,9 @@ bug the owner finds goes in as a backlog item). Long-term design is in `docs/vis
 Rules that bind every session (from the earlier sessions, owner):
 - One active topic until the owner has tried it in the game and approved it. New requests go to the
   backlog, not into the work. When nothing is active, offer the next topic as a menu.
-- No push, merge, branch change or git config change without an explicit ask. Never stage the 22
-  mode-only files (file permission changes: `Bindings.xml`, `Cooperation.lua`, `DebugView.lua`,
-  `Gear.lua`, `Trade.lua`, the `.tga` and `icon/` files, `tools/*.py`); stage explicit files only.
+- No push, merge, branch change or git config change without an explicit ask. Stage explicit files
+  only. (`core.fileMode` is false in the owner's checkout since 2026-12-19, so permission changes
+  no longer show; a fresh clone does not have that.)
 - Never claim in-game verification. Never invent prices. Do not lower safety or evidence thresholds.
 - Never write a workplace, brand, abbreviation or account-derived name into files, commits, branch
   names or replies (also not the names of automatically named branches or work folders). Never print
