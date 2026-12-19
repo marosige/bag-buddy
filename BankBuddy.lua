@@ -778,18 +778,11 @@ local function PackGroup(row)
             foot = packArea:CreateTexture(nil, "BORDER"),
         }
         packArea.group = g
-        local function Band(tex, a)
-            if tex.SetGradient and CreateColor then
-                tex:SetColorTexture(1, 1, 1, 1)
-                tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
-            else
-                tex:SetColorTexture(c[1], c[2], c[3], a / 2)
-            end
-        end
-        Band(g.fill, 0.3)   -- (owner, 2026-12-18: as strong as the flag's own, clear on the left to the tab, the whole height)
-        Band(g.foot, 0.9)
+        local body, trim = ns.FLAG_BODY, ns.FLAG_TRIM
+        ns.FlagBand(g.fill, body, 0.7)   -- (owner, 2026-12-18: clear on the left to the tab, the whole height; dark leather, not a colour)
+        ns.FlagBand(g.foot, trim, 0.8)
         g.edge:SetWidth(1)
-        g.edge:SetColorTexture(c[1], c[2], c[3], 0.7)
+        g.edge:SetColorTexture(trim[1], trim[2], trim[3], 0.7)
         g.foot:SetHeight(1)
     end
     g.fill:ClearAllPoints()

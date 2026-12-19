@@ -1173,6 +1173,17 @@ end
 
 -- a ribbon on a frame (owner, 0.1.280): clear on the left, the colour towards the right (the tab), a
 -- line above and below; a = how strong at the right end
+-- (owner, 2026-12-18, an experiment, may be reverted: "the colours and the flags are not WoW, they look futuristic; as if Blizzard had made
+-- them") the flags in the old rustic look: a dark warm leather body, aged-gold trim lines like the game's own frames, and the
+-- kind's colour only as a muted, browned accent; the words in the game's gold
+ns.FLAG_TRIM = { 0.78, 0.62, 0.30 }
+ns.FLAG_TRIM_DARK = { 0.36, 0.27, 0.13 }
+ns.FLAG_BODY = { 0.11, 0.08, 0.05 }
+function ns.FlagAccent(c)
+    local brown = { 0.42, 0.31, 0.18 }
+    return { (c[1] * 0.55 + brown[1] * 0.45) * 0.9, (c[2] * 0.55 + brown[2] * 0.45) * 0.9, (c[3] * 0.55 + brown[3] * 0.45) * 0.9 }
+end
+-- a gradient from clear on the left to colour c at alpha a on the right (the tab's side)
 local function Band(tex, c, a)
     if tex.SetGradient and CreateColor then
         tex:SetColorTexture(1, 1, 1, 1)
@@ -1181,10 +1192,13 @@ local function Band(tex, c, a)
         tex:SetColorTexture(c[1], c[2], c[3], a / 2)
     end
 end
+ns.FlagBand = Band
 local function Ribbon(frame, c)
     local r = frame:CreateTexture(nil, "BACKGROUND")
     r:SetPoint("TOPLEFT", 0, -3)
     r:SetPoint("BOTTOMRIGHT", 0, 3)
+    local tint = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+    tint:SetAllPoints(r)
     local lines = {}
     for _, side in ipairs({ "TOP", "BOTTOM" }) do
         local line = frame:CreateTexture(nil, "BORDER")
@@ -1193,8 +1207,10 @@ local function Ribbon(frame, c)
         line:SetPoint(side .. "RIGHT", r, side .. "RIGHT")
         table.insert(lines, line)
     end
-    Band(r, c, 0.3)
-    for _, line in ipairs(lines) do Band(line, c, 0.9) end
+    Band(r, ns.FLAG_BODY, 0.92)
+    Band(tint, ns.FlagAccent(c), 0.38)
+    Band(lines[1], ns.FLAG_TRIM, 0.9)
+    Band(lines[2], ns.FLAG_TRIM_DARK, 0.9)
     return lines
 end
 
@@ -1237,7 +1253,7 @@ local function KindRow(window, entry)
         row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     end
     row.name:SetText(entry.title or ns.PocketKindText(entry.key, entry.plural))
-    local tc = entry.text or entry.color
+    local tc = entry.text   -- (the kinds' words are the game's gold: no colour of their own)
     if tc then row.name:SetTextColor(tc[1], tc[2], tc[3]) end
     row.count = ns.UI.Text(row, "GameFontDisableSmall")
     row.count:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
@@ -1437,9 +1453,10 @@ local function Card(window, c)
         banner.top:SetPoint("TOPRIGHT", intro, "TOPRIGHT", 0, 0)
         intro.banner = banner
     end
-    Fade(banner.tint, c[1] * 0.12, c[2] * 0.12, c[3] * 0.12, 0.95)
-    Fade(banner.shine, c[1], c[2], c[3], 0.28)
-    banner.top:SetColorTexture(c[1], c[2], c[3], 0.9)
+    local a, t = ns.FlagAccent(c), ns.FLAG_TRIM
+    Fade(banner.tint, ns.FLAG_BODY[1], ns.FLAG_BODY[2], ns.FLAG_BODY[3], 0.95)
+    Fade(banner.shine, a[1], a[2], a[3], 0.30)
+    banner.top:SetColorTexture(t[1], t[2], t[3], 0.9)
 end
 
 Refresh = function(window)

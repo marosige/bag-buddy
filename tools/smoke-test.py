@@ -9144,16 +9144,19 @@ def main():
                 "from the header's top edge to its bottom edge")
         end
         local light = fades[2].gradient.high
-        assert(light.r == teal[1] and light.g == teal[2] and light.b == teal[3], "the light is the kind's colour")
+        -- (owner, 2026-12-18, the rustic look: the light is the kind's colour browned, the tint dark leather, the line aged gold)
+        local accent = BB_NS.FlagAccent(teal)
+        assert(math.abs(light.r - accent[1]) < 1e-6 and math.abs(light.g - accent[2]) < 1e-6 and math.abs(light.b - accent[3]) < 1e-6,
+            "the light is the kind's colour, browned")
         local tint = fades[1].gradient.high
-        assert(tint.r < light.r * 0.2 and tint.g < light.g * 0.2 and tint.b < light.b * 0.2, "the tint is a dark one of it")
-        assert(line.h == 1 and line.solid.a >= 0.5 and line.solid.r == teal[1], "a line along the top in the colour")
+        assert(tint.r < 0.2 and tint.g < 0.2 and tint.b < 0.2, "the tint is a dark one")
+        assert(line.h == 1 and line.solid.a >= 0.5 and line.solid.r == BB_NS.FLAG_TRIM[1], "a line along the top in aged gold")
         assert(Edge(line, "TOPLEFT", "TOPLEFT") and Edge(line, "TOPRIGHT", "TOPRIGHT"), "the line is the header's top edge")
 
         Card(window, rose)
         assert(#intro.textures == 3 and made == 0, "another kind paints the same pieces again")
-        assert(fades[2].gradient.high.r == rose[1] and fades[2].gradient.high.g == rose[2] and line.solid.b == rose[3],
-            "in its own colour")
+        assert(math.abs(fades[2].gradient.high.r - BB_NS.FlagAccent(rose)[1]) < 1e-6 and line.solid.b == BB_NS.FLAG_TRIM[3],
+            "in its own (browned) colour")
 
         -- an engine with no gradients: the colours stay, flat and faint
         CreateColor = nil
