@@ -398,7 +398,7 @@ local function Option(l)
             GameTooltip:AddLine("Your bags were last packed for this.", 0.7, 0.7, 0.7, true)
         end
         if type(self.moves) == "number" and self.moves > 0 then
-            GameTooltip:AddLine(string.format("%d slot moves between your bags and the bank%s.", self.moves,
+            GameTooltip:AddLine(string.format("%d items to move: yours that belong in the bank and the bank's that belong with you%s.", self.moves,
                 self.movesAway and ", counted from the bank as you last saw it" or ""), 0.7, 0.7, 0.7, true)
         end
         GameTooltip:Show()

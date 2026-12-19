@@ -654,6 +654,10 @@ local function PlanRound(action, mode, bankType, remembered)
     local room = { bags = #empty[false], bank = #empty[true], keepFree = math.ceil(total * percent / 100) }
     local phases = PHASES[action]
     local moved, out, moves = {}, {}, {}
+    -- (owner, 2026-12-18: "the number is how many items you carry that belong in the bank and how many are in the bank that belong with
+    -- you: how critical a bank trip is") the items out of place for this run, before anything is planned to move: not the moves
+    -- (a swap is two, a stack may be split), not what fits
+    local misplaced = #ns.PlanPack(phases[1], entries, ENDLESS, mode) + #ns.PlanPack(phases[2], entries, ENDLESS, mode)
     local function Move(e, step, pair)
         moved[e] = true
         out[e.bag .. ":" .. e.slot] = true
@@ -682,7 +686,8 @@ local function PlanRound(action, mode, bankType, remembered)
     end
     local remaining = Remaining(entries, action, mode) > 0 or (not remembered and ParkedLeft(action, entries, moved) ~= nil)
     return { action = action, mode = mode, bankType = bankType, phases = phases, before = before, room = room,
-        bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining }
+        bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining,
+        misplaced = misplaced }
 end
 
 -- what Pack Bags (or the sell run) would move now, without moving anything (owner, 0.1.250: Bank
@@ -724,7 +729,8 @@ function ns.PackPlan(action, mode)
     return plan
 end
 
--- { quest = n, raid = n, craft = n, sell = n, mail = n }; nil while something runs, or when it cannot be told
+-- { quest = n, raid = n, craft = n, sell = n, mail = n }: the items out of place for each option (yours that belong in the bank
+-- plus the bank's that belong with you); nil while something runs, or when it cannot be told
 function ns.PackMoveCounts()
     if run then return nil end
     local counts, any = {}, false
@@ -734,7 +740,7 @@ function ns.PackMoveCounts()
         local n
         if atBank then
             local plan = ns.PackPlan(action, loadout)
-            n = plan and #plan.moves or nil
+            n = plan and plan.misplaced or nil
         else
             -- (the same plan from the bank as you last saw it; parked stacks are not known then, so Selling can read a little low)
             local character = Enum and Enum.BankType and Enum.BankType.Character
@@ -742,7 +748,7 @@ function ns.PackMoveCounts()
             if character ~= nil and ns.db.bank and ns.db.bank[ns.CharKey()] then
                 ok, plan = pcall(PlanRound, action, loadout, character, true)
             end
-            n = ok and plan and #plan.moves or nil
+            n = ok and plan and plan.misplaced or nil
         end
         if n then any = true end
         return n
