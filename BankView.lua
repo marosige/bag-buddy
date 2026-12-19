@@ -222,33 +222,18 @@ local function Slot(i)
     b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.frame:SetAllPoints()
     -- the game's blue light for the bag the mouse is on (what its item buttons' BagIndicator draws)
+    -- the game's own light (BankFrameTemplates / ContainerFrame: BagIndicator = atlas ItemSlotState_Focused,
+    -- all points of the slot: the blue background and its border in one); the old picture where the client lacks it
     b.glow = b:CreateTexture(nil, "OVERLAY", nil, -1)
-    b.glow:SetTexture("Interface\\Store\\store-item-highlight")
-    b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -5, 5)
-    b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 5, -5)
-    b.glow:Hide()
-    -- and its blue border, as the game's own slot draws it (owner: the light is the background and a border)
-    b.glowEdge = {}
-    local atlas = "bag-border-highlight"
-    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
-        local e = b:CreateTexture(nil, "OVERLAY", nil, 2)
-        e:SetAtlas(atlas)
-        e:SetAllPoints()
-        e:Hide()
-        b.glowEdge[1] = e
+    if ns.SetAtlas(b.glow, "ItemSlotState_Focused") then
+        b.glow:SetAllPoints()
     else
-        -- no atlas: a soft thin edge in the light's own blue
-        for i = 1, 4 do
-            local e = b:CreateTexture(nil, "OVERLAY", nil, 2)
-            e:SetColorTexture(0.2, 0.45, 0.9, 0.6)
-            if i == 1 then e:SetPoint("TOPLEFT"); e:SetPoint("TOPRIGHT"); e:SetHeight(1)
-            elseif i == 2 then e:SetPoint("BOTTOMLEFT"); e:SetPoint("BOTTOMRIGHT"); e:SetHeight(1)
-            elseif i == 3 then e:SetPoint("TOPLEFT"); e:SetPoint("BOTTOMLEFT"); e:SetWidth(1)
-            else e:SetPoint("TOPRIGHT"); e:SetPoint("BOTTOMRIGHT"); e:SetWidth(1) end
-            e:Hide()
-            b.glowEdge[i] = e
-        end
+        b.glow:SetTexture("Interface\\Store\\store-item-highlight")
+        b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -5, 5)
+        b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 5, -5)
     end
+    b.glow:Hide()
+    b.glowEdge = {}
     b.count:SetFontObject("NumberFontNormal")
     b:SetScript("OnEnter", function(self)
         if not self.itemID then return end
