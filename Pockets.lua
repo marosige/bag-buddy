@@ -46,7 +46,7 @@ ns.POCKET_KINDS = {
     -- (owner, 0.1.276: waits in the bank in every loadout; the Send Run takes it out: no loadout icons)
     { key = "hoard", label = "Send", plural = "Send", color = { 1, 0.45, 0.7 }, always = true,               -- rose
       badges = { "Interface\\Icons\\INV_Letter_15", "Interface\\Minimap\\Tracking\\Mailbox" }, picks = true,
-      about = "Sent to whom you pick: one of your characters or a friend. From your bags at the next mailbox; from the bank when you pack for Sending." },
+      about = "Sent to one of your characters or a friend: from your bags at a mailbox, from the bank when you pack." },
     -- (owner, 0.1.274: what you sell is needed in no loadout: always on, no loadout icons)
     { key = "trade", label = "Sell", plural = "Sell", color = { 1, 0.82, 0.2 }, always = true,      -- gold
       badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },

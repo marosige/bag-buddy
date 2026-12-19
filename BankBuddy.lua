@@ -789,16 +789,23 @@ end
 local function AttachPackFrame(tab)
     local banner = packArea.banner
     if not (banner and tab) then return end
-    -- (owner, 2026-12-18: the ribbon level with the tab, as the lists' rows are: the tab's height less four, centred on it)
-    local h = tonumber((tab:GetHeight()))
-    local bandH = h and math.min(80, math.max(30, h - 4)) or BANNER_H
-    TITLE_H = math.max(TITLE_H, bandH + 6)
+    packArea.tab = tab
+    -- (owner, 2026-12-18: "the same height as Sell's and Keep's flag, level with the tab, the line running into the tab") the lists'
+    -- rows are centred on their tabs; the ribbon is as tall as such a row once the launcher has laid one out, else the tab's
+    -- height less four, and reaches a little into the tab
+    local tabH = tonumber((tab:GetHeight()))
+    tabH = tabH and math.min(90, math.max(40, tabH)) or 56
+    local row = frame and frame.pockets and frame.pockets.kindRows and frame.pockets.kindRows[3]
+    local rowH = row and tonumber((row:GetHeight()))
+    local bandH = (rowH and rowH > 30 and rowH <= 90) and rowH or (tabH - 4)
+    local off = math.max(0, math.floor((tabH - bandH) / 2))
+    TITLE_H = math.max(46, off + bandH + 6)
     banner.band:ClearAllPoints()
-    banner.band:SetPoint("TOPLEFT", packArea, "TOPLEFT", BAND_LEFT, -2)   -- (owner: it ran too far to the left)
-    banner.band:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, -2)
+    banner.band:SetPoint("TOPLEFT", packArea, "TOPLEFT", BAND_LEFT, -off)
+    banner.band:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 4, -off)
     banner.band:SetHeight(bandH)
     packArea.title:ClearAllPoints()
-    packArea.title:SetPoint("LEFT", packArea, "TOPLEFT", 14, -(2 + bandH / 2))
+    packArea.title:SetPoint("LEFT", packArea, "TOPLEFT", 14, -(off + bandH / 2))
 end
 
 local function Picker()
@@ -1313,6 +1320,8 @@ local function Create()
     -- (owner, 2026-12-18: "the Home screen: the kinds on top, the pack list right under them; a kind open (edit) has the
     -- whole column, the pack list gone; the tab again and it is Home again") the pockets tell which is showing
     p.onKind = function(kind) packArea:SetShown(kind == nil and p.packTab ~= nil) end
+    -- (the launcher has laid its rows: the ribbon takes their height)
+    p.onRows = function() if p.packTab then AttachPackFrame(p.packTab); if frame and frame.LayoutPack then frame.LayoutPack() end end end
     ns.PocketPanel(p, true, bank)
     if p.packTab then
         AttachPackFrame(p.packTab)

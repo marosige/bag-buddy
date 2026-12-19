@@ -1389,6 +1389,7 @@ local function Launcher(window)
     window.recips:HideFrom(1)
     ReAdd(window, last, frames)
     ns.UI.Stack(window.content, frames)
+    if window.onRows then window.onRows() end
 end
 
 -- (owner, 0.1.287-288 a framed card; 0.1.407 a banner) at the top, the kind's colour hangs from the
