@@ -352,8 +352,8 @@ local function Option(l)
     b.count = b:CreateFontString(nil, "OVERLAY", _G.SystemFont16_Shadow_ThickOutline and "SystemFont16_Shadow_ThickOutline" or "GameFontHighlightSmall")
     b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 5, -4)
     b.count:Hide()
-    function b:SetCount(n, away)
-        self.moves, self.movesAway = n, away
+    function b:SetCount(n, away, split)
+        self.moves, self.movesAway, self.split = n, away, split
         self.count:SetText(n and n > 0 and tostring(n) or "")
         self.count:SetShown(n and n > 0 and true or false)
         -- (the packed-for option's frame depends on whether it has moves left)
@@ -398,8 +398,16 @@ local function Option(l)
             GameTooltip:AddLine("Your bags were last packed for this.", 0.7, 0.7, 0.7, true)
         end
         if type(self.moves) == "number" and self.moves > 0 then
-            GameTooltip:AddLine(string.format("%d items to move: yours that belong in the bank and the bank's that belong with you%s.", self.moves,
-                self.movesAway and ", counted from the bank as you last saw it" or ""), 0.7, 0.7, 0.7, true)
+            -- (owner, 2026-12-19: "36 items to move", then how many each way: how critical a bank trip is)
+            GameTooltip:AddLine(string.format("%d items to move%s", self.moves,
+                self.movesAway and " (counted from the bank as you last saw it)" or ""), 0.7, 0.7, 0.7, true)
+            local split = self.split
+            if split and split.toBags and split.toBags > 0 then
+                GameTooltip:AddLine(string.format("%d from the bank to your bags", split.toBags), 0.7, 0.7, 0.7, true)
+            end
+            if split and split.toBank and split.toBank > 0 then
+                GameTooltip:AddLine(string.format("%d from your bags to the bank", split.toBank), 0.7, 0.7, 0.7, true)
+            end
         end
         GameTooltip:Show()
     end)
@@ -822,7 +830,7 @@ local function Picker()
             else
                 local counts = ns.PackMoveCounts and ns.PackMoveCounts()
                 if counts then
-                    for _, b in ipairs(loadouts) do b:SetCount(counts[b.key], counts.away) end
+                    for _, b in ipairs(loadouts) do b:SetCount(counts[b.key], counts.away, counts.split and counts.split[b.key]) end
                 end
             end
         end

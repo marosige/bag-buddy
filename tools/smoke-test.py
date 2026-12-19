@@ -2184,6 +2184,10 @@ def main():
     for key in ("quest", "raid", "craft", "sell", "mail"):
         assert counts["away"][key] == counts["live"][key], ("the remembered bank plans as the live one: " + key,
             counts["away"][key], counts["live"][key])
+        # (owner, 2026-12-19: the tooltip's two directions add up to the number, live and from the remembered bank)
+        for where in ("live", "away"):
+            split = counts[where]["split"][key]
+            assert split["toBank"] + split["toBags"] == counts[where][key], ("directions add up: " + key, where)
     movement_restore()
 
     for action in ("pack", "sort-bank"):

@@ -25,9 +25,7 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-None. The pack options topic (`fix/pack-options`) was approved by the owner and merged into `main` (fast-forward, 2026-12-19); the branch is deleted. Nothing is pushed. Next topic: the owner picks from the backlog.
-
-Left over from it, in the backlog: 13a (pack logic rework, everything full), 13b (rustic flag look, one commit `feat(pack-ui)`, revertable), 13c (filter detail view in the same look); open owner questions for AFK 17: (a) a hand-reordered stack as a mess? (b) a changed Carry list or rule clears the mark? (c) Selling stays marked after everything is sold? Also open: a lasting "already right" mark on an option.
+**Pack option tooltip by direction (branch `feat/pack-tooltip-directions`, committed, not tested in game).** The tooltip of a pack option says "N items to move" and under it "x from the bank to your bags" and "y from your bags to the bank" (a line only when its number is above 0; counted from the remembered bank away from the bank). Data: `plan.toBank` / `plan.toBags` in `PlanRound` (the first and the second phase's items out of place), `counts.split[key]` from `ns.PackMoveCounts`. Test in game: open the bank, hover each option; away from the bank the same numbers with the note. Merge into `main` only after the owner's approval.
 
 ## Waiting for the owner's game test
 
@@ -167,7 +165,7 @@ Write down only; nothing started. They belong together with item 6 (widget state
 13. **Sort mark gaps:** a move with the other bank than the pack's, stacks reordered by hand (see
     owner question (a)).
 
-13d. **Pack option tooltip: the numbers by direction (owner, 2026-12-19):** the tooltip of a pack option says "N items to move" and then, on two lines, how many come from the bank into the bags and how many go from the bags into the bank ("x from bank to bag", "y from bag to bank"). The count is `plan.misplaced` (`ns.PackMoveCounts`, Bank.lua); the tooltip line is in `BankBuddy.lua` (`Option`, the `OnEnter`). Belongs with the pack options; not started.
+13d. (now the active topic) **Pack option tooltip: the numbers by direction (owner, 2026-12-19):** the tooltip of a pack option says "N items to move" and then, on two lines, how many come from the bank into the bags and how many go from the bags into the bank ("x from bank to bag", "y from bag to bank"). The count is `plan.misplaced` (`ns.PackMoveCounts`, Bank.lua); the tooltip line is in `BankBuddy.lua` (`Option`, the `OnEnter`). Belongs with the pack options; not started.
 13c. **Filter detail view in the rustic look (owner, 2026-12-18):** the filter view's header and details (the open kind's lists, rows, hover) get the same leather / aged-gold look, optimised in its own task. Not started.
 13b. **Rustic flag look (experiment, owner, 2026-12-18):** the pack screen's flags and block in leather, aged gold and browned accents instead of bright colours; one commit, to be reverted if the owner does not like it. The filter view's header is untouched.
 13a. **Pack logic rework (owner, 2026-12-18):** the owner will rework the packing logic. It must work with full bags, a full bank and everything full at once: no stop, no wrong number, a clear note about what stays. Known so far: a 68/68 bank stopped a Dungeons pack with "26 items still need moving" (vendor items, quest items, bags); vendor items now never go into the bank by plan and fill the bags from the back (branch `fix/pack-options`); the same case should be tested for every option, away from the bank too. Not started.

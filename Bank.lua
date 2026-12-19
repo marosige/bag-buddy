@@ -671,7 +671,9 @@ local function PlanRound(action, mode, bankType, remembered)
     -- (owner, 2026-12-18: "the number is how many items you carry that belong in the bank and how many are in the bank that belong with
     -- you: how critical a bank trip is") the items out of place for this run, before anything is planned to move: not the moves
     -- (a swap is two, a stack may be split), not what fits
-    local misplaced = #ns.PlanPack(phases[1], entries, ENDLESS, mode) + #ns.PlanPack(phases[2], entries, ENDLESS, mode)
+    local toBank = #ns.PlanPack(phases[1], entries, ENDLESS, mode)      -- (the first phase puts yours into the bank)
+    local toBags = #ns.PlanPack(phases[2], entries, ENDLESS, mode)      -- (the second brings the bank's to you)
+    local misplaced = toBank + toBags
     local function Move(e, step, pair)
         moved[e] = true
         out[e.bag .. ":" .. e.slot] = true
@@ -701,7 +703,7 @@ local function PlanRound(action, mode, bankType, remembered)
     local remaining = Remaining(entries, action, mode) > 0 or (not remembered and ParkedLeft(action, entries, moved) ~= nil)
     return { action = action, mode = mode, bankType = bankType, phases = phases, before = before, room = room,
         bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining,
-        misplaced = misplaced }
+        misplaced = misplaced, toBank = toBank, toBags = toBags }
 end
 
 -- what Pack Bags (or the sell run) would move now, without moving anything (owner, 0.1.250: Bank
@@ -751,10 +753,11 @@ function ns.PackMoveCounts()
     local mode = ns.LoadoutMode()
     local atBank = ns.BankOpen()
     local function Count(action, loadout)
-        local n
+        local n, split
         if atBank then
             local plan = ns.PackPlan(action, loadout)
             n = plan and plan.misplaced or nil
+            split = plan and { toBank = plan.toBank, toBags = plan.toBags } or nil
         else
             -- (the same plan from the bank as you last saw it; parked stacks are not known then, so Selling can read a little low)
             local character = Enum and Enum.BankType and Enum.BankType.Character
@@ -763,13 +766,16 @@ function ns.PackMoveCounts()
                 ok, plan = pcall(PlanRound, action, loadout, character, true)
             end
             n = ok and plan and plan.misplaced or nil
+            split = ok and plan and { toBank = plan.toBank, toBags = plan.toBags } or nil
         end
         if n then any = true end
-        return n
+        return n, split
     end
-    for _, l in ipairs(ns.LOADOUTS) do counts[l.key] = Count("pack", l.key) end
-    counts.sell = Count("sell", mode)
-    counts.mail = Count("mail", mode)
+    -- (owner, 2026-12-19: the tooltip says how many go each way) counts.split[key] = { toBank, toBags }
+    counts.split = {}
+    for _, l in ipairs(ns.LOADOUTS) do counts[l.key], counts.split[l.key] = Count("pack", l.key) end
+    counts.sell, counts.split.sell = Count("sell", mode)
+    counts.mail, counts.split.mail = Count("mail", mode)
     if not any then return nil end
     counts.away = not atBank
     return counts
