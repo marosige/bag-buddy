@@ -415,9 +415,21 @@ end
 -- the first lists, once per character (a list you delete does not come back by itself); not for a
 -- name that is no character of yours
 local function Seed(s, key)
-    if s.defaults then return end
     if not (key == ns.CharKey() or (ns.db.chars and ns.db.chars[key])) then return end
-    s.defaults = 1
+    if s.defaults == 1 then
+        -- (owner, 2026-12-19) the Camp list came later: a character that started without it gets it once, first
+        s.defaults = 2
+        for _, def in ipairs(ns.DEFAULT_PACKAGES) do
+            if def.id == "camp" and not HasDefault(s, def) then
+                local made = MakeDefault(s, key, def)
+                table.remove(s.list)
+                table.insert(s.list, 1, made)
+            end
+        end
+        return
+    end
+    if s.defaults then return end
+    s.defaults = 2
     for _, def in ipairs(ns.DEFAULT_PACKAGES) do
         if not HasDefault(s, def) then MakeDefault(s, key, def) end
     end
