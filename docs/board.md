@@ -26,117 +26,91 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-Nothing is in development. The owner picks the next backlog topic.
+Nothing is in development. Next (owner, 2026-12-19): backlog topic 1, filters as the only model,
+design first.
 
 ## Backlog
 
-Grouped by what has to be worked on (owner, 2026-12-19). The order of the groups is a first guess; the
-owner decides what comes next. "Decision:" marks what the owner has to say before work can start.
+Reorganised by the owner (2026-12-19): one big first topic (filters as the only sorting and rules model);
+the old groups wait for it or fold into it. "Decision:" marks what the owner has to say before work starts.
 
-### 1. Packing engine
-Pack Bags, Selling, Sending and the sort: the logic itself.
-- **Pack logic rework.** It must work with full bags, a full bank and everything full at once: no stop, no
-  wrong number, a clear note about what stays. Known: a 68/68 bank stopped a Dungeons pack with "26 items
-  still need moving"; vendor items now never go into the bank by plan and fill the bags from the back. The
-  same case should be checked for every option, also away from the bank.
-- **Selling parks an item although bag room was left (open question).** Selling puts the least important
-  carried item into the bank when its count of stacks to take out is larger than the empty slots, but the
-  stacks can merge with partial stacks in the bags and special bags' empty slots may not take an item.
-  Needs a `/bab debug` right before and right after a Selling at the bank to see the numbers.
-- **Counts that look wrong (unconfirmed).** After a Crafting pack and one herb put back into the bank the
-  count said 2 where one move back is enough (a swap pair counted as two? a stale count?); a pack's "Move
-  items" read 2/2 and then 3/3 (the plan grows between rounds). Needs a run with `/bab debug` after.
-- **Sort mark gaps.** A move with the other bank than the pack's, stacks reordered by hand (owner
-  question: is a hand-reordered stack a mess?), a changed Carry list or rule clearing the mark, Selling
-  staying marked after everything is sold, a lasting "already right" mark on an option.
+### 1. Filters as the only model (the big first topic, design first)
+Owner's idea: today two logics sort the bags (an order of items, and the addon deciding each item's
+category, overridden by filters). Make the filters the single source of truth.
+- **One model.** A few understandable default filters (not many: too many overwhelm the player), all
+  visible in the filter view, editable and deletable. With zero filters, and every place emptied, the game
+  behaves as without Bag Buddy: icons and the bank are there, nothing is moved or fixed automatically.
+- **The order of the filters is the sort order**, changed in the filter view (e.g. Hearthstone always at the
+  top: put it in the top filter). Items can be moved inside a filter too (health potions, then mana
+  potions), and filters among themselves. The separate category order (`db.groupOrder`) folds into this.
+- **Item facts first.** What the addon knows of an item must be reworked: stop guessing, use only what the
+  game gives. Think through every kind of item, its categories and how they are filtered, including
+  level and gear relative to the player: a chest vs a leather chest; low-gear, low-level, high-level and
+  own-level leather chest; all covered together, cleverly.
+- **The filter UI is redesigned.** Today every category waits with a big drop icon, which makes the lists
+  far too long. A better UX is left to the AI to design; the owner tests and refines.
+- **Folds in** (old group 2, packages, lists and rules): lists creating and working, how a deleted default
+  package returns, the open package decisions (Camp, profession and gathering packages, quantity of one
+  item, category-vs-Carry-slot precedence, free bag space), the MVP package rules not built, gear rules
+  and filters. Decisions are made again under the new model, not before it.
+- **Next step:** a design (docs) first, then the development, then the owner's test.
 
-### 2. Packages, lists and rules
-What the Carry / Bank / Keep / Send / Sell lists hold and how they are made.
-- **Lists: creating and working.** Go through how lists are made and how they work, and in that decide how
-  a deleted default package comes back (where the control lives, one by one or all, who may). The
-  "Re-add default packages" button is hidden for now (`READD_VISIBLE` in `PocketTab.lua`; the menu and
-  `ns.AddDefaultPackages` stay built).
-- **Decision: packages still open.** (a) Camp package (Hearthstone + camping bag): Judge carries them in
-  every loadout, a Carry list not lit in Crafting would bank them; light Crafting too, or take the
-  Hearthstone out of Crafting? (b) profession and gathering packages (contents to check); (c) quantity of
-  one item (camping chair 1 slot; only categories have numbers now); (d) a Bank / Keep / Send / Sell list
-  that names a category decides before a Carry slot: keep or let the slot win? (e) free bag space and
-  which package fits.
-- **MVP package rules not built.** Send gets one recipient per list; one item type goes to one recipient;
-  smaller bags collected for alts only if worse than the smallest worn bag, unknown size is flagged; a
-  pre-made list for a not-yet-existing alt is offered to a new character with the same name; a
-  player-started "take out this package" button (not for Keep, not away from the bank, never partial,
-  shows the space needed); equal-detail exclusive conflicts are flagged when the rule is made; when Carry
-  lists do not fit, Pack Bags asks which packages to take (default: the most slots filled, then the
-  Hearthstone / camp combination, then more whole packages); a recipe picker for Crafting when space is
-  short (valid for that pack only, asks to open the profession window when recipe data is missing).
-- **Gear rules and filters.** The owner will go through them and raise what is wrong (nothing is decided
-  by material, stats or item level; level and skill requirements and complete class restrictions only).
+### 2. Companion windows, one by one (after 1)
+Go through each little helper window with the owner: auction house, vendor, trade, mail.
+- **Rule (owner, 2026-12-19):** the game's own windows at vendor, auction house, trade and mailbox are not
+  changed. Only the bag and the bank (our own look, the addon is built on them) are the exception;
+  everything else is a separate window beside the game's.
+- **Known to fix:** our `BagBuddySellButton` overrides the game's Sell All Junk at the vendor
+  (`Merchant.lua`; the game's button gets alpha 0 and no mouse). It must go to the companion. Check the
+  same for the other three windows (auction "Scan Prices" button, mail, trade).
 
-### 3. The widget
-The to-do beside the bag bar. Texts are reviewed once, just before the release (see 8).
-- **State logic.** The bank step is ticked only after a full pack for selling; a half pack or leaving the
-  bank early is not "done"; a started run keeps its state. Loot from quests or dungeons is not a mess. No
-  forced selling run without a real space shortage; in a dungeon or raid no vendor suggestion, instead the
-  space low-value junk would free, opening the throw-away list. Threshold by research, not by guess.
-- **One city run (design).** In place of separate Pack for Selling / Sending / throw away: a shared city
-  run, one unpack from the bank, the player picks all or some tasks, state kept like a quest log. A fresh
-  scan before auctioning; a "later is better" hint with the expected gold difference only from real,
-  sufficient price history; the player may sell now. Sending may be postponed. Do not remove the existing
-  separate actions on "might be superfluous". Auction sell has no action yet (undecided).
-- **W1. Wording.** The few-slots line says "Go and sell: few free slots"; it should say "Vendor sell: few
-  free slots".
-- **W2. Colour by urgency.** The few-slots line is lemon yellow when no vendor is near (e.g. the minimap
-  says Mulgore), orange-yellow when a vendor is here (a city, a camp or village with a vendor such as Camp
-  Taurajo or the Crossroads). Many to-do lines are yellow (throw away, game-setting requests, clickable
-  actions, this one): go through all the to-do colours and colour them by importance.
-- **W3. Alignment.** The line in the bar sits vertically centred; the owner wants it at the top (confirm
-  the exact wording when it is worked on).
-- **W4. No growing on mouseover when it all fits.** If the list holds no more than the bar already shows,
-  the mouse over the bar must not grow it. Clicking still keeps it open and movable; a pinned list opens
-  at its own place.
+### 3. Packing engine (bugs stay valid, the rest waits for 1)
+- **Selling parks an item although bag room was left (open question).** Needs a `/bab debug` right before
+  and right after a Selling at the bank.
+- **Counts that look wrong (unconfirmed).** A swap pair counted as two, a "Move items" 2/2 then 3/3. Needs
+  a run with `/bab debug` after.
+- **Pack logic rework.** Full bags, full bank, everything full: no stop, no wrong number, a clear note of
+  what stays (a 68/68 bank stopped a Dungeons pack). Every option, also away from the bank. Built on the
+  new model.
+- **Sort mark gaps.** Other bank's moves, hand-reordered stacks (is that a mess?), a changed list or rule
+  clearing the mark, Selling staying marked after everything is sold, a lasting "already right" mark.
 
-### 4. Bank Buddy window
-- **Decision: free row and junk threshold.** `Free: n / m` level with the bank's `Cost` line; the real Free
-  stays large on the right, to its left smaller framed numbers without totals: the most free slots a
-  correct pack gives (Bag Buddy icon), after vendor sales (vendor icon), after throwing away worthless
-  junk. A junk threshold setting as a share of the player's money (like the auction one; example 0.05%);
-  default and limit open. Never auto-delete. Earlier layout requests conflict: clear them first.
-- **Decision: opening the two windows.** The normal opening logic of Bag Buddy and Bank Buddy is still to
-  be talked through. Possible bug, unverified: "Interface action failed" in combat at the bank with the
-  Bank Buddy button or Shift-B.
-- **Decision: bag and bank bar, left end.** The default WoW bag icon always there, not movable. The owner
-  does not remember the exact idea; do not guess.
-- **Filter detail view in the rustic look.** The filter view's header and details (the open kind's lists,
-  rows, hover) get the same leather / aged-gold look as the pack screen's flags.
-- **Layout and pages, later.** The filters above the pack box will need more room, so the layout may be
-  reworked (the pack options are the addon's main step: keep them prominent). The bank's pages will be
-  arranged around the pack view; for now a pager shows only when there is more than one page.
+### 4. The widget (after 1)
+- **State logic.** Bank step ticked only after a full pack for selling; a started run keeps its state; loot
+  is not a mess; no forced selling run without a real shortage; in a dungeon or raid no vendor suggestion
+  (the throw-away list instead); thresholds by research.
+- **One city run (design).** A shared city run, one unpack, the player picks tasks, state like a quest log;
+  fresh scan before auctioning; "later is better" hint only from real price history; Sending may wait.
+  Auction sell has no action yet (undecided).
+- **W1** wording "Vendor sell: few free slots". **W2** colours by urgency (lemon yellow without a vendor
+  near, orange-yellow with one; go through all to-do colours). **W3** line at the top of the bar, not
+  centred (confirm wording). **W4** no growing on mouseover when everything already fits.
 
-### 5. Bag icons
-- **Automatic "Your bags" icon.** By default the best / largest equipped bag, refreshed on change, the
-  bank's from the bank bags, independent of each other; right click on the bar picks a bag, first entry
-  is "automatic" (shows what it would pick), `Reset to best` after a custom pick. Ranking only by facts the
-  game gives (no made-up item level). Open: the icon of a character with no bag yet, and the old icon
-  choices not carrying over.
-- **Own icons' look.** Too light and cartoonish next to the game's bar; darker, matching the game's icons,
-  keep the eyes and the recognisable design.
+### 5. Bank Buddy window (after 1)
+- **Decision: free row and junk threshold** (`Free: n / m`, smaller framed numbers: best pack, after
+  vendor, after worthless junk; junk threshold as a share of money; never auto-delete; clear conflicting
+  earlier layout requests first).
+- **Decision: opening the two windows** (and a possible "Interface action failed" in combat at the bank).
+- **Decision: bag and bank bar, left end** (default WoW bag icon, not movable; do not guess).
+- **Filter detail view in the rustic look** (folds into the filter UI of topic 1).
+- **Layout and pages, later.**
 
-### 6. Auction scan
-- **A scan stands long at single percents between 50% and 80%.** A scan takes over 2 minutes; why it
-  stands long (reading versus pricing stage) is not looked into.
+### 6. Bag icons
+- **Automatic "Your bags" icon** (best or largest bag, "automatic" and `Reset to best`, facts from the game
+  only; open: a character with no bag, old choices).
+- **Own icons' look:** darker, like the game's, keep the eyes.
 
-### 7. Safety and tooling
+### 7. Auction scan
+- **A scan stands long at single percents between 50% and 80%** (over 2 minutes; reading or pricing stage
+  not looked into).
+
+### 8. Safety and tooling
 - **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap.
-- **Debug export:** six gaps it lists itself (`coverage.notExported`); not complete.
-- **The shared AI base repository (`ai-project-seed`):** rules for focused backlog handling, the AFK / Mac
-  display rule and the Developer Options template were committed locally; its push failed with a 403
-  (access). The template waits for Bag Buddy's debug feature to settle. Not touched from here.
+- **Debug export:** six gaps it lists itself (`coverage.notExported`).
+- **`ai-project-seed`:** push failed with a 403; waits for the debug feature to settle; not touched here.
 
-### 8. Just before the release
-- **The widget's texts, a serious review.** Not earlier, many functions can still change. The checklist is
-  `docs/before-release.md` section 8: every line in a city, outside a town, in a small village, with every
-  use case.
+### 9. Just before the release
+- **The widget's texts, a serious review** (`docs/before-release.md` section 8).
 
 ## How to keep this board
 
