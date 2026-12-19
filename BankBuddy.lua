@@ -823,8 +823,15 @@ local function Picker()
         UpdateStatus(elapsed)
         if dirty and GetTime() - last > 1 and packArea:IsShown() then
             dirty, last = false, GetTime()
-            local counts = ns.PackMoveCounts and ns.PackMoveCounts()
-            for _, b in ipairs(loadouts) do b:SetCount(counts and counts[b.key], counts and counts.away) end
+            -- (owner, 2026-12-18: the numbers flickered and changed during a run) nothing is counted, nor cleared, while something runs
+            if ns.InventoryBusy and ns.InventoryBusy() then
+                dirty = true
+            else
+                local counts = ns.PackMoveCounts and ns.PackMoveCounts()
+                if counts then
+                    for _, b in ipairs(loadouts) do b:SetCount(counts[b.key], counts.away) end
+                end
+            end
         end
     end)
     frame.LayoutPack = LayoutPack

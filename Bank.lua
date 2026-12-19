@@ -298,17 +298,37 @@ end
 
 -- every item of the bags and of this bank, decided together (for a loadout: the current one unless asked),
 -- and the empty slots of both sides
-local function Read(bankType, mode)
+-- remembered (owner, 2026-12-18: the numbers on the pack options away from the bank were not the ones at it): the bank as you last
+-- saw it stands in for the open one, its stacks where they were and as many empty slots as it had, and everything else is
+-- read and decided exactly as at the bank, so the same plan comes out of it; read only, nothing is moved by it
+local function Read(bankType, mode, remembered)
     local entries, status = ns.DecisionEntries()
-    if not status[bankType] then error("the active bank could not be read completely") end
+    if remembered then
+        local mine = {}
+        for _, e in ipairs(entries) do
+            if e.decisionBankType == nil or e.decisionBankType == bankType then table.insert(mine, e) end
+        end
+        entries = mine
+    elseif not status[bankType] then
+        error("the active bank could not be read completely")
+    end
     local empty = { [false] = {}, [true] = {} }
     local total, bySlot = 0, {}
     for _, e in ipairs(entries) do
         if not e.decisionBankType or e.bankLive then bySlot[e.bag .. ":" .. e.slot] = e end
         e.inBank = e.decisionBankType ~= nil
         e.decisionOnly = e.inBank and (not e.bankLive or e.decisionBankType ~= bankType) or nil
+        if remembered then
+            e.decisionOnly = nil   -- (the remembered stacks stand in for slots)
+            if e.inBank then e.plain = true end
+        end
     end
-    for _, side in ipairs({ { false, ns.CarriedBags() }, { true, ns.BankBags(bankType) } }) do
+    local sides = { { false, ns.CarriedBags() }, { true, not remembered and ns.BankBags(bankType) or {} } }
+    if remembered then
+        local free = ns.BankFree and ns.BankFree()
+        for i = 1, free and free.free or 0 do table.insert(empty[true], { bag = -100, slot = i }) end
+    end
+    for _, side in ipairs(sides) do
         local bank, bags = side[1], side[2]
         for _, bag in ipairs(bags) do
             local size = C_Container.GetContainerNumSlots(bag)
@@ -348,7 +368,7 @@ local function Read(bankType, mode)
     for _, e in ipairs(entries) do
         e.discard = discard[e.itemID]
         local identity
-        if hasParked and e.inBank and not e.decisionOnly then
+        if hasParked and e.inBank and not e.decisionOnly and not remembered then
             identity = ns.SlotIdentity(e.bag, e.slot)
             if not identity then error("a bank item's identity could not be verified") end
         end
@@ -361,7 +381,7 @@ local function Read(bankType, mode)
             local held = ns.SlotIdentity(e.bag, e.slot)
             if type(held) == "table" and parked[held.guid] then e.parkedHeld = held.guid end
         end
-        e.active = (e.quest and not e.discard and ns.QuestInUse
+        e.active = (not (remembered and e.inBank) and e.quest and not e.discard and ns.QuestInUse
             and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
     end
     -- the warband bank takes only items that are not bound to you
@@ -372,7 +392,8 @@ local function Read(bankType, mode)
                     return C_Bank.IsItemAllowedInBankType(bankType,
                         ItemLocation:CreateFromBagAndSlot(e.bag, e.slot))
                 end)
-                e.refused = not ok or allowed ~= true
+                -- (away from the bank the game may not answer: that is not a refusal)
+                e.refused = (remembered and ok and allowed == false) or (not remembered and (not ok or allowed ~= true)) or nil
             else
                 e.refused = true
             end
@@ -621,8 +642,8 @@ end
 -- (the planning flips inBank); `moves` lists each move in order with the side it leaves
 local PLAN_READS = { "bag", "slot", "itemID", "count", "group", "place", "sellTo", "discard", "active", "parked",
     "plain", "refused", "decisionOnly", "inBank", "order" }
-local function PlanRound(action, mode, bankType)
-    local entries, empty, total = Read(bankType, mode)
+local function PlanRound(action, mode, bankType, remembered)
+    local entries, empty, total = Read(bankType, mode, remembered)
     local before = {}
     for i, e in ipairs(entries) do
         local row = {}
@@ -659,7 +680,7 @@ local function PlanRound(action, mode, bankType)
             e.inBank = not e.inBank
         end
     end
-    local remaining = Remaining(entries, action, mode) > 0 or ParkedLeft(action, entries, moved) ~= nil
+    local remaining = Remaining(entries, action, mode) > 0 or (not remembered and ParkedLeft(action, entries, moved) ~= nil)
     return { action = action, mode = mode, bankType = bankType, phases = phases, before = before, room = room,
         bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining }
 end
@@ -703,72 +724,6 @@ function ns.PackPlan(action, mode)
     return plan
 end
 
--- (owner, 2026-12-18: "in the bottom right number it shows how many slot moves a pack needs, from the bank into the bags or
--- from the bags into the bank, so it says how much a bank run matters, discreetly"; "also when it is not opened at the
--- bank: I know what is in the bank, and the number tells me whether a trip there is worth it") the moves of the first
--- round for one option, planned from the bank as you last saw it when none is open. Read only; nil when the bank was never
--- seen. Parked stacks (Selling's) are not known away from the bank, so the number can be a little low then
-local function AwayCount(action, mode)
-    local character = Enum and Enum.BankType and Enum.BankType.Character
-    local bankFree = ns.BankFree and ns.BankFree()
-    if character == nil or not bankFree or not (ns.db.bank and ns.db.bank[ns.CharKey()]) then return nil end
-    local all, entries = ns.DecisionEntries(), {}
-    for _, e in ipairs(all) do
-        -- (your own bank only: the warband bank is another pack)
-        if e.decisionBankType == nil or e.decisionBankType == character then table.insert(entries, e) end
-    end
-    for _, e in ipairs(entries) do
-        e.inBank = e.decisionBankType ~= nil
-        e.decisionOnly = nil   -- (the remembered stacks stand in for slots)
-        e.plain = true
-    end
-    ns.Decide(entries, ns.Context(mode))
-    local discard = ns.DiscardSet()
-    for _, e in ipairs(entries) do
-        e.discard = discard[e.itemID]
-        e.active = (not e.inBank and e.quest and not e.discard and ns.QuestInUse
-            and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
-    end
-    -- the empty slots of your plain bags, counted as a pack counts them (quivers, herb bags and the reagent bag take nothing here)
-    local used = {}
-    for _, e in ipairs(entries) do
-        if not e.inBank then used[e.bag .. ":" .. e.slot] = true end
-    end
-    local free, total = 0, 0
-    for _, bag in ipairs(ns.CarriedBags()) do
-        local size = C_Container.GetContainerNumSlots(bag) or 0
-        local _, family = C_Container.GetContainerNumFreeSlots(bag)
-        if size > 0 and (family or 0) == 0 and bag <= (NUM_BAG_SLOTS or 4) then
-            total = total + size
-            for slot = 1, size do
-                if not used[bag .. ":" .. slot] then free = free + 1 end
-            end
-        end
-    end
-    local room = { bags = free, bank = bankFree.free, keepFree = math.ceil(total * ns.FreePercent(mode) / 100) }
-    local phases = PHASES[action]
-    local moved, count = {}, 0
-    for _, pair in ipairs(ns.PlanSwaps(action, entries, mode, room.bags - room.keepFree)) do
-        for _, e in ipairs(pair) do
-            moved[e] = true
-            count = count + 1
-            e.inBank = not e.inBank
-        end
-    end
-    local toBank = 0
-    for _, e in ipairs(ns.PlanPack(phases[1], entries, room, mode)) do
-        moved[e] = true
-        count = count + 1
-        toBank = toBank + (e.inBank and -1 or 1)
-        e.inBank = not e.inBank
-    end
-    local after = { bags = room.bags + toBank, bank = room.bank - toBank, keepFree = room.keepFree }
-    for _, e in ipairs(ns.PlanPack(phases[2], entries, after, mode)) do
-        if not moved[e] then count = count + 1 end
-    end
-    return count
-end
-
 -- { quest = n, raid = n, craft = n, sell = n, mail = n }; nil while something runs, or when it cannot be told
 function ns.PackMoveCounts()
     if run then return nil end
@@ -781,8 +736,13 @@ function ns.PackMoveCounts()
             local plan = ns.PackPlan(action, loadout)
             n = plan and #plan.moves or nil
         else
-            local ok, got = pcall(AwayCount, action, loadout)
-            n = ok and got or nil
+            -- (the same plan from the bank as you last saw it; parked stacks are not known then, so Selling can read a little low)
+            local character = Enum and Enum.BankType and Enum.BankType.Character
+            local ok, plan = false, nil
+            if character ~= nil and ns.db.bank and ns.db.bank[ns.CharKey()] then
+                ok, plan = pcall(PlanRound, action, loadout, character, true)
+            end
+            n = ok and plan and #plan.moves or nil
         end
         if n then any = true end
         return n
