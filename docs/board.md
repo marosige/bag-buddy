@@ -26,20 +26,19 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Bag groups: the lists decide the order of the bags** (owner, 2026-12-19; branch `feat/bag-groups`, from
-the tabbed lists on `main`). The owner's idea: the lists you already have are the rules. A Carry list is a
-group of the bags, the lists are in an order, and what is added to a list keeps the order it was added
-in; both together are the sort order of the bags (Camp, Supplies and Dungeon supplies are the default
-lists: the Hearthstone and camp things first, then food, drink, bandages and potions). Every Carry list is
-lit for Questing, Dungeons & Raids or Crafting. What no list names sorts as before (Bag Buddy's category
-order, items by the game's own order). Built: the order (`ns.PocketEntries`, `ns.MovePocketEntry`,
-`ns.MovePocket`), the Camp default list, the sort reading it, up and down arrows on lists and rows. Not
-verified in game. The old single filter list is parked on `feat/filters`, not used.
-Bank and Sell are one plain list each (no header, no "+"). The Keep tab is gone (owner, 2026-12-19): Clean Up's
-Keep button asks "In your bags" / "In the bank" and puts the item on the Other list of that kind (Carry's lit in
-every loadout); anything on a list is never sold or thrown away. Rows can be dragged within a Carry list to
-reorder (also the slot rows). A new Send list asks whom first (your characters, friends, any name) and is named
-after them; "I'll decide later" asks for a list name instead; Send has no order arrows, drag order or drop strip: a "Send to someone new..." button, and each list a "Goes to" row with a Choose who / Change button. Not verified in game. Open: whether the unlisted items should follow the game's own sort.
+**Dumb MVP: the lists are the rules** (owner, 2026-12-19; branch `feat/bag-groups`, from `main`). "A dumb MVP, and
+build the filter logic from there": nothing built in that the player cannot see on a list.
+- **Carry** lists (several, in an order; Questing / Dungeons & Raids / Crafting lit): the order of the lists and of what
+  is on them is the order of the bags. Default lists: Camp (Hearthstone, camp things, gathering tools), Supplies,
+  Dungeon supplies. Slot amounts as before. Fold, up/down arrows (left), drag a row to reorder.
+- **Bank**, **Sell**: one plain list each, big drop area, no header. **Send**: a list per person (button
+  "Send to someone new...", "Choose who"), no order, no drop strip.
+- **Keep** is gone: Clean Up's Keep asks "In your bags" / "In the bank" and puts the item on the Other list.
+  Anything on a list is never sold or thrown away. What the addon would sell on its own is the Sell side.
+- The Hearthstone, camp things and gathering tools are no longer carried by a built-in rule (only the Camp list).
+- Category order window gone. What is on no list sorts in a fixed order (Bag Buddy's category order).
+Not verified in game: all of it. The old single filter list is parked on `feat/filters`, not used.
+After the MVP (backlog, one at a time): the game's own sort for the unlisted, conditions-based categories, gear rules.
 
 ## Backlog
 

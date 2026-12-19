@@ -659,12 +659,12 @@ end
 local function Tool(e, ctx)
     local f = e.f
     if f.classID == 2 and f.subClassID == 20 then
-        if ctx.profs[PROF.FISHING] then return "gathering", "bags", "A fishing pole, and you fish." end
+        if ctx.profs[PROF.FISHING] then return "gathering", "stay", "A fishing pole, and you fish: your Camp list carries it." end
         return "gathering", "sell", "A fishing pole, and you don't fish."
     end
     local prof = GATHERING[e.itemID]
     if prof then
-        if ctx.profs[prof] then return "gathering", "bags", ProfName(ctx, prof) .. " needs it." end
+        if ctx.profs[prof] then return "gathering", "stay", ProfName(ctx, prof) .. " needs it: your Camp list carries it." end
         return "gathering", "sell", "A tool for " .. ProfName(ctx, prof) .. ", which you don't have."
     end
     prof = CRAFTING_TOOLS[e.itemID]
@@ -798,7 +798,7 @@ end)
 function ns.Judge(e, ctx)
     local f = e.f
     local id, class, sub = e.itemID, f.classID, f.subClassID
-    if id == HEARTHSTONE then return "hearthstone", "bags", "Takes you home." end
+    if id == HEARTHSTONE then return "hearthstone", "stay", "Takes you home: your Camp list carries it." end
     -- (some sealed crates are quest items: the crate's own words, never a quest item to throw away)
     local waylaid = WAYLAID[id]
     if waylaid == "label" then return "waylaid", "stay", "Read its label: it says which materials it takes." end
@@ -829,8 +829,7 @@ function ns.Judge(e, ctx)
         local need, name = SkillLine(ctx, e)
         if need == "missing" then return "camping", "sell", "Needs " .. name .. ", which you don't have." end
         if need == "low" then return "camping", "bank", "Needs more " .. name .. " skill." end
-        if CAMP_KEEP[id] then return "camping", "bags", "For your camp." end
-        return "camping", "amount"
+        return "camping", "stay", "For your camp: your Camp list carries it."
     end
     if CLASS_ITEMS[id] or class == 6 or class == 11 then
         local classes = CLASS_ITEMS[id] or "HUNTER"

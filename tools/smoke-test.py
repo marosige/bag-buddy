@@ -627,7 +627,7 @@ def main():
     def one(c, **kw):
         return decide(c, item(**kw))[0]
 
-    assert one(ctx(), itemID=6948, cls=15) == ("hearthstone", "bags")
+    assert one(ctx(), itemID=6948, cls=15) == ("hearthstone", "stay"), "only your Camp list carries it"
     e = item(quality=0, cls=15, price=5)
     assert decide(ctx(), e)[0] == ("junk", "sell") and e.sellTo == "vendor"
     assert one(ctx(), quest=True, cls=12) == ("quest", "stay")
@@ -815,9 +815,9 @@ def main():
     assert one(ctx("HUNTER"), cls=6, sub=2)[1] == "bags" and one(ctx("MAGE"), cls=6, sub=2)[1] == "sell"
     # gathering tools: always carried with the profession
     assert one(ctx(), itemID=2901, cls=2, sub=14) == ("gathering", "sell")
-    assert one(ctx(profs=["Mining"]), itemID=2901, cls=2, sub=14) == ("gathering", "bags")
-    assert one(ctx(profs=["Skinning"]), itemID=7005, cls=2, sub=15) == ("gathering", "bags")
-    assert one(ctx(profs=["Fishing"]), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("gathering", "bags")
+    assert one(ctx(profs=["Mining"]), itemID=2901, cls=2, sub=14) == ("gathering", "stay")
+    assert one(ctx(profs=["Skinning"]), itemID=7005, cls=2, sub=15) == ("gathering", "stay")
+    assert one(ctx(profs=["Fishing"]), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("gathering", "stay")
     assert one(ctx(), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("gathering", "sell")
     # crafting tools: in the bank, in the bags only in the Crafting loadout; Flint and Tinder is one (Cooking)
     assert one(ctx(profs=["Enchanting"]), itemID=6218, cls=7, sub=11) == ("crafting", "bank")
@@ -830,8 +830,8 @@ def main():
     assert one(ctx(mode="craft"), itemID=2589, cls=7, sub=5) == ("cloth", "sell")
     # ... and nothing else: no Hearthstone, camp, food or gathering tools
     crafting = lambda **kw: one(ctx(profs=["Mining", "Cooking"], mode="craft"), **kw)[1]
-    assert crafting(itemID=6948, cls=15) == "bags" and crafting(itemID=211527, cls=15) == "bank", "the Hearthstone stays"
-    assert crafting(itemID=279981, cls=0, sub=8) == "bank" and crafting(itemID=2901, cls=2, sub=14) == "bank"
+    assert crafting(itemID=6948, cls=15) == "stay" and crafting(itemID=211527, cls=15) == "stay", "only the Camp list carries them"
+    assert crafting(itemID=279981, cls=0, sub=8) == "stay" and crafting(itemID=2901, cls=2, sub=14) == "stay"
     assert crafting(cls=0, sub=5, req=25) == "bank"
     # Armor material, stats and item-level differences do not decide whether to sell gear.
     chest = dict(cls=4, loc="INVTYPE_CHEST", ilvl=30)
@@ -877,8 +877,8 @@ def main():
     # camping: needs the profession of the camp object
     assert one(ctx(), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "sell")
     assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "bank")
-    assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, count=1) == ("camping", "bags")
-    assert one(ctx(), itemID=211527, cls=15) == ("camping", "bags")
+    assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, count=1) == ("camping", "stay")
+    assert one(ctx(), itemID=211527, cls=15) == ("camping", "stay")
     print("ok: rules for classes, professions and levels")
 
     # pockets: a Coffer keeps an item where it is, never sold
