@@ -753,7 +753,7 @@ when the owner approves it in the game (and the topic is merged, if it was on a 
   which is not in the source I can read, so I did not guess; (c) talents, buffs and forms that change a
   stat by a percentage are not counted, as before. Not verified in game: all of it, above all the
   numbers against the sheet and the end line's wording.
-- **AFK 11 - the debug export's coverage: the moving, selling, gear, letter and price calculations
+- **AFK 11 (owner 2026-12-19: too much manual work; Claude reads the export file itself, the owner only exports once at the bank and once at a vendor) - the debug export's coverage: the moving, selling, gear, letter and price calculations
   (0.1.410, on `main`; waiting for your test).** `/reload`, nothing else needed. Your words (the AFK
   request): close the export's coverage need, audit it again from the real code, add the inputs, outputs
   and decisions so each calculation can be repeated and checked, keep it started by you and local, and
