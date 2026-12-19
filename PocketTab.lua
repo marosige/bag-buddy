@@ -1252,7 +1252,7 @@ local function KindRow(window, entry)
     else
         row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     end
-    row.name:SetText(entry.title or ns.PocketKindText(entry.key, entry.plural))
+    row.name:SetText(entry.title or entry.plural or ns.POCKET_KIND[entry.key].label)   -- (plain: the game's gold, not the kind's colour)
     local tc = entry.text   -- (the kinds' words are the game's gold: no colour of their own)
     if tc then row.name:SetTextColor(tc[1], tc[2], tc[3]) end
     row.count = ns.UI.Text(row, "GameFontDisableSmall")
@@ -1482,7 +1482,7 @@ Refresh = function(window)
     local k = ns.POCKET_KIND[kind]
 
     local frames = {}
-    SetIntro(window, kind, ns.PocketKindText(kind, k.plural), k.about)
+    SetIntro(window, kind, k.plural or k.label, k.about)
     Card(window, k.color)
     table.insert(frames, window.intro)
 

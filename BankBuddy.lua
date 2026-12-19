@@ -779,7 +779,7 @@ local function PackGroup(row)
         }
         packArea.group = g
         local body, trim = ns.FLAG_BODY, ns.FLAG_TRIM
-        ns.FlagBand(g.fill, body, 0.7)   -- (owner, 2026-12-18: clear on the left to the tab, the whole height; dark leather, not a colour)
+        ns.FlagBand(g.fill, ns.PACK_COLOR, 0.32)   -- (owner, 2026-12-18: clear on the left to the tab, the whole height; dark leather, not a colour)
         ns.FlagBand(g.foot, trim, 0.8)
         g.edge:SetWidth(1)
         g.edge:SetColorTexture(trim[1], trim[2], trim[3], 0.7)
