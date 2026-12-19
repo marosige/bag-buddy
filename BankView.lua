@@ -222,16 +222,12 @@ local function Slot(i)
     b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.frame:SetAllPoints()
     -- the game's blue light for the bag the mouse is on (what its item buttons' BagIndicator draws)
-    -- the game's own light (BankFrameTemplates / ContainerFrame: BagIndicator = atlas ItemSlotState_Focused,
-    -- all points of the slot: the blue background and its border in one); the old picture where the client lacks it
+    -- the game's own light, made as the bank's item button makes it (BankFrameTemplates.xml: BagIndicator =
+    -- Interface\\Store\\store-item-highlight, one CENTER point, no size: the picture's own, blue with its border;
+    -- the atlas ItemSlotState_Focused is the bag window's and is yellow here)
     b.glow = b:CreateTexture(nil, "OVERLAY", nil, -1)
-    if ns.SetAtlas(b.glow, "ItemSlotState_Focused") then
-        b.glow:SetAllPoints()
-    else
-        b.glow:SetTexture("Interface\\Store\\store-item-highlight")
-        b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -5, 5)
-        b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 5, -5)
-    end
+    b.glow:SetTexture("Interface\\Store\\store-item-highlight")
+    b.glow:SetPoint("CENTER")
     b.glow:Hide()
     b.glowEdge = {}
     b.count:SetFontObject("NumberFontNormal")
