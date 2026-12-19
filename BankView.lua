@@ -38,6 +38,8 @@ local function Place(hub)
     if w.pockets then
         w.pockets:SetShown(not hub)
         for _, tab in ipairs(w.pockets.tabs or {}) do tab:SetShown(not hub) end
+        -- (the Packing tab is not among the kinds' tabs: left shown it lay over Bank Buddy's own and took its clicks)
+        if w.pockets.packTab then w.pockets.packTab:SetShown(not hub) end
     end
     local pad = ns.BANK_BUDDY_PAD or 14
     w.character:ClearAllPoints()

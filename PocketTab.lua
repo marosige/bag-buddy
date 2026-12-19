@@ -1717,6 +1717,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
     end
     f:HookScript("OnHide", function() TabsShown(false) end)
     f:HookScript("OnShow", function() TabsShown(true) end)
+    if not f:IsShown() then TabsShown(false) end
     f.intro = Intro(f.content)
     -- the eye: show which of your items are in this kind's pockets (a border in its colour)
     local eye = CreateFrame("Button", nil, f.intro)
