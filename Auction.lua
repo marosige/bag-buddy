@@ -435,6 +435,7 @@ local function Finish(message)
     scan = nil
     if s and not s.check then
         ns.ForgetFacts()
+        ns.MarkDirty()
         ns.Fire("placesChanged")
     end
     if s and s.check and message then message = (message:gsub("^auction house scan stopped", "auction house check stopped")) end
