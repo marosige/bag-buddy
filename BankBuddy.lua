@@ -763,6 +763,7 @@ local function Box()
     end
 end
 
+-- (the fill is as strong as the flag's own ribbon so the flag runs on into it)
 -- (owner, 2026-12-18: "the pictures a part of the pack flag: it must be clear that this does not open a tab, it is down here
 -- under the flag, and it is that tab") the flag and its options as one block: a faint violet that grows towards the Packing
 -- tab behind both, the tab's side running down in a line to a foot line, so the flag reads as the block's head
@@ -784,14 +785,14 @@ local function PackGroup(row)
                 tex:SetColorTexture(c[1], c[2], c[3], a / 2)
             end
         end
-        Band(g.fill, 0.1)
+        Band(g.fill, 0.3)   -- (owner, 2026-12-18: as strong as the flag's own, clear on the left to the tab, the whole height)
         Band(g.foot, 0.9)
         g.edge:SetWidth(1)
         g.edge:SetColorTexture(c[1], c[2], c[3], 0.7)
         g.foot:SetHeight(1)
     end
     g.fill:ClearAllPoints()
-    g.fill:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
+    g.fill:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 4)
     g.fill:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
     -- (the flag's own lower line is its edge; the block hangs from it)
     g.edge:ClearAllPoints()
