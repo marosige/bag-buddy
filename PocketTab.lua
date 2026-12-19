@@ -8,7 +8,7 @@ loadouts, one drop area and its contents.
 local ADDON, ns = ...
 
 local panels = {}   -- every place that shows the pockets (Bank Buddy's right side)
-local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 30, 26, 46
+local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 30, 26, 26   -- (owner, 2026-12-19: the drop area is one slim strip)
 
 local function CountItems(owner)
     local counts = {}
@@ -586,30 +586,30 @@ end
 -- One drop area for an item or an existing category.
 local function Slot(parent, title, sub)
     local b = CreateFrame("Button", nil, parent)
-    b:SetHeight(36)
+    b:SetHeight(20)
     b:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
     b.bg:SetColorTexture(0, 0, 0, 0.5)
     local one = b:CreateTexture(nil, "ARTWORK", nil, 1)
-    one:SetSize(28, 28)
-    one:SetPoint("LEFT", 4, 0)
+    one:SetSize(16, 16)
+    one:SetPoint("LEFT", 3, 0)
     one:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
     one:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     one:SetAlpha(0.55)
     b.border = b:CreateTexture(nil, "OVERLAY")
-    b.border:SetSize(40, 40)
-    b.border:SetPoint("LEFT", -2, 0)
+    b.border:SetSize(22, 22)
+    b.border:SetPoint("LEFT", 0, 0)
     b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
     b:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
     b.title = ns.UI.Text(b, "GameFontHighlight")
-    b.title:SetPoint("TOPLEFT", b, "TOPLEFT", 46, -2)
-    b.title:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -2)
+    b.title:SetPoint("LEFT", b, "LEFT", 30, 0)
+    b.title:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    b.title:SetJustifyH("LEFT")
     b.title:SetText(title)
     b.sub = ns.UI.Text(b, "GameFontDisableSmall")
-    b.sub:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -3)
-    b.sub:SetPoint("TOPRIGHT", b.title, "BOTTOMRIGHT", 0, -3)
-    b.sub:SetText(sub)
+    b.sub:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+    b.sub:SetText("")   -- (the tooltip says the rest)
     -- the pocket's colour on the frame
     function b:Tint(c)
         self.border:SetVertexColor(c[1], c[2], c[3], 1)
@@ -633,7 +633,7 @@ local function Drop(parent, narrow)
     local f = CreateFrame("Frame", nil, parent)
     f.height = DROP_H
     f:SetHeight(f.height)
-    f.item = Slot(f, "Drop an item", "Choose an item or category")
+    f.item = Slot(f, "Drop an item here", "")
     f.item:SetPoint("LEFT", narrow and 8 or 28, 0)
     return f
 end
