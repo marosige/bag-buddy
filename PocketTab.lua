@@ -1623,7 +1623,7 @@ end
 -- look says which is open: owner, 0.1.247, no colour bar)
 local function SideTab(f, parent, entry)
     local kind = entry.key
-    local title = entry.home and entry.label or ns.PocketKindText(kind, entry.plural)
+    local title = entry.home and entry.label or entry.plural or ns.POCKET_KIND[kind].label   -- (plain: the tooltip's title in the game's gold)
     local ok, tab = pcall(CreateFrame, "Frame", nil, parent, "LargeSideTabButtonTemplate")
     if ok and tab and tab.Icon then
         -- (owner, 0.1.290: big looked bad) the picture small, on black; only the rim in the kind's
@@ -1645,14 +1645,16 @@ local function SideTab(f, parent, entry)
             black:SetPoint("BOTTOMRIGHT", -5, 5)
         end
         black:SetColorTexture(0, 0, 0, 0.9)
+        -- (owner, 2026-12-18: the rustic look: the rim and the glow in the kind's colour browned and softened, not the bright one)
         local c = (k and k.color) or entry.tint
+        c = c and ns.FlagAccent(c)
         if c and tab.Background then
             if tab.Background.SetDesaturated then tab.Background:SetDesaturated(true) end
-            tab.Background:SetVertexColor(math.min(1, c[1] * 1.15), math.min(1, c[2] * 1.15), math.min(1, c[3] * 1.15))
+            tab.Background:SetVertexColor(math.min(1, c[1] * 1.1), math.min(1, c[2] * 1.1), math.min(1, c[3] * 1.1))
         end
         for _, glow in ipairs(c and { tab.SelectedTexture, tab.TabGlow } or {}) do
             if glow.SetDesaturated then glow:SetDesaturated(true) end
-            glow:SetVertexColor(math.min(1, c[1] * 1.2), math.min(1, c[2] * 1.2), math.min(1, c[3] * 1.2))
+            glow:SetVertexColor(math.min(1, c[1] * 1.15), math.min(1, c[2] * 1.15), math.min(1, c[3] * 1.15))
         end
         tab:SetCustomOnMouseUpHandler(function(_, button)
             if button == "LeftButton" then
@@ -1685,7 +1687,7 @@ local function SideTab(f, parent, entry)
     tab.tooltipText = nil
     tab:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(title)
+        GameTooltip:SetText(title, 1, 0.82, 0)
         GameTooltip:AddLine(entry.about, 1, 1, 1, true)
         GameTooltip:Show()
     end)
