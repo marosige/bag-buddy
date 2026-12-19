@@ -85,10 +85,10 @@ local function PanelRequest(panel, p, anchor)
     end
 end
 
-local function ArrowButton(parent, way, point, rel, relPoint, x)
+local function ArrowButton(parent, way, point, rel, relPoint, x, y)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(14, 14)
-    b:SetPoint(point, rel, relPoint, x, 0)
+    b:SetPoint(point, rel, relPoint, x, y or 0)
     local name = way == "up" and "UI-ScrollBar-ScrollUpButton" or "UI-ScrollBar-ScrollDownButton"
     b:SetNormalTexture("Interface\\Buttons\\" .. name .. "-Up")
     b:SetPushedTexture("Interface\\Buttons\\" .. name .. "-Down")
@@ -113,8 +113,8 @@ local function Header(parent)
     h.rim:SetWidth(3)
     h.rim:SetColorTexture(1, 1, 1, 0.8)
     h.icon = h:CreateTexture(nil, "ARTWORK")
-    h.icon:SetSize(20, 20)
-    h.icon:SetPoint("TOPLEFT", 58, -7)
+    h.icon:SetSize(22, 22)
+    h.icon:SetPoint("TOPLEFT", 32, -5)
     h.name = ns.UI.Text(h, "GameFontNormal")
     h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
     h.owner = ns.UI.Text(h, "GameFontDisableSmall")
@@ -134,7 +134,7 @@ local function Header(parent)
     end)
     h.edit = CreateFrame("Button", nil, h)
     h.edit:SetSize(16, 16)
-    h.edit:SetPoint("TOPRIGHT", -8, -9)
+    h.edit:SetPoint("TOPRIGHT", -8, -8)
     h.edit:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
     h.edit:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
     h.edit:SetScript("OnClick", function()
@@ -149,7 +149,7 @@ local function Header(parent)
     -- the right edge only deletes
     h.fold = CreateFrame("Button", nil, h)
     h.fold:SetSize(16, 16)
-    h.fold:SetPoint("TOPLEFT", 8, -9)
+    h.fold:SetPoint("TOPLEFT", 10, -8)
     h.fold:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
     h.fold:SetScript("OnClick", function()
         local p = h.pocket
@@ -158,7 +158,8 @@ local function Header(parent)
     ns.UI.Tooltip(h.fold, function(tip)
         tip:SetText(h.pocket and h.pocket.collapsed and "Open the list" or "Fold the list")
     end)
-    h.up = ArrowButton(h, "up", "LEFT", h.fold, "RIGHT", 2)
+    -- (the second row: the arrows, then the drop strip)
+    h.up = ArrowButton(h, "up", "BOTTOMLEFT", h, "BOTTOMLEFT", 8, 9)
     h.down = ArrowButton(h, "down", "LEFT", h.up, "RIGHT", 0)
     h.up:SetScript("OnClick", function() if h.pocket then ns.MovePocket(h.pocket, -1) end end)
     h.down:SetScript("OnClick", function() if h.pocket then ns.MovePocket(h.pocket, 1) end end)
@@ -1629,13 +1630,30 @@ Refresh = function(window)
             local h = window.headers:Get(nh)
             h.pocket, h.panel = p, window
             ns.SetPocketIcon(h.icon, own)
+            h.rim:SetColorTexture(k.color[1], k.color[2], k.color[3], 0.9)
             h.mirror = mirror
+            -- (owner, 2026-12-19) two rows: the name and its controls, then the arrows and the drop strip; a
+            -- Carry list's, not Send's, not a mirror's, not a folded one's
+            local dropHere = not mirror and p.kind ~= "hoard" and not p.collapsed
+            if dropHere and not h.drop then
+                h.drop = Slot(h, "Drop an item here", "")
+                h.drop:ClearAllPoints()
+                h.drop:SetPoint("BOTTOMLEFT", 44, 7)
+                h.drop:SetPoint("BOTTOMRIGHT", -8, 7)
+            end
+            if h.drop then
+                h.drop:SetShown(dropHere)
+                h.drop:SetBig(false)
+                h.drop:Tint(k.color)
+            end
+            h.height = dropHere and 64 or 36
+            h:SetHeight(h.height)
             h.name:SetText(ns.PocketKindText(own, p.name))
             h.edit:SetShown(not p.fixed and not mirror)
         h.fold:SetNormalTexture(p.collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
         h.fold:SetPushedTexture(p.collapsed and "Interface\\Buttons\\UI-PlusButton-Down" or "Interface\\Buttons\\UI-MinusButton-Down")
-            h.up:SetShown(not p.fixed and not mirror)
-            h.down:SetShown(not p.fixed and not mirror)
+            h.up:SetShown(dropHere and not p.fixed and p.kind == "pouch")
+            h.down:SetShown(dropHere and not p.fixed and p.kind == "pouch")
             h.rename:EnableMouse(not p.fixed and not mirror)
             local always = ns.PocketAlways(p)
             local right = always and h.edit or h.loadouts[1]
