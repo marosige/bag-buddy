@@ -620,7 +620,7 @@ function ns.RefreshBankBuddyTop()
     -- (owner, 0.1.370) away from the bank only your bags can be sorted: the runs take items out of the bank
     local atBank = ns.BankOpen()
     local busy = ns.InventoryBusy()
-    local packed = ns.PackedNow and ns.PackedNow()
+    local packed = ns.PackedLast and ns.PackedLast()
     SetPackLook(atBank)
     for _, b in ipairs(loadouts) do
         local usable = atBank or not RUNS[b.key]
@@ -708,7 +708,7 @@ end
 -- (owner, 2026-12-18: "the arrow does not fit, a plain line only") a plain line between two nodes of a column: yellow when
 -- either end is the chosen one, grey else
 PaintLinks = function()
-    local packed = ns.PackedNow and ns.PackedNow()
+    local packed = ns.PackedLast and ns.PackedLast()
     for _, link in ipairs(packArea.links or {}) do
         local l = link.plan
         local lit = l and (l.from == packed or l.to == packed)

@@ -546,6 +546,15 @@ function ns.PackedNow()
     return ns.BankSignature(kept.type) == kept.sig and mode or nil
 end
 
+-- (owner, 2026-12-18: Crafting went grey when one herb was put back into the bank; it should stay the packed-for option, green,
+-- with the moves that put things right) the option Bank Buddy marks: the last pack that finished, whatever has been moved
+-- since. Whether it is in order (yellow) or has moves left (green) is told by the count, not by this
+function ns.PackedLast()
+    local mode = ns.PackedFor()
+    local kept = mode and ns.db.packedBank and ns.db.packedBank[ns.CharKey()]
+    return kept and kept.sig and mode or nil
+end
+
 local function Done()
     local action, bankType, out, back = run.action, run.bankType, run.out, run.back
     local mode, owner = run.mode, ns.CharKey()

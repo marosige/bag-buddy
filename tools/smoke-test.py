@@ -9957,23 +9957,23 @@ def main():
         local quest, sell = Rec({key = "quest"}), Rec({key = "sell"})
         function quest:Look(marked, usable, busy) self.marked, self.usable, self.busy = marked, usable, busy end
         function sell:Look(marked, usable, busy) self.marked, self.usable, self.busy = marked, usable, busy end
-        local oldMode, oldPacked = BB_NS.LoadoutMode, BB_NS.PackedNow
+        local oldMode, oldPacked = BB_NS.LoadoutMode, BB_NS.PackedLast
         BB_NS.LoadoutMode = function() return "sell" end
-        BB_NS.PackedNow = function() return "quest" end
+        BB_NS.PackedLast = function() return "quest" end
         debug.setupvalue(top, loadI, {quest, sell})
         fake.LayoutPack = nil
         BB_NS.RefreshBankBuddyTop()
         assert(quest.enabled and quest.usable and not sell.enabled and not sell.usable
             and quest.marked and not sell.marked, "away from the bank only the bags sort; the mark is the last pack, not the loadout in use")
-        BB_NS.PackedNow = function() return "sell" end
+        BB_NS.PackedLast = function() return "sell" end
         BB_NS.RefreshBankBuddyTop()
         assert(sell.marked and not sell.usable and not sell.enabled and not quest.marked,
             "packed for Selling and away from the bank: marked, though it cannot be clicked here")
-        BB_NS.PackedNow = function() return "quest" end
+        BB_NS.PackedLast = function() return "quest" end
         BB_NS.BankOpen = function() return true end
         BB_NS.RefreshBankBuddyTop()
         assert(sell.enabled and sell.usable and quest.enabled, "at the bank the runs too")
-        BB_NS.PackedNow = function() return nil end
+        BB_NS.PackedLast = function() return nil end
         BB_NS.RefreshBankBuddyTop()
         assert(not quest.marked and not sell.marked, "no pack that still holds: nothing is marked")
         local oldBusy = BB_NS.InventoryBusy
@@ -9981,7 +9981,7 @@ def main():
         BB_NS.RefreshBankBuddyTop()
         assert(not quest.enabled and not sell.enabled and quest.busy and sell.busy, "nothing can be clicked while a packing or a sort runs")
         BB_NS.InventoryBusy = oldBusy
-        BB_NS.PackedNow = oldPacked
+        BB_NS.PackedLast = oldPacked
         assert(BB_NS.HostBankBuddy(Rec(), 480) == nil and fake.parent == view, "an open bank hosts nothing new")
         BB_NS.BankOpen = function() return false end
         BB_NS.HostBankBuddy(nil)

@@ -192,3 +192,5 @@ Write down only; nothing started. They belong together with item 6 (widget state
   with its `before-release.md` entry.
 - The owner's approval in the game: remove the row here and its AFK entry there.
 - Update the active topic when it changes hands (end of session included).
+
+- **Investigate (owner, 2026-12-18, pack options):** after a Crafting pack and one herb put back into the bank the count said 2 where one move back is enough (a swap pair counted as two? a stale count?); and a pack's "Move items" read 2/2 and then 3/3 while it ran (the plan grows between rounds). Both unconfirmed; needs a run in the game with `/bab debug` after.
