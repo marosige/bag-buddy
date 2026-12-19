@@ -391,22 +391,30 @@ local function Option(l)
             GameTooltip:Show()
             return
         end
+        -- (owner, 2026-12-19: the grey is only for what moves; the mark is the title's second line, in the game's gold)
+        if self.marked then
+            GameTooltip:AddLine("Your bags were last packed for this.", 1, 0.82, 0, true)
+        end
         GameTooltip:AddLine((not atBank and RUNS[l.key] and "Only at the bank: it takes items out of the bank.")
             or (not atBank and ("Sorts your bags for " .. l.label .. ". Packing between your bags and the bank needs a banker."))
             or ns.PackTooltip(l.key), 1, 1, 1, true)
-        if self.marked then
-            GameTooltip:AddLine("Your bags were last packed for this.", 0.7, 0.7, 0.7, true)
-        end
         if type(self.moves) == "number" and self.moves > 0 then
-            -- (owner, 2026-12-19: "36 items to move", then how many each way: how critical a bank trip is)
-            GameTooltip:AddLine(string.format("%d items to move%s", self.moves,
-                self.movesAway and " (counted from the bank as you last saw it)" or ""), 0.7, 0.7, 0.7, true)
+            -- (owner, 2026-12-19: how many each way; the total only when both ways have some: one way says it all)
             local split = self.split
-            if split and split.toBags and split.toBags > 0 then
-                GameTooltip:AddLine(string.format("%d from the bank to your bags", split.toBags), 0.7, 0.7, 0.7, true)
+            local toBags = split and split.toBags or 0
+            local toBank = split and split.toBank or 0
+            local note = self.movesAway and " (counted from the bank as you last saw it)" or ""
+            if toBags > 0 and toBank > 0 then
+                GameTooltip:AddLine(string.format("%d items to move%s", self.moves, note), 0.7, 0.7, 0.7, true)
             end
-            if split and split.toBank and split.toBank > 0 then
-                GameTooltip:AddLine(string.format("%d from your bags to the bank", split.toBank), 0.7, 0.7, 0.7, true)
+            if toBags > 0 then
+                GameTooltip:AddLine(string.format("%d from the bank to your bags%s", toBags, toBank > 0 and "" or note), 0.7, 0.7, 0.7, true)
+            end
+            if toBank > 0 then
+                GameTooltip:AddLine(string.format("%d from your bags to the bank%s", toBank, toBags > 0 and "" or note), 0.7, 0.7, 0.7, true)
+            end
+            if toBags == 0 and toBank == 0 then
+                GameTooltip:AddLine(string.format("%d items to move%s", self.moves, note), 0.7, 0.7, 0.7, true)
             end
         end
         GameTooltip:Show()
