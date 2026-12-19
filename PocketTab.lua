@@ -400,7 +400,7 @@ function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after
             root:CreateTitle("Bag Buddy category")
             for _, c in ipairs(choices.categories) do
                 local key = c.key
-                local b = root:CreateButton(All(c.label), function() Choose(key) end)
+                local b = root:CreateButton(c.name and "All " .. c.label or All(c.label), function() Choose(key) end)
                 if c.broad and b and b.SetTooltip then
                     local children = c.children
                     b:SetTooltip(function(tip)
@@ -529,7 +529,7 @@ function ns.PocketCategoryMenu(anchor, p, valid)
     local function Listed(group) return p.groups[group] or (p.amounts and p.amounts[group]) end
     local function Add(parent, group)
         if Listed(group) then return end
-        parent:CreateButton(GroupLabel(group), function()
+        parent:CreateButton(group == "recipe" and "All recipes" or GroupLabel(group), function()
             if valid and not valid() then ns.Print("the list changed; nothing was added.") return end
             ns.PocketAddGroup(p, group)
         end)
@@ -542,6 +542,9 @@ function ns.PocketCategoryMenu(anchor, p, valid)
             local inside = {}
             for _, g in ipairs(ns.GROUPS) do
                 if g.sort == s.key and not g.order and not Listed(g.key) then table.insert(inside, g.key) end
+            end
+            if s.key == "recipes" then
+                for _, r in ipairs(ns.RECIPE_GROUPS) do if not Listed(r.key) then table.insert(inside, r.key) end end
             end
             if #inside == 1 then
                 Add(root, inside[1])
@@ -1249,6 +1252,7 @@ local GROUP_ICON = {
 
 local function GroupIcon(group)
     if ns.AUTO_GROUP[group] then return ns.AUTO_GROUP[group].icon end
+    if ns.RECIPE_GROUP[group] then return ns.RECIPE_GROUP[group].icon end
     if group:match("^gear:") then return "Interface\\Icons\\INV_Chest_Chain" end
     local parent = ns.CategoryParentOf(group)
     if parent then group = parent.children[1] end
@@ -1264,6 +1268,7 @@ end
 
 GroupLabel = function(group)
     if ns.AUTO_GROUP[group] then return ns.AUTO_GROUP[group].label end
+    if ns.RECIPE_GROUP[group] then return ns.RECIPE_GROUP[group].label end
     for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
         if rule.key == group then return rule.label end
     end
@@ -1303,7 +1308,8 @@ local function Contents(p)
                 table.insert(out, { group = group, key = key, amount = amount, label = GroupLabel(group), icon = GroupIcon(group) })
             else
                 local label = GroupLabel(group)
-                if not group:match("^gear:") and not ns.AUTO_GROUP[group] then label = "All " .. label:lower() end
+                if ns.RECIPE_GROUP[group] then label = "All " .. label
+                elseif not group:match("^gear:") and not ns.AUTO_GROUP[group] then label = "All " .. label:lower() end
                 table.insert(out, { group = group, key = key, label = label, icon = GroupIcon(group) })
             end
         end

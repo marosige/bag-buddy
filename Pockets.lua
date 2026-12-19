@@ -146,7 +146,29 @@ ns.AUTO_GROUPS = {
 ns.AUTO_GROUP = {}
 for _, a in ipairs(ns.AUTO_GROUPS) do ns.AUTO_GROUP[a.key] = a end
 
+-- (owner, 2026-12-20: "keep the First Aid ones, sell the rest") recipes by profession: the game's own recipe
+-- subtypes. Narrower than "Recipes", so one of these decides before it, whichever list each is on
+ns.RECIPE_GROUPS = {}
+ns.RECIPE_GROUP = {}
+for _, r in ipairs({ { 6, "Alchemy", "Trade_Alchemy" }, { 4, "Blacksmithing", "Trade_BlackSmithing" },
+    { 5, "Cooking", "INV_Misc_Food_15" }, { 8, "Enchanting", "Trade_Engraving" },
+    { 3, "Engineering", "Trade_Engineering" }, { 7, "First Aid", "Spell_Holy_SealOfSacrifice" },
+    { 9, "Fishing", "Trade_Fishing" }, { 1, "Leatherworking", "INV_Misc_ArmorKit_17" },
+    { 2, "Tailoring", "Trade_Tailoring" }, { 0, nil, "INV_Misc_Book_09" } }) do
+    local g = { key = "subclass:9:" .. r[1], label = r[2] and (r[2] .. " recipes") or "Other skill books",
+        icon = "Interface\\Icons\\" .. r[3] }
+    table.insert(ns.RECIPE_GROUPS, g)
+    ns.RECIPE_GROUP[g.key] = g
+end
+
+-- the profession's recipe category of an item, nil for anything else
+function ns.RecipeGroupOf(facts)
+    return facts and facts.classID == 9 and facts.subClassID ~= nil and ns.RECIPE_GROUP["subclass:9:" .. facts.subClassID] or nil
+end
+
 local function GroupLevel(p, group, facts, ctx, itemID, link)
+    local recipe = ns.RecipeGroupOf(facts)
+    if recipe and p.groups[recipe.key] then return 2.5 end
     if group and p.groups[group] then return 2 end
     local judged = ctx and ctx.judged
     if judged then
@@ -373,6 +395,8 @@ end
 function ns.PocketPosition(p, itemID, group, facts, judged)
     local map = Positions(p)
     if p.items[itemID] then return map["i:" .. itemID] end
+    local recipe = ns.RecipeGroupOf(facts)
+    if recipe and map["g:" .. recipe.key] then return map["g:" .. recipe.key] end
     local best
     local function Try(key)
         local at = map[key]
@@ -762,6 +786,8 @@ function ns.PocketChoices(o)
     local out = { item = o.name, categories = {}, gearType = {}, gear = false, roles = {} }
     local g = o.group and ns.GROUP[o.group]
     local labels = {}
+    local recipe = ns.RecipeGroupOf(o.facts)
+    if recipe then table.insert(out.categories, { key = recipe.key, label = recipe.label, name = true }) end
     if g then
         table.insert(out.categories, { key = o.group, label = g.label })
         labels[g.label:lower()] = true

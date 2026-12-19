@@ -44,6 +44,8 @@ build the filter logic from there": nothing built in that the player cannot see 
   Crafting materials (Crafting loadout only). Bank: empty (Crafting materials banks them outside Crafting). Sell: grey items, then the
   materials none of your professions use (the first on the Sell list goes furthest to the back). Send: empty. Those
   three are categories made of what Bag Buddy's judgement says (`ns.AUTO_GROUPS`), usable on any list.
+- Recipes by profession (owner, 2026-12-20): "First Aid recipes" and the others, under Recipes; narrower than "All
+  recipes", so First Aid on a Carry or Bank list and All recipes on Sell keeps the First Aid ones and sells the rest.
 - The back of the bags, from the back: junk to a vendor, junk for the auction house, what is sent, the bank.
 - Open: when going to the bank without a sell run, where do vendor items go (owner's note unclear); "active" quest
   items only; rage / energy potions by class (the power category is one).

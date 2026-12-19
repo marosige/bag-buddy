@@ -1005,6 +1005,31 @@ def main():
         assert(ns.CategoryParent("hearthstone") == nil and ns.CategoryParent("recipe") == nil
             and ns.CategoryParent("junk") == nil and ns.CategoryParent("for_MAGE").label == "Items for other classes")
         -- a list holding the broader category takes its items; the narrower rule still wins
+        -- (owner, 2026-12-20) recipes by profession: keep First Aid, sell the rest, whatever the kinds and the order
+        do
+            local aid, potion = { classID = 9, subClassID = 7 }, { classID = 9, subClassID = 6 }
+            for _, kind in ipairs({ "pouch", "stash" }) do
+                local live = { quest = true }
+                local keep = { kind = kind, items = {}, groups = { ["subclass:9:7"] = true }, live = live, order = {} }
+                local sell = { kind = "trade", items = {}, groups = { recipe = true }, live = live, order = {} }
+                for _, lists in ipairs({ { keep, sell }, { sell, keep } }) do
+                    assert(ns.PocketVerdict(lists, 1, "recipe", "quest", aid) == keep, "First Aid is kept: " .. kind)
+                    assert(ns.PocketVerdict(lists, 2, "recipe", "quest", potion) == sell, "the rest is sold: " .. kind)
+                end
+                -- the other way round: all recipes kept, one profession sold
+                keep.groups, sell.groups = sell.groups, keep.groups
+                assert(ns.PocketVerdict({ keep, sell }, 1, "recipe", "quest", aid) == sell
+                    and ns.PocketVerdict({ keep, sell }, 2, "recipe", "quest", potion) == keep, "the narrower one decides")
+                sell.items[2] = true
+                assert(ns.PocketVerdict({ keep, sell }, 2, "recipe", "quest", potion) == sell, "an item itself still comes first")
+            end
+            local both = { kind = "trade", items = {}, groups = { recipe = true, ["subclass:9:7"] = true }, live = {},
+                order = { "g:recipe", "g:subclass:9:7" } }
+            assert(ns.PocketPosition(both, 1, "recipe", aid) == 2 and ns.PocketPosition(both, 2, "recipe", potion) == 1, "its own place")
+            assert(ns.RecipeGroupOf({ classID = 4, subClassID = 7 }) == nil and #ns.RECIPE_GROUPS == 10)
+            m = open(p, 1503, {name="Manual", classID=9, subClassID=7}, "First Aid", "recipe")
+            assert(joined(m):find("#Bag Buddy category|All First Aid recipes|All recipes", 1, true), joined(m))
+        end
         local broad = ns.NewPocket("stash", "Broad test")
         broad.groups["parent:gear"] = true
         assert(ns.PocketVerdict({broad}, 273037, "weapon", "quest") == broad)
