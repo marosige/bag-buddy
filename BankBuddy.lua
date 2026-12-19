@@ -288,7 +288,7 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- glow of a chosen talent and a small black box with a check at its corner; one that can be picked is lit, one that
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
-local TITLE_H = 38                     -- (the banner and the air under it)
+local TITLE_H = 46                     -- (the banner and the air under it)
 local CAPTION_H = 18                   -- ("At the bank" over the right column)
 local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
 local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
@@ -296,7 +296,7 @@ local NAME_GAP, LABEL_H = 6, 16        -- (air between frame and name; the name:
 -- (owner, 2026-12-18: "Dungeons & Raids does not fit") the words under a node, where the full name is too long
 local SHORT_NAME = { raid = "Dungeons" }
 local LINK_MIN, LINK_MAX = 18, 26      -- (the line between two nodes of a column)
-local BANNER_H = 30
+local BANNER_H = 42   -- (the ribbon; owner, 2026-12-18: bigger, the title alone in it)
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 -- the talent window's own node art (Blizzard_TalentButtonArt: the Square set): the frame by state and the shadow (owner:
@@ -558,7 +558,7 @@ local function ShowOptions(on)
     -- (owner, 2026-12-18) with no bank open the options only sort your bags
     if on and packArea.title then
         packArea.title:SetText(ns.BankOpen() and "Pack your bags for" or "Sort your bags for")
-        packArea.title:SetTextColor(1, 1, 1)
+        packArea.title:SetTextColor(BANNER_COLOR[1], BANNER_COLOR[2], BANNER_COLOR[3])
     end
     if on then SetPackLook(ns.BankOpen()) end
     for _, k in ipairs({ "caption" }) do
@@ -735,44 +735,41 @@ end
 -- `AttachPackFrame` once the tab exists.
 local function Box()
     local c = BANNER_COLOR
+    -- (owner, 2026-12-18: "a flag like Sell and Send have, fading out to the left, the words in dark violet, bigger, no
+    -- description; under it the talent-like pictures on plain grey") the launcher's ribbon: clear on the left, the colour
+    -- towards the tab, a line above and below; a plain grey body under it
     local bg = packArea:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(packArea)
-    bg:SetColorTexture(0.035, 0.035, 0.045, 0.92)
+    bg:SetColorTexture(0.09, 0.09, 0.1, 0.95)
     local banner = {}
-    banner.tint = packArea:CreateTexture(nil, "BACKGROUND", nil, 2)
-    banner.shine = packArea:CreateTexture(nil, "BACKGROUND", nil, 3)
-    for _, tex in ipairs({ banner.tint, banner.shine }) do
-        tex:SetPoint("TOPLEFT", packArea, "TOPLEFT", 1, -1)
-        tex:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -1, -1)
-        tex:SetHeight(BANNER_H + 34)
+    banner.band = packArea:CreateTexture(nil, "BACKGROUND", nil, 2)
+    banner.band:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
+    banner.band:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, 0)
+    banner.band:SetHeight(BANNER_H)
+    local function Band(tex, a)
+        if tex.SetGradient and CreateColor then
+            tex:SetColorTexture(1, 1, 1, 1)
+            tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
+        else
+            tex:SetColorTexture(c[1], c[2], c[3], a / 2)
+        end
     end
-    FadeUp(banner.tint, c[1] * 0.16, c[2] * 0.16, c[3] * 0.16, 0.9)
-    FadeUp(banner.shine, c[1], c[2], c[3], 0.13)
-    -- the frame: down the left, along the foot, down the right below the tab; the top is laid with the tab
-    banner.left = packArea:CreateTexture(nil, "BORDER")
-    banner.left:SetWidth(1)
-    banner.left:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
-    banner.left:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
-    FadeSide(banner.left, c, 0.75, 0.2)
-    banner.bottom = packArea:CreateTexture(nil, "BORDER")
-    banner.bottom:SetHeight(1)
-    banner.bottom:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
-    banner.bottom:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
-    banner.bottom:SetColorTexture(c[1], c[2], c[3], 0.2)
-    banner.right = packArea:CreateTexture(nil, "BORDER")
-    banner.right:SetWidth(1)
-    banner.right:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
-    banner.right:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, -BANNER_H - 4)   -- (AttachPackFrame: below the tab)
-    FadeSide(banner.right, c, 0.4, 0.2)
+    Band(banner.band, 0.3)
     banner.top = packArea:CreateTexture(nil, "BORDER")
     banner.top:SetHeight(1)
-    banner.top:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
-    banner.top:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, 0)
-    banner.top:SetColorTexture(c[1], c[2], c[3], 0.85)
+    banner.top:SetPoint("TOPLEFT", banner.band, "TOPLEFT")
+    banner.top:SetPoint("TOPRIGHT", banner.band, "TOPRIGHT")
+    Band(banner.top, 0.9)
+    banner.bottom = packArea:CreateTexture(nil, "BORDER")
+    banner.bottom:SetHeight(1)
+    banner.bottom:SetPoint("BOTTOMLEFT", banner.band, "BOTTOMLEFT")
+    banner.bottom:SetPoint("BOTTOMRIGHT", banner.band, "BOTTOMRIGHT")
+    Band(banner.bottom, 0.9)
     packArea.banner = banner
-    packArea.title = packArea:CreateFontString(nil, "OVERLAY", _G.GameFontHighlightMedium and "GameFontHighlightMedium" or "GameFontHighlight")
-    packArea.title:SetPoint("TOP", packArea, "TOP", 0, -math.floor((BANNER_H - 14) / 2) - 1)
-    packArea.title:SetJustifyH("CENTER")
+    packArea.title = packArea:CreateFontString(nil, "OVERLAY", _G.GameFontNormalLarge and "GameFontNormalLarge" or "GameFontNormal")
+    packArea.title:SetPoint("LEFT", packArea, "TOPLEFT", 14, -BANNER_H / 2)
+    packArea.title:SetJustifyH("LEFT")
+    packArea.title:SetTextColor(c[1], c[2], c[3])
     packArea.title:SetText("Pack your bags for")
     packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     packArea.caption:SetText("At the bank")
@@ -791,7 +788,7 @@ end
 -- takes up again a little below the tab (owner, 2026-12-18: no extra frame round the tab)
 local function AttachPackFrame(tab)
     local banner = packArea.banner
-    if not (banner and tab) then return end
+    if not (banner and banner.right and tab) then return end
     banner.right:ClearAllPoints()
     banner.right:SetWidth(1)
     banner.right:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
