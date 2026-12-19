@@ -25,7 +25,7 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Test round (owner, 2026-12-19): the waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Done: **1, the widget list** (approved; fixes merged: no hover-open after a Dungeons & Raids pick, a click on the bar gives the kept list there, drag the list onto the bar to reset its place with a blue glow, a reset also lets it go). Now: **2, the selling run named by what it sells** (`docs/before-release.md` section 7, "AFK 3"). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval.
+**Test round (owner, 2026-12-19): the waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Done: **1, the widget list** (approved; fixes merged: no hover-open after a Dungeons & Raids pick, a click on the bar gives the kept list there, drag the list onto the bar to reset its place with a blue glow, a reset also lets it go). Done: **2, the selling run named by what it sells** (approved by the owner; the wording of every widget line is reviewed once, just before the release: W6). Now: **3, the icon pair** (`docs/before-release.md` section 7, "AFK 2", needs a full game restart). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval.
 
 ## Waiting for the owner's game test
 
@@ -35,7 +35,7 @@ All on local `main`, one commit per topic, nothing pushed. Test in this order, o
 | # | Topic | Version | Needs |
 |---|---|---|---|
 | 1 | ~~Widget list~~ approved and merged 2026-12-19 | 0.1.395-0.1.401 | done |
-| 2 | Selling run named by what it sells (Pack for Selling / Vendor / Auction) | 0.1.397 | `/reload` |
+| 2 | ~~Selling run named by what it sells~~ approved 2026-12-19 | 0.1.397 | done |
 | 3 | Icon pair in three styles | 0.1.396, 0.1.402 | full game restart |
 | 4 | Keyring's blue light | 0.1.403 | `/reload` |
 | 5 | A bank bag lights its places | 0.1.404 | `/reload` |
@@ -130,6 +130,8 @@ Write down only; nothing started. They belong together with item 6 (widget state
   where the list is pinned it opens where it belongs (at its own place).
 
 - **W5. (done, approved, merged) Drag the list back onto the bar to reset it (owner, 2026-12-19, found while testing the widget list).** Take the kept, moved list and drag it onto the shut two-line widget: the widget shows a blue glow (a selection glow) to say that letting go resets the list's place (as Settings > Windows > To-do list > Reset does), so the Settings page is not needed for it. Releasing elsewhere keeps the new place. Built: `widget.resetGlow`, `widget.dragWatch` in Widget.lua (a blue glow while the pointer is on the bar during the drag).
+
+- **W6. The widget's texts, a serious review (owner, 2026-12-19): just before the release, not earlier** (many functions can still change). The checklist is `docs/before-release.md` section 8: every line in a city, outside a town, in a small village, with every use case. Not started.
 
 ### Later: Bank Buddy pages
 - Owner (2026-12-18): the bank's pages will be arranged around Bank Buddy's pack view; for now a pager shows only
