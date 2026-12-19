@@ -9389,7 +9389,7 @@ def main():
         assert(ns.PocketPosition(a, 2589, "cloth") == 1 and ns.PocketPosition(a, 2592, "cloth") == 2, "an item beats its category's place")
         assert(ns.MovePocketEntry(a, "g:cloth", -1) and ns.PocketEntries(a)[1] == "g:cloth", "moved up")
         assert(not ns.MovePocketEntry(a, "g:cloth", -1), "not past the top")
-        assert(ns.PocketReorder(a, "g:cloth", "i:2589") and ns.PocketEntries(a)[1] == "g:cloth", "dropped on a row: takes its place")
+        assert(ns.PocketReorder(a, "g:cloth", "i:2589") and ns.PocketEntries(a)[2] == "g:cloth", "dropped on a row: takes its place")
         assert(not ns.PocketReorder(a, "g:cloth", "g:cloth"))
         ns.PocketRemoveGroup(a, "cloth")
         assert(#ns.PocketEntries(a) == 1, "a removed entry drops out")
