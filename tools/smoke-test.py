@@ -2935,7 +2935,6 @@ def main():
         BB_SAVED_GROUPS = {}
         for _, p in ipairs(BB_BENCH_NS.Pockets()) do
             BB_SAVED_GROUPS[p] = p.groups
-            if p.groups.hearthstone then p.items[6948] = true end
             p.groups = {}
         end
         BB_BENCH_NS.MarkDirty()
@@ -2963,7 +2962,7 @@ def main():
     assert loot.results.room.free is not None and loot.results.room.reagent is not None and loot.results.lastWindow is None \
         and loot.results.notWorkedOut is None and loot.results.failed == False, "the room your bags have, with no loot window seen"
     assert loot.results.unverified == 3 and len(loot.results.candidates) == 0, ("items that cannot be verified are counted, not offered", loot.results.unverified, len(loot.results.candidates))
-    lua.execute("for p, groups in pairs(BB_SAVED_GROUPS) do p.groups = groups; p.items[6948] = nil end")
+    lua.execute("for p, groups in pairs(BB_SAVED_GROUPS) do p.groups = groups end")
     g.BB_BANK_OPEN = False
     closed = ns.DebugDump()
     pack, sort = closed.calculations["calc.pack"], closed.calculations["calc.sort"]
@@ -3795,7 +3794,7 @@ def main():
     assert ns.SetAmount is None and ns.CustomAmount is None, "no Packing amounts"
     defaults = {p["default"]: p for p in ns.Pockets().values() if p["default"]}
     assert set(defaults) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"}, "a character starts with the default Carry lists"
-    assert list(ns.PocketEntries(defaults["basics"]).values()) == ["g:hearthstone", "i:211527", "g:gathering"]
+    assert list(ns.PocketEntries(defaults["basics"]).values()) == ["i:6948", "i:211527", "g:gathering"], list(ns.PocketEntries(defaults["basics"]).values())
     assert dict(ns.OtherPocket("stash")["groups"].items()) == {"auto:mymats": True}, "the Bank list starts with your professions' materials"
     assert sorted(ns.OtherPocket("trade")["groups"].keys()) == ["auto:junk", "auto:othermats"], "the Sell list: grey and the useless materials"
     assert list(ns.PocketEntries(defaults["supplies"]).values()) == ["g:food", "g:drink", "g:bandage", "g:healing", "g:power"]

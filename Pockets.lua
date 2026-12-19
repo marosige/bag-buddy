@@ -406,8 +406,8 @@ ns.DEFAULT_PACKAGES = {
     -- (owner, 2026-12-19) what you reach for, top left of the bags, in this order of lists
     { id = "basics", category = "Basics", name = "Basics", live = { "quest", "raid", "craft" },
       about = "The Hearthstone, the sleeping bag and your gathering tools: always at the top.",
-      groups = { "hearthstone", "gathering" }, items = { 211527 },
-      order = { "g:hearthstone", "i:211527", "g:gathering" } },
+      groups = { "gathering" }, items = { 6948, 211527 },
+      order = { "i:6948", "i:211527", "g:gathering" } },
     { id = "supplies", category = "Supplies", name = "Supplies", live = { "quest", "raid" },
       about = "Food, drink, bandages and potions, for Questing and Dungeons & Raids.",
       order = { "g:food", "g:drink", "g:bandage", "g:healing", "g:power" },
