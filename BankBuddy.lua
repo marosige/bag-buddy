@@ -289,13 +289,14 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
 local TITLE_H = 46                     -- (the banner and the air under it)
-local CAPTION_H = 18                   -- ("At the bank" over the right column)
+local CAPTION_H = 0                    -- ("At the bank" over the right column was taken off, owner 2026-12-18: the tooltips say it)
 local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
 local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
 local NAME_GAP, LABEL_H = 6, 16        -- (air between frame and name; the name: one line)
 -- (owner, 2026-12-18: "Dungeons & Raids does not fit") the words under a node, where the full name is too long
 local SHORT_NAME = { raid = "Dungeons" }
 local LINK_MIN, LINK_MAX = 18, 26      -- (the line between two nodes of a column)
+local BAND_LEFT = 90
 local BANNER_H = 42   -- (the ribbon; owner, 2026-12-18: bigger, the title alone in it)
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
@@ -562,7 +563,7 @@ local function ShowOptions(on)
     end
     if on then SetPackLook(ns.BankOpen()) end
     for _, k in ipairs({ "caption" }) do
-        if packArea[k] then packArea[k]:SetShown(on and (packArea.captionWanted ~= false or not k:find("^caption"))) end
+        if packArea[k] then packArea[k]:Hide() end
     end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
     for _, link in ipairs(packArea.links or {}) do link.line:SetShown(false) end
@@ -772,7 +773,8 @@ local function Box()
     packArea.title:SetTextColor(c[1], c[2], c[3])
     packArea.title:SetText("Pack your bags for")
     packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    packArea.caption:SetText("At the bank")
+    packArea.caption:SetText("")
+    packArea.caption:Hide()
     -- the lines between the nodes of a column, on a frame of their own above the cells
     packArea.arrows = CreateFrame("Frame", nil, packArea)
     packArea.arrows:SetAllPoints(packArea)
@@ -788,11 +790,17 @@ end
 -- takes up again a little below the tab (owner, 2026-12-18: no extra frame round the tab)
 local function AttachPackFrame(tab)
     local banner = packArea.banner
-    if not (banner and banner.right and tab) then return end
-    banner.right:ClearAllPoints()
-    banner.right:SetWidth(1)
-    banner.right:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
-    banner.right:SetPoint("TOPRIGHT", tab, "BOTTOMLEFT", 0, -4)
+    if not (banner and tab) then return end
+    -- (owner, 2026-12-18: the ribbon level with the tab, as the lists' rows are: the tab's height less four, centred on it)
+    local h = tonumber((tab:GetHeight()))
+    local bandH = h and math.min(80, math.max(30, h - 4)) or BANNER_H
+    TITLE_H = math.max(TITLE_H, bandH + 6)
+    banner.band:ClearAllPoints()
+    banner.band:SetPoint("TOPLEFT", packArea, "TOPLEFT", BAND_LEFT, -2)   -- (owner: it ran too far to the left)
+    banner.band:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, -2)
+    banner.band:SetHeight(bandH)
+    packArea.title:ClearAllPoints()
+    packArea.title:SetPoint("LEFT", packArea, "TOPLEFT", 14, -(2 + bandH / 2))
 end
 
 local function Picker()
