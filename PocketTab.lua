@@ -1282,7 +1282,8 @@ local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags
     icon = "Interface\\Icons\\INV_Pet_Broom",
     tint = ns.PACK_COLOR,   -- (violet, as the pack panel's banner and frame: none of the kinds' colours; the game's own gold rim looked selected all the time)
     about = "Pack your bags for what you are about to do. Press a kind's tab again to come back here." }
-local PACK_GAP = 16
+-- (owner, 2026-12-19: the Keep tab is gone, the Packing tab stays where it was: one tab (34 + 2) more room above it)
+local PACK_GAP = 16 + 34 + 2
 -- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
 -- is decided with the lists' creation task, board) the button and its menu stay built, never shown
 local READD_VISIBLE = false
