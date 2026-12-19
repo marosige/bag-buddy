@@ -8,6 +8,7 @@ loadouts, one drop area and its contents.
 local ADDON, ns = ...
 
 local panels = {}   -- every place that shows the pockets (Bank Buddy's right side)
+local DROP_H_BIG = 46
 local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 30, 26, 26   -- (owner, 2026-12-19: the drop area is one slim strip)
 
 local function CountItems(owner)
@@ -105,7 +106,7 @@ local function Header(parent)
     line:SetPoint("BOTTOMRIGHT", 0, 2)
     h.icon = h:CreateTexture(nil, "ARTWORK")
     h.icon:SetSize(20, 20)
-    h.icon:SetPoint("BOTTOMLEFT", 4, 6)
+    h.icon:SetPoint("BOTTOMLEFT", 54, 6)
     h.name = ns.UI.Text(h, "GameFontNormal")
     h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
     h.owner = ns.UI.Text(h, "GameFontDisableSmall")
@@ -136,9 +137,21 @@ local function Header(parent)
         end
     end)
     ns.UI.Tooltip(h.edit, { "Delete the list", "Its items stay where they are; Bag Buddy decides for them again." })
-    -- (owner, 2026-12-19) the order of the lists is the order of the bags: up and down
-    h.up = ArrowButton(h, "up", "RIGHT", h.edit, "LEFT", -4)
-    h.down = ArrowButton(h, "down", "RIGHT", h.up, "LEFT", 0)
+    -- (owner, 2026-12-19) from the left: fold, up and down (the order of the lists is the order of the bags);
+    -- the right edge only deletes
+    h.fold = CreateFrame("Button", nil, h)
+    h.fold:SetSize(16, 16)
+    h.fold:SetPoint("BOTTOMLEFT", 2, 7)
+    h.fold:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+    h.fold:SetScript("OnClick", function()
+        local p = h.pocket
+        if p then p.collapsed = not p.collapsed or nil ns.RefreshPockets() end
+    end)
+    ns.UI.Tooltip(h.fold, function(tip)
+        tip:SetText(h.pocket and h.pocket.collapsed and "Open the list" or "Fold the list")
+    end)
+    h.up = ArrowButton(h, "up", "LEFT", h.fold, "RIGHT", 2)
+    h.down = ArrowButton(h, "down", "LEFT", h.up, "RIGHT", 0)
     h.up:SetScript("OnClick", function() if h.pocket then ns.MovePocket(h.pocket, -1) end end)
     h.down:SetScript("OnClick", function() if h.pocket then ns.MovePocket(h.pocket, 1) end end)
     ns.UI.Tooltip(h.up, { "Earlier in your bags" })
@@ -150,7 +163,7 @@ local function Header(parent)
         local l = ns.LOADOUTS[i]
         local b = CreateFrame("Button", nil, h)
         b:SetSize(20, 20)
-        b:SetPoint("RIGHT", previous or h.down, "LEFT", previous and -4 or -10, 0)
+        b:SetPoint("RIGHT", previous or h.edit, "LEFT", previous and -4 or -10, 0)
         b.tex = b:CreateTexture(nil, "ARTWORK")
         b.tex:SetAllPoints()
         b.tex:SetTexture(l.icon)
@@ -430,7 +443,7 @@ local function DragStop()
     -- (owner, 2026-12-19) dropped on another row of the same list: it takes that row's place in the order
     local rows = drag.row.panel and drag.row.panel.rows and drag.row.panel.rows.frames
     for _, other in ipairs(rows or {}) do
-        if drag.from.kind ~= "hoard" and other ~= drag.row and other.shown and other.pocket == drag.from and other.content
+        if drag.from.kind == "pouch" and other ~= drag.row and other.shown and other.pocket == drag.from and other.content
             and other:IsMouseOver() then
             ns.PocketReorder(drag.from, drag.content.key, other.content.key)
             return
@@ -474,14 +487,14 @@ local function Row(parent, narrow)
     local row = ns.UI.Row(parent, ROW_H)
     row.narrow = narrow
     row.item = ns.UI.ItemIcon(row, 22)
-    row.item:SetPoint("LEFT", 28, 0)
+    row.item:SetPoint("LEFT", 34, 0)
     row:Track(row.item)
     row.name = ns.UI.Text(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", row.item, "RIGHT", 8, 0)
     row.have = ns.UI.Text(row, "GameFontDisableSmall")
     row.have:SetJustifyH("RIGHT")
     row.have:SetWidth(narrow and 55 or 80)
-    row.have:SetPoint("RIGHT", -62, 0)
+    row.have:SetPoint("RIGHT", -34, 0)
     row.name:SetPoint("RIGHT", row.have, "LEFT", -6, 0)
     row.remove = CreateFrame("Button", nil, row)
     row.remove:SetSize(16, 16)
@@ -496,8 +509,8 @@ local function Row(parent, narrow)
     end)
     ns.UI.Tooltip(row.remove, { "Take it off the list" })
     -- (owner, 2026-12-19) the order on the list is the order of the bags: up and down
-    row.up = ArrowButton(row, "up", "RIGHT", row.remove, "LEFT", -2)
-    row.down = ArrowButton(row, "down", "RIGHT", row.up, "LEFT", 0)
+    row.up = ArrowButton(row, "up", "LEFT", row, "LEFT", 2)
+    row.down = ArrowButton(row, "down", "LEFT", row.up, "RIGHT", 0)
     row.up:SetScript("OnClick", function()
         if row.pocket and row.content then ns.MovePocketEntry(row.pocket, row.content.key, -1) end
     end)
@@ -601,6 +614,7 @@ local function Slot(parent, title, sub)
     b.bg:SetAllPoints()
     b.bg:SetColorTexture(0, 0, 0, 0.5)
     local one = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.one = one
     one:SetSize(16, 16)
     one:SetPoint("LEFT", 3, 0)
     one:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
@@ -619,6 +633,29 @@ local function Slot(parent, title, sub)
     b.sub = ns.UI.Text(b, "GameFontDisableSmall")
     b.sub:SetPoint("RIGHT", b, "RIGHT", -6, 0)
     b.sub:SetText("")   -- (the tooltip says the rest)
+    -- (owner, 2026-12-19) Bank and Sell have no categories to choose from: the big drop area stays there
+    function b:SetBig(big)
+        self:SetHeight(big and 36 or 20)
+        self.one:SetSize(big and 28 or 16, big and 28 or 16)
+        self.one:SetPoint("LEFT", big and 4 or 3, 0)
+        self.border:SetSize(big and 40 or 22, big and 40 or 22)
+        self.border:SetPoint("LEFT", big and -2 or 0, 0)
+        self.title:ClearAllPoints()
+        if big then
+            self.title:SetPoint("TOPLEFT", self, "TOPLEFT", 46, -2)
+            self.title:SetPoint("TOPRIGHT", self, "TOPRIGHT", -4, -2)
+            self.sub:ClearAllPoints()
+            self.sub:SetPoint("TOPLEFT", self.title, "BOTTOMLEFT", 0, -3)
+            self.sub:SetPoint("TOPRIGHT", self.title, "BOTTOMRIGHT", 0, -3)
+            self.sub:SetText("Choose an item or category")
+        else
+            self.title:SetPoint("LEFT", self, "LEFT", 30, 0)
+            self.title:SetPoint("RIGHT", self, "RIGHT", -4, 0)
+            self.sub:ClearAllPoints()
+            self.sub:SetPoint("RIGHT", self, "RIGHT", -6, 0)
+            self.sub:SetText("")
+        end
+    end
     -- the pocket's colour on the frame
     function b:Tint(c)
         self.border:SetVertexColor(c[1], c[2], c[3], 1)
@@ -1497,6 +1534,7 @@ local function Launcher(window)
     window.rows:HideFrom(1)
     window.drops:HideFrom(1)
     window.recips:HideFrom(1)
+    window.gap:Hide()
     if window.sendBar then window.sendBar:Hide() end
     ReAdd(window, last, frames)
     ns.UI.Stack(window.content, frames)
@@ -1584,11 +1622,13 @@ Refresh = function(window)
             h.mirror = mirror
             h.name:SetText(ns.PocketKindText(own, p.name))
             h.edit:SetShown(not p.fixed and not mirror)
+        h.fold:SetNormalTexture(p.collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+        h.fold:SetPushedTexture(p.collapsed and "Interface\\Buttons\\UI-PlusButton-Down" or "Interface\\Buttons\\UI-MinusButton-Down")
             h.up:SetShown(not p.fixed and not mirror)
             h.down:SetShown(not p.fixed and not mirror)
             h.rename:EnableMouse(not p.fixed and not mirror)
             local always = ns.PocketAlways(p)
-            local right = always and h.down or h.loadouts[1]
+            local right = always and h.edit or h.loadouts[1]
             h.owner:SetPoint("RIGHT", right, "LEFT", -4, 0)
             h.owner:SetShown(mirror)
             h.name:SetPoint("RIGHT", mirror and h.owner or right, "LEFT", -6, 0)
@@ -1609,11 +1649,17 @@ Refresh = function(window)
             table.insert(frames, r)
         end
         -- The drop area stays under the header as contents change.
+        if p.collapsed and not (k.single and not mirror) then
+            -- (folded: the header only)
+        else
         if not mirror and p.kind ~= "hoard" then   -- (a Send list has no drop strip: items come by "Put on a list")
             nd = nd + 1
             local d = window.drops:Get(nd)
             d.pocket, d.panel = p, window
             d.item:Tint(k.color)
+            d.item:SetBig(k.single)
+            d.height = k.single and DROP_H_BIG or DROP_H
+            d:SetHeight(d.height)
             table.insert(frames, d)
         end
         for _, c in ipairs(Contents(p)) do
@@ -1622,8 +1668,8 @@ Refresh = function(window)
             row.pocket, row.content, row.panel = p, c, window
             ns.UI.SetItem(row.item, c.icon, c.quality, nil)
             row.badge:SetShown(c.group ~= nil and not c.amount)
-            row.up:SetShown(p.kind ~= "hoard")
-            row.down:SetShown(p.kind ~= "hoard")
+            row.up:SetShown(p.kind == "pouch")
+            row.down:SetShown(p.kind == "pouch")
             row.name:SetText(c.link or c.label)
             local have = c.itemID and countItem(c.itemID)
             local each = c.amount and ns.GROUP[c.group] and ns.GROUP[c.group].amount == "each"
@@ -1634,17 +1680,29 @@ Refresh = function(window)
             row.haveText = c.itemID and (have and ("Saved or carried: " .. have) or "Amount not known.") or nil
             table.insert(frames, row)
         end
+        end   -- (not folded)
     end
     for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
     -- (owner, 0.1.324) the Carry lists that bank something somewhere: only those with an unlit
     -- loadout and something in them
+    local gapped = false
+    window.gap:Hide()
     if kind == "stash" then
         for _, p in ipairs(ns.PocketsOf("pouch", window.characterKey)) do
             local off = false
             for _, l in ipairs(ns.LOADOUTS) do
                 if not p.live[l.key] then off = true end
             end
-            if off and (next(p.items) or next(p.groups)) then List(p, true) end
+            if off and (next(p.items) or next(p.groups)) then
+                -- (owner, 2026-12-19) a gap between the bank's own list and the Carry lists it also banks
+                if not gapped then
+                    gapped = true
+                    window.gap:SetHeight(24)
+                    window.gap.height = 24
+                    table.insert(frames, window.gap)
+                end
+                List(p, true)
+            end
         end
     end
     window.headers:HideFrom(nh + 1)
@@ -1877,6 +1935,10 @@ function ns.PocketPanel(f, narrow, tabsOn)
     f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)
     f.drops = ns.UI.Pool(function() return Drop(f.content, narrow) end)
     f.recips = ns.UI.Pool(function() return Recipients(f.content) end)
+    f.gap = CreateFrame("Frame", nil, f.content)
+    f.gap.height = 24
+    f.gap:SetHeight(24)
+    f.gap:Hide()
     -- (the first layout may come before the list has a size: again once it has one)
     if f.scroll and f.scroll.HookScript then
         f.scroll:HookScript("OnSizeChanged", function() if f:IsVisible() then Refresh(f) end end)
