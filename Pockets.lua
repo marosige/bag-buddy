@@ -865,6 +865,19 @@ function ns.PocketMove(from, to, c, asGroup, chosenGroup)
     if not (from and to and c) then return nil end
     local owner = owners[from]
     if not (owner and ns.PocketExists(from, owner) and ns.PocketExists(to, owner)) then return nil end
+    -- a category asked as slots keeps its number on another Carry list
+    local slots = c.group and from.amounts and from.amounts[c.group]
+    if slots then
+        if from == to or to.kind ~= "pouch" then return nil end
+        ns.PocketEntries(from)
+        ns.PocketEntries(to)
+        to.amounts = to.amounts or {}
+        to.amounts[c.group], to.groups[c.group] = slots, nil
+        Append(to, "g:" .. c.group)
+        from.amounts[c.group] = nil
+        Changed()
+        return true
+    end
     if c.group and not from.groups[c.group] then return nil end
     if c.itemID and not from.items[c.itemID] then return nil end
     if not (c.group or c.itemID) then return nil end
@@ -920,6 +933,28 @@ function ns.PocketReorder(p, key, targetKey)
     if not (from and to) or from == to then return false end
     table.remove(order, from)
     table.insert(order, to, key)
+    Changed()
+    return true
+end
+
+-- (a list's title dropped on another list) it takes that list's place; the fixed one stays last
+function ns.PocketListReorder(p, target)
+    local owner = owners[p]
+    if not owner or p == target or p.fixed or p.kind ~= target.kind or not ns.PocketExists(target, owner) then return false end
+    local list = Store(owner).list
+    local from, to
+    for i, q in ipairs(list) do
+        if q == p then from = i end
+        if q == target then to = i end
+    end
+    if not (from and to) then return false end
+    table.remove(list, from)
+    if target.fixed then
+        to = nil
+        for i, q in ipairs(list) do if q.kind == p.kind and not q.fixed then to = i + 1 end end
+        to = to or from
+    end
+    table.insert(list, to, p)
     Changed()
     return true
 end

@@ -29,10 +29,13 @@ Rules that bind every session (from the earlier sessions, owner):
 **Dumb MVP: the lists are the rules** (owner, 2026-12-19; branch `feat/bag-groups`, from `main`). "A dumb MVP, and
 build the filter logic from there": nothing built in that the player cannot see on a list.
 - **Carry** lists (several, in an order; Questing / Dungeons & Raids / Crafting lit): the order of the lists and of what
-  is on them is the order of the bags. Default lists: Camp (Hearthstone, camp things, gathering tools), Supplies,
-  Dungeon supplies. Slot amounts as before. Fold, up/down arrows (left), drag a row to reorder.
-- **Bank**, **Sell**: one plain list each, big drop area, no header. **Send**: a list per person (button
-  "Send to someone new...", "Choose who"), no order, no drop strip.
+  is on them is the order of the bags.
+- **A list looks like a small bag** (owner, 2026-12-20: the rows looked "like a Windows 98 menu"): a card, its name on
+  top, its contents as item slots in the order of the bags. A category is a pile, its number of bag slots in the corner.
+  Drag a slot to reorder it or onto another list, drag a list's title to move the list; a click on a slot: how many,
+  move to, take off; the X comes with the mouse. An empty slot takes an item, a click on it picks a category. A click
+  on the title folds, the gear (or a right click) renames, moves, deletes. "New list" under the last one.
+- **Bank**, **Sell**: one plain list each, no title. **Send**: a list per person ("Send to someone new...", "Choose who").
 - **Keep** is gone: Clean Up's Keep asks "In your bags" / "In the bank" and puts the item on the Other list.
   Anything on a list is never sold or thrown away. What the addon would sell on its own is the Sell side.
 - The Hearthstone, camp things and gathering tools are no longer carried by a built-in rule (only the lists).

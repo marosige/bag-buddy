@@ -21,6 +21,10 @@ approvals can be revoked. Never automatically delete, send or accept a trade. Tr
 request and leaves acceptance to the player. Historical descriptions below of vendor/AH controls
 and global settings are superseded.
 
+**The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
+contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,
+drop slots or note badge. Descriptions of list rows and drop slots below are superseded.
+
 **Current bank and list rule:** the remembered bank edits the selected character's lists without
 moving items. A single drop target offers, on axes that do not mix (owner, 0.1.361, `ns.PocketChoices`):
 the item (all variants); its Bag Buddy category and the broader one it sits in (`ns.CategoryParent`:

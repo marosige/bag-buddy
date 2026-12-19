@@ -1,15 +1,30 @@
 --[[
 Bag Buddy - the pockets (full mode): the right side of live and remembered Bank Buddy.
 Side tabs down the window's right edge switch between the kinds (each its own icon and colour); the
-list starts with the kind's line of what it is for, then its pockets. Each list has a name,
-loadouts, one drop area and its contents.
+list starts with the kind's line of what it is for, then its pockets. (owner, 2026-12-20: the rows of
+names, arrows and Xs looked like an old menu) each list is a small bag: a card with its name on top and
+its contents as item slots, in the order your bags get them; the empty slots take more.
 ]]
 
 local ADDON, ns = ...
 
 local panels = {}   -- every place that shows the pockets (Bank Buddy's right side)
-local DROP_H_BIG = 46
-local INTRO_H, HEADER_H, ROW_H, DROP_H = 46, 30, 26, 26   -- (owner, 2026-12-19: the drop area is one slim strip)
+local INTRO_H = 46
+-- a list's card: its title line, a slot, the air around and between the slots, the air under the card
+local HEAD, CELL, PAD, GAP, UNDER = 28, 36, 9, 4, 8
+
+-- how many slots fit a card of this width, and the gap that ends the last one at the card's edge
+function ns.PocketColumns(width)
+    local room = width - 2 * PAD
+    local cols = math.max(1, math.floor((room + GAP) / (CELL + GAP)))
+    local gap = cols > 1 and math.floor((room - cols * CELL) / (cols - 1)) or 0
+    return cols, math.max(GAP, math.min(gap, 10))
+end
+
+-- the rows of slots a list shows: like a bag there is always an empty one for the next thing
+function ns.PocketRows(count, cols, least, readOnly)
+    return math.max(least or 1, math.ceil((count + (readOnly and 0 or 1)) / cols))
+end
 
 local function CountItems(owner)
     local counts = {}
@@ -73,7 +88,8 @@ local function Intro(parent)
 end
 
 local Refresh    -- (below)
-local Badge      -- (below)
+local GroupLabel -- (below)
+local TakeCursor, CardMenu, ListDragStart, DragStop   -- (below)
 
 local function PanelRequest(panel, p, anchor)
     local owner, active = ns.PocketOwner(p), ns.CharKey()
@@ -85,94 +101,107 @@ local function PanelRequest(panel, p, anchor)
     end
 end
 
-local function ArrowButton(parent, way, point, rel, relPoint, x, y)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(14, 14)
-    b:SetPoint(point, rel, relPoint, x, y or 0)
-    local name = way == "up" and "UI-ScrollBar-ScrollUpButton" or "UI-ScrollBar-ScrollDownButton"
-    b:SetNormalTexture("Interface\\Buttons\\" .. name .. "-Up")
-    b:SetPushedTexture("Interface\\Buttons\\" .. name .. "-Down")
-    b:SetHighlightTexture("Interface\\Buttons\\" .. name .. "-Highlight", "ADD")
-    return b
-end
-
+-- One list: a card with a title line; its slots lie on it (Cell, Empty). Bank and Sell are one list each
+-- and have no title line.
 local function Header(parent)
     local h = CreateFrame("Button", nil, parent)
-    h.height = HEADER_H
+    h.height = HEAD
     h:SetHeight(h.height)
-    h:RegisterForClicks()   -- (owner, 0.1.291: no menu; the name and the X do it)
-    -- (owner, 2026-12-19) the header, its controls and its drop strip are one unit: a dark card, its edge
-    -- tinted in the list's colour
+    local trim, dark, body = ns.FLAG_TRIM, ns.FLAG_TRIM_DARK, ns.FLAG_BODY
+    -- the card: a dark plate with a thin bronze edge
     h.card = h:CreateTexture(nil, "BACKGROUND")
-    h.card:SetPoint("TOPLEFT", 0, -2)
-    h.card:SetPoint("BOTTOMRIGHT", 0, 4)
-    h.card:SetColorTexture(0, 0, 0, 0.32)
-    h.rim = h:CreateTexture(nil, "BACKGROUND", nil, 1)
-    h.rim:SetPoint("TOPLEFT", h.card, "TOPLEFT", 0, 0)
-    h.rim:SetPoint("BOTTOMLEFT", h.card, "BOTTOMLEFT", 0, 0)
-    h.rim:SetWidth(3)
-    h.rim:SetColorTexture(1, 1, 1, 0.8)
-    h.icon = h:CreateTexture(nil, "ARTWORK")
-    h.icon:SetSize(22, 22)
-    h.icon:SetPoint("TOPLEFT", 32, -5)
-    h.name = ns.UI.Text(h, "GameFontNormal")
-    h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
-    h.owner = ns.UI.Text(h, "GameFontDisableSmall")
-    h.owner:SetWidth(52)
-    h.owner:SetText("Carry list")
-    -- (owner, 0.1.291: the "..." menu is gone) a click on the name renames, the X deletes
-    h.rename = CreateFrame("Button", nil, h)
-    h.rename:SetPoint("TOPLEFT", h.name, "TOPLEFT", -2, 3)
-    h.rename:SetPoint("BOTTOMRIGHT", h.name, "BOTTOMRIGHT", 2, -3)
-    h.rename:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
-    h.rename:SetScript("OnClick", function()
+    h.card:SetPoint("TOPLEFT", 0, 0)
+    h.card:SetPoint("BOTTOMRIGHT", 0, UNDER)
+    h.card:SetColorTexture(0, 0, 0, 0.45)
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+        { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local line = h:CreateTexture(nil, "BORDER")
+        line:SetPoint(side[1], h.card, side[1])
+        line:SetPoint(side[2], h.card, side[2])
+        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
+        line:SetColorTexture(dark[1], dark[2], dark[3], 0.9)
+    end
+    -- a drop is welcome here: the whole card warms
+    h.glow = h:CreateTexture(nil, "BACKGROUND", nil, 2)
+    h.glow:SetAllPoints(h.card)
+    h.glow:SetColorTexture(trim[1], trim[2], trim[3], 0.22)
+    h.glow:Hide()
+    h:SetScript("OnReceiveDrag", function() TakeCursor(h) end)
+    h:SetScript("OnClick", function() TakeCursor(h) end)
+
+    -- the title line: a click folds the list, a drag moves it among the lists, a right click is its menu
+    local t = CreateFrame("Button", nil, h)
+    h.title = t
+    t:SetPoint("TOPLEFT", h, "TOPLEFT", 1, -1)
+    t:SetPoint("TOPRIGHT", h, "TOPRIGHT", -1, -1)
+    t:SetHeight(HEAD - 1)
+    t.band = t:CreateTexture(nil, "BACKGROUND")
+    t.band:SetAllPoints()
+    t.band:SetColorTexture(body[1] * 1.7, body[2] * 1.7, body[3] * 1.7, 0.95)
+    t.hover = t:CreateTexture(nil, "HIGHLIGHT")
+    t.hover:SetAllPoints()
+    t.hover:SetColorTexture(trim[1], trim[2], trim[3], 0.12)
+    h.fold = t:CreateTexture(nil, "ARTWORK")
+    h.fold:SetSize(14, 14)
+    h.fold:SetPoint("LEFT", 8, 0)
+    h.name = ns.UI.Text(t, "GameFontNormal")
+    h.name:SetPoint("LEFT", h.fold, "RIGHT", 6, 0)
+    h.count = ns.UI.Text(t, "GameFontDisableSmall")
+    if t.RegisterForClicks then t:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    t:RegisterForDrag("LeftButton")
+    t:SetScript("OnClick", function(_, button)
+        if TakeCursor(h) or not h.pocket then return end
+        if button == "RightButton" then CardMenu(h) return end
+        h.pocket.collapsed = not h.pocket.collapsed or nil
+        ns.RefreshPockets()
+    end)
+    t:SetScript("OnReceiveDrag", function() TakeCursor(h) end)
+    t:SetScript("OnDragStart", function() ListDragStart(h) end)
+    t:SetScript("OnDragStop", function() DragStop() end)
+    ns.UI.Tooltip(t, function(tip)
         local p = h.pocket
-        if p and not p.fixed then
-            local request = { pocket = p, valid = PanelRequest(h.panel, p, h) }
-            StaticPopup_Show("BAGBUDDY_RENAME_POCKET", nil, nil, request)
+        if not p then return end
+        tip:SetText(p.name)
+        if h.mirror then
+            tip:AddLine("Edit it on the Carry page.", 1, 1, 1, true)
+        elseif p.kind == "pouch" and not p.fixed then
+            tip:AddLine("The first list is the first in your bags: drag it up or down.", 1, 1, 1, true)
         end
     end)
-    h.edit = CreateFrame("Button", nil, h)
-    h.edit:SetSize(16, 16)
-    h.edit:SetPoint("TOPRIGHT", -8, -8)
-    h.edit:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
-    h.edit:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
-    h.edit:SetScript("OnClick", function()
-        local p = h.pocket
-        if p and not p.fixed then
-            local request = { pocket = p, valid = PanelRequest(h.panel, p, h) }
-            StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name, nil, request)
-        end
-    end)
-    ns.UI.Tooltip(h.edit, { "Delete the list", "Its items stay where they are; Bag Buddy decides for them again." })
-    -- (owner, 2026-12-19) from the left: fold, up and down (the order of the lists is the order of the bags);
-    -- the right edge only deletes
-    h.fold = CreateFrame("Button", nil, h)
-    h.fold:SetSize(16, 16)
-    h.fold:SetPoint("TOPLEFT", 10, -8)
-    h.fold:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
-    h.fold:SetScript("OnClick", function()
-        local p = h.pocket
-        if p then p.collapsed = not p.collapsed or nil ns.RefreshPockets() end
-    end)
-    ns.UI.Tooltip(h.fold, function(tip)
-        tip:SetText(h.pocket and h.pocket.collapsed and "Open the list" or "Fold the list")
-    end)
-    -- (the second row: the arrows, then the drop strip)
-    h.up = ArrowButton(h, "up", "BOTTOMLEFT", h, "BOTTOMLEFT", 8, 9)
-    h.down = ArrowButton(h, "down", "LEFT", h.up, "RIGHT", 0)
-    h.up:SetScript("OnClick", function() if h.pocket then ns.MovePocket(h.pocket, -1) end end)
-    h.down:SetScript("OnClick", function() if h.pocket then ns.MovePocket(h.pocket, 1) end end)
-    ns.UI.Tooltip(h.up, { "Earlier in your bags" })
-    ns.UI.Tooltip(h.down, { "Later in your bags" })
-    -- the loadouts it lives in: lit icons, a click switches one
+
+    -- its menu: rename, move, delete
+    h.menu = CreateFrame("Button", nil, t)
+    h.menu:SetSize(16, 16)
+    h.menu:SetPoint("RIGHT", -8, 0)
+    h.menu.tex = h.menu:CreateTexture(nil, "ARTWORK")
+    h.menu.tex:SetAllPoints()
+    if not ns.SetAtlas(h.menu.tex, "questlog-icon-setting") then
+        h.menu.tex:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+    end
+    h.menu.tex:SetAlpha(0.6)
+    h.menu:SetScript("OnEnter", function(self) self.tex:SetAlpha(1) end)
+    h.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
+    h.menu:SetScript("OnClick", function() CardMenu(h) end)
+    ns.UI.Tooltip(h.menu, { "Rename, move or delete the list" })
+    function h:Rename()
+        local p = self.pocket
+        if not p or p.fixed then return end
+        StaticPopup_Show("BAGBUDDY_RENAME_POCKET", nil, nil, { pocket = p, valid = PanelRequest(self.panel, p, self) })
+    end
+    function h:Delete()
+        local p = self.pocket
+        if not p or p.fixed then return end
+        StaticPopup_Show("BAGBUDDY_DISSOLVE_POCKET", p.name, nil, { pocket = p, valid = PanelRequest(self.panel, p, self) })
+    end
+
+    -- the loadouts it lives in: lit pictures, a click switches one
     h.loadouts = {}
     local previous
     for i = #ns.LOADOUTS, 1, -1 do
         local l = ns.LOADOUTS[i]
-        local b = CreateFrame("Button", nil, h)
-        b:SetSize(20, 20)
-        b:SetPoint("RIGHT", previous or h.edit, "LEFT", previous and -4 or -10, 0)
+        local b = CreateFrame("Button", nil, t)
+        b:SetSize(18, 18)
+        b:SetPoint("RIGHT", previous or h.menu, "LEFT", previous and -5 or -10, 0)
         b.tex = b:CreateTexture(nil, "ARTWORK")
         b.tex:SetAllPoints()
         b.tex:SetTexture(l.icon)
@@ -195,23 +224,37 @@ local function Header(parent)
                 tip:AddLine(on and "On for this loadout. Click: off."
                     or "Off for this loadout: Bag Buddy decides. Click: on.", 1, 1, 1, true)
             end
-            ns.UI.Tooltip(h.rename, function(tip)
-                if h.pocket then
-                    tip:SetText(h.pocket.name)
-                    tip:AddLine(h.mirror and "Carry list. Edit it on the Carry page."
-                        or "Click to rename the list.", 1, 1, 1, true)
-                end
-            end)
-            ns.UI.Tooltip(h, function(tip)
-                if h.pocket then
-                    tip:SetText(h.pocket.name)
-                    if h.mirror then tip:AddLine("Carry list. Edit it on the Carry page.", 1, 1, 1, true) end
-                end
-            end)
         end)
         b.key = l.key
         h.loadouts[i] = b
         previous = b
+    end
+
+    -- plain: no title line; mirror: a Carry list on the Bank page, read only, lit where it is banked
+    function h:Fill(window, p, plain, mirror, count)
+        self.pocket, self.panel, self.mirror = p, window, mirror
+        self.glow:Hide()
+        self.title:SetShown(not plain)
+        if plain then return end
+        if not ns.SetAtlas(self.fold, p.collapsed and "QuestLog-icon-expand" or "QuestLog-icon-shrink") then
+            self.fold:SetTexture(p.collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+        end
+        local own = not p.fixed and not mirror
+        self.menu:SetShown(own)
+        self.name:SetText(p.name)
+        self.count:SetText(p.collapsed and tostring(count) or "")
+        local always = ns.PocketAlways(p)
+        local right = always and self.menu or self.loadouts[1]
+        self.count:ClearAllPoints()
+        self.count:SetPoint("RIGHT", right, "LEFT", -10, 0)
+        self.name:SetPoint("RIGHT", self.count, "LEFT", -6, 0)
+        for _, b in ipairs(self.loadouts) do
+            b:SetShown(not always)
+            local on = p.live[b.key] == true
+            if mirror then on = not on end
+            b.tex:SetDesaturated(not on)
+            b.tex:SetAlpha(on and 1 or 0.3)
+        end
     end
     return h
 end
@@ -221,7 +264,7 @@ end
 local function Recipients(parent)
     local r = ns.UI.Row(parent, 26)
     r.label = ns.UI.Text(r, "GameFontNormalSmall")
-    r.label:SetPoint("TOPLEFT", 30, -6)
+    r.label:SetPoint("TOPLEFT", PAD, -8)
     r.label:SetText("Goes to")
     r.names = ns.UI.Text(r, "GameFontHighlight")
     r.names:SetPoint("TOPLEFT", r.label, "TOPRIGHT", 8, 1)
@@ -263,29 +306,46 @@ local function Recipients(parent)
     return r
 end
 
--- (owner, 0.1.303) dragging a row onto another list's drop slot: the row's picture follows the
--- mouse; on release the drop area under it takes it (ns.PocketMove).
-local slots = {}
-local dragging, ghost
+-- Dragging: a slot onto a slot of its list takes that place in the order, onto another list it moves
+-- there; a list's title onto another list takes its place. The picture follows the mouse and the list
+-- under it warms.
+local dragging, ghost, aimed
+
+-- the card under the mouse that may take what is dragged
+local function Target(panel)
+    local headers = panel and panel.headers and panel.headers.frames
+    for _, h in ipairs(headers or {}) do
+        if h:IsVisible() and h.pocket and not h.mirror and h:IsMouseOver() then return h end
+    end
+end
+
+local function Aim(h)
+    if aimed == h then return end
+    if aimed then aimed.glow:Hide() end
+    aimed = h
+    if h then h.glow:Show() end
+end
 
 local function Ghost()
     if ghost then return ghost end
     ghost = CreateFrame("Frame", nil, UIParent)
-    ghost:SetSize(28, 28)
+    ghost:SetSize(CELL, CELL)
     ghost:SetFrameStrata("TOOLTIP")
+    ghost:SetAlpha(0.85)
     ghost.icon = ghost:CreateTexture(nil, "ARTWORK")
     ghost.icon:SetAllPoints()
+    ghost.text = ns.UI.Text(ghost, "GameFontNormal")
+    ghost.text:SetPoint("LEFT", 8, 0)
     ghost:SetScript("OnUpdate", function(self)
         local x, y = GetCursorPosition()
         local scale = UIParent:GetEffectiveScale()
         self:ClearAllPoints()
         self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale + 8, y / scale - 8)
+        if dragging then Aim(Target(dragging.panel)) end
     end)
     ghost:Hide()
     return ghost
 end
-
-local function Fits() return dragging ~= nil end
 
 function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after)
     if valid and not valid() then return end
@@ -387,98 +447,180 @@ end
 
 -- (owner, 0.1.408) a Carry list's category: all of it, or a number of bag slots of the best (the
 -- number is a rule, not a move: the items stay where they are until you pack)
-function ns.PocketAmountMenu(anchor, p, group, valid)
-    local g = group and ns.GROUP[group]
-    if not (p and p.kind == "pouch" and g and g.amount) then return end
-    if valid and not valid() then return end
+local function CanAsk(p, c)
+    local g = c and c.group and ns.GROUP[c.group]
+    return p ~= nil and p.kind == "pouch" and g ~= nil and g.amount ~= nil
+end
+
+-- what a click on a slot opens: how much of a category, another list to move it to, off the list
+function ns.PocketEntryMenu(anchor, p, c, valid)
+    if not (p and c) or (valid and not valid()) then return end
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
         ns.Print("the menu is unavailable; nothing was changed.")
         return
     end
     local owner, active = ns.PocketOwner(p), ns.CharKey()
-    local each = g.amount == "each"
-    local function Set(slots)
+    local function Do(change)
         if ns.CharKey() ~= active or not ns.PocketExists(p, owner) or (valid and not valid()) then
             ns.Print("the list changed; nothing was changed.")
             return
         end
-        ns.PocketSetAmount(p, group, slots)
+        change()
     end
     MenuUtil.CreateContextMenu(anchor, function(_, root)
-        root:CreateTitle(g.label)
-        root:CreateRadio("All of it", function() return p.groups[group] == true end, function() Set("all") end)
-        for _, n in ipairs(ns.POCKET_AMOUNTS) do
-            local slots = n
-            root:CreateRadio(ns.AmountWord(slots, each),
-                function() return p.amounts ~= nil and p.amounts[group] == slots end,
-                function() Set(slots) end)
+        root:CreateTitle(c.label)
+        if CanAsk(p, c) then
+            local each = ns.GROUP[c.group].amount == "each"
+            root:CreateRadio("All of it", function() return p.groups[c.group] == true end,
+                function() Do(function() ns.PocketSetAmount(p, c.group, "all") end) end)
+            for _, n in ipairs(ns.POCKET_AMOUNTS) do
+                local count = n
+                root:CreateRadio(ns.AmountWord(count, each),
+                    function() return p.amounts ~= nil and p.amounts[c.group] == count end,
+                    function() Do(function() ns.PocketSetAmount(p, c.group, count) end) end)
+            end
+            root:CreateDivider()
+        end
+        local others = {}
+        for _, q in ipairs(ns.PocketsOf(p.kind, owner)) do if q ~= p then table.insert(others, q) end end
+        if #others > 0 then
+            local move = root:CreateButton("Move to")
+            for _, q in ipairs(others) do
+                local to = q
+                move:CreateButton(to.name, function()
+                    Do(function() if ns.PocketExists(to, owner) then ns.PocketMove(p, to, c, c.group ~= nil) end end)
+                end)
+            end
+        end
+        root:CreateButton("Take it off the list", function()
+            Do(function()
+                if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
+            end)
+        end)
+    end)
+end
+
+-- a list's own menu
+CardMenu = function(h)
+    local p = h.pocket
+    if not p or p.fixed or h.mirror or not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local valid = PanelRequest(h.panel, p, h)
+    local function Do(change)
+        return function()
+            if not valid() then ns.Print("the list changed; nothing was changed.") return end
+            change()
+        end
+    end
+    MenuUtil.CreateContextMenu(h.menu, function(_, root)
+        root:CreateTitle(p.name)
+        root:CreateButton("Rename", Do(function() h:Rename() end))
+        if p.kind == "pouch" then
+            root:CreateButton("Move up", Do(function() ns.MovePocket(p, -1) end))
+            root:CreateButton("Move down", Do(function() ns.MovePocket(p, 1) end))
+        end
+        root:CreateDivider()
+        root:CreateButton("Delete", Do(function() h:Delete() end))
+    end)
+end
+
+-- a click on an empty slot: a category, without an item of it at hand
+function ns.PocketCategoryMenu(anchor, p, valid)
+    if not p or (valid and not valid()) or not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local function Listed(group) return p.groups[group] or (p.amounts and p.amounts[group]) end
+    local function Add(parent, group)
+        if Listed(group) then return end
+        parent:CreateButton(GroupLabel(group), function()
+            if valid and not valid() then ns.Print("the list changed; nothing was added.") return end
+            ns.PocketAddGroup(p, group)
+        end)
+    end
+    MenuUtil.CreateContextMenu(anchor, function(_, root)
+        root:CreateTitle("Add a category")
+        for _, auto in ipairs(ns.AUTO_GROUPS) do Add(root, auto.key) end
+        root:CreateDivider()
+        for _, s in ipairs(ns.SORT_GROUPS) do
+            local inside = {}
+            for _, g in ipairs(ns.GROUPS) do
+                if g.sort == s.key and not g.order and not Listed(g.key) then table.insert(inside, g.key) end
+            end
+            if #inside == 1 then
+                Add(root, inside[1])
+            elseif #inside > 1 then
+                local sub = root:CreateButton(s.short or s.label)
+                for _, group in ipairs(inside) do Add(sub, group) end
+            end
         end
     end)
 end
 
-local function LightSlots(on)
-    for _, slot in ipairs(slots) do
-        if slot:IsVisible() then
-            if on and Fits(slot) then slot:LockHighlight() else slot:UnlockHighlight() end
-            slot:SetAlpha((on and not Fits(slot)) and 0.35 or 1)
-        end
-    end
+-- the item on the cursor goes on this card's list (as itself or a category of it: asked). Returns
+-- whether there was one
+TakeCursor = function(h)
+    local p = h.pocket
+    if not p or h.mirror or GetCursorInfo() ~= "item" then return false end
+    local valid = PanelRequest(h.panel, p, h)
+    if not valid() then return false end
+    local itemID, link = CursorItem()
+    if itemID then ns.ChoosePocketContent(h, p, itemID, nil, valid, link) end
+    return true
 end
 
-local function DragStart(row)
-    if not (row.pocket and row.content) then return end
-    -- (slots of a category belong to their list: only an item or a whole category moves)
-    local reorderOnly = row.content.amount ~= nil
-    dragging = { from = row.pocket, content = row.content, row = row, reorderOnly = reorderOnly,
-        valid = PanelRequest(row.panel, row.pocket, row) }
+local function StartDrag(drag, icon, text)
+    dragging = drag
     GameTooltip:Hide()
     local g = Ghost()
-    g.icon:SetTexture(row.content.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    g.icon:SetTexture(icon)
+    g.icon:SetShown(icon ~= nil)
+    g.text:SetText(text or "")
     g:Show()
-    if not reorderOnly then LightSlots(true) end
+end
+
+local function DragStart(cell)
+    if not (cell.pocket and cell.content) or cell.card.mirror then return end
+    StartDrag({ from = cell.pocket, content = cell.content, row = cell, panel = cell.panel,
+        valid = PanelRequest(cell.panel, cell.pocket, cell) }, cell.content.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+end
+
+ListDragStart = function(h)
+    local p = h.pocket
+    if not p or p.fixed or h.mirror or p.kind ~= "pouch" then return end
+    StartDrag({ list = p, row = h, panel = h.panel, valid = PanelRequest(h.panel, p, h) }, nil, p.name)
 end
 
 local function CancelDrag()
-    LightSlots(false)
+    Aim(nil)
     dragging = nil
     if ghost then ghost:Hide() end
 end
 
-local function DragStop()
+DragStop = function()
     if not dragging then return end
     local drag = dragging
     CancelDrag()
-    if not drag.valid() or drag.row.content ~= drag.content then return end
-    -- (owner, 2026-12-19) dropped on another row of the same list: it takes that row's place in the order
-    local rows = drag.row.panel and drag.row.panel.rows and drag.row.panel.rows.frames
-    for _, other in ipairs(rows or {}) do
-        if drag.from.kind == "pouch" and other ~= drag.row and other.shown and other.pocket == drag.from and other.content
-            and other:IsMouseOver() then
-            ns.PocketReorder(drag.from, drag.content.key, other.content.key)
-            return
-        end
+    if not drag.valid() then return end
+    local h = Target(drag.panel)
+    if not h then return end
+    local to = h.pocket
+    if not PanelRequest(h.panel, to, h)() then return end
+    if drag.list then
+        ns.PocketListReorder(drag.list, to)
+        return
     end
-    if drag.reorderOnly then return end
-    for _, slot in ipairs(slots) do
-        local to = slot:GetParent().pocket
-        if slot:IsVisible() and slot:IsMouseOver() and to then
-            local validTarget = PanelRequest(slot:GetParent().panel, to, slot:GetParent())
-            local function Valid()
-                return drag.valid() and drag.row.content == drag.content and validTarget()
-            end
-            if not Valid() then return end
-            if drag.content.group then
-                ns.PocketMove(drag.from, to, drag.content, true)
-            else
-                ns.ChoosePocketContent(slot, to, drag.content.itemID, drag.from, Valid, drag.content.link)
-            end
+    if drag.row.content ~= drag.content then return end
+    if to ~= drag.from then
+        ns.PocketMove(drag.from, to, drag.content, drag.content.group ~= nil)
+        return
+    end
+    for _, other in ipairs(drag.panel.rows.frames) do
+        if other ~= drag.row and other:IsVisible() and other.pocket == to and other.content and other:IsMouseOver() then
+            ns.PocketReorder(to, drag.content.key, other.content.key)
             return
         end
     end
 end
 
 -- (owner, 0.1.408) a Carry list's category as slots: the number small in the picture's corner, the
--- words in the row; a click picks all of it or a number of slots
+-- words in the tooltip
 local function SlotsText(n) return n == 1 and "1 bag slot" or (n .. " bag slots") end
 
 local function AmountLine(c)
@@ -487,210 +629,119 @@ local function AmountLine(c)
     return "The best items of this category, in " .. SlotsText(c.amount) .. "."
 end
 
-local function CanAsk(p, c)
-    local g = c and c.group and ns.GROUP[c.group]
-    return p ~= nil and p.kind == "pouch" and g ~= nil and g.amount ~= nil
-end
-
-local function Row(parent, narrow)
-    local row = ns.UI.Row(parent, ROW_H)
-    row.narrow = narrow
-    row.item = ns.UI.ItemIcon(row, 22)
-    row.item:SetPoint("LEFT", 34, 0)
-    row:Track(row.item)
-    row.name = ns.UI.Text(row, "GameFontHighlight")
-    row.name:SetPoint("LEFT", row.item, "RIGHT", 8, 0)
-    row.have = ns.UI.Text(row, "GameFontDisableSmall")
-    row.have:SetJustifyH("RIGHT")
-    row.have:SetWidth(narrow and 55 or 80)
-    row.have:SetPoint("RIGHT", -34, 0)
-    row.name:SetPoint("RIGHT", row.have, "LEFT", -6, 0)
-    row.remove = CreateFrame("Button", nil, row)
-    row.remove:SetSize(16, 16)
-    row.remove:SetPoint("RIGHT", -8, 0)
-    row.remove:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
-    row.remove:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
-    row:Track(row.remove)
-    row.remove:SetScript("OnClick", function()
-        local p, c = row.pocket, row.content
+-- One thing on a list, as an item slot. A category is a pile: plates behind its picture. Its number of
+-- bag slots is in the corner, where a stack has its count
+local function Cell(parent)
+    local b = ns.UI.ItemIcon(parent, CELL)
+    b.plates = {}
+    for i = 2, 1, -1 do
+        local edge = b:CreateTexture(nil, "BACKGROUND", nil, (2 - i) * 2)
+        edge:SetPoint("TOPLEFT", i * 2, -(2 - i) * 2)
+        edge:SetPoint("BOTTOMRIGHT", -(2 - i) * 2, i * 2)
+        edge:SetColorTexture(0, 0, 0, 1)
+        local plate = b:CreateTexture(nil, "BACKGROUND", nil, (2 - i) * 2 + 1)
+        plate:SetPoint("TOPLEFT", edge, "TOPLEFT", 1, -1)
+        plate:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -1, 1)
+        local t = i == 1 and 0.75 or 0.5
+        plate:SetColorTexture(ns.FLAG_TRIM[1] * t, ns.FLAG_TRIM[2] * t, ns.FLAG_TRIM[3] * t, 1)
+        table.insert(b.plates, edge)
+        table.insert(b.plates, plate)
+    end
+    b.border:ClearAllPoints()
+    b.border:SetAllPoints(b.icon)
+    b.count:ClearAllPoints()
+    b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", -2, 2)
+    if b.count.SetFontObject then b.count:SetFontObject("NumberFontNormal") end
+    -- the X comes with the mouse, in the corner
+    b.remove = CreateFrame("Button", nil, b)
+    b.remove:SetSize(14, 14)
+    b.remove:SetPoint("TOPRIGHT", 0, 0)
+    b.remove:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
+    b.remove:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
+    b.remove:Hide()
+    b.remove:SetScript("OnClick", function()
+        local p, c = b.pocket, b.content
         if not (p and c) then return end
         if c.group then ns.PocketRemoveGroup(p, c.group) else ns.PocketRemoveItem(p, c.itemID) end
     end)
-    ns.UI.Tooltip(row.remove, { "Take it off the list" })
-    -- (owner, 2026-12-19) the order on the list is the order of the bags: up and down
-    row.up = ArrowButton(row, "up", "LEFT", row, "LEFT", 2)
-    row.down = ArrowButton(row, "down", "LEFT", row.up, "RIGHT", 0)
-    row.up:SetScript("OnClick", function()
-        if row.pocket and row.content then ns.MovePocketEntry(row.pocket, row.content.key, -1) end
-    end)
-    row.down:SetScript("OnClick", function()
-        if row.pocket and row.content then ns.MovePocketEntry(row.pocket, row.content.key, 1) end
-    end)
-    ns.UI.Tooltip(row.up, { "Earlier in your bags" })
-    ns.UI.Tooltip(row.down, { "Later in your bags" })
-    row:Track(row.up)
-    row:Track(row.down)
-    ns.UI.Tooltip(row, function(tip)
-        local c = row.content
-        if not c then return end
-        tip:SetText(c.label)
-        if c.itemID then
-            tip:AddLine(row.haveText or "", 1, 1, 1, true)
-        elseif c.amount then
-            tip:AddLine(AmountLine(c), 1, 1, 1, true)
-            tip:AddLine("Click for all of it or another number of slots.", 1, 1, 1, true)
-        else
-            tip:AddLine("Every matching item of this category.", 1, 1, 1, true)
-            if CanAsk(row.pocket, c) then tip:AddLine("Click for a number of bag slots instead.", 1, 1, 1, true) end
-        end
-    end)
-    -- drag it onto another list's slot to move it there
-    row:RegisterForDrag("LeftButton")
-    row:SetScript("OnDragStart", DragStart)
-    row:SetScript("OnDragStop", DragStop)
-    row:HookScript("OnHide", function() if dragging and dragging.row == row then CancelDrag() end end)
-    row.item:RegisterForDrag("LeftButton")
-    row.item:SetScript("OnDragStart", function() DragStart(row) end)
-    row.item:SetScript("OnDragStop", DragStop)
-    -- a category row (owner, 0.1.242): the picture of an item of it, the rule's note small in the corner
-    -- (like a form's icon on a spell)
-    row.badge = Badge(row.item, 13)
-    ns.UI.Tooltip(row.item, function(tip)
-        local c = row.content
+    ns.UI.Tooltip(b.remove, { "Take it off the list" })
+    local function Leave() if not b:IsMouseOver() then b.remove:Hide() end end
+    b:HookScript("OnEnter", function() b.remove:SetShown(b.card ~= nil and not b.card.mirror) end)
+    b:HookScript("OnLeave", Leave)
+    b.remove:HookScript("OnLeave", Leave)
+    ns.UI.Tooltip(b, function(tip)
+        local c = b.content
         if not c then return end
         if c.itemID then
             tip:SetItemByID(c.itemID)
+            tip:AddLine(b.haveText or "", 1, 1, 1, true)
         else
             tip:SetText(c.label)
             tip:AddLine(c.amount and AmountLine(c) or "Every item of this category.", 1, 1, 1, true)
+            if CanAsk(b.pocket, c) and not b.card.mirror then
+                tip:AddLine("Click to change how many.", 0.5, 0.5, 0.5, true)
+            end
         end
     end)
-    -- a category of a Carry list asks for all of it or a number of slots
-    local function Ask()
-        local p, c = row.pocket, row.content
-        if not CanAsk(p, c) then return end
-        ns.PocketAmountMenu(row, p, c.group, PanelRequest(row.panel, p, row))
-    end
-    row:SetScript("OnClick", Ask)
-    row.item:SetScript("OnClick", Ask)
-    return row
-end
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    b:SetScript("OnClick", function()
+        if b.card.mirror or TakeCursor(b.card) then return end
+        ns.PocketEntryMenu(b, b.pocket, b.content, PanelRequest(b.panel, b.pocket, b))
+    end)
+    b:SetScript("OnReceiveDrag", function() TakeCursor(b.card) end)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", DragStart)
+    b:SetScript("OnDragStop", DragStop)
+    b:HookScript("OnHide", function() if dragging and dragging.row == b then CancelDrag() end end)
 
--- a category's picture (owner, 0.1.241: pictures, not words, say which is which): four small items
--- in a square, where an item shows one
-local GRID = { "Interface\\Icons\\INV_Potion_51", "Interface\\Icons\\INV_Fabric_Linen_01",
-    "Interface\\Icons\\INV_Misc_LeatherScrap_03", "Interface\\Icons\\INV_Misc_Herb_10" }
-
-local function Grid(parent, size, alpha)
-    local half = size / 2 - 1
-    local t = {}
-    for i, icon in ipairs(GRID) do
-        local tex = parent:CreateTexture(nil, "ARTWORK", nil, 1)
-        tex:SetSize(half, half)
-        tex:SetPoint("TOPLEFT", ((i - 1) % 2) * (half + 2), -math.floor((i - 1) / 2) * (half + 2))
-        tex:SetTexture(icon)
-        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        tex:SetAlpha(alpha or 1)
-        t[i] = tex
+    function b:Fill(card, p, c, have)
+        self.card, self.pocket, self.content, self.panel = card, p, c, card.panel
+        ns.UI.SetItem(self, c.icon, c.quality, nil)
+        local pile = c.group ~= nil
+        for _, t in ipairs(self.plates) do t:SetShown(pile) end
+        self.icon:ClearAllPoints()
+        self.icon:SetPoint("TOPLEFT", 0, pile and -4 or 0)
+        self.icon:SetPoint("BOTTOMRIGHT", pile and -4 or 0, 0)
+        self.count:SetText(c.amount and tostring(c.amount) or "")
+        -- (an item you have none of is faint, as on an action bar)
+        self.icon:SetDesaturated(have == 0)
+        self.icon:SetAlpha(have == 0 and 0.5 or 1)
+        self.haveText = c.itemID and (have and ("You have " .. have .. ".") or "How many you have is not known.") or nil
+        self.remove:Hide()
     end
-    return t
-end
-ns.PocketGrid = Grid
-
--- "a whole category": the rule's note, small in the bottom right corner of a picture
-Badge = function(parent, size)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(size, size)
-    f:SetPoint("BOTTOMRIGHT", 3, -3)
-    f:SetFrameLevel(parent:GetFrameLevel() + 3)
-    local edge = f:CreateTexture(nil, "ARTWORK")
-    edge:SetPoint("TOPLEFT", -1, 1)
-    edge:SetPoint("BOTTOMRIGHT", 1, -1)
-    edge:SetColorTexture(0, 0, 0, 1)
-    local icon = f:CreateTexture(nil, "OVERLAY")
-    icon:SetAllPoints()
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Note_01")
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    return f
-end
-
--- One drop area for an item or an existing category.
-local function Slot(parent, title, sub)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetHeight(20)
-    b:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    b.bg:SetColorTexture(0, 0, 0, 0.5)
-    local one = b:CreateTexture(nil, "ARTWORK", nil, 1)
-    b.one = one
-    one:SetSize(16, 16)
-    one:SetPoint("LEFT", 3, 0)
-    one:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-    one:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    one:SetAlpha(0.55)
-    b.border = b:CreateTexture(nil, "OVERLAY")
-    b.border:SetSize(22, 22)
-    b.border:SetPoint("LEFT", 0, 0)
-    b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    b:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
-    b.title = ns.UI.Text(b, "GameFontHighlight")
-    b.title:SetPoint("LEFT", b, "LEFT", 30, 0)
-    b.title:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-    b.title:SetJustifyH("LEFT")
-    b.title:SetText(title)
-    b.sub = ns.UI.Text(b, "GameFontDisableSmall")
-    b.sub:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-    b.sub:SetText("")   -- (the tooltip says the rest)
-    -- (owner, 2026-12-19) Bank and Sell have no categories to choose from: the big drop area stays there
-    function b:SetBig(big)
-        self:SetHeight(big and 36 or 20)
-        self.one:SetSize(big and 28 or 16, big and 28 or 16)
-        self.one:SetPoint("LEFT", big and 4 or 3, 0)
-        self.border:SetSize(big and 40 or 22, big and 40 or 22)
-        self.border:SetPoint("LEFT", big and -2 or 0, 0)
-        self.title:ClearAllPoints()
-        if big then
-            self.title:SetPoint("TOPLEFT", self, "TOPLEFT", 46, -2)
-            self.title:SetPoint("TOPRIGHT", self, "TOPRIGHT", -4, -2)
-            self.sub:ClearAllPoints()
-            self.sub:SetPoint("TOPLEFT", self.title, "BOTTOMLEFT", 0, -3)
-            self.sub:SetPoint("TOPRIGHT", self.title, "BOTTOMRIGHT", 0, -3)
-            self.sub:SetText("Choose an item or category")
-        else
-            self.title:SetPoint("LEFT", self, "LEFT", 30, 0)
-            self.title:SetPoint("RIGHT", self, "RIGHT", -4, 0)
-            self.sub:ClearAllPoints()
-            self.sub:SetPoint("RIGHT", self, "RIGHT", -6, 0)
-            self.sub:SetText("")
-        end
-    end
-    -- the pocket's colour on the frame
-    function b:Tint(c)
-        self.border:SetVertexColor(c[1], c[2], c[3], 1)
-    end
-    local function Take()
-        local p = parent.pocket
-        if not p then return end
-        local valid = PanelRequest(parent.panel, p, parent)
-        if not valid() then return end
-        local itemID, link = CursorItem()
-        if itemID then ns.ChoosePocketContent(b, p, itemID, nil, valid, link) end
-    end
-    b:SetScript("OnReceiveDrag", Take)
-    b:SetScript("OnClick", Take)
-    table.insert(slots, b)
-    ns.UI.Tooltip(b, { title, "Drop an item, then choose the item itself or a category. A category from another list moves here." })
     return b
 end
 
-local function Drop(parent, narrow)
-    local f = CreateFrame("Frame", nil, parent)
-    f.height = DROP_H
-    f:SetHeight(f.height)
-    f.item = Slot(f, "Drop an item here", "")
-    f.item:SetPoint("LEFT", narrow and 8 or 28, 0)
-    return f
+-- an empty slot of a list's card: the next thing goes here
+local function Empty(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(CELL, CELL)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    if not ns.SetAtlas(b.bg, "bags-item-slot64") then b.bg:SetColorTexture(0, 0, 0, 0.4) end
+    b.plus = b:CreateTexture(nil, "ARTWORK")
+    b.plus:SetSize(2, 12)
+    b.plus:SetPoint("CENTER")
+    b.plus2 = b:CreateTexture(nil, "ARTWORK")
+    b.plus2:SetSize(12, 2)
+    b.plus2:SetPoint("CENTER")
+    for _, t in ipairs({ b.plus, b.plus2 }) do
+        t:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.8)
+    end
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b:SetScript("OnReceiveDrag", function() TakeCursor(b.card) end)
+    b:SetScript("OnClick", function()
+        if TakeCursor(b.card) then return end
+        ns.PocketCategoryMenu(b, b.card.pocket, PanelRequest(b.card.panel, b.card.pocket, b.card))
+    end)
+    ns.UI.Tooltip(b, { "Add to this list", "Drag an item here from your bags, or click to pick a category." })
+    function b:Fill(card, first)
+        self.card = card
+        self:SetAlpha(first and 1 or 0.55)
+        self.plus:SetShown(first)
+        self.plus2:SetShown(first)
+    end
+    return b
 end
 
 ---------------------------------------------------------------------------
@@ -1184,7 +1235,7 @@ end
 
 -- a category's picture: an item of it you carry (or have in the pocket), else one the game has
 local GROUP_ICON = {
-    hearthstone = "INV_Misc_Rune_01", camping = "INV_Misc_Bag_09", gathering = "INV_Pick_02",
+    hearthstone = "INV_Misc_Rune_01", camping = "Spell_Fire_Fire", gathering = "INV_Pick_02",
     food = "INV_Misc_Food_15", drink = "INV_Drink_07", bandage = "INV_Misc_Bandage_15",
     healing = "INV_Potion_51", power = "INV_Potion_76", buff = "INV_Potion_32", scroll = "INV_Scroll_01",
     classitem = "INV_Ammo_Arrow_02", crafting = "INV_Hammer_20", campmats = "INV_Fabric_Linen_01",
@@ -1211,7 +1262,7 @@ local function GroupIcon(group)
     return path
 end
 
-local function GroupLabel(group)
+GroupLabel = function(group)
     if ns.AUTO_GROUP[group] then return ns.AUTO_GROUP[group].label end
     for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
         if rule.key == group then return rule.label end
@@ -1503,7 +1554,6 @@ end
 local function Launcher(window)
     window.intro:Hide()
     window.intro.eye:Hide()
-    if window.intro.new then window.intro.new:Hide() end
     local frames = {}
     window.kindRows = window.kindRows or {}
     local width = ListWidth(window)
@@ -1543,10 +1593,11 @@ local function Launcher(window)
     end
     window.headers:HideFrom(1)
     window.rows:HideFrom(1)
-    window.drops:HideFrom(1)
+    window.empties:HideFrom(1)
     window.recips:HideFrom(1)
     window.gap:Hide()
     if window.sendBar then window.sendBar:Hide() end
+    if window.newBar then window.newBar:Hide() end
     ReAdd(window, last, frames)
     ns.UI.Stack(window.content, frames)
     if window.onRows then window.onRows() end
@@ -1617,98 +1668,60 @@ Refresh = function(window)
     if window.sendBar then window.sendBar:SetShown(kind == "hoard") end
     if kind == "hoard" and window.sendBar then table.insert(frames, window.sendBar) end
 
-    local nh, nr, nd, nt = 0, 0, 0, 0
+    local nh, nr, ne, nt = 0, 0, 0, 0
     local countItem = CountItems(window.characterKey or ns.CharKey())
-    -- One list's header, drop area and contents. mirror: a Carry list shown on the Bank page (owner,
-    -- 0.1.324: its unlit loadouts bank it), lit where it is banked; renamed, deleted and filled on
-    -- its own page
+    local cols, gap = ns.PocketColumns(ListWidth(window))
+    -- One list's card with its slots on it. mirror: a Carry list shown on the Bank page (owner, 0.1.324:
+    -- its unlit loadouts bank it), lit where it is banked; changed on its own page
     local function List(p, mirror)
-        local own = mirror and "pouch" or kind
-        -- (owner, 2026-12-19) Bank and Sell are one plain list: no header, no section name
-        if not (k.single and not mirror) then
-            nh = nh + 1
-            local h = window.headers:Get(nh)
-            h.pocket, h.panel = p, window
-            ns.SetPocketIcon(h.icon, own)
-            h.rim:SetColorTexture(k.color[1], k.color[2], k.color[3], 0.9)
-            h.mirror = mirror
-            -- (owner, 2026-12-19) two rows: the name and its controls, then the arrows and the drop strip; a
-            -- Carry list's, not Send's, not a mirror's, not a folded one's
-            local dropHere = not mirror and p.kind ~= "hoard" and not p.collapsed
-            if dropHere and not h.drop then
-                h.drop = Slot(h, "Drop an item here", "")
-                h.drop:ClearAllPoints()
-                h.drop:SetPoint("BOTTOMLEFT", 44, 7)
-                h.drop:SetPoint("BOTTOMRIGHT", -8, 7)
-            end
-            if h.drop then
-                h.drop:SetShown(dropHere)
-                h.drop:SetBig(false)
-                h.drop:Tint(k.color)
-            end
-            h.height = dropHere and 64 or 36
+        local plain = k.single and not mirror   -- (owner, 2026-12-19: Bank and Sell are one plain list, no name)
+        local contents = Contents(p)
+        nh = nh + 1
+        local h = window.headers:Get(nh)
+        h:Fill(window, p, plain, mirror, #contents)
+        table.insert(frames, h)
+        local level = (tonumber((h:GetFrameLevel())) or 1) + 2
+        h.title:SetFrameLevel(level)
+        local y = plain and 0 or HEAD
+        if p.collapsed and not plain then
+            h.height = y + 1 + UNDER
             h:SetHeight(h.height)
-            h.name:SetText(ns.PocketKindText(own, p.name))
-            h.edit:SetShown(not p.fixed and not mirror)
-        h.fold:SetNormalTexture(p.collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
-        h.fold:SetPushedTexture(p.collapsed and "Interface\\Buttons\\UI-PlusButton-Down" or "Interface\\Buttons\\UI-MinusButton-Down")
-            h.up:SetShown(dropHere and not p.fixed and p.kind == "pouch")
-            h.down:SetShown(dropHere and not p.fixed and p.kind == "pouch")
-            h.rename:EnableMouse(not p.fixed and not mirror)
-            local always = ns.PocketAlways(p)
-            local right = always and h.edit or h.loadouts[1]
-            h.owner:SetPoint("RIGHT", right, "LEFT", -4, 0)
-            h.owner:SetShown(mirror)
-            h.name:SetPoint("RIGHT", mirror and h.owner or right, "LEFT", -6, 0)
-            for _, b in ipairs(h.loadouts) do
-                b:SetShown(not always)
-                local on = p.live[b.key] == true
-                if mirror then on = not on end
-                b.tex:SetDesaturated(not on)
-                b.tex:SetAlpha(on and 1 or 0.35)
-            end
-            table.insert(frames, h)
+            return
         end
         if p.kind == "hoard" then
             nt = nt + 1
             local r = window.recips:Get(nt)
             r.panel = window
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", h, "TOPLEFT", 0, -y)
+            r:SetPoint("TOPRIGHT", h, "TOPRIGHT", 0, -y)
+            r:SetFrameLevel(level)
             r:Fill(p)
-            table.insert(frames, r)
+            r:Show()
+            y = y + r.height
         end
-        -- The drop area stays under the header as contents change.
-        if p.collapsed and not (k.single and not mirror) then
-            -- (folded: the header only)
-        else
-        if not mirror and k.single then   -- (Bank and Sell: no header, the big drop area alone; the others have it in the header)
-            nd = nd + 1
-            local d = window.drops:Get(nd)
-            d.pocket, d.panel = p, window
-            d.item:Tint(k.color)
-            d.item:SetBig(k.single)
-            d.height = k.single and DROP_H_BIG or DROP_H
-            d:SetHeight(d.height)
-            table.insert(frames, d)
+        y = y + PAD
+        -- (Bank and Sell: two rows at least, a bag to drop things in)
+        local rows = ns.PocketRows(#contents, cols, plain and 2 or 1, mirror)
+        for i = 1, mirror and #contents or rows * cols do
+            local c, cell = contents[i], nil
+            if c then
+                nr = nr + 1
+                cell = window.rows:Get(nr)
+                cell:Fill(h, p, c, c.itemID and countItem(c.itemID))
+            else
+                ne = ne + 1
+                cell = window.empties:Get(ne)
+                cell:Fill(h, i == #contents + 1)
+            end
+            cell:ClearAllPoints()
+            cell:SetPoint("TOPLEFT", h, "TOPLEFT", PAD + ((i - 1) % cols) * (CELL + gap),
+                -(y + math.floor((i - 1) / cols) * (CELL + GAP)))
+            cell:SetFrameLevel(level)
+            cell:Show()
         end
-        for _, c in ipairs(Contents(p)) do
-            nr = nr + 1
-            local row = window.rows:Get(nr)
-            row.pocket, row.content, row.panel = p, c, window
-            ns.UI.SetItem(row.item, c.icon, c.quality, nil)
-            row.badge:SetShown(c.group ~= nil and not c.amount)
-            row.up:SetShown(p.kind == "pouch")
-            row.down:SetShown(p.kind == "pouch")
-            row.name:SetText(c.link or c.label)
-            local have = c.itemID and countItem(c.itemID)
-            local each = c.amount and ns.GROUP[c.group] and ns.GROUP[c.group].amount == "each"
-            -- (the slots asked: the number in the corner of the picture, even a 1, and in words)
-            row.item.count:SetText(c.amount and tostring(c.amount) or "")
-            row.have:SetText(c.amount and ns.AmountWord(c.amount, each)
-                or (c.itemID and (have and ("x" .. have) or "?") or ""))
-            row.haveText = c.itemID and (have and ("Saved or carried: " .. have) or "Amount not known.") or nil
-            table.insert(frames, row)
-        end
-        end   -- (not folded)
+        h.height = y + rows * (CELL + GAP) - GAP + PAD + UNDER
+        h:SetHeight(h.height)
     end
     for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
     -- (owner, 0.1.324) the Carry lists that bank something somewhere: only those with an unlit
@@ -1725,8 +1738,6 @@ Refresh = function(window)
                 -- (owner, 2026-12-19) a gap between the bank's own list and the Carry lists it also banks
                 if not gapped then
                     gapped = true
-                    window.gap:SetHeight(24)
-                    window.gap.height = 24
                     table.insert(frames, window.gap)
                 end
                 List(p, true)
@@ -1735,11 +1746,12 @@ Refresh = function(window)
     end
     window.headers:HideFrom(nh + 1)
     window.rows:HideFrom(nr + 1)
-    window.drops:HideFrom(nd + 1)
+    window.empties:HideFrom(ne + 1)
     window.recips:HideFrom(nt + 1)
-    -- (owner, 0.1.303: a + in the kind's card, above the lists; its tooltip says what it makes)
-    window.intro.new.label = "New " .. k.label .. " list"
-    window.intro.new:SetShown(not k.single and kind ~= "hoard")   -- (Bank and Sell are one list each)
+    -- a new list under the last one (Bank and Sell are one list each, Send asks for a person on top)
+    local more = not k.single and kind ~= "hoard"
+    window.newBar:SetShown(more)
+    if more then table.insert(frames, window.newBar) end
     ns.UI.Stack(window.content, frames)
 end
 
@@ -1960,12 +1972,15 @@ function ns.PocketPanel(f, narrow, tabsOn)
     eye:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.intro.eye = eye
     f.headers = ns.UI.Pool(function() return Header(f.content) end)
-    f.rows = ns.UI.Pool(function() return Row(f.content, narrow) end)
-    f.drops = ns.UI.Pool(function() return Drop(f.content, narrow) end)
+    f.rows = ns.UI.Pool(function() return Cell(f.content) end)
+    f.empties = ns.UI.Pool(function() return Empty(f.content) end)
     f.recips = ns.UI.Pool(function() return Recipients(f.content) end)
     f.gap = CreateFrame("Frame", nil, f.content)
-    f.gap.height = 24
-    f.gap:SetHeight(24)
+    f.gap.height = 30
+    f.gap:SetHeight(30)
+    f.gap.text = ns.UI.Text(f.gap, "GameFontDisableSmall")
+    f.gap.text:SetPoint("BOTTOMLEFT", 2, 8)
+    f.gap.text:SetText("Also banked by your Carry lists")
     f.gap:Hide()
     -- (the first layout may come before the list has a size: again once it has one)
     if f.scroll and f.scroll.HookScript then
@@ -1977,7 +1992,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
     bar.height = 36
     bar:SetHeight(36)
     bar.button = ns.UI.Button(bar, "Send to someone new...", 200, 24)
-    bar.button:SetPoint("LEFT", narrow and 8 or 28, 0)
+    bar.button:SetPoint("LEFT", 0, 0)
     bar.button:SetScript("OnClick", function(self)
         local key, kind, epoch, active = f.characterKey, f.kind, f.pocketEpoch, ns.CharKey()
         ns.NewPocketFor("hoard", self, nil, key, function()
@@ -1988,13 +2003,20 @@ function ns.PocketPanel(f, narrow, tabsOn)
     bar:Hide()
     f.sendBar = bar
 
-    -- a new list: the + left of the eye
-    local new = CreateFrame("Button", nil, f.intro)
-    new:SetSize(20, 20)
-    new:SetPoint("RIGHT", eye, "LEFT", -6, 0)
-    new:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up")
-    new:SetPushedTexture("Interface\\Buttons\\UI-PlusButton-Down")
-    new:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+    -- a new list: a quiet plate under the lists, as wide as they are
+    local new = CreateFrame("Button", nil, f.content)
+    new.height = 34
+    new:SetHeight(34)
+    new.plate = new:CreateTexture(nil, "BACKGROUND")
+    new.plate:SetPoint("TOPLEFT", 0, 0)
+    new.plate:SetPoint("BOTTOMRIGHT", 0, 6)
+    new.plate:SetColorTexture(0, 0, 0, 0.3)
+    new.hover = new:CreateTexture(nil, "HIGHLIGHT")
+    new.hover:SetAllPoints(new.plate)
+    new.hover:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.15)
+    new.text = ns.UI.Text(new, "GameFontNormal")
+    new.text:SetPoint("CENTER", new.plate, "CENTER", 0, 0)
+    new.text:SetText("+  New list")
     new:SetScript("OnClick", function(self)
         local key, kind, epoch, active = f.characterKey, f.kind, f.pocketEpoch, ns.CharKey()
         ns.NewPocketFor(kind, self, nil, key, function()
@@ -2002,15 +2024,8 @@ function ns.PocketPanel(f, narrow, tabsOn)
                 and f.pocketEpoch == epoch and ns.CharKey() == active
         end)
     end)
-    new:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.label or "New list")
-        GameTooltip:AddLine("Name it, then drop items or categories on it.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    new:SetScript("OnLeave", function() GameTooltip:Hide() end)
     new:Hide()
-    f.intro.new = new
+    f.newBar = new
     if f.footer then f.footer:Hide() end
     if f.empty then f.empty:Hide() end
     table.insert(panels, f)

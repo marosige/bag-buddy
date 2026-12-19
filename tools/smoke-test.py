@@ -8821,7 +8821,12 @@ def main():
         GameTooltip = widget()
         ns.UI.Text, ns.UI.Divider, ns.UI.Tooltip = function(parent) return widget(parent) end,
             function(parent) return widget(parent) end, function() end
-        ns.UI.Row, ns.UI.ItemIcon = function(parent) return widget(parent) end, function(parent) return widget(parent) end
+        ns.UI.Row = function(parent) return widget(parent) end
+        ns.UI.ItemIcon = function(parent)
+            local w = widget(parent)
+            w.icon, w.border, w.count = widget(w), widget(w), widget(w)
+            return w
+        end
         local popup
         StaticPopup_Show = function(_, _, _, data) popup=data; return {} end
         local owner = ns.CharKey()
@@ -8830,9 +8835,9 @@ def main():
         local panel = {pocketEpoch=1, IsVisible=function() return true end}
         local header = up(ns.PocketPanel, "Header")(widget())
         header.panel, header.pocket = panel, p
-        header.rename.scripts.OnClick()
+        header:Rename()
         local rename = popup
-        header.edit.scripts.OnClick()
+        header:Delete()
         local delete = popup
         StaticPopupDialogs.BAGBUDDY_RENAME_POCKET.OnAccept({data=rename, editBox={GetText=function() return "Renamed" end}})
         assert(p.name == "Renamed", "rename and delete keep independent requests")
@@ -8840,7 +8845,7 @@ def main():
         StaticPopupDialogs.BAGBUDDY_DISSOLVE_POCKET.OnAccept({data=delete})
         assert(ns.PocketExists(p, owner) and ns.PocketExists(other, owner), "a recycled header cannot delete either list")
         header.pocket = p
-        header.rename.scripts.OnClick()
+        header:Rename()
         local old = popup
         panel.pocketEpoch = panel.pocketEpoch + 1
         StaticPopupDialogs.BAGBUDDY_RENAME_POCKET.OnAccept({data=old, editBox={GetText=function() return "Stale" end}})
@@ -8853,30 +8858,40 @@ def main():
             assert(valid() and pocket == p)
             dropped = {id=id, link=link}
         end
-        local drop = up(ns.PocketPanel, "Drop")(widget(), true)
-        drop.panel, drop.pocket = panel, p
-        assert(drop.item.points.RIGHT, "the drop button extends to the right edge")
-        drop.item.scripts.OnClick()
+        local empty = up(ns.PocketPanel, "Empty")(widget())
+        empty.card, header.mirror = header, false
+        empty.scripts.OnClick()
         assert(cleared and dropped.id == 2589 and dropped.link == "item:2589:variant",
-            "the full drop area preserves the exact item link")
-        local row = up(ns.PocketPanel, "Row")(widget(), true)
-        p.items[2589] = true
-        row.panel, row.pocket, row.content = panel, p, {itemID=2589, link="item:2589:variant"}
-        drop.pocket = other
-        drop.item.IsMouseOver = function() return true end
+            "an empty slot takes the exact item")
         dropped = nil
-        row.scripts.OnDragStart(row)
-        row.scripts.OnHide(row)
-        row.scripts.OnDragStop(row)
-        assert(not dropped and p.items[2589] and not other.items[2589], "hiding a dragged row cancels its drop")
-        local moveValid
-        ns.ChoosePocketContent = function(_, _, _, _, valid) moveValid=valid end
-        row.scripts.OnDragStart(row)
-        row.scripts.OnDragStop(row)
-        assert(moveValid and moveValid(), "a visible drop may open the choice")
-        drop.pocket = p
-        assert(not moveValid(), "a recycled target invalidates the delayed choice")
-        drop.item.visible = false
+        header.scripts.OnReceiveDrag()
+        assert(dropped and dropped.id == 2589, "the whole card takes a drop")
+        -- one list's slot dragged onto another list's card: it moves there as it is, nothing asked
+        local card = up(ns.PocketPanel, "Header")(widget())
+        card.panel, card.pocket, card.mirror = panel, other, false
+        card.IsMouseOver = function() return true end
+        header.IsMouseOver = function() return false end
+        local cell = up(ns.PocketPanel, "Cell")(widget())
+        panel.headers, panel.rows = { frames = { header, card } }, { frames = { cell } }
+        ns.PocketAdd(p, 2589)
+        local key = "i:2589"
+        cell.card, cell.panel, cell.pocket, cell.content = header, panel, p, {itemID=2589, key=key, link="item:2589:variant"}
+        cell.scripts.OnDragStart(cell)
+        cell.scripts.OnHide(cell)
+        cell.scripts.OnDragStop(cell)
+        assert(p.items[2589] and not other.items[2589], "hiding a dragged slot cancels its drop")
+        card.mirror = true
+        cell.scripts.OnDragStart(cell)
+        cell.scripts.OnDragStop(cell)
+        assert(p.items[2589], "a mirrored list takes nothing")
+        card.mirror = false
+        cell.scripts.OnDragStart(cell)
+        panel.pocketEpoch = panel.pocketEpoch + 1
+        cell.scripts.OnDragStop(cell)
+        assert(p.items[2589], "a view that changed meanwhile takes nothing")
+        cell.scripts.OnDragStart(cell)
+        cell.scripts.OnDragStop(cell)
+        assert(not p.items[2589] and other.items[2589], "moved to the other list")
         ns.DeletePocket(p); ns.DeletePocket(other)
         CreateFrame, ns.UI.Text, ns.UI.Divider, ns.UI.Tooltip = oldCreate, oldText, oldDivider, oldTip
         ns.UI.Row, ns.UI.ItemIcon = oldRow, oldIcon
@@ -9025,6 +9040,7 @@ def main():
             local function Node(kind, text, selected, set)
                 local n = { kind = kind, text = text, selected = selected, set = set }
                 function n:SetTooltip(fn) self.tip = fn end
+                function n:CreateButton(label, fn) self.sub = self.sub or {} self.sub[label] = fn or true end
                 table.insert(root.nodes, n)
                 return n
             end
@@ -9158,114 +9174,134 @@ def main():
             if p.default == "supplies" then supplies = p elseif p.default == "dungeon" then dungeon = p end
         end
         assert(supplies and dungeon and page.kind == "pouch")
-        assert(page.headers.frames[1].name.text:find("Basics", 1, true) and page.headers.frames[2].name.text:find("Supplies", 1, true)
-            and page.headers.frames[3].name.text:find("Dungeon supplies", 1, true))
-        local rows = {}
-        for i = 4, #page.rows.frames do rows[i - 3] = page.rows.frames[i] end   -- (after the Camp list's three)
-        local want = { { "Food", 1, "1 slot" }, { "Drink", 1, "1 slot" }, { "Bandages", 2, "2 slots" },
-            { "Healing potions and healthstones", 2, "2 slots" }, { "Mana, rage and energy potions", 2, "2 slots" },
-            { "Healing potions and healthstones", 4, "4 slots" }, { "Mana, rage and energy potions", 4, "4 slots" } }
-        for i, w in ipairs(want) do
-            local row = rows[i]
-            assert(row.shown and row.content.group and row.content.amount == w[2] and row.name.text == w[1],
-                "row " .. i .. ": " .. tostring(row.name.text))
-            assert(row.item.count.text == tostring(w[2]) and row.have.text == w[3] and row.badge.shown == false,
-                "the number in the corner, the words in the row, no note badge: " .. i)
+        local cards = page.headers.frames
+        assert(cards[1].name.text == "Basics" and cards[2].name.text == "Supplies" and cards[3].name.text == "Dungeon supplies")
+        local function CellOf(p, group)
+            for _, r in ipairs(page.rows.frames) do
+                if r.shown and r.pocket == p and r.content.group == group then return r end
+            end
         end
-        assert(rows[8] and rows[8].content.group == "camping" and rows[9].content.group == "quest" and rows[10].content.group == "auto:mymats", "then the Camping, Quest items and Crafting lists")
-        -- the tooltip says what the number is, and that a click changes it
-        rows[1].hooked.OnEnter[1](rows[1])
+        for i, w in ipairs({ { supplies, "food", 1 }, { supplies, "drink", 1 }, { supplies, "bandage", 2 },
+            { supplies, "healing", 2 }, { supplies, "power", 2 }, { dungeon, "healing", 4 }, { dungeon, "power", 4 } }) do
+            local cell = CellOf(w[1], w[2])
+            assert(cell and cell.content.amount == w[3] and cell.count.text == tostring(w[3]), "the number in the slot's corner: " .. i)
+            assert(cell.plates[1].shown, "a category is a pile")
+        end
+        local order = {}
+        for _, r in ipairs(page.rows.frames) do if r.shown then table.insert(order, r.content.key) end end
+        assert(table.concat(order, ","):find("^i:6948,i:211527,g:gathering,g:food,"), "in the order of the bags: " .. table.concat(order, ","))
+        assert(not page.rows.frames[1].plates[1].shown, "one item is no pile")
+        -- every open list has an empty slot for the next thing; the first one carries the +
+        local plus = {}
+        for _, b in ipairs(page.empties.frames) do if b.shown and b.plus.shown then plus[b.card.pocket] = true end end
+        assert(plus[supplies] and plus[dungeon], "room for more on each list")
+        local food = CellOf(supplies, "food")
+        food.hooked.OnEnter[#food.hooked.OnEnter](food)
         assert(lines[1] == "Food" and lines[2] == "The best items of this category, in 1 bag slot."
-            and lines[3] == "Click for all of it or another number of slots.", table.concat(lines, "|"))
-        rows[6].hooked.OnEnter[1](rows[6])
-        assert(lines[2] == "The best items of this category, in 4 bag slots.")
-        -- slots are no move: they stay on their list
-        local DragStart = rows[1].scripts.OnDragStart
-        rows[1].scripts.OnDragStart(rows[1])
-        local drag = up(DragStart, "dragging")
-        assert(drag and drag.reorderOnly, "a category with slots moves only inside its list")
-        rows[1].scripts.OnDragStop(rows[1])
-        assert(up(DragStart, "dragging") == nil)
+            and lines[3] == "Click to change how many.", table.concat(lines, "|"))
 
-        -- the quantity menu: all of it, or a number of slots (a "best" category counts slots)
-        menu = nil
-        rows[1].scripts.OnClick(rows[1])
-        assert(menu and menu.anchor == rows[1])
-        assert(Texts(menu) == "title:Food|radio:All of it|radio:1 slot|radio:2 slots|radio:3 slots|radio:4 slots|radio:6 slots",
-            Texts(menu))
-        local function Picked(m)
-            for i = 2, #m.nodes do if m.nodes[i].selected() then return m.nodes[i].text end end
+        -- folded: the title line and how much it holds
+        local tall = cards[2].height
+        cards[2].title.scripts.OnClick(cards[2].title, "LeftButton")
+        assert(supplies.collapsed and cards[2].height < tall and cards[2].count.text == "5" and not CellOf(supplies, "food"), "folded")
+        cards[2].title.scripts.OnClick(cards[2].title, "LeftButton")
+        assert(not supplies.collapsed and cards[2].height == tall and cards[2].count.text == "", "open again")
+        -- the list's menu
+        cards[2].title.scripts.OnClick(cards[2].title, "RightButton")
+        assert(Texts(menu) == "title:Supplies|button:Rename|button:Move up|button:Move down|divider:|button:Delete", Texts(menu))
+
+        -- a slot's menu: all of it or a number of bag slots, another list, off the list
+        local function Pick(m, text)
+            for _, n in ipairs(m.nodes) do if n.text == text then n.set() return true end end
         end
-        assert(Picked(menu) == "1 slot", "the number it has")
-        menu.nodes[5].set()
-        assert(supplies.amounts.food == 3 and not supplies.groups.food, "3 slots")
-        ns.RefreshPockets()
-        assert(rows[1].item.count.text == "3" and rows[1].have.text == "3 slots", "the row follows")
-        menu.nodes[2].set()
-        assert(supplies.groups.food == true and supplies.amounts.food == nil, "all of it: the whole category again")
-        ns.RefreshPockets()
-        assert(rows[1].content.group == "food" and rows[1].content.amount == nil and rows[1].name.text == "All food"
-            and rows[1].badge.shown and rows[1].item.count.text == "" and rows[1].have.text == "",
-            "a whole category: the note badge, no number")
+        local function Picked(m)
+            for _, n in ipairs(m.nodes) do if n.kind == "radio" and n.selected() then return n.text end end
+        end
+        food = CellOf(supplies, "food")
         menu = nil
-        rows[1].item.scripts.OnClick()
-        assert(menu and Picked(menu) == "All of it", "the picture clicks too, and shows it is all of it")
-        local all = menu
-        all.nodes[3].set()
+        food.scripts.OnClick(food)
+        assert(menu and menu.anchor == food and Picked(menu) == "1 slot")
+        assert(Texts(menu) == "title:Food|radio:All of it|radio:1 slot|radio:2 slots|radio:3 slots|radio:4 slots|radio:6 slots"
+            .. "|divider:|button:Move to|button:Take it off the list", Texts(menu))
+        Pick(menu, "3 slots")
+        assert(supplies.amounts.food == 3 and not supplies.groups.food)
         ns.RefreshPockets()
-        assert(supplies.amounts.food == 1 and not supplies.groups.food and rows[1].content.amount == 1, "back to one slot")
-        -- a change is refused once the list is not the one that was asked
-        rows[1].scripts.OnClick(rows[1])
-        local stale = menu
+        assert(CellOf(supplies, "food").count.text == "3", "the slot follows")
+        Pick(menu, "All of it")
+        assert(supplies.groups.food == true and supplies.amounts.food == nil, "the whole category")
+        ns.RefreshPockets()
+        assert(CellOf(supplies, "food").count.text == "", "no number")
+        Pick(menu, "1 slot")
         page.pocketEpoch = page.pocketEpoch + 1
-        stale.nodes[6].set()
+        Pick(menu, "4 slots")
         assert(supplies.amounts.food == 1 and said[#said] == "the list changed; nothing was changed.", "a stale menu changes nothing")
         -- "each" categories count slots of every item
         ns.PocketAddGroup(supplies, "buff")
         ns.RefreshPockets()
-        local function RowOf(group)
-            for _, r in ipairs(rows) do
-                if r.shown and r.content and r.content.group == group then return r end
-            end
-        end
-        local buffRow = RowOf("buff")
-        assert(buffRow and buffRow.content.amount == nil, "a whole category to start with")
-        buffRow.scripts.OnClick(buffRow)
-        assert(Texts(menu):find("radio:2 of each", 1, true) and Texts(menu):find("title:Elixirs, flasks and other potions", 1, true), Texts(menu))
-        for _, n in ipairs(menu.nodes) do if n.text == "2 of each" then n.set() end end
+        local buff = CellOf(supplies, "buff")
+        buff.scripts.OnClick(buff)
+        assert(Picked(menu) == "All of it" and Pick(menu, "2 of each"))
         ns.RefreshPockets()
-        local each = RowOf("buff")
-        assert(supplies.amounts.buff == 2 and each.have.text == "2 of each" and each.item.count.text == "2")
-        each.hooked.OnEnter[1](each)
-        assert(lines[2] == "2 bag slots of each item of this category.", lines[2])
-        -- the red X takes the category off, slots and all
-        each.remove.scripts.OnClick()
-        assert(supplies.amounts.buff == nil and not supplies.groups.buff, "off the list")
-        ns.RefreshPockets()
-        -- not asked: a category with no amount, an item, a list that is not a Carry list
+        buff = CellOf(supplies, "buff")
+        buff.hooked.OnEnter[#buff.hooked.OnEnter](buff)
+        assert(supplies.amounts.buff == 2 and lines[2] == "2 bag slots of each item of this category.", lines[2])
+        buff.remove.scripts.OnClick()
+        assert(supplies.amounts.buff == nil and not supplies.groups.buff, "the X takes it off, slots and all")
+        -- a category with no amount is not asked for one
         ns.PocketAddGroup(supplies, "cloth")
         ns.RefreshPockets()
-        local cloth = RowOf("cloth")
-        assert(cloth, "cloth is on the list")
-        menu = nil
+        local cloth = CellOf(supplies, "cloth")
         cloth.scripts.OnClick(cloth)
-        assert(menu == nil, "no slots for a category with no amount")
-        cloth.hooked.OnEnter[1](cloth)
-        assert(#lines == 2, "no hint of a click there: " .. table.concat(lines, "|"))
-        ns.PocketRemoveGroup(supplies, "cloth")
+        assert(Texts(menu) == "title:All cloth|button:Move to|button:Take it off the list", Texts(menu))
+        Pick(menu, "Take it off the list")
+        assert(not supplies.groups.cloth)
+        -- a category asked as slots moves with its number
+        local third = ns.NewPocket("pouch", "Third", alt)
+        assert(ns.PocketMove(supplies, third, { group = "drink" }, true) and third.amounts.drink == 1 and not supplies.amounts.drink)
+        assert(ns.PocketMove(third, supplies, { group = "drink" }, true) and supplies.amounts.drink == 1)
+        assert(ns.PocketReorder(supplies, "g:drink", "g:bandage"))
+        -- a list dropped on another takes its place, on the fixed one: last of yours
+        assert(ns.PocketListReorder(third, supplies))
+        local own = ns.PocketsOf("pouch", alt)
+        assert(own[2] == third and own[3] == supplies and own[#own].fixed)
+        assert(ns.PocketListReorder(third, own[#own]))
+        own = ns.PocketsOf("pouch", alt)
+        assert(own[#own - 1] == third and own[#own].fixed and own[2] == supplies, "never after the fixed one")
+        assert(not ns.PocketListReorder(own[#own], supplies), "the fixed one stays")
+        ns.DeletePocket(third)
+        -- an empty slot clicked with nothing on the mouse: a category
+        ns.RefreshPockets()
+        local empty
+        for _, b in ipairs(page.empties.frames) do if b.shown and b.card.pocket == supplies then empty = b break end end
+        empty.scripts.OnClick(empty)
+        assert(Texts(menu):find("^title:Add a category") and Texts(menu):find("button:Materials|", 1, true), Texts(menu))
+        assert(not Texts(menu):find("Potions and bandages", 1, true), "what is on the list is not offered again")
+        Pick(menu, "Hearthstone")
+        assert(supplies.groups.hearthstone, "a category without an item at hand")
+        ns.PocketRemoveGroup(supplies, "hearthstone")
+        assert(page.newBar.shown, "New list under the lists")
         Click(2)
         local bankList = ns.PocketsOf("stash", alt)[1]
         ns.PocketAddGroup(bankList, "food")
         ns.RefreshPockets()
-        rows = page.rows.frames
-        assert(page.kind == "stash" and rows[1].content.group == "food")
-        rows[1].scripts.OnClick(rows[1])
-        assert(menu == nil, "a Bank list has no slots")
-        rows[1].hooked.OnEnter[1](rows[1])
-        assert(#lines == 2, "and no hint of a click")
+        assert(page.kind == "stash" and not page.newBar.shown and not page.headers.frames[1].title.shown, "Bank: one plain list")
+        local banked = CellOf(bankList, "food")
+        banked.scripts.OnClick(banked)
+        assert(Texts(menu) == "title:All food|button:Take it off the list", "a Bank list has no slots: " .. Texts(menu))
+        local mirrored
+        for _, r in ipairs(page.rows.frames) do if r.shown and r.card.mirror then mirrored = r break end end
+        menu = nil
+        mirrored.scripts.OnClick(mirrored)
+        assert(mirrored.card.mirror and menu == nil, "a Carry list on the Bank page is read only")
         ns.PocketRemoveGroup(bankList, "food")
         Click(2)
         assert(page.kind == nil)
+        -- the slots fill the card's width
+        for w = 120, 520 do
+            local cols, gap = ns.PocketColumns(w)
+            assert(cols * 36 + (cols - 1) * gap <= w - 18, "inside the card at " .. w)
+        end
+        assert(ns.PocketRows(7, 7) == 2 and ns.PocketRows(6, 7) == 1 and ns.PocketRows(7, 7, 1, true) == 1 and ns.PocketRows(0, 7, 2) == 2)
 
         -- Re-add default packages: the button on the launcher, one by one, by category or all; never a change
         local function Open() reAdd.button.scripts.OnClick(reAdd.button) return menu end
