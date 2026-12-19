@@ -25,21 +25,9 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Pack options, round two (branch `fix/pack-options`, committed, not tested in game).** The owner's
-feedback on the picker (2026-12-18): a status with the steps (like a quest log, no bar, no percent) while it runs instead of five dimmed buttons, a Calculating step first, Done on screen for 3 s;
-"Done" for 1-2 s then the list (a click brings it back at once); the options should be a nicer UX
-element than two plain columns; Sending with no list should open its tab instead of lighting up (every
-pack option when its lists are completely empty); a click that changes nothing should say the bags are
-already set. Done: the status with Calculating / Move items (n/total) / Sort your bags / Sort the bank (done / going on / left), a fix for the status jumping between stages, and a fix for the quest-log stop (see below), Done / Already set / Stopped, the tab opening, the tooltip.
-Done since: the options' look went through tiles, a bottom bar and flat rows under a gold ribbon (all
-dropped by the owner); now a Packing tab under the kinds (the game's broom, untinted; it is Home and
-closes an open kind) with a dialog-framed "Pack your bags for" box beside it, rows like equipment sets,
-the packed one in the quest log's gold glow (waiting for the owner's look). The "Re-add default
-packages" button is out for now (lists task, backlog). The bank's page tab shows only with more than
-one page. Open: whether the box pleases the owner, a lasting "already right" mark (only a flash after a
-click now). Open owner questions for AFK 17 from before: (a) a hand-reordered stack as
-a mess? (b) a changed Carry list or rule clears the mark? (c) Selling stays marked after everything is
-sold? Then merge `fix/pack-options` into `main` only after the owner's approval in the game.
+None. The pack options topic (`fix/pack-options`) was approved by the owner and merged into `main` (fast-forward, 2026-12-19); the branch is deleted. Nothing is pushed. Next topic: the owner picks from the backlog.
+
+Left over from it, in the backlog: 13a (pack logic rework, everything full), 13b (rustic flag look, one commit `feat(pack-ui)`, revertable), 13c (filter detail view in the same look); open owner questions for AFK 17: (a) a hand-reordered stack as a mess? (b) a changed Carry list or rule clears the mark? (c) Selling stays marked after everything is sold? Also open: a lasting "already right" mark on an option.
 
 ## Waiting for the owner's game test
 
@@ -64,7 +52,7 @@ All on local `main`, one commit per topic, nothing pushed. Test in this order, o
 | 14 | Scan that never saved (`/bab scancheck`, then a fresh scan) | 0.1.416-0.1.417 | open auction house |
 | 15 | Quest "!" in Bank Buddy's bags | 0.1.418 | `/reload` |
 | 16 | Widget review: wait, bottom line, copper, last step | 0.1.419-0.1.420 | `/reload` |
-| 17 | Pack options: one click packs, the mark; round two on `fix/pack-options` (status steps, empty list opens its tab, quest-log stop fix) | 0.1.421 + branch | `/reload` |
+| 17 | Pack options: one click packs, the mark; round two, merged (status steps, empty list opens its tab, quest-log stop fix) | 0.1.421 + branch | `/reload` |
 
 Also untested: 0.1.382 (run price on the widget lines, Waylaid Crate category), 0.1.383 (bag-slot row
 with the keyring), the rest of section 6 (Developer Options). Approved already: 0.1.389, 0.1.390,
