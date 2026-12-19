@@ -1430,9 +1430,11 @@ end
 -- (owner, 2026-12-19: a reset, by the Settings button or by dropping the list on the bar, also lets the list go: it closes
 -- by itself, not kept any more)
 function ns.ResetWidgetPosition()
-    if widget and widget.Unpin then widget.Unpin() else ns.db.widgetPinned = false end
-    ns.db.widgetPoint = nil
-    if widget and widget.AnchorTree and widget.tree:IsShown() == true then widget.AnchorTree() end
+    if widget and widget.ResetPlace then
+        widget.ResetPlace()
+    else
+        ns.db.widgetPinned, ns.db.widgetPoint = false, nil
+    end
 end
 
 local pending
@@ -1612,7 +1614,19 @@ local function Create()
         end
     end
     widget.WatchDrag = Watch
-    widget.Unpin = function() SetPinned(false) end
+    -- (owner, 2026-12-19: "it must not vanish at once, my pointer is right there: show it, and close it when I take the pointer away")
+    -- the place forgotten and the list let go, but a list that is showing stays showing, over the bar, until the pointer is off it
+    widget.ResetPlace = function()
+        ns.db.widgetPinned, ns.db.widgetPoint = false, nil
+        if treeOpen or tree:IsShown() == true then
+            afterFade, shade, shadeTo, shadeTime = nil, 1, 1, FADE
+            AnchorTree()
+            treeOpen = true
+            Stay()
+            GrowTree()
+            LeaveTree()
+        end
+    end
     widget.dragWatch = watch
     Clickable = function(f, line)
         f:RegisterForDrag("LeftButton")

@@ -6181,6 +6181,7 @@ def main():
         tree.scripts.OnDragStop(tree)
         assert(ns.db.widgetPoint == nil, "letting go over the bar resets the list's place")
         assert(ns.db.widgetPinned == false, "and the list is not kept any more")
+        assert(st.shown, "but it does not vanish at once: the pointer is on the bar, it closes when the pointer leaves")
         assert(not lit, "and the glow goes")
         widget.IsMouseOver = nil
         ns.db.widgetPinned = false
