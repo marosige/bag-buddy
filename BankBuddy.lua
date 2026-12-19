@@ -418,10 +418,11 @@ local function Option(l)
         self.icon:SetDesaturated(off)
         self.icon:SetAlpha(off and 0.55 or 1)
         self:SetAlpha(busy and 0.6 or 1)
-        local c = (marked and GOLD) or (off and GREY) or WHITE
-        self.label:SetTextColor(c[1], c[2], c[3])
         -- the one your bags were packed for: yellow when nothing is left to move, green while something is; the rest grey
         local pending = marked and type(self.moves) == "number" and self.moves > 0
+        -- (owner, 2026-12-18: the name green beside a green frame, not yellow)
+        local c = (pending and COUNT_COLOR.pending) or (marked and GOLD) or (off and GREY) or WHITE
+        self.label:SetTextColor(c[1], c[2], c[3])
         local state = (pending and "pending") or (marked and "chosen") or (off and "off") or "ready"
         local framed = ns.SetAtlas(self.frameTex, NODE_ART[state], true) and true or false
         self.frameTex:SetShown(framed)

@@ -221,7 +221,10 @@ end
 -- the pairs that swap places (pure): what goes into the bank with what comes out of it, the most
 -- important of each first; only items in plain bags (a bank item may not fit a special one)
 local ENDLESS = { bags = math.huge, bank = math.huge, keepFree = 0 }
-function ns.PlanSwaps(action, items, mode)
+-- free: the empty bag slots there are to use (those beyond what is kept free); given, what you only take along makes way only for
+-- what does not fit in them (owner, 2026-12-18: one herb back in the bank counted two moves, a vendor item out and the herb in,
+-- with a slot free for it); nil: as before, every one
+function ns.PlanSwaps(action, items, mode, free)
     local phases = PHASES[action] or PHASES.pack
     local into, out = {}, {}
     for _, e in ipairs(ns.PlanPack(phases[1], items, ENDLESS, mode)) do
@@ -270,9 +273,12 @@ function ns.PlanSwaps(action, items, mode)
             end
         end
         local n = #pairs_
+        local matched = n
+        -- (what needs a place beyond the free slots)
+        local allowed = free and math.max(0, (#out - matched) - math.max(0, free)) or math.huge
         for i = 1, #out do
             local wanted = out[i]
-            if not used[i] and not (wanted.discard or (wanted.place == "sell" and wanted.sellTo ~= "ah")) then
+            if n - matched < allowed and not used[i] and not (wanted.discard or (wanted.place == "sell" and wanted.sellTo ~= "ah")) then
                 for j = #spare, 1, -1 do
                     if Compatible(spare[j], wanted) then
                         n = n + 1
@@ -633,7 +639,7 @@ local function PlanRound(action, mode, bankType)
         table.insert(moves, { step = step, pair = pair, bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count,
             group = e.group, place = e.place, sellTo = e.sellTo, fromBank = e.inBank and true or false })
     end
-    for n, pair in ipairs(ns.PlanSwaps(action, entries, mode)) do
+    for n, pair in ipairs(ns.PlanSwaps(action, entries, mode, room.bags - room.keepFree)) do
         for _, e in ipairs(pair) do
             Move(e, "swap", n)
             e.inBank = not e.inBank
@@ -742,7 +748,7 @@ local function AwayCount(action, mode)
     local room = { bags = free, bank = bankFree.free, keepFree = math.ceil(total * ns.FreePercent(mode) / 100) }
     local phases = PHASES[action]
     local moved, count = {}, 0
-    for _, pair in ipairs(ns.PlanSwaps(action, entries, mode)) do
+    for _, pair in ipairs(ns.PlanSwaps(action, entries, mode, room.bags - room.keepFree)) do
         for _, e in ipairs(pair) do
             moved[e] = true
             count = count + 1
@@ -836,7 +842,7 @@ local function Plan()
     local entries, empty, total = Read(run.bankType)
     run.queue = {}
     if step == "swap" then
-        for _, pair in ipairs(ns.PlanSwaps(run.action, entries, run.mode)) do
+        for _, pair in ipairs(ns.PlanSwaps(run.action, entries, run.mode, #empty[false] - math.ceil(total * ns.FreePercent() / 100))) do
             local a, b = pair[1], pair[2]
             table.insert(run.queue, { from = a, to = { bag = b.bag, slot = b.slot }, with = b })
         end

@@ -2291,6 +2291,16 @@ def main():
             "identical full or partial stacks are not treated as an exchange")
     """)
 
+    # (owner, 2026-12-18) what you only take along makes way for what comes out of the bank only when the free slots do not
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local junk = {itemID=21, inBank=false, group="other", order=21, place="sell", sellTo="vendor", plain=true}
+        local want = {itemID=22, inBank=true, group="other", order=22, place="bags", plain=true}
+        assert(#ns.PlanSwaps("pack", {junk, want}, "quest", 0) == 1, "no free slot: the junk makes way")
+        assert(#ns.PlanSwaps("pack", {junk, want}, "quest", 1) == 0, "a free slot for it: one move, no exchange")
+        assert(#ns.PlanSwaps("pack", {junk, want}, "quest") == 1, "no count given: as before")
+    """)
+
     for parked_change in ("unchanged", "merged", "variant", "gone"):
         movement_fixture()
         lua.execute("""
