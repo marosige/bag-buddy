@@ -222,11 +222,14 @@ local function Slot(i)
     b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.frame:SetAllPoints()
     -- the game's blue light for the bag the mouse is on (what its item buttons' BagIndicator draws)
+    -- the game's own light, made as the bank's item button makes it (BankFrameTemplates.xml: BagIndicator =
+    -- Interface\\Store\\store-item-highlight, one CENTER point, no size: the picture's own, blue with its border;
+    -- the atlas ItemSlotState_Focused is the bag window's and is yellow here)
     b.glow = b:CreateTexture(nil, "OVERLAY", nil, -1)
     b.glow:SetTexture("Interface\\Store\\store-item-highlight")
-    b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -5, 5)
-    b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 5, -5)
+    b.glow:SetPoint("CENTER")
     b.glow:Hide()
+    b.glowEdge = {}
     b.count:SetFontObject("NumberFontNormal")
     b:SetScript("OnEnter", function(self)
         if not self.itemID then return end
@@ -256,7 +259,9 @@ end
 local function LightSlots()
     local bag = window.lightBag
     for _, b in ipairs(window.slots) do
-        b.glow:SetShown(bag ~= nil and b.bag == bag)
+        local on = bag ~= nil and b.bag == bag
+        b.glow:SetShown(on)
+        for _, e in ipairs(b.glowEdge) do e:SetShown(on) end
     end
 end
 
