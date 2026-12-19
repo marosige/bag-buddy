@@ -6112,6 +6112,15 @@ def main():
         RunTimers(1)
         assert(not st.shown, "no jumping up over a tooltip after a dungeon or raid pack")
         widget.scripts.OnLeave(widget)
+        -- (owner, 2026-12-19: Questing packed, then only sorted for Dungeons & Raids away from the bank: the last one picked counts)
+        ns.db.packedFor = { [char] = "quest" }
+        ns.db.packedBank = { [char] = { pick = "raid" } }
+        widget.scripts.OnEnter(widget)
+        RunTimers(1)
+        assert(not st.shown, "no jumping up after a loadout picked for a dungeon away from the bank")
+        widget.scripts.OnLeave(widget)
+        ns.db.packedBank = nil
+        ns.db.packedFor = { [char] = "raid" }
         widget.scripts.OnMouseUp(widget, "LeftButton")
         assert(st.shown and tree.scripts.OnUpdate, "a click on the bar opens it")
         Step(1)

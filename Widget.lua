@@ -1625,7 +1625,8 @@ local function Create()
         if treeOpen or tree:IsShown() == true then OpenTree() return end
         -- (owner, 0.1.395) packed for a dungeon or a raid: the list does not jump up over a tooltip by
         -- itself; a click on the bar opens it
-        if ns.PackedFor and ns.PackedFor() == "raid" then return end
+        -- (owner, 2026-12-19: also when the bags were only sorted for Dungeons & Raids away from the bank: it is the last one picked)
+        if (ns.PackedFor and ns.PackedFor() == "raid") or (ns.PackedLast and ns.PackedLast() == "raid") then return end
         CancelOpen()
         local acts = false
         for i, t in ipairs(widget.tasks or {}) do

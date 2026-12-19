@@ -25,7 +25,7 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Test round (owner, 2026-12-19): the 17 waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Now: **1, the widget list** (kept open, movable, no tooltips, fade, rounds 2 and 3; test steps: `docs/before-release.md` section 7, "AFK 1", "AFK 1, round two", "Widget list, round three"). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval; the owner's remarks become the next steps.
+**Test round (owner, 2026-12-19): the 17 waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Now: **1, the widget list** (owner: 1 and 2 of AFK 1 are fine; 3 needed a fix, on `fix/widget-raid-hover`: the list no longer opens on the pointer when the last loadout picked is Dungeons & Raids, also when it was only sorted for, away from the bank; waiting for the owner's test of 3 onwards) (kept open, movable, no tooltips, fade, rounds 2 and 3; test steps: `docs/before-release.md` section 7, "AFK 1", "AFK 1, round two", "Widget list, round three"). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval; the owner's remarks become the next steps.
 
 ## Waiting for the owner's game test
 
