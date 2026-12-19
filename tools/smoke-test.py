@@ -2668,6 +2668,32 @@ def main():
     """)
     movement_restore()
 
+    # (owner, 2026-12-18: Calculating, Move, Sort bags, then Calculating again, Sort the bank, and two lines at the end) the status of
+    # one pack from its click to its end: always the pack's four steps, never the sort's two, and the end says "pack"
+    movement_fixture()
+    ns.Pack("pack")
+    seen_status = []
+    for i in range(5000):
+        busy = [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]
+        if not busy:
+            break
+        g.AdvanceTime(0.1)
+        for fr in busy:
+            if fr.scripts["OnUpdate"] is not None:
+                fr.scripts["OnUpdate"](fr, 0.1)
+        if g.BAG_CHANGED:
+            g.BAG_CHANGED = False
+            for fr in g.EVENT_FRAMES.values():
+                if fr.events["BAG_UPDATE_DELAYED"] and fr.scripts["OnEvent"] is not None:
+                    fr.scripts["OnEvent"](fr, "BAG_UPDATE_DELAYED")
+        st = ns.PackStatus()
+        seen_status.append(("none" if not st else st.kind + ":" + str(len(st.steps))))
+    kinds = []
+    for k in seen_status:
+        if not kinds or kinds[-1] != k: kinds.append(k)
+    assert all(k in ("pack:4", "none") for k in kinds), kinds
+    movement_restore()
+
     for incomplete in ("no-space", "same-stack", "bank-refuses"):
         movement_fixture()
         lua.execute("""
@@ -3317,9 +3343,14 @@ def main():
                                 lua.table(inBank=phase == "take", place="bags", group="food", order=2)])
         moved = ns.PlanPack(phase, items, lua.table(bags=5, bank=5, keepFree=0), mode)
         return [e.group for e in moved.values()]
-    assert plan_pack("stash", "raid") == ["junk"] and plan_pack("stash", "quest") == []
-    assert plan_pack("take", "raid") == ["food"]
+    # (owner, 2026-12-18: what a vendor takes never goes into the bank by plan, in no loadout; the rest of the bags fills with it from
+    # the back as far as it fits, in every loadout)
+    assert plan_pack("stash", "raid") == [] and plan_pack("stash", "quest") == []
+    assert plan_pack("take", "raid") == ["food", "junk"]
     assert plan_pack("take", "quest") == ["food", "junk"] and plan_pack("take", "craft") == ["food", "junk"]
+    needs = ns.PlanPack("take", lua.table_from([lua.table(inBank=True, place="sell", sellTo="vendor", group="junk", order=1)]),
+                        lua.table(bags=5, bank=5, keepFree=0, needOnly=True), "quest")
+    assert len(needs) == 0, "what a pack must move does not count the vendor items it only fills up with"
     # what you send waits in the bank; the mail run takes it out (owner, 0.1.276)
     def post(phase, inBank, mode="quest"):
         items = lua.table_from([lua.table(inBank=inBank, place="send", group="cloth", order=1),

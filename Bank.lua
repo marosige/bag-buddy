@@ -184,15 +184,15 @@ function ns.PlanPack(phase, items, room, mode)
         local go
         if phase == "stash" then
             -- (owner, 0.1.348: what you send and already carry goes at the next mailbox, not into the bank)
-            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e))
-                or (mode == "craft" and ActiveQuest(e)))
+            -- (owner, 2026-12-18: what a vendor takes never goes into the bank by plan, in no loadout; only auction items do)
+            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (mode == "craft" and ActiveQuest(e)))
         elseif phase == "keep" then
             -- (the send run makes room as Pack Bags does, without banking what is to be sent)
-            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (raid and Rubbish(e)))
+            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah")
         elseif phase == "post" then
             go = e.inBank and e.place == "send"
         elseif phase == "take" then
-            go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (not raid and Rubbish(e))
+            go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (Rubbish(e) and not room.needOnly)
                 or (mode ~= "craft" and ActiveQuest(e)) or (e.place == "stay" and e.parked))
         elseif phase == "clear" then
             -- (owner, 0.1.340) Selling empties the bags of everything not sold, "Leave where it is"
@@ -220,7 +220,8 @@ end
 
 -- the pairs that swap places (pure): what goes into the bank with what comes out of it, the most
 -- important of each first; only items in plain bags (a bank item may not fit a special one)
-local ENDLESS = { bags = math.huge, bank = math.huge, keepFree = 0 }
+-- (needOnly: what a pack must move, not the vendor items it fills the rest of the bags with, from the back, as far as they fit)
+local ENDLESS = { bags = math.huge, bank = math.huge, keepFree = 0, needOnly = true }
 -- free: the empty bag slots there are to use (those beyond what is kept free); given, what you only take along makes way only for
 -- what does not fit in them (owner, 2026-12-18: one herb back in the bank counted two moves, a vendor item out and the herb in,
 -- with a slot free for it); nil: as before, every one
