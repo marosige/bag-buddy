@@ -349,7 +349,7 @@ local function Option(l)
     b.hover:Hide()
     -- (owner, 2026-12-18) where a talent shows its rank, at the picture's bottom right: how many slot moves this pack
     -- needs (a bank run's weight), small and quiet, also away from the bank (counted from the bank as last seen); nothing when none
-    b.count = b:CreateFontString(nil, "OVERLAY", _G.NumberFontNormalSmall and "NumberFontNormalSmall" or "GameFontHighlightSmall")
+    b.count = b:CreateFontString(nil, "OVERLAY", _G.SystemFont16_Shadow_ThickOutline and "SystemFont16_Shadow_ThickOutline" or "GameFontHighlightSmall")
     b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 5, -4)
     b.count:Hide()
     function b:SetCount(n, away)
@@ -565,7 +565,7 @@ local function ShowOptions(on)
         if packArea[k] then packArea[k]:SetShown(on and (packArea.captionWanted ~= false or not k:find("^caption"))) end
     end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
-    for _, link in ipairs(packArea.links or {}) do link.line:SetShown(on) end
+    for _, link in ipairs(packArea.links or {}) do link.line:SetShown(false) end
 end
 
 -- called on every refresh and every tenth of a second while the picker shows
@@ -714,6 +714,7 @@ PaintLinks = function()
         local lit = l and (l.from == packed or l.to == packed)
         local c = lit and { 1, 0.82, 0.2, 0.95 } or { 0.5, 0.5, 0.53, 0.9 }
         link.line:SetColorTexture(c[1], c[2], c[3], c[4])
+        link.line:SetShown(false)   -- (owner, 2026-12-18: no lines between the nodes, only the pictures)
     end
 end
 
