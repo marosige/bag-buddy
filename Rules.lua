@@ -50,7 +50,7 @@ ns.SORT_GROUPS = {
 -- materials in Crafting, until the Crafting lists hold them.
 ns.GROUPS = {
     { key = "hearthstone", label = "Hearthstone", sort = "hearthstone" },
-    { key = "camping", label = "Sleeping bag and camp", sort = "camping", amount = "each" },
+    { key = "camping", label = "Campfires and camp things", sort = "camping", amount = "each" },
     { key = "gathering", label = "Gathering tools", sort = "camping" },
     { key = "food", label = "Food", sort = "food", amount = "best" },
     { key = "drink", label = "Drink", sort = "food", amount = "best" },

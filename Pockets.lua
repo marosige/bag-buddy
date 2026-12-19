@@ -420,7 +420,7 @@ ns.DEFAULT_PACKAGES = {
       order = { "g:healing", "g:power" },
       amounts = function() return { healing = 4, power = 4 } end },
     { id = "camping", category = "Basics", name = "Camping", live = { "quest", "raid", "craft" },
-      about = "Campfire kits, the camp chair and the other things to set up beside a fire.",
+      about = "Campfires and what you set up around them: the camp chair and the rest. The sleeping bag is on Basics.",
       groups = { "camping" }, order = { "g:camping" } },
     { id = "quest", category = "Basics", name = "Quest items", live = { "quest", "raid", "craft" },
       about = "Your quest items.",
