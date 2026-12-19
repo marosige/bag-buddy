@@ -763,6 +763,45 @@ local function Box()
     end
 end
 
+-- (owner, 2026-12-18: "the pictures a part of the pack flag: it must be clear that this does not open a tab, it is down here
+-- under the flag, and it is that tab") the flag and its options as one block: a faint violet that grows towards the Packing
+-- tab behind both, the tab's side running down in a line to a foot line, so the flag reads as the block's head
+local function PackGroup(row)
+    local c = BANNER_COLOR
+    local g = packArea.group
+    if not g then
+        g = {
+            fill = packArea:CreateTexture(nil, "BACKGROUND", nil, 1),
+            edge = packArea:CreateTexture(nil, "BORDER"),
+            foot = packArea:CreateTexture(nil, "BORDER"),
+        }
+        packArea.group = g
+        local function Band(tex, a)
+            if tex.SetGradient and CreateColor then
+                tex:SetColorTexture(1, 1, 1, 1)
+                tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
+            else
+                tex:SetColorTexture(c[1], c[2], c[3], a / 2)
+            end
+        end
+        Band(g.fill, 0.1)
+        Band(g.foot, 0.9)
+        g.edge:SetWidth(1)
+        g.edge:SetColorTexture(c[1], c[2], c[3], 0.7)
+        g.foot:SetHeight(1)
+    end
+    g.fill:ClearAllPoints()
+    g.fill:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
+    g.fill:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
+    -- (the flag's own lower line is its edge; the block hangs from it)
+    g.edge:ClearAllPoints()
+    g.edge:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, 4)
+    g.edge:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
+    g.foot:ClearAllPoints()
+    g.foot:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
+    g.foot:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
+end
+
 local function Picker()
     Box()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Option(l) end
@@ -1282,6 +1321,7 @@ local function Create()
         packArea:ClearAllPoints()
         packArea:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -4)
         packArea:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, BAR + 2)
+        PackGroup(row)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end
     end
