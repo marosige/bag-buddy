@@ -210,15 +210,23 @@ local function Recipients(parent)
     r.note = ns.UI.Text(r, "GameFontDisableSmall")
     r.note:SetPoint("TOPLEFT", r.names, "BOTTOMLEFT", 0, -3)
     if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-    r:SetScript("OnClick", function(self)
+    local function Pick(self)
         if self.pocket then ns.PickRecipients(self, self.pocket, PanelRequest(self.panel, self.pocket, self)) end
-    end)
+    end
+    r:SetScript("OnClick", Pick)
+    -- (owner, 2026-12-19) a button to choose whom, not a line to guess a click on
+    r.choose = ns.UI.Button(r, "Choose who", 96, 22)
+    r.choose:SetPoint("TOPRIGHT", -8, -4)
+    r.choose:SetScript("OnClick", function() Pick(r) end)
+    r.names:ClearAllPoints()
+    r.names:SetPoint("TOPLEFT", r.label, "TOPRIGHT", 8, 1)
+    r.names:SetPoint("RIGHT", r.choose, "LEFT", -8, 0)
     function r:Fill(p)
         self.pocket = p
         local to = {}
         for _, key in ipairs(ns.PocketRecipients(p)) do table.insert(to, ns.RecipientText(key)) end
         if #to == 0 then
-            self.names:SetText("|cffff9a3cNo one yet: click to pick.|r")
+            self.names:SetText("|cffff9a3cNo one yet.|r")
             self.note:SetText("Until then it waits in the bank.")
         else
             self.names:SetText(table.concat(to, "\n"))
@@ -226,7 +234,8 @@ local function Recipients(parent)
         end
         local h = 12 + (tonumber((self.names:GetStringHeight())) or 14)
         if self.note:GetText() ~= "" then h = h + 3 + (tonumber((self.note:GetStringHeight())) or 10) end
-        self.height = h + 4
+        self.choose:SetText(#to == 0 and "Choose who" or "Change")
+        self.height = math.max(h + 4, 30)
         self:SetHeight(self.height)
     end
     return r
@@ -1488,6 +1497,7 @@ local function Launcher(window)
     window.rows:HideFrom(1)
     window.drops:HideFrom(1)
     window.recips:HideFrom(1)
+    if window.sendBar then window.sendBar:Hide() end
     ReAdd(window, last, frames)
     ns.UI.Stack(window.content, frames)
     if window.onRows then window.onRows() end
@@ -1555,6 +1565,8 @@ Refresh = function(window)
     SetIntro(window, kind, k.plural or k.label, k.about)
     Card(window, k.color)
     table.insert(frames, window.intro)
+    if window.sendBar then window.sendBar:SetShown(kind == "hoard") end
+    if kind == "hoard" and window.sendBar then table.insert(frames, window.sendBar) end
 
     local nh, nr, nd, nt = 0, 0, 0, 0
     local countItem = CountItems(window.characterKey or ns.CharKey())
@@ -1597,7 +1609,7 @@ Refresh = function(window)
             table.insert(frames, r)
         end
         -- The drop area stays under the header as contents change.
-        if not mirror then
+        if not mirror and p.kind ~= "hoard" then   -- (a Send list has no drop strip: items come by "Put on a list")
             nd = nd + 1
             local d = window.drops:Get(nd)
             d.pocket, d.panel = p, window
@@ -1641,7 +1653,7 @@ Refresh = function(window)
     window.recips:HideFrom(nt + 1)
     -- (owner, 0.1.303: a + in the kind's card, above the lists; its tooltip says what it makes)
     window.intro.new.label = "New " .. k.label .. " list"
-    window.intro.new:SetShown(not k.single)   -- (Bank and Sell are one list each)
+    window.intro.new:SetShown(not k.single and kind ~= "hoard")   -- (Bank and Sell are one list each)
     ns.UI.Stack(window.content, frames)
 end
 
@@ -1869,6 +1881,22 @@ function ns.PocketPanel(f, narrow, tabsOn)
     if f.scroll and f.scroll.HookScript then
         f.scroll:HookScript("OnSizeChanged", function() if f:IsVisible() then Refresh(f) end end)
     end
+
+    -- Send (owner, 2026-12-19): a button of its own to send things to someone new
+    local bar = CreateFrame("Frame", nil, f.content)
+    bar.height = 36
+    bar:SetHeight(36)
+    bar.button = ns.UI.Button(bar, "Send to someone new...", 200, 24)
+    bar.button:SetPoint("LEFT", narrow and 8 or 28, 0)
+    bar.button:SetScript("OnClick", function(self)
+        local key, kind, epoch, active = f.characterKey, f.kind, f.pocketEpoch, ns.CharKey()
+        ns.NewPocketFor("hoard", self, nil, key, function()
+            return f.characterKey == key and f.kind == kind and f:IsVisible()
+                and f.pocketEpoch == epoch and ns.CharKey() == active
+        end)
+    end)
+    bar:Hide()
+    f.sendBar = bar
 
     -- a new list: the + left of the eye
     local new = CreateFrame("Button", nil, f.intro)

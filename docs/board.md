@@ -39,7 +39,7 @@ Bank and Sell are one plain list each (no header, no "+"). The Keep tab is gone 
 Keep button asks "In your bags" / "In the bank" and puts the item on the Other list of that kind (Carry's lit in
 every loadout); anything on a list is never sold or thrown away. Rows can be dragged within a Carry list to
 reorder (also the slot rows). A new Send list asks whom first (your characters, friends, any name) and is named
-after them; "I'll decide later" asks for a list name instead; Send has no order arrows or drag order. Not verified in game. Open: whether the unlisted items should follow the game's own sort.
+after them; "I'll decide later" asks for a list name instead; Send has no order arrows, drag order or drop strip: a "Send to someone new..." button, and each list a "Goes to" row with a Choose who / Change button. Not verified in game. Open: whether the unlisted items should follow the game's own sort.
 
 ## Backlog
 
