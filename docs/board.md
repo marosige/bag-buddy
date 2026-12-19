@@ -25,7 +25,7 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Test round (owner, 2026-12-19): the waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Done: **1, the widget list** (approved; fixes merged: no hover-open after a Dungeons & Raids pick, a click on the bar gives the kept list there, drag the list onto the bar to reset its place with a blue glow, a reset also lets it go). Done: **2, the selling run named by what it sells** (approved by the owner; the wording of every widget line is reviewed once, just before the release: W6). Done: **3, the icon pair** (accepted for now; the open questions (a) a new character's icon and (b) the old icon choices are not answered, they go with backlog 7 and 8). Done: **4, the keyring's blue light** (approved 2026-12-19). Done: **5, the bank bag's blue light** (approved 2026-12-19; fixed on `fix/bank-bag-light`: the saved view's light is made as the game's bank button makes it). Now: **6, the missing auction price** (the price shows; the owner tried aligning silver and copper in the tooltip, did not like it, and dropped it: the tooltip stays as it was) (`docs/before-release.md` section 7, "AFK 4", `/reload`). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval.
+**Test round (owner, 2026-12-19): the waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Done: **1, the widget list** (approved; fixes merged: no hover-open after a Dungeons & Raids pick, a click on the bar gives the kept list there, drag the list onto the bar to reset its place with a blue glow, a reset also lets it go). Done: **2, the selling run named by what it sells** (approved by the owner; the wording of every widget line is reviewed once, just before the release: W6). Done: **3, the icon pair** (accepted for now; the open questions (a) a new character's icon and (b) the old icon choices are not answered, they go with backlog 7 and 8). Done: **4, the keyring's blue light** (approved 2026-12-19). Done: **5, the bank bag's blue light** (approved 2026-12-19; fixed on `fix/bank-bag-light`: the saved view's light is made as the game's bank button makes it). Done: **6, the missing auction price and 14, the scan that never saved** (approved 2026-12-19). Now: **7, settings in the game's options** (the price shows; the owner tried aligning silver and copper in the tooltip, did not like it, and dropped it: the tooltip stays as it was) (`docs/before-release.md` section 7, "AFK 4", `/reload`). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval.
 
 ## Waiting for the owner's game test
 
@@ -39,7 +39,7 @@ All on local `main`, one commit per topic, nothing pushed. Test in this order, o
 | 3 | ~~Icon pair in three styles~~ accepted for now 2026-12-19 (questions go with backlog 7 and 8) | 0.1.396, 0.1.402 | done |
 | 4 | ~~Keyring's blue light~~ approved 2026-12-19 | 0.1.403 | done |
 | 5 | ~~A bank bag lights its places~~ approved 2026-12-19 | 0.1.404 | done |
-| 6 | Missing auction price in the tooltip (with 14) | 0.1.405 | fresh Scan Prices |
+| 6 | ~~Missing auction price in the tooltip~~ approved 2026-12-19 | 0.1.405 | done |
 | 7 | Settings in the game's options, Clean Up without tabs | 0.1.406 | `/reload` |
 | 8 | Kinds' header banner | 0.1.407 | `/reload` |
 | 9 | Bank Buddy tabs, default packages, slots on Carry lists | 0.1.408 | `/reload` |
@@ -47,7 +47,7 @@ All on local `main`, one commit per topic, nothing pushed. Test in this order, o
 | 11 | Debug export coverage | 0.1.410 | `/reload` |
 | 12 | Widget's yellow action lines | 0.1.412 | `/reload` |
 | 13 | Parked stack that stopped every pack (urgent blocker) | 0.1.413-0.1.415 | `/reload`, `/bab parked` first |
-| 14 | Scan that never saved (`/bab scancheck`, then a fresh scan) | 0.1.416-0.1.417 | open auction house |
+| 14 | ~~Scan that never saved~~ approved 2026-12-19 | 0.1.416-0.1.417 | done |
 | 15 | Quest "!" in Bank Buddy's bags | 0.1.418 | `/reload` |
 | 16 | Widget review: wait, bottom line, copper, last step | 0.1.419-0.1.420 | `/reload` |
 | 17 | Pack options: one click packs, the mark; round two, merged (status steps, empty list opens its tab, quest-log stop fix) | 0.1.421 + branch | `/reload` |
