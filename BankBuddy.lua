@@ -403,18 +403,20 @@ local function Option(l)
             local split = self.split
             local toBags = split and split.toBags or 0
             local toBank = split and split.toBank or 0
-            local note = self.movesAway and " (counted from the bank as you last saw it)" or ""
             if toBags > 0 and toBank > 0 then
-                GameTooltip:AddLine(string.format("%d items to move%s", self.moves, note), 0.7, 0.7, 0.7, true)
+                GameTooltip:AddLine(string.format("%d items to move", self.moves), 0.7, 0.7, 0.7, true)
+                GameTooltip:AddLine(string.format("%d from the bank to your bags", toBags), 0.7, 0.7, 0.7, true)
+                GameTooltip:AddLine(string.format("%d from your bags to the bank", toBank), 0.7, 0.7, 0.7, true)
+            elseif toBags > 0 then
+                GameTooltip:AddLine(string.format("%d items to move from the bank to your bags", toBags), 0.7, 0.7, 0.7, true)
+            elseif toBank > 0 then
+                GameTooltip:AddLine(string.format("%d items to move from your bags to the bank", toBank), 0.7, 0.7, 0.7, true)
+            else
+                GameTooltip:AddLine(string.format("%d items to move", self.moves), 0.7, 0.7, 0.7, true)
             end
-            if toBags > 0 then
-                GameTooltip:AddLine(string.format("%d from the bank to your bags%s", toBags, toBank > 0 and "" or note), 0.7, 0.7, 0.7, true)
-            end
-            if toBank > 0 then
-                GameTooltip:AddLine(string.format("%d from your bags to the bank%s", toBank, toBags > 0 and "" or note), 0.7, 0.7, 0.7, true)
-            end
-            if toBags == 0 and toBank == 0 then
-                GameTooltip:AddLine(string.format("%d items to move%s", self.moves, note), 0.7, 0.7, 0.7, true)
+            -- (owner, 2026-12-19: its own line at the bottom, not in the plain grey) where the numbers come from
+            if self.movesAway then
+                GameTooltip:AddLine("Counted from the bank as you last saw it.", 0.62, 0.52, 0.34, true)
             end
         end
         GameTooltip:Show()

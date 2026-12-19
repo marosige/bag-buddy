@@ -671,9 +671,9 @@ local function PlanRound(action, mode, bankType, remembered)
     -- (owner, 2026-12-18: "the number is how many items you carry that belong in the bank and how many are in the bank that belong with
     -- you: how critical a bank trip is") the items out of place for this run, before anything is planned to move: not the moves
     -- (a swap is two, a stack may be split), not what fits
-    local toBank = #ns.PlanPack(phases[1], entries, ENDLESS, mode)      -- (the first phase puts yours into the bank)
-    local toBags = #ns.PlanPack(phases[2], entries, ENDLESS, mode)      -- (the second brings the bank's to you)
-    local misplaced = toBank + toBags
+    local misBank = #ns.PlanPack(phases[1], entries, ENDLESS, mode)     -- (the first phase puts yours into the bank)
+    local misBags = #ns.PlanPack(phases[2], entries, ENDLESS, mode)     -- (the second brings the bank's to you)
+    local misplaced = misBank + misBags
     local function Move(e, step, pair)
         moved[e] = true
         out[e.bag .. ":" .. e.slot] = true
@@ -703,7 +703,7 @@ local function PlanRound(action, mode, bankType, remembered)
     local remaining = Remaining(entries, action, mode) > 0 or (not remembered and ParkedLeft(action, entries, moved) ~= nil)
     return { action = action, mode = mode, bankType = bankType, phases = phases, before = before, room = room,
         bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining,
-        misplaced = misplaced, toBank = toBank, toBags = toBags }
+        misplaced = misplaced, toBank = misBank, toBags = misBags }
 end
 
 -- what Pack Bags (or the sell run) would move now, without moving anything (owner, 0.1.250: Bank
