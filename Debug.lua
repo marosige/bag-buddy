@@ -592,54 +592,6 @@ Add({ id = "calc.places", kind = "calc", path = ITEMS, title = "Shown on your it
                 { "Sure to throw away", Count(discard) } } }
     end })
 
-local GEAR_COLUMNS = { { key = "where", label = "Where", width = 1 }, ITEM_COL, { key = "slot", label = "Slot", kind = "number", width = 1 },
-    { key = "against", label = "Against", width = 3 }, { key = "lines", label = "Item stats", width = 5 } }
-
--- the character sheet's own numbers behind the stat lines (the game's formula functions themselves are not
--- values: which of them exist is said)
-local function GearState(state)
-    return { class = state.class, mana = state.mana, effective = Copy(state.effective), hpPerStamina = state.hpPerStamina,
-        staminaBreak = state.staminaBreak, intellectBreak = state.intellectBreak, manaPerIntellect = state.manaPerIntellect,
-        formulas = { attackPower = type(state.attackPower) == "function", rangedAttackPower = type(state.rangedAttackPower) == "function",
-            crit = type(state.crit) == "function", spellCrit = type(state.spellCrit) == "function" } }
-end
-
-Add({ id = "calc.gear", kind = "calc", path = ITEMS, title = "Gear stat comparison",
-    icon = "Interface\\Icons\\INV_Chest_Plate06", code = "Rules.lua: ns.GearEffects(link, state) (ns.RawGearComparisons, ns.RawStatChanges, ns.StatState, ns.ItemStatLines)",
-    uses = { "source.items", "source.character", "source.settings" },
-    about = "What the Item stats lines of a gear tooltip say for each weapon and armor piece in your bags and bank: where it would go and what is worn there, "
-        .. "the stats it has more or less of, and what the game's own formulas make of them at your stats now (Health from Stamina past the first 20 points, "
-        .. "Attack Power, crit chance, Armor from Agility). A stat the game gives no value per point for is said as not worked out, never estimated.",
-    run = function(snap)
-        local state = ns.StatState()
-        local carried = Carried()
-        local results, rows, seen = {}, {}, {}
-        for _, e in ipairs((snap.Entries())) do
-            local link = e.link
-            if type(link) == "string" and not seen[link] then
-                seen[link] = true
-                local effects = ns.GearEffects(link, state)
-                if effects then
-                    table.insert(results, { where = Where(e, carried), itemID = e.itemID, link = link, unavailable = effects.unavailable,
-                        comparisons = effects.comparisons })
-                    for _, c in ipairs(effects.comparisons or {}) do
-                        local lines = c.lines and table.concat(c.lines, "; ") or (c.changes and "The same stats as what you wear." or "Not known yet.")
-                        table.insert(rows, { where = Where(e, carried), itemID = e.itemID, slot = c.slot,
-                            against = #c.worn > 0 and table.concat(c.worn, " + ") or "an empty slot", lines = lines })
-                    end
-                    if effects.unavailable then
-                        table.insert(rows, { where = Where(e, carried), itemID = e.itemID, against = "", lines = effects.unavailable })
-                    end
-                end
-            end
-        end
-        return { inputs = { setting = { showItemStats = ns.db.showItemStats ~= false }, inCombat = InCombatLockdown and InCombatLockdown() and true or false,
-                stats = GearState(state), rules = Copy(ns.GEAR_RULES),
-                worn = "debug.sources[\"source.character\"].data.worn (links, by slot); the item's own stats are the game's GetItemStats of its link" },
-            results = results, rows = rows, columns = GEAR_COLUMNS,
-            summary = { { "Gear pieces", #results }, { "Comparisons", #rows }, { "Shown in tooltips", ns.db.showItemStats ~= false and "yes" or "off" } } }
-    end })
-
 local function Market()
     local key = ns.AuctionKey and ns.AuctionKey()
     return key, key and ns.db.auction and ns.db.auction[key] or nil
