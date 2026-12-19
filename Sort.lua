@@ -462,10 +462,8 @@ local function ApplyPlaces(groups, scope, layout)
                 or CAMP_RANK[e.itemID] or 6
             if first and not discard[e.itemID] then rank, tier = first + sub / 10, 0 end
         end
-        if layout == "sell" and tier == 2 then
-            -- a sell run: auction items from the top (after the Hearthstone), vendor items from the bottom
-            rank, tier = ns.GroupRank("hearthstone", ranks) * 10 + 9, 0
-        end
+        -- (owner, 2026-12-19: Selling and Sending fill your bags from the back with what they take out, auction, vendor or mailbox alike,
+        -- the useful things stay in front in their order: no layout of their own any more)
         e.classRank, e.tier = rank, tier
     end
 end

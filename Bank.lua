@@ -212,6 +212,19 @@ function ns.PlanPack(phase, items, room, mode)
         if x ~= y then return x < y end
         return (a.order or 0) < (b.order or 0)
     end)
+    -- (owner, 2026-12-19: Selling takes out everything to sell and puts nothing into the bank unless it would not fit: you can go on
+    -- questing at once) the clearing is only the shortage, the least important first to go
+    if phase == "clear" or phase == "keep" then
+        local want = phase == "clear" and "sell" or "send"   -- (Sending the same: it takes out what you send)
+        local fetch = 0
+        for _, e in ipairs(items) do
+            if e.inBank and e.place == want and not e.refused and not e.decisionOnly then fetch = fetch + 1 end
+        end
+        local shortage = math.max(0, fetch - room.bags)
+        local keep = {}
+        for i = math.max(1, #list - shortage + 1), #list do table.insert(keep, list[i]) end
+        list = keep
+    end
     local free = (phase == "take" and room.bags - room.keepFree) or ((phase == "fetch" or phase == "post") and room.bags) or room.bank
     local moves = {}
     for i = 1, math.max(0, math.min(free, #list)) do moves[i] = list[i] end
@@ -228,7 +241,9 @@ local ENDLESS = { bags = math.huge, bank = math.huge, keepFree = 0, needOnly = t
 function ns.PlanSwaps(action, items, mode, free)
     local phases = PHASES[action] or PHASES.pack
     local into, out = {}, {}
-    for _, e in ipairs(ns.PlanPack(phases[1], items, ENDLESS, mode)) do
+    -- (Selling clears only what the room it has lacks)
+    local firstRoom = (action == "sell" or action == "mail") and { bags = math.max(0, free or 0), bank = math.huge, keepFree = 0, needOnly = true } or ENDLESS
+    for _, e in ipairs(ns.PlanPack(phases[1], items, firstRoom, mode)) do
         if e.plain ~= false then table.insert(into, e) end
     end
     for _, e in ipairs(ns.PlanPack(phases[2], items, ENDLESS, mode)) do
@@ -631,7 +646,7 @@ local function Done()
         if action == "mail" then
             ns.Print("Sending: what you send is in your bags. At a mailbox, use Fill letter.")
         elseif action == "sell" then
-            ns.Print("Selling: auction items are at the top of your bags, vendor items at the bottom. Pack Bags when you come back.")
+            ns.Print("Selling: what you sell is at the back of your bags, the useful things in front. Pack Bags when you come back.")
         end
     end
     ns.StartSort("bags", nil, action == "sell" and "sell" or nil, function()
@@ -671,7 +686,7 @@ local function PlanRound(action, mode, bankType, remembered)
     -- (owner, 2026-12-18: "the number is how many items you carry that belong in the bank and how many are in the bank that belong with
     -- you: how critical a bank trip is") the items out of place for this run, before anything is planned to move: not the moves
     -- (a swap is two, a stack may be split), not what fits
-    local misBank = #ns.PlanPack(phases[1], entries, ENDLESS, mode)     -- (the first phase puts yours into the bank)
+    local misBank = #ns.PlanPack(phases[1], entries, (action == "sell" or action == "mail") and { bags = room.bags, bank = math.huge, keepFree = 0, needOnly = true } or ENDLESS, mode)     -- (the first phase puts yours into the bank)
     local misBags = #ns.PlanPack(phases[2], entries, ENDLESS, mode)     -- (the second brings the bank's to you)
     local misplaced = misBank + misBags
     local function Move(e, step, pair)
@@ -1183,8 +1198,8 @@ end
 -- what a click on an option does at the bank (key: a loadout, "sell" or "mail"; none: the one in use)
 function ns.PackTooltip(key)
     key = key or selling or ns.LoadoutMode()
-    if key == "sell" then return "Takes out everything to sell and puts what you keep into the bank." end
-    if key == "mail" then return "Takes out what you send, for the mailbox." end
+    if key == "sell" then return "Takes out everything to sell. Puts something into the bank only if it does not fit." end
+    if key == "mail" then return "Takes out what you send. Puts something into the bank only if it does not fit." end
     return string.format("Puts away what belongs in the bank, takes out what you carry for %s, then sorts both.",
         ns.LoadoutLabel(key))
 end

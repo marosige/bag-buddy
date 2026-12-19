@@ -1774,7 +1774,10 @@ def main():
     assert moved("take") == [("bags", "food"), ("bags", "healing"), ("sell", "armor")], moved("take")
     assert moved("take", lua.table(bags=3, bank=0, keepFree=2)) == [("bags", "food")], "keeps free space"
     # (owner, 0.1.340) "Leave where it is" too: Selling empties the bags of all it does not sell
-    assert set(moved("clear")) == {("bank", "cloth"), ("bags", "hearthstone"), ("stay", "other")}, "a sell run banks what you keep"
+    # (owner, 2026-12-19) Selling banks nothing that fits beside what it takes out; only the shortage, the least important first
+    assert moved("clear") == [], "room for what is sold: nothing goes into the bank"
+    assert len(moved("clear", lua.table(bags=0, bank=10, keepFree=0))) == 1, "one sold item and no room: one stack makes way"
+    assert moved("clear", lua.table(bags=0, bank=10, keepFree=0))[0] in {("stay", "other"), ("bags", "hearthstone"), ("bank", "cloth")}
     parked = lua.table(place="stay", inBank=True, group="other", parked=True)
     assert [e.place for e in ns.PlanPack("take", lua.table_from([parked, pe("stay", True)]), room).values()] == ["stay"], \
         "the next pack takes back what Selling parked, nothing else that stays"
@@ -1962,11 +1965,13 @@ def main():
     pack_and_check("pack")
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
     sell_plan = pack_and_check("sell")
-    assert ids(0) == [2589, 4775] and ids(6) == [929, 6948], (ids(0), ids(6))
-    assert g.BAGS[6][1].itemID == 6948, "the Hearthstone at the top left of the bank"
-    assert g.BAGS[0][1].itemID == 2589, "sell run: auction items from the top"
-    assert [m.step for m in sell_plan.moves.values()].count("swap") >= 1 and sell_plan.phases[1] == "clear" \
-        and sell_plan.phases[2] == "fetch", "a sell run swaps what goes in with what comes out first"
+    # (owner, 2026-12-19) Selling takes out what it sells and banks nothing that fits beside it: questing can go on at once
+    assert ids(0) == [929, 2589, 4775, 6948] and ids(6) == [], (ids(0), ids(6))
+    # (owner, 2026-12-19: what it sells fills your bags from the back, the useful things stay in front)
+    order = [v.itemID for _, v in sorted(dict(g.BAGS[0]).items())]
+    assert order[0] == 6948 and order.index(2589) > order.index(929), order
+    assert [m.step for m in sell_plan.moves.values()].count("clear") == 0 and sell_plan.phases[1] == "clear" \
+        and sell_plan.phases[2] == "fetch", "a sell run puts nothing into the bank when everything fits"
     pack_and_check("pack")
     assert ids(0) == [929, 4775, 6948] and ids(6) == [2589], (ids(0), ids(6))
     mail_plan = ns.PackPlan("mail")
@@ -2311,8 +2316,11 @@ def main():
             local ns = BB_BENCH_NS
             ITEMS[998603] = {name="Kept stack", class=15, sub=0, quality=1, stack=20}
             ns.ForgetFacts()
+            -- (a full bag and something to sell in the bank: only then does Selling put a kept stack into the bank)
+            BB_OLD_SIZE0 = SIZES[0]
+            SIZES[0] = 1
             BAGS[0] = {{itemID=998603, count=3, guid="parked-original"}}
-            BAGS[6], BAGS[7] = {}, {}
+            BAGS[6], BAGS[7] = {{itemID=2589, count=20}}, {}
             BB_OLD_PARKED = ns.Parked()
             ns.db.parked[ns.CharKey()] = {}
             BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
@@ -2321,6 +2329,7 @@ def main():
         ns.Pack("sell")
         drive()
         lua.execute("""
+            SIZES[0] = BB_OLD_SIZE0
             BB_PARKED_SLOT = nil
             for slot, item in pairs(BAGS[6]) do
                 if item.guid == "parked-original" then BB_PARKED_SLOT = slot end
@@ -2352,7 +2361,8 @@ def main():
             assert carried == ["parked-original"], "only the exact parked stack returns"
         else:
             assert not carried, f"{parked_change}: a changed parked stack cannot authorize a different return"
-            assert ns.db.packedFor[ns.CharKey()] == "sell", "an unconfirmed parked stack is not a completed pack"
+            # (a first move of the pack clears the old claim; none is made until it finishes)
+            assert ns.db.packedFor[ns.CharKey()] in (None, "sell"), "an unconfirmed parked stack is not a completed pack"
             stops = [message for message in g.PRINTED.values() if "parked stack remains" in message]
             assert len(stops) == 1 and "item:998603 x3" in stops[0] and "/bab parked" in stops[0], \
                 "the stop names the stack that holds the pack up"
@@ -2400,8 +2410,11 @@ def main():
             local ns = BB_BENCH_NS
             ITEMS[998603] = {name="Kept stack", class=15, sub=0, quality=1, stack=20}
             ns.ForgetFacts()
+            -- (a full bag and something to sell in the bank: only then does Selling put a kept stack into the bank)
+            BB_OLD_SIZE0 = SIZES[0]
+            SIZES[0] = 1
             BAGS[0] = {{itemID=998603, count=3, guid="parked-original"}}
-            BAGS[6], BAGS[7] = {}, {}
+            BAGS[6], BAGS[7] = {[4] = {itemID=2589, count=20}}, {}
             BB_OLD_PARKED = ns.Parked()
             ns.db.parked[ns.CharKey()] = {}
             BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
@@ -2412,6 +2425,7 @@ def main():
         ns.Pack("sell")
         drive()
         lua.execute("""
+            SIZES[0] = BB_OLD_SIZE0
             BB_PARKED_SLOT = nil
             for slot, item in pairs(BAGS[6]) do
                 if item.guid == "parked-original" then BB_PARKED_SLOT = slot end
@@ -2449,17 +2463,17 @@ def main():
         lua.execute("PRINTED = {}")
         ns.Pack("pack")
         drive()
-        carried = {item.guid: item.count for item in g.BAGS[0].values()}
+        carried = {item.guid: item.count for item in g.BAGS[0].values() if item.itemID == 998603}
         assert not any("packing stopped" in message for message in g.PRINTED.values()), \
             (parked_case, list(g.PRINTED.values()))
         assert not list(ns.Parked().values()), (parked_case, "its record ends once the stack is back in your bags")
         assert ns.db.packedFor[ns.CharKey()] == lua.eval("BB_BENCH_NS.LoadoutMode()"), (parked_case, "the pack finished")
         if parked_case in ("bank-rule", "taken-out-bank-rule"):
-            banked = sum(item.count for item in g.BAGS[6].values())
+            banked = sum(item.count for item in g.BAGS[6].values() if item.itemID == 998603)
             assert not carried and banked == 5, (parked_case, carried, banked, "the Bank list keeps all of it in the bank")
         else:
             assert carried == {"parked-original": 3}, (parked_case, carried)
-            assert [item.guid for item in g.BAGS[6].values()] == (
+            assert [item.guid for item in g.BAGS[6].values() if item.itemID == 998603] == (
                 [] if parked_case == "rule-changed" else ["bank-original"]), "what was in the bank before stays there"
         lua.execute("""
             local ns = BB_BENCH_NS
@@ -2507,8 +2521,10 @@ def main():
         local ns = BB_BENCH_NS
         ITEMS[998603] = {name="Kept stack", class=15, sub=0, quality=1, stack=20}
         ns.ForgetFacts()
+        BB_OLD_SIZE0 = SIZES[0]
+        SIZES[0] = 1
         BAGS[0] = {{itemID=998603, count=3, guid="parked-original"}}
-        BAGS[6], BAGS[7] = {}, {}
+        BAGS[6], BAGS[7] = {[4] = {itemID=2589, count=20}}, {}
         BB_OLD_PARKED = ns.Parked()
         ns.db.parked[ns.CharKey()] = {}
         BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
@@ -2518,6 +2534,7 @@ def main():
     drive()
     assert ns.db.packedFor[ns.CharKey()] == "sell"
     lua.execute("""
+        SIZES[0] = BB_OLD_SIZE0
         for slot, item in pairs(BAGS[6]) do
             if item.guid == "parked-original" then item.count = 5 end
         end
@@ -3362,7 +3379,12 @@ def main():
         moved = ns.PlanPack(phase, items, lua.table(bags=5, bank=5, keepFree=0), mode)
         return [e.group for e in moved.values()]
     assert post("stash", False) == ["metal"] and post("take", True) == [], "carried, it goes at the next mailbox"
-    assert post("keep", False) == ["metal"] and post("post", True) == ["cloth"] and post("fetch", True) == []
+    # (owner, 2026-12-19) Sending banks nothing that fits beside what it takes out
+    assert post("keep", False) == [] and post("post", True) == ["cloth"] and post("fetch", True) == []
+    full = ns.PlanPack("keep", lua.table_from([lua.table(inBank=True, place="send", group="cloth", order=1),
+                                                lua.table(inBank=False, place="bank", group="metal", order=2)]),
+                       lua.table(bags=0, bank=5, keepFree=0), "quest")
+    assert [e.group for e in full.values()] == ["metal"], "no room for what is sent: the bank's own makes way"
     print("ok: junk by loadout")
 
     # Send to: what you'd sell, when another of your characters uses it
@@ -3435,10 +3457,15 @@ def main():
         return lua.table_from([lua.table(inBank=inBank, place="stay", group="quest", active=active, order=1)])
     room5 = lua.table(bags=5, bank=5, keepFree=0)
     count = lambda phase, items, mode=None: len(list(ns.PlanPack(phase, items, room5, mode).values()))
-    assert count("clear", quest_item(False, True)) == 1 and count("stash", quest_item(False, True), "craft") == 1
+    # (owner, 2026-12-19) a sell run banks an active quest item only when what it sells has no room otherwise
+    sold = lua.table(inBank=True, place="sell", sellTo="vendor", group="junk", order=2)
+    def with_sale(item): return lua.table_from([item[1], sold])
+    assert count("clear", quest_item(False, True)) == 0 and count("stash", quest_item(False, True), "craft") == 1
+    assert len(list(ns.PlanPack("clear", with_sale(quest_item(False, True)), lua.table(bags=0, bank=5, keepFree=0), None).values())) == 1
     assert count("take", quest_item(True, True), "quest") == 1 and count("take", quest_item(True, True), "raid") == 1
     assert count("take", quest_item(True, True), "craft") == 0
-    assert count("clear", quest_item(False, None)) == 1 and count("take", quest_item(True, None), "quest") == 0
+    assert len(list(ns.PlanPack("clear", with_sale(quest_item(False, None)), lua.table(bags=0, bank=5, keepFree=0), None).values())) == 1
+    assert count("take", quest_item(True, None), "quest") == 0
     print("ok: active quest items come back")
 
     # the bank is remembered: its items are listed (and get places) with the bank closed
@@ -10261,7 +10288,7 @@ def main():
         b.scripts.OnEnter(b)
         assert(lines[2]:find("Sorts your bags for Dungeons & Raids", 1, true), "away from the bank a click sorts")
         run.scripts.OnEnter(run)
-        assert((lines[2]:find("Only at the bank", 1, true) or (lines[3] and lines[3]:find("Only at the bank", 1, true))), "a run needs the bank")
+        assert((lines[3]:find("Takes out", 1, true) and lines[4]:find("Only at the bank", 1, true)), "a run says what it does, and that it needs the bank")
         BB_NS.BankOpen, GameTooltip = oldBankOpen, oldTip
 
         -- a click does the pack on the conditions the Pack Bags button had

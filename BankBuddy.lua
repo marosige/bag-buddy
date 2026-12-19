@@ -395,9 +395,12 @@ local function Option(l)
         if self.marked then
             GameTooltip:AddLine("Your bags were last packed for this.", 1, 0.82, 0, true)
         end
-        GameTooltip:AddLine((not atBank and RUNS[l.key] and "Only at the bank: it takes items out of the bank.")
-            or (not atBank and ("Sorts your bags for " .. l.label .. ". Packing between your bags and the bank needs a banker."))
+        -- (owner, 2026-12-19: Selling and Sending say what they do also away from the bank; that they need it is a line of its own)
+        GameTooltip:AddLine((not atBank and not RUNS[l.key] and ("Sorts your bags for " .. l.label .. ". Packing between your bags and the bank needs a banker."))
             or ns.PackTooltip(l.key), 1, 1, 1, true)
+        if not atBank and RUNS[l.key] then
+            GameTooltip:AddLine("Only at the bank: it takes items out of the bank.", 0.62, 0.52, 0.34, true)
+        end
         if type(self.moves) == "number" and self.moves > 0 then
             -- (owner, 2026-12-19: how many each way; the total only when both ways have some: one way says it all)
             local split = self.split

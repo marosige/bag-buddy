@@ -25,7 +25,7 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Pack option tooltip by direction (branch `feat/pack-tooltip-directions`, committed, not tested in game).** The tooltip of a pack option says "N items to move" and under it "x from the bank to your bags" and "y from your bags to the bank" (a line only when its number is above 0; counted from the remembered bank away from the bank). Data: `plan.toBank` / `plan.toBags` in `PlanRound` (the first and the second phase's items out of place), `counts.split[key]` from `ns.PackMoveCounts`. Test in game: open the bank, hover each option; away from the bank the same numbers with the note. Merge into `main` only after the owner's approval.
+**Pack option tooltip by direction (branch `feat/pack-tooltip-directions`, committed, not tested in game).** The tooltip of a pack option says "N items to move" and under it "x from the bank to your bags" and "y from your bags to the bank" (a line only when its number is above 0; counted from the remembered bank away from the bank). Data: `plan.toBank` / `plan.toBags` in `PlanRound` (the first and the second phase's items out of place), `counts.split[key]` from `ns.PackMoveCounts`. Also in it (owner, 2026-12-19): Selling and Sending take out what they sell / send and bank only what does not fit; what they take out fills the bags from the back; their tooltips say it also away from the bank. Test in game: open the bank, hover each option, press Selling with room in the bags (nothing goes into the bank) and with full bags (the least important useful things go, in order); away from the bank the same numbers with the note. Merge into `main` only after the owner's approval.
 
 ## Waiting for the owner's game test
 
