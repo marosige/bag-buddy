@@ -9402,6 +9402,38 @@ def main():
     """)
     print("ok: the order of lists and entries")
 
+    # (owner, 2026-12-19) a Send list starts with whom: named after them, no order, no section name
+    lua.execute("""
+        local ns = BB_NS
+        local oldMenu, oldAfter = MenuUtil, C_Timer.After
+        local node
+        local function Node()
+            local n = {buttons = {}}
+            function n:CreateTitle() end
+            function n:CreateDivider() end
+            function n:CreateCheckbox() end
+            function n:CreateButton(label, fn) self.buttons[label] = fn return Node() end
+            return n
+        end
+        MenuUtil = { CreateContextMenu = function(_, build) node = Node(); build(nil, node) end }
+        C_Timer.After = function(_, fn) fn() end
+        ns.db.chars["SendAlt-Realm"] = { name = "SendAlt", realm = "Realm", class = "MAGE" }
+        ns.db.bags["SendAlt-Realm"] = {}
+        local made
+        ns.NewPocketFor("hoard", {}, function(p) made = p end)
+        assert(node.buttons["I'll decide later"], "a way to decide later")
+        local entry
+        for label, fn in pairs(node.buttons) do if label:find("SendAlt", 1, true) then entry = fn end end
+        assert(entry, "your characters are listed")
+        entry()
+        assert(made and made.kind == "hoard" and made.name == "SendAlt" and ns.PocketRecipients(made)[1] == "SendAlt-Realm",
+            "named after the person, with them on it")
+        ns.DeletePocket(made)
+        ns.db.chars["SendAlt-Realm"], ns.db.bags["SendAlt-Realm"] = nil, nil
+        MenuUtil, C_Timer.After = oldMenu, oldAfter
+    """)
+    print("ok: a Send list starts with whom")
+
     lua.execute("""
         local ns = BB_NS
         local oldMenu, oldPopup, oldAfter, oldFacts, oldGroup, oldInstant, oldPick, oldFire =
@@ -9445,6 +9477,8 @@ def main():
         end
         assert(create)
         create(); table.remove(jobs, 1)()
+        assert(menu.buttons["I'll decide later"], "a new Send list asks whom first, with a way to decide later")
+        menu.buttons["I'll decide later"].click(); table.remove(jobs, 1)()
         StaticPopupDialogs.BAGBUDDY_NEW_POCKET.OnAccept({data=popup, editBox={GetText=function() return "For a friend" end}})
         assert(#jobs == 1 and not picks and not rowCurrent,
             "the recipient picker cannot race the content choice, even when the source row refreshes")
@@ -9461,9 +9495,8 @@ def main():
         for _, p in ipairs(ns.PocketsOf("hoard", alt)) do if p.name == "For a friend" then list=p end end
         assert(list and not list.items[2589])
         menu.buttons["All variants of Variant"].click()
-        assert(list.items[2589] and #jobs == 1 and not picks)
-        table.remove(jobs, 1)()
-        assert(picks == list and ns.PocketOwner(list) == alt and not ns.PocketExists(list, owner))
+        assert(list.items[2589] and #jobs == 0 and not picks, "whom was asked before: no picker after the content")
+        assert(ns.PocketOwner(list) == alt and not ns.PocketExists(list, owner))
         current = false
         local choose = menu.buttons["All variants of Variant"].click
         list.items[2589] = nil

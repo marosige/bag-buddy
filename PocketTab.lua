@@ -421,7 +421,7 @@ local function DragStop()
     -- (owner, 2026-12-19) dropped on another row of the same list: it takes that row's place in the order
     local rows = drag.row.panel and drag.row.panel.rows and drag.row.panel.rows.frames
     for _, other in ipairs(rows or {}) do
-        if other ~= drag.row and other.shown and other.pocket == drag.from and other.content
+        if drag.from.kind ~= "hoard" and other ~= drag.row and other.shown and other.pocket == drag.from and other.content
             and other:IsMouseOver() then
             ns.PocketReorder(drag.from, drag.content.key, other.content.key)
             return
@@ -1011,15 +1011,20 @@ function ns.PickRecipients(anchor, p, valid)
     end)
 end
 
-function ns.AskRecipient(anchor, done)
+function ns.AskRecipient(anchor, done, later)
     if not (MenuUtil and MenuUtil.CreateContextMenu)
-        or (#ns.OtherCharacters() == 0 and #ns.Friends() == 0) then
+        or (#ns.OtherCharacters() == 0 and #ns.Friends() == 0 and not later) then
         return ns.AskFriend(function(name) done(name, name) end)
     end
     MenuUtil.CreateContextMenu(anchor, function(_, root)
+        root:CreateTitle("Send to")
         RecipientEntries(root, function(text, key, name)
             root:CreateButton(text, function() done(key, name) end)
         end, done)
+        if later then
+            root:CreateDivider()
+            root:CreateButton("I'll decide later", function() C_Timer.After(0, later) end)
+        end
     end)
 end
 
@@ -1027,11 +1032,34 @@ end
 -- things"), then asks whom
 function ns.NewPocketFor(kind, anchor, after, key, valid)
     if valid and not valid() then return end
+    if ns.POCKET_KIND[kind].picks and anchor then
+        -- (owner, 2026-12-19) a Send list starts with whom: a character of yours, a friend or any name; the list
+        -- is named after them. "I'll decide later" makes a list with a name of its own and no one on it
+        local owner = key or ns.CharKey()
+        local function Ready()
+            if valid and not valid() then ns.Print("the item view changed; no list was created.") return false end
+            return true
+        end
+        ns.AskRecipient(anchor, function(who, name)
+            if not Ready() then return end
+            local saved = ns.db.chars and ns.db.chars[who]
+            local p = ns.NewPocket(kind, (saved and saved.name) or name or who, key)
+            ns.SetPocketRecipient(p, who, true)
+            if after then after(p) end
+        end, function()
+            ns.AskPocketName(kind, function(name)
+                if not Ready() then return end
+                local p = ns.NewPocket(kind, name, key)
+                if after then after(p) end
+            end)
+        end)
+        return
+    end
     ns.AskPocketName(kind, function(name)
         if valid and not valid() then ns.Print("the item view changed; no list was created.") return end
         local p = ns.NewPocket(kind, name, key)
         local deferred = after and after(p)
-        if ns.POCKET_KIND[kind].picks and anchor and not deferred then
+        if false then
             C_Timer.After(0, function()
                 if (not valid or valid()) and ns.PocketExists(p, key or ns.CharKey()) then
                     ns.PickRecipients(anchor, p, valid)
@@ -1062,9 +1090,6 @@ function ns.PocketMenu(owner, itemID, key, valid, link, continuedValid)
                         C_Timer.After(0, function()
                             local current = continuedValid or valid
                             ns.ChoosePocketContent(owner, p, itemID, nil, current, link, function()
-                                if k.picks then
-                                    C_Timer.After(0, function() ns.PickRecipients(owner, p, current) end)
-                                end
                             end)
                         end)
                         return k.picks
@@ -1584,6 +1609,8 @@ Refresh = function(window)
             row.pocket, row.content, row.panel = p, c, window
             ns.UI.SetItem(row.item, c.icon, c.quality, nil)
             row.badge:SetShown(c.group ~= nil and not c.amount)
+            row.up:SetShown(p.kind ~= "hoard")
+            row.down:SetShown(p.kind ~= "hoard")
             row.name:SetText(c.link or c.label)
             local have = c.itemID and countItem(c.itemID)
             local each = c.amount and ns.GROUP[c.group] and ns.GROUP[c.group].amount == "each"
