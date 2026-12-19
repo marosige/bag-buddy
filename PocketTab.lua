@@ -1239,6 +1239,14 @@ local function KindRow(window, entry)
         row.lines = Ribbon(row, c)
         -- (owner, 2026-12-18: the pack flag has no line under it: the block under it carries on from it)
         if entry.static and row.lines[2] then row.lines[2]:Hide() end
+        -- (owner, 2026-12-18: the game's blue auction row highlight was far too loud on these flags) the mouse on a flag warms it:
+        -- aged gold, soft, strongest towards the tab, inside the flag's own edges; the pack flag, which opens nothing, has none
+        row.hover:ClearAllPoints()
+        row.hover:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -3)
+        row.hover:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 3)
+        row.hover:SetBlendMode("ADD")
+        ns.FlagBand(row.hover, ns.FLAG_TRIM, 0.22)
+        if entry.static then row:SetScript("OnEnter", nil) end
     else
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(28, 28)
