@@ -1708,6 +1708,15 @@ function ns.PocketPanel(f, narrow, tabsOn)
         pack:Paint()
     end
     f.lastTab = above
+    -- (owner, 2026-12-18: away from the bank the saved view builds a pocket panel of its own, hidden while Bank Buddy's is
+    -- hosted there; its tabs stayed on top of Bank Buddy's and took the clicks for a panel nobody sees) the tabs follow
+    -- their panel's showing
+    local function TabsShown(on)
+        for _, tab in ipairs(f.tabs) do tab:SetShown(on) end
+        if f.packTab then f.packTab:SetShown(on) end
+    end
+    f:HookScript("OnHide", function() TabsShown(false) end)
+    f:HookScript("OnShow", function() TabsShown(true) end)
     f.intro = Intro(f.content)
     -- the eye: show which of your items are in this kind's pockets (a border in its colour)
     local eye = CreateFrame("Button", nil, f.intro)
