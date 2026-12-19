@@ -227,6 +227,18 @@ local function Slot(i)
     b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -5, 5)
     b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 5, -5)
     b.glow:Hide()
+    -- and its blue border, as the game's own slot draws it (owner: the light is the background and a border)
+    b.glowEdge = {}
+    for i = 1, 4 do
+        local e = b:CreateTexture(nil, "OVERLAY", nil, 2)
+        e:SetColorTexture(0.35, 0.65, 1, 0.95)
+        if i == 1 then e:SetPoint("TOPLEFT"); e:SetPoint("TOPRIGHT"); e:SetHeight(2)
+        elseif i == 2 then e:SetPoint("BOTTOMLEFT"); e:SetPoint("BOTTOMRIGHT"); e:SetHeight(2)
+        elseif i == 3 then e:SetPoint("TOPLEFT"); e:SetPoint("BOTTOMLEFT"); e:SetWidth(2)
+        else e:SetPoint("TOPRIGHT"); e:SetPoint("BOTTOMRIGHT"); e:SetWidth(2) end
+        e:Hide()
+        b.glowEdge[i] = e
+    end
     b.count:SetFontObject("NumberFontNormal")
     b:SetScript("OnEnter", function(self)
         if not self.itemID then return end
@@ -256,7 +268,9 @@ end
 local function LightSlots()
     local bag = window.lightBag
     for _, b in ipairs(window.slots) do
-        b.glow:SetShown(bag ~= nil and b.bag == bag)
+        local on = bag ~= nil and b.bag == bag
+        b.glow:SetShown(on)
+        for _, e in ipairs(b.glowEdge) do e:SetShown(on) end
     end
 end
 
