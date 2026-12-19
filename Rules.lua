@@ -1735,6 +1735,8 @@ end
 local scanQueued, refreshQueued, bagsChanged, bankOpened = false, false, true, false
 local questSeen
 events:SetScript("OnEvent", function(self, event, arg1)
+    -- (a running auction scan: the game sends item data for every auction it reads; the bags are redrawn once when it ends)
+    if (event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT") and ns.ScanRunning and ns.ScanRunning() then return end
     if event == "BAG_UPDATE" or event == "ITEM_LOCK_CHANGED" then
         dirty = true   -- the game redraws its buttons now; the refresh follows the delayed event
         return
