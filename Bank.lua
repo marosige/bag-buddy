@@ -586,10 +586,22 @@ end
 local function Done()
     local action, bankType, out, back = run.action, run.bankType, run.out, run.back
     local mode, owner = run.mode, ns.CharKey()
-    local entries = Read(bankType)
+    local entries, empty, total = Read(bankType)
     local remaining, detail = Remaining(entries, action, mode)
+    local note
     if remaining > 0 then
-        return Stop(string.format("%d items still need moving (%s); check space and bank restrictions", remaining, detail))
+        -- (owner, 2026-12-18: "26 items still need moving" stopped a pack that had done all the room allowed) with the slots there
+        -- really are, is anything left that a move could do? If not, what stays has no room (or is not allowed in the bank): the
+        -- pack is as done as it can be, and says what stays and why
+        local room = { bags = #empty[false], bank = #empty[true], keepFree = math.ceil(total * ns.FreePercent(mode) / 100) }
+        local could = #ns.PlanPack(PHASES[action][1], entries, room, mode) + #ns.PlanPack(PHASES[action][2], entries, room, mode)
+        -- (a pack that could move nothing at all still stops, as before: that is a problem to look at, not a full bank)
+        if could > 0 or out + back == 0 then
+            return Stop(string.format("%d items still need moving (%s); check space and bank restrictions [%d moved, %d could still move, %d free in the bank, %d in your bags]",
+                remaining, detail, out + back, could, room.bank, room.bags))
+        end
+        note = string.format("%d items stay where they are: no room for them (%d free in the bank, %d in your bags) or the bank does not take them (%s).",
+            remaining, room.bank, room.bags, detail)
     end
     ForgetEnded(action, entries)
     local left = ParkedLeft(action, entries)
@@ -611,6 +623,7 @@ local function Done()
         ns.db.packedBank = ns.db.packedBank or {}
         ns.db.packedBank[owner] = { type = bankType, sig = ns.BankSignature(bankType), pick = key }
         ns.Fire("placesChanged")
+        if note then ns.Print(note) end
         if out + back > 0 then
             ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
         end
