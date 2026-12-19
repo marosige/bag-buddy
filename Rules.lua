@@ -955,6 +955,7 @@ function ns.Decide(entries, ctx)
         e.group, e.place, e.reason, e.yours = group, place, reason, nil
         e.check = (check and place == "bags") or nil
         -- your pockets first; else Bag Buddy's rules
+        ctx.judged = e
         if ns.ApplyPockets(e, ctx, ctx.Name) then
             -- (a pocket spoke)
         elseif place == "amount" then
@@ -1002,6 +1003,7 @@ function ns.Decide(entries, ctx)
                 used = used + extra
                 kept[e.itemID] = (kept[e.itemID] or 0) + count
                 e.place = "bags"
+                e.listRank = ns.AmountRank(e, ctx)
                 e.reason = want < 0 and "You carry all of these." or (group == "camping" and "You carry this many."
                     or group == "campmats" and "For your camp recipes." or "One of your best.")
             elseif supply and FarWeaker(e, pool[1]) then

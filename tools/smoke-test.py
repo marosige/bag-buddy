@@ -1547,9 +1547,10 @@ def main():
     got = names(0)
     # (owner, 0.1.279: Hearthstone, sleeping bag, campfire, camp, gathering tools, food, drink, healing,
     # mana, then quest items; the sword, gear to check, after them)
-    assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Mining Pick",
+    # (owner, 2026-12-19: the default lists decide: Basics, Supplies, then Camping)
+    assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick",
                         "Tough Jerky", "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion",
-                        "Mana Potion", "Kodo Skin Scroll", "Sword"], got
+                        "Mana Potion", "Basic Campfire Kit", "Kodo Skin Scroll", "Sword"], got
     assert got[-4:] == ["Swiftness Potion", "Linen Cloth", "Minor Healing Potion", "Cracked Bill"], got
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
@@ -2930,6 +2931,13 @@ def main():
         BAGS[1] = {{itemID=2589, count=5}}
         BAGS[0] = {{itemID=2589, count=20}, {itemID=4775, count=1}}
         BAGS[6] = {{itemID=929, count=5}, {itemID=6948, count=1}}
+        -- (a list that names categories makes an item with unknown facts "on a list": the case here has none)
+        BB_SAVED_GROUPS = {}
+        for _, p in ipairs(BB_BENCH_NS.Pockets()) do
+            BB_SAVED_GROUPS[p] = p.groups
+            if p.groups.hearthstone then p.items[6948] = true end
+            p.groups = {}
+        end
         BB_BENCH_NS.MarkDirty()
     """)
     moves_before = g.BB_MOVES
@@ -2954,7 +2962,8 @@ def main():
         "a bag whose items cannot be verified is reported as such, not planned"
     assert loot.results.room.free is not None and loot.results.room.reagent is not None and loot.results.lastWindow is None \
         and loot.results.notWorkedOut is None and loot.results.failed == False, "the room your bags have, with no loot window seen"
-    assert loot.results.unverified == 3 and len(loot.results.candidates) == 0, "items that cannot be verified are counted, not offered"
+    assert loot.results.unverified == 3 and len(loot.results.candidates) == 0, ("items that cannot be verified are counted, not offered", loot.results.unverified, len(loot.results.candidates))
+    lua.execute("for p, groups in pairs(BB_SAVED_GROUPS) do p.groups = groups; p.items[6948] = nil end")
     g.BB_BANK_OPEN = False
     closed = ns.DebugDump()
     pack, sort = closed.calculations["calc.pack"], closed.calculations["calc.sort"]
@@ -3785,8 +3794,10 @@ def main():
     # character starts with the default lists
     assert ns.SetAmount is None and ns.CustomAmount is None, "no Packing amounts"
     defaults = {p["default"]: p for p in ns.Pockets().values() if p["default"]}
-    assert set(defaults) == {"camp", "supplies", "dungeon"}, "a character starts with the default Carry lists"
-    assert list(ns.PocketEntries(defaults["camp"]).values()) == ["g:hearthstone", "g:camping", "g:gathering"]
+    assert set(defaults) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"}, "a character starts with the default Carry lists"
+    assert list(ns.PocketEntries(defaults["basics"]).values()) == ["g:hearthstone", "i:211527", "g:gathering"]
+    assert dict(ns.OtherPocket("stash")["groups"].items()) == {"auto:mymats": True}, "the Bank list starts with your professions' materials"
+    assert sorted(ns.OtherPocket("trade")["groups"].keys()) == ["auto:junk", "auto:othermats"], "the Sell list: grey and the useless materials"
     assert list(ns.PocketEntries(defaults["supplies"]).values()) == ["g:food", "g:drink", "g:bandage", "g:healing", "g:power"]
     sup, dun = defaults["supplies"], defaults["dungeon"]
     assert dict(sup["amounts"].items()) == {"food": 1, "drink": 1, "bandage": 2, "healing": 2, "power": 2}
@@ -3881,7 +3892,7 @@ def main():
         ns.db.chars["War-Realm"] = { name = "War", realm = "Realm", class = "WARRIOR" }
     ''', ns)
     war = {p["default"]: p for p in ns.Pockets("War-Realm").values() if p["default"]}
-    assert set(war) == {"camp", "supplies", "dungeon"} and not war["supplies"]["amounts"]["drink"] and war["supplies"]["amounts"]["food"] == 1
+    assert set(war) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"} and not war["supplies"]["amounts"]["drink"] and war["supplies"]["amounts"]["food"] == 1
     assert ns.Pockets("Alt-Realm") and {p["default"]: p for p in ns.Pockets("Alt-Realm").values() if p["default"]}["supplies"]["amounts"]["drink"] == 1
     assert not [p for p in ns.Pockets("Nobody-Realm").values() if p["default"]] and ns.db.pockets["Nobody-Realm"]["defaults"] is None
     ns.db.pockets["Nobody-Realm"], ns.db.pockets["War-Realm"], ns.db.chars["War-Realm"] = None, None, None
@@ -4314,10 +4325,15 @@ def main():
         PanelTemplates_TabResize, PanelTemplates_SetNumTabs, PanelTemplates_SetTab = function() end, function() end, function() end
         TEST_RESTORE = function() CreateFrame = oldCreateFrame end
     """)
-    assert [e.group for e in ns.FindRoom().values()] == ["junk"], "Make Room entries need their group"
+    lua.execute("""
+        BB_SAVED_GROUPS = {}
+        for _, p in ipairs(BB_BENCH_NS.Pockets()) do BB_SAVED_GROUPS[p] = p.groups; p.groups = {} end
+    """)   # (a list that names categories protects an item whose facts are unknown: none here)
+    assert [e.group for e in ns.FindRoom().values()] == ["junk"], ([e.group for e in ns.FindRoom().values()], "Make Room entries need their group")
     lst = ns.CleanUpList()
     assert [e.section for e in lst.values()] == sorted(e.section for e in lst.values()), "by section"
     assert any(e.kind == "room" and e.section == 3 for e in lst.values()), "least valuable things last"
+    lua.execute("for p, groups in pairs(BB_SAVED_GROUPS) do p.groups = groups end")
     ns.KeepItem(2589, "bank")
     ns.SettingsPage()
     p = ns.NewPocket("hoard")
@@ -9120,8 +9136,9 @@ def main():
             assert(at[1] == "RIGHT" and at[2] == page.tabs[i] and at[3] == "LEFT", "level with its tab")
             assert(row.name.text:find(ns.POCKET_KINDS[i].label, 1, true) and row.about.text == ns.POCKET_KINDS[i].about)
         end
-        assert(page.kindRows[1].count.text == "10 in 3", "Carry holds the default lists' ten categories: " .. tostring(page.kindRows[1].count.text))
-        assert(page.kindRows[2].count.text == "empty" and page.kindRows[4].count.text == "empty")
+        assert(page.kindRows[1].count.text == "13 in 6", "Carry holds the default lists' ten categories: " .. tostring(page.kindRows[1].count.text))
+        assert(page.kindRows[3].count.text == "empty", "Send starts empty")
+        assert(page.kindRows[2].count.text ~= "empty" and page.kindRows[4].count.text ~= "empty", "Bank and Sell start with their default rules: " .. page.kindRows[2].count.text .. ", " .. page.kindRows[4].count.text)
         local reAdd = page.reAdd
         assert(not reAdd.shown, "(2026-12-18) the Re-add button is out of the launcher for now")
         assert(reAdd.points[1][1] == "TOPLEFT" and reAdd.points[1][2] == page.kindRows[4]
@@ -9142,7 +9159,7 @@ def main():
             if p.default == "supplies" then supplies = p elseif p.default == "dungeon" then dungeon = p end
         end
         assert(supplies and dungeon and page.kind == "pouch")
-        assert(page.headers.frames[1].name.text:find("Camp", 1, true) and page.headers.frames[2].name.text:find("Supplies", 1, true)
+        assert(page.headers.frames[1].name.text:find("Basics", 1, true) and page.headers.frames[2].name.text:find("Supplies", 1, true)
             and page.headers.frames[3].name.text:find("Dungeon supplies", 1, true))
         local rows = {}
         for i = 4, #page.rows.frames do rows[i - 3] = page.rows.frames[i] end   -- (after the Camp list's three)
@@ -9156,7 +9173,7 @@ def main():
             assert(row.item.count.text == tostring(w[2]) and row.have.text == w[3] and row.badge.shown == false,
                 "the number in the corner, the words in the row, no note badge: " .. i)
         end
-        assert(rows[8] == nil or not rows[8].shown, "no more rows: the Other list is empty")
+        assert(rows[8] and rows[8].content.group == "camping" and rows[9].content.group == "quest" and rows[10].content.group == "auto:mymats", "then the Camping, Quest items and Crafting lists")
         -- the tooltip says what the number is, and that a click changes it
         rows[1].hooked.OnEnter[1](rows[1])
         assert(lines[1] == "Food" and lines[2] == "The best items of this category, in 1 bag slot."
@@ -9242,10 +9259,10 @@ def main():
         ns.PocketAddGroup(bankList, "food")
         ns.RefreshPockets()
         rows = page.rows.frames
-        assert(page.kind == "stash" and rows[1].content.group == "food")
-        rows[1].scripts.OnClick(rows[1])
+        assert(page.kind == "stash" and rows[1].content.group == "auto:mymats" and rows[2].content.group == "food")
+        rows[2].scripts.OnClick(rows[2])
         assert(menu == nil, "a Bank list has no slots")
-        rows[1].hooked.OnEnter[1](rows[1])
+        rows[2].hooked.OnEnter[1](rows[2])
         assert(#lines == 2, "and no hint of a click")
         ns.PocketRemoveGroup(bankList, "food")
         Click(2)
@@ -9253,7 +9270,12 @@ def main():
 
         -- Re-add default packages: the button on the launcher, one by one, by category or all; never a change
         local function Open() reAdd.button.scripts.OnClick(reAdd.button) return menu end
-        local camp = table.remove(ns.DEFAULT_PACKAGES, 1)   -- (the menu tests below are about the other two; Camp is tested apart)
+        local originalDefaults = { table.unpack(ns.DEFAULT_PACKAGES) }
+        local removedDefaults = {}   -- (the menu tests below are about Supplies and Dungeon supplies; the others are tested apart)
+        for i = #ns.DEFAULT_PACKAGES, 1, -1 do
+            local id = ns.DEFAULT_PACKAGES[i].id
+            if id ~= "supplies" and id ~= "dungeon" then table.insert(removedDefaults, 1, table.remove(ns.DEFAULT_PACKAGES, i)) end
+        end
         local m = Open()
         assert(m.anchor == reAdd.button)
         assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies",
@@ -9338,7 +9360,8 @@ def main():
         for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
         assert(#ns.MissingDefaultPackages(alt) == 0 and #ns.Pockets() == mine, "for the view's character, not the active one")
 
-        table.insert(ns.DEFAULT_PACKAGES, 1, camp)
+        for i = #ns.DEFAULT_PACKAGES, 1, -1 do table.remove(ns.DEFAULT_PACKAGES, i) end
+        for _, def in ipairs(originalDefaults) do table.insert(ns.DEFAULT_PACKAGES, def) end
         -- (the page's Settings row for the category order is tested with the Settings page)
         for i, p in ipairs(panels) do if p == page then table.remove(panels, i) break end end
         ns.db.chars[alt], ns.db.pockets[alt] = nil, nil
@@ -9373,6 +9396,20 @@ def main():
         ns.DeletePocket(b)
     """)
     print("ok: the order of lists and entries")
+
+    # (owner, 2026-12-19) Reset to defaults: every list deleted, the default lists made again
+    lua.execute("""
+        local ns = BB_NS
+        ns.NewPocket("pouch", "Mine")
+        ns.PocketAdd(ns.OtherPocket("stash"), 2589)
+        ns.ResetLists()
+        local names = {}
+        for _, p in ipairs(ns.Pockets()) do if p.kind == "pouch" and not p.fixed then names[#names + 1] = p.name end end
+        assert(table.concat(names, ",") == "Basics,Supplies,Dungeon supplies,Camping,Quest items,Crafting materials", table.concat(names, ","))
+        assert(ns.OtherPocket("stash").groups["auto:mymats"] and not ns.OtherPocket("stash").items[2589], "the Bank list is the default again")
+        assert(StaticPopupDialogs.BAGBUDDY_RESET_LISTS.OnAccept, "a confirm popup")
+    """)
+    print("ok: reset the lists to the defaults")
 
     # (owner, 2026-12-19) a Send list starts with whom: named after them, no order, no section name
     lua.execute("""

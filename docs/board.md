@@ -35,7 +35,15 @@ build the filter logic from there": nothing built in that the player cannot see 
   "Send to someone new...", "Choose who"), no order, no drop strip.
 - **Keep** is gone: Clean Up's Keep asks "In your bags" / "In the bank" and puts the item on the Other list.
   Anything on a list is never sold or thrown away. What the addon would sell on its own is the Sell side.
-- The Hearthstone, camp things and gathering tools are no longer carried by a built-in rule (only the Camp list).
+- The Hearthstone, camp things and gathering tools are no longer carried by a built-in rule (only the lists).
+- Default lists (a new character, or Settings > Other > Lists > "Reset to defaults", which deletes every list):
+  Carry: Basics (Hearthstone, sleeping bag, gathering tools), Supplies, Dungeon supplies, Camping, Quest items,
+  Crafting materials (Crafting loadout only). Bank: the materials your professions use. Sell: grey items, then the
+  materials none of your professions use (the first on the Sell list goes furthest to the back). Send: empty. Those
+  three are categories made of what Bag Buddy's judgement says (`ns.AUTO_GROUPS`), usable on any list.
+- The back of the bags, from the back: junk to a vendor, junk for the auction house, what is sent, the bank.
+- Open: when going to the bank without a sell run, where do vendor items go (owner's note unclear); "active" quest
+  items only; rage / energy potions by class (the power category is one).
 - Category order window gone. What is on no list sorts in a fixed order (Bag Buddy's category order).
 Not verified in game: all of it. The old single filter list is parked on `feat/filters`, not used.
 After the MVP (backlog, one at a time): the game's own sort for the unlisted, conditions-based categories, gear rules.

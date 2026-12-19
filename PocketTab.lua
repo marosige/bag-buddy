@@ -1196,6 +1196,7 @@ local GROUP_ICON = {
 }
 
 local function GroupIcon(group)
+    if ns.AUTO_GROUP[group] then return ns.AUTO_GROUP[group].icon end
     if group:match("^gear:") then return "Interface\\Icons\\INV_Chest_Chain" end
     local parent = ns.CategoryParentOf(group)
     if parent then group = parent.children[1] end
@@ -1210,6 +1211,7 @@ local function GroupIcon(group)
 end
 
 local function GroupLabel(group)
+    if ns.AUTO_GROUP[group] then return ns.AUTO_GROUP[group].label end
     for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
         if rule.key == group then return rule.label end
     end
@@ -1249,7 +1251,7 @@ local function Contents(p)
                 table.insert(out, { group = group, key = key, amount = amount, label = GroupLabel(group), icon = GroupIcon(group) })
             else
                 local label = GroupLabel(group)
-                if not group:match("^gear:") then label = "All " .. label:lower() end
+                if not group:match("^gear:") and not ns.AUTO_GROUP[group] then label = "All " .. label:lower() end
                 table.insert(out, { group = group, key = key, label = label, icon = GroupIcon(group) })
             end
         end

@@ -383,7 +383,8 @@ local function BuildGroups(scope, bankType)
 end
 
 -- Bag Buddy's and your own order: the place decides top or bottom, the group the rank
-local TIER = { bags = 0, stay = 0, bank = 1, send = 3.5 }   -- (send: before the junk, bottom right)
+-- (owner, 2026-12-19: from the back of the bags: junk to a vendor, junk for the auction house, what is sent, the bank)
+local TIER = { bags = 0, stay = 0, bank = 1, send = 1.5 }
 
 -- quest items (owner): the ones to hand in ("?") first, then the ones in progress ("!"), then the rest
 local QUEST_RANK = { turnin = 1, progress = 2 }
@@ -420,6 +421,10 @@ local function Rank(e, discard, ranks)
         rank = ns.GroupRank("quest", ranks) * 10 + 6
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)
+    end
+    if e.sellRank and (tier == 2 or tier == 3) then
+        -- (owner, 2026-12-19) the Sell list's order: what is first on it goes furthest to the back
+        return 2000000 - e.sellRank, tier
     end
     return rank + 1000000, tier   -- (after everything a list put first)
 end
@@ -469,7 +474,7 @@ local function ApplyPlaces(groups, scope, layout)
             local first = BANK_FIRST[e.group]
             local sub = e.group == "quest" and QuestRank(e) or (e.group == "gathering" and GATHERING_RANK)
                 or CAMP_RANK[e.itemID] or 6
-            if first and not discard[e.itemID] then rank, tier = first + sub / 10, 0 end
+            if first and not discard[e.itemID] then rank, tier = first + sub / 10 - 1000000, 0 end   -- (before what a list put first)
         end
         -- (owner, 2026-12-19: Selling and Sending fill your bags from the back with what they take out, auction, vendor or mailbox alike,
         -- the useful things stay in front in their order: no layout of their own any more)

@@ -131,8 +131,29 @@ end
 
 -- Which pocket decides an item in a loadout: returns the deciding pocket (or nil), whether it lives
 -- in the loadout, and the living Coffer naming it (or nil).
+-- (owner, 2026-12-19) categories that are what Bag Buddy's own judgement says of an item, for the default lists:
+-- grey items; the materials your professions use; the materials none of your professions use
+local MATERIALS = { campmats = true, crafting = true, cloth = true, leather = true, metal = true, herb = true,
+    meat = true, elemental = true, enchanting = true, parts = true, gem = true, mats = true }
+ns.AUTO_GROUPS = {
+    { key = "auto:junk", label = "Junk (grey items)", icon = "Interface\\Icons\\INV_Misc_Bag_09_Grey",
+      matches = function(j) return j.quality == 0 end },
+    { key = "auto:mymats", label = "Materials your professions use", icon = "Interface\\Icons\\INV_Misc_Herb_10",
+      matches = function(j) return MATERIALS[j.group or ""] == true and j.place ~= "sell" end },
+    { key = "auto:othermats", label = "Materials no profession of yours uses", icon = "Interface\\Icons\\INV_Fabric_Linen_01",
+      matches = function(j) return MATERIALS[j.group or ""] == true and j.place == "sell" end },
+}
+ns.AUTO_GROUP = {}
+for _, a in ipairs(ns.AUTO_GROUPS) do ns.AUTO_GROUP[a.key] = a end
+
 local function GroupLevel(p, group, facts, ctx, itemID, link)
     if group and p.groups[group] then return 2 end
+    local judged = ctx and ctx.judged
+    if judged then
+        for _, a in ipairs(ns.AUTO_GROUPS) do
+            if p.groups[a.key] and a.matches(judged) then return 2 end
+        end
+    end
     if facts and facts.classID ~= nil and facts.subClassID ~= nil
         and p.groups["subclass:" .. facts.classID .. ":" .. facts.subClassID] then return 2 end
     for _, rule in ipairs(ns.GEAR_POCKET_RULES or {}) do
@@ -178,22 +199,40 @@ local function Quote(p) return "\"" .. (p.name or "?") .. "\"" end
 
 -- What a pocket makes of a decided entry (pure): sets e.place, e.reason, e.yours. Returns true when a
 -- pocket spoke. names(key) = a character's name, for a Hoard's owner
+-- (the sort) where a category the Carry lists ask for by slots stands in the bags: the first list lit in the
+-- loadout that asks, then its place on that list
+function ns.AmountRank(e, ctx)
+    local index = 0
+    for _, q in ipairs(ctx.pockets or {}) do
+        if q.kind == "pouch" and not q.fixed then
+            index = index + 1
+            if q.live[ctx.mode] and q.amounts and q.amounts[e.group] then
+                return index * 1000 + math.min(ns.PocketPosition(q, e.itemID, e.group, e.f) or 999, 999) / 1000
+            end
+        end
+    end
+end
+
 function ns.ApplyPockets(e, ctx, names)
     e.pocketContext = ctx
     local p, live = ns.PocketVerdict(ctx.pockets, e.itemID, e.group, ctx.mode, e.f, ctx, e.link)
     e.sendList = nil
-    e.listRank = nil
+    e.listRank, e.sellRank = nil, nil
     if not p then return false end
     if p and p.kind == "pouch" and live then
         -- (the sort: Carry lists in their order, what is on one in the order it was added)
         local index = 0
-        for _, q in ipairs(ctx.pockets or {}) do
-            if q.kind == "pouch" then
-                index = index + 1
-                if q == p then break end
+        if p.fixed then
+            index = 900   -- (the Other list: after all the lists you made)
+        else
+            for _, q in ipairs(ctx.pockets or {}) do
+                if q.kind == "pouch" and not q.fixed then
+                    index = index + 1
+                    if q == p then break end
+                end
             end
         end
-        e.listRank = index * 1000 + math.min(ns.PocketPosition(p, e.itemID, e.group, e.f) or 999, 999) / 1000
+        e.listRank = index * 1000 + math.min(ns.PocketPosition(p, e.itemID, e.group, e.f, e) or 999, 999) / 1000
     end
     if p then
         local kind = ns.POCKET_KIND[p.kind].label
@@ -221,6 +260,8 @@ function ns.ApplyPockets(e, ctx, names)
             end
         elseif p.kind == "trade" then
             e.place, e.reason = "sell", "On your " .. kind .. " list " .. Quote(p) .. "."
+            -- (the sort: the first on the Sell list goes furthest to the back of the bags)
+            e.sellRank = ns.PocketPosition(p, e.itemID, e.group, e.f, e) or 999
         end
     end
     e.yours, e.check = true, nil
@@ -329,7 +370,7 @@ end
 
 -- where the entry that names this item stands on the list: the item itself, else the first of its
 -- category, subclass, parent category, class or gear rule that is on it
-function ns.PocketPosition(p, itemID, group, facts)
+function ns.PocketPosition(p, itemID, group, facts, judged)
     local map = Positions(p)
     if p.items[itemID] then return map["i:" .. itemID] end
     local best
@@ -346,6 +387,8 @@ function ns.PocketPosition(p, itemID, group, facts)
     if parent then Try("g:" .. parent.key) end
     for key, at in pairs(map) do
         if key:find("^g:gear:") then Try(key) end
+        local auto = key:match("^g:(auto:.+)$")
+        if auto and judged and ns.AUTO_GROUP[auto] and ns.AUTO_GROUP[auto].matches(judged) then Try(key) end
     end
     return best
 end
@@ -360,22 +403,39 @@ end
 -- are lit in `live`, and the larger demand of two counts, so the Dungeon list only asks for what is
 -- more than the Supplies list does. A list made from one carries default = id.
 ns.DEFAULT_PACKAGES = {
-    -- (owner, 2026-12-19: the lists decide the order of the bags) top left of the bags: what you reach for; in every
-    -- loadout, as Bag Buddy always carried them
-    { id = "camp", category = "Camp", name = "Camp", live = { "quest", "raid", "craft" },
-      about = "The Hearthstone, the sleeping bag and camp things, your gathering tools: always at the top.",
-      groups = { "hearthstone", "camping", "gathering" } },
+    -- (owner, 2026-12-19) what you reach for, top left of the bags, in this order of lists
+    { id = "basics", category = "Basics", name = "Basics", live = { "quest", "raid", "craft" },
+      about = "The Hearthstone, the sleeping bag and your gathering tools: always at the top.",
+      groups = { "hearthstone", "gathering" }, items = { 211527 },
+      order = { "g:hearthstone", "i:211527", "g:gathering" } },
     { id = "supplies", category = "Supplies", name = "Supplies", live = { "quest", "raid" },
       about = "Food, drink, bandages and potions, for Questing and Dungeons & Raids.",
-      order = { "food", "drink", "bandage", "healing", "power" },
+      order = { "g:food", "g:drink", "g:bandage", "g:healing", "g:power" },
       amounts = function(class)
           local drink = ns.UsesMana(class) and 1 or nil   -- (a warrior or a rogue drinks nothing)
           return { food = 1, drink = drink, bandage = 2, healing = 2, power = 2 }
       end },
     { id = "dungeon", category = "Supplies", name = "Dungeon supplies", live = { "raid" },
       about = "More healing and power potions, for Dungeons & Raids.",
-      order = { "healing", "power" },
+      order = { "g:healing", "g:power" },
       amounts = function() return { healing = 4, power = 4 } end },
+    { id = "camping", category = "Basics", name = "Camping", live = { "quest", "raid", "craft" },
+      about = "Campfire kits, the camp chair and the other things to set up beside a fire.",
+      groups = { "camping" }, order = { "g:camping" } },
+    { id = "quest", category = "Basics", name = "Quest items", live = { "quest", "raid", "craft" },
+      about = "Your quest items.",
+      groups = { "quest" }, order = { "g:quest" } },
+    { id = "crafting", category = "Crafting", name = "Crafting materials", live = { "craft" },
+      about = "The materials your professions use, in the Crafting loadout.",
+      groups = { "auto:mymats" }, order = { "g:auto:mymats" } },
+}
+
+-- (owner, 2026-12-19) the Bank and Sell lists a character starts with: the materials your professions use are
+-- banked; grey items, and the materials none of your professions use, are sold (the first on the Sell list goes
+-- furthest to the back of the bags)
+ns.DEFAULT_SINGLES = {
+    stash = { "auto:mymats" },
+    trade = { "auto:junk", "auto:othermats" },
 }
 
 local function CharClass(key)
@@ -398,13 +458,15 @@ end
 local function MakeDefault(s, key, def)
     local live = {}
     for _, mode in ipairs(def.live) do live[mode] = true end
-    local groups, order = {}, {}
-    for _, g in ipairs(def.groups or {}) do groups[g] = true table.insert(order, "g:" .. g) end
+    local groups, items, order = {}, {}, {}
+    for _, g in ipairs(def.groups or {}) do groups[g] = true end
+    for _, i in ipairs(def.items or {}) do items[i] = true end
     local amounts = def.amounts and def.amounts(CharClass(key)) or nil
-    for _, g in ipairs(def.order or {}) do
-        if amounts and amounts[g] then table.insert(order, "g:" .. g) end
+    for _, k in ipairs(def.order or {}) do
+        local g = k:match("^g:(.+)$")
+        if not g or groups[g] or (amounts and amounts[g]) then table.insert(order, k) end
     end
-    local p = { id = s.next, kind = "pouch", name = def.name, items = {}, groups = groups, live = live,
+    local p = { id = s.next, kind = "pouch", name = def.name, items = items, groups = groups, live = live,
         amounts = amounts, default = def.id, order = order }
     s.next = s.next + 1
     table.insert(s.list, p)
@@ -415,23 +477,22 @@ end
 -- the first lists, once per character (a list you delete does not come back by itself); not for a
 -- name that is no character of yours
 local function Seed(s, key)
-    if not (key == ns.CharKey() or (ns.db.chars and ns.db.chars[key])) then return end
-    if s.defaults == 1 then
-        -- (owner, 2026-12-19) the Camp list came later: a character that started without it gets it once, first
-        s.defaults = 2
-        for _, def in ipairs(ns.DEFAULT_PACKAGES) do
-            if def.id == "camp" and not HasDefault(s, def) then
-                local made = MakeDefault(s, key, def)
-                table.remove(s.list)
-                table.insert(s.list, 1, made)
-            end
-        end
-        return
-    end
     if s.defaults then return end
-    s.defaults = 2
+    if not (key == ns.CharKey() or (ns.db.chars and ns.db.chars[key])) then return end
+    s.defaults = 3
     for _, def in ipairs(ns.DEFAULT_PACKAGES) do
         if not HasDefault(s, def) then MakeDefault(s, key, def) end
+    end
+    for kind, groups in pairs(ns.DEFAULT_SINGLES) do
+        for _, p in ipairs(s.list) do
+            if p.kind == kind and p.fixed then
+                p.order = {}
+                for _, g in ipairs(groups) do
+                    p.groups[g] = true
+                    table.insert(p.order, "g:" .. g)
+                end
+            end
+        end
     end
 end
 
@@ -594,6 +655,15 @@ function ns.AddDefaultPackages(key, category)
         end
     end
     return made
+end
+
+-- (owner, 2026-12-19) every list of the character deleted, the defaults made again
+function ns.ResetLists(key)
+    key = key or ns.CharKey()
+    ns.db.pockets = ns.db.pockets or {}
+    ns.db.pockets[key] = nil
+    Store(key)
+    Changed()
 end
 
 function ns.RenamePocket(p, name)

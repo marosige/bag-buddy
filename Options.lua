@@ -11,6 +11,19 @@ What you keep is a Coffer now (Pockets.lua).
 
 local ADDON, ns = ...
 
+StaticPopupDialogs["BAGBUDDY_RESET_LISTS"] = {
+    text = "Delete every list of this character and start from the default lists?",
+    button1 = OKAY or "Okay",
+    button2 = CANCEL or "Cancel",
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    OnAccept = function()
+        ns.ResetLists()
+        ns.Print("the lists are the defaults again.")
+    end,
+}
+
 -- full = only when Bag Buddy runs the bags; when(): shown only then; about(mode): the grey line
 local SETTINGS = {
     showCoin = { full = true, label = "Marks on your bags",
@@ -39,6 +52,8 @@ local SETTINGS = {
         about = function() return "Drag its title to move it, at the bank or away; Reset puts it back" end },
     widgetPoint = { full = true, label = "To-do list",
         about = function() return "Click the open list to keep it and drag it; Reset puts it back" end },
+    resetLists = { full = true, label = "Lists",
+        about = function() return "Delete every list and start from the defaults" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
     devOpenTogether = { full = true, label = "Open both windows together",
@@ -58,7 +73,7 @@ local SECTIONS = {
         "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
-    { title = "Other", keys = { "showMinimapButton", "farewell" } },
+    { title = "Other", keys = { "resetLists", "showMinimapButton", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
     { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
         collapse = "devOptionsOpen" },
@@ -341,6 +356,10 @@ local function Build(f)
                 Add(row, BagStartDropdown(row))
             elseif key == "freeStyle" then
                 Add(row, FreeStyleDropdown(row))
+            elseif key == "resetLists" then
+                local button = ns.UI.Button(row, "Reset to defaults", 120, 22)
+                button:SetScript("OnClick", function() StaticPopup_Show("BAGBUDDY_RESET_LISTS") end)
+                row:Control(button)
             elseif key == "debugExport" or key == "debugLast" or key == "debugCalc" then
                 local labels = { debugExport = "Export", debugLast = "Show", debugCalc = "Open" }
                 local button = ns.UI.Button(row, labels[key], 120, 22)
