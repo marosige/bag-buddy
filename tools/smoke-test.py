@@ -10089,7 +10089,7 @@ def main():
         assert(c[1].x == c[2].x and c[1].y < c[2].y, "Dungeons & Raids under Questing")
         assert(c[3].y == c[1].y and c[3].x > c[1].x and c[5].x > c[3].x and c[5].y == c[1].y, "Crafting in the middle, Sending right, on the top row")
         assert(c[4].x == c[5].x and c[4].y == c[2].y, "Selling under Sending")
-        assert(c[1].y >= 8 and c[1].y <= 20, "under the ribbon, with little air: " .. tostring(c[1].y))
+        assert(c[1].y >= 2 and c[1].y <= 12, "under the ribbon, with little air: " .. tostring(c[1].y))
         assert(#plan.links == 2 and plan.links[1].from == "quest" and plan.links[1].to == "raid"
             and plan.links[2].from == "mail" and plan.links[2].to == "sell", "an arrow down from Questing and from Sending")
         assert(plan.links[1].y < plan.links[1].y2 and plan.links[1].y2 <= c[2].y + 10, "the arrow runs from a node to the next")

@@ -288,7 +288,7 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- glow of a chosen talent and a small black box with a check at its corner; one that can be picked is lit, one that
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
-local TITLE_H = 8                     -- (the air above the options: the pack flag is a row of the panel, above the box)
+local TITLE_H = 2                     -- (the air above the options: the pack flag is a row of the panel, above the box)
 local CAPTION_H = 0                    -- ("At the bank" over the right column was taken off, owner 2026-12-18: the tooltips say it)
 local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
 local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
@@ -663,7 +663,7 @@ function ns.PackRows(w, h, keys)
     local avail = h - TITLE_H - BOX_PAD - CAPTION_H
     local link = math.max(LINK_MIN, math.min(LINK_MAX, avail - 2 * nodeH))
     local block = 2 * nodeH + link
-    local top = TITLE_H + CAPTION_H + math.min(6, math.max(0, math.floor((avail - block) / 2)))   -- (owner: not much air at the top)
+    local top = TITLE_H + CAPTION_H + 0   -- (owner, 2026-12-18: the pictures as high as they go; the air is left under them, over the foot line)
     local cells, at, caption = {}, {}, nil
     for i, key in ipairs(keys) do
         local g = PACK_GRID[key] or { 1, 1 }
@@ -792,11 +792,12 @@ local function PackGroup(row)
         g.foot:SetHeight(1)
     end
     g.fill:ClearAllPoints()
-    g.fill:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 4)
-    g.fill:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
+    -- (owner, 2026-12-18: no gap under the flag: the fill starts at the flag's own lower edge, its ribbon being 3 px inside the row)
+    g.fill:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, 3)
+    g.fill:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
     -- (the flag's own lower line is its edge; the block hangs from it)
     g.edge:ClearAllPoints()
-    g.edge:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, 4)
+    g.edge:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, 3)
     g.edge:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
     g.foot:ClearAllPoints()
     g.foot:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
