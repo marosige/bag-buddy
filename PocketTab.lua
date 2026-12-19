@@ -1600,7 +1600,7 @@ Refresh = function(window)
     window.recips:HideFrom(nt + 1)
     -- (owner, 0.1.303: a + in the kind's card, above the lists; its tooltip says what it makes)
     window.intro.new.label = "New " .. k.label .. " list"
-    window.intro.new:Show()
+    window.intro.new:SetShown(not k.single)   -- (Bank and Sell are one list each)
     ns.UI.Stack(window.content, frames)
 end
 

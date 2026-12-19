@@ -35,7 +35,7 @@ ns.POCKET_KINDS = {
     { key = "pouch", label = "Carry", plural = "Carry", color = { 0.2, 0.85, 0.8 },           -- teal
       badges = { "Interface\\Buttons\\Button-Backpack-Up" },
       about = "In your bags for the loadouts you light, in the bank for the others: one list for both." },
-    { key = "stash", label = "Bank", plural = "Bank", color = { 0.85, 0.65, 0.4 },          -- sand
+    { key = "stash", label = "Bank", plural = "Bank", single = true, color = { 0.85, 0.65, 0.4 },          -- sand
       badges = { "Interface\\Minimap\\Tracking\\Banker" },
       about = "Puts it into the bank at every bank visit: yours, but never carried." },
     -- (owner, 0.1.275: kept in every loadout, where you put it, bags or bank: no loadout icons)
@@ -49,7 +49,7 @@ ns.POCKET_KINDS = {
       badges = { "Interface\\Icons\\INV_Letter_15", "Interface\\Minimap\\Tracking\\Mailbox" }, picks = true,
       about = "Mailed to a character of yours or a friend, from your bags or the bank." },
     -- (owner, 0.1.274: what you sell is needed in no loadout: always on, no loadout icons)
-    { key = "trade", label = "Sell", plural = "Sell", color = { 1, 0.82, 0.2 }, always = true,      -- gold
+    { key = "trade", label = "Sell", plural = "Sell", single = true, color = { 1, 0.82, 0.2 }, always = true,      -- gold
       badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },
       about = "Always sold, at a vendor or at auction, even what Bag Buddy would keep." },
 }
@@ -458,7 +458,7 @@ local function Store(key)
             if p.kind == k.key and p.fixed then found = true break end
         end
         if not found then
-            table.insert(s.list, { id = s.next, kind = k.key, name = OTHER, fixed = true,
+            table.insert(s.list, { id = s.next, kind = k.key, name = k.single and k.label or OTHER, fixed = true,
                 items = {}, groups = {}, live = Live(k.key) })
             s.next = s.next + 1
         end
