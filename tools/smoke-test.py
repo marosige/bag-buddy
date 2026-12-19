@@ -4197,19 +4197,30 @@ def main():
     ns.ScanAuctions()
     assert g.REPLICATE_ASKED and ns.IsScanningAuctions()
     assert ns.ScanProgress() is None, "waiting for the auction house"
-    assert ns.ScanText() == "Waiting for data: 0 s", ns.ScanText()
+    assert ns.ScanText() == "Scanning..." and ns.ScanStatus().startswith("Waiting for the auction house: 0 s"), ns.ScanStatus()
     for fr in g.EVENT_FRAMES.values():
         if fr.events["REPLICATE_ITEM_LIST_UPDATE"] and fr.scripts["OnEvent"] is not None:
             fr.scripts["OnEvent"](fr, "REPLICATE_ITEM_LIST_UPDATE")
             break
-    assert ns.ScanProgress() == 0 and ns.ScanText() == "Scanning: 0%"
+    assert ns.ScanProgress() == 0 and ns.ScanText() == "Scanning..." and ns.ScanStatus().startswith("Scanning: 0%")
+    # while a scan runs the item data the game sends does not redraw the bags; one redraw comes when it ends
+    lua.execute("""
+        BB_REDRAWS = 0
+        BB_NS.On("placesChanged", function() BB_REDRAWS = BB_REDRAWS + 1 end)
+    """)
+    assert lua.eval("BB_NS.ScanRunning()") is True
+    for fr in g.EVENT_FRAMES.values():
+        if fr.events["GET_ITEM_INFO_RECEIVED"] and fr.scripts["OnEvent"] is not None and fr is not None:
+            fr.scripts["OnEvent"](fr, "GET_ITEM_INFO_RECEIVED", 6948)
+    assert lua.eval("BB_REDRAWS") == 0, "item data during a scan does not redraw"
     steps = []
     while ns.IsScanningAuctions():
         for fr in [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]:
             fr.scripts["OnUpdate"](fr, 0.1)
         steps.append(ns.ScanProgress())
     assert steps[0] == 45 and steps[-1] is None, steps
-    assert not ns.IsScanningAuctions()
+    assert not ns.IsScanningAuctions() and lua.eval("BB_NS.ScanRunning()") is False
+    assert lua.eval("BB_REDRAWS") >= 1, "the bags are redrawn when the scan ends"
     assert ns.AHPrice(9001) == 100, ns.AHPrice(9001)
     assert any("4 auctions, 1 items" in m for m in g.PRINTED.values()), list(g.PRINTED.values())[-2:]
     assert ns.ScanWait() > 0 and ns.ScanText() == "Server limit: 15 min", ns.ScanText()

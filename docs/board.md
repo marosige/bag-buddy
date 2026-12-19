@@ -123,13 +123,9 @@ The to-do beside the bag bar. Texts are reviewed once, just before the release (
   keep the eyes and the recognisable design.
 
 ### 6. Auction scan
-- **No flicker while a scan runs.** The coin marks on the bag items flickered and "After selling" kept
-  changing during a scan. Refresh the prices, marks and the sum only when the scan ends (finished or
-  stopped).
-- **The scan's progress somewhere else.** A scan took over 2 minutes and stood long at single percents
-  between 50% and 80%. The status should not sit on the Scan Prices button (the button can just be
-  disabled) but elsewhere in the auction window; candidate: the "Auction prices" companion's status line
-  (`ns.ScanStatus()`). Why it stands long at a percent (reading versus pricing stage) is not looked into.
+- **The scan's progress.** On `feat/scan-display` (waiting for the owner): the status is in the line under
+  the button, no longer on it. Still open: why a scan stands long at single percents between 50% and 80%
+  (reading versus pricing stage); not looked into.
 
 ### 7. Safety and tooling
 - **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap.

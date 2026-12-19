@@ -1595,14 +1595,21 @@ local function Rebuild()
     dirty = false
 end
 
+-- (owner, 2026-12-19: during a scan some coin marks vanished) while an auction scan runs the game is busy
+-- loading the item data of every auction, and what it still knows of your own items can be missing for a
+-- moment: the decisions made before the scan stay as they are, and are made again when it ends
+local function Stale()
+    return dirty and ns.ScanRunning and ns.ScanRunning() and next(places) ~= nil
+end
+
 -- Read-only shared view for displays that use the same bags-and-bank context as PlaceOf.
 function ns.DecisionSnapshot()
-    if dirty then Rebuild() end
+    if dirty and not Stale() then Rebuild() end
     return decided, discard
 end
 
 function ns.PlaceOf(bag, slot)
-    if dirty then Rebuild() end
+    if dirty and not Stale() then Rebuild() end
     return places[bag .. ":" .. slot]
 end
 
@@ -1735,6 +1742,8 @@ end
 local scanQueued, refreshQueued, bagsChanged, bankOpened = false, false, true, false
 local questSeen
 events:SetScript("OnEvent", function(self, event, arg1)
+    -- (a running auction scan: the game sends item data for every auction it reads; the bags are redrawn once when it ends)
+    if (event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT") and ns.ScanRunning and ns.ScanRunning() then return end
     if event == "BAG_UPDATE" or event == "ITEM_LOCK_CHANGED" then
         dirty = true   -- the game redraws its buttons now; the refresh follows the delayed event
         return

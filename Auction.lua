@@ -423,11 +423,21 @@ end
 -- (owner, 0.1.417) how the last scan ended is kept with the prices (stage, how far it had read, what
 -- it said, the version that ran it): the chat line alone is gone after a reload, and a scan can be
 -- asked for only every 15 minutes
+-- (owner, 2026-12-19) a running scan makes the game send item data for every auction it reads; each of those
+-- redrew the bags' marks and the "After selling" sum, which flickered. Rules.lua leaves them alone while a scan
+-- runs (ns.ScanRunning) and they are applied once, here, when it ends, finished or stopped.
+function ns.ScanRunning() return scan ~= nil end
+
 local function Finish(message)
     local s = scan
     driver:SetScript("OnUpdate", nil)
     events:UnregisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     scan = nil
+    if s and not s.check then
+        ns.ForgetFacts()
+        ns.MarkDirty()
+        ns.Fire("placesChanged")
+    end
     if s and s.check and message then message = (message:gsub("^auction house scan stopped", "auction house check stopped")) end
     if s and ns.db then
         ns.db.auctionScan = { at = time(), text = message or "", stage = s.state, read = s.index, total = s.total,
@@ -731,9 +741,7 @@ function ns.ScanText()
         local left = ns.ScanWait()
         return left > 0 and ("Server limit: " .. math.ceil(left / 60) .. " min") or "Scan Prices"
     end
-    local pct = ns.ScanProgress()
-    if pct then return "Scanning: " .. pct .. "%" end
-    return "Waiting for data: " .. math.floor(scan.waited) .. " s"
+    return "Scanning..."   -- (the progress is in the status line under it, ns.ScanStatus)
 end
 
 -- the Scan Prices button: only when Bag Buddy runs the bags (its own scan only, no other AH addon's:
@@ -745,7 +753,11 @@ end
 -- (owner, 0.1.365: the window has room, so it says what matters in it, not only in tooltips)
 -- the line under Scan Prices: what is going on with the scan
 function ns.ScanStatus()
-    if scan then return "Keep the auction house open until the scan ends." end
+    if scan then
+        local pct = ns.ScanProgress()
+        local where = pct and ("Scanning: " .. pct .. "%") or ("Waiting for the auction house: " .. math.floor(scan.waited) .. " s")
+        return where .. ". Keep the auction house open until the scan ends."
+    end
     local last = ns.LastAuctionScan()
     local text = last and ("Last scan: " .. Ago(last) .. ".")
         or "Not scanned yet: scan once so Bag Buddy knows what your items sell for here."
