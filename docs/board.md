@@ -179,6 +179,8 @@ Write down only; nothing started. They belong together with item 6 (widget state
 13. **Sort mark gaps:** a move with the other bank than the pack's, stacks reordered by hand (see
     owner question (a)).
 
+13a. **Pack logic rework (owner, 2026-12-18):** the owner will rework the packing logic. It must work with full bags, a full bank and everything full at once: no stop, no wrong number, a clear note about what stays. Known so far: a 68/68 bank stopped a Dungeons pack with "26 items still need moving" (vendor items, quest items, bags); vendor items now never go into the bank by plan and fill the bags from the back (branch `fix/pack-options`); the same case should be tested for every option, away from the bank too. Not started.
+
 ### Other repositories and rules
 14. The shared AI base repository (`ai-project-seed`): the rules for focused backlog handling, the
     AFK / Mac display rule and the Developer Options template were committed locally; its push failed
