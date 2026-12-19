@@ -1614,6 +1614,10 @@ local function Create()
         end
     end
     widget.WatchDrag = Watch
+    -- (the pointer does not open the list after a pack or a pick for Dungeons & Raids, bank or not)
+    widget.QuietPick = function()
+        return (ns.PackedFor and ns.PackedFor() == "raid") or (ns.PackedLast and ns.PackedLast() == "raid")
+    end
     -- (owner, 2026-12-19: "it must not vanish at once, my pointer is right there: show it, and close it when I take the pointer away")
     -- the place forgotten and the list let go, but a list that is showing stays showing, over the bar, until the pointer is off it
     widget.ResetPlace = function()
@@ -1674,7 +1678,7 @@ local function Create()
         -- (owner, 0.1.395) packed for a dungeon or a raid: the list does not jump up over a tooltip by
         -- itself; a click on the bar opens it
         -- (owner, 2026-12-19: also when the bags were only sorted for Dungeons & Raids away from the bank: it is the last one picked)
-        if (ns.PackedFor and ns.PackedFor() == "raid") or (ns.PackedLast and ns.PackedLast() == "raid") then return end
+        if widget.QuietPick() then return end
         CancelOpen()
         local acts = false
         for i, t in ipairs(widget.tasks or {}) do
@@ -1714,6 +1718,10 @@ local function Create()
             if Pinned() and tree:IsShown() == true then
                 SetPinned(false)
             elseif ns.db.widgetPoint and not Pinned() then
+                SetPinned(true)
+            elseif widget.QuietPick() and not (treeOpen or tree:IsShown() == true) then
+                -- (owner, 2026-12-19: for a dungeon or a raid the pointer opens nothing, so the click gives the whole list, kept,
+                -- movable, shut by the next click: as the pointer's open and a click on the list do after any other pack)
                 SetPinned(true)
             else
                 OpenTree()

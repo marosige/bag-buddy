@@ -6124,7 +6124,10 @@ def main():
         widget.scripts.OnMouseUp(widget, "LeftButton")
         assert(st.shown and tree.scripts.OnUpdate, "a click on the bar opens it")
         Step(1)
-        assert(ns.db.widgetPinned == false, "that is not keeping it")
+        -- (owner, 2026-12-19: for a dungeon the pointer opens nothing, so the click gives the whole kept list)
+        assert(ns.db.widgetPinned == true, "after a dungeon pack the click on the bar opens it kept and movable")
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        assert(ns.db.widgetPinned == false, "the next click on the bar lets it go")
         Close()
         assert(not st.shown, "it closes when the pointer is off it")
         ns.db.packedFor = { [char] = "quest" }
