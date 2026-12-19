@@ -1427,7 +1427,10 @@ function ns.RefreshWidget()
 end
 
 -- Settings > Windows: the kept list back over the bar
+-- (owner, 2026-12-19: a reset, by the Settings button or by dropping the list on the bar, also lets the list go: it closes
+-- by itself, not kept any more)
 function ns.ResetWidgetPosition()
+    if widget and widget.Unpin then widget.Unpin() else ns.db.widgetPinned = false end
     ns.db.widgetPoint = nil
     if widget and widget.AnchorTree and widget.tree:IsShown() == true then widget.AnchorTree() end
 end
@@ -1609,6 +1612,7 @@ local function Create()
         end
     end
     widget.WatchDrag = Watch
+    widget.Unpin = function() SetPinned(false) end
     widget.dragWatch = watch
     Clickable = function(f, line)
         f:RegisterForDrag("LeftButton")
