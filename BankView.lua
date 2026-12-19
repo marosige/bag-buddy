@@ -229,15 +229,25 @@ local function Slot(i)
     b.glow:Hide()
     -- and its blue border, as the game's own slot draws it (owner: the light is the background and a border)
     b.glowEdge = {}
-    for i = 1, 4 do
+    local atlas = "bag-border-highlight"
+    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
         local e = b:CreateTexture(nil, "OVERLAY", nil, 2)
-        e:SetColorTexture(0.35, 0.65, 1, 0.95)
-        if i == 1 then e:SetPoint("TOPLEFT"); e:SetPoint("TOPRIGHT"); e:SetHeight(2)
-        elseif i == 2 then e:SetPoint("BOTTOMLEFT"); e:SetPoint("BOTTOMRIGHT"); e:SetHeight(2)
-        elseif i == 3 then e:SetPoint("TOPLEFT"); e:SetPoint("BOTTOMLEFT"); e:SetWidth(2)
-        else e:SetPoint("TOPRIGHT"); e:SetPoint("BOTTOMRIGHT"); e:SetWidth(2) end
+        e:SetAtlas(atlas)
+        e:SetAllPoints()
         e:Hide()
-        b.glowEdge[i] = e
+        b.glowEdge[1] = e
+    else
+        -- no atlas: a soft thin edge in the light's own blue
+        for i = 1, 4 do
+            local e = b:CreateTexture(nil, "OVERLAY", nil, 2)
+            e:SetColorTexture(0.2, 0.45, 0.9, 0.6)
+            if i == 1 then e:SetPoint("TOPLEFT"); e:SetPoint("TOPRIGHT"); e:SetHeight(1)
+            elseif i == 2 then e:SetPoint("BOTTOMLEFT"); e:SetPoint("BOTTOMRIGHT"); e:SetHeight(1)
+            elseif i == 3 then e:SetPoint("TOPLEFT"); e:SetPoint("BOTTOMLEFT"); e:SetWidth(1)
+            else e:SetPoint("TOPRIGHT"); e:SetPoint("BOTTOMRIGHT"); e:SetWidth(1) end
+            e:Hide()
+            b.glowEdge[i] = e
+        end
     end
     b.count:SetFontObject("NumberFontNormal")
     b:SetScript("OnEnter", function(self)
