@@ -29,6 +29,7 @@ local ADDON, ns = ...
 -- the coin (sold); the same pictures the items carry in the bags
 -- (owner, 2026-12-18) the Packing tab's and pack panel's colour: a muted violet (not neon), none of the kinds' (teal, sand, silver, rose, gold)
 ns.PACK_COLOR = { 0.56, 0.47, 0.74 }
+ns.PACK_TEXT = { 0.78, 0.70, 0.95 }   -- (owner, 2026-12-18: the violet words of the pack flag, lighter to read)
 
 ns.POCKET_KINDS = {
     { key = "pouch", label = "Carry", plural = "Carry", color = { 0.2, 0.85, 0.8 },           -- teal

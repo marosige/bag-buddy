@@ -570,7 +570,7 @@ local function ShowOptions(on)
     if on and row then
         local atBank = ns.BankOpen()
         row.name:SetText(atBank and "Pack your bags for" or "Sort your bags for")
-        row.name:SetTextColor(BANNER_COLOR[1], BANNER_COLOR[2], BANNER_COLOR[3])
+        row.name:SetTextColor(ns.PACK_TEXT[1], ns.PACK_TEXT[2], ns.PACK_TEXT[3])
         row.about:SetText(ns.PackAbout(atBank))
     end
     if on then SetPackLook(ns.BankOpen()) end
@@ -1335,7 +1335,7 @@ local function Create()
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end
     end
-    p.packEntry = { key = "pack", static = true, color = BANNER_COLOR, title = "Pack your bags for", about = ns.PackAbout(true) }
+    p.packEntry = { key = "pack", static = true, color = BANNER_COLOR, text = ns.PACK_TEXT, title = "Pack your bags for", about = ns.PackAbout(true) }
     ns.PocketPanel(p, true, bank)
     if not p.packTab then packArea:Hide() end
     ns.HookPockets()

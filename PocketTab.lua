@@ -1237,7 +1237,8 @@ local function KindRow(window, entry)
         row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     end
     row.name:SetText(entry.title or ns.PocketKindText(entry.key, entry.plural))
-    if entry.color then row.name:SetTextColor(entry.color[1], entry.color[2], entry.color[3]) end
+    local tc = entry.text or entry.color
+    if tc then row.name:SetTextColor(tc[1], tc[2], tc[3]) end
     row.count = ns.UI.Text(row, "GameFontDisableSmall")
     row.count:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
     row.about = ns.UI.Text(row, "GameFontHighlightSmall")
