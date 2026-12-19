@@ -25,7 +25,7 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Test round (owner, 2026-12-19): the waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Done: **1, the widget list** (approved; fixes merged: no hover-open after a Dungeons & Raids pick, a click on the bar gives the kept list there, drag the list onto the bar to reset its place with a blue glow, a reset also lets it go). Done: **2, the selling run named by what it sells** (approved by the owner; the wording of every widget line is reviewed once, just before the release: W6). Done: **3, the icon pair** (accepted for now; the open questions (a) a new character's icon and (b) the old icon choices are not answered, they go with backlog 7 and 8). Done: **4, the keyring's blue light** (approved 2026-12-19). Now: **5, the bank bag's blue light** (`docs/before-release.md` section 7, "AFK 4", `/reload`). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval.
+**Test round (owner, 2026-12-19): the waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Done: **1, the widget list** (approved; fixes merged: no hover-open after a Dungeons & Raids pick, a click on the bar gives the kept list there, drag the list onto the bar to reset its place with a blue glow, a reset also lets it go). Done: **2, the selling run named by what it sells** (approved by the owner; the wording of every widget line is reviewed once, just before the release: W6). Done: **3, the icon pair** (accepted for now; the open questions (a) a new character's icon and (b) the old icon choices are not answered, they go with backlog 7 and 8). Done: **4, the keyring's blue light** (approved 2026-12-19). Done: **5, the bank bag's blue light** (approved 2026-12-19; fixed on `fix/bank-bag-light`: the saved view's light is made as the game's bank button makes it). Now: **6, the missing auction price** (`docs/before-release.md` section 7, "AFK 4", `/reload`). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval.
 
 ## Waiting for the owner's game test
 
@@ -38,7 +38,7 @@ All on local `main`, one commit per topic, nothing pushed. Test in this order, o
 | 2 | ~~Selling run named by what it sells~~ approved 2026-12-19 | 0.1.397 | done |
 | 3 | ~~Icon pair in three styles~~ accepted for now 2026-12-19 (questions go with backlog 7 and 8) | 0.1.396, 0.1.402 | done |
 | 4 | ~~Keyring's blue light~~ approved 2026-12-19 | 0.1.403 | done |
-| 5 | A bank bag lights its places | 0.1.404 | `/reload` |
+| 5 | ~~A bank bag lights its places~~ approved 2026-12-19 | 0.1.404 | done |
 | 6 | Missing auction price in the tooltip (with 14) | 0.1.405 | fresh Scan Prices |
 | 7 | Settings in the game's options, Clean Up without tabs | 0.1.406 | `/reload` |
 | 8 | Kinds' header banner | 0.1.407 | `/reload` |
