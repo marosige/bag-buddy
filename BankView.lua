@@ -235,7 +235,6 @@ local function Slot(i)
         if not self.itemID then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
-        if not view.key and self.link then ns.AddItemStats(GameTooltip, self.link) end
         if ns.Full() then GameTooltip:AddLine("Right-click to put on a list.", 0.1, 1, 0.1, true) end
         GameTooltip:Show()
     end)
