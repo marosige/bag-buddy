@@ -419,7 +419,7 @@ local function Option(l)
             end
             -- (owner, 2026-12-19: its own line at the bottom, not in the plain grey) where the numbers come from
             if self.movesAway then
-                GameTooltip:AddLine("Counted from the bank as you last saw it.", 0.62, 0.52, 0.34, true)
+                GameTooltip:AddLine("From the bank as last seen", 0.62, 0.52, 0.34, true)
             end
         end
         GameTooltip:Show()
