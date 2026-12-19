@@ -26,8 +26,8 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-Nothing is in development. Next (owner, 2026-12-19): backlog topic 1, filters as the only model,
-design first.
+**Filters as the only model** (backlog topic 1, owner 2026-12-19). The design is written: `docs/filters.md`.
+Waits for the owner's answers to its section 9 (open questions); then built on `feat/filters`.
 
 ## Backlog
 
@@ -53,7 +53,8 @@ category, overridden by filters). Make the filters the single source of truth.
   package returns, the open package decisions (Camp, profession and gathering packages, quantity of one
   item, category-vs-Carry-slot precedence, free bag space), the MVP package rules not built, gear rules
   and filters. Decisions are made again under the new model, not before it.
-- **Next step:** a design (docs) first, then the development, then the owner's test.
+- **Next step:** the design is `docs/filters.md`; the owner answers its open questions, then the development
+  (`feat/filters`), then the owner's test.
 
 ### 2. Companion windows, one by one (after 1)
 Go through each little helper window with the owner: auction house, vendor, trade, mail.
