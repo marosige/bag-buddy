@@ -1555,19 +1555,9 @@ def main():
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
     print("ok: Bag Buddy's order (%d moves)" % moves)
 
-    # your own order: quest items right after the camping things
-    for _ in range(40):
-        lst = list(ns.GroupList().values())
-        i = lst.index("quest")
-        if i > lst.index("gathering") + 1:
-            ns.MoveGroup("quest", lst[i - 1])
-    assert ns.GroupRank("quest") == ns.GroupRank("gathering") + 1
-    ns.StartSort("bags")
-    drive()
-    assert names(0)[:6] == ["Hearthstone", "Cozy Sleeping Bag", "Basic Campfire Kit", "Mining Pick", "Kodo Skin Scroll", "Sword"], names(0)
+    lst = list(ns.GroupList().values())
     # the nine "<Class> items" groups are one row of the order, and rank with it
     assert "for_MAGE" not in lst and "otherclass" in lst and ns.GroupRank("for_MAGE") == ns.GroupRank("otherclass")
-    db.groupOrder = None
     lua.globals().BB_BENCH_NS = ns
     lua.execute("""
         local ns = BB_BENCH_NS
@@ -1581,14 +1571,8 @@ def main():
         ns.SortAsBags(entries, function(e) return e end, {})
         assert(calls == 1, "one group order snapshot per list, not one per item")
         ns.GroupList = original
-        local first = ns.GroupRanks()
-        ns.MoveGroup("food", "drink")
-        local second = ns.GroupRanks()
-        assert(first.food == second.drink and first.drink == second.food, "order changes apply next time")
-        ns.db.groupOrder = nil
-        assert(ns.GroupRanks().food == first.food, "reset restores default order")
     """)
-    print("ok: custom order")
+    print("ok: one group order snapshot")
 
     # a list of entries sorted the way the bags lie: the sleeping bag before the campfire kit
     lst = ns.Evaluate(lua.table(0))
@@ -3652,17 +3636,7 @@ def main():
         end
         local page, header, exportRow, togetherRow, orderRow = Build()
         assert(page and header and exportRow and togetherRow, "the Settings page and its Developer Options")
-        -- (owner, 0.1.408) the category order is back in Settings, under Your bags: a button that opens its window
-        assert(orderRow and orderRow.shown, "the Category order row")
-        local change
-        for i = 1, #allFrames do
-            local fr = allFrames[i]
-            if fr.parent == orderRow and fr.kind == "Button" and fr.text == "Change" then change = fr end
-        end
-        assert(change and change.scripts.OnClick, "its Change button")
-        _G.BagBuddyOrderWindow = nil
-        change.scripts.OnClick(change)
-        assert(_G.BagBuddyOrderWindow and _G.BagBuddyOrderWindow.shown, "opens the category order window")
+        assert(not orderRow, "(owner, 2026-12-19) no Category order row: the lists order the bags")
         local function Bottom()
             local last = 0
             for i = 1, #allFrames do
@@ -4512,9 +4486,8 @@ def main():
                 assert(key ~= "packFor" and key ~= "free" and not key:find("^amount:"), "no packing rows in Settings: " .. key)
             end
         end
-        assert(sections[1].title == "Your bags" and sections[1].keys[1] == "bagStart" and sections[1].keys[2] == "order",
-            "the category order under Your bags")
-        assert(settings.order.full and settings.order.label == "Category order", "only when Bag Buddy runs the bags")
+        assert(sections[1].title == "Your bags" and sections[1].keys[1] == "bagStart" and sections[1].keys[2] == "showBagSlots",
+            "no category order under Your bags any more")
         ns.db.showPocketItems = true
         assert(ns.pocketKind == "stash", "the Bank lists mark their items")
         local panels = up(ns.RefreshPockets, "panels")
@@ -4533,7 +4506,6 @@ def main():
     ns.Fire("placesChanged")
     lua.execute("BankFrame = nil")
     ns.DeletePocket(p)
-    ns.OpenOrder()
     ns.PocketRemoveItem(ns.OtherPocket("stash"), 2589)
     ns.ShowWelcome()
     lua.execute("""

@@ -1,7 +1,7 @@
 --[[
 Bag Buddy - the order of the groups: what you keep from the top, by group (Rules.lua); from the
-bottom what goes to the bank, what you sell, the junk last. db.groupOrder is your own order (a list of
-ns.GROUPS keys), set in the Category Order window (Options.lua).
+bottom what goes to the bank, what you sell, the junk last. Fixed (owner, 2026-12-19): what you order is
+done by your lists (Pockets.lua); what is on none sorts in this order.
 ]]
 
 local ADDON, ns = ...
@@ -22,7 +22,7 @@ end)
 -- the group keys in the order in use; a key missing from a saved list goes to its default place
 function ns.GroupList()
     local list, seen = {}, {}
-    for _, key in ipairs(ns.db and ns.db.groupOrder or {}) do
+    for _, key in ipairs({}) do
         if ns.GROUP[key] and not ns.GROUP[key].orderAs and not seen[key] then
             table.insert(list, key)
             seen[key] = true
@@ -44,17 +44,4 @@ end
 function ns.GroupRank(group, ranks)
     local key = ns.GROUP[group] and (ns.GROUP[group].orderAs or group) or "other"
     return (ranks or ns.GroupRanks())[key] or 99
-end
-
--- swaps two groups' places
-function ns.MoveGroup(key, other)
-    local list = ns.GroupList()
-    local a, b
-    for i, k in ipairs(list) do
-        if k == key then a = i end
-        if k == other then b = i end
-    end
-    if not (a and b) then return end
-    list[a], list[b] = list[b], list[a]
-    ns.db.groupOrder = list
 end

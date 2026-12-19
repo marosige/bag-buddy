@@ -23,8 +23,6 @@ local SETTINGS = {
         about = function() return "Under the bag window's bags: your bags to swap one, and the keyring" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
-    order = { full = true, label = "Category order",
-        about = function() return "From the top left of your bags, for all your characters" end },
     farewell = { full = true, label = "Farewell",
         when = function() return ns.db.farewell or (ns.GameChanges and next(ns.GameChanges()) ~= nil) end,
         about = function() return "The to-do lists the game settings Bag Buddy changed, to put back" end },
@@ -56,7 +54,7 @@ local SETTINGS = {
 -- the page: the sentence at the top and its sections
 local TOP_TEXT = "Who runs your bags? Everything below follows it."
 local SECTIONS = {
-    { title = "Your bags", keys = { "bagStart", "order", "showBagSlots", "showCoin", "showTooltip",
+    { title = "Your bags", keys = { "bagStart", "showBagSlots", "showCoin", "showTooltip",
         "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
@@ -78,7 +76,6 @@ local ICONS = {
     showWidget = { "Interface\\GossipFrame\\AvailableQuestIcon" },
     showBagSlots = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", "Interface\\Icons\\INV_Misc_Bag_08" },
     farewell = { "Interface\\Icons\\INV_Letter_15" },
-    order = { "Interface\\Icons\\INV_Misc_Note_01" },
     bagPoint = { "Interface\\AddOns\\BagBuddy\\backpack.tga" },
     bankPoint = { "Interface\\AddOns\\BagBuddy\\bankbuddy.tga" },
     widgetPoint = { "Interface\\GossipFrame\\AvailableQuestIcon" },
@@ -240,95 +237,6 @@ local function FreeStyleDropdown(parent)
     end)
 end
 
----------------------------------------------------------------------------
--- The category order: a window of its own, a row per group with the game's chat arrows
----------------------------------------------------------------------------
-
-local orderWindow
-
-local function Arrow(parent, up)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(24, 24)
-    local name = up and "ScrollUp" or "ScrollDown"
-    b:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-" .. name .. "-Up")
-    b:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-" .. name .. "-Down")
-    b:SetDisabledTexture("Interface\\ChatFrame\\UI-ChatIcon-" .. name .. "-Disabled")
-    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-    return b
-end
-
-local function FillOrder()
-    local f = orderWindow
-    local list = ns.GroupList()
-    local frames = {}
-    for i, key in ipairs(list) do
-        local row = f.pool:Get(i)
-        row.key = key
-        row.label:SetText(ns.GROUP[key].label)
-        row.up:SetEnabled(i > 1)
-        row.down:SetEnabled(i < #list)
-        frames[i] = row
-    end
-    f.pool:HideFrom(#list + 1)
-    ns.UI.Stack(f.content, frames)
-end
-
-local function Move(key, by)
-    local list = ns.GroupList()
-    for i, k in ipairs(list) do
-        if k == key and list[i + by] then
-            ns.MoveGroup(key, list[i + by])
-            break
-        end
-    end
-    ns.Fire("rulesChanged")
-    FillOrder()
-end
-
-local function CreateOrder()
-    local f = ns.UI.Window("BagBuddyOrderWindow", "Bag Buddy - Category Order", 380, 560)
-    ns.UI.Page(f)
-    orderWindow = f
-    local note = ns.UI.Text(f.toolbar, "GameFontHighlight")
-    note:SetPoint("LEFT", 6, 0)
-    note:SetText("Top first: what you keep starts top left.")
-    f.pool = ns.UI.Pool(function()
-        local row = ns.UI.Row(f.content, 28)
-        row.label = ns.UI.Text(row, "GameFontHighlight")
-        row.label:SetPoint("LEFT", 8, 0)
-        row.down = Arrow(row, false)
-        row.down:SetPoint("RIGHT", -6, 0)
-        row.up = Arrow(row, true)
-        row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
-        row:Track(row.up)
-        row:Track(row.down)
-        row.up:SetScript("OnClick", function() Move(row.key, -1) end)
-        row.down:SetScript("OnClick", function() Move(row.key, 1) end)
-        return row
-    end)
-    local reset = ns.UI.Button(f.footer, "Reset", 100, 22)
-    reset:SetPoint("RIGHT", 0, 0)
-    reset:SetScript("OnClick", function()
-        ns.db.groupOrder = nil
-        ns.Fire("rulesChanged")
-        FillOrder()
-    end)
-    f:SetScript("OnShow", FillOrder)
-    return f
-end
-
-function ns.OpenOrder()
-    if not orderWindow then
-        local ok, result = pcall(CreateOrder)
-        if not ok then
-            orderWindow = nil
-            ns.Print("could not build the window: " .. tostring(result))
-            return
-        end
-    end
-    orderWindow:Show()
-    FillOrder()
-end
 
 ---------------------------------------------------------------------------
 -- The settings page: a canvas of the game's options (Options > AddOns > Bag Buddy)
@@ -433,10 +341,6 @@ local function Build(f)
                 Add(row, BagStartDropdown(row))
             elseif key == "freeStyle" then
                 Add(row, FreeStyleDropdown(row))
-            elseif key == "order" then
-                local change = ns.UI.Button(row, "Change", 120, 22)
-                change:SetScript("OnClick", ns.OpenOrder)
-                row:Control(change)
             elseif key == "debugExport" or key == "debugLast" or key == "debugCalc" then
                 local labels = { debugExport = "Export", debugLast = "Show", debugCalc = "Open" }
                 local button = ns.UI.Button(row, labels[key], 120, 22)
