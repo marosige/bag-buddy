@@ -392,8 +392,8 @@ local function Option(l)
             return
         end
         GameTooltip:AddLine((not atBank and RUNS[l.key] and "Only at the bank: it takes items out of the bank.")
-            or (not atBank and ("Click to sort your bags for " .. l.label .. ". Packing between your bags and the bank needs a banker."))
-            or ("Click: " .. ns.PackTooltip(l.key)), 1, 1, 1, true)
+            or (not atBank and ("Sorts your bags for " .. l.label .. ". Packing between your bags and the bank needs a banker."))
+            or ns.PackTooltip(l.key), 1, 1, 1, true)
         if self.marked then
             GameTooltip:AddLine("Your bags were last packed for this.", 0.7, 0.7, 0.7, true)
         end

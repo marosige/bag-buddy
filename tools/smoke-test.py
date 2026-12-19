@@ -10252,14 +10252,14 @@ def main():
         BB_NS.BankOpen = function() return atBank end
         b:Look(true, true, false)
         b.scripts.OnEnter(b)
-        assert(lines[1] == "Dungeons & Raids" and lines[2]:find("^Click: ") and lines[2]:find("Dungeons & Raids", 1, true)
+        assert(lines[1] == "Dungeons & Raids" and not lines[2]:find("^Click") and lines[2]:find("Dungeons & Raids", 1, true)
             and lines[3] == "Your bags were last packed for this.", "at the bank: what the click does, and the mark explained")
         b:Look(false, true, false)
         b.scripts.OnEnter(b)
         assert(#lines == 2, "no note on an option that is not marked")
         atBank = false
         b.scripts.OnEnter(b)
-        assert(lines[2]:find("sort your bags for Dungeons & Raids", 1, true), "away from the bank a click sorts")
+        assert(lines[2]:find("Sorts your bags for Dungeons & Raids", 1, true), "away from the bank a click sorts")
         run.scripts.OnEnter(run)
         assert(lines[2]:find("Only at the bank", 1, true), "a run needs the bank")
         BB_NS.BankOpen, GameTooltip = oldBankOpen, oldTip
