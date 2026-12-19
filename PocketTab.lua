@@ -1216,7 +1216,7 @@ local READD_VISIBLE = false
 local function KindRow(window, entry)
     local beside = window.tabsOn ~= nil
     local row = ns.UI.Row(beside and window or window.content, 50)
-    local c = ns.POCKET_KIND[entry.key].color
+    local c = entry.color or ns.POCKET_KIND[entry.key].color
     if beside then
         row:SetFrameLevel(window:GetFrameLevel() + 20)
         Ribbon(row, c)
@@ -1233,7 +1233,8 @@ local function KindRow(window, entry)
     else
         row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     end
-    row.name:SetText(ns.PocketKindText(entry.key, entry.plural))
+    row.name:SetText(entry.title or ns.PocketKindText(entry.key, entry.plural))
+    if entry.color then row.name:SetTextColor(entry.color[1], entry.color[2], entry.color[3]) end
     row.count = ns.UI.Text(row, "GameFontDisableSmall")
     row.count:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
     row.about = ns.UI.Text(row, "GameFontHighlightSmall")
@@ -1242,10 +1243,12 @@ local function KindRow(window, entry)
     if row.about.SetMaxLines then row.about:SetMaxLines(0) end
     row.about:SetText(entry.about)
     if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp") end
-    row:SetScript("OnClick", function()
-        window.kind = entry.key
-        Refresh(window)
-    end)
+    if not entry.static then
+        row:SetScript("OnClick", function()
+            window.kind = entry.key
+            Refresh(window)
+        end)
+    end
     row.entry = entry
     return row
 end
@@ -1383,6 +1386,14 @@ local function Launcher(window)
             table.insert(frames, row)
         end
     end
+    -- (owner, 2026-12-18: "the pack flag the same as Send's and Keep's") a flag of the same make beside the Packing tab, its
+    -- words set by Bank Buddy; its options lie under it
+    if window.tabsOn and window.packTab and window.packEntry then
+        local row = window.packRow or KindRow(window, window.packEntry)
+        window.packRow = row
+        row.count:Hide()
+        Beside(window, row, window.packTab, width)
+    end
     window.headers:HideFrom(1)
     window.rows:HideFrom(1)
     window.drops:HideFrom(1)
@@ -1443,6 +1454,7 @@ Refresh = function(window)
     if window.packTab then window.packTab:Paint() end
     if not kind then return Launcher(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
+    if window.packRow then window.packRow:Hide() end
     if window.reAdd then window.reAdd:Hide() end
     window.intro.eye:Show()
     window.intro.eye:Paint()

@@ -288,7 +288,7 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- glow of a chosen talent and a small black box with a check at its corner; one that can be picked is lit, one that
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
-local TITLE_H = 46                     -- (the banner and the air under it)
+local TITLE_H = 8                     -- (the air above the options: the pack flag is a row of the panel, above the box)
 local CAPTION_H = 0                    -- ("At the bank" over the right column was taken off, owner 2026-12-18: the tooltips say it)
 local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
 local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
@@ -296,7 +296,6 @@ local NAME_GAP, LABEL_H = 6, 16        -- (air between frame and name; the name:
 -- (owner, 2026-12-18: "Dungeons & Raids does not fit") the words under a node, where the full name is too long
 local SHORT_NAME = { raid = "Dungeons" }
 local LINK_MIN, LINK_MAX = 18, 26      -- (the line between two nodes of a column)
-local BAND_LEFT = 90
 local BANNER_H = 42   -- (the ribbon; owner, 2026-12-18: bigger, the title alone in it)
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
@@ -486,22 +485,26 @@ end
 -- top, under it what it is, then the full-width list") the title as the box's own, a thin gold line under it, the words
 -- under that, then the steps one under another across the box, each done (green check, grey), in progress (arrow, yellow)
 -- or to do (empty box)
+local function PackRow() return frame and frame.pockets and frame.pockets.packRow end
+
 local function BuildStatus()
     local s = CreateFrame("Button", nil, packArea)
     s:SetAllPoints(packArea)
     s:Hide()
-    s.title = packArea.title   -- (the banner's own words: "Packing for Questing", then "Done")
-    s.sub = s:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    s.sub:SetPoint("TOPLEFT", s, "TOPLEFT", BOX_PAD + 6, -(TITLE_H + 2))
-    s.sub:SetPoint("RIGHT", s, "RIGHT", -BOX_PAD, 0)
-    s.sub:SetJustifyH("LEFT")
-    s.sub:SetTextColor(0.7, 0.7, 0.7)
+    -- the words of a run are the pack flag's own (name and words under it): "Packing for Questing", then "Done"
+    s.title = {
+        SetText = function(_, t) local r = PackRow(); if r then r.name:SetText(t) end end,
+        SetTextColor = function(_, a, b, c) local r = PackRow(); if r then r.name:SetTextColor(a, b, c) end end,
+    }
+    s.sub = {
+        SetText = function(_, t) local r = PackRow(); if r then r.about:SetText(t or "") end end,
+    }
     s.rows = {}
     for i = 1, MAX_STEPS do
         local row = {}
         row.icon = s:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(STEP_ICON_SIZE, STEP_ICON_SIZE)
-        row.icon:SetPoint("TOPLEFT", s, "TOPLEFT", BOX_PAD + 8, -(TITLE_H + 28 + (i - 1) * STEP_ROW))
+        row.icon:SetPoint("TOPLEFT", s, "TOPLEFT", BOX_PAD + 8, -(TITLE_H + 8 + (i - 1) * STEP_ROW))
         row.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.text:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
         row.text:SetPoint("RIGHT", s, "RIGHT", -BOX_PAD, 0)
@@ -562,17 +565,14 @@ end
 local function ShowOptions(on)
     packArea.optionsShown = on
     -- (owner, 2026-12-18) with no bank open the options only sort your bags
-    if on and packArea.title then
+    local row = PackRow()
+    if on and row then
         local atBank = ns.BankOpen()
-        packArea.title:SetText(atBank and "Pack your bags for" or "Sort your bags for")
-        if packArea.about then
-            packArea.about:SetText(ns.PackAbout(atBank))
-            packArea.about:SetShown(true)
-        end
-        packArea.title:SetTextColor(BANNER_COLOR[1], BANNER_COLOR[2], BANNER_COLOR[3])
+        row.name:SetText(atBank and "Pack your bags for" or "Sort your bags for")
+        row.name:SetTextColor(BANNER_COLOR[1], BANNER_COLOR[2], BANNER_COLOR[3])
+        row.about:SetText(ns.PackAbout(atBank))
     end
     if on then SetPackLook(ns.BankOpen()) end
-    if not on and packArea.about then packArea.about:Hide() end
     for _, k in ipairs({ "caption" }) do
         if packArea[k] then packArea[k]:Hide() end
     end
@@ -627,7 +627,6 @@ end
 ns.UpdatePackStatus = UpdateStatus
 
 local PaintLinks   -- (below, where the arrows are laid out)
-local Reband      -- (below: the ribbon level with the Packing tab)
 function ns.RefreshBankBuddyTop()
     if not frame then return end
     -- (owner, 0.1.370) away from the bank only your bags can be sorted: the runs take items out of the bank
@@ -687,7 +686,6 @@ function ns.PackRows(w, h, keys)
 end
 
 local function LayoutPack()
-    if Reband then Reband() end
     local w, h = tonumber((packArea:GetWidth())) or 0, tonumber((packArea:GetHeight())) or 0
     if w < 100 or h < 60 then return end
     local keys = {}
@@ -748,45 +746,9 @@ end
 -- from its top down to nothing, the words in the middle of it. The frame lines that meet the tab are laid by
 -- `AttachPackFrame` once the tab exists.
 local function Box()
-    local c = BANNER_COLOR
-    -- (owner, 2026-12-18: "a flag like Sell and Send have, fading out to the left, the words in dark violet, bigger, no
-    -- description; under it the talent-like pictures on plain grey") the launcher's ribbon: clear on the left, the colour
-    -- towards the tab, a line above and below; the window's black marble under it
-    -- (owner, 2026-12-18: no tint of our own under the options: the black marble of the window, as under the lists)
-    local banner = {}
-    banner.band = packArea:CreateTexture(nil, "BACKGROUND", nil, 2)
-    banner.band:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
-    banner.band:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 0, 0)
-    banner.band:SetHeight(BANNER_H)
-    local function Band(tex, a)
-        if tex.SetGradient and CreateColor then
-            tex:SetColorTexture(1, 1, 1, 1)
-            tex:SetGradient("HORIZONTAL", CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a))
-        else
-            tex:SetColorTexture(c[1], c[2], c[3], a / 2)
-        end
-    end
-    Band(banner.band, 0.3)
-    banner.top = packArea:CreateTexture(nil, "BORDER")
-    banner.top:SetHeight(1)
-    banner.top:SetPoint("TOPLEFT", banner.band, "TOPLEFT")
-    banner.top:SetPoint("TOPRIGHT", banner.band, "TOPRIGHT")
-    Band(banner.top, 0.9)
-    banner.bottom = packArea:CreateTexture(nil, "BORDER")
-    banner.bottom:SetHeight(1)
-    banner.bottom:SetPoint("BOTTOMLEFT", banner.band, "BOTTOMLEFT")
-    banner.bottom:SetPoint("BOTTOMRIGHT", banner.band, "BOTTOMRIGHT")
-    Band(banner.bottom, 0.9)
-    packArea.banner = banner
-    packArea.title = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    packArea.title:SetPoint("TOPLEFT", packArea, "TOPLEFT", 14, -7)
-    packArea.title:SetJustifyH("LEFT")
-    packArea.title:SetTextColor(c[1], c[2], c[3])
-    packArea.title:SetText("Pack your bags for")
-    packArea.about = packArea:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    packArea.about:SetJustifyH("LEFT")
-    packArea.about:SetWordWrap(true)
-    if packArea.about.SetMaxLines then packArea.about:SetMaxLines(2) end
+    -- (owner, 2026-12-18: the pack flag is a launcher row of the pockets' panel, PocketTab.lua, beside the Packing tab; under it
+    -- the options lie on the window's own black marble: nothing of ours behind them)
+    packArea.banner = {}
     packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     packArea.caption:SetText("")
     packArea.caption:Hide()
@@ -801,43 +763,6 @@ local function Box()
     end
 end
 
--- (once the Packing tab exists) the panel's top line meets the tab's own rim, as a kind's flag does, and the right edge
--- takes up again a little below the tab (owner, 2026-12-18: no extra frame round the tab)
-local function AttachPackFrame(tab)
-    local banner = packArea.banner
-    if not (banner and tab) then return end
-    packArea.tab = tab
-    -- (owner, 2026-12-18: "the same flag as Sell's and Keep's: its height, its words on the same line, ending at the window's
-    -- edge") the lists' rows are centred on their tabs; the ribbon is as tall as such a row once the launcher has laid one
-    -- out, else the tab's height less four; its name starts where theirs do
-    local tabH = tonumber((tab:GetHeight()))
-    tabH = tabH and math.min(90, math.max(40, tabH)) or 56
-    local row = frame and frame.pockets and frame.pockets.kindRows and frame.pockets.kindRows[3]
-    local rowH = row and tonumber((row:GetHeight()))
-    local bandH = (rowH and rowH > 30 and rowH <= 90) and rowH or (tabH - 4)
-    local off = math.max(0, math.floor((tabH - bandH) / 2))
-    -- (pixel exact: the ribbon's middle on the tab's middle, as the real frames lie now)
-    local tabTop, tabBottom, top = tonumber((tab:GetTop())), tonumber((tab:GetBottom())), tonumber((packArea:GetTop()))
-    if tabTop and tabBottom and top then
-        off = math.max(0, math.floor(top - (tabTop + tabBottom) / 2 - bandH / 2 + 0.5))
-    end
-    local x = 14
-    local left, mine = row and row.name and tonumber((row.name:GetLeft())), tonumber((packArea:GetLeft()))
-    if left and mine then x = math.max(4, left - mine) end
-    TITLE_H = math.max(46, off + bandH + 6)
-    banner.band:ClearAllPoints()
-    banner.band:SetPoint("TOPLEFT", packArea, "TOPLEFT", BAND_LEFT, -off)
-    banner.band:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -2, -off)   -- (packArea reaches 2 px into the tab: the window's edge)
-    banner.band:SetHeight(bandH)
-    packArea.title:ClearAllPoints()
-    packArea.title:SetPoint("TOPLEFT", packArea, "TOPLEFT", x, -(off + 7))
-    packArea.about:ClearAllPoints()
-    packArea.about:SetPoint("TOPLEFT", packArea.title, "BOTTOMLEFT", 0, -3)
-    packArea.about:SetWidth(math.max(60, (tonumber((packArea:GetWidth())) or 300) - x - 10))
-end
-
-Reband = function() if packArea and packArea.tab then AttachPackFrame(packArea.tab) end end
-
 local function Picker()
     Box()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Option(l) end
@@ -851,7 +776,7 @@ local function Picker()
     local dirty, last = true, 0
     local function Dirty() dirty = true end
     for _, event in ipairs({ "placesChanged", "inventoryAction", "rulesChanged" }) do ns.On(event, Dirty) end
-    packArea:HookScript("OnShow", function() Dirty(); if Reband then Reband() end end)
+    packArea:HookScript("OnShow", Dirty)
     packArea:SetScript("OnUpdate", function(_, elapsed)
         UpdateStatus(elapsed)
         if dirty and GetTime() - last > 1 and packArea:IsShown() then
@@ -1350,16 +1275,19 @@ local function Create()
     -- (owner, 2026-12-18: "the Home screen: the kinds on top, the pack list right under them; a kind open (edit) has the
     -- whole column, the pack list gone; the tab again and it is Home again") the pockets tell which is showing
     p.onKind = function(kind) packArea:SetShown(kind == nil and p.packTab ~= nil) end
-    -- (the launcher has laid its rows: the ribbon takes their height)
-    p.onRows = function() if p.packTab then AttachPackFrame(p.packTab); if frame and frame.LayoutPack then frame.LayoutPack() end end end
-    ns.PocketPanel(p, true, bank)
-    if p.packTab then
-        AttachPackFrame(p.packTab)
-        packArea:SetPoint("TOPRIGHT", p.packTab, "TOPLEFT", 2, 0)
+    -- (the launcher has laid its rows, the pack flag among them: the options lie under it)
+    p.onRows = function()
+        local row = p.packRow
+        if not row then return end
+        packArea:ClearAllPoints()
+        packArea:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -4)
         packArea:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, BAR + 2)
-    else
-        packArea:Hide()
+        ShowOptions(packArea.optionsShown ~= false)
+        if frame and frame.LayoutPack then frame.LayoutPack() end
     end
+    p.packEntry = { key = "pack", static = true, color = BANNER_COLOR, title = "Pack your bags for", about = ns.PackAbout(true) }
+    ns.PocketPanel(p, true, bank)
+    if not p.packTab then packArea:Hide() end
     ns.HookPockets()
     f.pockets = p
     -- (the open kind's items get a border, PocketTab.lua; none once the bank closes)
