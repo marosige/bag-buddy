@@ -38,7 +38,7 @@ build the filter logic from there": nothing built in that the player cannot see 
 - The Hearthstone, camp things and gathering tools are no longer carried by a built-in rule (only the lists).
 - Default lists (a new character, or Settings > Other > Lists > "Reset to defaults", which deletes every list):
   Carry: Basics (the Hearthstone and sleeping bag as items, the gathering tools), Supplies, Dungeon supplies, Camping, Quest items,
-  Crafting materials (Crafting loadout only). Bank: the materials your professions use. Sell: grey items, then the
+  Crafting materials (Crafting loadout only). Bank: empty (Crafting materials banks them outside Crafting). Sell: grey items, then the
   materials none of your professions use (the first on the Sell list goes furthest to the back). Send: empty. Those
   three are categories made of what Bag Buddy's judgement says (`ns.AUTO_GROUPS`), usable on any list.
 - The back of the bags, from the back: junk to a vendor, junk for the auction house, what is sent, the bank.

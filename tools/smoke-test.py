@@ -3795,7 +3795,7 @@ def main():
     defaults = {p["default"]: p for p in ns.Pockets().values() if p["default"]}
     assert set(defaults) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"}, "a character starts with the default Carry lists"
     assert list(ns.PocketEntries(defaults["basics"]).values()) == ["i:6948", "i:211527", "g:gathering"], list(ns.PocketEntries(defaults["basics"]).values())
-    assert dict(ns.OtherPocket("stash")["groups"].items()) == {"auto:mymats": True}, "the Bank list starts with your professions' materials"
+    assert len(dict(ns.OtherPocket("stash")["groups"].items())) == 0, "the Bank list starts empty"
     assert sorted(ns.OtherPocket("trade")["groups"].keys()) == ["auto:junk", "auto:othermats"], "the Sell list: grey and the useless materials"
     assert list(ns.PocketEntries(defaults["supplies"]).values()) == ["g:food", "g:drink", "g:bandage", "g:healing", "g:power"]
     sup, dun = defaults["supplies"], defaults["dungeon"]
@@ -9137,7 +9137,7 @@ def main():
         end
         assert(page.kindRows[1].count.text == "13 in 6", "Carry holds the default lists' ten categories: " .. tostring(page.kindRows[1].count.text))
         assert(page.kindRows[3].count.text == "empty", "Send starts empty")
-        assert(page.kindRows[2].count.text ~= "empty" and page.kindRows[4].count.text ~= "empty", "Bank and Sell start with their default rules: " .. page.kindRows[2].count.text .. ", " .. page.kindRows[4].count.text)
+        assert(page.kindRows[4].count.text ~= "empty", "Sell starts with its default rules: " .. page.kindRows[4].count.text)
         local reAdd = page.reAdd
         assert(not reAdd.shown, "(2026-12-18) the Re-add button is out of the launcher for now")
         assert(reAdd.points[1][1] == "TOPLEFT" and reAdd.points[1][2] == page.kindRows[4]
@@ -9258,10 +9258,10 @@ def main():
         ns.PocketAddGroup(bankList, "food")
         ns.RefreshPockets()
         rows = page.rows.frames
-        assert(page.kind == "stash" and rows[1].content.group == "auto:mymats" and rows[2].content.group == "food")
-        rows[2].scripts.OnClick(rows[2])
+        assert(page.kind == "stash" and rows[1].content.group == "food")
+        rows[1].scripts.OnClick(rows[1])
         assert(menu == nil, "a Bank list has no slots")
-        rows[2].hooked.OnEnter[1](rows[2])
+        rows[1].hooked.OnEnter[1](rows[1])
         assert(#lines == 2, "and no hint of a click")
         ns.PocketRemoveGroup(bankList, "food")
         Click(2)
@@ -9405,7 +9405,7 @@ def main():
         local names = {}
         for _, p in ipairs(ns.Pockets()) do if p.kind == "pouch" and not p.fixed then names[#names + 1] = p.name end end
         assert(table.concat(names, ",") == "Basics,Supplies,Dungeon supplies,Camping,Quest items,Crafting materials", table.concat(names, ","))
-        assert(ns.OtherPocket("stash").groups["auto:mymats"] and not ns.OtherPocket("stash").items[2589], "the Bank list is the default again")
+        assert(next(ns.OtherPocket("stash").groups) == nil and not ns.OtherPocket("stash").items[2589], "the Bank list is the default again")
         assert(StaticPopupDialogs.BAGBUDDY_RESET_LISTS.OnAccept, "a confirm popup")
     """)
     print("ok: reset the lists to the defaults")

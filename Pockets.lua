@@ -430,11 +430,10 @@ ns.DEFAULT_PACKAGES = {
       groups = { "auto:mymats" }, order = { "g:auto:mymats" } },
 }
 
--- (owner, 2026-12-19) the Bank and Sell lists a character starts with: the materials your professions use are
--- banked; grey items, and the materials none of your professions use, are sold (the first on the Sell list goes
+-- (owner, 2026-12-19) the Bank and Sell lists a character starts with: Bank empty; grey items, and the materials none of your professions use, are sold (the first on the Sell list goes
 -- furthest to the back of the bags)
 ns.DEFAULT_SINGLES = {
-    stash = { "auto:mymats" },
+    stash = {},   -- (the Crafting materials list banks them in every loadout it is not lit in)
     trade = { "auto:junk", "auto:othermats" },
 }
 
