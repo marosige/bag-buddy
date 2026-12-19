@@ -397,14 +397,14 @@ end
 local function DragStart(row)
     if not (row.pocket and row.content) then return end
     -- (slots of a category belong to their list: only an item or a whole category moves)
-    if row.content.amount then return end
-    dragging = { from = row.pocket, content = row.content, row = row,
+    local reorderOnly = row.content.amount ~= nil
+    dragging = { from = row.pocket, content = row.content, row = row, reorderOnly = reorderOnly,
         valid = PanelRequest(row.panel, row.pocket, row) }
     GameTooltip:Hide()
     local g = Ghost()
     g.icon:SetTexture(row.content.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     g:Show()
-    LightSlots(true)
+    if not reorderOnly then LightSlots(true) end
 end
 
 local function CancelDrag()
@@ -418,6 +418,16 @@ local function DragStop()
     local drag = dragging
     CancelDrag()
     if not drag.valid() or drag.row.content ~= drag.content then return end
+    -- (owner, 2026-12-19) dropped on another row of the same list: it takes that row's place in the order
+    local rows = drag.row.panel and drag.row.panel.rows and drag.row.panel.rows.frames
+    for _, other in ipairs(rows or {}) do
+        if other ~= drag.row and other.shown and other.pocket == drag.from and other.content
+            and other:IsMouseOver() then
+            ns.PocketReorder(drag.from, drag.content.key, other.content.key)
+            return
+        end
+    end
+    if drag.reorderOnly then return end
     for _, slot in ipairs(slots) do
         local to = slot:GetParent().pocket
         if slot:IsVisible() and slot:IsMouseOver() and to then
@@ -1527,29 +1537,32 @@ Refresh = function(window)
     -- its own page
     local function List(p, mirror)
         local own = mirror and "pouch" or kind
-        nh = nh + 1
-        local h = window.headers:Get(nh)
-        h.pocket, h.panel = p, window
-        ns.SetPocketIcon(h.icon, own)
-        h.mirror = mirror
-        h.name:SetText(ns.PocketKindText(own, p.name))
-        h.edit:SetShown(not p.fixed and not mirror)
-        h.up:SetShown(not p.fixed and not mirror)
-        h.down:SetShown(not p.fixed and not mirror)
-        h.rename:EnableMouse(not p.fixed and not mirror)
-        local always = ns.PocketAlways(p)
-        local right = always and h.down or h.loadouts[1]
-        h.owner:SetPoint("RIGHT", right, "LEFT", -4, 0)
-        h.owner:SetShown(mirror)
-        h.name:SetPoint("RIGHT", mirror and h.owner or right, "LEFT", -6, 0)
-        for _, b in ipairs(h.loadouts) do
-            b:SetShown(not always)
-            local on = p.live[b.key] == true
-            if mirror then on = not on end
-            b.tex:SetDesaturated(not on)
-            b.tex:SetAlpha(on and 1 or 0.35)
+        -- (owner, 2026-12-19) Bank and Sell are one plain list: no header, no section name
+        if not (k.single and not mirror) then
+            nh = nh + 1
+            local h = window.headers:Get(nh)
+            h.pocket, h.panel = p, window
+            ns.SetPocketIcon(h.icon, own)
+            h.mirror = mirror
+            h.name:SetText(ns.PocketKindText(own, p.name))
+            h.edit:SetShown(not p.fixed and not mirror)
+            h.up:SetShown(not p.fixed and not mirror)
+            h.down:SetShown(not p.fixed and not mirror)
+            h.rename:EnableMouse(not p.fixed and not mirror)
+            local always = ns.PocketAlways(p)
+            local right = always and h.down or h.loadouts[1]
+            h.owner:SetPoint("RIGHT", right, "LEFT", -4, 0)
+            h.owner:SetShown(mirror)
+            h.name:SetPoint("RIGHT", mirror and h.owner or right, "LEFT", -6, 0)
+            for _, b in ipairs(h.loadouts) do
+                b:SetShown(not always)
+                local on = p.live[b.key] == true
+                if mirror then on = not on end
+                b.tex:SetDesaturated(not on)
+                b.tex:SetAlpha(on and 1 or 0.35)
+            end
+            table.insert(frames, h)
         end
-        table.insert(frames, h)
         if p.kind == "hoard" then
             nt = nt + 1
             local r = window.recips:Get(nt)

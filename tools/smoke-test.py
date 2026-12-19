@@ -886,10 +886,8 @@ def main():
         decide(ctx(**kw), e)
         return e.place
     cloth = lambda: item(itemID=2589, cls=7, sub=5)
-    assert placed(cloth(), pockets=[pocket("coffer", [2589])]) == "stay"
-    assert placed(cloth(), pockets=[pocket("coffer", [2589], live=[])]) == "stay", "Keep counts in every loadout"
     e = item(itemID=2592, cls=7, sub=5)
-    assert placed(e, pockets=[pocket("coffer", [2589])]) == "sell" and not e.yours, "not in it: automatic"
+    assert placed(e, pockets=[pocket("stash", [2589])]) == "sell" and not e.yours, "not in it: automatic"
     # a Pouch takes it out in its loadouts, and sends it to the bank in the others
     assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["quest"])]) == "bags"
     assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["quest"])], mode="raid") == "bank"
@@ -915,8 +913,8 @@ def main():
     assert placed(cloth(), pockets=[pocket("stash", groups=["subclass:7:5"]),
                                     pocket("trade", [2589])]) == "sell", "item beats subtype"
     assert placed(item(itemID=2589, cls=7, sub=6), pockets=[pocket("stash", groups=["subclass:7:5"])]) == "sell"
-    native = lua.table_from([pocket("coffer", groups=["class:7"])])
-    assert tuple(ns.PocketOfKind(native, "coffer", 2589, grp, "quest", lua.table(classID=7, subClassID=5))) == (True, True)
+    native = lua.table_from([pocket("stash", groups=["class:7"])])
+    assert tuple(ns.PocketOfKind(native, "stash", 2589, grp, "quest", lua.table(classID=7, subClassID=5))) == (True, True)
     tagged = item(itemID=2589, cls=4, sub=1, loc="INVTYPE_CHEST")
     carry = pocket("pouch", groups=["class:4", "gear:role:healer"], live=["quest"])
     bank = pocket("stash", groups=["subclass:4:1"])
@@ -927,7 +925,6 @@ def main():
     assert ns.PocketLook(ranked.pockets, 2589, tagged.group, "quest", tagged.f, ranked)[:2] == ("pouch", True)
     assert tuple(ns.PocketOfKind(ranked.pockets, "pouch", 2589, tagged.group, "quest", tagged.f, ranked)) == (True, True)
     assert placed(item(itemID=2589, cls=4, sub=1), pockets=[carry, pocket("trade", [2589])]) == "sell"
-    assert placed(item(itemID=2589, cls=4, sub=1), pockets=[pocket("trade", [2589]), pocket("coffer", [2589])]) == "stay"
     lua.execute("""
         local ns = ...
         local oldMenu, oldInstant, oldFacts, oldGroup = MenuUtil, C_Item.GetItemInfoInstant, ns.Facts, ns.GroupOf
@@ -1023,13 +1020,10 @@ def main():
     """, ns)
     assert placed(cloth(), pockets=[pocket("stash", [2589]), pocket("pouch", [2589], live=["quest"])]) == "bags"
     assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["raid"]), pocket("stash", [2589])]) == "bank"
-    # a Coffer only protects: with a Trade Bag it stays, with a Stash it goes to the bank
-    assert placed(cloth(), pockets=[pocket("trade", [2589]), pocket("coffer", [2589])]) == "stay"
-    assert placed(cloth(), pockets=[pocket("stash", [2589]), pocket("coffer", [2589])]) == "bank"
     # how an item looks while you arrange pockets: the deciding pocket's colour, the others as marks
-    pk = lua.table_from([pocket("stash", [2589]), pocket("coffer", [2589]), pocket("trade", groups=[grp])])
+    pk = lua.table_from([pocket("stash", [2589]), pocket("trade", groups=[grp])])
     kind, live, others = ns.PocketLook(pk, 2589, grp, "quest")
-    assert kind == "stash" and live and sorted(others.values()) == ["coffer", "trade"], (kind, list(others.values()))
+    assert kind == "stash" and live and sorted(others.values()) == ["trade"], (kind, list(others.values()))
     kind, live, others = ns.PocketLook(lua.table_from([pocket("pouch", [2589], live=["raid"])]), 2589, grp, "quest")
     assert kind == "pouch" and not live
     assert ns.PocketLook(pk, 7, "food", "quest") is None
@@ -1038,13 +1032,14 @@ def main():
     assert tuple(ns.PocketOfKind(pk, "pouch", 2589, grp, "quest")) == (False, False)
     # every kind has its Other pocket (a Send list has whom: none), never dissolved; Keep = the Coffer's Other;
     # a character starts with the default Carry lists (the 4 Other pockets and those)
-    assert len(ns.Pockets()) == 4 + len(ns.DEFAULT_PACKAGES) and ns.PocketsOf("trade")[1].fixed and len(ns.PocketsOf("hoard")) == 0
+    assert len(ns.Pockets()) == 3 + len(ns.DEFAULT_PACKAGES) and ns.PocketsOf("trade")[1].fixed and len(ns.PocketsOf("hoard")) == 0
     ns.DeletePocket(ns.OtherPocket("stash"))
     assert ns.OtherPocket("stash")
-    ns.SetKept(2589, True)
-    assert ns.IsKept(2589) and len(ns.PocketsOf("coffer")) == 1 and ns.OtherPocket("coffer")["items"][2589]
-    ns.SetKept(2589, False)
-    assert not ns.IsKept(2589)
+    assert ns.KeepItem(2589, "bank") and ns.OtherPocket("stash")["items"][2589] and ns.OnAList(2589)
+    ns.PocketRemoveItem(ns.OtherPocket("stash"), 2589)
+    assert ns.KeepItem(2589, "bags") and ns.OtherPocket("pouch")["items"][2589]
+    assert ns.OtherPocket("pouch")["live"]["quest"] and ns.OtherPocket("pouch")["live"]["craft"], "lit in every loadout"
+    ns.PocketRemoveItem(ns.OtherPocket("pouch"), 2589)
     # (owner, 0.1.356) on any list, never thrown away
     lua.execute("ITEMS[2589] = ITEMS[2589] or { name = 'Linen Cloth', class = 7, sub = 5, quality = 1, stack = 20 }")
     ns.ForgetFacts()
@@ -1064,7 +1059,7 @@ def main():
     for q in list(ns.Pockets().values()):
         if not q["default"]:
             ns.DeletePocket(q)
-    assert len(ns.Pockets()) == 4 + len(ns.DEFAULT_PACKAGES), "the Other pockets and the default lists are left"
+    assert len(ns.Pockets()) == 3 + len(ns.DEFAULT_PACKAGES), "the Other pockets and the default lists are left"
     print("ok: pockets")
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction
@@ -2052,8 +2047,7 @@ def main():
             BAGS[6], BAGS[7] = {{itemID=2589, count=20}}, {}
             BB_OLD_PARKED = ns.Parked()
             ns.db.parked[ns.CharKey()] = {}
-            BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
-            BB_KEEP_TEST.items[998603] = true
+            BB_KEEP_TEST = nil
         """)
         ns.Pack("sell")
         drive()
@@ -2123,7 +2117,7 @@ def main():
             lua.execute("C_Container.GetContainerItemInfo = BB_VARIANT_INFO")
         lua.execute("""
             local ns = BB_BENCH_NS
-            ns.DeletePocket(BB_KEEP_TEST)
+            if BB_KEEP_TEST then ns.DeletePocket(BB_KEEP_TEST) end
             ns.db.parked[ns.CharKey()] = BB_OLD_PARKED
             ITEMS[998603] = nil
             ns.ForgetFacts()
@@ -2146,8 +2140,7 @@ def main():
             BAGS[6], BAGS[7] = {[4] = {itemID=2589, count=20}}, {}
             BB_OLD_PARKED = ns.Parked()
             ns.db.parked[ns.CharKey()] = {}
-            BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
-            BB_KEEP_TEST.items[998603] = true
+            BB_KEEP_TEST = nil
         """)
         if parked_case != "rule-changed":
             lua.execute('BAGS[6][1] = {itemID=998603, count=2, guid="bank-original"}')
@@ -2166,7 +2159,7 @@ def main():
         if parked_case == "rule-changed":
             lua.execute("""
                 local ns = BB_BENCH_NS
-                ns.DeletePocket(BB_KEEP_TEST)
+                if BB_KEEP_TEST then ns.DeletePocket(BB_KEEP_TEST) end
                 BB_KEEP_TEST = nil
                 BB_CARRY_TEST = ns.NewPocket("pouch", "Carry test")
                 BB_CARRY_TEST.items[998603] = true
@@ -2178,7 +2171,7 @@ def main():
             # the item went onto a Bank list meanwhile: whichever side it lies on, the pack leaves it in the bank
             lua.execute("""
                 local ns = BB_BENCH_NS
-                ns.DeletePocket(BB_KEEP_TEST)
+                if BB_KEEP_TEST then ns.DeletePocket(BB_KEEP_TEST) end
                 BB_KEEP_TEST = nil
                 BB_BANK_TEST = ns.NewPocket("stash", "Bank test")
                 BB_BANK_TEST.items[998603] = true
@@ -2279,8 +2272,7 @@ def main():
         BAGS[6], BAGS[7] = {[4] = {itemID=2589, count=20}}, {}
         BB_OLD_PARKED = ns.Parked()
         ns.db.parked[ns.CharKey()] = {}
-        BB_KEEP_TEST = ns.NewPocket("coffer", "Kept test")
-        BB_KEEP_TEST.items[998603] = true
+        BB_KEEP_TEST = nil
     """)
     ns.Pack("sell")
     drive()
@@ -2304,7 +2296,7 @@ def main():
     assert ns.db.packedFor[ns.CharKey()] is None, "after a stopped pack that moved things, nothing is claimed"
     lua.execute("""
         local ns = BB_BENCH_NS
-        ns.DeletePocket(BB_KEEP_TEST)
+        if BB_KEEP_TEST then ns.DeletePocket(BB_KEEP_TEST) end
         ns.db.parked[ns.CharKey()] = BB_OLD_PARKED
         ITEMS[998603] = nil
         ns.ForgetFacts()
@@ -2489,7 +2481,7 @@ def main():
                 BB_BENCH_NS.ForgetFacts()
                 SIZES[6] = 1
                 BAGS[0][1], BAGS[6][1] = {itemID=2589, count=20}, {itemID=998604, count=1}
-                BB_FULL_KEEP = BB_BENCH_NS.NewPocket("coffer", "Keep in bank")
+                BB_FULL_KEEP = BB_BENCH_NS.NewPocket("stash", "Keep in bank")
                 BB_FULL_KEEP.items[998604] = true
             """)
         else:
@@ -4028,9 +4020,9 @@ def main():
     ns.NOTES[victim] = lua.table(verdict="keep", note="x")
     assert not found(), "keep verdict: never listed"
     ns.NOTES[victim] = None
-    ns.SetKept(victim, True)
+    ns.KeepItem(victim, "bags")
     assert not found(), "kept by you: not listed"
-    ns.SetKept(victim, False)
+    ns.PocketRemoveItem(ns.OtherPocket("pouch"), victim)
     assert found(), "automatic again: listed"
     # (owner, MVP list) a sealed Waylaid Crate is a quest item, never a leftover to throw away
     lua.execute("""
@@ -4352,7 +4344,7 @@ def main():
     lst = ns.CleanUpList()
     assert [e.section for e in lst.values()] == sorted(e.section for e in lst.values()), "by section"
     assert any(e.kind == "room" and e.section == 3 for e in lst.values()), "least valuable things last"
-    ns.SetKept(2589, True)
+    ns.KeepItem(2589, "bank")
     ns.SettingsPage()
     p = ns.NewPocket("hoard")
     ns.PocketAdd(p, 2589)
@@ -4528,7 +4520,7 @@ def main():
         local panels = up(ns.RefreshPockets, "panels")
         assert(#panels > 0, "Bank Buddy has a pockets panel")
         for _, panel in ipairs(panels) do
-            assert(#panel.tabs == #ns.POCKET_KINDS and #ns.POCKET_KINDS == 5, "the kinds' tabs, and the Packing tab apart")
+            assert(#panel.tabs == #ns.POCKET_KINDS and #ns.POCKET_KINDS == 4, "the kinds' tabs, and the Packing tab apart")
             assert(panel.homeRow == nil and panel.packing == nil)
             assert(panel.packTab and panel.lastTab == panel.packTab, "the Packing tab ends the strip")
         end
@@ -4542,7 +4534,7 @@ def main():
     lua.execute("BankFrame = nil")
     ns.DeletePocket(p)
     ns.OpenOrder()
-    ns.SetKept(2589, False)
+    ns.PocketRemoveItem(ns.OtherPocket("stash"), 2589)
     ns.ShowWelcome()
     lua.execute("""
         BB_REMOTE_MOVES = 0
@@ -9084,14 +9076,14 @@ def main():
         local function Click(i) page.tabs[i].mouseUp(page.tabs[i], "LeftButton") end
 
         -- the tabs: the kinds only, in this order, from where the Home tab was
-        local KINDS = { "pouch", "stash", "coffer", "hoard", "trade" }
-        assert(#page.tabs == 5 and #ns.POCKET_KINDS == 5, "five tabs: no Home, no Packing")
-        for i, key in ipairs(KINDS) do assert(ns.POCKET_KINDS[i].key == key, "Carry, Bank, Keep, Send, Sell") end
-        assert(page.packTab and page.lastTab == page.packTab and page.packTab.points[1][2] == page.tabs[5]
+        local KINDS = { "pouch", "stash", "hoard", "trade" }
+        assert(#page.tabs == 4 and #ns.POCKET_KINDS == 4, "four tabs: no Home, no Packing")
+        for i, key in ipairs(KINDS) do assert(ns.POCKET_KINDS[i].key == key, "Carry, Bank, Send, Sell") end
+        assert(page.packTab and page.lastTab == page.packTab and page.packTab.points[1][2] == page.tabs[4]
             and page.packTab.points[1][5] < -2, "the Packing tab under the last kind, after a gap")
         assert(page.tabs[1].parent == host and page.tabs[1].points[1][1] == "TOPLEFT" and page.tabs[1].points[1][2] == host,
             "the first tab on the window's edge")
-        for i = 2, 5 do
+        for i = 2, 4 do
             assert(page.tabs[i].points[1][2] == page.tabs[i - 1] and page.tabs[i].points[1][3] == "BOTTOMLEFT", "one under the other")
         end
         assert(page.lastTab == page.packTab, "the bank's own tabs hang from the Packing tab")
@@ -9117,19 +9109,19 @@ def main():
         assert(page.kind == "stash" and page.tabs[2].checked and ns.pocketKind == "stash", "a tab opens its kind")
         Click(2)
         assert(page.kind == nil and not page.tabs[2].checked and ns.pocketKind == nil, "the open tab again: off")
+        Click(2)
         Click(3)
-        Click(4)
-        assert(page.kind == "hoard" and ns.pocketKind == "hoard" and not page.tabs[3].checked, "another tab: switches")
-        page.tabs[4].mouseUp(page.tabs[4], "RightButton")
+        assert(page.kind == "hoard" and ns.pocketKind == "hoard" and not page.tabs[2].checked, "another tab: switches")
+        page.tabs[3].mouseUp(page.tabs[3], "RightButton")
         assert(page.kind == "hoard", "only the left button")
-        Click(4)
+        Click(3)
         assert(page.kind == nil)
 
         -- the launcher, with a character of its own: a row per kind level with its tab, no Home title
         page.characterKey = alt
         ns.ShowPocketKind(nil)
         assert(page.kind == nil and not page.intro.shown, "no intro of its own on the launcher")
-        assert(#page.kindRows == 5 and page.homeRow == nil and page.packing == nil)
+        assert(#page.kindRows == 4 and page.homeRow == nil and page.packing == nil)
         -- (2026-12-18) the Packing tab is Home: lit there; a kind open, it is not; the kind's tab again or the Packing
         -- tab closes the kind
         assert(page.packTab.checked, "the Packing tab lit on Home")
@@ -9157,14 +9149,14 @@ def main():
             assert(row.name.text:find(ns.POCKET_KINDS[i].label, 1, true) and row.about.text == ns.POCKET_KINDS[i].about)
         end
         assert(page.kindRows[1].count.text == "10 in 3", "Carry holds the default lists' ten categories: " .. tostring(page.kindRows[1].count.text))
-        assert(page.kindRows[2].count.text == "empty" and page.kindRows[5].count.text == "empty")
+        assert(page.kindRows[2].count.text == "empty" and page.kindRows[4].count.text == "empty")
         local reAdd = page.reAdd
         assert(not reAdd.shown, "(2026-12-18) the Re-add button is out of the launcher for now")
-        assert(reAdd.points[1][1] == "TOPLEFT" and reAdd.points[1][2] == page.kindRows[5]
+        assert(reAdd.points[1][1] == "TOPLEFT" and reAdd.points[1][2] == page.kindRows[4]
             and reAdd.points[1][3] == "BOTTOMLEFT", "built under the last row, not shown")
         assert(reAdd.button.text == "Re-add default packages" and reAdd.button.scripts.OnClick)
         page.kindRows[3].scripts.OnClick(page.kindRows[3])
-        assert(page.kind == "coffer" and page.tabs[3].checked and page.intro.shown, "a click on a row opens the kind")
+        assert(page.kind == "hoard" and page.tabs[3].checked and page.intro.shown, "a click on a row opens the kind")
         assert(not page.kindRows[3].shown and not page.kindRows[1].shown and not reAdd.shown,
             "an open kind: no launcher rows, no button")
         Click(3)
@@ -9202,7 +9194,10 @@ def main():
         -- slots are no move: they stay on their list
         local DragStart = rows[1].scripts.OnDragStart
         rows[1].scripts.OnDragStart(rows[1])
-        assert(up(DragStart, "dragging") == nil, "a category with slots is not dragged to another list")
+        local drag = up(DragStart, "dragging")
+        assert(drag and drag.reorderOnly, "a category with slots moves only inside its list")
+        rows[1].scripts.OnDragStop(rows[1])
+        assert(up(DragStart, "dragging") == nil)
 
         -- the quantity menu: all of it, or a number of slots (a "best" category counts slots)
         menu = nil
@@ -9394,6 +9389,8 @@ def main():
         assert(ns.PocketPosition(a, 2589, "cloth") == 1 and ns.PocketPosition(a, 2592, "cloth") == 2, "an item beats its category's place")
         assert(ns.MovePocketEntry(a, "g:cloth", -1) and ns.PocketEntries(a)[1] == "g:cloth", "moved up")
         assert(not ns.MovePocketEntry(a, "g:cloth", -1), "not past the top")
+        assert(ns.PocketReorder(a, "g:cloth", "i:2589") and ns.PocketEntries(a)[1] == "g:cloth", "dropped on a row: takes its place")
+        assert(not ns.PocketReorder(a, "g:cloth", "g:cloth"))
         ns.PocketRemoveGroup(a, "cloth")
         assert(#ns.PocketEntries(a) == 1, "a removed entry drops out")
         local list = ns.Pockets()

@@ -35,9 +35,10 @@ lit for Questing, Dungeons & Raids or Crafting. What no list names sorts as befo
 order, items by the game's own order). Built: the order (`ns.PocketEntries`, `ns.MovePocketEntry`,
 `ns.MovePocket`), the Camp default list, the sort reading it, up and down arrows on lists and rows. Not
 verified in game. The old single filter list is parked on `feat/filters`, not used.
-Bank and Sell are one list each now (no "+" on their tabs, the list is named Bank / Sell). Still to decide with
-the owner: the Keep tab ("always stays where you put it"): remove it? Clean Up's Keep button and the
-protection from selling depend on it. And whether the unlisted items should follow the game's own sort.
+Bank and Sell are one plain list each (no header, no "+"). The Keep tab is gone (owner, 2026-12-19): Clean Up's
+Keep button asks "In your bags" / "In the bank" and puts the item on the Other list of that kind (Carry's lit in
+every loadout); anything on a list is never sold or thrown away. Rows can be dragged within a Carry list to
+reorder (also the slot rows). Not verified in game. Open: whether the unlisted items should follow the game's own sort.
 
 ## Backlog
 

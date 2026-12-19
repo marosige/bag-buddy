@@ -38,10 +38,6 @@ ns.POCKET_KINDS = {
     { key = "stash", label = "Bank", plural = "Bank", single = true, color = { 0.85, 0.65, 0.4 },          -- sand
       badges = { "Interface\\Minimap\\Tracking\\Banker" },
       about = "Puts it into the bank at every bank visit: yours, but never carried." },
-    -- (owner, 0.1.275: kept in every loadout, where you put it, bags or bank: no loadout icons)
-    { key = "coffer", label = "Keep", plural = "Keep", color = { 0.8, 0.85, 0.95 }, always = true,        -- silver
-      badges = { "Interface\\PetBattles\\PetBattle-LockIcon", "Interface\\Buttons\\LockButton-Locked-Up" },
-      about = "Never sold, never thrown away: it stays where you put it, in your bags or the bank." },
     -- (owner, 0.1.269: was "Collect" in the bank; now sent, to one of your characters or a friend,
     -- picked when the list is made)
     -- (owner, 0.1.276: waits in the bank in every loadout; the Send Run takes it out: no loadout icons)
@@ -149,26 +145,22 @@ local function GroupLevel(p, group, facts, ctx, itemID, link)
 end
 
 function ns.PocketVerdict(pockets, itemID, group, mode, facts, ctx, link)
-    local best, bestRank, bestLive, coffer
+    local best, bestRank, bestLive
     for _, p in ipairs(pockets or {}) do
         local level = p.items[itemID] and 3 or GroupLevel(p, group, facts, ctx, itemID, link)
         if level then
             local live = p.live[mode] == true or ns.PocketAlways(p)
-            if p.kind == "coffer" then
-                if live and not coffer then coffer = p end
-            else
-                -- a living Pouch, then the living put-away kinds; a Pouch living elsewhere only
-                -- sends its items back to the bank when nothing else speaks
-                local rank
-                if p.kind == "pouch" then rank = live and 5 or 1 elseif live then rank = 3 end
-                if rank then
-                    rank = level * 10 + rank
-                    if not bestRank or rank > bestRank then best, bestRank, bestLive = p, rank, live end
-                end
+            -- a living Pouch, then the living put-away kinds; a Pouch living elsewhere only
+            -- sends its items back to the bank when nothing else speaks
+            local rank
+            if p.kind == "pouch" then rank = live and 5 or 1 elseif live then rank = 3 end
+            if rank then
+                rank = level * 10 + rank
+                if not bestRank or rank > bestRank then best, bestRank, bestLive = p, rank, live end
             end
         end
     end
-    return best, bestLive, coffer
+    return best, bestLive
 end
 
 -- (pure) the slots the Carry lists lit in a loadout ask of a category: the larger demand counts, not
@@ -188,10 +180,10 @@ local function Quote(p) return "\"" .. (p.name or "?") .. "\"" end
 -- pocket spoke. names(key) = a character's name, for a Hoard's owner
 function ns.ApplyPockets(e, ctx, names)
     e.pocketContext = ctx
-    local p, live, coffer = ns.PocketVerdict(ctx.pockets, e.itemID, e.group, ctx.mode, e.f, ctx, e.link)
+    local p, live = ns.PocketVerdict(ctx.pockets, e.itemID, e.group, ctx.mode, e.f, ctx, e.link)
     e.sendList = nil
     e.listRank = nil
-    if not (p or coffer) then return false end
+    if not p then return false end
     if p and p.kind == "pouch" and live then
         -- (the sort: Carry lists in their order, what is on one in the order it was added)
         local index = 0
@@ -231,16 +223,6 @@ function ns.ApplyPockets(e, ctx, names)
             e.place, e.reason = "sell", "On your " .. kind .. " list " .. Quote(p) .. "."
         end
     end
-    if coffer then
-        if not p then
-            e.place, e.reason = "stay", "On your Keep list " .. Quote(coffer) .. ": never sold or thrown away."
-        elseif e.place == "sell" then
-            -- (a Coffer only protects)
-            e.place, e.reason = "stay", e.reason .. " Your Keep list " .. Quote(coffer) .. " keeps it from being sold."
-        else
-            e.reason = e.reason .. " Never sold or thrown away."
-        end
-    end
     e.yours, e.check = true, nil
     return true
 end
@@ -249,8 +231,8 @@ end
 -- it (else of its Coffer), and the other kinds naming it as small marks. Returns main kind or nil,
 -- whether that pocket lives in the loadout, { other kinds } (pure)
 function ns.PocketLook(pockets, itemID, group, mode, facts, ctx, link)
-    local p, live, coffer = ns.PocketVerdict(pockets, itemID, group, mode, facts, ctx, link)
-    local main = p or coffer
+    local p, live = ns.PocketVerdict(pockets, itemID, group, mode, facts, ctx, link)
+    local main = p
     if not main then
         -- named only by pockets living elsewhere: the first one, faint
         for _, q in ipairs(pockets or {}) do
@@ -846,6 +828,21 @@ function ns.MovePocketEntry(p, key, delta)
     return false
 end
 
+-- (drag and drop within a list) the entry takes the place of the one it is dropped on
+function ns.PocketReorder(p, key, targetKey)
+    local order = ns.PocketEntries(p)
+    local from, to
+    for i, k in ipairs(order) do
+        if k == key then from = i end
+        if k == targetKey then to = i end
+    end
+    if not (from and to) or from == to then return false end
+    table.remove(order, from)
+    table.insert(order, to, key)
+    Changed()
+    return true
+end
+
 function ns.MovePocket(p, delta)
     local owner = owners[p]
     if not owner or p.fixed then return false end
@@ -894,19 +891,6 @@ end
 
 function ns.PocketFromWorn(name)
     return ns.PocketAddWorn(ns.NewPocket("pouch", name or "What you wear now"))
-end
-
----------------------------------------------------------------------------
--- Keep (the Clean Up window and the loot swap): the Coffer's Other pocket
----------------------------------------------------------------------------
-
--- is the item in a Coffer (any loadout)
-function ns.IsKept(itemID)
-    if not ns.db then return false end
-    for _, p in ipairs(ns.Pockets()) do
-        if p.kind == "coffer" and p.items[itemID] then return true end
-    end
-    return false
 end
 
 -- (owner, 0.1.356) is the item on any list of yours, by itself or by its category: then it is yours
@@ -959,11 +943,18 @@ function ns.OnProtectingList(itemID, link)
     return OnList(itemID, nil, link, true)
 end
 
-function ns.SetKept(itemID, keep)
-    if keep then
-        ns.OtherPocket("coffer").items[itemID] = true
+-- Keep (the Clean Up window; owner, 2026-12-19): "keep it in your bags" or "keep it in the bank" = the item goes on
+-- the Other list of that kind, which is a list like any other (a Carry one lit in every loadout), and
+-- can be dragged to another list from there
+function ns.KeepItem(itemID, where)
+    if where == "bank" then
+        ns.PocketAdd(ns.OtherPocket("stash"), itemID)
+    elseif where == "bags" then
+        local p = ns.OtherPocket("pouch")
+        for _, l in ipairs(ns.LOADOUTS) do p.live[l.key] = true end
+        ns.PocketAdd(p, itemID)
     else
-        for _, p in ipairs(ns.PocketsOf("coffer")) do p.items[itemID] = nil end
+        return false
     end
-    Changed()
+    return true
 end

@@ -1169,12 +1169,21 @@ local function Row()
         tip:SetBagItem(e.bag, e.slot)
         if row.more then tip:AddLine(row.more, 1, 0.82, 0, true) end
     end)
-    -- Keep: it stays where it is, never sold, and isn't listed again (the pockets will take this over)
-    row.action:SetScript("OnClick", function()
+    -- Keep (owner, 2026-12-19): in your bags or in the bank, on the Other list of that kind
+    row.action:SetScript("OnClick", function(self)
         local e = row.entry
-        if e then ns.SetKept(e.itemID, true) end
+        if not e then return end
+        if MenuUtil and MenuUtil.CreateContextMenu then
+            MenuUtil.CreateContextMenu(self, function(_, root)
+                root:CreateTitle("Keep it")
+                root:CreateButton("In your bags", function() ns.KeepItem(e.itemID, "bags") end)
+                root:CreateButton("In the bank", function() ns.KeepItem(e.itemID, "bank") end)
+            end)
+        else
+            ns.KeepItem(e.itemID, "bags")
+        end
     end)
-    ns.UI.Tooltip(row.action, { "Keep", "It stays where it is, isn't sold and isn't listed again: it goes on your Keep list \"Other\" (at the bank)." })
+    ns.UI.Tooltip(row.action, { "Keep", "Keep it in your bags or in the bank: it goes on the Other list of that kind, and is not listed again." })
     -- hovering the row puts the item's Wowhead link in the box at the bottom (its comments say
     -- whether you can throw it away)
     table.insert(row.onEnter, function() if row.entry then window.link:Fill(ns.WowheadURL(row.entry.itemID)) end end)

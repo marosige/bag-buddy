@@ -7,7 +7,7 @@ throw away first when the bags are full. It follows where Bag Buddy says each it
   4 Keep in bank         you keep it, but not in your bags
 inside each, the cheapest bag slot first: a slot counts for the vendor value of the whole stack.
 Never listed: what you keep in your bags, equipment banked for review or a requirement, quest items
-(the Clean Up window's quest sections have them), and what you chose to Keep (ns.SetKept).
+(the Clean Up window's quest sections have them), and what you chose to Keep (ns.KeepItem).
 ]]
 
 local ADDON, ns = ...
