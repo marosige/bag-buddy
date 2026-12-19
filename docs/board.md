@@ -25,7 +25,7 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-None. The pack option tooltip topic (`feat/pack-tooltip-directions`) was approved by the owner and merged into `main` (fast-forward, 2026-12-19); the branch is deleted. Nothing is pushed. It also brought the Selling / Sending change (bank only what does not fit, fills the bags from the back) and the tooltips' directions and notes. Next topic: the owner picks from the backlog.
+**Test round (owner, 2026-12-19): the 17 waiting topics, one at a time, in the order of the table below, each tested and perfected before the next.** Now: **1, the widget list** (kept open, movable, no tooltips, fade, rounds 2 and 3; test steps: `docs/before-release.md` section 7, "AFK 1", "AFK 1, round two", "Widget list, round three"). Fixes go on a `fix/<topic>` branch per topic and are merged only after the owner's approval; the owner's remarks become the next steps.
 
 ## Waiting for the owner's game test
 
