@@ -535,6 +535,11 @@ end
 -- (owner, 2026-12-18: "with no bank the broom, the sort; at an open bank something handy that packs") the picture of the
 -- Packing tab: the game's bag-sorting broom while only your bags can be sorted, a box
 -- (things put into it) at an open bank, where the options pack between your bags and the bank. Pure for the test.
+-- (owner, 2026-12-18: the pack's flag has its words under the name, as the lists' flags do; they differ with a bank open)
+function ns.PackAbout(atBank)
+    if atBank then return "Moves what you need out of the bank and what you do not into it, then sorts, for what you are about to do." end
+    return "Sorts your bags for what you are about to do. Pack at the bank to bring things out of it."
+end
 function ns.PackLook(atBank)
     if atBank then return { icon = "Interface\\Icons\\INV_Box_01" } end
     return { atlas = "bags-button-autosort-up", icon = "Interface\\Icons\\INV_Pet_Broom" }
@@ -558,10 +563,16 @@ local function ShowOptions(on)
     packArea.optionsShown = on
     -- (owner, 2026-12-18) with no bank open the options only sort your bags
     if on and packArea.title then
-        packArea.title:SetText(ns.BankOpen() and "Pack your bags for" or "Sort your bags for")
+        local atBank = ns.BankOpen()
+        packArea.title:SetText(atBank and "Pack your bags for" or "Sort your bags for")
+        if packArea.about then
+            packArea.about:SetText(ns.PackAbout(atBank))
+            packArea.about:SetShown(true)
+        end
         packArea.title:SetTextColor(BANNER_COLOR[1], BANNER_COLOR[2], BANNER_COLOR[3])
     end
     if on then SetPackLook(ns.BankOpen()) end
+    if not on and packArea.about then packArea.about:Hide() end
     for _, k in ipairs({ "caption" }) do
         if packArea[k] then packArea[k]:Hide() end
     end
@@ -765,11 +776,15 @@ local function Box()
     banner.bottom:SetPoint("BOTTOMRIGHT", banner.band, "BOTTOMRIGHT")
     Band(banner.bottom, 0.9)
     packArea.banner = banner
-    packArea.title = packArea:CreateFontString(nil, "OVERLAY", _G.GameFontNormalLarge and "GameFontNormalLarge" or "GameFontNormal")
-    packArea.title:SetPoint("LEFT", packArea, "TOPLEFT", 14, -BANNER_H / 2)
+    packArea.title = packArea:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    packArea.title:SetPoint("TOPLEFT", packArea, "TOPLEFT", 14, -7)
     packArea.title:SetJustifyH("LEFT")
     packArea.title:SetTextColor(c[1], c[2], c[3])
     packArea.title:SetText("Pack your bags for")
+    packArea.about = packArea:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    packArea.about:SetJustifyH("LEFT")
+    packArea.about:SetWordWrap(true)
+    if packArea.about.SetMaxLines then packArea.about:SetMaxLines(2) end
     packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     packArea.caption:SetText("")
     packArea.caption:Hide()
@@ -790,22 +805,28 @@ local function AttachPackFrame(tab)
     local banner = packArea.banner
     if not (banner and tab) then return end
     packArea.tab = tab
-    -- (owner, 2026-12-18: "the same height as Sell's and Keep's flag, level with the tab, the line running into the tab") the lists'
-    -- rows are centred on their tabs; the ribbon is as tall as such a row once the launcher has laid one out, else the tab's
-    -- height less four, and reaches a little into the tab
+    -- (owner, 2026-12-18: "the same flag as Sell's and Keep's: its height, its words on the same line, ending at the window's
+    -- edge") the lists' rows are centred on their tabs; the ribbon is as tall as such a row once the launcher has laid one
+    -- out, else the tab's height less four; its name starts where theirs do
     local tabH = tonumber((tab:GetHeight()))
     tabH = tabH and math.min(90, math.max(40, tabH)) or 56
     local row = frame and frame.pockets and frame.pockets.kindRows and frame.pockets.kindRows[3]
     local rowH = row and tonumber((row:GetHeight()))
     local bandH = (rowH and rowH > 30 and rowH <= 90) and rowH or (tabH - 4)
     local off = math.max(0, math.floor((tabH - bandH) / 2))
+    local x = 14
+    local left, mine = row and row.name and tonumber((row.name:GetLeft())), tonumber((packArea:GetLeft()))
+    if left and mine then x = math.max(4, left - mine) end
     TITLE_H = math.max(46, off + bandH + 6)
     banner.band:ClearAllPoints()
     banner.band:SetPoint("TOPLEFT", packArea, "TOPLEFT", BAND_LEFT, -off)
-    banner.band:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", 4, -off)
+    banner.band:SetPoint("TOPRIGHT", packArea, "TOPRIGHT", -2, -off)   -- (packArea reaches 2 px into the tab: the window's edge)
     banner.band:SetHeight(bandH)
     packArea.title:ClearAllPoints()
-    packArea.title:SetPoint("LEFT", packArea, "TOPLEFT", 14, -(off + bandH / 2))
+    packArea.title:SetPoint("TOPLEFT", packArea, "TOPLEFT", x, -(off + 7))
+    packArea.about:ClearAllPoints()
+    packArea.about:SetPoint("TOPLEFT", packArea.title, "BOTTOMLEFT", 0, -3)
+    packArea.about:SetWidth(math.max(60, (tonumber((packArea:GetWidth())) or 300) - x - 10))
 end
 
 local function Picker()

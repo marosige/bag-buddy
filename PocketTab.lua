@@ -1259,7 +1259,7 @@ local function Beside(window, row, tab, width)
     local textH = 14 + (tonumber((row.name:GetStringHeight())) or 14) + 3 + (tonumber((row.about:GetStringHeight())) or 12)
     row:SetHeight(math.max((tonumber((tab:GetHeight())) or 50) - 4, textH))
     row:ClearAllPoints()
-    row:SetPoint("RIGHT", tab, "LEFT", 2, 0)
+    row:SetPoint("RIGHT", tab, "LEFT", 0, 0)   -- (owner, 2026-12-18: every flag ends at the window's edge, none reaches into the tab)
     row:Show()
 end
 
