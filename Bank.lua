@@ -550,9 +550,10 @@ end
 -- with the moves that put things right) the option Bank Buddy marks: the last pack that finished, whatever has been moved
 -- since. Whether it is in order (yellow) or has moves left (green) is told by the count, not by this
 function ns.PackedLast()
-    local mode = ns.PackedFor()
-    local kept = mode and ns.db.packedBank and ns.db.packedBank[ns.CharKey()]
-    return kept and kept.sig and mode or nil
+    local kept = ns.db.packedBank and ns.db.packedBank[ns.CharKey()]
+    if not kept then return nil end
+    -- (owner, 2026-12-18: a loadout picked away from the bank, which only sorts the bags, is the last one too)
+    return kept.pick or (kept.sig and ns.PackedFor()) or nil
 end
 
 local function Done()
@@ -581,7 +582,7 @@ local function Done()
         -- (what the bank holds now, to tell later whether it was touched: ns.PackedNow)
         ns.RememberBank()
         ns.db.packedBank = ns.db.packedBank or {}
-        ns.db.packedBank[owner] = { type = bankType, sig = ns.BankSignature(bankType) }
+        ns.db.packedBank[owner] = { type = bankType, sig = ns.BankSignature(bankType), pick = key }
         ns.Fire("placesChanged")
         if out + back > 0 then
             ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
@@ -1144,7 +1145,19 @@ local function Use(key)
     selling = false
     ns.SetLoadoutMode(key)
     ShowMode()
-    if ns.BankOpen() then ns.Pack("pack") else ns.StartSort("bags") end
+    if ns.BankOpen() then
+        ns.Pack("pack")
+    else
+        -- (owner, 2026-12-18: "I chose Sort your bags for Crafting away from the bank, it sorted, but Sending stayed yellow") the
+        -- option picked last is the marked one, though only the bags were sorted: the count tells yellow from green
+        local owner = ns.CharKey()
+        ns.db.packedBank = ns.db.packedBank or {}
+        local kept = ns.db.packedBank[owner] or {}
+        kept.pick = key
+        ns.db.packedBank[owner] = kept
+        ns.Fire("placesChanged")
+        ns.StartSort("bags")
+    end
 end
 -- (the bag window's header strip picks a loadout the same way, BagWindow.lua)
 ns.UseLoadout = Use

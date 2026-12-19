@@ -2616,6 +2616,22 @@ def main():
         ns.db.bank[ns.CharKey()] = nil
     """)
     assert ns.PackedNow() is None, "a bank that could not be read when it finished, or never seen: nothing is claimed"
+    # (owner, 2026-12-18) a loadout picked away from the bank is the marked one afterwards, though only the bags were sorted
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local wasOpen, was = BB_BANK_OPEN, ns.db.packedBank[ns.CharKey()]
+        local oldSort, oldMode = ns.StartSort, ns.LoadoutMode()
+        ns.StartSort = function() end
+        BB_BANK_OPEN = false
+        ns.db.packedBank[ns.CharKey()] = { type = 0, sig = "x", pick = "mail" }
+        ns.UseLoadout("craft")
+        BB_PICKED = ns.PackedLast()
+        BB_BANK_OPEN = wasOpen
+        ns.StartSort = oldSort
+        ns.SetLoadoutMode(oldMode)
+        ns.db.packedBank[ns.CharKey()] = was
+    """)
+    assert lua.eval("BB_PICKED") == "craft", "Sort your bags for Crafting away from the bank: Crafting is the marked option"
     movement_restore()
     # the warband bank is its own: a pack made there is ended by a change there, not in the character bank
     movement_fixture()
