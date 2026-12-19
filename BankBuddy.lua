@@ -537,8 +537,8 @@ end
 -- (things put into it) at an open bank, where the options pack between your bags and the bank. Pure for the test.
 -- (owner, 2026-12-18: the pack's flag has its words under the name, as the lists' flags do; they differ with a bank open)
 function ns.PackAbout(atBank)
-    if atBank then return "Moves what you need out of the bank and what you do not into it, then sorts, for what you are about to do." end
-    return "Sorts your bags for what you are about to do. Pack at the bank to bring things out of it."
+    if atBank then return "Brings out of the bank what you need, puts the rest in, then sorts." end
+    return "Sorts your bags for what you are about to do."
 end
 function ns.PackLook(atBank)
     if atBank then return { icon = "Interface\\Icons\\INV_Box_01" } end
@@ -627,6 +627,7 @@ end
 ns.UpdatePackStatus = UpdateStatus
 
 local PaintLinks   -- (below, where the arrows are laid out)
+local Reband      -- (below: the ribbon level with the Packing tab)
 function ns.RefreshBankBuddyTop()
     if not frame then return end
     -- (owner, 0.1.370) away from the bank only your bags can be sorted: the runs take items out of the bank
@@ -686,6 +687,7 @@ function ns.PackRows(w, h, keys)
 end
 
 local function LayoutPack()
+    if Reband then Reband() end
     local w, h = tonumber((packArea:GetWidth())) or 0, tonumber((packArea:GetHeight())) or 0
     if w < 100 or h < 60 then return end
     local keys = {}
@@ -814,6 +816,11 @@ local function AttachPackFrame(tab)
     local rowH = row and tonumber((row:GetHeight()))
     local bandH = (rowH and rowH > 30 and rowH <= 90) and rowH or (tabH - 4)
     local off = math.max(0, math.floor((tabH - bandH) / 2))
+    -- (pixel exact: the ribbon's middle on the tab's middle, as the real frames lie now)
+    local tabTop, tabBottom, top = tonumber((tab:GetTop())), tonumber((tab:GetBottom())), tonumber((packArea:GetTop()))
+    if tabTop and tabBottom and top then
+        off = math.max(0, math.floor(top - (tabTop + tabBottom) / 2 - bandH / 2 + 0.5))
+    end
     local x = 14
     local left, mine = row and row.name and tonumber((row.name:GetLeft())), tonumber((packArea:GetLeft()))
     if left and mine then x = math.max(4, left - mine) end
@@ -829,6 +836,8 @@ local function AttachPackFrame(tab)
     packArea.about:SetWidth(math.max(60, (tonumber((packArea:GetWidth())) or 300) - x - 10))
 end
 
+Reband = function() if packArea and packArea.tab then AttachPackFrame(packArea.tab) end end
+
 local function Picker()
     Box()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Option(l) end
@@ -842,7 +851,7 @@ local function Picker()
     local dirty, last = true, 0
     local function Dirty() dirty = true end
     for _, event in ipairs({ "placesChanged", "inventoryAction", "rulesChanged" }) do ns.On(event, Dirty) end
-    packArea:HookScript("OnShow", Dirty)
+    packArea:HookScript("OnShow", function() Dirty(); if Reband then Reband() end end)
     packArea:SetScript("OnUpdate", function(_, elapsed)
         UpdateStatus(elapsed)
         if dirty and GetTime() - last > 1 and packArea:IsShown() then
