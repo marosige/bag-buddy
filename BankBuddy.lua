@@ -738,10 +738,8 @@ local function Box()
     local c = BANNER_COLOR
     -- (owner, 2026-12-18: "a flag like Sell and Send have, fading out to the left, the words in dark violet, bigger, no
     -- description; under it the talent-like pictures on plain grey") the launcher's ribbon: clear on the left, the colour
-    -- towards the tab, a line above and below; a plain grey body under it
-    local bg = packArea:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(packArea)
-    bg:SetColorTexture(0.09, 0.09, 0.1, 0.95)
+    -- towards the tab, a line above and below; the window's black marble under it
+    -- (owner, 2026-12-18: no tint of our own under the options: the black marble of the window, as under the lists)
     local banner = {}
     banner.band = packArea:CreateTexture(nil, "BACKGROUND", nil, 2)
     banner.band:SetPoint("TOPLEFT", packArea, "TOPLEFT", 0, 0)
