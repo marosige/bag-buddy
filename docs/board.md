@@ -56,6 +56,13 @@ After the MVP (backlog, one at a time): the game's own sort for the unlisted.
 
 ## Backlog
 
+### 0. A second fit on armor and weapons: "above my level" and "I can wear it" (owner, 2026-12-20)
+Weapons and armor: above my level, but only what the class can physically wear (a druid: leather at most), so the bank
+keeps what you will grow into and the rest goes to Sell. A filter would carry two fits. Decision: which armor and weapon
+types a class may wear is a fixed table of the game's proficiencies (not read from the character), and this reverses
+"no equipability filter" in CLAUDE.md for this one fit; the owner says yes or no, and whether it is a second fit set
+on the same filter or a separate "wearable" filter.
+
 Reorganised by the owner (2026-12-19): one big first topic (filters as the only sorting and rules model);
 the old groups wait for it or fold into it. "Decision:" marks what the owner has to say before work starts.
 
