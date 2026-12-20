@@ -38,9 +38,9 @@ ns.FIT_SETS = {
           about = "Supplies that need a level more than " .. SUPPLY_LEVELS .. " under yours, gear more than "
               .. GEAR_LEVELS .. " under, bandages " .. SKILL_POINTS .. " skill points under your First Aid." },
         { key = "above", label = "above my level", icon = UP,
-          about = "They need a higher level or more skill than you have." },
+          about = "They need a higher level or more skill than you have. Gear only your class can wear at all (a druid: no mail or plate)." },
         { key = "other", label = "not for me", icon = NOT,
-          about = "Your class or your professions can't use them." },
+          about = "Your class or your professions can't use them. Gear your class can never wear (a druid: mail, plate, swords) is here, not above." },
     },
     recipe = {
         { key = "can", label = "I can learn now", icon = READY, about = "Your profession and skill are enough." },

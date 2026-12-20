@@ -89,5 +89,6 @@ in ("On your Bank list, in the group "Crafting later": ..."). Taking a group awa
 ## The signs
 
 The round badge in a slot's corner and in the menus: yellow gem = yours, orange up = above you / can't learn yet, green down = below
-you / known (one colour system for a level, as in the owner's other addon), red slashed circle = not for you. There is no grey or red level: far below
+you / known (one colour system for a level, as in the owner's other addon), red slashed circle = not for you. Gear's "above my level" is only what your class can wear at all (a druid: leather and cloth, never mail or plate); the
+rest is "not for me". There is no grey or red level: far below
 is "below", far above is "above".

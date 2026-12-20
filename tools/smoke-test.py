@@ -724,6 +724,9 @@ def main():
     assert fit("armor", ctx("HUNTER", 39), gear(3, 38)) == "above" and fit("armor", ctx("HUNTER", 40), gear(3, 38)) == "mine"
     assert fit("armor", ctx("WARRIOR", 40), gear(4, 40)) == "mine" and fit("armor", ctx("HUNTER", 60), gear(4, 60)) == "other"
     assert fit("subclass:4:6", ctx("DRUID"), gear(6, 25)) == "other" and fit("subclass:4:6", ctx("SHAMAN"), gear(6, 25)) == "mine"
+    # (owner, 2026-12-20: "above my level and I can wear it") above is only what the class can wear at all: a druid never gets plate
+    assert fit("armor", ctx("DRUID", 20), gear(2, 40)) == "above" and fit("armor", ctx("DRUID", 20), gear(4, 40)) == "other"
+    assert fit("armor", ctx("DRUID", 20), gear(3, 25)) == "other" and fit("armor", ctx("WARRIOR", 20), gear(4, 40)) == "above"
     assert fit("armor", ctx(level=30), gear(1, 0, ilvl=15)) == "below", "no level on it: its item level says it"
     assert fit("jewelry", ctx(level=30), gear(0, 0, loc="INVTYPE_FINGER", ilvl=5)) == "mine", "a ring with no level stays yours"
     assert fit("cloak", ctx("WARRIOR"), gear(1, 25, loc="INVTYPE_CLOAK")) == "mine", "a cloak is no cloth armor"
