@@ -1671,6 +1671,18 @@ Refresh = function(window)
     if window.tabsOn then
         ns.SetPocketKind((not window.characterKey or window.characterKey == ns.CharKey()) and kind or nil)
     end
+    -- (owner, 2026-12-20: the air under the last list half as high: the lists sit lower by half of what was left)
+    if window.tabsOn and window.packTab and window.tabs[1] and window.tabs[#window.tabs] then
+        local first, last = window.tabs[1], window.tabs[#window.tabs]
+        first:ClearAllPoints()
+        first:SetPoint("TOPLEFT", window.packTab, "BOTTOMLEFT", 0, -PACK_GAP)
+        local foot, bottom = tonumber((window.tabsOn:GetBottom())), tonumber((last:GetBottom()))
+        local spare = foot and bottom and (bottom - foot - 34) or 0
+        if spare > 8 then
+            first:ClearAllPoints()
+            first:SetPoint("TOPLEFT", window.packTab, "BOTTOMLEFT", 0, -PACK_GAP - math.floor(spare / 2))
+        end
+    end
     for _, tab in ipairs(window.tabs) do tab:Paint() end
     if window.packTab then window.packTab:Paint() end
     if not kind then return Launcher(window) end
