@@ -406,7 +406,7 @@ end
 local function Capital(text) return text:sub(1, 1):upper() .. text:sub(2) end
 
 -- a fit's words with its badge in front, as the slots show it (owner, 2026-12-20: so the signs are learnt where you choose)
-local ALL_SIGN = "Interface\\AddOns\\BagBuddy\\fit-all"
+local ALL_SIGN = "Interface\\AddOns\\BagBuddy\\fit-all.tga"
 local function Signed(fit)
     local text = Capital(fit.label)
     return fit.icon and ("|T" .. fit.icon .. ":16|t " .. text) or text

@@ -26,8 +26,8 @@ ns.FILTER_RULES = { supplyLevels = SUPPLY_LEVELS, gearLevels = GEAR_LEVELS, skil
 
 -- (owner, 2026-12-20: "a tick and a cross don't fit, one made set that feels like the game") four round badges of one make,
 -- drawn by tools/make-fit-signs.py: a green gem, a gold up chevron, a blue down chevron, a red "no"
-local SIGNS = "Interface\\AddOns\\BagBuddy\\fit-"
-local READY, NOT, UP, DOWN = SIGNS .. "mine", SIGNS .. "other", SIGNS .. "above", SIGNS .. "below"
+local SIGNS = "Interface\\AddOns\\BagBuddy\\"   -- (the files: fit-mine.tga, fit-other.tga, fit-above.tga, fit-below.tga, fit-all.tga)
+local READY, NOT, UP, DOWN = SIGNS .. "fit-mine", SIGNS .. "fit-other", SIGNS .. "fit-above", SIGNS .. "fit-below"
 
 -- label: after the category's name; about: one line for the tooltip; icon: the slot's small sign
 ns.FIT_SETS = {
