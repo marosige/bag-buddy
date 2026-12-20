@@ -4662,7 +4662,7 @@ def main():
         for _, panel in ipairs(panels) do
             assert(#panel.tabs == #ns.POCKET_KINDS and #ns.POCKET_KINDS == 4, "the kinds' tabs, and the Packing tab apart")
             assert(panel.homeRow == nil and panel.packing == nil)
-            assert(panel.packTab and panel.lastTab == panel.tabs[4], "the last kind ends the strip")
+            assert(panel.packTab and panel.lastTab == panel.packTab, "the Packing tab carries the bank's own tabs")
         end
     """)
     ns.ShowPocketKind(None)
@@ -9208,14 +9208,14 @@ def main():
         local KINDS = { "pouch", "stash", "hoard", "trade" }
         assert(#page.tabs == 4 and #ns.POCKET_KINDS == 4, "four tabs: no Home, no Packing")
         for i, key in ipairs(KINDS) do assert(ns.POCKET_KINDS[i].key == key, "Carry, Bank, Send, Sell") end
-        assert(page.packTab and page.lastTab == page.tabs[4] and page.tabs[1].points[1][2] == page.packTab
-            and page.tabs[1].points[1][5] < -ns.PACK_BLOCK, "the kinds start under the Packing tab's block")
+        assert(page.packTab and page.lastTab == page.packTab and page.tabs[4].points[1][2] == host
+            and page.tabs[4].points[1][1] == "BOTTOMLEFT", "the kinds stand on the column's foot, Sell lowest")
         assert(page.packTab.parent == host and page.packTab.points[1][1] == "TOPLEFT" and page.packTab.points[1][2] == host,
             "the Packing tab on the window's edge, on top")
-        for i = 2, 4 do
-            assert(page.tabs[i].points[1][2] == page.tabs[i - 1] and page.tabs[i].points[1][3] == "BOTTOMLEFT", "one under the other")
+        for i = 1, 3 do
+            assert(page.tabs[i].points[1][2] == page.tabs[i + 1] and page.tabs[i].points[1][3] == "TOPLEFT", "one above the other")
         end
-        assert(page.lastTab == page.tabs[4], "the bank's own tabs hang from the last kind")
+        assert(page.lastTab == page.packTab, "the bank's own tabs hang from the Packing tab")
 
         -- (2026-12-18) Home shows the pack list under the kinds; an open kind has the whole column, the tab again is Home
         local seenKinds = {}

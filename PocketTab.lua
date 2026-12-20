@@ -1427,8 +1427,7 @@ local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags
 -- (owner, 2026-12-20: the Packing tab on top with its flag, the pictures under it, then the lists: the kinds' tabs start
 -- below the block (its height, the air under the flag, a title "Your lists"))
 ns.PACK_BLOCK = 172
-local LISTS_TITLE_H = 22
-local PACK_GAP = 4 + 10 + ns.PACK_BLOCK + LISTS_TITLE_H
+local TABS_FOOT = 34   -- (the kinds' tabs stand on the column's foot)
 -- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
 -- is decided with the lists' creation task, board) the button and its menu stay built, never shown
 local READD_VISIBLE = false
@@ -1443,9 +1442,29 @@ local function KindRow(window, entry)
     local c = entry.color or ns.POCKET_KIND[entry.key].color
     if beside then
         row:SetFrameLevel(window:GetFrameLevel() + 20)
-        row.lines = Ribbon(row, c)
-        -- (owner, 2026-12-18: the pack flag has no line under it: the block under it carries on from it)
-        if entry.static and row.lines[2] then row.lines[2]:Hide() end
+        if entry.static then
+            -- (owner, 2026-12-20: the pack header made like an open list's heading: a plate, the colour washing in from a bar
+            -- on the left, the name large and its line quiet under it)
+            local a, r = ns.FlagAccent(c), c
+            row.plate = row:CreateTexture(nil, "BACKGROUND")
+            row.plate:SetAllPoints()
+            row.plate:SetColorTexture(0, 0, 0, 0.45)
+            row.wash = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+            row.wash:SetAllPoints()
+            if row.wash.SetGradient and CreateColor then
+                row.wash:SetColorTexture(1, 1, 1, 1)
+                row.wash:SetGradient("HORIZONTAL", CreateColor(a[1], a[2], a[3], 0.45), CreateColor(a[1], a[2], a[3], 0))
+            else
+                row.wash:SetColorTexture(a[1], a[2], a[3], 0.2)
+            end
+            row.bar = row:CreateTexture(nil, "ARTWORK")
+            row.bar:SetWidth(3)
+            row.bar:SetPoint("TOPLEFT")
+            row.bar:SetPoint("BOTTOMLEFT")
+            row.bar:SetColorTexture(r[1] * 0.9, r[2] * 0.9, r[3] * 0.9, 1)
+        else
+            row.lines = Ribbon(row, c)
+        end
         -- (owner, 2026-12-18: the game's blue auction row highlight was far too loud on these flags) the mouse on a flag warms it:
         -- aged gold, soft, strongest towards the tab, inside the flag's own edges; the pack flag, which opens nothing, has none
         row.hover:ClearAllPoints()
@@ -1461,19 +1480,21 @@ local function KindRow(window, entry)
         row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         ns.SetPocketIcon(row.icon, entry.key)
     end
-    row.name = ns.UI.Text(row, "GameFontNormal")
-    if beside then
+    row.name = ns.UI.Text(row, entry.static and (_G.GameFontNormalHuge and "GameFontNormalHuge" or "GameFontNormalLarge") or "GameFontNormal")
+    if beside and entry.static then
+        row.name:SetPoint("TOPLEFT", 14, -8)
+    elseif beside then
         row.name:SetPoint("TOPLEFT", 10, -7)
     else
         row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     end
     row.name:SetText(entry.title or entry.plural or ns.POCKET_KIND[entry.key].label)   -- (plain: the game's gold, not the kind's colour)
     local tc = entry.text   -- (the kinds' words are the game's gold: no colour of their own)
-    if tc then row.name:SetTextColor(tc[1], tc[2], tc[3]) end
+    if tc and not entry.static then row.name:SetTextColor(tc[1], tc[2], tc[3]) end
     row.count = ns.UI.Text(row, "GameFontDisableSmall")
     row.count:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
     row.about = ns.UI.Text(row, "GameFontHighlightSmall")
-    row.about:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+    row.about:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, entry.static and -4 or -3)
     row.about:SetWordWrap(true)
     if row.about.SetMaxLines then row.about:SetMaxLines(0) end
     row.about:SetText(entry.about)
@@ -1493,8 +1514,9 @@ local function Beside(window, row, tab, width)
     local left, tabLeft = tonumber((window.content:GetLeft())), tonumber((tab:GetLeft()))
     local w = (left and tabLeft) and (tabLeft - left) or (width + 24)
     row:SetWidth(w)
-    row.about:SetWidth(w - 20)
+    row.about:SetWidth(w - (row.bar and 36 or 20))
     local textH = 14 + (tonumber((row.name:GetStringHeight())) or 14) + 3 + (tonumber((row.about:GetStringHeight())) or 12)
+    if row.bar then textH = 26 + (tonumber((row.name:GetStringHeight())) or 20) + (tonumber((row.about:GetStringHeight())) or 12) end
     row:SetHeight(math.max((tonumber((tab:GetHeight())) or 50) - 4, textH))
     row:ClearAllPoints()
     row:SetPoint("RIGHT", tab, "LEFT", 0, 0)   -- (owner, 2026-12-18: every flag ends at the window's edge, none reaches into the tab)
@@ -1625,18 +1647,6 @@ local function Launcher(window)
         row.count:Hide()
         Beside(window, row, window.packTab, width)
     end
-    -- (owner, 2026-12-20: a word over the lists' flags)
-    if window.tabsOn and window.kindRows[1] then
-        local title = window.listsTitle
-        if not title then
-            title = ns.UI.Text(window, "GameFontNormal")
-            title:SetText("Your lists")
-            window.listsTitle = title
-        end
-        title:ClearAllPoints()
-        title:SetPoint("BOTTOMLEFT", window.kindRows[1], "TOPLEFT", 10, 6)
-        title:Show()
-    end
     window.headers:HideFrom(1)
     window.rows:HideFrom(1)
     window.empties:HideFrom(1)
@@ -1666,7 +1676,6 @@ Refresh = function(window)
     if not kind then return Launcher(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.packRow then window.packRow:Hide() end
-    if window.listsTitle then window.listsTitle:Hide() end
     if window.reAdd then window.reAdd:Hide() end
     window.intro.eye:Show()
     window.intro.eye:Paint()
@@ -1927,18 +1936,16 @@ function ns.PocketPanel(f, narrow, tabsOn)
         above = pack
         pack:Paint()
     end
-    -- the kinds' tabs after the block (owner, 0.1.408: Carry, Bank, Keep, Send, Sell; no Home tab); the bank's own page
-    -- tabs hang from the last
-    for i, entry in ipairs(ns.POCKET_KINDS) do
-        local tab = SideTab(f, tabsOn, entry)
-        if i == 1 and above then
-            tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -PACK_GAP)
-        elseif above then
-            tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
+    -- the kinds' tabs fill up from the bottom (owner, 2026-12-20: Sell lowest; the gap is between them and the Packing block;
+    -- 0.1.408: Carry, Bank, Send, Sell; no Home tab); the bank's own page tabs hang from the Packing tab, in the gap
+    local n = #ns.POCKET_KINDS
+    for i = n, 1, -1 do
+        local tab = SideTab(f, tabsOn, ns.POCKET_KINDS[i])
+        if i == n then
+            tab:SetPoint("BOTTOMLEFT", tabsOn, "BOTTOMRIGHT", 0, TABS_FOOT)
         else
-            tab:SetPoint("TOPLEFT", tabsOn, "TOPRIGHT", 0, -44)
+            tab:SetPoint("BOTTOMLEFT", f.tabs[i + 1], "TOPLEFT", 0, 2)
         end
-        above = tab
         f.tabs[i] = tab
         tab:Paint()
     end
