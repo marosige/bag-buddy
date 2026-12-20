@@ -261,7 +261,7 @@ function ns.ApplyLists(entries, ctx, names)
     for _, e in ipairs(entries) do
         e.yours, e.sendTo, e.sendName, e.sendList, e.listRank, e.sellRank = nil, nil, nil, nil, nil, nil
         local hits, unsure = ns.PocketHits(ctx.pockets, e, ctx)
-        e.hits = hits
+        e.hits, e.fillHit = hits, nil
         local top = hits[1]
         if (top and top.p.kind == "trade" and top.level < ITEM_LEVEL) or (not top and e.group == "lockbox") then
             top = Wanted(e, ctx) or top
@@ -339,6 +339,7 @@ function ns.ApplyLists(entries, ctx, names)
                     used = used + extra
                     kept[e.itemID] = before + count
                     Apply(e, pool.hit, ctx, names)
+                    e.fillHit = pool.hit   -- (the slot's tooltip lists it under "You have now")
                     e.reason = e.reason .. " It asks for " .. ns.AmountWord(pool.want, pool.each, false) .. ", and nothing better fills the rest."
                 end
             end

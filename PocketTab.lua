@@ -732,7 +732,12 @@ local function Matches(p, key)
     local out, byID = {}, {}
     if ns.PocketOwner(p) ~= ns.CharKey() then return nil end
     for _, e in ipairs((ns.DecisionSnapshot()) or {}) do
-        for i, hit in ipairs(e.hits or {}) do
+        local hits = e.hits or {}
+        if e.fillHit then
+            -- (taken for a slot "my level" could not fill: it is this entry's, and first)
+            hits = { e.fillHit }
+        end
+        for i, hit in ipairs(hits) do
             if hit.p == p and hit.key == key then
                 local row = byID[e.itemID]
                 if not row then

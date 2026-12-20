@@ -929,6 +929,10 @@ def main():
     two = pocket("pouch", amounts={"healing@mine": 2})
     got = decide(ctx(level=35, pockets=[two, pocket("trade", groups=["healing@below"])]), heal(30, count=5), heal(1, itemID=9101, count=3))
     assert got == ["bags", "bags"], got
+    # (owner, 2026-12-20: the weaker one that was taken is named under "You have now" of the slot)
+    a1, a2 = heal(30, count=5), heal(1, itemID=9101, count=3)
+    decide(ctx(level=35, pockets=[two, pocket("trade", groups=["healing@below"])]), a1, a2)
+    assert a2.fillHit and a2.fillHit.key == "g:healing@mine" and a2.fillHit.p.id == two.id and a1.fillHit is None
     e = cloth()
     placed(e, pockets=[pocket("pouch", [2589], name="Cloth")])
     assert e.reason == 'On your Carry list "Cloth".', e.reason
