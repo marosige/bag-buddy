@@ -24,8 +24,10 @@ local ADDON, ns = ...
 local SUPPLY_LEVELS, GEAR_LEVELS, SKILL_POINTS = 15, 10, 75
 ns.FILTER_RULES = { supplyLevels = SUPPLY_LEVELS, gearLevels = GEAR_LEVELS, skillPoints = SKILL_POINTS }
 
-local READY, NOT = "Interface\\RaidFrame\\ReadyCheck-Ready", "Interface\\RaidFrame\\ReadyCheck-NotReady"
-local UP, DOWN = "Interface\\Buttons\\Arrow-Up-Up", "Interface\\Buttons\\Arrow-Down-Up"
+-- (owner, 2026-12-20: "a tick and a cross don't fit, one made set that feels like the game") four round badges of one make,
+-- drawn by tools/make-fit-signs.py: a green gem, a gold up chevron, a blue down chevron, a red "no"
+local SIGNS = "Interface\\AddOns\\BagBuddy\\fit-"
+local READY, NOT, UP, DOWN = SIGNS .. "mine", SIGNS .. "other", SIGNS .. "above", SIGNS .. "below"
 
 -- label: after the category's name; about: one line for the tooltip; icon: the slot's small sign
 ns.FIT_SETS = {
