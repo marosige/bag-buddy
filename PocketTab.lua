@@ -12,6 +12,7 @@ local panels = {}   -- every place that shows the pockets (Bank Buddy's right si
 local INTRO_H, INTRO_X = 46, 14
 -- a list's card: its title line, a slot, the air around and between the slots, the air under the card
 local HEAD, CELL, PAD, GAP, UNDER = 28, 36, 9, 4, 8
+local TOP = 8   -- (the air over a list's head line, as a Bank / Sell group has)
 
 -- how many slots fit a card of this width, and the gap that ends the last one at the card's edge
 function ns.PocketColumns(width)
@@ -110,17 +111,9 @@ end
 
 -- (owner, 2026-12-20: a Carry list and a Bank / Sell group are the same thing: a line with a fold arrow, a name, a gear, a
 -- thin line under it and the kind's colour at its left; Carry adds the loadouts) the one look of a head line
-local HEAD_FONT = _G.GameFontNormalMed2 and "GameFontNormalMed2" or "GameFontNormal"
+local HEAD_FONT = "GameFontNormal"
 local function HeadLook(f)
     local trim = ns.FLAG_TRIM
-    f.tint = f:CreateTexture(nil, "BACKGROUND")
-    f.tint:SetAllPoints()
-    f.tint:SetColorTexture(trim[1], trim[2], trim[3], 0.07)
-    f.accent = f:CreateTexture(nil, "ARTWORK")
-    f.accent:SetWidth(3)
-    f.accent:SetPoint("TOPLEFT", 0, -2)
-    f.accent:SetPoint("BOTTOMLEFT", 0, 3)
-    f.accent:SetColorTexture(trim[1], trim[2], trim[3], 1)
     f.line = f:CreateTexture(nil, "ARTWORK")
     f.line:SetHeight(1)
     f.line:SetPoint("BOTTOMLEFT", 0, 1)
@@ -148,9 +141,6 @@ local function HeadLook(f)
     f.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
     -- kind: its colour at the left edge and in the tint; collapsed: the plus; count: how many it holds when folded
     function f:Look(kind, collapsed, count)
-        local c = (ns.POCKET_KIND[kind] or {}).color or trim
-        self.accent:SetColorTexture(c[1], c[2], c[3], 1)
-        self.tint:SetColorTexture(c[1], c[2], c[3], 0.08)
         if not ns.SetAtlas(self.fold, collapsed and "QuestLog-icon-expand" or "QuestLog-icon-shrink") then
             self.fold:SetTexture(collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
         end
@@ -181,8 +171,8 @@ local function Header(parent)
     -- the title line: a click folds the list, a drag moves it among the lists, a right click is its menu
     local t = CreateFrame("Button", nil, h)
     h.title = t
-    t:SetPoint("TOPLEFT", h, "TOPLEFT", PAD, 0)
-    t:SetPoint("TOPRIGHT", h, "TOPRIGHT", -PAD, 0)
+    t:SetPoint("TOPLEFT", h, "TOPLEFT", PAD, -TOP)
+    t:SetPoint("TOPRIGHT", h, "TOPRIGHT", -PAD, -TOP)
     t:SetHeight(HEAD)
     HeadLook(t)
     h.fold, h.name, h.count, h.menu = t.fold, t.name, t.count, t.menu
@@ -1950,7 +1940,7 @@ Refresh = function(window)
         table.insert(frames, h)
         local level = (tonumber((h:GetFrameLevel())) or 1) + 2
         h.title:SetFrameLevel(level)
-        local y = plain and 0 or HEAD
+        local y = plain and 0 or (HEAD + TOP)
         if p.collapsed and not plain then
             h.height = y + 1 + UNDER
             h:SetHeight(h.height)
