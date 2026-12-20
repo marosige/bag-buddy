@@ -107,6 +107,7 @@ where the client has none.
 holds the quests you are on first, then all quest items and deliveries (writs, crates, what begins a quest). A finished
 quest's item still goes to the Sell list (narrower), and Clean Up lists only what the lists let go.
 
+The default Bank list comes in groups too (Supplies for later, Gear for later, Recipes for later, Books and crates).
 The default Sell list comes in groups (Food and drink, Potions, Bandages and cures, Recipes, Gear and the rest) so it can
 be read at a glance; the groups change nothing in what the list does. "+ New group" sits right under the list, over
 "Also banked by your Carry lists" on the Bank page.

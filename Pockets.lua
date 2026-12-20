@@ -518,8 +518,10 @@ ns.DEFAULT_PACKAGES = {
 -- the Sell list lies furthest at the back of the bags
 ns.DEFAULT_SINGLES = {
     stash = function()
-        return { "parent:potions@above", "parent:food@above", "parent:aid@above", "parent:gear@above", "recipe@later",
-            "book", "waylaid@fill" }
+        -- (owner, 2026-12-20: groups like the Sell list)
+        return { "#Supplies for later", "parent:potions@above", "parent:food@above", "parent:aid@above",
+            "#Gear for later", "parent:gear@above", "#Recipes for later", "recipe@later",
+            "#Books and crates", "book", "waylaid@fill" }
     end,
     trade = function(class)
         -- (owner, 2026-12-20: "groups by category, easier to see through")

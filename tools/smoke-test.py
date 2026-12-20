@@ -1078,6 +1078,9 @@ def main():
     sell = [p for p in ns.PocketsOf("trade").values()][0]
     names = [sec.name for sec in ns.PocketSections(sell).values() if sec.name]
     assert names == ["Food and drink", "Potions", "Bandages and cures", "Recipes", "Gear and the rest"], names
+    bank = [p for p in ns.PocketsOf("stash").values()][0]
+    names = [sec.name for sec in ns.PocketSections(bank).values() if sec.name]
+    assert names == ["Supplies for later", "Gear for later", "Recipes for later", "Books and crates"], names
     START = [   # what, questing, dungeons, crafting (a quest you are not on: bags too, owner 2026-12-20: the rest of the quest items are on the list)
         (item(itemID=6948, cls=15), "bags", "bags", "bags"), (item(itemID=211527, cls=15), "bags", "bags", "bags"),
         (item(itemID=2901, cls=2, sub=14), "bags", "bags", "bags"), (item(itemID=279981, sub=8), "bags", "bags", "bags"),
