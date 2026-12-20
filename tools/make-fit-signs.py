@@ -33,7 +33,13 @@ def nope(x, y):
     bar = seg(x, y, -0.33, 0.33, 0.33, -0.33) - 0.085
     return min(ring, bar)
 
+def everything(x, y):
+    # a ring with a dot in it: all of them
+    ring = abs(math.hypot(x, y) - 0.42) - 0.085
+    return min(ring, math.hypot(x, y) - 0.17)
+
 SIGNS = {
+    "all": ((110, 140, 190), everything),
     # (the quest log's own colours for how a level stands to yours: yellow = yours, green = easier, orange = harder)
     "mine": ((237, 215, 53), gem),
     "above": ((228, 127, 38), chevron(True)),

@@ -406,6 +406,7 @@ end
 local function Capital(text) return text:sub(1, 1):upper() .. text:sub(2) end
 
 -- a fit's words with its badge in front, as the slots show it (owner, 2026-12-20: so the signs are learnt where you choose)
+local ALL_SIGN = "Interface\\AddOns\\BagBuddy\\fit-all"
 local function Signed(fit)
     local text = Capital(fit.label)
     return fit.icon and ("|T" .. fit.icon .. ":16|t " .. text) or text
@@ -462,7 +463,7 @@ function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after
             return
         end
         local function Fits(parent, f)
-            local all = parent:CreateButton("All " .. ns.FilterWords(f.key), function() Choose(f.key) end)
+            local all = parent:CreateButton("|T" .. ALL_SIGN .. ":16|t All " .. ns.FilterWords(f.key), function() Choose(f.key) end)
             MenuTip(all, f.label, ns.Filter(f.key).about)
             for _, fit in ipairs(f.fits or {}) do
                 local key = f.key .. "@" .. fit.key
@@ -775,7 +776,7 @@ end
 
 -- (owner, 2026-12-20: "the information runs together") a slot's tooltip in parts with a blank line between: what it is and
 -- which of them (in the badge's colour), what that means, the quantity, what you have now, the hint
-local FIT_COLOR = { mine = { 0.93, 0.84, 0.21 }, above = { 0.89, 0.5, 0.15 }, below = { 0.27, 0.72, 0.25 }, other = { 0.77, 0.2, 0.15 } }   -- (the owner's level colours, as in the badges)
+local FIT_COLOR = { all = { 0.7, 0.78, 0.9 }, mine = { 0.93, 0.84, 0.21 }, above = { 0.89, 0.5, 0.15 }, below = { 0.27, 0.72, 0.25 }, other = { 0.77, 0.2, 0.15 } }   -- (the owner's level colours, as in the badges)
 
 local function FitLine(tip, filter)
     local fit
@@ -783,7 +784,7 @@ local function FitLine(tip, filter)
         if f.key == filter.fit then fit = f end
     end
     if not fit then
-        if filter.node.fits then tip:AddLine("All of them", 0.8, 0.8, 0.8) end
+        if filter.node.fits then tip:AddLine("|T" .. ALL_SIGN .. ":16|t All of them", 0.7, 0.78, 0.9) end
         return
     end
     local color = FIT_COLOR[(fit.icon or ""):match("fit%-(%a+)$") or ""] or { 1, 1, 1 }

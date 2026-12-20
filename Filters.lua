@@ -100,8 +100,10 @@ ns.FAMILIES = {
     { id = "quest", label = "Quest items and deliveries", icon = "INV_Misc_Note_02",
       cats = { "quest", "writ", "waylaid", "book" } },
     { id = "class", label = "Class items", fits = "class", icon = "INV_Misc_Dust_01", cats = { "classitem" }, types = {} },
-    { id = "camp", label = "Camp and tools", fits = "craft", icon = "Spell_Fire_Fire",
-      cats = { "camping", "gathering", "crafting", "lure" } },
+    -- (owner, 2026-12-20: "the tent is not a material, my professions mean nothing for it") the campfire, chair and tent are
+    -- one category of their own with no fits; the tools are another family, and they do ask for a profession
+    { id = "camp", label = "Camping", icon = "Spell_Fire_Fire", cats = { "camping" } },
+    { id = "tools", label = "Tools", fits = "craft", icon = "INV_Pick_02", cats = { "gathering", "crafting", "lure" } },
     { id = "gear", label = "Weapons and armor", fits = "level", icon = "INV_Chest_Chain", cats = { "weapon", "armor" },
       types = { "subclass:4:1", "subclass:4:2", "subclass:4:3", "subclass:4:4", "subclass:4:6", "cloak", "jewelry",
           "offhand", "shirt" } },
@@ -129,7 +131,7 @@ local CATEGORY = {
     quest = { fits = "quest", icon = "INV_Misc_Note_02" }, writ = { icon = "INV_Scroll_08" },
     waylaid = { fits = "waylaid", icon = "INV_Crate_07" }, book = { icon = "INV_Misc_Book_09" },
     classitem = { fits = "class", icon = "INV_Misc_Dust_01" },
-    camping = { fits = "craft", icon = "Spell_Fire_Fire" }, gathering = { fits = "craft", icon = "INV_Pick_02" },
+    camping = { icon = "Spell_Fire_Fire" }, gathering = { fits = "craft", icon = "INV_Pick_02" },
     crafting = { fits = "craft", icon = "INV_Hammer_20" }, lure = { icon = "INV_Misc_Food_26" },
     weapon = { fits = "level", icon = "INV_Sword_04" }, armor = { fits = "level", icon = "INV_Chest_Chain" },
     recipe = { fits = "recipe", icon = "INV_Scroll_03" },
@@ -451,7 +453,7 @@ end
 function RULE.craft(e, ctx)
     local family = FAMILY_OF[e.base or ""]
     if family and family.id == "mats" then return ns.MaterialFit(e, ctx) end
-    if family and family.id == "camp" then
+    if family and family.id == "tools" then
         local prof = ns.ToolProfession(e.itemID, e.f)
         if prof then return ctx.profs and ctx.profs[prof] and "mine" or "other" end
         return Skill(e, ctx) == "missing" and "other" or "mine"

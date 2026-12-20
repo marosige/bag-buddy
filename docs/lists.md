@@ -25,7 +25,8 @@ What it is comes in three widths, so one click takes the right amount:
 | Combat supplies | Sharpening stones and oils, Explosives, Gadgets, Armor kits and scopes, Arrows and bullets | my level / below / above / not for me |
 | Quest items and deliveries | Quest items, Craftsman's Writs, Waylaid Crates, Library books | active / not in my log / quest done; to fill / ready to deliver |
 | Class items | Class reagents and poisons, and a type per class ("Mage items": the tooltip says "Classes: ...") | my class / other classes |
-| Camp and tools | Campfires and camp things, Gathering tools, Crafting tools, Fishing lures | my professions / not my professions |
+| Camping (one category, no fits) | Campfires and camp things: fires, chair, tent, sleeping bag | a thing to use, not a material |
+| Tools | Gathering tools, Crafting tools, Fishing lures | my professions / not my professions |
 | Weapons and armor | Weapons, Armor; types: cloth, leather, mail, plate, shields, cloaks, jewelry, held items, shirts, each weapon type | my level / below / above / not for me |
 | Recipes | Recipes; a type per profession | I can learn now / can't learn yet / already known / not my professions |
 | Materials | Cloth, Leather, Ore and bars, Herbs, Meat and fish, Elemental, Enchanting, Engineering parts, Gems, Vials and dyes | my professions / not my professions |

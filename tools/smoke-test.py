@@ -759,8 +759,8 @@ def main():
     assert fit("cloth", camp, cloth()) == "mine", "your camp recipes need it"
     assert fit("gathering", ctx(), item(itemID=2901, cls=2, sub=14)) == "other" and fit("gathering", ctx(profs=["Mining"]), item(itemID=2901, cls=2, sub=14)) == "mine"
     assert fit("crafting", ctx(profs=["Enchanting"]), item(itemID=6218, cls=7, sub=11)) == "mine"
-    assert fit("camping", ctx(), item(itemID=279957, sub=8, red={"skill": "Cooking"})) == "other"
-    assert fit("camping", ctx(), item(itemID=211527, cls=15)) == "mine"
+    # (owner, 2026-12-20) a camp thing is a thing to use, not a material: no fits at all, and the tools are a family of their own
+    assert ns.FilterFits("camping") is None and ns.FILTER_NODES["parent:tools"] and "parent:camp" not in ns.FILTER_NODES
 
     # class items (owner: "Classes:" on the tooltip), bags, quests, crates
     assert fit("classitem", ctx("WARLOCK"), item(itemID=6265, cls=15)) == "mine" and fit("classitem", ctx("MAGE"), item(itemID=6265, cls=15)) == "other"
@@ -1195,7 +1195,7 @@ def main():
         assert(joined(m):find("My level (this one)", 1, true), joined(m))
         -- a Fishing Pole: a gathering tool, never gear
         m = open(p, 6256, {name="Fishing Pole", classID=2, subClassID=20})
-        assert(m.order[4] == "#Gathering tools" and not joined(m):find("#Weapons", 1, true) and joined(m):find("#Camp and tools", 1, true), joined(m))
+        assert(m.order[4] == "#Gathering tools" and not joined(m):find("#Weapons", 1, true) and joined(m):find("#Tools", 1, true), joined(m))
         -- cloth and cloth armor are two things; a ring is jewelry; only the roles you tagged
         m = open(p, 2589, {name="Linen Cloth", classID=7, subClassID=5})
         assert(m.order[4] == "#Cloth" and m.buttons["Not my professions (this one)"] and joined(m):find("#Materials", 1, true), joined(m))
