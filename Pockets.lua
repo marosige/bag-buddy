@@ -189,6 +189,8 @@ local function Apply(e, hit, ctx, names)
     local p = hit.p
     local on = "On your " .. ns.POCKET_KIND[p.kind].label .. " list"
     if p.name ~= ns.POCKET_KIND[p.kind].label then on = on .. " " .. Quote(p) end
+    local _, group = ns.PocketSectionOf(p, hit.key)
+    if group then on = on .. ', in the group "' .. group .. '"' end
     on = on .. EntryText(hit) .. "."
     e.yours = true
     if p.kind == "pouch" and hit.live then
@@ -388,10 +390,20 @@ local function OnList(p, key)
     return false
 end
 
+-- (owner, 2026-12-20: "groups in the Bank list, only to see my rules better") a list can hold named groups: a marker
+-- "s:<id>" in p.order opens one (p.sections[id] = its name); what follows it, up to the next marker, is in it. The
+-- first entries, before any marker, are in no group. Groups change nothing but how the list is shown and read.
 function ns.PocketEntries(p)
-    local out, have = {}, {}
+    local out, have, full = {}, {}, {}
     for _, key in ipairs(p.order or {}) do
-        if not have[key] and OnList(p, key) then have[key] = true table.insert(out, key) end
+        local sid = key:match("^s:(%d+)$")
+        if sid then
+            if p.sections and p.sections[tonumber(sid)] and not have[key] then have[key] = true table.insert(full, key) end
+        elseif not have[key] and OnList(p, key) then
+            have[key] = true
+            table.insert(out, key)
+            table.insert(full, key)
+        end
     end
     local extra = {}
     for id in pairs(p.items or {}) do
@@ -406,9 +418,35 @@ function ns.PocketEntries(p)
         if not have[key] then table.insert(extra, key) end
     end
     table.sort(extra)
-    for _, key in ipairs(extra) do table.insert(out, key) end
-    p.order = out
+    for _, key in ipairs(extra) do table.insert(out, key) table.insert(full, key) end
+    p.order = full
     return out
+end
+
+-- the list as groups: { { id = nil | n, name = nil | text, keys = { entries } }, ... }, the first one is the part before any group
+function ns.PocketSections(p)
+    ns.PocketEntries(p)
+    local out = { { keys = {} } }
+    for _, key in ipairs(p.order or {}) do
+        local sid = key:match("^s:(%d+)$")
+        if sid then
+            local id = tonumber(sid)
+            table.insert(out, { id = id, name = p.sections[id], keys = {} })
+        else
+            table.insert(out[#out].keys, key)
+        end
+    end
+    return out
+end
+
+-- the group an entry is in: id, name (nil: none)
+function ns.PocketSectionOf(p, key)
+    if not (p and p.sections and next(p.sections)) then return nil end
+    for _, s in ipairs(ns.PocketSections(p)) do
+        for _, k in ipairs(s.keys) do
+            if k == key then return s.id, s.name end
+        end
+    end
 end
 
 local function Positions(p)
@@ -641,6 +679,64 @@ local function Append(p, key)
     for _, k in ipairs(p.order or {}) do if k == key then return end end
     p.order = p.order or {}
     table.insert(p.order, key)
+    if p.addTo ~= nil and ns.PocketPutIn then ns.PocketPutIn(p, key, p.addTo or nil) end
+end
+
+-- an entry to the end of a group (id nil: the part before the first group)
+function ns.PocketPutIn(p, key, id)
+    ns.PocketEntries(p)
+    local order = p.order
+    for i, k in ipairs(order) do
+        if k == key then table.remove(order, i) break end
+    end
+    local at, marker = #order + 1, nil
+    if id then
+        for i, k in ipairs(order) do
+            if k == "s:" .. id then marker = i break end
+        end
+        if not marker then table.insert(order, key) return end
+    end
+    for i = (marker or 0) + 1, #order do
+        if order[i]:find("^s:") then at = i break end
+    end
+    table.insert(order, at, key)
+end
+
+function ns.PocketToSection(p, key, id)
+    ns.PocketPutIn(p, key, id)
+    version = version + 1
+    ns.Fire("rulesChanged")
+end
+
+function ns.PocketAddSection(p, name)
+    if not (p and name and name ~= "") then return nil end
+    ns.PocketEntries(p)
+    p.sections = p.sections or {}
+    local id = (p.nextSection or 0) + 1
+    p.nextSection = id
+    p.sections[id] = name
+    table.insert(p.order, "s:" .. id)
+    version = version + 1
+    ns.Fire("rulesChanged")
+    return id
+end
+
+function ns.PocketRenameSection(p, id, name)
+    if not (p and p.sections and p.sections[id] and name and name ~= "") then return end
+    p.sections[id] = name
+    version = version + 1
+    ns.Fire("rulesChanged")
+end
+
+-- a group goes, its entries stay on the list (in the group before it)
+function ns.PocketRemoveSection(p, id)
+    if not (p and p.sections and p.sections[id]) then return end
+    p.sections[id] = nil
+    for i, k in ipairs(p.order or {}) do
+        if k == "s:" .. id then table.remove(p.order, i) break end
+    end
+    version = version + 1
+    ns.Fire("rulesChanged")
 end
 
 -- a new pocket: a Pouch lives in no loadout until you tick one, the put-away kinds in all
@@ -834,7 +930,8 @@ function ns.PocketSetFit(p, key, fit)
     if not (filter and OnList(p, key)) then return nil end
     local new = filter.node.key .. (fit and ("@" .. fit) or "")
     if new == old or not ns.Filter(new) then return nil end
-    local order = ns.PocketEntries(p)
+    ns.PocketEntries(p)
+    local order = p.order
     local stacks = p.amounts and p.amounts[old]
     local there = OnList(p, "g:" .. new)
     p.groups[old] = nil
@@ -925,10 +1022,13 @@ end
 -- (the order) an entry one place up (-1) or down (+1) on its list; a list one place up or down among the
 -- lists of its kind. Both return whether anything moved
 function ns.MovePocketEntry(p, key, delta)
-    local order = ns.PocketEntries(p)
+    ns.PocketEntries(p)
+    local order = p.order
     for i, k in ipairs(order) do
         if k == key then
+            -- (a group's marker is no entry: it stays where it is, the entry steps over it)
             local to = i + delta
+            while order[to] and order[to]:find("^s:") do to = to + delta end
             if to < 1 or to > #order then return false end
             order[i], order[to] = order[to], order[i]
             Changed()
@@ -940,7 +1040,8 @@ end
 
 -- (drag and drop within a list) the entry takes the place of the one it is dropped on
 function ns.PocketReorder(p, key, targetKey)
-    local order = ns.PocketEntries(p)
+    ns.PocketEntries(p)
+    local order = p.order
     local from, to
     for i, k in ipairs(order) do
         if k == key then from = i end

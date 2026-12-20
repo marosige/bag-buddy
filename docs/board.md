@@ -43,6 +43,8 @@ build the filter logic from there": nothing built in that the player cannot see 
 - Quest items whose quest is done are on the Sell list: marked to throw away, until you move one, or all, to the Bank list.
 - Bank Buddy's home: the Packing tab on top, its header made like an open list's heading, the pictures under it with no
   backing; the kinds' tabs and flags under it after a gap. Not verified in game.
+- Groups (named lines) in the Bank and Sell lists, a drop line between slots instead of a lit slot, the fit badges in the
+  menus, "Quantity" for how many. Not verified in game.
 - The header of a tab has no picture any more (the tab beside it has it): its name, one line, its colour at the edge.
 - The back of the bags, from the back: junk to a vendor, junk for the auction house, what is sent, the bank.
 - Open: when going to the bank without a sell run, where do vendor items go (owner's note unclear).

@@ -333,6 +333,50 @@ local function Aim(h)
     if h then h.glow:Show() end
 end
 
+-- Where a dragged slot would land in its list (owner, 2026-12-20: the slot it takes the place of was lit, but in the game a
+-- lit slot means a swap): a line between two slots, upright for an item, flat for a category. The slots do not light while
+-- one is dragged.
+local mark
+local function Mark(drag)
+    local target
+    if drag and drag.content and drag.row and drag.panel and drag.panel.rows then
+        for _, other in ipairs(drag.panel.rows.frames) do
+            if other ~= drag.row and other:IsVisible() and other.pocket == drag.from and other.content and other:IsMouseOver() then
+                target = other
+                break
+            end
+        end
+    end
+    if drag and drag.panel and drag.panel.rows then
+        for _, cell in ipairs(drag.panel.rows.frames) do
+            local light = cell.GetHighlightTexture and cell:GetHighlightTexture()
+            if light then light:SetAlpha(0) end
+        end
+    end
+    if not target then
+        if mark then mark:Hide() end
+        return
+    end
+    if not mark then
+        mark = CreateFrame("Frame", nil, target:GetParent())
+        mark.tex = mark:CreateTexture(nil, "OVERLAY")
+        mark.tex:SetAllPoints()
+        mark.tex:SetColorTexture(1, 0.85, 0.35, 1)
+    end
+    mark:SetParent(target:GetParent())
+    mark:SetFrameLevel((tonumber((target:GetFrameLevel())) or 1) + 6)
+    local forward = ns.PocketPlace(drag.from, drag.content.key) < ns.PocketPlace(drag.from, target.content.key)
+    mark:ClearAllPoints()
+    if drag.content.group then
+        mark:SetSize(CELL, 3)
+        mark:SetPoint("CENTER", target, forward and "BOTTOM" or "TOP", 0, forward and -GAP / 2 or GAP / 2)
+    else
+        mark:SetSize(3, CELL)
+        mark:SetPoint("CENTER", target, forward and "RIGHT" or "LEFT", forward and 2 or -2, 0)
+    end
+    mark:Show()
+end
+
 local function Ghost()
     if ghost then return ghost end
     ghost = CreateFrame("Frame", nil, UIParent)
@@ -348,7 +392,10 @@ local function Ghost()
         local scale = UIParent:GetEffectiveScale()
         self:ClearAllPoints()
         self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale + 8, y / scale - 8)
-        if dragging then Aim(Target(dragging.panel)) end
+        if dragging then
+            Aim(Target(dragging.panel))
+            Mark(dragging)
+        end
     end)
     ghost:Hide()
     return ghost
@@ -356,6 +403,12 @@ end
 
 -- "my level" -> "My level"
 local function Capital(text) return text:sub(1, 1):upper() .. text:sub(2) end
+
+-- a fit's words with its badge in front, as the slots show it (owner, 2026-12-20: so the signs are learnt where you choose)
+local function Signed(fit)
+    local text = Capital(fit.label)
+    return fit.icon and ("|T" .. fit.icon .. ":16|t " .. text) or text
+end
 
 local function MenuTip(button, title, about)
     if not (button and button.SetTooltip and about) then return end
@@ -408,7 +461,7 @@ function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after
             MenuTip(all, f.label, ns.Filter(f.key).about)
             for _, fit in ipairs(f.fits or {}) do
                 local key = f.key .. "@" .. fit.key
-                local b = parent:CreateButton(Capital(fit.label) .. (f.fit == fit.key and " |cff66dd66(this one)|r" or ""),
+                local b = parent:CreateButton(Signed(fit) .. (f.fit == fit.key and " |cff66dd66(this one)|r" or ""),
                     function() Choose(key) end)
                 MenuTip(b, f.label .. ": " .. fit.label, fit.about)
             end
@@ -473,7 +526,7 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
             local function Set(fit) Do(function() key = ns.PocketSetFit(p, key, fit) or key end) end
             root:CreateRadio("All of them", function() return Is(nil) end, function() Set(nil) end)
             for _, fit in ipairs(fits) do
-                local b = root:CreateRadio(Capital(fit.label), function() return Is(fit.key) end, function() Set(fit.key) end)
+                local b = root:CreateRadio(Signed(fit), function() return Is(fit.key) end, function() Set(fit.key) end)
                 MenuTip(b, filter.node.label .. ": " .. fit.label, fit.about)
             end
             root:CreateDivider()
@@ -481,7 +534,7 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
         if ns.PocketCanAsk(p, key) then
             local each = filter and filter.amount == "each"
             local pieces = c.itemID and ns.Facts(c.itemID).maxStack == 1
-            local many = root:CreateButton("How many: " .. HowMany(p, c))
+            local many = root:CreateButton("Quantity: " .. HowMany(p, c))
             if many then
                 many:CreateRadio("All", function() return ns.PocketAmountOf(p, key) == nil end,
                     function() Do(function() ns.PocketSetAmount(p, key, "all") end) end)
@@ -489,6 +542,22 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
                     local count = n
                     many:CreateRadio(ns.AmountWord(count, each, pieces), function() return ns.PocketAmountOf(p, key) == count end,
                         function() Do(function() ns.PocketSetAmount(p, key, count) end) end)
+                end
+            end
+        end
+        -- (owner, 2026-12-20) a list with groups: into one of them
+        if p.sections and next(p.sections) then
+            local into = root:CreateButton("Move to group")
+            if into then
+                local here = ns.PocketSectionOf(p, key)
+                into:CreateRadio("(no group)", function() return here == nil end,
+                    function() Do(function() ns.PocketToSection(p, key, nil) end) end)
+                for _, s in ipairs(ns.PocketSections(p)) do
+                    if s.id then
+                        local id = s.id
+                        into:CreateRadio(s.name, function() return here == id end,
+                            function() Do(function() ns.PocketToSection(p, key, id) end) end)
+                    end
                 end
             end
         end
@@ -563,7 +632,7 @@ function ns.PocketCategoryMenu(anchor, p, valid)
         local sub = parent:CreateButton(text or node.label)
         if not sub then return end
         Tick(sub, key, "All of them")
-        for _, fit in ipairs(fits) do Tick(sub, key .. "@" .. fit.key, Capital(fit.label)) end
+        for _, fit in ipairs(fits) do Tick(sub, key .. "@" .. fit.key, Signed(fit)) end
     end
     MenuUtil.CreateContextMenu(anchor, function(_, root)
         root:CreateTitle("Add to this list")
@@ -626,6 +695,13 @@ end
 
 local function CancelDrag()
     Aim(nil)
+    if mark then mark:Hide() end
+    if dragging and dragging.panel and dragging.panel.rows then
+        for _, cell in ipairs(dragging.panel.rows.frames) do
+            local light = cell.GetHighlightTexture and cell:GetHighlightTexture()
+            if light then light:SetAlpha(1) end
+        end
+    end
     dragging = nil
     if ghost then ghost:Hide() end
 end
@@ -810,17 +886,67 @@ local function Empty(parent)
         t:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.8)
     end
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b:SetScript("OnReceiveDrag", function() TakeCursor(b.card) end)
+    b:SetScript("OnReceiveDrag", function() b.card.pocket.addTo = b.section or false TakeCursor(b.card) end)
     b:SetScript("OnClick", function()
+        b.card.pocket.addTo = b.section or false
         if TakeCursor(b.card) then return end
         ns.PocketCategoryMenu(b, b.card.pocket, PanelRequest(b.card.panel, b.card.pocket, b.card))
     end)
-    ns.UI.Tooltip(b, { "Add to this list", "Drag an item here from your bags, or click to pick what kind of items." })
-    function b:Fill(card, first)
-        self.card = card
+    -- (owner, 2026-12-20: the tooltip and the light only on the slot with the plus; every empty slot still takes a drop)
+    b:HookScript("OnEnter", function(self)
+        if not self.first then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Add to this list")
+        GameTooltip:AddLine("Drag an item here from your bags, or click to pick what kind of items.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    function b:Fill(card, first, section)
+        self.card, self.first, self.section = card, first, section
+        local light = self:GetHighlightTexture()
+        if light then light:SetAlpha(first and 1 or 0) end
         self:SetAlpha(first and 1 or 0.55)
         self.plus:SetShown(first)
         self.plus2:SetShown(first)
+    end
+    return b
+end
+
+-- A group's name in a plain list (Bank, Sell): a quiet line over its slots; a click renames or removes it
+local SEC_H = 22
+local function SectionLabel(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(SEC_H)
+    b.text = ns.UI.Text(b, "GameFontNormal")
+    b.text:SetPoint("LEFT", 2, 0)
+    b.line = b:CreateTexture(nil, "ARTWORK")
+    b.line:SetHeight(1)
+    b.line:SetPoint("BOTTOMLEFT", 0, 1)
+    b.line:SetPoint("BOTTOMRIGHT", 0, 1)
+    b.line:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.5)
+    b.light = b:CreateTexture(nil, "HIGHLIGHT")
+    b.light:SetAllPoints()
+    b.light:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.12)
+    ns.UI.Tooltip(b, { "Group", "Click to rename it or take it away. The entries stay on the list." })
+    b:SetScript("OnClick", function(self)
+        local p, g, card = self.pocket, self.group, self.card
+        if not (p and g and MenuUtil and MenuUtil.CreateContextMenu) then return end
+        local valid = PanelRequest(card.panel, p, card)
+        MenuUtil.CreateContextMenu(self, function(_, root)
+            root:CreateTitle(g.name)
+            root:CreateButton("Rename", function()
+                ns.AskGroupName(function(name)
+                    if valid() then ns.PocketRenameSection(p, g.id, name) end
+                end)
+            end)
+            root:CreateButton("Remove the group", function()
+                if valid() then ns.PocketRemoveSection(p, g.id) end
+            end)
+        end)
+    end)
+    function b:Fill(card, p, g)
+        self.card, self.pocket, self.group = card, p, g
+        self.text:SetText(g.name)
     end
     return b
 end
@@ -888,6 +1014,19 @@ function ns.AskPocketName(kindKey, make)
     local request = { done = make }
     making = request
     if not StaticPopup_Show("BAGBUDDY_NEW_POCKET", ns.POCKET_KIND[kindKey].label:lower(), nil, request) then
+        if making == request then making = nil end
+    end
+end
+
+-- a group's name (Bank and Sell lists)
+StaticPopupDialogs["BAGBUDDY_GROUP_NAME"] = {}
+for k, v in pairs(StaticPopupDialogs["BAGBUDDY_NEW_POCKET"]) do StaticPopupDialogs["BAGBUDDY_GROUP_NAME"][k] = v end
+StaticPopupDialogs["BAGBUDDY_GROUP_NAME"].text = "Name of the group:"
+
+function ns.AskGroupName(make)
+    local request = { done = make }
+    making = request
+    if not StaticPopup_Show("BAGBUDDY_GROUP_NAME", nil, nil, request) then
         if making == request then making = nil end
     end
 end
@@ -1697,7 +1836,7 @@ Refresh = function(window)
     if window.sendBar then window.sendBar:SetShown(kind == "hoard") end
     if kind == "hoard" and window.sendBar then table.insert(frames, window.sendBar) end
 
-    local nh, nr, ne, nt = 0, 0, 0, 0
+    local nh, nr, ne, nt, nsec = 0, 0, 0, 0, 0
     local countItem = CountItems(window.characterKey or ns.CharKey())
     local cols, gap = ns.PocketColumns(ListWidth(window))
     -- One list's card with its slots on it. mirror: a Carry list shown on the Bank page (owner, 0.1.324:
@@ -1730,6 +1869,51 @@ Refresh = function(window)
             y = y + r.height
         end
         y = y + PAD
+        if plain and p.sections and next(p.sections) then
+            -- (owner, 2026-12-20) named groups in a plain list: a line with the name, the slots of the group under it,
+            -- the plus in each; the order of the list is the order of the groups
+            local byKey = {}
+            for _, c in ipairs(contents) do byKey[c.key] = c end
+            for _, g in ipairs(ns.PocketSections(p)) do
+                local mine = {}
+                for _, key in ipairs(g.keys) do if byKey[key] then table.insert(mine, byKey[key]) end end
+                if g.id or #mine > 0 then
+                    if g.id then
+                        nsec = nsec + 1
+                        local s = window.sections:Get(nsec)
+                        s:Fill(h, p, g)
+                        s:ClearAllPoints()
+                        s:SetPoint("TOPLEFT", h, "TOPLEFT", PAD, -y)
+                        s:SetPoint("TOPRIGHT", h, "TOPRIGHT", -PAD, -y)
+                        s:SetFrameLevel(level)
+                        s:Show()
+                        y = y + SEC_H + 4
+                    end
+                    local grows = ns.PocketRows(#mine, cols, 1, false)
+                    for i = 1, grows * cols do
+                        local c, cell = mine[i], nil
+                        if c then
+                            nr = nr + 1
+                            cell = window.rows:Get(nr)
+                            cell:Fill(h, p, c, c.itemID and countItem(c.itemID))
+                        else
+                            ne = ne + 1
+                            cell = window.empties:Get(ne)
+                            cell:Fill(h, i == #mine + 1, g.id)
+                        end
+                        cell:ClearAllPoints()
+                        cell:SetPoint("TOPLEFT", h, "TOPLEFT", PAD + ((i - 1) % cols) * (CELL + gap),
+                            -(y + math.floor((i - 1) / cols) * (CELL + GAP)))
+                        cell:SetFrameLevel(level)
+                        cell:Show()
+                    end
+                    y = y + grows * (CELL + GAP) + 6
+                end
+            end
+            h.height = y - GAP - 6 + PAD + UNDER
+            h:SetHeight(h.height)
+            return
+        end
         -- (Bank and Sell: two rows at least, a bag to drop things in)
         local rows = ns.PocketRows(#contents, cols, plain and 2 or 1, mirror)
         for i = 1, mirror and #contents or rows * cols do
@@ -1777,8 +1961,10 @@ Refresh = function(window)
     window.rows:HideFrom(nr + 1)
     window.empties:HideFrom(ne + 1)
     window.recips:HideFrom(nt + 1)
-    -- a new list under the last one (Bank and Sell are one list each, Send asks for a person on top)
-    local more = not k.single and kind ~= "hoard"
+    window.sections:HideFrom(nsec + 1)
+    -- a new list under the last one (Send asks for a person on top); Bank and Sell are one list each: a new group in it
+    local more = kind ~= "hoard"
+    window.newBar.text:SetText(k.single and "+  New group" or "+  New list")
     window.newBar:SetShown(more)
     if more then table.insert(frames, window.newBar) end
     ns.UI.Stack(window.content, frames)
@@ -2005,6 +2191,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
     f.rows = ns.UI.Pool(function() return Cell(f.content) end)
     f.empties = ns.UI.Pool(function() return Empty(f.content) end)
     f.recips = ns.UI.Pool(function() return Recipients(f.content) end)
+    f.sections = ns.UI.Pool(function() return SectionLabel(f.content) end)
     f.gap = CreateFrame("Frame", nil, f.content)
     f.gap.height = 30
     f.gap:SetHeight(30)
@@ -2049,10 +2236,19 @@ function ns.PocketPanel(f, narrow, tabsOn)
     new.text:SetText("+  New list")
     new:SetScript("OnClick", function(self)
         local key, kind, epoch, active = f.characterKey, f.kind, f.pocketEpoch, ns.CharKey()
-        ns.NewPocketFor(kind, self, nil, key, function()
+        local function Valid()
             return f.characterKey == key and f.kind == kind and f:IsVisible()
                 and f.pocketEpoch == epoch and ns.CharKey() == active
-        end)
+        end
+        if ns.POCKET_KIND[kind].single then
+            -- (owner, 2026-12-20) a group in the one list
+            local list = ns.PocketsOf(kind, key)[1]
+            if list and Valid() then
+                ns.AskGroupName(function(name) if Valid() then ns.PocketAddSection(list, name) end end)
+            end
+            return
+        end
+        ns.NewPocketFor(kind, self, nil, key, Valid)
     end)
     new:Hide()
     f.newBar = new

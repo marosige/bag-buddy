@@ -41,7 +41,7 @@ cannot use it. A fact that is not loaded yet matches nothing, and nothing is sol
 Checked against the client's item tables (build 1.60.1.71542): about 4,400 obtainable items, 94 of them in "Other things"
 (fishing trophies, toys, fireworks).
 
-## How many
+## Quantity
 
 On a Carry list every item and every filter of things that stack can be a number of stacks: "2 stacks of Leaded Vials".
 The best ones fill it ("of each" where every item is its own thing, like elixirs). The rest goes where another list says,
@@ -78,3 +78,15 @@ need in front, carry the best of each supply and no more, bank what you grow int
 Not on a default list, so left where they are: gear of your level and below (no addon should sell gear without a word), quest items not in your log, keys, pets, lockboxes, writs, other things. Drop them on Sell if you want them sold.
 
 A Send list made for one of your own characters starts with "What they can use".
+
+## Groups in the Bank and Sell lists
+
+Only to see your rules better: "+ New group" under the list puts a named line into it. What follows the line, up to the
+next one, is in the group; a slot's menu has "Move to group", the plus of a group adds into it, dragging a slot across
+a line changes its group. A group changes nothing in what the list does. The tooltip of an item says which group it is
+in ("On your Bank list, in the group "Crafting later": ..."). Taking a group away keeps what is in it.
+
+## The signs
+
+The round badge in a slot's corner and in the menus: green gem = yours, gold up = above you / not yet, blue down = below
+you / known, red slashed circle = not for you.

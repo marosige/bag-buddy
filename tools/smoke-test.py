@@ -932,6 +932,29 @@ def main():
     # (owner) bigger potions to the bank, mine in the bags, small ones sold
     mine = [pocket("pouch", groups=["healing@mine"]), pocket("stash", groups=["healing@above"]), pocket("trade", groups=["healing@below"])]
     assert decide(ctx(level=35, pockets=mine), heal(1), heal(30), heal(45)) == ["sell", "bags", "bank"]
+    # (owner, 2026-12-20) groups in a plain list: only to see the rules; the reason names the group
+    lua.execute("""
+        local ns = ...
+        local p = ns.NewPocket("stash", "Group test")
+        ns.PocketAdd(p, 2589, false)
+        ns.PocketAdd(p, 2592, false)
+        local id = ns.PocketAddSection(p, "Crafting later")
+        ns.PocketAdd(p, 4306, false)
+        local secs = ns.PocketSections(p)
+        assert(#secs == 2 and secs[1].id == nil and #secs[1].keys == 2 and secs[2].name == "Crafting later" and #secs[2].keys == 1,
+            "the first part has no group")
+        assert(#ns.PocketEntries(p) == 3, "a group is no entry")
+        ns.PocketToSection(p, "i:2589", id)
+        assert(select(2, ns.PocketSectionOf(p, "i:2589")) == "Crafting later" and ns.PocketSectionOf(p, "i:2592") == nil)
+        p.addTo = id
+        ns.PocketAdd(p, 2318, false)
+        p.addTo = nil
+        assert(ns.PocketSectionOf(p, "i:2318") == id, "an add goes where the plus was")
+        assert(ns.PocketReorder(p, "i:2318", "i:2592") and ns.PocketSectionOf(p, "i:2318") == nil, "a drag across the line changes group")
+        ns.PocketRemoveSection(p, id)
+        assert(#ns.PocketEntries(p) == 4 and #ns.PocketSections(p) == 1, "taking a group away keeps what is in it")
+        ns.DeletePocket(p)
+    """, ns)
     # (owner) First Aid recipes kept, the rest sold
     aidbook, potion = item(itemID=8, cls=9, sub=7), item(itemID=9, cls=9, sub=6)
     assert decide(ctx(pockets=[pocket("trade", groups=["recipe"]), pocket("stash", groups=["subclass:9:7"])]), aidbook, potion) == ["bank", "sell"]
@@ -1216,8 +1239,8 @@ def main():
         local entry = { group = "healing@mine", key = "g:healing@mine", label = "Healing potions: my level" }
         ns.PocketEntryMenu({}, c, entry)
         m = menu
-        assert(m.buttons["My level"].is() and not m.buttons["All of them"].is() and m.buttons["How many: all"], joined(m))
-        m.buttons["How many: all"].buttons["3 stacks"].click()
+        assert(m.buttons["My level"].is() and not m.buttons["All of them"].is() and m.buttons["Quantity: all"], joined(m))
+        m.buttons["Quantity: all"].buttons["3 stacks"].click()
         assert(c.amounts["healing@mine"] == 3 and not c.groups["healing@mine"])
         m.buttons["Below my level"].click()
         assert(c.amounts["healing@below"] == 3 and not c.amounts["healing@mine"] and m.buttons["Below my level"].is(),
@@ -1228,7 +1251,7 @@ def main():
         ns.PocketEntryMenu({}, c, { itemID = 3372, key = "i:3372", label = "Leaded Vial" })
         m = menu
         assert(not m.buttons["All of them"])
-        m.buttons["How many: all"].buttons["2 stacks"].click()
+        m.buttons["Quantity: all"].buttons["2 stacks"].click()
         assert(c.amounts["i:3372"] == 2 and c.items[3372], "the item stays on the list, with its number")
         m.buttons["Move to"].buttons["Choice test"].click()
         assert(not c.items[3372] and c.amounts["i:3372"] == nil and p.items[3372] and not (p.amounts and p.amounts["i:3372"]),
@@ -9166,6 +9189,7 @@ def main():
         function Menu()
             local root = { nodes = {} }
             local function Node(kind, text, selected, set)
+                if text then text = text:gsub("^|T.-|t ", "") end   -- (a fit's badge in front)
                 local n = { kind = kind, text = text, selected = selected, set = set }
                 function n:SetTooltip(fn) self.tip = fn end
                 setmetatable(n, { __index = function(_, k)
@@ -9373,7 +9397,7 @@ def main():
         food.scripts.OnClick(food)
         assert(menu and menu.anchor == food and Picked(menu) == "My level,1 stack", Picked(menu))
         assert(Texts(menu) == "title:Food: my level|radio:All of them|radio:My level|radio:Below my level|radio:Above my level"
-            .. "|divider:|button:How many: 1 stack|button:Move to|button:Take it off the list", Texts(menu))
+            .. "|divider:|button:Quantity: 1 stack|button:Move to|button:Take it off the list", Texts(menu))
         Pick(menu, "3 stacks")
         assert(supplies.amounts["food@mine"] == 3 and not supplies.groups["food@mine"])
         ns.RefreshPockets()
@@ -9436,7 +9460,7 @@ def main():
         local bankList = ns.PocketsOf("stash", alt)[1]
         ns.PocketAddGroup(bankList, "food")
         ns.RefreshPockets()
-        assert(page.kind == "stash" and not page.newBar.shown and not page.headers.frames[1].title.shown, "Bank: one plain list")
+        assert(page.kind == "stash" and page.newBar.shown and page.newBar.text.text == "+  New group" and not page.headers.frames[1].title.shown, "Bank: one plain list, a group can be added")
         local banked = CellOf(bankList, "food")
         banked.scripts.OnClick(banked)
         assert(Texts(menu) == "title:Food|radio:All of them|radio:My level|radio:Below my level|radio:Above my level|divider:"
