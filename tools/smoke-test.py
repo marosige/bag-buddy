@@ -914,8 +914,14 @@ def main():
         assert placed(cloth(), pockets=list(reversed(order[i:]))) == want[i], i
     # the words name the list and the filter
     e = heal(1)
-    placed(e, level=35, pockets=[pocket("trade", groups=["healing@below"], name="Sell")])
+    decide(ctx(level=35, pockets=[pocket("trade", groups=["healing@below"], name="Sell")]), e, heal(30))
     assert e.reason.startswith("On your Sell list: Healing potions: below my level."), e.reason
+    # (owner) the best you have is "my level" even when it is far below you, and it is never sold for being low
+    assert decide(ctx(level=35, pockets=[pocket("pouch", groups=["healing@mine"]), pocket("trade", groups=["healing@below"])]), heal(1)) == ["bags"]
+    # (owner) two slots asked for: the best fills the first, a weaker one the rest, the rest of the stacks to the bank
+    two = pocket("pouch", amounts={"healing@mine": 2})
+    got = decide(ctx(level=35, pockets=[two, pocket("trade", groups=["healing@below"])]), heal(30, count=5), heal(1, itemID=9101, count=3))
+    assert got == ["bags", "bags"], got
     e = cloth()
     placed(e, pockets=[pocket("pouch", [2589], name="Cloth")])
     assert e.reason == 'On your Carry list "Cloth".', e.reason
@@ -1028,7 +1034,7 @@ def main():
     START = [   # what, questing, dungeons, crafting
         (item(itemID=6948, cls=15), "bags", "bags", "bags"), (item(itemID=211527, cls=15), "bags", "bags", "bags"),
         (item(itemID=2901, cls=2, sub=14), "bags", "bags", "bags"), (item(itemID=279981, sub=8), "bags", "bags", "bags"),
-        (heal(30), "bags", "bags", "bank"), (heal(45), "bank", "bank", "bank"), (heal(5), "sell", "sell", "sell"),
+        (heal(30), "bags", "bags", "bank"), (heal(45), "bank", "bank", "bank"), (heal(5), "bags", "bags", "bank"),   # (alone: the best you have)
         (item(sub=5, req=25), "bags", "bags", "bank"), (item(sub=5, spell=430, req=25), "bags", "bags", "bank"),
         (item(sub=7, skill=90, prof="First Aid"), "bags", "bags", "bank"), (item(sub=2, req=25), "bank", "bags", "bank"),
         (item(itemID=5512, sub=8, price=0), "bags", "bags", "bank"), (item(sub=1, spell=6612, req=25), "stay", "stay", "stay"),

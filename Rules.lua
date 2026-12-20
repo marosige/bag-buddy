@@ -949,6 +949,19 @@ function ns.Decide(entries, ctx)
         end
         for _, e in ipairs(entries) do e.questState = e.base == "quest" and quests[e.itemID] or nil end
     end
+    -- the best supply of each kind that you own: where "my level" has nothing, it is yours (Filters.lua)
+    ctx.bestSupply = nil
+    if ns.RawSupplyFit then
+        local best = {}
+        for _, e in ipairs(entries) do
+            local family = ns.FamilyOfBase and ns.FamilyOfBase(e.base)
+            if family and family.fits == "level" and e.base ~= "weapon" and e.base ~= "armor" and ns.FilterLoaded(e.f) then
+                local fit = ns.RawSupplyFit(e, ctx)
+                if fit == "mine" or fit == "below" then best[e.base] = math.max(best[e.base] or 0, ns.SupplyRank(e)) end
+            end
+        end
+        ctx.bestSupply = best
+    end
     ns.ApplyLists(entries, ctx, ctx.Name)
     for _, e in ipairs(entries) do
         if e.base == "book" and select(2, Book()) then

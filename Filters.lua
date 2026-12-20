@@ -369,7 +369,7 @@ local function GearFit(e, ctx)
 end
 
 local FIRST_AID = 129
-local function SupplyFit(e, ctx)
+local function RawSupplyFit(e, ctx)
     local f, class, level = e.f, ClassOf(ctx), LevelOf(ctx)
     if not (class and level) then return nil end
     if NotMyClass(e, ctx) or (f.red and f.red.restricted) then return "other" end
@@ -391,6 +391,26 @@ local function SupplyFit(e, ctx)
     if need > 0 and level - need > SUPPLY_LEVELS then return "below" end
     return "mine"
 end
+
+-- how good a supply is among its kind: the First Aid skill a bandage needs, else the level it needs
+local function SupplyRank(e)
+    return e.base == "bandage" and (e.f.skillReq or 0) or (e.f.reqLevel or 0)
+end
+ns.SupplyRank = SupplyRank
+
+-- (owner, 2026-12-20: "my level" and you have only low ones: the best you have is still the one for you) the best of its kind
+-- that you own counts as yours even when it is far below you; ctx.bestSupply[kind] is read once by ns.Decide
+local function SupplyFit(e, ctx)
+    local fit = RawSupplyFit(e, ctx)
+    if fit == "below" and ctx.bestSupply then
+        local best = ctx.bestSupply[e.base]
+        if best and SupplyRank(e) >= best then return "mine" end
+    end
+    return fit
+end
+ns.RawSupplyFit = RawSupplyFit
+ns.FilterLoaded = Loaded
+function ns.FamilyOfBase(base) return FAMILY_OF[base or ""] end
 
 local RULE = {}
 

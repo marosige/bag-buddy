@@ -316,6 +316,31 @@ function ns.ApplyLists(entries, ctx, names)
                 end
             end
         end
+        -- (owner, 2026-12-20: "I want two slots of bandages: take one Heavy Silk too") slots "my level" cannot fill are filled
+        -- with the best of the same kind below your level, if only a Sell list (or none) had a say about them
+        local fk = pool.hit.key:match("^g:(.-)@mine$")
+        if fk and used < pool.want and ns.FilterMatches then
+            local more = {}
+            for _, e in ipairs(entries) do
+                local top = e.hits and e.hits[1]
+                if e.place ~= "bags" and (not top or (top.p.kind == "trade" and top.level < ITEM_LEVEL))
+                    and ns.FilterMatches(fk .. "@below", e, ctx) == true then
+                    table.insert(more, e)
+                end
+            end
+            table.sort(more, Better)
+            for _, e in ipairs(more) do
+                local count, size = e.count or 1, math.max(e.f.maxStack or 1, 1)
+                local before = kept[e.itemID] or 0
+                local extra = math.ceil((before + count) / size) - math.ceil(before / size)
+                if used + extra <= pool.want then
+                    used = used + extra
+                    kept[e.itemID] = before + count
+                    Apply(e, pool.hit, ctx, names)
+                    e.reason = e.reason .. " It asks for " .. ns.AmountWord(pool.want, pool.each, false) .. ", and nothing better fills the rest."
+                end
+            end
+        end
     end
 end
 
