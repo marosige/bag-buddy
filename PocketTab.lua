@@ -769,7 +769,7 @@ end
 
 -- (owner, 2026-12-20: "the information runs together") a slot's tooltip in parts with a blank line between: what it is and
 -- which of them (in the badge's colour), what that means, the quantity, what you have now, the hint
-local FIT_COLOR = { mine = { 0.45, 0.85, 0.5 }, above = { 1, 0.82, 0.25 }, below = { 0.55, 0.75, 1 }, other = { 1, 0.45, 0.4 } }
+local FIT_COLOR = { mine = { 1, 0.82, 0 }, above = { 1, 0.5, 0.25 }, below = { 0.25, 0.75, 0.25 }, other = { 1, 0.45, 0.4 } }   -- (the quest log's colours)
 
 local function FitLine(tip, filter)
     local fit
