@@ -1311,8 +1311,9 @@ local function Create()
         packArea:ClearAllPoints()
         -- (owner, 2026-12-20: the pack flag on top like a list's header, the pictures under it with no backing of their
         -- own, then a gap and the lists) a block of a fixed height: the kinds' tabs are placed below it
-        packArea:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -4)
-        packArea:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -4)
+        -- (owner, 2026-12-20: more air between the heading and the pictures)
+        packArea:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -22)
+        packArea:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -22)
         packArea:SetHeight(ns.PACK_BLOCK)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end

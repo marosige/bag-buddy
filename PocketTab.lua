@@ -1427,7 +1427,7 @@ local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags
 -- (owner, 2026-12-20: the Packing tab on top with its flag, the pictures under it, then the lists: the kinds' tabs start
 -- below the block (its height, the air under the flag, a title "Your lists"))
 ns.PACK_BLOCK = 172
-local TABS_FOOT = 34   -- (the kinds' tabs stand on the column's foot)
+local TABS_FOOT = 34 + 2 * (34 + 2)   -- (the kinds' tabs stand on the column's foot, two tabs' height over the money)
 -- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
 -- is decided with the lists' creation task, board) the button and its menu stay built, never shown
 local READD_VISIBLE = false
