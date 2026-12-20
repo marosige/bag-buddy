@@ -510,7 +510,7 @@ ns.DEFAULT_PACKAGES = {
     { id = "basics", name = "Always with me", live = { "quest", "raid", "craft" },
       -- The Hearthstone, the sleeping bag, your class reagents and your gathering tools.
       contents = function(class)
-          return { 6948, 211527, "classitem@mine", class == "HUNTER" and "ammo@mine" or false, "gathering@mine" }
+          return { 6948, 211527, { "classitem@mine", 1 }, class == "HUNTER" and "ammo@mine" or false, "gathering@mine" }
       end },
     { id = "supplies", name = "Supplies", live = { "quest", "raid" },
       -- Food, drink, bandages and potions of your level, a few stacks of each.
@@ -522,7 +522,7 @@ ns.DEFAULT_PACKAGES = {
       -- More potions and drink, elixirs, stones and oils, for Dungeons & Raids. In the bank while you quest.
       contents = function(class)
           return { { "healing@mine", 4 }, ns.UsesMana(class) and { "mana@mine", 4 } or { "rage@mine", 4 },
-              ns.UsesMana(class) and { "drink@mine", 2 } or false, { "buff@mine", 1 }, { "oil@mine", 1 } }
+              ns.UsesMana(class) and { "drink@mine", 2 } or false, { "buff@mine", 1 }, { "oil@mine", 1 }, { "classitem@mine", 2 } }
       end },
     { id = "quest", name = "Quest items", live = { "quest", "raid", "craft" },
       -- What the quests in your log use, and the rest of the quest items and deliveries: writs, crates, what begins a quest.
