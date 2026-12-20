@@ -99,3 +99,9 @@ A supply category shows the picture of the item a level 1 character knows (`ns.F
 healing and for potions, Minor Mana Potion, Elixir of Minor Fortitude for elixirs and flasks, Tough Jerky for food,
 Refreshing Spring Water for drink, Linen Bandage for bandages. The game's own icon of that item; the drawn one stays
 where the client has none.
+
+## Quest items
+
+"This Item Begins a Quest" is a quest item before its quest is taken (category Quest items). The default Quest items list
+holds the quests you are on first, then all quest items and deliveries (writs, crates, what begins a quest). A finished
+quest's item still goes to the Sell list (narrower), and Clean Up lists only what the lists let go.

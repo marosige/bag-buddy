@@ -839,6 +839,8 @@ local function Category(e)
     local waylaid = WAYLAID[id] or (f.crate and "fill")
     if waylaid then return "waylaid", CRATE[waylaid] end
     if kind == "writ" then return "writ", "Craft what it asks for, then hand it in." end
+    -- (owner, 2026-12-20) "This Item Begins a Quest": a quest item, before its quest is taken too
+    if f.startsQuest then return "quest", "Its tooltip says it begins a quest." end
     local note = ns.NOTES and ns.NOTES[id]
     if e.quest or class == 12 or (note and note.verdict == "junk") then return "quest" end
     if f.locked then return "lockbox", "Locked: a rogue can open it." end

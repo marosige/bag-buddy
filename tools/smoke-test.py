@@ -611,8 +611,8 @@ def main():
             c.QuestState = lambda e: quests.get(e.itemID)
         return c
     def item(itemID=1, cls=0, sub=0, quality=1, count=1, ilvl=1, req=0, loc="", spell=None, price=10, stack=1,
-             red=None, bound=False, quest=False, reagent=False, skill=None, prof=None, classes=None, slots=None, loot=None):
-        f = lua.table(itemID=itemID, name="i%d" % itemID, quality=quality, classID=cls, subClassID=sub, equipLoc=loc,
+             red=None, bound=False, quest=False, reagent=False, skill=None, prof=None, classes=None, slots=None, loot=None, startsQuest=None):
+        f = lua.table(itemID=itemID, startsQuest=startsQuest, name="i%d" % itemID, quality=quality, classID=cls, subClassID=sub, equipLoc=loc,
                       ilvl=ilvl, reqLevel=req, reqLevelKnown=True, price=price, maxStack=stack, spellID=spell, isReagent=reagent,
                       red=lua.table_from(red or {}), stats=lua.table(), skillReq=skill, skillName=prof, slots=slots,
                       classes=lua.table_from(classes) if classes else None, classesComplete=True if classes else None)
@@ -1065,14 +1065,14 @@ def main():
                               fixed=True if kind != "pouch" else None))
         return out
     mine = lists("DRUID")
-    START = [   # what, questing, dungeons, crafting
+    START = [   # what, questing, dungeons, crafting (a quest you are not on: bags too, owner 2026-12-20: the rest of the quest items are on the list)
         (item(itemID=6948, cls=15), "bags", "bags", "bags"), (item(itemID=211527, cls=15), "bags", "bags", "bags"),
         (item(itemID=2901, cls=2, sub=14), "bags", "bags", "bags"), (item(itemID=279981, sub=8), "bags", "bags", "bags"),
         (heal(30), "bags", "bags", "bank"), (heal(45), "bank", "bank", "bank"), (heal(5), "bags", "bags", "bank"),   # (alone: the best you have)
         (item(sub=5, req=25), "bags", "bags", "bank"), (item(sub=5, spell=430, req=25), "bags", "bags", "bank"),
         (item(sub=7, skill=90, prof="First Aid"), "bags", "bags", "bank"), (item(sub=2, req=25), "bank", "bags", "bank"),
         (item(itemID=5512, sub=8, price=0), "bags", "bags", "bank"), (item(sub=1, spell=6612, req=25), "stay", "stay", "stay"),
-        (q(50), "bags", "bags", "bags"), (q(51), "stay", "stay", "stay"), (q(52), "sell", "sell", "sell"),
+        (q(50), "bags", "bags", "bags"), (q(51), "bags", "bags", "bags"), (q(52), "sell", "sell", "sell"),
         (item(itemID=6218, cls=7, sub=11), "stay", "stay", "stay"), (cloth(), "bank", "bank", "bags"),
         (item(cls=7, sub=12), "sell", "sell", "sell"), (item(cls=15, quality=0), "sell", "sell", "sell"),
         (gear(2, 25), "stay", "stay", "stay"), (gear(2, 40), "bank", "bank", "bank"), (gear(2, 5), "stay", "stay", "stay"),
@@ -1081,6 +1081,7 @@ def main():
         (item(itemID=17056, cls=15), "sell", "sell", "sell"), (item(itemID=17034, cls=15), "bags", "bags", "bags"),
         (item(cls=4, sub=1, quality=3, classes=["MAGE"]), "sell", "sell", "sell"), (item(cls=13), "stay", "stay", "stay"),
         (item(itemID=248707, sub=8), "bank", "bank", "bank"),
+        (item(itemID=70001, cls=15, startsQuest=True), "bags", "bags", "bags"), (item(itemID=264011, cls=15), "bags", "bags", "bags"),
     ]
     for e, *want in START:
         got = [decide(ctx(level=35, profs=["First Aid", "Mining", "Cooking"], pockets=mine, quests=states, mode=m), e)[0] for m in every]
@@ -1785,7 +1786,7 @@ def main():
     # (owner, 2026-12-19: the default lists decide: Basics, Supplies, then Camping)
     assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick",
                         "Tough Jerky", "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion",
-                        "Mana Potion", "Basic Campfire Kit", "Kodo Skin Scroll", "Swiftness Potion"] and got[11] is None, got
+                        "Mana Potion", "Kodo Skin Scroll", "Basic Campfire Kit", "Swiftness Potion"] and got[11] is None, got
     # (owner, 2026-12-20: weapons not for you are on the default Sell list: the druid's sword goes to the back with it)
     assert got[-4:] == ["Linen Cloth", "Sword", "Minor Healing Potion", "Cracked Bill"], got
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
@@ -4191,6 +4192,13 @@ def main():
     """)
     victim = 7001
     found = lambda: [e for e in ns.FindUnneeded().values() if e.itemID == victim]
+    # (owner, 2026-12-20) the default Quest items list holds every quest item that is not done: Clean Up lists only what
+    # the lists let go; the checks below run without that list
+    ns.MarkDirty()
+    assert not found(), "the Quest items list holds it"
+    for p in ns.Pockets().values():
+        if p.default == "quest" and p.groups["parent:quest"]:
+            ns.PocketRemoveGroup(p, "parent:quest")
     assert found() and found()[0].confidence == "medium", "a class 12 item with no known quest is listed"
     ns.NOTES[victim] = lua.table(verdict="junk", note="Worthless: test")
     assert found()[0].confidence == "high" and "Worthless" in found()[0].reason
@@ -4201,6 +4209,7 @@ def main():
     assert not found(), "kept by you: not listed"
     ns.PocketRemoveItem(ns.OtherPocket("pouch"), victim)
     assert found(), "automatic again: listed"
+
     # (owner, MVP list) a sealed Waylaid Crate is a quest item, never a leftover to throw away
     lua.execute("""
         ITEMS[248765] = { name = "Sealed Apprentice Crate", class = 12, sub = 0, quality = 1, stack = 1 }

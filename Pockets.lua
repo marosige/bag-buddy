@@ -491,7 +491,8 @@ ns.DEFAULT_PACKAGES = {
               ns.UsesMana(class) and { "drink@mine", 2 } or false, { "buff@mine", 1 }, { "oil@mine", 1 } }
       end },
     { id = "quest", category = "Basics", name = "Quest items", live = { "quest", "raid", "craft" },
-      about = "What the quests in your log use.", contents = function() return { "quest@active" } end },
+      about = "What the quests in your log use, and the rest of the quest items and deliveries: writs, crates, what begins a quest.",
+      contents = function() return { "quest@active", "parent:quest" } end },
     { id = "camping", category = "Basics", name = "Camping", live = { "quest", "raid", "craft" },
       about = "Campfires and what you set up around them. The sleeping bag is always with you.",
       contents = function() return { "camping" } end },
