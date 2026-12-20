@@ -1328,8 +1328,11 @@ local function Create()
         end
         packArea.divider:ClearAllPoints()
         -- (owner, 2026-12-20: a dot and some air at both ends)
-        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 10, -6)
-        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", -16, -6)
+        -- (the offsets are in the picture's own scale: 6 px of air each side, whatever the scale is)
+        local k = packArea.divider:GetScale() or 1
+        if k <= 0 then k = 1 end
+        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 6 / k, -6 / k)
+        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", -6 / k, -6 / k)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end
     end
