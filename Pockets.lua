@@ -519,14 +519,14 @@ ns.DEFAULT_SINGLES = {
         -- (owner, 2026-12-20: groups like the Sell list)
         return { "#Supplies for later", "parent:potions@above", "parent:food@above", "parent:aid@above",
             "#Gear for later", "parent:gear@above", "#Recipes for later", "recipe@later",
-            "#Books and crates", "book", "waylaid@fill" }
+            "#Books and crates", "book", "waylaid@fill", "#Other" }
     end,
     trade = function(class)
         -- (owner, 2026-12-20: "groups by category, easier to see through")
         return { "#Junk and finished quests", "junk", "quest@old", "#Food and drink", "parent:food@below", not ns.UsesMana(class) and "drink" or false,
             "#Potions", "parent:potions@below", "parent:potions@other", "#Bandages and cures", "parent:aid@below",
             "#Recipes", "recipe@known", "recipe@other",
-            "#Gear and the rest", "parent:gear@other", "parent:class@other", "container@mine", "container@below", "container@other", "parent:mats@other" }
+            "#Gear and the rest", "parent:gear@other", "parent:class@other", "container@mine", "container@below", "container@other", "parent:mats@other", "#Other" }
     end,
 }
 

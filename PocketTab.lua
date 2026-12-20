@@ -108,26 +108,68 @@ local function PanelRequest(panel, p, anchor)
     end
 end
 
--- One list: a card with a title line; its slots lie on it (Cell, Empty). Bank and Sell are one list each
+-- (owner, 2026-12-20: a Carry list and a Bank / Sell group are the same thing: a line with a fold arrow, a name, a gear, a
+-- thin line under it and the kind's colour at its left; Carry adds the loadouts) the one look of a head line
+local HEAD_FONT = _G.GameFontNormalMed2 and "GameFontNormalMed2" or "GameFontNormal"
+local function HeadLook(f)
+    local trim = ns.FLAG_TRIM
+    f.tint = f:CreateTexture(nil, "BACKGROUND")
+    f.tint:SetAllPoints()
+    f.tint:SetColorTexture(trim[1], trim[2], trim[3], 0.07)
+    f.accent = f:CreateTexture(nil, "ARTWORK")
+    f.accent:SetWidth(3)
+    f.accent:SetPoint("TOPLEFT", 0, -2)
+    f.accent:SetPoint("BOTTOMLEFT", 0, 3)
+    f.accent:SetColorTexture(trim[1], trim[2], trim[3], 1)
+    f.line = f:CreateTexture(nil, "ARTWORK")
+    f.line:SetHeight(1)
+    f.line:SetPoint("BOTTOMLEFT", 0, 1)
+    f.line:SetPoint("BOTTOMRIGHT", 0, 1)
+    f.line:SetColorTexture(trim[1], trim[2], trim[3], 0.55)
+    f.light = f:CreateTexture(nil, "HIGHLIGHT")
+    f.light:SetAllPoints()
+    f.light:SetColorTexture(trim[1], trim[2], trim[3], 0.13)
+    f.fold = f:CreateTexture(nil, "ARTWORK")
+    f.fold:SetSize(14, 14)
+    f.fold:SetPoint("LEFT", 10, 0)
+    f.name = ns.UI.Text(f, HEAD_FONT)
+    f.name:SetPoint("LEFT", f.fold, "RIGHT", 6, 0)
+    f.count = ns.UI.Text(f, "GameFontDisableSmall")
+    f.menu = CreateFrame("Button", nil, f)
+    f.menu:SetSize(16, 16)
+    f.menu:SetPoint("RIGHT", -8, 0)
+    f.menu.tex = f.menu:CreateTexture(nil, "ARTWORK")
+    f.menu.tex:SetAllPoints()
+    if not ns.SetAtlas(f.menu.tex, "questlog-icon-setting") then
+        f.menu.tex:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+    end
+    f.menu.tex:SetAlpha(0.6)
+    f.menu:SetScript("OnEnter", function(self) self.tex:SetAlpha(1) end)
+    f.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
+    -- kind: its colour at the left edge and in the tint; collapsed: the plus; count: how many it holds when folded
+    function f:Look(kind, collapsed, count)
+        local c = (ns.POCKET_KIND[kind] or {}).color or trim
+        self.accent:SetColorTexture(c[1], c[2], c[3], 1)
+        self.tint:SetColorTexture(c[1], c[2], c[3], 0.08)
+        if not ns.SetAtlas(self.fold, collapsed and "QuestLog-icon-expand" or "QuestLog-icon-shrink") then
+            self.fold:SetTexture(collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+        end
+        self.count:SetText(collapsed and tostring(count or 0) or "")
+    end
+end
+
+-- One list: a title line; its slots lie under it (Cell, Empty). Bank and Sell are one list each
 -- and have no title line.
 local function Header(parent)
     local h = CreateFrame("Button", nil, parent)
     h.height = HEAD
     h:SetHeight(h.height)
     local trim, dark, body = ns.FLAG_TRIM, ns.FLAG_TRIM_DARK, ns.FLAG_BODY
-    -- the card: a dark plate with a thin bronze edge
+    -- (the card has no plate or edge of its own now: the head line carries the look)
     h.card = h:CreateTexture(nil, "BACKGROUND")
     h.card:SetPoint("TOPLEFT", 0, 0)
     h.card:SetPoint("BOTTOMRIGHT", 0, UNDER)
-    h.card:SetColorTexture(0, 0, 0, 0.45)
-    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-        { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-        local line = h:CreateTexture(nil, "BORDER")
-        line:SetPoint(side[1], h.card, side[1])
-        line:SetPoint(side[2], h.card, side[2])
-        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
-        line:SetColorTexture(dark[1], dark[2], dark[3], 0.9)
-    end
+    h.card:SetColorTexture(0, 0, 0, 0)
     -- a drop is welcome here: the whole card warms
     h.glow = h:CreateTexture(nil, "BACKGROUND", nil, 2)
     h.glow:SetAllPoints(h.card)
@@ -139,21 +181,11 @@ local function Header(parent)
     -- the title line: a click folds the list, a drag moves it among the lists, a right click is its menu
     local t = CreateFrame("Button", nil, h)
     h.title = t
-    t:SetPoint("TOPLEFT", h, "TOPLEFT", 1, -1)
-    t:SetPoint("TOPRIGHT", h, "TOPRIGHT", -1, -1)
-    t:SetHeight(HEAD - 1)
-    t.band = t:CreateTexture(nil, "BACKGROUND")
-    t.band:SetAllPoints()
-    t.band:SetColorTexture(body[1] * 1.7, body[2] * 1.7, body[3] * 1.7, 0.95)
-    t.hover = t:CreateTexture(nil, "HIGHLIGHT")
-    t.hover:SetAllPoints()
-    t.hover:SetColorTexture(trim[1], trim[2], trim[3], 0.12)
-    h.fold = t:CreateTexture(nil, "ARTWORK")
-    h.fold:SetSize(14, 14)
-    h.fold:SetPoint("LEFT", 8, 0)
-    h.name = ns.UI.Text(t, "GameFontNormal")
-    h.name:SetPoint("LEFT", h.fold, "RIGHT", 6, 0)
-    h.count = ns.UI.Text(t, "GameFontDisableSmall")
+    t:SetPoint("TOPLEFT", h, "TOPLEFT", PAD, 0)
+    t:SetPoint("TOPRIGHT", h, "TOPRIGHT", -PAD, 0)
+    t:SetHeight(HEAD)
+    HeadLook(t)
+    h.fold, h.name, h.count, h.menu = t.fold, t.name, t.count, t.menu
     if t.RegisterForClicks then t:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     t:RegisterForDrag("LeftButton")
     t:SetScript("OnClick", function(_, button)
@@ -177,19 +209,8 @@ local function Header(parent)
     end)
 
     -- its menu: rename, move, delete
-    h.menu = CreateFrame("Button", nil, t)
-    h.menu:SetSize(16, 16)
-    h.menu:SetPoint("RIGHT", -8, 0)
-    h.menu.tex = h.menu:CreateTexture(nil, "ARTWORK")
-    h.menu.tex:SetAllPoints()
-    if not ns.SetAtlas(h.menu.tex, "questlog-icon-setting") then
-        h.menu.tex:SetTexture("Interface\\Buttons\\UI-OptionsButton")
-    end
-    h.menu.tex:SetAlpha(0.6)
-    h.menu:SetScript("OnEnter", function(self) self.tex:SetAlpha(1) end)
-    h.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
     h.menu:SetScript("OnClick", function() CardMenu(h) end)
-    ns.UI.Tooltip(h.menu, { "Rename, move or delete the list" })
+    ns.UI.Tooltip(h.menu, function(tip) tip:SetText((h.pocket and h.pocket.kind == "pouch") and "Rename, move or delete the group" or "Rename, move or delete the list") end)
     function h:Rename()
         local p = self.pocket
         if not p or p.fixed then return end
@@ -243,13 +264,10 @@ local function Header(parent)
         self.glow:Hide()
         self.title:SetShown(not plain)
         if plain then return end
-        if not ns.SetAtlas(self.fold, p.collapsed and "QuestLog-icon-expand" or "QuestLog-icon-shrink") then
-            self.fold:SetTexture(p.collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
-        end
+        self.title:Look(p.kind, p.collapsed, count)
         local own = not p.fixed and not mirror
         self.menu:SetShown(own)
         self.name:SetText(p.name)
-        self.count:SetText(p.collapsed and tostring(count) or "")
         local always = ns.PocketAlways(p)
         local right = always and self.menu or self.loadouts[1]
         self.count:ClearAllPoints()
@@ -547,37 +565,49 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
             move = move or root:CreateButton("Move to")
             return move
         end
-        if p.sections and next(p.sections) and Move() then
-            move:CreateTitle("Group in this list")
-            local here = ns.PocketSectionOf(p, key)
-            move:CreateRadio("(no group)", function() return here == nil end,
-                function() Do(function() ns.PocketToSection(p, key, nil) end) end)
-            for _, s in ipairs(ns.PocketSections(p)) do
-                if s.id then
-                    local id = s.id
-                    move:CreateRadio(s.name, function() return here == id end,
-                        function() Do(function() ns.PocketToSection(p, key, id) end) end)
-                end
-            end
-        end
         -- (owner: "then move it out of Sell"; 2026-12-20: a section per kind in its colour, its lists, and a new one) any
         -- other list, of any kind
         local content = { itemID = c.itemID, group = c.group and key:sub(3) }
         local first = true
+        local entryKey = c.group and ("g:" .. key:sub(3)) or ("i:" .. tostring(c.itemID))
         for _, k in ipairs(ns.POCKET_KINDS) do
             if not (filter and filter.node.sendOnly and k.key ~= "hoard") and Move() then
-                if first and not (p.sections and next(p.sections)) then first = false end
-                if not first or (p.sections and next(p.sections)) then move:CreateDivider() end
+                if not first then move:CreateDivider() end
                 first = false
                 move:CreateTitle(ns.PocketKindText(k.key, k.label))
-                for _, q in ipairs(ns.PocketsOf(k.key, owner)) do
-                    if q ~= p then
-                        local to = q
-                        move:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. to.name, function()
+                local one = k.single and ns.PocketsOf(k.key, owner)[1]
+                local groups = {}
+                if one and one.sections and next(one.sections) then
+                    for _, g in ipairs(ns.PocketSections(one)) do if g.id then table.insert(groups, g) end end
+                end
+                if #groups > 0 then
+                    -- (owner, 2026-12-20: the groups of Bank and Sell under their own name, no "no group": what has none lies in Other)
+                    local here = one == p and ns.PocketSectionOf(p, key) or nil
+                    for _, g in ipairs(groups) do
+                        local id = g.id
+                        local function Go()
                             Do(function()
-                                if ns.PocketExists(to, owner) then ns.PocketMove(p, to, content, c.group ~= nil) end
+                                if not ns.PocketExists(one, owner) then return end
+                                if one ~= p then ns.PocketMove(p, one, content, c.group ~= nil) end
+                                ns.PocketToSection(one, entryKey, id)
                             end)
-                        end)
+                        end
+                        if one == p then
+                            move:CreateRadio(g.name, function() return here == id end, Go)
+                        else
+                            move:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. g.name, Go)
+                        end
+                    end
+                else
+                    for _, q in ipairs(ns.PocketsOf(k.key, owner)) do
+                        if q ~= p then
+                            local to = q
+                            move:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. to.name, function()
+                                Do(function()
+                                    if ns.PocketExists(to, owner) then ns.PocketMove(p, to, content, c.group ~= nil) end
+                                end)
+                            end)
+                        end
                     end
                 end
                 if k.single then
@@ -596,7 +626,7 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
                         end)
                     end
                 else
-                    move:CreateButton(ns.PocketKindText(k.key, "+  New list"), function()
+                    move:CreateButton(ns.PocketKindText(k.key, k.key == "pouch" and "+  New group" or "+  New list"), function()
                         Do(function()
                             ns.NewPocketFor(k.key, anchor, function(newList)
                                 if newList and ns.PocketExists(p, owner) then ns.PocketMove(p, newList, content, c.group ~= nil) end
@@ -974,23 +1004,19 @@ local function Empty(parent)
     return b
 end
 
--- A group's name in a plain list (Bank, Sell): a quiet line over its slots; a click renames or removes it
-local SEC_H = 22
+-- A group's head line in a plain list (Bank, Sell): the same look as a Carry list's (HeadLook): a click folds it, the gear
+-- or a right click renames or removes it. The entries stay on the list.
+local SEC_H = HEAD
 local function SectionLabel(parent)
     local b = CreateFrame("Button", nil, parent)
     b:SetHeight(SEC_H)
-    b.text = ns.UI.Text(b, "GameFontNormal")
-    b.text:SetPoint("LEFT", 2, 0)
-    b.line = b:CreateTexture(nil, "ARTWORK")
-    b.line:SetHeight(1)
-    b.line:SetPoint("BOTTOMLEFT", 0, 1)
-    b.line:SetPoint("BOTTOMRIGHT", 0, 1)
-    b.line:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.5)
-    b.light = b:CreateTexture(nil, "HIGHLIGHT")
-    b.light:SetAllPoints()
-    b.light:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.12)
-    ns.UI.Tooltip(b, { "Group", "Click to rename it or take it away. The entries stay on the list." })
-    b:SetScript("OnClick", function(self)
+    HeadLook(b)
+    b.text = b.name
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    b.count:SetPoint("RIGHT", b.menu, "LEFT", -10, 0)
+    b.name:SetPoint("RIGHT", b.count, "LEFT", -6, 0)
+    ns.UI.Tooltip(b, { "Group", "Click to fold it. Right click: rename it or take it away. The entries stay on the list." })
+    local function Menu(self)
         local p, g, card = self.pocket, self.group, self.card
         if not (p and g and MenuUtil and MenuUtil.CreateContextMenu) then return end
         local valid = PanelRequest(card.panel, p, card)
@@ -1005,10 +1031,21 @@ local function SectionLabel(parent)
                 if valid() then ns.PocketRemoveSection(p, g.id) end
             end)
         end)
+    end
+    b:SetScript("OnClick", function(self, button)
+        local p, g = self.pocket, self.group
+        if not (p and g) then return end
+        if button == "RightButton" then Menu(self) return end
+        p.foldedGroups = p.foldedGroups or {}
+        p.foldedGroups[g.id] = not p.foldedGroups[g.id] or nil
+        ns.RefreshPockets()
     end)
-    function b:Fill(card, p, g)
+    b.menu:SetScript("OnClick", function() Menu(b) end)
+    ns.UI.Tooltip(b.menu, { "Rename the group or take it away" })
+    function b:Fill(card, p, g, count)
         self.card, self.pocket, self.group = card, p, g
-        self.text:SetText(g.name)
+        self.name:SetText(g.name)
+        self:Look(p.kind, p.foldedGroups and p.foldedGroups[g.id], count)
     end
     return b
 end
@@ -1473,7 +1510,7 @@ function ns.PocketMenu(owner, itemID, key, valid, link, continuedValid)
         end
         root:CreateDivider()
         for _, k in ipairs(ns.POCKET_KINDS) do
-            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. " list", function()
+            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. (k.key == "pouch" and " group" or " list"), function()
                 C_Timer.After(0, function()
                     if valid and not valid() then return end
                     ns.NewPocketFor(k.key, owner, function(p)
@@ -1941,18 +1978,20 @@ Refresh = function(window)
                 local mine = {}
                 for _, key in ipairs(g.keys) do if byKey[key] then table.insert(mine, byKey[key]) end end
                 if g.id or #mine > 0 then
+                    local folded = g.id and p.foldedGroups and p.foldedGroups[g.id]
                     if g.id then
                         nsec = nsec + 1
                         local s = window.sections:Get(nsec)
-                        s:Fill(h, p, g)
+                        s:Fill(h, p, g, #mine)
                         s:ClearAllPoints()
                         s:SetPoint("TOPLEFT", h, "TOPLEFT", PAD, -y)
                         s:SetPoint("TOPRIGHT", h, "TOPRIGHT", -PAD, -y)
                         s:SetFrameLevel(level)
                         s:Show()
-                        y = y + SEC_H + 4
+                        y = y + SEC_H + 8
                     end
-                    local grows = ns.PocketRows(#mine, cols, 1, false)
+                    if folded then mine = {} end
+                    local grows = folded and 0 or ns.PocketRows(#mine, cols, 1, false)
                     for i = 1, grows * cols do
                         local c, cell = mine[i], nil
                         if c then
@@ -2003,7 +2042,7 @@ Refresh = function(window)
     -- a new list under the last one (Send asks for a person on top); Bank and Sell are one list each: a new group in it,
     -- right under it and over "Also banked by" (owner, 2026-12-20)
     local more = kind ~= "hoard"
-    window.newBar.text:SetText(k.single and "+  New group" or "+  New list")
+    window.newBar.text:SetText((k.single or kind == "pouch") and "+  New group" or "+  New list")
     window.newBar:SetShown(more)
     if more and k.single then table.insert(frames, window.newBar) end
     -- (owner, 0.1.324) the Carry lists that bank something somewhere: only those with an unlit
