@@ -195,14 +195,12 @@ local function Apply(e, hit, ctx, names)
     -- (owner, 2026-12-20: "the tooltip is too long, only the list's picture") the tooltip's line: the picture of the list's
     -- kind, then the filter (or the item), the list's name when it has one of its own, the group
     do
-        local parts = {}
+        -- (owner, 2026-12-20: "only the reason, not the list") one line: the picture of the list's kind and the filter
         local filter = hit.key:find("^g:") and ns.Filter(hit.key:sub(3))
-        table.insert(parts, filter and filter.label or (e.f and e.f.name) or "this item")
-        if p.name ~= ns.POCKET_KIND[p.kind].label then table.insert(parts, "list " .. Quote(p)) end
-        if group then table.insert(parts, 'group "' .. group .. '"') end
         local icon = ns.PocketIcon and ns.PocketIcon(p.kind)
         e.listOn = on
-        e.listLine = (icon and ("|T" .. icon .. ":16|t ") or "") .. table.concat(parts, "  ·  ")
+        e.listLine = (icon and ("|T" .. icon .. ":16|t ") or "") .. (filter and filter.label or (e.f and e.f.name) or "this item")
+
     end
     e.yours = true
     if p.kind == "pouch" and hit.live then

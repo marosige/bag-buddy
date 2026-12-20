@@ -1855,9 +1855,11 @@ function ns.ReasonLines(reason)
 end
 
 -- "Bag Buddy: what to do", then the reasons under it, one bullet each (owner: always, even one)
-local function AddVerdict(tooltip, what, reason)
+local function AddVerdict(tooltip, what, reason, head)
     local from = (tonumber((tooltip:NumLines())) or 0) + 1
     tooltip:AddLine("|cff66ccffBag Buddy:|r " .. what, 1, 1, 1, true)
+    -- (the list as its picture and the filter, no bullet; its name and group small under it)
+    if head then tooltip:AddLine(head, 1, 1, 1, true) end
     for _, line in ipairs(ns.ReasonLines(reason)) do tooltip:AddLine("  \226\128\162 " .. line, 1, 1, 1, true) end
     EvenFont(tooltip, from)
 end
@@ -1890,11 +1892,11 @@ local function OnItemTooltip(tooltip, data)
             local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
                 or e.place == "send" and ("Send to " .. (e.sendName or "?"))
                 or ns.PLACE_TEXT[e.place]
-            local reason = e.reason
+            local reason, head = e.reason, nil
             if e.listOn and e.listLine and reason:sub(1, #e.listOn) == e.listOn then
-                reason = e.listLine .. "." .. reason:sub(#e.listOn + 1)   -- (the list as its picture and the filter)
+                reason, head = reason:sub(#e.listOn + 1), e.listLine
             end
-            AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", reason)
+            AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", reason, head)
         end
     end
 end
