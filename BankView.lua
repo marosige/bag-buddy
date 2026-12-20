@@ -514,10 +514,8 @@ function Fill()
     ns.UI.FitScreen(window, window.originalScale, 80)
     -- (after the scale: the point is in the window's own units)
     if not window.moving then
-        if not (ns.SetBankPoint and ns.SetBankPoint(window)) and window.bankPointSet then
-            window:ClearAllPoints()
-            window:SetPoint("CENTER", -20, 0)
-        end
+        -- (owner, 2026-12-20: Shift-B opened it in the middle; it opens where the game puts the bank at a banker, on the left)
+        if ns.SetBankPoint then ns.SetBankPoint(window, true) end
         window.bankPointSet = ns.db.bankPoint ~= nil
     end
 
@@ -951,8 +949,7 @@ end
 -- (Settings > Windows: Reset) back in the middle of the screen
 function ns.ResetBankViewPosition()
     if not window then return end
-    window:ClearAllPoints()
-    window:SetPoint("CENTER", -20, 0)
+    if ns.SetBankPoint then ns.SetBankPoint(window, true) end
     window.bankPointSet = false
 end
 

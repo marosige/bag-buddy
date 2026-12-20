@@ -2149,8 +2149,16 @@ function ns.PocketTabsOn(f, host)
         if f.packTab.SetFrameStrata then f.packTab:SetFrameStrata(host:GetFrameStrata()) end
         f.packTab:SetFrameLevel((tonumber((host:GetFrameLevel())) or 0) + 1)
     end
+    -- (owner, 2026-12-20: Shift-B gave a bank "fallen apart": the Packing tab kept hanging from the game's bank, which the
+    -- saved view does not use, so its block and flag floated at the top of the screen)
+    if f.packTab then
+        f.packTab:ClearAllPoints()
+        f.packTab:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, -44)
+    end
     f.tabs[1]:ClearAllPoints()
-    f.tabs[1]:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, -44)
+    f.tabs[1]:SetPoint("TOPLEFT", f.packTab or host, f.packTab and "BOTTOMLEFT" or "TOPRIGHT", 0, f.packTab and -PACK_GAP or -44)
+    f.tabsOn = host
+    if f.packTab and f.packTab.Paint then f.packTab:Paint() end
 end
 
 -- the pockets in a page (f: content and footer, as ns.UI.Page makes them); narrow: Bank Buddy's

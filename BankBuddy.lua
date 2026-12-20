@@ -890,8 +890,15 @@ function ns.BankPointOf(f)
     return { x = left * scale / parent, y = top * scale / parent }
 end
 
-function ns.SetBankPoint(f)
-    local p = ns.db.bankPoint
+-- home: for the saved view, which has no game window to ask: your place, else the place the game gave the bank when it last
+-- opened (db.bankHome), else the game's usual one for a panel on the left
+function ns.SetBankPoint(f, home)
+    local p = ns.db.bankPoint or (home and ns.db.bankHome)
+    if not p and home then
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+        return true
+    end
     if not p then return false end
     local k = (tonumber((UIParent:GetEffectiveScale())) or 1) / (tonumber((f:GetEffectiveScale())) or 1)
     f:ClearAllPoints()
@@ -1511,6 +1518,8 @@ function ns.OpenBankBuddy()
             clamped = bank:IsClampedToScreen(), clampInsets = { bank:GetClampRectInsets() } }
         active = true
         SavePoints(bank)
+        -- (the game's own place, for the saved view to open at)
+        if not ns.db.bankPoint and ns.BankPointOf then ns.db.bankHome = ns.BankPointOf(bank) or ns.db.bankHome end
         bank:SetClampRectInsets(-40, 40, 0, 0)
         bank:SetClampedToScreen(true)
         original.movable = bank:IsMovable()
