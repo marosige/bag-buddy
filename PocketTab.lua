@@ -97,7 +97,7 @@ local function Intro(parent)
 end
 
 local Refresh    -- (below)
-local TakeCursor, CardMenu, ListDragStart, DragStop, SectionDragStart, CancelDrag, dragging   -- (below)
+local TakeCursor, CardMenu, ListDragStart, DragStop, CancelDrag, dragging   -- (below)
 
 local function PanelRequest(panel, p, anchor)
     local owner, active = ns.PocketOwner(p), ns.CharKey()
@@ -408,9 +408,7 @@ local function Ghost()
         local scale = UIParent:GetEffectiveScale()
         self:ClearAllPoints()
         self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale + 8, y / scale - 8)
-        if dragging and dragging.group then
-            ns.SectionMark(dragging)
-        elseif dragging and dragging.list then
+        if dragging and dragging.list then
             ns.ListMark(dragging)
         elseif dragging then
             Aim(Target(dragging.panel))
@@ -751,57 +749,8 @@ ListDragStart = function(h)
     StartDrag({ list = p, row = h, panel = h.panel, valid = PanelRequest(h.panel, p, h) }, nil, p.name)
 end
 
--- the group head under the mouse that the dragged group would take the place of (the part before the first group: nothing
--- under the mouse, the group goes first when dropped on the card's own title line)
-local function SectionUnder(drag)
-    for _, s in ipairs(drag.panel.sections.frames) do
-        if s ~= drag.group and s:IsVisible() and s.pocket == drag.list and s.group and s:IsMouseOver() then return s end
-    end
-end
-
--- (its own frame on top of everything: the heads' own light was all that showed) the line, and the heads' light off while
--- a group is dragged
+-- the flat line of a drag: on its own top frame
 local sectionMark
-local function Lights(drag, on)
-    for _, s in ipairs(drag.panel.sections.frames) do
-        if s.light then s.light:SetAlpha(on and 1 or 0) end
-    end
-end
-
-function ns.SectionMark(drag)
-    local target = SectionUnder(drag)
-    if not drag.dark then drag.dark = true Lights(drag, false) end
-    if not sectionMark then
-        sectionMark = CreateFrame("Frame", nil, UIParent)
-        sectionMark:SetFrameStrata("TOOLTIP")
-        sectionMark.tex = sectionMark:CreateTexture(nil, "OVERLAY")
-        sectionMark.tex:SetAllPoints()
-        sectionMark.tex:SetColorTexture(1, 0.85, 0.35, 1)
-    end
-    local mark = sectionMark
-    if not target then
-        mark:Hide()
-        return
-    end
-    -- (owner, 2026-12-20: a line like the one between slots, lying flat) where the group would stand: moving up, just above the
-    -- head it is dropped on; moving down, after that group's slots, i.e. above the next head or at the foot of the list
-    local top = function(f) return tonumber((f:GetTop())) or 0 end
-    mark:ClearAllPoints()
-    mark:SetHeight(3)
-    if top(drag.group) > top(target) then
-        mark:SetPoint("LEFT", target, "TOPLEFT", 0, 3)
-        mark:SetPoint("RIGHT", target, "TOPRIGHT", 0, 3)
-    else
-        local nextHead
-        for _, s in ipairs(drag.panel.sections.frames) do
-            if s:IsVisible() and s.pocket == drag.list and top(s) < top(target)
-                and (not nextHead or top(s) > top(nextHead)) then nextHead = s end
-        end
-        mark:SetPoint("LEFT", nextHead or drag.row, nextHead and "TOPLEFT" or "BOTTOMLEFT", 0, nextHead and 6 or 8)
-        mark:SetPoint("RIGHT", nextHead or drag.row, nextHead and "TOPRIGHT" or "BOTTOMRIGHT", 0, nextHead and 6 or 8)
-    end
-    mark:Show()
-end
 
 -- (owner, 2026-12-20: the same flat line for a list as for a group, not a yellow card) a list dragged by its title: the line
 -- above the list it is dropped on when moving up, under it when moving down, and no light on the card
@@ -827,17 +776,10 @@ function ns.ListMark(drag)
     sectionMark:Show()
 end
 
-SectionDragStart = function(s)
-    local p, g = s.pocket, s.group
-    if not (p and g and g.id and s.card and not s.card.mirror) then return end
-    StartDrag({ list = p, group = s, id = g.id, row = s.card, panel = s.card.panel, valid = PanelRequest(s.card.panel, p, s.card) }, nil, g.name)
-end
-
 CancelDrag = function()
     Aim(nil)
     if mark then mark:Hide() end
     if sectionMark then sectionMark:Hide() end
-    if dragging and dragging.dark and dragging.panel.sections then Lights(dragging, true) end
     if dragging and dragging.panel and dragging.panel.rows then
         for _, cell in ipairs(dragging.panel.rows.frames) do
             local light = cell.GetHighlightTexture and cell:GetHighlightTexture()
@@ -851,13 +793,8 @@ end
 DragStop = function()
     if not dragging then return end
     local drag = dragging
-    local over = drag.group and SectionUnder(drag)
     CancelDrag()
     if not drag.valid() then return end
-    if drag.group then
-        if over and over.group and over.pocket == drag.list then ns.PocketSectionMove(drag.list, drag.id, over.group.id) end
-        return
-    end
     local h = Target(drag.panel)
     if not h then return end
     local to = h.pocket
@@ -1105,11 +1042,8 @@ local function SectionLabel(parent)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b.count:SetPoint("RIGHT", b.menu, "LEFT", -10, 0)
     b.name:SetPoint("RIGHT", b.count, "LEFT", -6, 0)
-    ns.UI.Tooltip(b, { "Group", "Click to fold it, drag it to move it with its entries. Right click: rename it or take it away. The entries stay on the list." })
-    b:RegisterForDrag("LeftButton")
-    b:SetScript("OnDragStart", function(self) SectionDragStart(self) end)
-    b:SetScript("OnDragStop", function() DragStop() end)
-    b:HookScript("OnHide", function(self) if dragging and dragging.group == self then CancelDrag() end end)
+    ns.UI.Tooltip(b, { "Group", "Click to fold it. Right click: rename it or take it away. The entries stay on the list." })
+
     local function Menu(self)
         local p, g, card = self.pocket, self.group, self.card
         if not (p and g and MenuUtil and MenuUtil.CreateContextMenu) then return end
