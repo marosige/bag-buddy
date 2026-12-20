@@ -1125,7 +1125,7 @@ def main():
         local oldMenu, oldFacts, oldEntry, oldContext = MenuUtil, ns.Facts, ns.EntryOf, ns.Context
         local function node()
             local n = {buttons={}, order={}, checks={}}
-            function n:CreateTitle(t) table.insert(self.order, "#" .. t) end
+            function n:CreateTitle(t) table.insert(self.order, "#" .. t:gsub("|T.-|t ", "")) end
             function n:CreateDivider() table.insert(self.order, "--") end
             function n:CreateButton(label, fn)
                 label = label:gsub("|T.-|t ", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
@@ -1160,24 +1160,24 @@ def main():
         local p = ns.NewPocket("stash", "Choice test")
         -- (owner's example) a Healing Potion: only it, or the healing potions by level, then all potions
         local m = open(p, 929, {name="Healing Potion", classID=0, subClassID=1, kind="healing", reqLevel=12})
+        -- (owner, 2026-12-20: every kind its own section, the wider ones open too)
         assert(joined(m) == "#Healing Potion|Only Healing Potion|--|#Healing potions|All healing potions|My level|"
-            .. "Below my level (this one)|Above my level|--|Potions, elixirs and scrolls", joined(m))
-        assert(joined(m.buttons["Potions, elixirs and scrolls"]) == "All potions, elixirs and scrolls|My level|"
-            .. "Below my level (this one)|Above my level|Not for me")
+            .. "Below my level (this one)|Above my level|--|#Potions, elixirs and scrolls|All potions, elixirs and scrolls|My level|"
+            .. "Below my level (this one)|Above my level|Not for me", joined(m))
         m.buttons["Above my level"].click()
-        m.buttons["Potions, elixirs and scrolls"].buttons["Not for me"].click()
+        m.buttons["Not for me"].click()
         m.buttons["Only Healing Potion"].click()
-        assert(p.groups["healing@above"] and p.groups["parent:potions@other"] and p.items[929])
+        assert(p.groups["parent:potions@above"] and p.groups["parent:potions@other"] and p.items[929])
         -- a polearm: its type first, then weapons, then weapons and armor
         m = open(p, 273037, {name="Felbough Arm", classID=2, subClassID=6, reqLevel=25, equipLoc="INVTYPE_2HWEAPON"})
-        assert(m.order[4] == "#" .. ns.FILTER_NODES["subclass:2:6"].label and m.buttons["Weapons"] and m.buttons["Weapons and armor"], joined(m))
-        assert(m.buttons["Weapons"].buttons["My level (this one)"], joined(m.buttons["Weapons"]))
+        assert(m.order[4] == "#" .. ns.FILTER_NODES["subclass:2:6"].label and joined(m):find("#Weapons|", 1, true) and joined(m):find("#Weapons and armor|", 1, true), joined(m))
+        assert(joined(m):find("My level (this one)", 1, true), joined(m))
         -- a Fishing Pole: a gathering tool, never gear
         m = open(p, 6256, {name="Fishing Pole", classID=2, subClassID=20})
-        assert(m.order[4] == "#Gathering tools" and not m.buttons["Weapons"] and m.buttons["Camp and tools"], joined(m))
+        assert(m.order[4] == "#Gathering tools" and not joined(m):find("#Weapons", 1, true) and joined(m):find("#Camp and tools", 1, true), joined(m))
         -- cloth and cloth armor are two things; a ring is jewelry; only the roles you tagged
         m = open(p, 2589, {name="Linen Cloth", classID=7, subClassID=5})
-        assert(m.order[4] == "#Cloth" and m.buttons["Not my professions (this one)"] and m.buttons["Materials"], joined(m))
+        assert(m.order[4] == "#Cloth" and m.buttons["Not my professions (this one)"] and joined(m):find("#Materials", 1, true), joined(m))
         context.gearTags = {[10045] = {healer = true}}
         m = open(p, 10045, {name="Simple Robe", classID=4, subClassID=1, equipLoc="INVTYPE_ROBE"})
         assert(m.order[4] == "#Cloth armor" and m.buttons["Gear you tagged Healer"] and not m.buttons["Gear you tagged Tank"], joined(m))
@@ -1187,14 +1187,14 @@ def main():
         context.QuestState = function() return "inactive" end
         m = open(p, 9366, {name="Nimboya's Pike", classID=15, subClassID=4}, {quest=true})
         assert(joined(m) == "#Nimboya's Pike|Only Nimboya's Pike|--|#Quest items|All quest items|Active|"
-            .. "Not in my log (this one)|Quest done|--|All quest items and deliveries", joined(m))
+            .. "Not in my log (this one)|Quest done|--|#Quest items and deliveries|All quest items and deliveries", joined(m))
         context.QuestState = nil
         -- for other classes: theirs first
         m = open(p, 1505, {name="Tome", classID=9, subClassID=0, classes={"MAGE"}, classesComplete=true})
-        assert(m.order[4] == "#" .. ns.FILTER_NODES.for_MAGE.label and m.buttons["Other skill books"] and m.buttons["Class items"], joined(m))
+        assert(m.order[4] == "#" .. ns.FILTER_NODES.for_MAGE.label and joined(m):find("#Other skill books", 1, true) and joined(m):find("#Class items", 1, true), joined(m))
         -- (owner) a First Aid manual
         m = open(p, 1503, {name="Manual", classID=9, subClassID=7})
-        assert(joined(m):find("#First Aid recipes|All First Aid recipes|", 1, true) and m.buttons["Recipes"], joined(m))
+        assert(joined(m):find("#First Aid recipes|All First Aid recipes|", 1, true) and joined(m):find("#Recipes", 1, true), joined(m))
         -- not known: nothing is made up
         m = open(p, 1501, {})
         assert(joined(m) == "#item 1501|Only item 1501|#Item details are not loaded yet: try again in a moment.", joined(m))

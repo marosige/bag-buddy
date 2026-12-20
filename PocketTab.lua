@@ -450,7 +450,11 @@ function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after
         end
         local choices = ns.PocketChoices(itemID, link, owner)
         local name = choices.item or ("item " .. itemID)
-        root:CreateTitle(name)
+        -- (owner, 2026-12-20: every kind gets its own section, each with its picture in front: the item, then the
+        -- narrowest filter, then the wider ones)
+        local function Picture(icon) return icon and ("|T" .. icon .. ":18|t ") or "" end
+        local itemIcon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)
+        root:CreateTitle(Picture(itemIcon) .. name)
         root:CreateButton("Only " .. name, function() Choose(nil) end)
         if not choices.item then
             root:CreateTitle("Item details are not loaded yet: try again in a moment.")
@@ -466,20 +470,10 @@ function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after
                 MenuTip(b, f.label .. ": " .. fit.label, fit.about)
             end
         end
-        for i, f in ipairs(choices.filters) do
-            if i == 1 then
-                root:CreateDivider()
-                root:CreateTitle(f.label)
-                Fits(root, f)
-            else
-                if i == 2 then root:CreateDivider() end
-                if f.fits then
-                    local sub = root:CreateButton(f.label)
-                    if sub then Fits(sub, f) end
-                else
-                    Fits(root, f)
-                end
-            end
+        for _, f in ipairs(choices.filters) do
+            root:CreateDivider()
+            root:CreateTitle(Picture(f.icon) .. f.label)
+            Fits(root, f)
         end
         if #choices.roles > 0 then
             root:CreateDivider()
