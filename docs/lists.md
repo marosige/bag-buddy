@@ -92,3 +92,10 @@ The round badge in a slot's corner and in the menus: yellow gem = yours, orange 
 you / known (one colour system for a level, as in the owner's other addon), red slashed circle = not for you. Gear's "above my level" is only what your class can wear at all (a druid: leather and cloth, never mail or plate); the
 rest is "not for me". There is no grey or red level: far below
 is "below", far above is "above".
+
+## The pictures of supplies
+
+A supply category shows the picture of the item a level 1 character knows (`ns.FIRST_ITEM`): Minor Healing Potion for
+healing and for potions, Minor Mana Potion, Elixir of Minor Fortitude for elixirs and flasks, Tough Jerky for food,
+Refreshing Spring Water for drink, Linen Bandage for bandages. The game's own icon of that item; the drawn one stays
+where the client has none.

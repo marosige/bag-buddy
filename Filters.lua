@@ -235,6 +235,18 @@ for _, family in ipairs(ns.FAMILIES) do
             end }
     end
 end
+-- (owner, 2026-12-20: "the picture of a category is the first item everyone has at a low level") the supplies show the
+-- picture of the item a level 1 character knows: the client's own icon of it, the drawn one stays where it has none
+local FIRST_ITEM = { healing = 118, mana = 2455, buff = 2458, food = 117, drink = 159, bandage = 1251,
+    ["parent:food"] = 117, ["parent:potions"] = 118, ["parent:aid"] = 1251 }
+ns.FIRST_ITEM = FIRST_ITEM
+local function FirstIcons()
+    if not (C_Item and C_Item.GetItemIconByID) then return end
+    for key, id in pairs(FIRST_ITEM) do
+        local icon = NODES[key] and C_Item.GetItemIconByID(id)
+        if icon then NODES[key].icon = icon end
+    end
+end
 for sub in pairs({ [0] = 1, [1] = 1, [2] = 1, [3] = 1, [4] = 1, [5] = 1, [6] = 1, [7] = 1, [8] = 1, [10] = 1, [13] = 1,
     [15] = 1, [16] = 1, [18] = 1, [19] = 1 }) do
     NODES["subclass:2:" .. sub].family = FAMILY_OF.weapon
@@ -254,6 +266,7 @@ NODES.use = { key = "use", label = "What they can use", icon = ICONS .. "INV_Let
         .. "of their professions, items for their class. Lockboxes go to a rogue.",
     has = function() return false end }
 ns.FILTER_NODES = NODES
+FirstIcons()
 
 ---------------------------------------------------------------------------
 -- A filter by its key
