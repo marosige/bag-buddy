@@ -749,7 +749,10 @@ def main():
 
     # materials (owner: "no-profession mats") by your recipes; camp and tools by their profession
     cloth = lambda **kw: item(itemID=2589, cls=7, sub=5, stack=20, **kw)
-    assert fit("cloth", ctx(), cloth()) == "other" and fit("parent:mats", ctx(profs=["First Aid"]), cloth()) == "mine"
+    assert fit("cloth", ctx(), cloth()) == "other" and fit("parent:mats", ctx(profs=["First Aid"], rank=50), cloth()) == "mine"
+    # (owner, 2026-12-20: Forever's recipes: Linen Cloth gives First Aid skill up to 100)
+    assert fit("parent:mats", ctx(profs=["First Aid"], rank=100), cloth()) == "other"
+    assert fit("parent:mats", ctx(profs=["First Aid"], rank=99), cloth()) == "mine"
     assert fit("cloth", ctx(profs=["Tailoring"], mats={"Tailoring": [2589]}), cloth()) == "mine"
     assert fit("cloth", ctx(profs=["Tailoring"], mats={"Tailoring": [2592]}), cloth()) == "other", "no skill from it any more"
     assert fit("cloth", ctx(profs=["Tailoring"], mats={"Tailoring": {2589: "later"}}), cloth()) == "mine"
@@ -1092,7 +1095,7 @@ def main():
         (item(sub=7, skill=90, prof="First Aid"), "bags", "bags", "bank"), (item(sub=2, req=25), "bank", "bags", "bank"),
         (item(itemID=5512, sub=8, price=0), "bags", "bags", "bank"), (item(sub=1, spell=6612, req=25), "stay", "stay", "stay"),
         (q(50), "bags", "bags", "bags"), (q(51), "bags", "bags", "bags"), (q(52), "sell", "sell", "sell"),
-        (item(itemID=6218, cls=7, sub=11), "stay", "stay", "stay"), (cloth(), "bank", "bank", "bags"),
+        (item(itemID=6218, cls=7, sub=11), "stay", "stay", "stay"), (item(itemID=2592, cls=7, sub=5, stack=20), "bank", "bank", "bags"),
         (item(cls=7, sub=12), "sell", "sell", "sell"), (item(cls=15, quality=0), "sell", "sell", "sell"),
         (gear(2, 25), "stay", "stay", "stay"), (gear(2, 40), "bank", "bank", "bank"), (gear(2, 5), "stay", "stay", "stay"),
         (item(cls=9, sub=7, red={"known": True}), "sell", "sell", "sell"), (item(cls=9, sub=2, red={"skill": "Tailoring"}), "sell", "sell", "sell"),

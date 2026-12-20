@@ -693,6 +693,24 @@ function ns.MaterialFit(e, ctx)
         if id and set[e.itemID] then later = name end
     end
     if later then return "mine", "For a " .. later .. " recipe you haven't learned yet." end
+    -- (owner, 2026-12-20: what Forever's recipes use, whoever teaches them: a recipe taught by an item or a drop is not in
+    -- your profession window until you learn it) a profession of yours with a recipe that still gives a skill point
+    local range, have = ns.MATERIAL_SKILLS and ns.MATERIAL_SKILLS[e.itemID], nil
+    if range and ctx.profs then
+        local lines = {}
+        for line in pairs(range) do table.insert(lines, line) end
+        table.sort(lines)
+        for _, line in ipairs(lines) do
+            local p = ctx.profs[line]
+            if p then
+                have = true
+                if (p.rank or 0) < range[line][2] then
+                    return "mine", ProfName(ctx, line) .. " recipes use it up to skill " .. range[line][2] .. "."
+                end
+            end
+        end
+        if have then return "other", "No skill points from it any more." end
+    end
     if #mine == 0 then return "other", "None of your professions use it." end
     for _, id in ipairs(mine) do
         if not (ctx.mats and ctx.mats[ProfName(ctx, id)]) then unknown = true end

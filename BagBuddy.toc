@@ -11,6 +11,7 @@
 BagBuddy.lua
 UI.lua
 Companion.lua
+MaterialSkills.lua
 Rules.lua
 Filters.lua
 Pockets.lua
