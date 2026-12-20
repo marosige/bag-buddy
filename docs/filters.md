@@ -239,7 +239,7 @@ Made once per character, visible, editable, deletable. Six, plus the selling thr
 | 2 | Supplies | entries: Food (1 slot), Drink (1 slot, mana users), Healing potions (Questing 2 weakest / Dungeons 4 best), Mana, rage or energy potions (same), Bandages (2 slots, with First Aid) | Carry, Questing and Dungeons |
 | 3 | Quest items | Quest = active, ready | Order |
 | 4 | Crafting | Profession = used by your recipes; crafting tools of your professions | Carry in Crafting (bank otherwise) |
-| 5 | Not yet | Level = above yours; Skill = too low | Bank |
+| 5 | Can't learn yet | Level = above yours; Skill = too low | Bank |
 | 6 | Everything else | every item | Order, the game's order |
 | — | *from the back* | | |
 | 7 | Auction | Profession = none of yours, or Known = already known (recipes), or Class = another class only; not gear; and the scan says the auction pays more | Sell, auction |
@@ -285,7 +285,7 @@ cannot be split across tabs. The kinds stay as each filter's colour and picture.
  v |   Food 1 . Drink 1 . Healing Q2 weak / D4 best . Mana ... . Bandages 2
  = | [lock]     Quest items           Order               7 items
  = | [backpack] Crafting              Carry  C           14 items
- = | [banker]   Not yet               Bank               12 items
+ = | [banker]   Can't learn yet           Bank               12 items
  = | [lines]    Everything else       Order              40 items
  ---------------------- from the back ------------------------------
  = | [gavel]    Auction               Sell                6 items

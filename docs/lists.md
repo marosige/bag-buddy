@@ -27,7 +27,7 @@ What it is comes in three widths, so one click takes the right amount:
 | Class items | Class reagents and poisons, and a type per class ("Mage items": the tooltip says "Classes: ...") | my class / other classes |
 | Camp and tools | Campfires and camp things, Gathering tools, Crafting tools, Fishing lures | my professions / not my professions |
 | Weapons and armor | Weapons, Armor; types: cloth, leather, mail, plate, shields, cloaks, jewelry, held items, shirts, each weapon type | my level / below / above / not for me |
-| Recipes | Recipes; a type per profession | I can learn now / not yet / already known / not my professions |
+| Recipes | Recipes; a type per profession | I can learn now / can't learn yet / already known / not my professions |
 | Materials | Cloth, Leather, Ore and bars, Herbs, Meat and fish, Elemental, Enchanting, Engineering parts, Gems, Vials and dyes | my professions / not my professions |
 | Everything else | Bags and quivers (bigger than mine / no bigger), Things to open, Lockboxes, Keys, Mounts and pets, Other things, Junk | |
 
@@ -88,6 +88,6 @@ in ("On your Bank list, in the group "Crafting later": ..."). Taking a group awa
 
 ## The signs
 
-The round badge in a slot's corner and in the menus: yellow gem = yours, orange up = above you / not yet, green down = below
+The round badge in a slot's corner and in the menus: yellow gem = yours, orange up = above you / can't learn yet, green down = below
 you / known (one colour system for a level, as in the owner's other addon), red slashed circle = not for you. There is no grey or red level: far below
 is "below", far above is "above".

@@ -44,7 +44,7 @@ ns.FIT_SETS = {
     },
     recipe = {
         { key = "can", label = "I can learn now", icon = READY, about = "Your profession and skill are enough." },
-        { key = "later", label = "not yet", icon = UP, about = "Yours, but they need more skill or a higher level." },
+        { key = "later", label = "can't learn yet", icon = UP, about = "Your profession, but your skill or level is too low to learn them yet." },
         { key = "known", label = "already known", icon = DOWN, about = "You have learned them already." },
         { key = "other", label = "not my professions", icon = NOT, about = "For a profession you don't have." },
     },
