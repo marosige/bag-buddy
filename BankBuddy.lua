@@ -1315,6 +1315,15 @@ local function Create()
         packArea:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -22)
         packArea:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -22)
         packArea:SetHeight(ns.PACK_BLOCK)
+        -- (owner, 2026-12-20: a divider between the pictures and the lists' flags, in the flags' own trim)
+        if not packArea.divider then
+            packArea.divider = packArea:CreateTexture(nil, "BORDER")
+            packArea.divider:SetHeight(1)
+            ns.FlagBand(packArea.divider, ns.FLAG_TRIM, 0.8)
+        end
+        packArea.divider:ClearAllPoints()
+        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 6, -10)
+        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", 0, -10)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end
     end
