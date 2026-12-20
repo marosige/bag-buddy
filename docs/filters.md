@@ -1,7 +1,7 @@
 # Filters as the only model (design, backlog topic 1)
 
-Status: design, revised with the owner (2026-12-19, by voice). Ready to build: section 10 is the brief
-for the developer, so the owner only has to say "go".
+Status: **rejected** (owner, 2026-12-19: the rule builder was too hard to see through). Kept for its thoughts;
+what is built instead is in `docs/lists.md`.
 
 Owner's brief: today two logics place and order the items. Bag Buddy decides each item's category and
 place by itself (`ns.Judge`, `ns.GROUPS`), the lists override it (`Pockets.lua`), and a separate

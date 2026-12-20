@@ -1,8 +1,8 @@
 --[[
-Bag Buddy - where every item belongs: Bags, Bank or Sell (docs/design.md).
-Facts come from the game and are cached per item. ns.Decide (pure) turns them into a place and a
-one-line reason, from your class, level, professions, what you wear and the loadout's amounts. Your
-pockets (Pockets.lua, docs/vision.md) beat all of it.
+Bag Buddy - what every item is, and where your lists put it: Bags, Bank, Send or Sell.
+Facts come from the game and are cached per item. ns.Judge (pure) says what an item is, the filters
+(Filters.lua) whether it is for you, and ns.Decide (pure) asks your lists (Pockets.lua) where it goes.
+There is no rule of Bag Buddy's own: what is on none of your lists is left where it is.
 The item and spell ids below were checked on Wowhead's Forever data (see docs/design.md).
 ]]
 
@@ -10,11 +10,9 @@ local ADDON, ns = ...
 
 local HEARTHSTONE = 6948
 local WAYLAID   -- (below: the Waylaid Crate items)
-local OUTDATED = 15   -- a consumable needing a level this far below yours is outdated
-local OUTDATED_SKILL = 75   -- one with no level but a skill (bandages): this far below your best one
 
 ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Keep in bank", sell = "Sell", stay = "Leave where it is", send = "Send",
-    vendor = "Sell to vendor", auction = "Sell at auction" }
+    trash = "Throw away", vendor = "Sell to vendor", auction = "Sell at auction" }
 
 -- the auction house: what you get after its cut; worth it when that is 20% more than a vendor pays
 -- and, for all you have of it, more by a share of your money (your choice, ns.AH_SHARES) but at
@@ -44,50 +42,60 @@ ns.SORT_GROUPS = {
     { key = "other", label = "Everything else" },
 }
 
--- the groups, in Bag Buddy's order. amount = "best": the best items of the group in N bag slots
--- (stacks of one item count as merged); "each": N slots of every item (camping: N pieces). N comes from
--- the Carry lists lit in the loadout (ns.PocketAmount); craft = -1 is Bag Buddy's own: all of the camp
--- materials in Crafting, until the Crafting lists hold them.
+-- the categories, in Bag Buddy's order (Filters.lua has the tree they sit in). amount: a Carry list can ask
+-- for a number of stacks: "best" of the best ones of the category, "each" of every item of it
 ns.GROUPS = {
     { key = "hearthstone", label = "Hearthstone", sort = "hearthstone" },
     { key = "camping", label = "Campfires and camp things", sort = "camping", amount = "each" },
     { key = "gathering", label = "Gathering tools", sort = "camping" },
+    { key = "lure", label = "Fishing lures", sort = "camping", amount = "each" },
     { key = "food", label = "Food", sort = "food", amount = "best" },
     { key = "drink", label = "Drink", sort = "food", amount = "best" },
-    { key = "healing", label = "Healing potions and healthstones", sort = "potions", amount = "best" },
-    { key = "power", label = "Mana, rage and energy potions", sort = "potions", amount = "best" },
+    { key = "healing", label = "Healing potions", sort = "potions", amount = "best" },
+    { key = "stone", label = "Healthstones, mana gems and runes", sort = "potions", amount = "each" },
+    { key = "mana", label = "Mana potions", sort = "potions", amount = "best" },
+    { key = "rage", label = "Rage and energy potions", sort = "potions", amount = "best" },
     { key = "bandage", label = "Bandages", sort = "potions", amount = "best" },
-    { key = "buff", label = "Elixirs, flasks and other potions", sort = "buffs", amount = "each" },
+    { key = "cure", label = "Antidotes and cures", sort = "potions", amount = "each" },
+    { key = "buff", label = "Elixirs and flasks", sort = "buffs", amount = "each" },
     { key = "scroll", label = "Scrolls", sort = "buffs", amount = "each" },
-    { key = "classitem", label = "Class reagents and ammo", sort = "class" },
+    { key = "potion", label = "Other potions", sort = "buffs", amount = "each" },
+    { key = "oil", label = "Sharpening stones and weapon oils", sort = "buffs", amount = "each" },
+    { key = "explosive", label = "Explosives", sort = "buffs", amount = "each" },
+    { key = "gadget", label = "Gadgets", sort = "buffs", amount = "each" },
+    { key = "kit", label = "Enchants, armor kits and scopes", sort = "buffs", amount = "each" },
+    { key = "ammo", label = "Arrows and bullets", sort = "class", amount = "each" },
+    { key = "classitem", label = "Class reagents and poisons", sort = "class", amount = "each" },
     { key = "crafting", label = "Crafting tools", sort = "class" },
-    -- (the order of the per-class groups below: one row in the Category Order window)
+    -- (the order of the per-class groups below)
     { key = "otherclass", label = "Items for other classes", sort = "class", order = true },
-    { key = "campmats", label = "Camp materials", sort = "mats", amount = "each", craft = -1 },
     { key = "quest", label = "Quest items", sort = "quest" },
-    { key = "open", label = "Crates and writs", sort = "quest" },
-    -- (owner, MVP list) Forever's Waylaid Crates, one category: the crate before its label is read,
-    -- the supply crates to fill, the sealed ones for the trade representative
+    { key = "writ", label = "Craftsman's Writs", sort = "quest" },
+    -- (owner, MVP list) Forever's Waylaid Crates: the crate before its label is read, the supply crates to
+    -- fill, the sealed ones for the trade representative
     { key = "waylaid", label = "Waylaid Crates", sort = "quest" },
+    { key = "book", label = "Library books", sort = "quest" },
+    { key = "open", label = "Things to open", sort = "quest" },
     -- (owner, 0.1.272: a category of their own, for a rogue)
     { key = "lockbox", label = "Lockboxes", sort = "quest" },
     { key = "weapon", label = "Weapons", sort = "gear" },
     { key = "armor", label = "Armor", sort = "gear" },
     { key = "recipe", label = "Recipes", sort = "recipes" },
-    { key = "cloth", label = "Cloth", sort = "mats" },
-    { key = "leather", label = "Leather and hides", sort = "mats" },
-    { key = "metal", label = "Ore, bars and stone", sort = "mats" },
-    { key = "herb", label = "Herbs", sort = "mats" },
-    { key = "meat", label = "Meat and fish", sort = "mats" },
-    { key = "elemental", label = "Elemental", sort = "mats" },
-    { key = "enchanting", label = "Enchanting materials", sort = "mats" },
-    { key = "parts", label = "Engineering parts", sort = "mats" },
-    { key = "gem", label = "Gems", sort = "mats" },
-    { key = "mats", label = "Other trade goods", sort = "mats" },
-    { key = "container", label = "Bags", sort = "other" },
+    { key = "cloth", label = "Cloth", sort = "mats", amount = "each" },
+    { key = "leather", label = "Leather and hides", sort = "mats", amount = "each" },
+    { key = "metal", label = "Ore, bars and stone", sort = "mats", amount = "each" },
+    { key = "herb", label = "Herbs", sort = "mats", amount = "each" },
+    { key = "meat", label = "Meat, fish and spices", sort = "mats", amount = "each" },
+    { key = "elemental", label = "Elemental", sort = "mats", amount = "each" },
+    { key = "enchanting", label = "Enchanting materials", sort = "mats", amount = "each" },
+    { key = "parts", label = "Engineering parts", sort = "mats", amount = "each" },
+    { key = "gem", label = "Gems", sort = "mats", amount = "each" },
+    { key = "mats", label = "Vials, dyes and other materials", sort = "mats", amount = "each" },
+    { key = "container", label = "Bags and quivers", sort = "other" },
+    { key = "key", label = "Keys", sort = "other" },
     { key = "mount", label = "Mounts and pets", sort = "other" },
-    { key = "other", label = "Everything else", sort = "other" },
-    { key = "junk", label = "Junk", sort = "other" },
+    { key = "other", label = "Other things", sort = "other" },
+    { key = "junk", label = "Junk (grey items)", sort = "other" },
 }
 -- (owner, 0.1.272) what only another class can use ("Classes: Mage"): a category per class, so a list
 -- can send a friend's class everything for them
@@ -126,7 +134,7 @@ ns.LOADOUTS = {
 local FREE = { quest = 20, raid = 10 }
 
 -- (the debug export records the numbers the decisions follow, next to their inputs)
-ns.DECISION_RULES = { outdatedLevels = OUTDATED, outdatedSkill = OUTDATED_SKILL, ahCut = AH_CUT, ahMargin = AH_MARGIN,
+ns.DECISION_RULES = { ahCut = AH_CUT, ahMargin = AH_MARGIN,
     ahFloor = AH_FLOOR, ahShares = ns.AH_SHARES, freePercent = FREE }
 
 -- a loadout's name with its picture, for menus and titles
@@ -143,11 +151,47 @@ local PROF = { ALCHEMY = 171, BLACKSMITHING = 164, ENCHANTING = 333, ENGINEERING
     COOKING = 185 }
 local CRAFTING = { 171, 164, 333, 202, 165, 197 }
 
+-- "2862-2863 2871" -> every number of it, as a set (or with a value of its own)
+local function Ids(text, value, into)
+    into = into or {}
+    for from, to in text:gmatch("(%d+)%-?(%d*)") do
+        for id = tonumber(from), tonumber(to) or tonumber(from) do into[id] = value end
+    end
+    return into
+end
+
+-- what the game's own types do not tell: its "Other" consumables and trade goods hold all of these
+-- (from the Forever client's item tables, build 1.60.1.71542, and Wowhead's Forever data)
+local KIND = {}
+Ids("2862 2863 2871 3239-3241 3824 3829 7964 7965 12404 12643 18262 20744-20750 23122 23123 211845 228980 232611 "
+    .. "287978-287980", "oil", KIND)                                             -- sharpening stones, weightstones, oils
+Ids("6529 6530 6532 6533 6811 7307 268880 291005", "lure", KIND)
+Ids("4405-4407 10546 10548 18283 279272", "kit", KIND)                           -- scopes
+Ids("5509-5514 9421 8007 8008 19004-19013 5232 16892 16893 16895 16896", "stone", KIND)   -- healthstones, mana gems, soulstones
+Ids("12662 20520 255663", "stone", KIND)                                         -- Demonic and Dark Runes, Windstones
+Ids("2633 6452 6453 19440 255715-255722", "cure", KIND)                          -- anti-venoms, poultices, tourniquets
+Ids("241650 247239-247242 282011", "healing", KIND)                              -- (the discolored ones, the restored one)
+Ids("282013", "mana", KIND)
+Ids("12190 20002", "potion", KIND)                                               -- Dreamless Sleep: no help in a fight
+Ids("8956", "buff", KIND)                                                        -- Oil of Immolation, drunk
+Ids("18984 18986 260823 260825", "gadget", KIND)                                 -- transporters, the glider
+Ids("11474 12264 12529 23712 23713", "mount", KIND)                              -- pets the game calls junk
+Ids("251524", "meat", KIND)
+Ids("251525", "food", KIND)
+Ids("264011-264160", "writ", KIND)
+Ids("248206 262887-262890", "open", KIND)                                        -- sealed writs
+Ids("8444 15869-15872", "key", KIND)                                             -- Executioner's, skeleton keys
+Ids("774 818 1206 1210 1529 1705 3864 4611 5498 5500 7909 7910 7971 11382 11754 12361 12363 12364 12799 12800 "
+    .. "13926 18335 248819 248820", "gem", KIND)
+Ids("268415-268418", "seed", KIND)                                               -- for a Greenhouse
+ns.ITEM_KIND = KIND
+
 -- class reagents (space separated class tokens)
 local CLASS_ITEMS = {
     [17031] = "MAGE", [17032] = "MAGE", [17020] = "MAGE", [17056] = "MAGE PRIEST",
     [17028] = "PRIEST", [17029] = "PRIEST",
     [17033] = "PALADIN", [21177] = "PALADIN",
+    [5175] = "SHAMAN", [5176] = "SHAMAN", [5177] = "SHAMAN", [5178] = "SHAMAN",   -- the totems
     [17030] = "SHAMAN", [17057] = "SHAMAN", [17058] = "SHAMAN",
     [17021] = "DRUID", [17026] = "DRUID", [17034] = "DRUID", [17035] = "DRUID", [17036] = "DRUID",
     [17037] = "DRUID", [17038] = "DRUID",
@@ -155,14 +199,16 @@ local CLASS_ITEMS = {
     [5140] = "ROGUE", [5530] = "ROGUE", [5060] = "ROGUE",
 }
 for _, id in ipairs({ 6947, 6949, 6950, 8926, 8927, 8928, 2892, 2893, 8984, 8985, 20844, 3775, 3776, 5237,
-    6951, 9186, 10918, 10920, 10921, 10922 }) do
+    6951, 9186, 10918, 10920, 10921, 10922, 217345, 217346, 217347, 226374, 234444 }) do
     CLASS_ITEMS[id] = "ROGUE"   -- poisons
 end
+for _, id in ipairs({ 2928, 2930, 5173, 8923, 8924 }) do CLASS_ITEMS[id] = "ROGUE" end   -- what they brew them from
+ns.CLASS_ITEMS = CLASS_ITEMS
 
 -- tools -> skill line. Gathering tools are always carried (fishing poles too: weapon subclass 20);
 -- crafting tools only in the Crafting loadout (Flint and Tinder: for the Cooking recipes of the
 -- campfire kits)
-local GATHERING = { [2901] = 186, [7005] = 393 }
+local GATHERING = { [2901] = 186, [7005] = 393, [273636] = 356 }   -- (a Chef's Knife prepares fish)
 local CRAFTING_TOOLS = { [5956] = 164, [6219] = 202, [10498] = 202, [6218] = 333, [6339] = 333, [11130] = 333,
     [11145] = 333, [16207] = 333, [9149] = 171, [4471] = 185 }
 
@@ -190,9 +236,11 @@ for class, list in pairs({ WARRIOR = "0 1 2 3 4 5 6 7 8 10 13 15 16 18", HUNTER 
     WEAPONS[class] = {}
     for sub in list:gmatch("%d+") do WEAPONS[class][tonumber(sub)] = true end
 end
+ns.WEAPONS = WEAPONS
 local MANA_USER = { WARRIOR = false, ROGUE = false }
 function ns.UsesMana(class) return MANA_USER[class] ~= false end
 local POWER_USERS = { rage = { WARRIOR = true, DRUID = true }, energy = { ROGUE = true, DRUID = true } }
+ns.POWER_USERS = POWER_USERS
 
 -- trade goods subclass -> group, and the professions that use it
 local MAT_GROUP = { [5] = "cloth", [6] = "leather", [7] = "metal", [8] = "meat", [9] = "herb", [10] = "elemental",
@@ -230,8 +278,11 @@ local function Has(text, part)
     return text and part and part ~= "" and text:find(part, 1, true) ~= nil
 end
 
-local function Kind(classID, sub, spellID, spellName)
+-- what kind of consumable it is (nil: not one)
+local function Kind(classID, sub, spellID, spellName, itemID)
     if classID ~= 0 then return nil end
+    local known = KIND[itemID or 0]
+    if known then return known end
     if not refNames then
         refNames = {}
         for key, id in pairs(REFERENCE) do refNames[key] = SpellName(id) end
@@ -240,13 +291,18 @@ local function Kind(classID, sub, spellID, spellName)
     if sub == 5 then
         return (spellID == REFERENCE.drink or Has(spellName, refNames.drink)) and "drink" or "food"
     end
-    if HEALING[spellID] or Has(spellName, refNames.heal) or Has(spellName, refNames.stone) then return "healing" end
+    if Has(spellName, refNames.stone) then return "stone" end
+    if HEALING[spellID] or Has(spellName, refNames.heal) then return "healing" end
     if MANA[spellID] or Has(spellName, refNames.mana) then return "mana" end
     if RAGE[spellID] then return "rage" end
     if ENERGY[spellID] then return "energy" end
     if sub == 4 then return "scroll" end
-    if sub == 1 or sub == 2 or sub == 3 or sub == 6 then return "buff" end
-    if sub == 8 then return "open" end
+    if sub == 1 then return "potion" end
+    if sub == 2 or sub == 3 then return "buff" end
+    if sub == 6 then return "kit" end
+    if sub == 15 then return "oil" end
+    if sub == 0 then return "explosive" end
+    if sub == 14 then return "gadget" end
     return nil
 end
 ns.ConsumableKind = Kind
@@ -277,6 +333,8 @@ local function ScanTooltip(itemID, link, f)
     local slotsPattern = Pattern(CONTAINER_SLOTS or "%d Slot %s")
     local levelPrefix = ITEM_MIN_LEVEL and ITEM_MIN_LEVEL:match("^(.-)%%") or "Requires Level"
     local skill = Pattern(ITEM_MIN_SKILL or "Requires %s (%d)")
+    -- ("Requires Engineering" with no points: a blueprint, a tool)
+    local skillOnly = Pattern(ITEM_REQ_SKILL or "Requires %s")
     local known = ITEM_SPELL_KNOWN or "Already known"
     for i, line in ipairs(data.lines) do
         if TooltipUtil and TooltipUtil.SurfaceArgs then pcall(TooltipUtil.SurfaceArgs, line) end
@@ -312,12 +370,17 @@ local function ScanTooltip(itemID, link, f)
         end
         -- an empty supply crate ("Waylaid Crate: ..."): its use line says to fill it
         if type(text) == "string" and text:find("Fill the crate with", 1, true) then f.crate = true end
+        if ITEM_STARTS_QUEST and text == ITEM_STARTS_QUEST then f.startsQuest = true end
         -- the skill it needs, red or not: on Forever bandages have no level and all have item level 1,
         -- so this is what tells a better one from a worse one
         -- (an if, not "a and text:match()": that would keep the first capture only)
         if i > 1 and type(text) == "string" and skill then
-            local _, points = text:match(skill)
-            if points then f.skillReq = tonumber(points) end
+            local name, points = text:match(skill)
+            if points then f.skillName, f.skillReq = name, tonumber(points) end
+            if not points and skillOnly then
+                local only = text:match(skillOnly)
+                if only and ns.ProfessionLine(only) then f.skillName = only end
+            end
         end
         if i > 1 and type(text) == "string" and color and type(color.r) == "number"
             and type(color.g) == "number" and type(color.b) == "number"
@@ -372,7 +435,7 @@ function ns.Facts(itemID, link)
         local spellName, spellID = getSpell(link or itemID)
         f.spellID, f.spellName = spellID, spellName
     end
-    f.kind = Kind(f.classID, f.subClassID, f.spellID, f.spellName)
+    f.kind = Kind(f.classID, f.subClassID, f.spellID, f.spellName, itemID)
     -- every item's: a library book is a "reagent" to the game (0.1.197 read only some kinds)
     local tooltipReady = ScanTooltip(itemID, link, f)
     if not link and (f.classID == 2 or f.classID == 4) then f.classesComplete = false end
@@ -403,6 +466,24 @@ function ns.Professions()
         end
     end
     return list, byName
+end
+
+-- the skill line of a profession by its name in the game's language (yours by GetProfessionInfo, the others by
+-- the client's own names, English where it has none)
+local lines
+function ns.ProfessionLine(name)
+    if not lines then
+        lines = {}
+        for key, id in pairs(PROF) do
+            local english = key:sub(1, 1) .. key:sub(2):lower():gsub("_(%a)", function(c) return " " .. c:upper() end)
+            lines[english] = id
+            local ok, own = pcall(function() return C_TradeSkillUI.GetTradeSkillDisplayName(id) end)
+            if ok and type(own) == "string" and own ~= "" then lines[own] = id end
+        end
+    end
+    if lines[name] then return lines[name] end
+    local _, byName = ns.Professions()
+    return byName[name]
 end
 
 local function ItemLevel(link)
@@ -472,17 +553,6 @@ function ns.SetLoadoutMode(mode)
     ns.Fire("rulesChanged")
 end
 
--- the amount of a group in a loadout (stacks, pieces for camping; -1 = all): the larger demand of the
--- Carry lists lit in it (owner, 0.1.408: the Packing tab is gone), or Bag Buddy's own (the camp materials
--- in Crafting). pockets: another set of lists, else this character's
-function ns.Amount(group, mode, pockets)
-    mode = mode or ns.LoadoutMode()
-    local g = ns.GROUP[group]
-    local own = g and g[mode] or 0
-    if own < 0 then return own end
-    return math.max(own, ns.PocketAmount(pockets or ns.Pockets(), group, mode))
-end
-
 function ns.FreePercent(mode)
     mode = mode or ns.LoadoutMode()
     if not FREE[mode] then return 0 end
@@ -533,6 +603,9 @@ function ns.Context(mode)
         gearTags = ns.db.gearRoles and ns.db.gearRoles[ns.CharKey()],
         gearTagsByChar = ns.db.gearRoles,
         mats = ns.db.profMats[ns.CharKey()],
+        reagentBag = C_Container.GetContainerNumSlots((NUM_BAG_SLOTS or 4) + 1) or 0,
+        QuestState = function(e) return ns.QuestState and ns.QuestState(e) or nil end,
+        IndexQuests = ns.IndexItems,
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
         ItemLevel = function(link)
@@ -551,7 +624,6 @@ function ns.Context(mode)
             if cache[loc] == nil then cache[loc] = ns.EquippedIlvl(loc) or false end
             return cache[loc] or nil
         end,
-        Amount = function(group) return ns.Amount(group, mode, pockets) end,
         Name = function(key)
             local c = ns.db.chars and ns.db.chars[key]
             return c and c.name or (key and key:match("^(.-)%-")) or key
@@ -561,7 +633,7 @@ function ns.Context(mode)
 end
 
 ---------------------------------------------------------------------------
--- The verdict on one item (pure): group, place ("bags" | "bank" | "sell" | "amount"), reason
+-- What an item is (pure)
 ---------------------------------------------------------------------------
 
 local function ClassName(token)
@@ -575,37 +647,6 @@ local function ProfName(ctx, skillLine)
         if id == skillLine then return name:sub(1, 1) .. name:sub(2):lower():gsub("_(%a)", function(c) return " " .. c:upper() end) end
     end
     return "a profession"
-end
-
--- the profession named in a red "Requires X (N)" line: one you have (skill too low) or not
-local function SkillLine(ctx, e)
-    local name = e.f.red.skill
-    if not name then return nil end
-    return ctx.profByName[name] and "low" or "missing", name
-end
-
-local function Gear(e, ctx)
-    local f = e.f
-    local group = f.classID == 2 and "weapon" or "armor"
-    local red = f.red
-    local class, level = ctx.class, ctx.level
-    if ctx.gearFacts then class, level = ctx.gearClass, ctx.gearLevel end
-    if f.equipLoc == "INVTYPE_BODY" or f.equipLoc == "INVTYPE_TABARD" then return group, "stay", "A shirt or tabard." end
-    if not f.equipLoc or f.equipLoc == "" then return group, "stay", "Equipment details unavailable." end
-    if not SLOTS[f.equipLoc] then return group, "stay", "Not something you wear." end
-    local learn = f.classID == 2 and red.weapon and not red.restricted
-        and WEAPONS[class] and WEAPONS[class][f.subClassID]
-    local need, skillName = SkillLine(ctx, e)
-    if need then return group, "bank", "Requires " .. skillName .. " skill." end
-    if red.level or (level and (f.reqLevel or 0) > level) then
-        local reason = f.reqLevel and f.reqLevel > 0 and ("Requires level " .. f.reqLevel .. ".") or "Requires a higher level."
-        return group, "bank", reason
-    end
-    if learn then
-        if f.subClassID == 6 and level and level < 20 then return group, "bank", "You can learn polearms at level 20." end
-        return group, "bank", "Learn it at a weapon master."
-    end
-    return group, "bags", "Check this equipment.", true
 end
 
 -- what your camp recipes (camp chair, first aid kit ...) need, however grey they are: their
@@ -632,60 +673,48 @@ function ns.CampMats(recipes, have)
     return set
 end
 
-local function Mats(e, ctx, group, users)
+-- does a profession of yours need this material: "mine" | "other" (its recipes, once its window was open; else
+-- what the profession is known to use), and why
+function ns.MaterialFit(e, ctx)
+    local users = KIND[e.itemID] == "seed" and { PROF.HERBALISM } or MAT_USERS[e.base] or {}
+    if ctx.campMats and ctx.campMats[e.itemID] then return "mine", "For your camp recipes." end
     local mine = {}
     for _, id in ipairs(users) do
-        if ctx.profs[id] then table.insert(mine, id) end
+        if ctx.profs and ctx.profs[id] then table.insert(mine, id) end
     end
-    if #mine == 0 then return group, "sell", "None of your professions use it." end
-    -- crafting: in the bags, else in the bank
-    local place = ctx.mode == "craft" and "bags" or "bank"
-    local unknown, scanned, later = false, false, nil
+    -- (a recipe of any profession of yours that names it counts, whatever kind of material it is)
+    local unknown, later = false, nil
+    local names = {}
+    for name in pairs(ctx.mats or {}) do table.insert(names, name) end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        local set, id = ctx.mats[name], ctx.profByName and ctx.profByName[name]
+        if id and set[e.itemID] == true then return "mine", "Your " .. name .. " recipes still use it." end
+        if id and set[e.itemID] then later = name end
+    end
+    if later then return "mine", "For a " .. later .. " recipe you haven't learned yet." end
+    if #mine == 0 then return "other", "None of your professions use it." end
     for _, id in ipairs(mine) do
-        local set = ctx.mats and ctx.mats[ProfName(ctx, id)]
-        if set then
-            scanned = true
-            if set[e.itemID] == true then return group, place, "Your " .. ProfName(ctx, id) .. " recipes still use it." end
-            if set[e.itemID] then later = id end
-        else
-            unknown = true
-        end
+        if not (ctx.mats and ctx.mats[ProfName(ctx, id)]) then unknown = true end
     end
-    if later then return group, "bank", "For a " .. ProfName(ctx, later) .. " recipe you haven't learned yet." end
-    if scanned and not unknown then return group, "sell", "No skill points from it any more." end
-    return group, place, ProfName(ctx, mine[1]) .. " uses it."
+    if unknown then return "mine", ProfName(ctx, mine[1]) .. " uses it." end
+    return "other", "No skill points from it any more."
 end
 
-local function Tool(e, ctx)
-    local f = e.f
-    if f.classID == 2 and f.subClassID == 20 then
-        if ctx.profs[PROF.FISHING] then return "gathering", "stay", "A fishing pole, and you fish: your Camp list carries it." end
-        return "gathering", "sell", "A fishing pole, and you don't fish."
-    end
-    local prof = GATHERING[e.itemID]
-    if prof then
-        if ctx.profs[prof] then return "gathering", "stay", ProfName(ctx, prof) .. " needs it: your Camp list carries it." end
-        return "gathering", "sell", "A tool for " .. ProfName(ctx, prof) .. ", which you don't have."
-    end
-    prof = CRAFTING_TOOLS[e.itemID]
-    if prof then
-        if not ctx.profs[prof] then
-            return "crafting", "sell", "A tool for " .. ProfName(ctx, prof) .. ", which you don't have."
-        end
-        if ctx.mode == "craft" then return "crafting", "bags", ProfName(ctx, prof) .. " needs it." end
-        return "crafting", "bank", "Only needed when you craft."
-    end
+-- the profession a gathering or crafting tool is for, nil for anything else
+function ns.ToolProfession(itemID, f)
+    if f and f.classID == 2 and f.subClassID == 20 then return PROF.FISHING end
+    return GATHERING[itemID] or CRAFTING_TOOLS[itemID]
 end
 
 -- (context-free) a gathering or crafting tool, whatever the game's type says (a fishing pole is a
 -- weapon to the game): never offered as gear
 function ns.IsTool(itemID, f)
-    if f and f.classID == 2 and f.subClassID == 20 then return true end
-    return GATHERING[itemID] ~= nil or CRAFTING_TOOLS[itemID] ~= nil
+    return ns.ToolProfession(itemID, f) ~= nil
 end
 
 -- Library books (owner): every one says so on its tooltip. Any class hands them in to the
--- librarian; until then they wait in the bank. In the librarian's city you are asked whether to
+-- librarian; until then the Bank list keeps them. In the librarian's city you are asked whether to
 -- take them out (nothing moves silently)
 local LIBRARIANS = {
     Alliance = { name = "Garion Wendell", city = "Stormwind", map = 1453 },
@@ -710,11 +739,12 @@ end
 
 local asked, take = false, false   -- this visit to the city: asked already, your answer
 
+-- what a library book is for, and whether you said to take them out, here in the librarian's city
 local function Book()
     local who = Librarian()
-    if not who then return "other", "bank", "Library book: turn it in to a librarian." end
-    if take and AtLibrary(who) then return "other", "bags", "Library book: " .. who.name .. " is here in " .. who.city .. "." end
-    return "other", "bank", "Library book for " .. who.name .. " in " .. who.city .. "."
+    if not who then return "Library book: turn it in to a librarian.", false end
+    if take and AtLibrary(who) then return "Library book: " .. who.name .. " is here in " .. who.city .. ".", true end
+    return "Library book for " .. who.name .. " in " .. who.city .. ".", false
 end
 
 -- your books: how many are in your bags, how many in the bank (as last seen)
@@ -795,103 +825,73 @@ ns.On("loaded", function()
     events:SetScript("OnEvent", function() C_Timer.After(2, ns.CheckLibrary) end)
 end)
 
-function ns.Judge(e, ctx)
+-- the group of a Waylaid Crate, what to do with it
+local CRATE = { label = "Read its label: it says which materials it takes.",
+    sealed = "Deliver it to your faction's trade representative.", fill = "A supply crate: fill it when you have the materials." }
+
+-- what it is, by the game's facts alone: its category, and a word the tooltip can add
+local function Category(e)
     local f = e.f
     local id, class, sub = e.itemID, f.classID, f.subClassID
-    if id == HEARTHSTONE then return "hearthstone", "stay", "Takes you home: your Camp list carries it." end
-    -- (some sealed crates are quest items: the crate's own words, never a quest item to throw away)
-    local waylaid = WAYLAID[id]
-    if waylaid == "label" then return "waylaid", "stay", "Read its label: it says which materials it takes." end
-    if waylaid == "sealed" then return "waylaid", "stay", "Deliver it to your faction's trade representative." end
-    if f.crate or waylaid then return "waylaid", "bank", "A supply crate: fill it when you have the materials." end
-    if e.quest then return "quest", "stay", "A quest item." end
-    if e.quality == 0 then return "junk", "sell", "Grey: only good for the vendor." end
-    if f.book then return Book() end
-    if f.locked then
-        if ctx.class == "ROGUE" then return "lockbox", "bags", "Pick the lock." end
-        return "lockbox", "stay", "Locked: a rogue can open it."
-    end
-    -- only for another class: its class's category
-    local currentClass = ctx.class
-    if ctx.gearFacts then currentClass = ctx.gearClass end
-    if currentClass and ns.CompleteClassRestriction(f) then
-        local mine = false
-        for _, token in ipairs(f.classes) do if token == currentClass then mine = true end end
-        if not mine and ns.GROUP["for_" .. f.classes[1]] then
-            local names = {}
-            for _, token in ipairs(f.classes) do table.insert(names, ClassName(token)) end
-            return "for_" .. f.classes[1], "sell", "Only for " .. table.concat(names, " and ") .. "."
-        end
-    end
-    local tool, toolPlace, toolReason = Tool(e, ctx)
-    if tool then return tool, toolPlace, toolReason end
-    if CAMP_KEEP[id] or (id >= CAMP_FIRST and id <= CAMP_LAST) then
-        local need, name = SkillLine(ctx, e)
-        if need == "missing" then return "camping", "sell", "Needs " .. name .. ", which you don't have." end
-        if need == "low" then return "camping", "bank", "Needs more " .. name .. " skill." end
-        return "camping", "stay", "For your camp: your Camp list carries it."
-    end
-    if CLASS_ITEMS[id] or class == 6 or class == 11 then
-        local classes = CLASS_ITEMS[id] or "HUNTER"
-        if (" " .. classes .. " "):find(" " .. ctx.class .. " ", 1, true) then
-            return "classitem", "bags", "Your class uses it."
-        end
-        local names = {}
-        for token in classes:gmatch("%S+") do table.insert(names, ClassName(token)) end
-        return "classitem", "sell", "Only for " .. table.concat(names, " and ") .. "."
-    end
-    if (class == 7 or class == 3 or class == 15) and ctx.campMats and ctx.campMats[id] then
-        return "campmats", "amount"
-    end
-    if class == 2 or class == 4 then return Gear(e, ctx) end
+    local kind = KIND[id]
+    if id == HEARTHSTONE then return "hearthstone" end
+    -- (some sealed crates and the writs are quest items: their own words, never a quest item to throw away)
+    local waylaid = WAYLAID[id] or (f.crate and "fill")
+    if waylaid then return "waylaid", CRATE[waylaid] end
+    if kind == "writ" then return "writ", "Craft what it asks for, then hand it in." end
+    local note = ns.NOTES and ns.NOTES[id]
+    if e.quest or class == 12 or (note and note.verdict == "junk") then return "quest" end
+    if f.locked then return "lockbox", "Locked: a rogue can open it." end
+    if kind == "open" or e.loot then return "open", "Open it." end
+    if f.book then return "book", (Book()) end
+    if e.quality == 0 then return "junk" end
+    local tool = ns.ToolProfession(id, f)
+    if tool then return (tool == PROF.FISHING or GATHERING[id]) and "gathering" or "crafting" end
+    if CAMP_KEEP[id] or (id >= CAMP_FIRST and id <= CAMP_LAST) then return "camping" end
+    if CLASS_ITEMS[id] then return "classitem" end
+    if kind == "seed" then return "herb" end
+    if kind and ns.GROUP[kind] then return kind end
+    if class == 13 then return "key" end
+    if class == 6 then return "ammo" end
+    if class == 1 or class == 11 then return "container" end
+    if class == 2 then return "weapon" end
+    if class == 4 then return "armor" end
+    if class == 9 then return "recipe" end
     if class == 0 then
-        local kind = f.kind
-        if kind == "open" then return "open", "stay", "Open it, or turn it in." end
-        if kind == "drink" and MANA_USER[ctx.class] == false then return "drink", "sell", "You don't use mana." end
-        if kind == "mana" and MANA_USER[ctx.class] == false then return "power", "sell", "You don't use mana." end
-        if (kind == "rage" or kind == "energy") and not POWER_USERS[kind][ctx.class] then
-            return "power", "sell", "Your class doesn't use " .. kind .. "."
+        local use = f.kind
+        if use == "energy" then use = "rage" end
+        return ns.GROUP[use or ""] and use or "other"
+    end
+    if class == 3 then return "gem" end
+    if class == 7 then
+        if sub == 11 and f.spellID and not f.isReagent then return "other" end
+        return MAT_GROUP[sub] or "mats"
+    end
+    if class == 15 and (sub == 2 or sub == 5) then return "mount" end
+    if (class == 15 or class == 5) and f.isReagent then return "mats" end
+    return "other"
+end
+
+-- (pure) an entry's group, what it is whoever it is for, and a word about it. The group is the same, but
+-- something only other classes can use is theirs ("Mage items")
+function ns.Judge(e, ctx)
+    local base, why = Category(e)
+    local f, class = e.f, ctx and ctx.class
+    if ctx and ctx.gearFacts then class = ctx.gearClass end
+    if class and base ~= "quest" and base ~= "junk" and ns.CompleteClassRestriction(f) then
+        local mine, names = false, {}
+        for _, token in ipairs(f.classes) do
+            if token == class then mine = true end
+            table.insert(names, ClassName(token))
         end
-        if kind == "bandage" then
-            if not ctx.profs[PROF.FIRST_AID] then return "bandage", "sell", "Bandages need First Aid." end
-            if f.red.skill then return "bandage", "bank", "Needs more First Aid skill." end
-        end
-        local group = ({ food = "food", drink = "drink", bandage = "bandage", healing = "healing", mana = "power",
-            rage = "power", energy = "power", buff = "buff", scroll = "scroll" })[kind or ""]
-        if group and f.red.other then return group, "sell", "You can't use it: " .. f.red.other .. "." end
-        if group then return group, "amount" end
-        return "other", "stay", "No rule for this kind of item."
+        if not mine then return "for_" .. f.classes[1], base, "Only for " .. table.concat(names, " and ") .. "." end
     end
-    if class == 9 then
-        if f.red.known then return "recipe", "sell", "Already known." end
-        local need, name = SkillLine(ctx, e)
-        if need == "missing" then return "recipe", "sell", "For " .. name .. ", which you don't have." end
-        if need == "low" then return "recipe", "bank", "Needs more " .. name .. " skill." end
-        if f.red.other or f.red.level then return "recipe", "bank", "You can't learn it yet." end
-        return "recipe", "bags", "You can learn it now."
-    end
-    if class == 1 then
-        if sub ~= 0 then return "container", "stay", "A bag for one kind of item." end
-        if (e.slots or 0) > ctx.smallestBag then return "container", "bags", "Bigger than one of your bags." end
-        return "container", "sell", "Not bigger than the bags you use."
-    end
-    if class == 7 or class == 3 then
-        if class == 7 and sub == 11 and f.spellID and not f.isReagent then return "other", "stay", "An item you use." end
-        local group = class == 3 and "gem" or MAT_GROUP[sub] or "mats"
-        local users = MAT_USERS[group]
-        if group == "herb" and f.spellID then users = { PROF.HERBALISM } end   -- seeds for a Greenhouse
-        return Mats(e, ctx, group, users)
-    end
-    if class == 15 and (sub == 2 or sub == 5) then
-        if f.red.known then return "mount", "sell", "Already known." end
-        return "mount", "bags", "Yours to use."
-    end
-    return "other", "stay", "No rule for this kind of item."
+    return base, base, why
 end
 
 ---------------------------------------------------------------------------
--- All entries at once: the amounts, then your own choices. e = { itemID, f = ns.Facts, count,
--- quality, bound, quest, slots } ; sets e.group, e.place, e.reason, e.sellTo, e.yours
+-- All entries at once: what each is, then your lists. e = { itemID, f = ns.Facts, count, quality, bound,
+-- quest, loot, slots }; sets e.group, e.base, e.place, e.reason, e.sellTo, e.yours, e.discard
 ---------------------------------------------------------------------------
 
 -- "vendor" | "ah" | nil, and why that one (owner, 0.1.302: always, also on your Sell list)
@@ -920,123 +920,68 @@ local function SellTo(e, ctx)
     if e.quality >= 2 and (f.classID == 2 or f.classID == 4) then
         return "ah", unknown .. ": gear of this quality sells well at auction."
     end
-    if vendor <= 0 then return nil end
+    if vendor <= 0 then
+        if e.quality >= 2 and not e.quest then return "ah", "No vendor buys it." end
+        return nil
+    end
     return "vendor", unknown .. ": a vendor, to be safe."
 end
 
--- the groups the Crafting loadout keeps in the bags
-local CRAFT_GROUPS = { hearthstone = true, campmats = true, crafting = true, recipe = true, cloth = true, leather = true, metal = true, herb = true,
-    meat = true, elemental = true, enchanting = true, parts = true, gem = true, mats = true }
-
--- far below you (needs a level 15 below yours): sold, whether or not you have better
-local function FarBelow(e, ctx)
-    local level = e.f.reqLevel or 0
-    return level > 0 and level + OUTDATED <= ctx.level
-end
-
--- with no level but a skill (bandages): 75 skill points under the best one you carry
-local function FarWeaker(e, best)
-    local f = e.f
-    return (f.reqLevel or 0) == 0 and f.skillReq ~= nil and best.f.skillReq ~= nil
-        and f.skillReq + OUTDATED_SKILL <= best.f.skillReq
-end
+local QUEST_STATE = { old = 1, inactive = 2, active = 3 }
 
 function ns.Decide(entries, ctx)
-    local pools, totals = {}, {}
-    ctx.sendTurn = {}   -- (a Send list's people take turns: ns.ApplyPockets)
+    local totals, quests = {}, {}
+    ctx.sendTurn = {}   -- (a Send list's people take turns: ns.ApplyLists)
     for _, e in ipairs(entries) do totals[e.itemID] = (totals[e.itemID] or 0) + (e.count or 1) end
+    local ids = {}
     for i, e in ipairs(entries) do
-        e.total = totals[e.itemID]
-        e.order = i
-        local group, place, reason, check = ns.Judge(e, ctx)
-        if ctx.mode == "craft" and place == "bags" and not CRAFT_GROUPS[group] then
-            place, reason = "bank", "Not needed for crafting."
-        end
-        e.group, e.place, e.reason, e.yours = group, place, reason, nil
-        e.check = (check and place == "bags") or nil
-        -- your pockets first; else Bag Buddy's rules
-        ctx.judged = e
-        if ns.ApplyPockets(e, ctx, ctx.Name) then
-            -- (a pocket spoke)
-        elseif place == "amount" then
-            if (e.f.reqLevel or 0) > ctx.level then
-                e.place, e.reason = "bank", "Usable from level " .. e.f.reqLevel .. "."
-            else
-                local key = ns.GROUP[group].amount == "each" and (group .. ":" .. e.itemID) or group
-                pools[key] = pools[key] or { group = group }
-                table.insert(pools[key], e)
-            end
-        end
+        e.total, e.order = totals[e.itemID], i
+        e.fits, e.fitsFor = nil, nil
+        e.group, e.base, e.why = ns.Judge(e, ctx)
+        if e.base == "quest" then table.insert(ids, e.itemID) end
     end
-    -- a druid's potions: mana first (rage and energy only fill the slots left)
-    local function Preferred(e)
-        return e.f.kind ~= "mana" and MANA_USER[ctx.class] ~= false and POWER_USERS.rage[ctx.class] and 1 or 0
-    end
-    for _, pool in pairs(pools) do
-        local group = pool.group
-        local want = ctx.Amount(group)
-        table.sort(pool, function(a, b)
-            if Preferred(a) ~= Preferred(b) then return Preferred(a) < Preferred(b) end
-            if (a.f.ilvl or 0) ~= (b.f.ilvl or 0) then return (a.f.ilvl or 0) > (b.f.ilvl or 0) end
-            if (a.f.reqLevel or 0) ~= (b.f.reqLevel or 0) then return (a.f.reqLevel or 0) > (b.f.reqLevel or 0) end
-            if (a.f.skillReq or 0) ~= (b.f.skillReq or 0) then return (a.f.skillReq or 0) > (b.f.skillReq or 0) end
-            if (a.count or 1) ~= (b.count or 1) then return (a.count or 1) > (b.count or 1) end
-            return a.order < b.order
-        end)
-        -- the amount is bag slots: stacks of one item merge when the bags are sorted, so an item
-        -- takes ceil(count / stack size) slots (camping: pieces)
-        local used, kept = 0, {}
-        for _, e in ipairs(pool) do
-            local count = e.count or 1
-            local extra
-            if group == "camping" then
-                extra = count
-            else
-                local size = math.max(e.f.maxStack or 1, 1)
-                local before = kept[e.itemID] or 0
-                extra = math.ceil((before + count) / size) - math.ceil(before / size)
-            end
-            local supply = group ~= "camping" and group ~= "campmats"
-            if supply and FarBelow(e, ctx) then
-                e.place, e.reason = "sell", "Far below your level."
-            elseif want < 0 or used + extra <= want then
-                used = used + extra
-                kept[e.itemID] = (kept[e.itemID] or 0) + count
-                e.place = "bags"
-                e.listRank = ns.AmountRank(e, ctx)
-                e.reason = want < 0 and "You carry all of these." or (group == "camping" and "You carry this many."
-                    or group == "campmats" and "For your camp recipes." or "One of your best.")
-            elseif supply and FarWeaker(e, pool[1]) then
-                e.place, e.reason = "sell", "You have better ones."
-            else
-                e.place = "bank"
-                e.reason = want == 0 and "Not carried in this loadout." or "Spare: your bag limit is reached."
-            end
+    if ctx.QuestState then
+        if ctx.IndexQuests and #ids > 0 then ctx.IndexQuests(ids) end
+        for _, e in ipairs(entries) do
+            -- (every stack of an item is in the same quest: the one that says most speaks for all)
+            local state = e.base == "quest" and ctx.QuestState(e)
+            if state and (QUEST_STATE[state] or 0) > (QUEST_STATE[quests[e.itemID] or ""] or 0) then quests[e.itemID] = state end
         end
+        for _, e in ipairs(entries) do e.questState = e.base == "quest" and quests[e.itemID] or nil end
     end
+    ns.ApplyLists(entries, ctx, ctx.Name)
     for _, e in ipairs(entries) do
-        -- what another of your characters can use goes to them instead of being sold (owner, 0.1.267)
-        local to, name, sendWhy = ns.SendTo(e, ctx)
-        if to then
-            e.place, e.reason, e.sendTo, e.sendName = "send", sendWhy, to, name
-        elseif e.place ~= "send" then
-            e.sendTo, e.sendName = nil, nil
+        if e.base == "book" and select(2, Book()) then
+            e.place, e.reason, e.yours, e.sendTo, e.sendName = "bags", e.why, true, nil, nil   -- (you said so, here in the city)
+        elseif e.why then
+            e.reason = e.reason .. " " .. e.why
         end
-        local why
-        if e.place == "sell" then e.sellTo, why = SellTo(e, ctx) else e.sellTo = nil end
-        -- (owner, 0.1.302: on your Sell list too: why a vendor or the auction house)
-        -- (owner, 0.1.345: a grey item said "Grey: only good for the vendor." and "Junk: a vendor takes
-        -- it.") not when the reason says it already
-        if why and not (e.quality == 0 and (e.reason or ""):find("^Grey")) then e.reason = (e.reason or "") .. " " .. why end
+        e.sellTo, e.discard = nil, nil
+        if e.place == "sell" and e.questState == "active" then
+            -- (nothing a quest in your log uses is sold or thrown away, whatever list it is on)
+            e.place = "stay"
+            e.reason = e.reason .. " A quest in your log uses it: left alone until that is done."
+        elseif e.place == "sell" then
+            -- (owner, 0.1.302: on your Sell list too: why a vendor or the auction house)
+            local why
+            e.sellTo, why = SellTo(e, ctx)
+            -- (owner, 2026-12-20: an old quest item on the Sell list is to be destroyed) what nobody buys is marked to throw
+            -- away; nothing is ever deleted without your click
+            if not e.sellTo and e.f.name and e.f.name ~= "" then
+                e.discard = true
+                why = "Nobody buys it: throw it away, or put it on another list."
+            end
+            e.reason = e.reason .. " " .. (why or "")
+        end
     end
     return entries
 end
 
 ---------------------------------------------------------------------------
--- Send to another of your characters (owner, 0.1.267): what you would sell, when one of your
--- characters you can mail (same realm, same faction) has a use for it: a material their recipes
--- need (one that still gives skill first), a recipe of a profession they have and you lack.
--- Never what is bound to you, quest items, grey items, or what a pocket of yours decides.
+-- What they can use (owner, 0.1.267): the filter of a Send list. What your Sell list would sell goes to
+-- the list's people instead when one of them has a use for it: a material their recipes need (one that
+-- still gives skill first), a recipe of a profession they have, something for their class, gear tagged for
+-- them; a lockbox for a rogue. Never what is bound to you, quest items or grey items.
 ---------------------------------------------------------------------------
 
 -- your other characters you can send mail to: { key, name, profs = { [name] = rank }, mats }
@@ -1072,16 +1017,22 @@ function ns.SendTargets()
     return list
 end
 
--- (pure) the character to send an entry to: key, name, why; nil when none
-function ns.SendTo(e, ctx)
-    local lockbox = e.group == "lockbox" and e.place == "stay"
-    if (e.place ~= "sell" and not lockbox) or e.yours or e.bound or e.quest or e.discard or (e.quality or 1) == 0 then return nil end
+-- (pure) which of these people (their keys; nil = anyone you can mail) has a use for an entry: key, name,
+-- why; nil when none
+function ns.SendTo(e, ctx, people)
+    local lockbox = e.group == "lockbox"
+    if e.bound or e.quest or (e.quality or 1) == 0 then return nil end
     local f = e.f
     local equipment = f and (f.classID == 2 or f.classID == 4)
-    if equipment and e.check then return nil end
+    local among
+    if people then
+        among = {}
+        for _, key in ipairs(people) do among[key] = true end
+    end
     local best, bestRank, bestWhy
     for _, o in ipairs(ctx.others or {}) do
         local rank, why
+        local here = not among or among[o.key]
         for prof, set in pairs(o.mats or {}) do
             local use = set[e.itemID]
             local r = use == true and 2 or use == "later" and 1 or nil
@@ -1126,7 +1077,7 @@ function ns.SendTo(e, ctx)
             end
         end
         if lockbox and o.class == "ROGUE" then rank, why = 3, o.name .. " can pick the lock." end
-        if rank and (not bestRank or rank > bestRank) then best, bestRank, bestWhy = o, rank, why end
+        if here and rank and (not bestRank or rank > bestRank) then best, bestRank, bestWhy = o, rank, why end
     end
     if best then return best.key, best.name, bestWhy end
 end
@@ -1146,7 +1097,7 @@ function ns.ReadEntry(bag, slot, info)
         count = info.stackCount or 1, quality = info.quality or f.quality or 1,
         bound = info.isBound and true or false, locked = info.isLocked and true or false,
         quest = f.classID == 12 or (q ~= nil and (q.isQuestItem or q.isActive or q.questID ~= nil)) or false,
-        slots = f.slots,
+        slots = f.slots, loot = info.hasLoot and true or nil,
     }
     if not e.quest and e.quality == 0 and ns.QuestInUse then
         e.quest = ns.QuestInUse(bag, slot, info.itemID, f.name) and true or false
@@ -1226,7 +1177,7 @@ function ns.BankOpen()
 end
 
 -- what was in your bank the last time it was open: your own per character, the warband bank shared
-local KEPT = { "itemID", "bag", "slot", "link", "icon", "count", "quality", "bound", "quest" }
+local KEPT = { "itemID", "bag", "slot", "link", "icon", "count", "quality", "bound", "quest", "loot" }
 
 local function CompleteBankItem(info)
     return info and type(info.itemID) == "number" and info.itemID > 0
@@ -1552,13 +1503,10 @@ function ns.QuestVerdicts()
     return set
 end
 
--- the ones it is sure you can throw away: [itemID] = true
+-- what your Sell list marks to throw away (nobody buys it): [itemID] = true
 function ns.DiscardSet()
-    local set = {}
-    for itemID, u in pairs(ns.QuestVerdicts()) do
-        if u.confidence == "high" then set[itemID] = true end
-    end
-    return set
+    local _, set = ns.DecisionSnapshot()
+    return set or {}
 end
 
 -- what the bags (and the open bank) decide, per "bag:slot", kept until something changes
@@ -1577,23 +1525,23 @@ local function Rebuild()
     if open then
         for _, e in ipairs(bank or {}) do if e.bankLive and e.bag then live[e.bag] = true end end
     end
-    local verdicts = ns.QuestVerdicts()
     decided, discard = ns.Evaluate(bags, nil, bank), {}
-    for itemID, verdict in pairs(verdicts) do
-        if verdict.confidence == "high" then discard[itemID] = true end
-    end
     for _, e in ipairs(decided) do
+        if e.discard then discard[e.itemID] = true end
         if e.bag and live[e.bag] and (not e.decisionBankType or e.bankLive) then
-            e.verdict = verdicts[e.itemID]
-            e.discard = (e.verdict and e.verdict.confidence == "high") or nil
-            if carried[e.bag] then
-                e.active = (e.quest and not e.verdict and ns.QuestInUse and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
-            end
             local key = e.bag .. ":" .. e.slot
             if not places[key] then places[key] = e end
         end
     end
+    -- (the Clean Up window's own words about them; it asks for the places just decided)
     dirty = false
+    local verdicts = ns.QuestVerdicts()
+    for _, e in pairs(places) do
+        e.verdict = verdicts[e.itemID]
+        if carried[e.bag] then
+            e.active = (e.quest and not e.verdict and ns.QuestInUse and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
+        end
+    end
 end
 
 -- (owner, 2026-12-19: during a scan some coin marks vanished) while an auction scan runs the game is busy
@@ -1919,9 +1867,10 @@ local function OnItemTooltip(tooltip, data)
         -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)
         local e = owner and owner.bagBuddyVerdict
         if not e and bag and slot then e = ns.PlaceOf(bag, slot) end
-        if e and e.verdict then
-            local what = e.discard and "|cffff4040Throw away|r" or "|cffff9a3cMaybe not needed|r"
-            AddVerdict(tooltip, what, QuestWhy(e.verdict))
+        if e and e.discard then
+            AddVerdict(tooltip, "|cffff4040" .. ns.PLACE_TEXT.trash .. "|r", e.reason .. (e.verdict and (" " .. QuestWhy(e.verdict)) or ""))
+        elseif e and e.verdict and not e.yours then
+            AddVerdict(tooltip, "|cffff9a3cMaybe not needed|r", QuestWhy(e.verdict))
         elseif e then
             local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
                 or e.place == "send" and ("Send to " .. (e.sendName or "?"))

@@ -174,30 +174,25 @@ local selling = false
 -- fits, because you can get rid of it on the way.
 ---------------------------------------------------------------------------
 function ns.PlanPack(phase, items, room, mode)
-    local raid = mode == "raid"
-    local function Rubbish(e) return e.discard or (e.place == "sell" and e.sellTo ~= "ah") end
-    -- a quest item of a quest in your log: "Leave where it is", except that a sell run and a Crafting
-    -- pack bank it, and the next other pack takes it back out
-    local function ActiveQuest(e) return e.group == "quest" and e.place == "stay" and e.active and not e.discard end
+    local function Rubbish(e) return e.place == "sell" and e.sellTo ~= "ah" end
     local list = {}
     for _, e in ipairs(items) do
         local go
         if phase == "stash" then
             -- (owner, 0.1.348: what you send and already carry goes at the next mailbox, not into the bank)
             -- (owner, 2026-12-18: what a vendor takes never goes into the bank by plan, in no loadout; only auction items do)
-            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah" or (mode == "craft" and ActiveQuest(e)))
+            go = not e.inBank and (e.place == "bank" or e.sellTo == "ah")
         elseif phase == "keep" then
             -- (the send run makes room as Pack Bags does, without banking what is to be sent)
             go = not e.inBank and (e.place == "bank" or e.sellTo == "ah")
         elseif phase == "post" then
             go = e.inBank and e.place == "send"
         elseif phase == "take" then
-            go = e.inBank and ((e.place == "bags" and not (raid and e.discard)) or (Rubbish(e) and not room.needOnly)
-                or (mode ~= "craft" and ActiveQuest(e)) or (e.place == "stay" and e.parked))
+            go = e.inBank and (e.place == "bags" or (Rubbish(e) and not room.needOnly) or (e.place == "stay" and e.parked))
         elseif phase == "clear" then
             -- (owner, 0.1.340) Selling empties the bags of everything not sold, "Leave where it is"
             -- too; those are parked and the next pack takes them back out
-            go = not e.inBank and (e.place == "bags" or e.place == "bank" or (e.place == "stay" and not e.discard) or ActiveQuest(e))
+            go = not e.inBank and (e.place == "bags" or e.place == "bank" or e.place == "stay")
         elseif phase == "fetch" then
             go = e.inBank and e.place == "sell"
         end
@@ -283,7 +278,7 @@ function ns.PlanSwaps(action, items, mode, free)
         local spare, going = {}, {}
         for _, e in ipairs(into) do going[e] = true end
         for _, e in ipairs(items) do
-            local rubbish = e.discard or (e.place == "sell" and e.sellTo ~= "ah")
+            local rubbish = e.place == "sell" and e.sellTo ~= "ah"
             if not e.inBank and rubbish and not going[e] and e.plain ~= false and not e.refused and not e.decisionOnly then
                 table.insert(spare, e)
             end
@@ -294,7 +289,7 @@ function ns.PlanSwaps(action, items, mode, free)
         local allowed = free and math.max(0, (#out - matched) - math.max(0, free)) or math.huge
         for i = 1, #out do
             local wanted = out[i]
-            if n - matched < allowed and not used[i] and not (wanted.discard or (wanted.place == "sell" and wanted.sellTo ~= "ah")) then
+            if n - matched < allowed and not used[i] and not (wanted.place == "sell" and wanted.sellTo ~= "ah") then
                 for j = #spare, 1, -1 do
                     if Compatible(spare[j], wanted) then
                         n = n + 1
@@ -378,11 +373,9 @@ local function Read(bankType, mode, remembered)
         end
     end
     ns.Decide(entries, ns.Context(mode))
-    local discard = ns.DiscardSet()
     local parked = ParkedView()
     local hasParked = next(parked) ~= nil
     for _, e in ipairs(entries) do
-        e.discard = discard[e.itemID]
         local identity
         if hasParked and e.inBank and not e.decisionOnly and not remembered then
             identity = ns.SlotIdentity(e.bag, e.slot)
@@ -397,8 +390,6 @@ local function Read(bankType, mode, remembered)
             local held = ns.SlotIdentity(e.bag, e.slot)
             if type(held) == "table" and parked[held.guid] then e.parkedHeld = held.guid end
         end
-        e.active = (not (remembered and e.inBank) and e.quest and not e.discard and ns.QuestInUse
-            and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
     end
     -- the warband bank takes only items that are not bound to you
     for _, e in ipairs(entries) do

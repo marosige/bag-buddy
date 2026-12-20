@@ -208,7 +208,7 @@ function ns.ShowPocketBorder(button, e)
     local kind = ns.pocketKind
     local found, live
     if kind and e and ns.PocketOfKind then
-        found, live = ns.PocketOfKind(ns.Pockets(), kind, e.itemID, e.group, ns.LoadoutMode(), e.f, e.pocketContext, e.link)
+        found, live = ns.PocketOfKind(e, kind)
     end
     local f = button.bagBuddyPocket
     if not f then

@@ -21,18 +21,32 @@ approvals can be revoked. Never automatically delete, send or accept a trade. Tr
 request and leaves acceptance to the player. Historical descriptions below of vendor/AH controls
 and global settings are superseded.
 
+**The lists are the rules (owner, 2026-12-19/20; `docs/lists.md` has every filter, the precedence and the default lists
+with their why): this paragraph supersedes every description below of verdicts, amounts, outdated levels, Keep / Coffer,
+"Other" lists, `ns.PocketVerdict`, `ns.ApplyPockets`, `ns.OnAList`, `ns.CategoryParent`, `ns.Amount`, default packages and
+drop menus.** No rule a player cannot see: what is on no list is `stay`. `Rules.lua` only says what an item is
+(`ns.Judge(e, ctx)` -> group, base, why; `KIND` / `CLASS_ITEMS` are id lists from the client's item tables) and
+`ns.Decide` hands it to the lists. `Filters.lua`: a filter's key is `<what>` or `<what>@<which>`; what = a family
+`parent:<id>` (`ns.FAMILIES`), a category (`ns.GROUPS` key) or a type (`subclass:c:s`, `for_<CLASS>`, `cloak`, ...); which =
+a fit (`ns.FIT_SETS`: level, recipe, craft, class, bag, quest, waylaid; the numbers in `ns.FILTER_RULES`). An unknown fact
+is nil: it matches nothing and protects from Sell (`unsure`). `Pockets.lua`: `ns.PocketHits` (pure: narrower first, then
+lit Carry, Send, Bank, Sell, unlit Carry, then all before an amount, then the lists' order) and `ns.ApplyLists` (amounts:
+`p.amounts[<filter key> | "i:<itemID>"]` = stacks, the larger demand of the lit lists, the rest to the next list, else the
+bank). Kinds: pouch = Carry (several), stash = Bank and trade = Sell (one each), hoard = Send (a list per person); Keep is
+gone (`ns.KeepItem` asks bags or bank). Quest items: `ns.QuestState` (Cleanup.lua) active / inactive / old; an active one
+is never sold; on the Sell list with no buyer = `e.discard` (trash-can mark, last in the bags; deleting stays the player's
+click and confirmation). Defaults: `ns.DEFAULT_PACKAGES`, `ns.DEFAULT_SINGLES`; Settings > Other > Lists > Reset.
+Not verified in game: all of it.
+
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,
-drop slots or note badge. Descriptions of list rows and drop slots below are superseded.
+drop slots or note badge. The header of a tab (`Intro`) has no picture: the tab beside it has it. Descriptions of list
+rows, drop slots and the banner with an icon below are superseded.
 
-**Current bank and list rule:** the remembered bank edits the selected character's lists without
-moving items. A single drop target offers, on axes that do not mix (owner, 0.1.361, `ns.PocketChoices`):
-the item (all variants); its Bag Buddy category and the broader one it sits in (`ns.CategoryParent`:
-the bags' order, `ns.SORT_GROUPS`; one-child parents and the catch-all left out; key `parent:<id>`);
-for gear only (not tools, `ns.IsTool`) the game's subtype as the gear type ("Polearms", "Cloth
-armor"; "Miscellaneous" left out; never the game's class, Bag Buddy's categories cover it) and the
-gear filters; roles only as the player tagged the item. Its full width accepts drops and the gear
-filters report matching, nonmatching or unknown facts. Item rules cover all variants, while the link identifies the instance being inspected.
+**Current bank and list rule:** the remembered bank edits the selected character's lists without moving items. Dropping an
+item on a list offers the item itself (all variants) and its filters from type to family, each with its fits
+(`ns.ChoosePocketContent`); roles only as the player tagged the item. Item rules cover all variants, while the link
+identifies the instance being inspected.
 Use the list owner's saved counts and role tags, never the active character's context for an alt;
 missing saved counts are unknown. Historical references below to two drop slots are superseded. There is no "Item stats" part in the tooltips (owner, 2026-12-19: removed; a stat advice is a big job and is left to the player or to another addon; the sale logic never used it, it judges by level and skill requirements and explicit class restrictions only). The saved bank supports
 explicit role tags and character roles; sending gear suggestions require a matching role, explicit

@@ -22,10 +22,11 @@ local function Approvals()
     return ns.db.vendorApproved[key]
 end
 
-local function NotOnAList(itemID, link)
-    if not ns.OnAList then return false end
-    local ok, onList = pcall(ns.OnAList, itemID, nil, link)
-    return ok and onList == false
+-- no list of yours keeps this stack (the Sell list is no reason to keep it)
+local function NotKept(itemID, link, bag, slot)
+    if not ns.OnProtectingList then return false end
+    local ok, kept = pcall(ns.OnProtectingList, itemID, link, bag, slot)
+    return ok and kept == false
 end
 
 -- A sale is tied to the exact stack shown, not just its item ID.
@@ -43,7 +44,7 @@ function ns.VendorSnapshot(e, cleanup)
     if cleanup then
         local verdict = ns.PlaceOf(e.bag, e.slot)
         local note = ns.NOTES and ns.NOTES[e.itemID]
-        if not verdict or not NotOnAList(e.itemID, info.hyperlink) or (note and note.verdict == "keep") then return nil end
+        if not verdict or not NotKept(e.itemID, info.hyperlink, e.bag, e.slot) or (note and note.verdict == "keep") then return nil end
         snap.cleanup, snap.place, snap.sellTo, snap.yours, snap.active =
             true, verdict.place, verdict.sellTo, verdict.yours, verdict.active
     end
@@ -59,7 +60,7 @@ function ns.VendorMatches(e)
         local current = ns.PlaceOf(e.bag, e.slot)
         if not current or current.itemID ~= e.itemID then return false end
         local note = ns.NOTES and ns.NOTES[e.itemID]
-        if e.cleanup and (not NotOnAList(e.itemID, info.hyperlink) or current.place ~= e.place
+        if e.cleanup and (not NotKept(e.itemID, info.hyperlink, e.bag, e.slot) or current.place ~= e.place
             or current.sellTo ~= e.sellTo or current.yours ~= e.yours
             or current.active ~= e.active or (note and note.verdict == "keep")) then return false end
         if e.requireVendor and (current.place ~= "sell" or current.sellTo ~= "vendor") then return false end
@@ -77,9 +78,7 @@ function ns.VendorCanSell(e)
         or not ns.VendorMatches(e) then return false end
     local current = ns.PlaceOf(e.bag, e.slot)
     if not current or current.itemID ~= e.itemID or current.place ~= "sell" or current.sellTo ~= "vendor" then return false end
-    if not ns.OnProtectingList then return false end
-    local ok, protected = pcall(ns.OnProtectingList, e.itemID, e.link)
-    if not ok or protected ~= false then return false end
+    if not NotKept(e.itemID, e.link, e.bag, e.slot) then return false end
     if not ns.CheckedQuestInUse or ns.CheckedQuestInUse(e.bag, e.slot, e.itemID, e.name) ~= false then return false end
     if selection[e.guid] == false then return false end
     if e.auto and not (ns.Full() and ns.db.autoSell and ns.AutoVendorVisible(e.visit)) then return false end
@@ -141,7 +140,7 @@ function ns.VendorPlan()
             row.unchanged = ns.VendorMatches(snap) and true or false   -- the stack is the one read and its mark still says vendor
             local listed = "unreadable"
             if ns.OnProtectingList then
-                local ok, protected = pcall(ns.OnProtectingList, e.itemID, e.link)
+                local ok, protected = pcall(ns.OnProtectingList, e.itemID, e.link, e.bag, e.slot)
                 if ok and protected == false then listed = "clear" elseif ok and protected == true then listed = "protected" end
             end
             row.lists = listed

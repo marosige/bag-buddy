@@ -1,27 +1,25 @@
 --[[
 Bag Buddy - your least valuable things (the Clean Up window's last section, the loot swap): what to
-throw away first when the bags are full. It follows where Bag Buddy says each item belongs (Rules.lua):
-  1 Junk                 grey items
+throw away first when the bags are full. It follows where your lists put each item (Rules.lua):
+  1 Junk                 grey items, and what nobody buys
   2 Sell to a vendor     what you would sell anyway
   3 Sell at auction      worth more to players: think twice
-  4 Keep in bank         you keep it, but not in your bags
 inside each, the cheapest bag slot first: a slot counts for the vendor value of the whole stack.
-Never listed: what you keep in your bags, equipment banked for review or a requirement, quest items
-(the Clean Up window's quest sections have them), and what you chose to Keep (ns.KeepItem).
+Never listed: what is on your other lists, what is on none (but grey items), and quest items (the
+Clean Up window's quest sections have them).
 ]]
 
 local ADDON, ns = ...
 
 -- the group of an entry decided by ns.Decide, or nil when it is not listed (pure)
 function ns.RoomTier(e)
-    if e.quest or e.group == "quest" or e.group == "hearthstone" then return nil end
-    -- you keep it (even a grey item)
-    if e.yours or e.place == "send" then return nil end
-    local gear = e.f and (e.f.classID == 2 or e.f.classID == 4)
-    if gear and e.quality ~= 0 and e.place ~= "sell" then return nil end
-    if e.quality == 0 then return 1 end
-    if e.place == "sell" then return e.sellTo == "ah" and 3 or 2 end
-    if e.place == "bank" then return 4 end
+    if e.quest or e.base == "quest" or e.base == "hearthstone" then return nil end
+    if e.place == "sell" then
+        if e.quality == 0 or e.discard then return 1 end
+        return e.sellTo == "ah" and 3 or 2
+    end
+    -- (on another list of yours: you keep it, even a grey item)
+    if e.quality == 0 and e.place == "stay" and not e.yours then return 1 end
     return nil
 end
 

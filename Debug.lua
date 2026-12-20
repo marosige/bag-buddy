@@ -58,10 +58,12 @@ end
 ns.DebugCopy = Copy
 
 -- an entry's own values (its facts apart: they are in debug.items)
+-- (not the lists it is on, the context and the answers kept while it was decided)
+local INNER = { f = true, hits = true, fits = true, fitsFor = true }
 local function Plain(e)
     local out = {}
     for k, v in pairs(e) do
-        if k ~= "f" then
+        if not INNER[k] then
             local c = Copy(v)
             if c ~= nil then out[k] = c end
         end
@@ -520,16 +522,14 @@ local DECIDE_COLUMNS = { { key = "where", label = "Where", width = 1 }, ITEM_COL
     { key = "placeText", label = "Place", width = 2 }, { key = "reason", label = "Why", width = 5 } }
 
 -- what the context's own functions answered for these entries (they are functions: not in the copy of
--- the context): the amount of each category, the item level and the required level of a gear link, the
--- level you wear in the slot a piece goes to, the auction price of what is sold. { amounts, equipped,
--- entries = { ["bag:slot"] = { itemLevel, requiredLevel, ahPrice } } }
+-- the context): the filter an entry goes by (what it is, and which of them: Filters.lua), where its quest
+-- stands, the item level and the required level of a gear link, the level you wear in the slot a piece goes
+-- to, the auction price of what is sold. { equipped, entries = { ["bag:slot"] = { filter, quest, itemLevel,
+-- requiredLevel, ahPrice } } }
 local function Derived(ctx, entries)
-    local d = { amounts = {}, equipped = {}, entries = {} }
-    for _, g in ipairs(ns.GROUPS) do
-        if g.amount then d.amounts[g.key] = ctx.Amount(g.key) end
-    end
+    local d = { equipped = {}, entries = {} }
     for _, e in ipairs(entries) do
-        local f, row = e.f, {}
+        local f, row = e.f, { filter = ns.FilterText(e, ctx), quest = e.questState }
         if f and (f.classID == 2 or f.classID == 4) and e.link then
             row.itemLevel, row.requiredLevel = ctx.ItemLevel(e.link), ctx.RequiredLevel(e.link)
             if f.equipLoc and f.equipLoc ~= "" and d.equipped[f.equipLoc] == nil then
@@ -545,11 +545,11 @@ end
 for _, l in ipairs(ns.LOADOUTS) do
     local mode = l.key
     Add({ id = "calc.decide." .. mode, kind = "calc", path = { "Calculations", "Items", "Decisions" }, title = l.label,
-        icon = l.icon, code = "Rules.lua: ns.Decide(entries, ns.Context(\"" .. mode .. "\")) (ns.Judge, ns.ApplyPockets, ns.SendTo, SellTo)",
+        icon = l.icon, code = "Rules.lua: ns.Decide(entries, ns.Context(\"" .. mode .. "\")) (ns.Judge, Filters.lua, ns.ApplyLists, ns.SendTo, SellTo)",
         uses = { "source.items", "source.character", "source.professions", "source.lists", "source.auction", "source.characters", "source.settings" },
-        about = "Every item in your bags and bank, decided together for the " .. l.label .. " loadout: its category, then your lists, "
-            .. "then the bag slots each category gets (the best fill them), what another character of yours uses, and vendor or auction for what is sold. "
-            .. "Inputs: the context, what its functions answered (derived: amounts, levels, auction prices) and the numbers the rules use (rules).",
+        about = "Every item in your bags and bank, decided together for the " .. l.label .. " loadout: what it is, the list that "
+            .. "decides (the narrowest filter first), the stacks a Carry list asks for (the best fill them), and vendor or auction for what is sold. "
+            .. "Inputs: the context, what its functions answered (derived: filters, quests, levels, auction prices) and the numbers the filters and prices use (rules, filterRules).",
         run = function(snap)
             local ctx = ns.Context(mode)
             local entries = ns.Decide(snap.Fresh(), ctx)
@@ -563,7 +563,7 @@ for _, l in ipairs(ns.LOADOUTS) do
                     placeText = r.placeText, reason = e.reason, bag = e.bag, slot = e.slot })
             end
             return { inputs = { context = Copy(ctx), derived = Copy(Derived(ctx, entries)), rules = Copy(ns.DECISION_RULES),
-                    entries = "debug.sources[\"source.items\"].data.entries (bag and slot join them)",
+                    filterRules = Copy(ns.FILTER_RULES), entries = "debug.sources[\"source.items\"].data.entries (bag and slot join them)",
                     facts = "debug.items[itemID].facts" },
                 results = results, rows = rows, columns = DECIDE_COLUMNS, summary = ContextSummary(ctx) }
         end })
@@ -573,7 +573,7 @@ Add({ id = "calc.places", kind = "calc", path = ITEMS, title = "Shown on your it
     icon = "Interface\\Icons\\INV_Misc_Bag_08", code = "Rules.lua: ns.DecisionSnapshot(), ns.PlaceOf(bag, slot)",
     uses = { "source.items", "source.settings" },
     about = "What the marks, the tooltips, the to-do and the sale amounts read: the current loadout's decision of your bags and bank, "
-        .. "with the finished quest items Clean Up is sure of (discard).",
+        .. "with what your Sell list throws away because nobody buys it (discard).",
     run = function()
         local entries, discard = ns.DecisionSnapshot()
         local carried = Carried()
@@ -589,7 +589,7 @@ Add({ id = "calc.places", kind = "calc", path = ITEMS, title = "Shown on your it
         return { inputs = { loadout = ns.LoadoutMode(), bankOpen = ns.BankOpen(), discard = Copy(discard) },
             results = results, rows = rows, columns = DECIDE_COLUMNS,
             summary = { { "Loadout", ns.LoadoutLabel and ns.LoadoutLabel() or ns.LoadoutMode() }, { "Items", #rows },
-                { "Sure to throw away", Count(discard) } } }
+                { "To throw away", Count(discard) } } }
     end })
 
 local function Market()
@@ -814,7 +814,7 @@ Add({ id = "calc.cleanup.quests", kind = "calc", path = BAGS, title = "Clean Up:
                 reason = t.reason or t.kept or "" })
         end
         return { inputs = { questie = ns.env.hasDatabase() and true or false, log = ns.QuestLogView(),
-                kept = "debug.sources[\"source.lists\"] (an item on any of your lists is never a candidate)" },
+                kept = "debug.sources[\"source.lists\"] (an item on a list of yours other than Sell is never a candidate)" },
             results = { candidates = trace }, rows = rows,
             columns = { ITEM_COL, { key = "count", label = "Count", kind = "number", width = 1 }, { key = "listed", label = "Listed", width = 1 },
                 { key = "sure", label = "Sure", width = 1 }, { key = "quests", label = "Quests", kind = "number", width = 1 }, { key = "reason", label = "Why", width = 6 } },

@@ -9,7 +9,7 @@ sort (locked slots untouched, nothing lost, stacks merged, order right, two roun
 Make Room; Pack Bags and the sell run at the bank; the quest item review.
 """
 import functools, itertools, os, random, re, sys
-from lupa import LuaRuntime
+from lupa import LuaRuntime, lua_type
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -588,50 +588,190 @@ def main():
     print("ok: reagent bag sort")
 
     # ------------------------------------------------------------------
-    # the rules: classes, professions, levels, amounts, your own choices
+    # what an item is, the filters it goes by (Filters.lua), and where your lists put it
     # ------------------------------------------------------------------
     PROFS = {"First Aid": 129, "Tailoring": 197, "Fishing": 356, "Cooking": 185, "Mining": 186, "Alchemy": 171,
-             "Enchanting": 333, "Skinning": 393}
-    def pocket(kind, items=(), groups=(), live=("quest", "raid", "craft"), name="P", to=()):
+             "Enchanting": 333, "Skinning": 393, "Engineering": 202, "Herbalism": 182}
+    def pocket(kind, items=(), groups=(), live=("quest", "raid", "craft"), name="P", to=(), amounts=None, order=None, fixed=None):
         return lua.table(kind=kind, name=name, to=lua.table_from(list(to)), items=lua.table_from({i: True for i in items}),
-                         groups=lua.table_from({g: True for g in groups}), live=lua.table_from({m: True for m in live}))
+                         groups=lua.table_from({g: True for g in groups}), live=lua.table_from({m: True for m in live}),
+                         amounts=lua.table_from(amounts or {}), order=lua.table_from(list(order or [])), fixed=fixed)
 
-    # (the slots a pool is given: the Decide tests give them as input, the Carry lists' own are tested apart)
-    POOL_AMOUNTS = {
-        "quest": {"camping": 2, "food": 1, "drink": 1, "healing": 2, "power": 2, "bandage": 2, "scroll": 1},
-        "raid": {"camping": 1, "food": 1, "drink": 2, "healing": 4, "power": 4, "bandage": 2, "buff": 2, "scroll": 1},
-        "craft": {"campmats": -1},
-    }
-    def ctx(cls="DRUID", level=30, profs=(), worn=None, mats=None, pockets=(), amounts=None, role="both",
-            mode="quest", ah=None, money=0, share=0.1):
-        c = lua.table(**{"class": cls}, level=level, role=role, smallestBag=10, mode=mode, money=money, ahShare=share,
-                      profs=lua.table_from({PROFS[p]: lua.table(name=p, rank=100, max=150) for p in profs}),
+    def ctx(cls="DRUID", level=30, profs=(), mats=None, pockets=(), mode="quest", ah=None, money=0, share=0.1, rank=100,
+            bag=10, others=(), quests=None):
+        c = lua.table(**{"class": cls}, level=level, smallestBag=bag, reagentBag=0, mode=mode, money=money, ahShare=share,
+                      profs=lua.table_from({PROFS[p]: lua.table(name=p, rank=rank, max=300) for p in profs}),
                       profByName=lua.table_from({p: PROFS[p] for p in profs}),
-                      pockets=lua.table_from(list(pockets)),
-                      mats=lua.table_from({k: lua.table_from({i: True for i in v}) for k, v in mats.items()}) if mats else None)
-        c.Equipped = lambda loc: worn
-        amt = amounts or {}
-        c.Amount = lambda grp: amt.get(grp, POOL_AMOUNTS[mode].get(grp, 0))
+                      pockets=lua.table_from(list(pockets)), others=lua.table_from(list(others)),
+                      mats=lua.table_from({k: lua.table_from(v if isinstance(v, dict) else {i: True for i in v})
+                                           for k, v in mats.items()}) if mats else None)
         c.AHPrice = lambda i: (ah or {}).get(i)
+        c.Name = lambda key: key
+        if quests is not None:
+            c.QuestState = lambda e: quests.get(e.itemID)
         return c
     def item(itemID=1, cls=0, sub=0, quality=1, count=1, ilvl=1, req=0, loc="", spell=None, price=10, stack=1,
-             red=None, stats=(), bound=False, quest=False, reagent=False, skill=None):
+             red=None, bound=False, quest=False, reagent=False, skill=None, prof=None, classes=None, slots=None, loot=None):
         f = lua.table(itemID=itemID, name="i%d" % itemID, quality=quality, classID=cls, subClassID=sub, equipLoc=loc,
-                      ilvl=ilvl, reqLevel=req, price=price, maxStack=stack, spellID=spell, isReagent=reagent,
-                      red=lua.table_from(red or {}), stats=lua.table_from({s: True for s in stats}), skillReq=skill)
-        f.kind = ns.ConsumableKind(cls, sub, spell, None)
-        return lua.table(itemID=itemID, f=f, count=count, quality=quality, bound=bound, quest=quest)
+                      ilvl=ilvl, reqLevel=req, reqLevelKnown=True, price=price, maxStack=stack, spellID=spell, isReagent=reagent,
+                      red=lua.table_from(red or {}), stats=lua.table(), skillReq=skill, skillName=prof, slots=slots,
+                      classes=lua.table_from(classes) if classes else None, classesComplete=True if classes else None)
+        f.kind = ns.ConsumableKind(cls, sub, spell, None, itemID)
+        return lua.table(itemID=itemID, f=f, count=count, quality=quality, bound=bound, quest=quest, loot=loot)
     def decide(c, *entries):
         ns.Decide(lua.table_from(list(entries)), c)
-        return [(e.group, e.place) for e in entries]
-    def one(c, **kw):
-        return decide(c, item(**kw))[0]
+        return [e.place for e in entries]
+    def base(c=None, **kw):
+        return ns.Judge(item(**kw), c or ctx())[1]
+    def fit(node, c, e):
+        """which fit of a filter an item goes by: its key, False for none, None while not known"""
+        e.group, e.base, e.why = ns.Judge(e, c)
+        fits = [k.key for k in ns.FilterFits(node).values()]
+        got = [ns.FilterMatches(node + "@" + k, e, c) for k in fits]
+        assert ns.FilterMatches(node, e, c), (node, e.base)
+        if None in got:
+            return None
+        assert got.count(True) <= 1, "one item is in one of them only"
+        return fits[got.index(True)] if True in got else False
 
-    assert one(ctx(), itemID=6948, cls=15) == ("hearthstone", "stay"), "only your Camp list carries it"
-    e = item(quality=0, cls=15, price=5)
-    assert decide(ctx(), e)[0] == ("junk", "sell") and e.sellTo == "vendor"
-    assert one(ctx(), quest=True, cls=12) == ("quest", "stay")
-    assert one(ctx(), quest=True, quality=0, cls=4, loc="INVTYPE_CHEST") == ("quest", "stay"), "grey active quest gear stays protected"
+    # what it is
+    BASES = [
+        ("hearthstone", dict(itemID=6948, cls=15)), ("junk", dict(quality=0, cls=15)),
+        ("quest", dict(cls=12)), ("quest", dict(quest=True, quality=0, cls=4, loc="INVTYPE_CHEST")),
+        # (owner, MVP list) Forever's Waylaid Crates, some of them quest items; writs are no quest leftovers either
+        ("waylaid", dict(itemID=248549, cls=15)), ("waylaid", dict(itemID=248707, cls=0, sub=8)),
+        ("waylaid", dict(itemID=248765, cls=12, quest=True)), ("writ", dict(itemID=264020, cls=12, quest=True)),
+        ("food", dict(sub=5)), ("drink", dict(sub=5, spell=430)), ("healing", dict(sub=1, spell=439)),
+        ("mana", dict(sub=1, spell=437)), ("rage", dict(sub=1, spell=6612)), ("rage", dict(sub=1, spell=9512)),
+        ("potion", dict(sub=1, spell=1)), ("buff", dict(sub=2)), ("buff", dict(sub=3)), ("scroll", dict(sub=4)),
+        # (owner: "why are potions and bandages one? and the healthstone?")
+        ("bandage", dict(sub=7)), ("stone", dict(itemID=5512, sub=8)), ("stone", dict(itemID=5514, sub=8)),
+        ("cure", dict(itemID=6452, sub=8)), ("oil", dict(itemID=2862, sub=8)), ("oil", dict(sub=15)), ("kit", dict(sub=6)),
+        ("kit", dict(itemID=4405, cls=0, sub=14)),
+        # what the game's own types say wrong (the client's item tables): a discolored healing potion, Dreamless Sleep,
+        # poultices and runes among the trade goods, pets and poison reagents among the junk, a fishing knife
+        ("healing", dict(itemID=241650, sub=1)), ("potion", dict(itemID=12190, sub=1)), ("cure", dict(itemID=255716, cls=7, sub=11)),
+        ("stone", dict(itemID=12662, cls=7, sub=11)), ("mount", dict(itemID=12264, cls=15)), ("classitem", dict(itemID=2928, cls=15)),
+        ("meat", dict(itemID=251524, cls=7, sub=11)), ("gadget", dict(itemID=18984, cls=15, sub=4)),
+        ("key", dict(itemID=8444, cls=15)), ("gathering", dict(itemID=273636, cls=2, sub=14)),
+        ("explosive", dict(sub=0)), ("gadget", dict(sub=14)), ("lure", dict(itemID=6529, sub=8)), ("other", dict(sub=8)),
+        ("camping", dict(itemID=211527, cls=15)), ("camping", dict(itemID=279981, sub=8)),
+        ("gathering", dict(itemID=2901, cls=2, sub=14)), ("gathering", dict(itemID=7005, cls=2, sub=15)),
+        ("gathering", dict(cls=2, sub=20, loc="INVTYPE_2HWEAPON")), ("crafting", dict(itemID=6218, cls=7, sub=11)),
+        ("crafting", dict(itemID=4471, cls=7, sub=11)), ("classitem", dict(itemID=6265, cls=15)),
+        ("classitem", dict(itemID=6947, sub=8)), ("ammo", dict(cls=6, sub=2)), ("container", dict(cls=1)),
+        ("container", dict(cls=11, sub=2)), ("weapon", dict(cls=2, sub=7)), ("armor", dict(cls=4, sub=1)), ("recipe", dict(cls=9, sub=7)),
+        ("cloth", dict(cls=7, sub=5)), ("leather", dict(cls=7, sub=6)), ("metal", dict(cls=7, sub=7)), ("meat", dict(cls=7, sub=8)),
+        ("herb", dict(cls=7, sub=9)), ("herb", dict(itemID=268415, cls=7, sub=11)), ("elemental", dict(cls=7, sub=10)),
+        ("enchanting", dict(cls=7, sub=12)), ("parts", dict(cls=7, sub=1)), ("gem", dict(itemID=774, cls=7, sub=11)),
+        ("mats", dict(itemID=3371, cls=7, sub=11)), ("key", dict(cls=13)), ("mount", dict(cls=15, sub=5)), ("mount", dict(cls=15, sub=2)),
+        ("open", dict(cls=15, loot=True)), ("other", dict(cls=15, sub=4)),
+    ]
+    for want, kw in BASES:
+        assert base(**kw) == want, (want, kw, base(**kw))
+    locked = item(cls=15)
+    locked.f.locked = True
+    assert ns.Judge(locked, ctx())[1] == "lockbox"
+    crate = item(itemID=998547, cls=0, sub=8)
+    crate.f.crate = True
+    assert ns.Judge(crate, ctx())[1] == "waylaid", "an unknown one by its tooltip"
+    robe = item(cls=4, sub=1, quality=3, classes=["MAGE"])
+    assert tuple(ns.Judge(robe, ctx())[:2]) == ("for_MAGE", "armor"), "another class's: theirs, and still armor"
+    assert tuple(ns.Judge(robe, ctx("MAGE"))[:2]) == ("armor", "armor")
+    # every category has one place in the tree, a picture, and a filter; every fit its words
+    in_tree = [k for fam in ns.FAMILIES.values() for k in fam.cats.values()]
+    assert len(in_tree) == len(set(in_tree))
+    for grp in ns.GROUPS.values():
+        if grp.order or grp.key == "hearthstone" or grp.key.startswith("for_"):
+            continue
+        assert grp.key in in_tree and ns.Filter(grp.key), grp.key
+    for key, node in ns.FILTER_NODES.items():
+        assert node.label and node.icon.startswith("Interface\\Icons\\"), key
+        for f in (ns.FilterFits(key) or lua.table()).values():
+            one = ns.Filter(key + "@" + f.key)
+            assert one and one.label == node.label + ": " + f.label and one.about and one.sign, (key, f.key)
+            assert one.level == ns.Filter(key).level + 0.5, "which of them decides before all of them"
+    for dead in ("healing@nothing", "class:7", "gear:near", "auto:junk", "campmats", "power", "junk@mine", ""):
+        assert ns.Filter(dead) is None, dead
+
+    # is it for you: supplies by level (more than 15 below: small), class and profession
+    heal = lambda req, **kw: item(sub=1, spell=441, req=req, stack=5, **kw)
+    druid = ctx(level=35)
+    assert [fit("healing", druid, heal(r)) for r in (1, 19, 20, 35, 36, 45)] == ["below", "below", "mine", "mine", "above", "above"]
+    assert fit("healing", ctx(level=60), heal(45)) == "mine", "Major Healing Potions stay a level 60's own"
+    assert fit("parent:potions", druid, heal(1)) == "below", "the family asks the same"
+    assert fit("healing", druid, heal(0)) == "mine", "no level on it: for everyone"
+    mana, rage = (lambda: item(sub=1, spell=437, req=25)), (lambda: item(sub=1, spell=6612, req=25))
+    assert fit("mana", ctx("WARRIOR"), mana()) == "other" and fit("mana", ctx("MAGE"), mana()) == "mine"
+    assert fit("rage", ctx("MAGE"), rage()) == "other" and fit("rage", ctx("WARRIOR"), rage()) == "mine"
+    assert fit("rage", ctx("ROGUE"), item(sub=1, spell=9512)) == "mine" and fit("rage", ctx("WARRIOR"), item(sub=1, spell=9512)) == "other"
+    assert fit("drink", ctx("ROGUE"), item(sub=5, spell=430)) == "other" and fit("food", ctx("ROGUE"), item(sub=5, req=25)) == "mine"
+    # bandages go by the First Aid they need
+    aid = lambda need: item(sub=7, skill=need, prof="First Aid")
+    assert fit("bandage", ctx(), aid(1)) == "other", "no First Aid"
+    assert [fit("bandage", ctx(profs=["First Aid"], rank=150), aid(n)) for n in (75, 76, 150, 175)] == ["below", "mine", "mine", "above"]
+    assert fit("explosive", ctx(), item(sub=0, prof="Engineering", skill=100)) == "other"
+    assert fit("explosive", ctx(profs=["Engineering"], rank=120), item(sub=0, prof="Engineering", skill=100, req=25)) == "mine"
+    assert fit("explosive", ctx(profs=["Engineering"], rank=90), item(sub=0, prof="Engineering", skill=100)) == "above"
+    late = heal(0)
+    late.f.reqLevelKnown = False
+    assert fit("healing", druid, late) is None, "not known yet: in none of them"
+
+    # gear: its type, your class, your level (more than 10 below: small)
+    gear = lambda sub, req=0, cls=4, loc="INVTYPE_CHEST", **kw: item(cls=cls, sub=sub, req=req, loc=loc, quality=2, **kw)
+    assert [fit("subclass:4:2", ctx(level=30), gear(2, r)) for r in (19, 20, 30, 31)] == ["below", "mine", "mine", "above"]
+    assert fit("armor", ctx("MAGE"), gear(2, 25)) == "other" and fit("armor", ctx("MAGE"), gear(1, 25)) == "mine"
+    assert fit("armor", ctx("HUNTER", 39), gear(3, 38)) == "above" and fit("armor", ctx("HUNTER", 40), gear(3, 38)) == "mine"
+    assert fit("armor", ctx("WARRIOR", 40), gear(4, 40)) == "mine" and fit("armor", ctx("HUNTER", 60), gear(4, 60)) == "other"
+    assert fit("subclass:4:6", ctx("DRUID"), gear(6, 25)) == "other" and fit("subclass:4:6", ctx("SHAMAN"), gear(6, 25)) == "mine"
+    assert fit("armor", ctx(level=30), gear(1, 0, ilvl=15)) == "below", "no level on it: its item level says it"
+    assert fit("jewelry", ctx(level=30), gear(0, 0, loc="INVTYPE_FINGER", ilvl=5)) == "mine", "a ring with no level stays yours"
+    assert fit("cloak", ctx("WARRIOR"), gear(1, 25, loc="INVTYPE_CLOAK")) == "mine", "a cloak is no cloth armor"
+    cloak = gear(1, 25, loc="INVTYPE_CLOAK")
+    cloak.group, cloak.base = ns.Judge(cloak, ctx())[:2]
+    assert not ns.FilterMatches("subclass:4:1", cloak, ctx()) and ns.FilterMatches("armor", cloak, ctx())
+    assert fit("weapon", ctx("MAGE"), gear(7, 25, cls=2, loc="INVTYPE_WEAPON")) == "mine"
+    assert fit("weapon", ctx("MAGE"), gear(1, 25, cls=2, loc="INVTYPE_2HWEAPON")) == "other"
+    assert fit("subclass:2:6", ctx("DRUID", 30), gear(6, 25, cls=2, loc="INVTYPE_2HWEAPON")) == "mine", "on Forever a druid learns polearms"
+    assert fit("armor", ctx("WARRIOR"), gear(1, 25, classes=["MAGE"])) == "other"
+
+    # recipes (owner: by profession, "keep First Aid, sell the rest")
+    tailor = ctx(profs=["Tailoring"])
+    assert fit("recipe", tailor, item(cls=9, sub=2, red={"known": True})) == "known"
+    assert fit("recipe", ctx(), item(cls=9, sub=2, red={"skill": "Tailoring"})) == "other"
+    assert fit("recipe", tailor, item(cls=9, sub=2, red={"skill": "Tailoring"})) == "later"
+    assert fit("recipe", tailor, item(cls=9, sub=2, prof="Tailoring", skill=50)) == "can"
+    assert fit("subclass:9:2", tailor, item(cls=9, sub=2, red={"known": True})) == "known"
+    assert len(ns.FilterFits("subclass:9:2")) == 3, "whose profession it is, is in its name"
+
+    # materials (owner: "no-profession mats") by your recipes; camp and tools by their profession
+    cloth = lambda **kw: item(itemID=2589, cls=7, sub=5, stack=20, **kw)
+    assert fit("cloth", ctx(), cloth()) == "other" and fit("parent:mats", ctx(profs=["First Aid"]), cloth()) == "mine"
+    assert fit("cloth", ctx(profs=["Tailoring"], mats={"Tailoring": [2589]}), cloth()) == "mine"
+    assert fit("cloth", ctx(profs=["Tailoring"], mats={"Tailoring": [2592]}), cloth()) == "other", "no skill from it any more"
+    assert fit("cloth", ctx(profs=["Tailoring"], mats={"Tailoring": {2589: "later"}}), cloth()) == "mine"
+    assert fit("metal", ctx(profs=["Tailoring"], mats={"Tailoring": [2840]}), item(itemID=2840, cls=7, sub=7)) == "mine", "any recipe of yours"
+    camp = ctx()
+    camp.campMats = lua.table_from({2589: True})
+    assert fit("cloth", camp, cloth()) == "mine", "your camp recipes need it"
+    assert fit("gathering", ctx(), item(itemID=2901, cls=2, sub=14)) == "other" and fit("gathering", ctx(profs=["Mining"]), item(itemID=2901, cls=2, sub=14)) == "mine"
+    assert fit("crafting", ctx(profs=["Enchanting"]), item(itemID=6218, cls=7, sub=11)) == "mine"
+    assert fit("camping", ctx(), item(itemID=279957, sub=8, red={"skill": "Cooking"})) == "other"
+    assert fit("camping", ctx(), item(itemID=211527, cls=15)) == "mine"
+
+    # class items (owner: "Classes:" on the tooltip), bags, quests, crates
+    assert fit("classitem", ctx("WARLOCK"), item(itemID=6265, cls=15)) == "mine" and fit("classitem", ctx("MAGE"), item(itemID=6265, cls=15)) == "other"
+    assert fit("parent:class", ctx(), item(cls=4, sub=1, classes=["MAGE"])) == "other"
+    tier = item(cls=4, sub=1, classes=["MAGE", "PRIEST"])
+    tier.group, tier.base = ns.Judge(tier, ctx("MAGE"))[:2]
+    assert ns.FilterMatches("for_MAGE", tier, ctx("MAGE")) and ns.FilterMatches("for_PRIEST", tier, ctx("MAGE")) and not ns.FilterMatches("for_ROGUE", tier, ctx("MAGE"))
+    assert [fit("container", ctx(), item(cls=1, slots=n)) for n in (8, 10, 12)] == ["other", "other", "mine"]
+    assert fit("container", ctx(), item(cls=1, sub=2, slots=12)) is False, "a herb bag is neither"
+    states = {50: "active", 51: "inactive", 52: "old"}
+    q = lambda i, **kw: item(itemID=i, cls=12, quest=True, price=0, **kw)
+    assert [fit("quest", ctx(quests=states), q(i)) for i in (50, 51, 52, 53)] == ["active", "inactive", "old", None]
+    assert fit("waylaid", ctx(), item(itemID=248707, sub=8)) == "fill" and fit("waylaid", ctx(), item(itemID=248765, cls=12, quest=True)) == "sealed"
+
     lua.execute("""
         local ns = ...
         local oldInfo, oldQuest, oldInUse = C_Container.GetContainerItemInfo,
@@ -649,48 +789,22 @@ def main():
         ITEMS[998548] = nil
         ns.ForgetFacts()
     """, ns)
-    book = item(cls=5, price=0)
-    book.f.book = True
-    g.UnitFactionGroup = lua.eval("function() return 'Horde' end")
-    g.TEST_MAP = 1411
-    old_map = g.C_Map
-    g.C_Map = lua.eval("{ GetBestMapForUnit = function() return TEST_MAP end }")
-    assert decide(ctx(), book)[0] == ("other", "bank") and "Owen Thadd" in book.reason, book.reason
-    g.TEST_MAP = 1458
-    assert decide(ctx(), book)[0] == ("other", "bank"), "nothing moves before you say so"
-    ns.TakeBooks(True)
-    assert decide(ctx(), book)[0] == ("other", "bags"), "you said yes, in the librarian's city"
-    ns.TakeBooks(False)
-    assert decide(ctx(), book)[0] == ("other", "bank")
-    ns.CheckLibrary()
-    g.C_Map, g.UnitFactionGroup = old_map, None
-    # (owner, MVP list) Forever's Waylaid Crates share one category: the unread crate stays, a supply
-    # crate goes to the bank, a sealed one (some are quest items) waits for the trade representative
-    assert one(ctx(), itemID=248549, cls=15, quality=2) == ("waylaid", "stay")
-    assert one(ctx(), itemID=248707, cls=0, sub=8) == ("waylaid", "bank"), "Journeyman Parts"
-    assert one(ctx(), itemID=248765, cls=12, quest=True, price=0) == ("waylaid", "stay"), "never a quest leftover"
-    crate = item(itemID=998547, cls=0, sub=8)
-    crate.f.crate = True
-    assert decide(ctx(), crate)[0] == ("waylaid", "bank"), "an unknown one by its tooltip"
-    assert ns.GROUP.waylaid.label == "Waylaid Crates" and ns.GROUP.waylaid.sort == "quest"
-    # power: mana for mana users, rage and energy for those classes
-    mana, rage, energy = dict(cls=0, sub=1, spell=437, stack=5), dict(cls=0, sub=1, spell=6612, stack=5), dict(cls=0, sub=1, spell=9512, stack=5)
-    assert one(ctx("WARRIOR"), **mana)[1] == "sell" and one(ctx("MAGE"), **mana)[1] == "bags"
-    assert one(ctx("MAGE"), **rage)[1] == "sell" and one(ctx("WARRIOR"), **rage)[1] == "bags"
-    assert one(ctx("ROGUE"), **energy)[1] == "bags" and one(ctx("PRIEST"), **energy)[1] == "sell"
-    assert one(ctx("DRUID"), **rage)[1] == "bags" and one(ctx("DRUID"), **energy)[1] == "bags"
-    assert one(ctx("ROGUE"), cls=0, sub=5, spell=430)[1] == "sell", "drink: rogues have no mana"
-    # bandages need First Aid; food is for everyone
-    assert one(ctx(), cls=0, sub=7) == ("bandage", "sell") and one(ctx(profs=["First Aid"]), cls=0, sub=7) == ("bandage", "bags")
-    assert one(ctx("WARRIOR"), cls=0, sub=5) == ("food", "bags")
-    # the skill an item needs is read from its tooltip (that ranks bandages)
+    # the skill an item needs, and whose, is read from its tooltip
     lua.execute("""
         ITEMS[998544] = { name = "Mageweave Bandage", class = 0, sub = 7, quality = 1, stack = 20 }
         ITEM_MIN_SKILL = "Requires %s (%d)"
         C_TooltipInfo = { GetItemByID = function() return { lines = {
             { leftText = "Mageweave Bandage" }, { leftText = "Requires First Aid (150)" } } } end }
     """)
-    assert ns.Facts(998544).skillReq == 150, ns.Facts(998544).skillReq
+    assert ns.Facts(998544).skillReq == 150 and ns.Facts(998544).skillName == "First Aid", ns.Facts(998544).skillReq
+    lua.execute("""C_TooltipInfo = { GetItemByID = function() return { lines = {
+            { leftText = "Schematic" }, { leftText = "Requires Engineering" } } } end }""")
+    ns.ForgetFacts()
+    assert ns.Facts(998544).skillName == "Engineering" and ns.Facts(998544).skillReq is None
+    lua.execute("""C_TooltipInfo = { GetItemByID = function() return { lines = {
+            { leftText = "Key" }, { leftText = "Requires Level 30" } } } end }""")
+    ns.ForgetFacts()
+    assert ns.Facts(998544).skillName is None, "a level is no profession"
     lua.execute("ITEMS[998544], ITEM_MIN_SKILL, C_TooltipInfo = nil, nil, nil")
     ns.ForgetFacts()
     lua.execute("""
@@ -719,12 +833,12 @@ def main():
         assert(first ~= second and first.classes[1] == "MAGE" and second.classes[1] == "WARRIOR",
             "same-ID variants retain their own tooltip facts")
         local context = {class="WARRIOR", level=30, profs={}, profByName={}}
-        local function place(f, link)
-            return select(2, ns.Judge({itemID=998547, link=link, f=f, quality=2}, context))
+        local function group(f, link)
+            return (ns.Judge({itemID=998547, link=link, f=f, quality=2}, context))
         end
-        assert(place(first, one) == "sell" and place(second, two) == "bags")
-        assert(place(ns.Facts(998547, partial), partial) == "bags", "incomplete class lists cannot prove a restriction")
-        assert(place(ns.Facts(998547), nil) == "bags", "an ID-only tooltip cannot prove a variant restriction")
+        assert(group(first, one) == "for_MAGE" and group(second, two) == "armor")
+        assert(group(ns.Facts(998547, partial), partial) == "armor", "incomplete class lists cannot prove a restriction")
+        assert(group(ns.Facts(998547), nil) == "armor", "an ID-only tooltip cannot prove a variant restriction")
         assert(not ns.Facts(998547, pending).classes)
         ready = true
         assert(ns.Facts(998547, pending).classes[1] == "WARRIOR", "late tooltip data is retried")
@@ -737,11 +851,7 @@ def main():
             end
         end
         assert(ns.Facts(998547, one).reqLevel == 35, "loaded item data invalidates cached variants")
-        local previousClass = CLASS
-        CLASS = "WARRIOR"
-        local before, other = ns.GroupOf(998547, one), ns.GroupOf(998547, two)
-        assert(before == "for_MAGE" and other == "armor", "category protection uses the concrete link")
-        CLASS = previousClass
+        assert(ns.GroupOf(998547, one) == "armor" and ns.GroupOf(998544) == nil, "what it is, whoever it is for")
         C_Item.GetItemInfo, C_TooltipInfo, LOCALIZED_CLASS_NAMES_MALE = oldInfo, oldTip, oldClasses
         ITEMS[998547] = nil
         ns.ForgetFacts()
@@ -762,328 +872,391 @@ def main():
     lua.execute("ITEMS[998546] = nil")
     lua.execute("ITEMS[998545], C_TooltipInfo = nil, nil")
     ns.ForgetFacts()
+    print("ok: what an item is and whether it is for you")
 
-    meat = dict(itemID=2672, cls=7, sub=8, price=4)
-    assert one(ctx(profs=["Cooking"]), **meat) == ("meat", "bank")
-    # bandages (all item level 1, no level on Forever): the First Aid they need ranks them; one far
-    # behind the best is sold, one close to it banked
-    wool = item(itemID=3531, cls=0, sub=7, count=20, stack=20, skill=75)
-    silk = item(itemID=6451, cls=0, sub=7, count=15, stack=20, skill=125)
-    silk2 = item(itemID=6450, cls=0, sub=7, count=12, stack=20, skill=100)
-    mage = item(itemID=8544, cls=0, sub=7, count=11, stack=20, skill=150)
-    r = decide(ctx(level=35, profs=["First Aid"]), wool, silk, silk2, mage)
-    assert [p for _, p in r] == ["sell", "bags", "bank", "bags"], (r, [e.reason for e in (wool, silk, silk2, mage)])
-    # the best first; weaker ones fill in while the best are few; the rest to the bank, or sold when far below you
-    strong = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=3, stack=5)
-    mid = item(itemID=929, cls=0, sub=1, spell=440, ilvl=22, req=12, count=5, stack=5)
-    mid2 = item(itemID=929, cls=0, sub=1, spell=440, ilvl=22, req=12, count=5, stack=5)
-    weak = item(itemID=118, cls=0, sub=1, spell=439, ilvl=5, req=1, count=5, stack=5)
-    high = item(itemID=3928, cls=0, sub=1, spell=17534, ilvl=55, req=45, count=1, stack=5)
-    # the amount is bag slots: 1 slot = the best stack only, even a partial one
-    near = item(itemID=930, cls=0, sub=1, spell=440, ilvl=20, req=20, count=5, stack=5)
-    r = decide(ctx(amounts={"healing": 1}), weak, mid, strong, mid2, high, near)
-    assert [p for _, p in r] == ["sell", "sell", "bags", "sell", "bank", "bank"], (r, [e.reason for e in (weak, mid, strong, mid2, high, near)])
-    # 2 slots (the default): the best, then the next best
-    assert [p for _, p in decide(ctx(level=25), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "bank"]
-    # far below you: sold even with room for it and nothing better
-    old_food = item(itemID=117, cls=0, sub=5, ilvl=5, req=1, count=4, stack=20)
-    assert decide(ctx(level=35), old_food)[0][1] == "sell" and old_food.reason.startswith("Far below your level."), old_food.reason
-    # stacks of one item count as merged: 3 + 2 of the same potion fit one slot of 5
-    a3 = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=3, stack=5)
-    a2 = item(itemID=1710, cls=0, sub=1, spell=441, ilvl=31, req=21, count=2, stack=5)
-    assert [p for _, p in decide(ctx(amounts={"healing": 1}), a3, a2, mid)] == ["bags", "bags", "sell"]
-    # food: one slot, a weaker food never fills in next to a partial stack of the best
-    boar = item(itemID=2888, cls=0, sub=5, ilvl=25, req=15, count=8, stack=20)
-    jerky = item(itemID=117, cls=0, sub=5, ilvl=5, req=1, count=20, stack=20)
-    assert [p for _, p in decide(ctx("DRUID", level=15), boar, jerky)] == ["bags", "bank"]
-    # a druid's potion slots: mana first
-    mp = item(itemID=3827, cls=0, sub=1, spell=437, ilvl=22, req=14, count=5, stack=5)
-    rp = item(itemID=5631, cls=0, sub=1, spell=6612, ilvl=25, req=15, count=5, stack=5)
-    mp2 = item(itemID=2455, cls=0, sub=1, spell=437, ilvl=14, req=5, count=5, stack=5)
-    assert [p for _, p in decide(ctx("DRUID", level=19), rp, mp, mp2)] == ["bank", "bags", "bags"]
-    assert [p for _, p in decide(ctx(level=25, amounts={"healing": 3}), weak, mid, strong, mid2)] == ["sell", "bags", "bags", "bags"]
-    assert [p for _, p in decide(ctx(level=25, amounts={"healing": -1}), weak, mid)] == ["sell", "bags"]
-    # elixirs: not carried while questing
-    assert one(ctx(), cls=0, sub=2, req=20)[1] == "bank" and one(ctx(amounts={"buff": 1}), cls=0, sub=2, req=20)[1] == "bags"
-    assert one(ctx(), cls=0, sub=2, req=1)[1] == "sell", "an outdated elixir"
-    assert one(ctx(), cls=0, sub=1, spell=441, req=40)[1] == "bank", "too high for you yet"
-    # class reagents, ammo
-    assert one(ctx("WARLOCK"), itemID=6265, cls=15) == ("classitem", "bags")
-    assert one(ctx("MAGE"), itemID=6265, cls=15) == ("classitem", "sell")
-    assert one(ctx("MAGE"), itemID=17031, cls=15)[1] == "bags" and one(ctx("PRIEST"), itemID=17056, cls=15)[1] == "bags"
-    assert one(ctx("ROGUE"), itemID=6947, cls=0, sub=0)[1] == "bags" and one(ctx("WARRIOR"), itemID=6947, cls=0)[1] == "sell"
-    assert one(ctx("HUNTER"), cls=6, sub=2)[1] == "bags" and one(ctx("MAGE"), cls=6, sub=2)[1] == "sell"
-    # gathering tools: always carried with the profession
-    assert one(ctx(), itemID=2901, cls=2, sub=14) == ("gathering", "sell")
-    assert one(ctx(profs=["Mining"]), itemID=2901, cls=2, sub=14) == ("gathering", "stay")
-    assert one(ctx(profs=["Skinning"]), itemID=7005, cls=2, sub=15) == ("gathering", "stay")
-    assert one(ctx(profs=["Fishing"]), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("gathering", "stay")
-    assert one(ctx(), cls=2, sub=20, loc="INVTYPE_2HWEAPON") == ("gathering", "sell")
-    # crafting tools: in the bank, in the bags only in the Crafting loadout; Flint and Tinder is one (Cooking)
-    assert one(ctx(profs=["Enchanting"]), itemID=6218, cls=7, sub=11) == ("crafting", "bank")
-    assert one(ctx(profs=["Enchanting"], mode="craft"), itemID=6218, cls=7, sub=11) == ("crafting", "bags")
-    assert one(ctx(), itemID=6218, cls=7, sub=11) == ("crafting", "sell")
-    assert one(ctx(profs=["Cooking"]), itemID=4471, cls=7, sub=11) == ("crafting", "bank")
-    assert one(ctx(profs=["Cooking"], mode="craft"), itemID=4471, cls=7, sub=11) == ("crafting", "bags")
-    # the Crafting loadout carries the materials your professions use
-    assert one(ctx(profs=["First Aid"], mode="craft"), itemID=2589, cls=7, sub=5) == ("cloth", "bags")
-    assert one(ctx(mode="craft"), itemID=2589, cls=7, sub=5) == ("cloth", "sell")
-    # ... and nothing else: no Hearthstone, camp, food or gathering tools
-    crafting = lambda **kw: one(ctx(profs=["Mining", "Cooking"], mode="craft"), **kw)[1]
-    assert crafting(itemID=6948, cls=15) == "stay" and crafting(itemID=211527, cls=15) == "stay", "only the Camp list carries them"
-    assert crafting(itemID=279981, cls=0, sub=8) == "stay" and crafting(itemID=2901, cls=2, sub=14) == "stay"
-    assert crafting(cls=0, sub=5, req=25) == "bank"
-    # Armor material, stats and item-level differences do not decide whether to sell gear.
-    chest = dict(cls=4, loc="INVTYPE_CHEST", ilvl=30)
-    assert one(ctx("WARRIOR", worn=30), sub=1, **chest)[1] == "bags" and one(ctx("WARRIOR"), sub=3, **chest)[1] == "bags"
-    assert one(ctx("WARRIOR", level=45, worn=30), sub=3, **chest)[1] == "bags"
-    assert one(ctx("WARRIOR", worn=20), sub=1, **chest)[1] == "bags", "higher item level: for you to check"
-    assert one(ctx("HUNTER"), sub=2, **chest)[1] == "bags" and one(ctx("HUNTER", level=40, worn=30), sub=2, **chest)[1] == "bags"
-    assert one(ctx("MAGE"), sub=1, cls=4, loc="INVTYPE_CLOAK", ilvl=30)[1] == "bags"
-    assert one(ctx("WARRIOR"), sub=4, stats=["INT"], **chest)[1] == "bags" and one(ctx("WARRIOR"), sub=4, stats=["STR", "INT"], **chest)[1] == "bags"
-    assert one(ctx("DRUID"), sub=2, stats=["INT"], **chest)[1] == "bags"
-    assert one(ctx("DRUID", role="melee"), sub=2, stats=["INT"], **chest)[1] == "bags"
-    # against what you wear
-    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=20)[1] == "bags"
-    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=27)[1] == "bags"
-    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=21)[1] == "bags"
-    doubt = item(cls=4, sub=2, loc="INVTYPE_CHEST", ilvl=20)
-    doubt.f.effect = True
-    decide(ctx(worn=30), doubt)
-    assert doubt.place == "bags" and doubt.check and "Check this equipment." in doubt.reason, doubt.reason
-    assert one(ctx(worn=30), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=35)[1] == "bags"
-    assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", ilvl=35, req=40)[1] == "bank"
-    future_gear = item(cls=4, sub=2, loc="INVTYPE_CHEST", ilvl=35, req=40)
-    decide(ctx(), future_gear)
-    assert ns.RoomTier(future_gear) is None, "gear banked for a requirement is not offered for deletion"
-    crafting_gear = item(cls=4, sub=2, loc="INVTYPE_CHEST", ilvl=20)
-    decide(ctx(mode="craft"), crafting_gear)
-    assert crafting_gear.place == "bank" and ns.RoomTier(crafting_gear) is None, "loadout parking does not make gear disposable"
-    assert one(ctx(), sub=2, cls=4, loc="INVTYPE_CHEST", red={"other": "Unknown requirement"})[1] == "bags"
-    # recipes
-    assert one(ctx(), cls=9, red={"known": True})[1] == "sell"
-    assert one(ctx(profs=["Tailoring"]), cls=9, red={"skill": "Tailoring"})[1] == "bank"
-    assert one(ctx(), cls=9, red={"skill": "Tailoring"})[1] == "sell"
-    assert one(ctx(), cls=9)[1] == "bags"
-    # materials: by profession, then by what your recipes still use
-    assert one(ctx(), itemID=2589, cls=7, sub=5) == ("cloth", "sell")
-    assert one(ctx(profs=["First Aid"]), itemID=2589, cls=7, sub=5) == ("cloth", "bank")
-    tail = ctx(profs=["Tailoring"], mats={"Tailoring": [2589]})
-    assert one(tail, itemID=2589, cls=7, sub=5)[1] == "bank" and one(tail, itemID=2592, cls=7, sub=5)[1] == "sell"
-    assert one(ctx(profs=["Alchemy"]), cls=7, sub=9)[1] == "bank" and one(ctx(profs=["Tailoring"]), cls=7, sub=9)[1] == "sell"
-    e = item(itemID=2589, cls=7, sub=5)
-    decide(ctx(), e)
-    assert e.sellTo == "ah", "tradable materials go to the auction house"
-    # camping: needs the profession of the camp object
-    assert one(ctx(), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "sell")
-    assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, red={"skill": "Cooking"}) == ("camping", "bank")
-    assert one(ctx(profs=["Cooking"]), itemID=279957, cls=0, sub=8, count=1) == ("camping", "stay")
-    assert one(ctx(), itemID=211527, cls=15) == ("camping", "stay")
-    print("ok: rules for classes, professions and levels")
-
-    # pockets: a Coffer keeps an item where it is, never sold
+    # ------------------------------------------------------------------
+    # the lists decide, and nothing else (owner: no rule you can't see and change)
+    # ------------------------------------------------------------------
+    nolists = [item(quality=0, cls=15), heal(1), cloth(), gear(2, 5), item(cls=9, red={"known": True}), item(itemID=6948, cls=15), q(50)]
+    assert set(decide(ctx(level=60), *nolists)) == {"stay"}, "on none of your lists: left where it is"
+    assert nolists[1].reason == "On none of your lists.", nolists[1].reason
     def placed(e, **kw):
-        decide(ctx(**kw), e)
-        return e.place
-    cloth = lambda: item(itemID=2589, cls=7, sub=5)
-    e = item(itemID=2592, cls=7, sub=5)
-    assert placed(e, pockets=[pocket("stash", [2589])]) == "sell" and not e.yours, "not in it: automatic"
-    # a Pouch takes it out in its loadouts, and sends it to the bank in the others
+        return decide(ctx(**kw), e)[0]
+    every = ("quest", "raid", "craft")
+    # a Carry list takes it out in its loadouts, and sends it to the bank in the others
     assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["quest"])]) == "bags"
     assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["quest"])], mode="raid") == "bank"
-    # the put-away kinds: bank, bank, sold; not living in the loadout: Bag Buddy decides
     assert placed(cloth(), pockets=[pocket("stash", [2589])]) == "bank"
     assert placed(cloth(), pockets=[pocket("hoard", [2589])]) == "bank", "a Send list with no one: in the bank"
     e = cloth()
     assert placed(e, pockets=[pocket("hoard", [2589], to=["Bob"])]) == "send" and e.sendTo == "Bob" and e.sendName, "sent to a friend"
+    assert placed(cloth(bound=True), pockets=[pocket("hoard", [2589], to=["Bob"])]) == "stay", "bound: it can't be mailed"
     # several people on one Send list share it: they take turns (owner, 0.1.284)
     two = pocket("hoard", [2589], to=["Bob", "Ann"])
     ents = [cloth() for _ in range(4)]
     decide(ctx(pockets=[two]), *ents)
     assert sorted(x.sendTo for x in ents) == ["Ann", "Ann", "Bob", "Bob"], [x.sendTo for x in ents]
-    assert placed(item(itemID=2589, cls=7, sub=5, quality=1), pockets=[pocket("trade", [2589])]) == "sell"
-    assert placed(cloth(), pockets=[pocket("stash", [2589], live=["raid"])]) == "sell", "not living here"
-    assert placed(item(itemID=2589, cls=7, sub=5, quality=1), pockets=[pocket("trade", [2589], live=[])]) == "sell", "Sell counts in every loadout"
-    # the item beats its category; a Pouch beats the put-away kinds at the same level
-    e0 = cloth(); decide(ctx(), e0); grp = e0.group
-    assert placed(cloth(), pockets=[pocket("stash", groups=[grp]), pocket("trade", [2589])]) == "sell"
-    assert placed(cloth(), pockets=[pocket("trade", groups=[grp]), pocket("stash", [2589])]) == "bank"
-    assert placed(cloth(), pockets=[pocket("trade", groups=["class:7"]),
-                                    pocket("stash", groups=["subclass:7:5"])]) == "bank", "subtype beats type"
-    assert placed(cloth(), pockets=[pocket("stash", groups=["subclass:7:5"]),
-                                    pocket("trade", [2589])]) == "sell", "item beats subtype"
-    assert placed(item(itemID=2589, cls=7, sub=6), pockets=[pocket("stash", groups=["subclass:7:5"])]) == "sell"
-    native = lua.table_from([pocket("stash", groups=["class:7"])])
-    assert tuple(ns.PocketOfKind(native, "stash", 2589, grp, "quest", lua.table(classID=7, subClassID=5))) == (True, True)
+    assert placed(cloth(), pockets=[pocket("trade", [2589], live=[])]) == "sell", "Sell counts in every loadout"
+    assert placed(cloth(), pockets=[pocket("stash", [2589], live=["raid"])]) == "stay", "not living here"
+    # the narrower entry decides: item, type, category, family; which of them before all of them
+    chain = [([], ["parent:gear"]), ([], ["parent:gear@mine"]), ([], ["armor"]), ([], ["armor@mine"]), ([], ["subclass:4:2"]),
+             ([], ["subclass:4:2@mine"]), ([77], [])]
+    for i, (items, groups) in enumerate(chain):
+        for j, (items2, groups2) in enumerate(chain):
+            if i < j:
+                for a, b in (("stash", "trade"), ("trade", "stash")):
+                    got = placed(gear(2, 25, itemID=77), pockets=[pocket(a, items, groups), pocket(b, items2, groups2)])
+                    assert got == ("sell" if b == "trade" else "bank"), (groups, groups2, items2, got)
+    # between equals: a lit Carry list, Send, Bank, Sell, and last a Carry list that is not lit
+    order = [pocket("pouch", [2589]), pocket("hoard", [2589], to=["Bob"]), pocket("stash", [2589]), pocket("trade", [2589]), pocket("pouch", [2589], live=[])]
+    want = ["bags", "send", "bank", "sell", "bank"]
+    for i in range(5):
+        assert placed(cloth(), pockets=list(reversed(order[i:]))) == want[i], i
+    # the words name the list and the filter
+    e = heal(1)
+    placed(e, level=35, pockets=[pocket("trade", groups=["healing@below"], name="Sell")])
+    assert e.reason.startswith("On your Sell list: Healing potions: below my level."), e.reason
+    e = cloth()
+    placed(e, pockets=[pocket("pouch", [2589], name="Cloth")])
+    assert e.reason == 'On your Carry list "Cloth".', e.reason
+    # (owner) bigger potions to the bank, mine in the bags, small ones sold
+    mine = [pocket("pouch", groups=["healing@mine"]), pocket("stash", groups=["healing@above"]), pocket("trade", groups=["healing@below"])]
+    assert decide(ctx(level=35, pockets=mine), heal(1), heal(30), heal(45)) == ["sell", "bags", "bank"]
+    # (owner) First Aid recipes kept, the rest sold
+    aidbook, potion = item(itemID=8, cls=9, sub=7), item(itemID=9, cls=9, sub=6)
+    assert decide(ctx(pockets=[pocket("trade", groups=["recipe"]), pocket("stash", groups=["subclass:9:7"])]), aidbook, potion) == ["bank", "sell"]
+    # nothing is sold while a list that keeps things may hold it too
+    late = heal(0)
+    late.f.reqLevelKnown = False
+    assert placed(late, pockets=[pocket("trade", groups=["healing"]), pocket("pouch", groups=["healing@mine"])]) == "stay"
+    assert "not known yet" in late.reason
+
+    # how many (owner: "2 stacks of Leaded Vials in my crafting bags, the rest stays in the bank")
+    vial = lambda n=20: item(itemID=3372, cls=7, sub=11, count=n, stack=20)
+    craft = pocket("pouch", [3372], live=["craft"], amounts={"i:3372": 2}, name="Crafting")
+    ents = [vial(), vial(), vial()]
+    assert decide(ctx(mode="craft", pockets=[craft]), *ents) == ["bags", "bags", "bank"]
+    assert "asks for (2 stacks)" in ents[2].reason and "It asks for 2 stacks." in ents[0].reason, ents[2].reason
+    assert decide(ctx(mode="quest", pockets=[craft]), vial(), vial()) == ["bank", "bank"]
+    assert decide(ctx(mode="craft", pockets=[craft]), vial(5), vial(5), vial(10), vial(20), vial(3)) == ["bags"] * 4 + ["bank"], \
+        "stacks of one item count as merged"
+    # the rest goes where another list says; another lit Carry list does not take it back
+    assert decide(ctx(mode="craft", pockets=[craft, pocket("trade", [3372])]), vial(), vial(), vial()) == ["bags", "bags", "sell"]
+    wide = pocket("pouch", groups=["parent:mats"], live=["craft"])
+    assert decide(ctx(mode="craft", pockets=[craft, wide]), vial(), vial(), vial()) == ["bags", "bags", "bank"]
+    # the best ones of a category fill it; the same filter on two lit lists: the larger demand, not the sum
+    strong = item(itemID=1710, sub=1, spell=441, ilvl=31, req=21, count=3, stack=5)
+    mid = lambda: item(itemID=929, sub=1, spell=440, ilvl=22, req=12, count=5, stack=5)
+    two, four = pocket("pouch", amounts={"healing": 2}), pocket("pouch", amounts={"healing": 3}, live=["raid"])
+    assert decide(ctx(level=25, pockets=[two, four]), mid(), strong, mid(), mid()) == ["bags", "bags", "bank", "bank"]
+    assert decide(ctx(level=25, pockets=[two, four], mode="raid"), mid(), strong, mid(), mid()) == ["bags", "bags", "bags", "bank"]
+    # so many of each where each is its own thing (elixirs)
+    each = pocket("pouch", amounts={"buff": 1})
+    assert decide(ctx(pockets=[each]), item(itemID=1, sub=2), item(itemID=2, sub=2), item(itemID=2, sub=2)) == ["bags", "bags", "bank"]
+    assert ns.AmountWord(1) == "1 stack" and ns.AmountWord(3, True) == "3 stacks of each" and ns.AmountWord(2, False, True) == "2 pieces"
+    for key, can in (("healing@mine", True), ("parent:potions", True), ("mats", True), ("quest", False), ("armor", False),
+                     ("recipe", False), ("container", False), ("parent:gear", False), ("junk", False)):
+        assert bool(ns.PocketCanAsk(pocket("pouch", groups=[key]), "g:" + key)) == can, key
+    assert ns.PocketCanAsk(pocket("pouch", [3372]), "i:3372") and not ns.PocketCanAsk(pocket("stash", [3372]), "i:3372")
+
+    # quest items (owner): active stays with you, the old ones on the Sell list are thrown away, unless you keep them
+    sell, carry = pocket("trade", groups=["quest@old"]), pocket("pouch", groups=["quest@active"])
+    a, b, c = q(50), q(51), q(52)
+    assert decide(ctx(quests=states, pockets=[sell, carry]), a, b, c) == ["bags", "stay", "sell"]
+    assert c.discard and not c.sellTo and "Nobody buys it" in c.reason, c.reason
+    assert placed(q(52), quests=states, pockets=[sell, pocket("stash", [52])]) == "bank", "this one is kept"
+    assert placed(q(52), quests=states, pockets=[sell, pocket("stash", groups=["quest@old"])]) == "bank", "or all of them"
+    e = q(52, count=1)
+    e.f.price = 5
+    assert placed(e, quests=states, pockets=[sell]) == "sell" and e.sellTo == "vendor" and not e.discard, "a vendor pays for it"
+    e = q(50)
+    assert placed(e, quests=states, pockets=[pocket("trade", [50])]) == "stay" and not e.discard, "a quest in your log uses it"
+    g.OLD_INUSE = ns.QuestInUse
+    old_judge, old_notes, inuse = ns.JudgeItem, ns.NOTES, ns.QuestInUse
+    ns.QuestInUse = lambda *a: a[2] == 50 and "progress"
+    ns.JudgeItem = lambda it, env=None: {51: lua.table(state="notinlog", confidence="high"), 52: lua.table(state="done", confidence="high"),
+                                         53: lua.table(state="done", confidence="medium")}.get(it.itemID)
+    ns.NOTES = lua.table_from({55: lua.table(verdict="junk", note="")})
+    assert [ns.QuestState(q(i)) for i in (50, 51, 52, 53, 54, 55)] == ["active", "inactive", "old", "inactive", "inactive", "old"]
+    ns.JudgeItem, ns.NOTES, ns.QuestInUse = old_judge, old_notes, inuse
+
+    # library books wait in the bank; in the librarian's city, once you said yes, they come along
+    book = lambda: item(cls=5, price=0)
+    def Book():
+        e = book()
+        e.f.book = True
+        return e
+    g.UnitFactionGroup = lua.eval("function() return 'Horde' end")
+    g.TEST_MAP = 1411
+    old_map = g.C_Map
+    g.C_Map = lua.eval("{ GetBestMapForUnit = function() return TEST_MAP end }")
+    shelf = [pocket("stash", groups=["book"])]
+    e = Book()
+    assert placed(e, pockets=shelf) == "bank" and "Owen Thadd" in e.reason, e.reason
+    g.TEST_MAP = 1458
+    assert placed(Book(), pockets=shelf) == "bank", "nothing moves before you say so"
+    ns.TakeBooks(True)
+    assert placed(Book(), pockets=shelf) == "bags", "you said yes, in the librarian's city"
+    ns.TakeBooks(False)
+    assert placed(Book(), pockets=shelf) == "bank"
+    ns.CheckLibrary()
+    g.C_Map, g.UnitFactionGroup = old_map, None
+
+    # the lists a character starts with: what most people do with their bags, every rule of it on a list
+    def lists(cls):
+        out = []
+        for d in list(ns.DEFAULT_PACKAGES.values()) + [lua.table(id=k, name=n, contents=ns.DEFAULT_SINGLES[k], live=lua.table_from(every))
+                                                       for k, n in (("stash", "Bank"), ("trade", "Sell"))]:
+            contents = [c for c in (d.contents(cls)[i] for i in range(1, 30)) if c]
+            items, groups, amounts = [], [], {}
+            for entry in contents:
+                what, n = (entry[1], entry[2]) if lua_type(entry) == "table" else (entry, None)
+                if isinstance(what, (int, float)):
+                    items.append(int(what))
+                else:
+                    assert ns.Filter(what), (d.id, what)
+                    if n:
+                        amounts[what] = n
+                        assert ns.PocketCanAsk(pocket("pouch", amounts=amounts), "g:" + what), what
+                    else:
+                        groups.append(what)
+            kind = d.id if d.id in ("stash", "trade") else "pouch"
+            out.append(pocket(kind, items, groups, live=list(d.live.values()), name=d.name, amounts=amounts,
+                              fixed=True if kind != "pouch" else None))
+        return out
+    mine = lists("DRUID")
+    START = [   # what, questing, dungeons, crafting
+        (item(itemID=6948, cls=15), "bags", "bags", "bags"), (item(itemID=211527, cls=15), "bags", "bags", "bags"),
+        (item(itemID=2901, cls=2, sub=14), "bags", "bags", "bags"), (item(itemID=279981, sub=8), "bags", "bags", "bags"),
+        (heal(30), "bags", "bags", "bank"), (heal(45), "bank", "bank", "bank"), (heal(5), "sell", "sell", "sell"),
+        (item(sub=5, req=25), "bags", "bags", "bank"), (item(sub=5, spell=430, req=25), "bags", "bags", "bank"),
+        (item(sub=7, skill=90, prof="First Aid"), "bags", "bags", "bank"), (item(sub=2, req=25), "bank", "bags", "bank"),
+        (item(itemID=5512, sub=8, price=0), "bags", "bags", "bank"), (item(sub=1, spell=6612, req=25), "stay", "stay", "stay"),
+        (q(50), "bags", "bags", "bags"), (q(51), "stay", "stay", "stay"), (q(52), "sell", "sell", "sell"),
+        (item(itemID=6218, cls=7, sub=11), "stay", "stay", "stay"), (cloth(), "bank", "bank", "bags"),
+        (item(cls=7, sub=12), "sell", "sell", "sell"), (item(cls=15, quality=0), "sell", "sell", "sell"),
+        (gear(2, 25), "stay", "stay", "stay"), (gear(2, 40), "bank", "bank", "bank"), (gear(2, 5), "stay", "stay", "stay"),
+        (item(cls=9, sub=7, red={"known": True}), "sell", "sell", "sell"), (item(cls=9, sub=2, red={"skill": "Tailoring"}), "sell", "sell", "sell"),
+        (item(cls=1, slots=8), "sell", "sell", "sell"), (item(cls=1, slots=16), "stay", "stay", "stay"),
+        (item(itemID=17056, cls=15), "sell", "sell", "sell"), (item(itemID=17034, cls=15), "bags", "bags", "bags"),
+        (item(cls=4, sub=1, quality=3, classes=["MAGE"]), "sell", "sell", "sell"), (item(cls=13), "stay", "stay", "stay"),
+        (item(itemID=248707, sub=8), "bank", "bank", "bank"),
+    ]
+    for e, *want in START:
+        got = [decide(ctx(level=35, profs=["First Aid", "Mining", "Cooking"], pockets=mine, quests=states, mode=m), e)[0] for m in every]
+        assert got == want, (e.base, e.itemID, want, got, e.reason)
+    warrior = lists("WARRIOR")
+    assert placed(item(sub=5, spell=430, req=25), cls="WARRIOR", pockets=warrior) == "sell", "a warrior has no use for drinks"
+    assert placed(item(sub=1, spell=437, req=25), cls="WARRIOR", pockets=warrior) == "sell" and placed(item(sub=1, spell=6612, req=25), cls="WARRIOR", pockets=warrior) == "bags"
+
+    # make room: the least valuable first; what another list keeps is never offered
+    def tier_of(e, **kw):
+        decide(ctx(**kw), e)
+        return ns.RoomTier(e)
+    assert tier_of(item(quality=0, cls=15)) == 1 and tier_of(item(quality=0, cls=15), pockets=[pocket("stash", [1])]) is None
+    assert tier_of(heal(1), level=35, pockets=[pocket("trade", groups=["healing"])]) == 2, "on your Sell list: the first to make room"
+    assert tier_of(cloth(), pockets=[pocket("trade", [2589])]) == 3 and tier_of(cloth()) is None
+    assert tier_of(q(52), quests=states, pockets=[sell]) is None, "the Clean Up window's quest sections have them"
+
+    # what they can use: a Send list's own filter (it was a rule of its own)
+    alt = lua.table(key="Alt", name="Alt", **{"class": "ROGUE"}, profs=lua.table(Tailoring=50),
+                    mats=lua.table(Tailoring=lua.table_from({2589: True})), gear=lua.table())
+    use = pocket("hoard", groups=["use"], to=["Alt"], name="Alt")
+    junkmats = pocket("trade", groups=["parent:mats"])
+    e = cloth()
+    assert placed(e, others=[alt], pockets=[junkmats]) == "sell", "no list says so: nothing is sent by itself"
+    assert placed(e, others=[alt], pockets=[junkmats, use]) == "send" and e.sendTo == "Alt" and "uses it for Tailoring" in e.reason, e.reason
+    assert placed(cloth(), others=[alt], pockets=[pocket("trade", [2589]), use]) == "sell", "the item itself on your Sell list"
+    assert placed(cloth(), others=[alt], pockets=[junkmats, pocket("hoard", groups=["use"], to=["Bob"])]) == "sell", "only who is on the list"
+    box = item(cls=15)
+    box.f.locked = True
+    assert placed(box, others=[alt], pockets=[use]) == "send" and placed(box, others=[alt]) == "stay"
+    assert not ns.Filter("use").fit and placed(cloth(), others=[alt], pockets=[junkmats, pocket("stash", groups=["use"])]) == "sell"
+
+    # which of your items a kind's lists hold (Bank Buddy's borders)
+    e = cloth()
+    decide(ctx(pockets=[pocket("stash", [2589]), pocket("trade", groups=["cloth"])]), e)
+    assert tuple(ns.PocketOfKind(e, "stash")) == (True, True) and tuple(ns.PocketOfKind(e, "trade")) == (True, True)
+    assert tuple(ns.PocketOfKind(e, "pouch")) == (False, False)
+    decide(ctx(pockets=[pocket("pouch", [2589], live=["raid"])]), e)
+    assert tuple(ns.PocketOfKind(e, "pouch")) == (True, False)
+    # the role tags you gave (Gear.lua)
     tagged = item(itemID=2589, cls=4, sub=1, loc="INVTYPE_CHEST")
-    carry = pocket("pouch", groups=["class:4", "gear:role:healer"], live=["quest"])
-    bank = pocket("stash", groups=["subclass:4:1"])
-    ranked = ctx(pockets=[bank, carry])
+    ranked = ctx(pockets=[pocket("stash", groups=["armor"]), pocket("pouch", groups=["gear:role:healer"], live=["quest"])])
     ranked.gearTags = lua.table_from({2589: lua.table(healer=True)})
-    decide(ranked, tagged)
-    assert tagged.place == "bags", "the strongest matching rule in a list wins, regardless of iteration order"
-    assert ns.PocketLook(ranked.pockets, 2589, tagged.group, "quest", tagged.f, ranked)[:2] == ("pouch", True)
-    assert tuple(ns.PocketOfKind(ranked.pockets, "pouch", 2589, tagged.group, "quest", tagged.f, ranked)) == (True, True)
-    assert placed(item(itemID=2589, cls=4, sub=1), pockets=[carry, pocket("trade", [2589])]) == "sell"
+    assert decide(ranked, tagged) == ["bags"]
+    print("ok: the lists decide")
+
     lua.execute("""
         local ns = ...
-        local oldMenu, oldInstant, oldFacts, oldGroup = MenuUtil, C_Item.GetItemInfoInstant, ns.Facts, ns.GroupOf
-        local oldContext = ns.Context
-        ns.Context = function() return {level=30, class="DRUID"} end
-        -- (owner, 0.1.361) one system: the item, Bag Buddy's category and its broader one; for gear the
-        -- game's gear type, the factual filters, the roles you tagged; nothing redundant, nothing guessed
+        local oldMenu, oldFacts, oldEntry, oldContext = MenuUtil, ns.Facts, ns.EntryOf, ns.Context
         local function node()
-            local n = {buttons={}, order={}, titles={}}
-            function n:CreateTitle(t) table.insert(self.titles, t) table.insert(self.order, "#" .. t) end
+            local n = {buttons={}, order={}, checks={}}
+            function n:CreateTitle(t) table.insert(self.order, "#" .. t) end
             function n:CreateDivider() table.insert(self.order, "--") end
             function n:CreateButton(label, fn)
+                label = label:gsub("|T.-|t ", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
                 local child = node()
                 child.click = fn
                 self.buttons[label] = child
                 table.insert(self.order, label)
                 return child
             end
+            function n:CreateCheckbox(label, is, set) local b = self:CreateButton(label, set) b.is = is return b end
+            n.CreateRadio = n.CreateCheckbox
+            function n:SetTooltip(fn) self.tip = fn end
             return n
         end
         local menu
         MenuUtil = { CreateContextMenu = function(_, build) menu = node(); build(nil, menu) end }
-        local function open(p, id, fact, sub, group, link)
+        local context = {level=30, class="DRUID", profs={}, profByName={}, smallestBag=10, gearTags={}, mode="quest"}
+        ns.Context = function() return context end
+        local function open(p, id, fact, extra)
+            fact.itemID, fact.red = id, fact.red or {}
+            if fact.name then fact.reqLevelKnown = true end
             ns.Facts = function() return fact end
-            ns.GroupOf = function() return group end
-            C_Item.GetItemInfoInstant = function(x)
-                assert(x == (link or id), "the game's data for the exact item")
-                return id, "", sub or "", "", 0, fact and fact.classID, fact and fact.subClassID
+            ns.EntryOf = function(itemID, link)
+                local e = {itemID=itemID, link=link, f=fact, count=1, quality=1, bound=false, quest=fact.classID == 12}
+                for k, v in pairs(extra or {}) do e[k] = v end
+                return e
             end
-            ns.ChoosePocketContent({}, p, id, nil, nil, link)
+            ns.ChoosePocketContent({}, p, id, nil, nil, "item:" .. id)
             return menu
         end
         local function joined(m) return table.concat(m.order, "|") end
         local p = ns.NewPocket("stash", "Choice test")
-        -- Felbough Arm, a polearm: Weapons, Weapons and armor, the gear type Polearms; no "Weapon" again
-        -- (the game's data, as Bag Buddy saved it on Forever: 273037 class 2 subclass 6; 6256 class 2 subclass 20)
-        local m = open(p, 273037, {name="Felbough Arm", classID=2, subClassID=6}, "Polearms", "weapon", "item:273037:1")
-        assert(joined(m) == "#Felbough Arm|All variants of Felbough Arm|--|#Bag Buddy category|All weapons|"
-            .. "All weapons and armor|--|#Gear type|All polearms|Gear filters", joined(m))
-        m.buttons["All weapons and armor"].click()
-        assert(p.groups["parent:gear"])
-        m.buttons["All polearms"].click()
-        assert(p.groups["subclass:2:6"] and not p.groups["class:2"])
-        -- a Fishing Pole: a gathering tool, never gear (no weapon type, no gear filters, no roles)
-        m = open(p, 6256, {name="Fishing Pole", classID=2, subClassID=20}, "Fishing Poles", "gathering")
-        assert(joined(m) == "#Fishing Pole|All variants of Fishing Pole|--|#Bag Buddy category|"
-            .. "All gathering tools|All camp and gathering tools", joined(m))
-        -- Linen Cloth: its category is Cloth, under Materials; the game's Trade Goods / Cloth say it again
-        m = open(p, 2589, {name="Linen Cloth", classID=7, subClassID=5}, "Cloth", "cloth")
-        assert(joined(m) == "#Linen Cloth|All variants of Linen Cloth|--|#Bag Buddy category|All cloth|All materials",
-            joined(m))
-        -- cloth armor is no material; a ring's "Miscellaneous" names nothing; tagged roles only
-        ns.db.gearRoles = ns.db.gearRoles or {}
-        local me = ns.CharKey()
-        local oldTags = ns.db.gearRoles[me]
-        ns.db.gearRoles[me] = {[10045] = {healer = true}}
-        m = open(p, 10045, {name="Simple Robe", classID=4, subClassID=1}, "Cloth", "armor")
-        assert(m.buttons["All cloth armor"] and m.buttons["Gear you tagged Healer"] and not m.buttons["Gear you tagged Tank"])
-        local filters = m.buttons["Gear filters"]
-        local near
-        for label, b in pairs(filters.buttons) do
-            if label:find("within 10 item levels", 1, true) then near = b; assert(label:find("not known yet", 1, true)) end
-            assert(not label:find("tagged", 1, true), "roles are their own axis")
-        end
-        near.click()
-        assert(p.groups["gear:near"], "a factual gear filter is added")
-        m = open(p, 1500, {name="Ring", classID=4, subClassID=0}, "Miscellaneous", "armor")
-        assert(joined(m) == "#Ring|All variants of Ring|--|#Bag Buddy category|All armor|All weapons and armor|"
-            .. "--|#Gear type|Gear filters", joined(m))
-        ns.db.gearRoles[me] = oldTags
-        -- not known: no category is made up
-        m = open(p, 1501, {name="Odd thing"}, nil, nil)
-        assert(joined(m) == "#Odd thing|All variants of Odd thing|#Item details are not loaded yet: try again in a moment.",
-            joined(m))
-        m = open(p, 1502, {name="Plain", classID=15, subClassID=0}, "Junk", nil)
-        assert(joined(m) == "#Plain|All variants of Plain", joined(m))
-        -- the tree itself: a broader category holding one, and the catch-all, are left out
-        assert(ns.CategoryParent("hearthstone") == nil and ns.CategoryParent("recipe") == nil
-            and ns.CategoryParent("junk") == nil and ns.CategoryParent("for_MAGE").label == "Items for other classes")
-        -- a list holding the broader category takes its items; the narrower rule still wins
-        -- (owner, 2026-12-20) recipes by profession: keep First Aid, sell the rest, whatever the kinds and the order
-        do
-            local aid, potion = { classID = 9, subClassID = 7 }, { classID = 9, subClassID = 6 }
-            for _, kind in ipairs({ "pouch", "stash" }) do
-                local live = { quest = true }
-                local keep = { kind = kind, items = {}, groups = { ["subclass:9:7"] = true }, live = live, order = {} }
-                local sell = { kind = "trade", items = {}, groups = { recipe = true }, live = live, order = {} }
-                for _, lists in ipairs({ { keep, sell }, { sell, keep } }) do
-                    assert(ns.PocketVerdict(lists, 1, "recipe", "quest", aid) == keep, "First Aid is kept: " .. kind)
-                    assert(ns.PocketVerdict(lists, 2, "recipe", "quest", potion) == sell, "the rest is sold: " .. kind)
-                end
-                -- the other way round: all recipes kept, one profession sold
-                keep.groups, sell.groups = sell.groups, keep.groups
-                assert(ns.PocketVerdict({ keep, sell }, 1, "recipe", "quest", aid) == sell
-                    and ns.PocketVerdict({ keep, sell }, 2, "recipe", "quest", potion) == keep, "the narrower one decides")
-                sell.items[2] = true
-                assert(ns.PocketVerdict({ keep, sell }, 2, "recipe", "quest", potion) == sell, "an item itself still comes first")
+        -- (owner's example) a Healing Potion: only it, or the healing potions by level, then all potions
+        local m = open(p, 929, {name="Healing Potion", classID=0, subClassID=1, kind="healing", reqLevel=12})
+        assert(joined(m) == "#Healing Potion|Only Healing Potion|--|#Healing potions|All healing potions|My level|"
+            .. "Below my level (this one)|Above my level|--|Potions, elixirs and scrolls", joined(m))
+        assert(joined(m.buttons["Potions, elixirs and scrolls"]) == "All potions, elixirs and scrolls|My level|"
+            .. "Below my level (this one)|Above my level|Not for me")
+        m.buttons["Above my level"].click()
+        m.buttons["Potions, elixirs and scrolls"].buttons["Not for me"].click()
+        m.buttons["Only Healing Potion"].click()
+        assert(p.groups["healing@above"] and p.groups["parent:potions@other"] and p.items[929])
+        -- a polearm: its type first, then weapons, then weapons and armor
+        m = open(p, 273037, {name="Felbough Arm", classID=2, subClassID=6, reqLevel=25, equipLoc="INVTYPE_2HWEAPON"})
+        assert(m.order[4] == "#" .. ns.FILTER_NODES["subclass:2:6"].label and m.buttons["Weapons"] and m.buttons["Weapons and armor"], joined(m))
+        assert(m.buttons["Weapons"].buttons["My level (this one)"], joined(m.buttons["Weapons"]))
+        -- a Fishing Pole: a gathering tool, never gear
+        m = open(p, 6256, {name="Fishing Pole", classID=2, subClassID=20})
+        assert(m.order[4] == "#Gathering tools" and not m.buttons["Weapons"] and m.buttons["Camp and tools"], joined(m))
+        -- cloth and cloth armor are two things; a ring is jewelry; only the roles you tagged
+        m = open(p, 2589, {name="Linen Cloth", classID=7, subClassID=5})
+        assert(m.order[4] == "#Cloth" and m.buttons["Not my professions (this one)"] and m.buttons["Materials"], joined(m))
+        context.gearTags = {[10045] = {healer = true}}
+        m = open(p, 10045, {name="Simple Robe", classID=4, subClassID=1, equipLoc="INVTYPE_ROBE"})
+        assert(m.order[4] == "#Cloth armor" and m.buttons["Gear you tagged Healer"] and not m.buttons["Gear you tagged Tank"], joined(m))
+        m = open(p, 1500, {name="Ring", classID=4, subClassID=0, equipLoc="INVTYPE_FINGER"})
+        assert(m.order[4] == "#Rings, necklaces and trinkets", joined(m))
+        -- (owner's example) a dropped quest item knows it is one, and where its quest stands
+        context.QuestState = function() return "inactive" end
+        m = open(p, 9366, {name="Nimboya's Pike", classID=15, subClassID=4}, {quest=true})
+        assert(joined(m) == "#Nimboya's Pike|Only Nimboya's Pike|--|#Quest items|All quest items|Active|"
+            .. "Not in my log (this one)|Quest done|--|All quest items and deliveries", joined(m))
+        context.QuestState = nil
+        -- for other classes: theirs first
+        m = open(p, 1505, {name="Tome", classID=9, subClassID=0, classes={"MAGE"}, classesComplete=true})
+        assert(m.order[4] == "#" .. ns.FILTER_NODES.for_MAGE.label and m.buttons["Other skill books"] and m.buttons["Class items"], joined(m))
+        -- (owner) a First Aid manual
+        m = open(p, 1503, {name="Manual", classID=9, subClassID=7})
+        assert(joined(m):find("#First Aid recipes|All First Aid recipes|", 1, true) and m.buttons["Recipes"], joined(m))
+        -- not known: nothing is made up
+        m = open(p, 1501, {})
+        assert(joined(m) == "#item 1501|Only item 1501|#Item details are not loaded yet: try again in a moment.", joined(m))
+
+        -- a click on an empty slot: the whole tree, ticks for what is on the list
+        local t = ns.NewPocket("stash", "Tree test")
+        ns.PocketCategoryMenu({}, t)
+        m = menu
+        assert(#m.order == 2 + #ns.FAMILIES + 1, "one line per family, and junk: " .. joined(m))
+        local potions = m.buttons["Potions, elixirs and scrolls"]
+        assert(potions.buttons["Healing potions"].buttons["My level"] and potions.buttons["All of these"].buttons["Below my level"])
+        local tick = potions.buttons["Healing potions"].buttons["My level"]
+        assert(not tick.is())
+        tick.click()
+        assert(t.groups["healing@mine"] and tick.is())
+        tick.click()
+        assert(not t.groups["healing@mine"] and #ns.PocketEntries(t) == 0)
+        m.buttons["Recipes"].buttons["First Aid recipes"].buttons["All of them"].click()
+        m.buttons[ns.Filter("junk").label].click()
+        assert(table.concat(ns.PocketEntries(t), " ") == "g:subclass:9:7 g:junk")
+        assert(not m.buttons["What they can use"])
+        local seen = {}
+        local function walk(n) for _, b in pairs(n.buttons) do if b.is then seen[#seen + 1] = b end walk(b) end end
+        walk(m)
+        local want = 0
+        for key, node in pairs(ns.FILTER_NODES) do
+            if not (key:find("^subclass:2:") or key:find("^gear:role") or key == "use" or key == "hearthstone") then
+                want = want + 1 + #(ns.FilterFits(key) or {})
             end
-            local both = { kind = "trade", items = {}, groups = { recipe = true, ["subclass:9:7"] = true }, live = {},
-                order = { "g:recipe", "g:subclass:9:7" } }
-            assert(ns.PocketPosition(both, 1, "recipe", aid) == 2 and ns.PocketPosition(both, 2, "recipe", potion) == 1, "its own place")
-            assert(ns.RecipeGroupOf({ classID = 4, subClassID = 7 }) == nil and #ns.RECIPE_GROUPS == 10)
-            m = open(p, 1503, {name="Manual", classID=9, subClassID=7}, "First Aid", "recipe")
-            assert(joined(m):find("#Bag Buddy category|All First Aid recipes|All recipes", 1, true), joined(m))
         end
-        local broad = ns.NewPocket("stash", "Broad test")
-        broad.groups["parent:gear"] = true
-        assert(ns.PocketVerdict({broad}, 273037, "weapon", "quest") == broad)
-        local narrow = ns.NewPocket("pouch", "Narrow test")
-        narrow.groups["weapon"], narrow.live.quest = true, true
-        assert(ns.PocketVerdict({broad, narrow}, 273037, "weapon", "quest") == narrow)
-        assert(ns.PocketVerdict({broad}, 2589, "cloth", "quest") == nil)
-        ns.DeletePocket(broad)
-        ns.DeletePocket(narrow)
-        ns.Context = oldContext
-        ns.DeletePocket(p)
-        MenuUtil, C_Item.GetItemInfoInstant, ns.Facts, ns.GroupOf = oldMenu, oldInstant, oldFacts, oldGroup
+        assert(#seen == want, "every filter can be picked: " .. #seen .. " of " .. want)
+        local send = ns.NewPocket("hoard", "Send test")
+        ns.PocketCategoryMenu({}, send)
+        menu.buttons["What they can use"].click()
+        assert(send.groups.use)
+
+        -- a click on a slot: which of them, how many, another list, off
+        local c = ns.NewPocket("pouch", "Carry test")
+        ns.Facts = function() return {name="x", maxStack=20, classID=7} end
+        ns.PocketAddGroup(c, "healing@mine")
+        ns.PocketAdd(c, 3372)
+        local entry = { group = "healing@mine", key = "g:healing@mine", label = "Healing potions: my level" }
+        ns.PocketEntryMenu({}, c, entry)
+        m = menu
+        assert(m.buttons["My level"].is() and not m.buttons["All of them"].is() and m.buttons["How many: all"], joined(m))
+        m.buttons["How many: all"].buttons["3 stacks"].click()
+        assert(c.amounts["healing@mine"] == 3 and not c.groups["healing@mine"])
+        m.buttons["Below my level"].click()
+        assert(c.amounts["healing@below"] == 3 and not c.amounts["healing@mine"] and m.buttons["Below my level"].is(),
+            "the number and the place stay")
+        assert(table.concat(ns.PocketEntries(c), " ") == "g:healing@below i:3372")
+        m.buttons["All of them"].click()
+        assert(c.amounts.healing == 3 and m.buttons["All of them"].is())
+        ns.PocketEntryMenu({}, c, { itemID = 3372, key = "i:3372", label = "Leaded Vial" })
+        m = menu
+        assert(not m.buttons["All of them"])
+        m.buttons["How many: all"].buttons["2 stacks"].click()
+        assert(c.amounts["i:3372"] == 2 and c.items[3372], "the item stays on the list, with its number")
+        m.buttons["Move to"].buttons["Choice test"].click()
+        assert(not c.items[3372] and c.amounts["i:3372"] == nil and p.items[3372] and not (p.amounts and p.amounts["i:3372"]),
+            "a Bank list has no number")
+        ns.PocketEntryMenu({}, c, { group = "healing", key = "g:healing", label = "Healing potions" })
+        menu.buttons["Take it off the list"].click()
+        assert(#ns.PocketEntries(c) == 0)
+        ns.Context, ns.Facts, ns.EntryOf, MenuUtil = oldContext, oldFacts, oldEntry, oldMenu
+        for _, q in ipairs({ p, t, send, c }) do ns.DeletePocket(q) end
     """, ns)
-    assert placed(cloth(), pockets=[pocket("stash", [2589]), pocket("pouch", [2589], live=["quest"])]) == "bags"
-    assert placed(cloth(), pockets=[pocket("pouch", [2589], live=["raid"]), pocket("stash", [2589])]) == "bank"
-    # how an item looks while you arrange pockets: the deciding pocket's colour, the others as marks
-    pk = lua.table_from([pocket("stash", [2589]), pocket("trade", groups=[grp])])
-    kind, live, others = ns.PocketLook(pk, 2589, grp, "quest")
-    assert kind == "stash" and live and sorted(others.values()) == ["trade"], (kind, list(others.values()))
-    kind, live, others = ns.PocketLook(lua.table_from([pocket("pouch", [2589], live=["raid"])]), 2589, grp, "quest")
-    assert kind == "pouch" and not live
-    assert ns.PocketLook(pk, 7, "food", "quest") is None
-    assert tuple(ns.PocketOfKind(pk, "trade", 2589, grp, "quest")) == (True, True)
-    assert tuple(ns.PocketOfKind(lua.table_from([pocket("pouch", [2589], live=["raid"])]), "pouch", 2589, grp, "quest")) == (True, False)
-    assert tuple(ns.PocketOfKind(pk, "pouch", 2589, grp, "quest")) == (False, False)
-    # every kind has its Other pocket (a Send list has whom: none), never dissolved; Keep = the Coffer's Other;
-    # a character starts with the default Carry lists (the 4 Other pockets and those)
+    # every kind has its Other pocket (a Send list has whom: none), never dissolved; a character starts with the
+    # default lists
     assert len(ns.Pockets()) == 3 + len(ns.DEFAULT_PACKAGES) and ns.PocketsOf("trade")[1].fixed and len(ns.PocketsOf("hoard")) == 0
     ns.DeletePocket(ns.OtherPocket("stash"))
     assert ns.OtherPocket("stash")
-    assert ns.KeepItem(2589, "bank") and ns.OtherPocket("stash")["items"][2589] and ns.OnAList(2589)
+    lua.execute('ITEMS[2589] = { name="Linen Cloth", class=7, sub=5, quality=1, stack=20, price=1 }')
+    ns.ForgetFacts()
+    assert ns.KeepItem(2589, "bank") and ns.OtherPocket("stash")["items"][2589] and ns.OnProtectingList(2589)
     ns.PocketRemoveItem(ns.OtherPocket("stash"), 2589)
     assert ns.KeepItem(2589, "bags") and ns.OtherPocket("pouch")["items"][2589]
     assert ns.OtherPocket("pouch")["live"]["quest"] and ns.OtherPocket("pouch")["live"]["craft"], "lit in every loadout"
     ns.PocketRemoveItem(ns.OtherPocket("pouch"), 2589)
-    # (owner, 0.1.356) on any list, never thrown away
-    lua.execute("ITEMS[2589] = ITEMS[2589] or { name = 'Linen Cloth', class = 7, sub = 5, quality = 1, stack = 20 }")
-    ns.ForgetFacts()
-    assert not ns.OnAList(2589)
-    ns.PocketAdd(ns.OtherPocket("stash"), 2589)
-    assert ns.OnAList(2589), "on a Bank list: yours, not thrown away"
-    ns.PocketRemoveItem(ns.OtherPocket("stash"), 2589)
-    lua.execute('ITEMS[2589] = { name="Linen Cloth", class=7, sub=5, quality=1, stack=20, price=1 }')
+    # (owner, 0.1.356) on a list that keeps it, never thrown away; the Sell list keeps nothing
+    ns.PocketAdd(ns.OtherPocket("trade"), 2589)
+    assert ns.OnProtectingList(2589) is False
+    ns.PocketRemoveItem(ns.OtherPocket("trade"), 2589)
+    ns.PocketAddGroup(ns.OtherPocket("stash"), "cloth")
+    assert ns.OnProtectingList(2589), "a filter also protects its items"
+    ns.PocketRemoveGroup(ns.OtherPocket("stash"), "cloth")
+    assert not ns.OnProtectingList(2589) and ns.OnProtectingList(987654), "unknown: protected"
     ns.PocketAddGroup(ns.OtherPocket("stash"), "class:7")
-    assert ns.OnAList(2589), "a native type filter also protects its items"
-    ns.PocketRemoveGroup(ns.OtherPocket("stash"), "class:7")
-    ns.ForgetFacts()
-    assert not ns.OnAList(2589)
+    assert not ns.OtherPocket("stash")["groups"]["class:7"], "no filter of that name"
     p = ns.NewPocket("pouch")
     assert not p.live["quest"] and ns.NewPocket("stash").live["raid"], "a Pouch lives nowhere at first"
     assert ns.PocketsOf("stash")[2]["fixed"] and not ns.PocketsOf("stash")[1]["fixed"], "the Other pocket comes last"
-    for q in list(ns.Pockets().values()):
-        if not q["default"]:
-            ns.DeletePocket(q)
+    for q_ in list(ns.Pockets().values()):
+        if not q_["default"]:
+            ns.DeletePocket(q_)
     assert len(ns.Pockets()) == 3 + len(ns.DEFAULT_PACKAGES), "the Other pockets and the default lists are left"
     print("ok: pockets")
 
@@ -1442,19 +1615,20 @@ def main():
     # vendor or auction house
     sold = lambda c, **kw: (lambda e: (decide(c, e), e.sellTo)[1])(item(**kw))
     armor = dict(itemID=900, cls=4, sub=1, loc="INVTYPE_CHEST", quality=2, price=100, req=1)
-    selling = [pocket("trade", [900])]
-    assert sold(ctx("WARRIOR", worn=30, ah={900: 1000}, pockets=selling), **armor) == "ah"
-    assert sold(ctx("WARRIOR", worn=30, ah={900: 110}, pockets=selling), **armor) == "vendor", "not worth the auction house"
-    assert sold(ctx("WARRIOR", worn=30, ah={900: 1000}, pockets=selling), bound=True, **armor) == "vendor", "soulbound"
-    assert sold(ctx("WARRIOR", worn=30, pockets=selling), **armor) == "ah", "no prices yet: by kind"
-    cloth = dict(itemID=2589, cls=7, sub=5, price=13, stack=20)
-    assert sold(ctx(ah={2589: 20}), count=1, **cloth) == "vendor", "a few copper more is not worth it"
-    assert sold(ctx(ah={2589: 60}), count=20, **cloth) == "ah"
+    selling = [pocket("trade", [900, 2589, 2318])]
+    assert sold(ctx("WARRIOR", ah={900: 1000}, pockets=selling), **armor) == "ah"
+    assert sold(ctx("WARRIOR", ah={900: 110}, pockets=selling), **armor) == "vendor", "not worth the auction house"
+    assert sold(ctx("WARRIOR", ah={900: 1000}, pockets=selling), bound=True, **armor) == "vendor", "soulbound"
+    assert sold(ctx("WARRIOR", pockets=selling), **armor) == "ah", "no prices yet: by kind"
+    assert sold(ctx(pockets=selling), **dict(armor, price=0)) == "ah", "a vendor pays nothing for it"
+    linen = dict(itemID=2589, cls=7, sub=5, price=13, stack=20)
+    assert sold(ctx(ah={2589: 20}, pockets=selling), count=1, **linen) == "vendor", "a few copper more is not worth it"
+    assert sold(ctx(ah={2589: 60}, pockets=selling), count=20, **linen) == "ah"
     # the bar grows with your money: 20 Light Leather, 4s 22c more at auction
     leather = dict(itemID=2318, cls=7, sub=6, price=15, stack=20, count=20)
-    assert sold(ctx(ah={2318: 38}, money=100000), **leather) == "ah", "0.1% of 10 gold is 1s"
+    assert sold(ctx(ah={2318: 38}, money=100000, pockets=selling), **leather) == "ah", "0.1% of 10 gold is 1s"
     e = item(**leather)
-    decide(ctx(ah={2318: 38}, money=100000, share=1), e)
+    decide(ctx(ah={2318: 38}, money=100000, share=1, pockets=selling), e)
     assert e.sellTo == "vendor" and "Only" in e.reason and "more at auction" in e.reason, e.reason
     assert ns.AHMinGain(0, 2) == 100, "at least 1 silver"
     print("ok: auction house prices")
@@ -1467,11 +1641,6 @@ def main():
     lua.execute("C_Item.GetItemInfoInstant = function() return 1, '', '', 'INVTYPE_WEAPON' end")
     assert ns.EquippedIlvl("INVTYPE_SHIELD") is None, "one-hander: the off hand is empty"
     lua.execute("GetInventoryItemLink, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo = SAVED_LINK, SAVED_INSTANT, SAVED_DETAIL")
-    # a weapon you can learn stays in the bank until it is worse than what you wear; one you can't is sold
-    druid = ctx(cls="DRUID", level=30)
-    assert one(druid, cls=2, sub=6, loc="INVTYPE_2HWEAPON", ilvl=200, red={"weapon": "Polearm"}) == ("weapon", "bank")
-    assert one(druid, cls=2, sub=8, loc="INVTYPE_2HWEAPON", ilvl=200, red={"other": "Two-Hand", "weapon": "Sword"}) == ("weapon", "bags")
-    assert one(druid, cls=2, sub=6, loc="INVTYPE_2HWEAPON", ilvl=200, red={"other": "Unknown", "restricted": True}) == ("weapon", "bags")
     # camp recipes: their materials, and what you make those from, are kept however grey they are
     recipes = lua.eval("""{ [1] = { out = 279979, reagents = { 2318 }, camp = true, prof = "Leatherworking" },
         [2] = { out = 279960, reagents = { 1251 }, camp = true, prof = "First Aid" },
@@ -1482,10 +1651,11 @@ def main():
     c = ctx(profs=())
     c.campMats = both
     stacks = [item(itemID=2318, cls=7, sub=6, stack=20, count=20) for _ in range(3)]
-    decide(c, *stacks)
+    c.pockets = lua.table_from([pocket("pouch", groups=["parent:mats@mine"], live=["craft"])])
     # only for crafting: a questing pack leaves them in the bank, the Crafting one carries them
-    assert [(e.group, e.place) for e in stacks] == [("campmats", "bank")] * 3, [(e.group, e.place) for e in stacks]
-    assert ns.GROUP["campmats"].craft == -1
+    assert decide(c, *stacks) == ["bank"] * 3
+    c.mode = "craft"
+    assert decide(c, *stacks) == ["bags"] * 3, "your camp recipes need them"
     print("ok: camp materials")
 
     # Crafting fills the bags; only Questing and Raid keep free space
@@ -1496,11 +1666,11 @@ def main():
     assert lines("Your recipes don't need it. Only 1.5 more at the auction house.") == ["Your recipes don't need it.", "Only 1.5 more at the auction house."]
     assert lines("One of your best.") == ["One of your best."] and lines(None) == []
 
-    # Make Room: junk, then what you'd sell, auction items, the bank; never what you keep
+    # Make Room: junk, then what you'd sell, auction items; never what you keep
     tier = lambda **kw: ns.RoomTier(lua.table(**dict(dict(quality=1), **kw)))
     assert tier(quality=0, place="sell", group="junk") == 1
     assert tier(place="sell", sellTo="vendor", group="armor") == 2 and tier(place="sell", sellTo="ah", group="cloth") == 3
-    assert tier(place="bank", group="cloth") == 4
+    assert tier(place="bank", group="cloth") is None, "a list of yours keeps it"
     assert tier(place="bags", group="food") is None and tier(place="stay", group="other") is None
     assert tier(place="stay", group="quest", quest=True) is None
     # what you keep: not suggested, even grey
@@ -1575,8 +1745,8 @@ def main():
     # (owner, 2026-12-19: the default lists decide: Basics, Supplies, then Camping)
     assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick",
                         "Tough Jerky", "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion",
-                        "Mana Potion", "Basic Campfire Kit", "Kodo Skin Scroll", "Sword"], got
-    assert got[-4:] == ["Swiftness Potion", "Linen Cloth", "Minor Healing Potion", "Cracked Bill"], got
+                        "Mana Potion", "Basic Campfire Kit", "Kodo Skin Scroll", "Swiftness Potion"] and got[11] == "Sword", got
+    assert got[-4:] == [None, "Linen Cloth", "Minor Healing Potion", "Cracked Bill"], got
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
     print("ok: Bag Buddy's order (%d moves)" % moves)
@@ -2986,7 +3156,7 @@ def main():
         "a bag whose items cannot be verified is reported as such, not planned"
     assert loot.results.room.free is not None and loot.results.room.reagent is not None and loot.results.lastWindow is None \
         and loot.results.notWorkedOut is None and loot.results.failed == False, "the room your bags have, with no loot window seen"
-    assert loot.results.unverified == 3 and len(loot.results.candidates) == 0, ("items that cannot be verified are counted, not offered", loot.results.unverified, len(loot.results.candidates))
+    assert loot.results.unverified == 1 and len(loot.results.candidates) == 0, ("items that cannot be verified are counted, not offered", loot.results.unverified, len(loot.results.candidates))
     lua.execute("for p, groups in pairs(BB_SAVED_GROUPS) do p.groups = groups end")
     g.BB_BANK_OPEN = False
     closed = ns.DebugDump()
@@ -3159,32 +3329,21 @@ def main():
     to, name, why = ns.SendTo(entry(), sctx)
     assert to == "Alt-Realm" and name == "Alt" and "Tailoring" in why, (to, why)
     assert ns.SendTo(entry(itemID=2592), sctx)[2] and "to learn" in ns.SendTo(entry(itemID=2592), sctx)[2]
-    assert ns.SendTo(entry(bound=True), sctx) is None and ns.SendTo(entry(place="bank"), sctx) is None
-    assert ns.SendTo(entry(yours=True), sctx) is None and ns.SendTo(entry(quality=0), sctx) is None
+    assert ns.SendTo(entry(bound=True), sctx) is None and ns.SendTo(entry(quest=True), sctx) is None
+    assert ns.SendTo(entry(quality=0), sctx) is None
+    assert ns.SendTo(entry(), sctx, lua.table_from(["Alt-Realm"])) and ns.SendTo(entry(), sctx, lua.table_from(["Bob"])) is None, "only to the list's people"
     assert ns.SendTo(entry(itemID=7), sctx) is None
-    own_gear = entry(itemID=900, place="bags", check=True,
-                     f=lua.table(classID=4, classes=lua.table_from(["MAGE"]), red=lua.table()))
-    assert ns.SendTo(own_gear, sctx) is None, "gear awaiting the player's review is not sent automatically"
-    own_gear.place = "sell"
-    gear_target = lua.table(others=lua.table_from([lua.table(key="Alt", name="Alt",
-        mats=lua.table(Tailoring=lua.table_from({900: True})))]))
-    assert ns.SendTo(own_gear, gear_target) is None, "a review flag also prevents collection if another decision is stale"
+    own_gear = entry(itemID=900, f=lua.table(classID=4, classes=lua.table_from(["MAGE"]), classesComplete=True, red=lua.table()))
+    mage_alt = lua.table(others=lua.table_from([lua.table(key="M", name="Mia", **{"class": "MAGE"})]))
+    assert ns.SendTo(own_gear, mage_alt) is None, "gear is never sent for its class alone: the role tags say who asked for it"
     recipe = entry(itemID=99, f=lua.table(classID=9, red=lua.table(skill="Tailoring")))
     assert "can learn" in ns.SendTo(recipe, sctx)[2]
     # only for another class: that class's category, sent to a character of that class; a lockbox
     # for a rogue (owner, 0.1.272)
     tome = item(itemID=50, cls=15, sub=0)
     tome.f.classes = lua.table_from(["MAGE"])
-    assert decide(ctx(cls="WARRIOR"), tome)[0] == ("for_MAGE", "sell")
-    mine = item(itemID=50, cls=15, sub=0)
-    mine.f.classes = lua.table_from(["MAGE"])
-    assert decide(ctx(cls="MAGE"), mine)[0][0] != "for_MAGE"
-    box = item(itemID=51, cls=15, sub=0)
-    box.f.locked = True
-    assert decide(ctx(cls="ROGUE"), box)[0] == ("lockbox", "bags")
-    box = item(itemID=51, cls=15, sub=0)
-    box.f.locked = True
-    assert decide(ctx(cls="WARRIOR"), box)[0] == ("lockbox", "stay")
+    tome.f.classesComplete = True
+    assert ns.Judge(tome, ctx(cls="WARRIOR"))[0] == "for_MAGE" and ns.Judge(tome, ctx(cls="MAGE"))[0] != "for_MAGE"
     mage = lua.table(key="M-R", name="Mia", **{"class": "MAGE"})
     rogue = lua.table(key="R-R", name="Rex", **{"class": "ROGUE"})
     two = lua.table(others=lua.table_from([mage, rogue]))
@@ -3213,20 +3372,19 @@ def main():
     assert [g.name for g in mp] == ["Alt", "Bob"] and len(list(mp[0]["items"].values())) == 2 and len(list(mp[1]["items"].values())) == 1
     print("ok: mail plan")
 
-    # an active quest item: banked by a sell run and a Crafting pack, taken back by the other packs
-    def quest_item(inBank, active):
-        return lua.table_from([lua.table(inBank=inBank, place="stay", group="quest", active=active, order=1)])
+    # an active quest item moves as your lists say (the "Quest items" list: with you in every loadout); on none of
+    # them it stays where it is, and only a sell run with no room puts it into the bank
+    def quest_item(inBank, place):
+        return lua.table_from([lua.table(inBank=inBank, place=place, group="quest", order=1)])
     room5 = lua.table(bags=5, bank=5, keepFree=0)
     count = lambda phase, items, mode=None: len(list(ns.PlanPack(phase, items, room5, mode).values()))
-    # (owner, 2026-12-19) a sell run banks an active quest item only when what it sells has no room otherwise
     sold = lua.table(inBank=True, place="sell", sellTo="vendor", group="junk", order=2)
     def with_sale(item): return lua.table_from([item[1], sold])
-    assert count("clear", quest_item(False, True)) == 0 and count("stash", quest_item(False, True), "craft") == 1
-    assert len(list(ns.PlanPack("clear", with_sale(quest_item(False, True)), lua.table(bags=0, bank=5, keepFree=0), None).values())) == 1
-    assert count("take", quest_item(True, True), "quest") == 1 and count("take", quest_item(True, True), "raid") == 1
-    assert count("take", quest_item(True, True), "craft") == 0
-    assert len(list(ns.PlanPack("clear", with_sale(quest_item(False, None)), lua.table(bags=0, bank=5, keepFree=0), None).values())) == 1
-    assert count("take", quest_item(True, None), "quest") == 0
+    for mode in ("quest", "raid", "craft"):
+        assert count("take", quest_item(True, "bags"), mode) == 1 and count("take", quest_item(True, "stay"), mode) == 0
+        assert count("stash", quest_item(False, "bags"), mode) == 0 and count("stash", quest_item(False, "stay"), mode) == 0
+    assert count("clear", quest_item(False, "bags")) == 0
+    assert len(list(ns.PlanPack("clear", with_sale(quest_item(False, "bags")), lua.table(bags=0, bank=5, keepFree=0), None).values())) == 1
     print("ok: active quest items come back")
 
     # the bank is remembered: its items are listed (and get places) with the bank closed
@@ -3493,7 +3651,9 @@ def main():
             assert(r.stack.vendor == want.vendor and r.stack.auction == want.auction, "the tooltip's lines for " .. r.itemID)
         end
         local rules = dump.calculations["calc.decide.quest"].inputs.rules
-        assert(rules.freePercent.quest == 20 and rules.freePercent.raid == 10 and rules.outdatedLevels == 15
+        local fits = dump.calculations["calc.decide.quest"].inputs.filterRules
+        assert(rules.freePercent.quest == 20 and rules.freePercent.raid == 10
+            and fits.supplyLevels == ns.FILTER_RULES.supplyLevels and type(fits.supplyLevels) == "number"
             and dump.calculations["calc.tooltip.prices"].inputs.rules.auctionCut == 0.95, "the numbers the decisions follow")
         local vendor = dump.calculations["calc.vendor"]
         assert(vendor.results.merchantOpen == false and vendor.inputs.autoSell == false and type(vendor.results.items) == "table",
@@ -3819,72 +3979,41 @@ def main():
     assert ns.SetAmount is None and ns.CustomAmount is None, "no Packing amounts"
     defaults = {p["default"]: p for p in ns.Pockets().values() if p["default"]}
     assert set(defaults) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"}, "a character starts with the default Carry lists"
-    assert list(ns.PocketEntries(defaults["basics"]).values()) == ["i:6948", "i:211527", "g:gathering"], list(ns.PocketEntries(defaults["basics"]).values())
-    assert len(dict(ns.OtherPocket("stash")["groups"].items())) == 0, "the Bank list starts empty"
-    assert sorted(ns.OtherPocket("trade")["groups"].keys()) == ["auto:junk", "auto:othermats"], "the Sell list: grey and the useless materials"
-    assert list(ns.PocketEntries(defaults["supplies"]).values()) == ["g:food", "g:drink", "g:bandage", "g:healing", "g:power"]
+    contents = lambda p: {k: ns.PocketAmountOf(p, k) for k in ns.PocketEntries(p).values()}
+    assert list(contents(defaults["basics"])) == ["i:6948", "i:211527", "g:classitem@mine", "g:gathering@mine"], contents(defaults["basics"])
+    assert "g:parent:gear@above" in contents(ns.OtherPocket("stash")) and "g:parent:potions@above" in contents(ns.OtherPocket("stash"))
+    # (owner: "no rule I can't change") what used to be rules of Bag Buddy's own are on the Sell list, in the order
+    # of the back of the bags
+    assert list(contents(ns.OtherPocket("trade")))[:4] == ["g:junk", "g:quest@old", "g:parent:food@below", "g:parent:potions@below"]
+    assert "g:parent:mats@other" in contents(ns.OtherPocket("trade"))
     sup, dun = defaults["supplies"], defaults["dungeon"]
-    assert dict(sup["amounts"].items()) == {"food": 1, "drink": 1, "bandage": 2, "healing": 2, "power": 2}
-    assert dict(dun["amounts"].items()) == {"healing": 4, "power": 4}
+    assert contents(sup) == {"g:food@mine": 1, "g:drink@mine": 1, "g:bandage@mine": 2, "g:healing@mine": 2, "g:stone": None, "g:mana@mine": 2}
+    assert contents(dun)["g:healing@mine"] == 4 and contents(dun)["g:buff@mine"] == 1
     assert dict(sup["live"].items()) == {"quest": True, "raid": True} and dict(dun["live"].items()) == {"raid": True}
     assert sup["kind"] == "pouch" and not sup["fixed"] and len(ns.MissingDefaultPackages()) == 0
-    modes = ("quest", "raid", "craft")
-    slots = lambda group: [ns.Amount(group, m) for m in modes]
-    assert slots("food") == [1, 1, 0] and slots("drink") == [1, 1, 0] and slots("bandage") == [2, 2, 0]
-    assert slots("healing") == [2, 4, 0] and slots("power") == [2, 4, 0], "the larger demand, not the sum"
-    assert slots("buff") == [0, 0, 0] and slots("scroll") == [0, 0, 0] and slots("camping") == [0, 0, 0], \
-        "the extras are in no default list"
-    assert slots("campmats") == [0, 0, -1], "Bag Buddy's own until the Crafting lists hold them: all in Crafting"
-    assert ns.Context("raid").Amount("healing") == 4 and ns.Context("quest").Amount("healing") == 2
-    ns.SetPocketLive(sup, "quest", False)
-    assert slots("food") == [0, 1, 0] and ns.Context("quest").Amount("food") == 0, "a list that is not lit asks nothing"
-    ns.SetPocketLive(sup, "quest", True)
 
-    def asks(kind, amounts, live=("quest",)):
-        t = pocket(kind, live=live)
-        t["amounts"] = lua.table_from(amounts)
-        return t
-    pa = lambda lists, group, mode="quest": ns.PocketAmount(lua.table_from(lists), group, mode)
-    assert pa([asks("pouch", {"food": 2}), asks("pouch", {"food": 3})], "food") == 3, "the larger, not 5"
-    assert pa([asks("pouch", {"food": 2}, live=("raid",))], "food") == 0, "lit elsewhere: nothing here"
-    assert pa([asks("stash", {"food": 2})], "food") == 0, "only a Carry list asks for slots"
-    assert pa([pocket("pouch")], "food") == 0 and pa([], "food") == 0
-    assert ns.Amount("food", "quest", lua.table_from([asks("pouch", {"food": 5})])) == 5, "lists given"
-    assert ns.Amount("campmats", "craft", lua.table_from([])) == -1
-    assert tuple(ns.PocketOfKind(lua.table_from([asks("pouch", {"food": 2})]), "pouch", 117, "food", "quest")) == (True, True)
-    assert tuple(ns.PocketOfKind(lua.table_from([asks("pouch", {"food": 2}, live=("raid",))]), "pouch", 117, "food", "quest")) == (True, False)
-    assert tuple(ns.PocketOfKind(lua.table_from([asks("pouch", {"food": 2})]), "pouch", 117, "drink", "quest")) == (False, False)
-
-    # a quantity is no verdict: it never says "bags" for the whole category, the pool picks the best
-    c = ctx(pockets=[asks("pouch", {"food": 1})])
-    c.Amount = lambda grp: ns.Amount(grp, "quest", c.pockets)
-    worse, better = item(itemID=1, cls=0, sub=5, spell=433, ilvl=5), item(itemID=2, cls=0, sub=5, spell=433, ilvl=9)
-    assert decide(c, worse, better) == [("food", "bank"), ("food", "bags")], "one slot of food: the better one"
-    assert not worse.yours and not better.yours, "no list decided it"
-    c.Amount = lambda grp: ns.Amount(grp, "raid", c.pockets)
-    assert decide(c, worse, better) == [("food", "bank"), ("food", "bank")], "not lit in this loadout: not carried"
-
-    # editing a Carry list's category: slots of it, or all of it
+    # editing a Carry list: how many of an item or a filter (owner: "2 stacks of Leaded Vials")
     mine = ns.NewPocket("pouch", "Mine")
     ns.PocketAddGroup(mine, "food")
-    ns.PocketAddGroup(mine, "cloth")
-    assert not ns.PocketSetAmount(mine, "cloth", 2), "only a category that has an amount"
-    assert not ns.PocketSetAmount(mine, "drink", 2), "it must be on the list first"
+    ns.PocketAddGroup(mine, "cloth@mine")
+    ns.PocketAddGroup(mine, "armor")
+    ns.PocketAdd(mine, 3372)
+    assert not ns.PocketSetAmount(mine, "g:armor", 2), "armor has no stacks to count"
+    assert not ns.PocketSetAmount(mine, "g:drink", 2) and not ns.PocketSetAmount(mine, "i:7", 2), "it must be on the list first"
     bank_other = ns.OtherPocket("stash")
     ns.PocketAddGroup(bank_other, "food")
-    assert not ns.PocketSetAmount(bank_other, "food", 2) and bank_other["groups"]["food"] and not bank_other["amounts"], \
-        "only a Carry list"
+    assert not ns.PocketSetAmount(bank_other, "g:food", 2) and bank_other["groups"]["food"], "only a Carry list"
     ns.PocketRemoveGroup(bank_other, "food")
-    assert ns.PocketSetAmount(mine, "food", 3) and mine["amounts"]["food"] == 3 and not mine["groups"]["food"]
-    assert not ns.PocketSetAmount(mine, "food", 0) and not ns.PocketSetAmount(mine, "food", 1.5) \
-        and not ns.PocketSetAmount(mine, "food", "many") and mine["amounts"]["food"] == 3
-    ns.SetPocketLive(mine, "quest", True)
-    assert ns.Amount("food", "quest") == 3, "the larger of yours and the default list's"
-    assert ns.PocketSetAmount(mine, "food", "all") and mine["groups"]["food"] and not mine["amounts"]["food"]
-    assert ns.PocketSetAmount(mine, "food", 2)
+    assert ns.PocketSetAmount(mine, "g:food", 3) and mine["amounts"]["food"] == 3 and not mine["groups"]["food"]
+    assert not ns.PocketSetAmount(mine, "g:food", 0) and not ns.PocketSetAmount(mine, "g:food", 1.5) \
+        and not ns.PocketSetAmount(mine, "g:food", "many") and mine["amounts"]["food"] == 3
+    assert ns.PocketSetAmount(mine, "g:food", "all") and mine["groups"]["food"] and not mine["amounts"]["food"]
+    assert ns.PocketSetAmount(mine, "i:3372", 2) and mine["items"][3372] and mine["amounts"]["i:3372"] == 2
+    ns.PocketRemoveItem(mine, 3372)
+    assert not mine["amounts"]["i:3372"] and not mine["items"][3372], "the number goes with the item"
+    assert ns.PocketSetAmount(mine, "g:food", 2)
     ns.PocketAddGroup(mine, "food")
-    assert mine["groups"]["food"] and not mine["amounts"]["food"], "naming the whole category replaces the slots"
-    assert ns.PocketSetAmount(mine, "food", 2)
+    assert mine["amounts"]["food"] == 2 and not mine["groups"]["food"], "on the list already: its number stays"
     ns.PocketRemoveGroup(mine, "food")
     assert not mine["groups"]["food"] and not mine["amounts"]["food"]
     ns.DeletePocket(mine)
@@ -3893,12 +4022,11 @@ def main():
     ns.DeletePocket(sup)
     assert [d["id"] for d in ns.MissingDefaultPackages().values()] == ["supplies"]
     assert not [p for p in ns.Pockets().values() if p["default"] == "supplies"], "no list comes back by itself"
-    assert slots("food") == [0, 0, 0] and slots("healing") == [0, 4, 0], "no list, nothing asked"
     made = ns.AddDefaultPackage("supplies")
-    assert made["default"] == "supplies" and made["amounts"]["food"] == 1 and ns.AddDefaultPackage("supplies") is None
-    ns.PocketRemoveGroup(made, "food")
+    assert made["default"] == "supplies" and made["amounts"]["food@mine"] == 1 and ns.AddDefaultPackage("supplies") is None
+    ns.PocketRemoveGroup(made, "food@mine")
     ns.RenamePocket(made, "My supplies")
-    assert ns.AddDefaultPackage("supplies") is None and not made["amounts"]["food"], "what is there is left as it is"
+    assert ns.AddDefaultPackage("supplies") is None and not made["amounts"]["food@mine"], "what is there is left as it is"
     assert ns.HasDefaultPackage("supplies") and len(ns.MissingDefaultPackages()) == 0
     ns.DeletePocket(made)
     ns.DeletePocket(dun)
@@ -3908,7 +4036,6 @@ def main():
     ns.DeletePocket(other)
     assert ns.AddDefaultPackages(None, "Nothing") == 0 and ns.AddDefaultPackage("nothing") is None
     assert ns.AddDefaultPackages(None, "Supplies") == 2 and ns.AddDefaultPackages() == 0
-    assert slots("healing") == [2, 4, 0] and slots("drink") == [1, 1, 0]
 
     # a character's first lists: for its own class (a warrior drinks nothing), none for a name that is no character
     lua.execute('''
@@ -3916,8 +4043,8 @@ def main():
         ns.db.chars["War-Realm"] = { name = "War", realm = "Realm", class = "WARRIOR" }
     ''', ns)
     war = {p["default"]: p for p in ns.Pockets("War-Realm").values() if p["default"]}
-    assert set(war) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"} and not war["supplies"]["amounts"]["drink"] and war["supplies"]["amounts"]["food"] == 1
-    assert ns.Pockets("Alt-Realm") and {p["default"]: p for p in ns.Pockets("Alt-Realm").values() if p["default"]}["supplies"]["amounts"]["drink"] == 1
+    assert set(war) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"} and not war["supplies"]["amounts"]["drink@mine"] and war["supplies"]["amounts"]["rage@mine"] == 2
+    assert ns.Pockets("Alt-Realm") and {p["default"]: p for p in ns.Pockets("Alt-Realm").values() if p["default"]}["supplies"]["amounts"]["drink@mine"] == 1
     assert not [p for p in ns.Pockets("Nobody-Realm").values() if p["default"]] and ns.db.pockets["Nobody-Realm"]["defaults"] is None
     ns.db.pockets["Nobody-Realm"], ns.db.pockets["War-Realm"], ns.db.chars["War-Realm"] = None, None, None
     every = ns.Evaluate(ns.CarriedBags(), None, kept)
@@ -4018,7 +4145,7 @@ def main():
     lua.execute("""
         SIZES = { [0] = 4, [1] = 0, [2] = 0, [3] = 0, [4] = 0 }
         for b = 0, 6 do BAGS[b] = {} end
-        ITEMS[7001] = { name = "Old Note", class = 12, sub = 0, quality = 1, stack = 1 }
+        ITEMS[7001] = { name = "Old Note", class = 12, sub = 0, quality = 1, stack = 1, price = 0 }
         BAGS[0][1] = { itemID = 7001, count = 1 }
     """)
     victim = 7001
@@ -4873,11 +5000,9 @@ def main():
     # (owner, 0.1.322) one Carry list is both sides: lit loadouts carry it, the others bank it
     craft = lua.table_from({"kind": "pouch", "name": "Crafting", "items": lua.table_from({2589: True}),
                             "groups": lua.table(), "live": lua.table_from({"craft": True})})
-    pl = lua.table_from([craft])
     for mode, place in (("craft", "bags"), ("quest", "bank"), ("raid", "bank")):
-        e = lua.table_from({"itemID": 2589, "group": "tradegoods", "place": "sell"})
-        assert ns.ApplyPockets(e, lua.table_from({"pockets": pl, "mode": mode}))
-        assert e.place == place, (mode, e.place)
+        e = item(itemID=2589, cls=7, sub=5)
+        assert decide(ctx(pockets=[craft], mode=mode), e) == [place], (mode, e.place)
     # the widget: bags nearly full -> one way out, the first you can take here; what is here first
     def tasks(here=(), **kw):
         st = dict(free=20, sell=0, sellAH=0, bank=0, discard=0, send=lua.table(), scanWanted=True,
@@ -6736,7 +6861,6 @@ def main():
     a = ns.NewPocket("stash", "Source")
     b = ns.NewPocket("stash", "Target")
     a["items"][5], a.groups["food"] = True, True
-    assert not ns.PocketMove(a, b, lua.table(group="food"), False), "a category only on a category slot"
     assert ns.PocketMove(a, b, lua.table(group="food"), True) and b.groups["food"] and not a.groups["food"]
     assert ns.PocketMove(a, b, lua.table(itemID=5), False) and b["items"][5] and not a["items"][5]
     assert not ns.PocketMove(b, b, lua.table(itemID=5), False), "the same list"
@@ -7063,18 +7187,14 @@ def main():
     ns.OnProtectingList = lua.eval("function() error('unreadable list') end")
     assert not ns.VendorCanSell(snap), "a list lookup error cannot authorize a sale"
     ns.OnProtectingList = lua.eval("function() return BB_PROTECTED end")
-    old_on_list = ns.OnAList
-    g.BB_ON_LIST = False
-    ns.OnAList = lua.eval("function() return BB_ON_LIST end")
     cleanup = ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775, count=3, link="item:4775", value=30), True)
     assert cleanup and ns.VendorCanSell(cleanup)
-    g.BB_ON_LIST = True
+    g.BB_PROTECTED = True
     assert not ns.VendorCanSell(cleanup), "a newly listed item is protected from a stale cleanup sale"
-    g.BB_ON_LIST = False
+    g.BB_PROTECTED = False
     ns.PlaceOf = lua.eval("function() return { itemID=4775, place='stay', yours=true } end")
     assert not ns.VendorCanSell(cleanup), "a changed verdict invalidates a cleanup sale"
     ns.PlaceOf = lua.eval("function() return { itemID=4775, place='sell', sellTo='vendor' } end")
-    ns.OnAList = old_on_list
     g.BB_LOCKED = True
     assert not ns.VendorCanSell(snap)
     g.BB_LOCKED = False
@@ -7178,8 +7298,6 @@ def main():
             if BB_DELETE_MODE == "instant" then BAG_CHANGED = true end
         end
     """)
-    ns.OnAList = lua.eval("function() return BB_ON_LIST end")
-    g.BB_ON_LIST = False
     cleanup = ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775, count=3, link="item:4775"), True)
     g.BB_CLEANUP_SNAPSHOT = cleanup
     old_matches = ns.VendorMatches
@@ -7251,12 +7369,12 @@ def main():
         for name, old in pairs(oldUI) do ui[name]=old end
         StaticPopup_Show = oldPopup
     """)
-    for field, changed in (("BB_GUID", "different-stack"), ("BB_COUNT", 4), ("BB_ON_LIST", True)):
+    for field, changed in (("BB_GUID", "different-stack"), ("BB_COUNT", 4), ("BB_PROTECTED", True)):
         ns.DeleteEntries(lua.table_from([cleanup]))
         setattr(g, field, changed)
         drive()
         assert g.BB_DELETES == 0, f"{field} changed: do not delete"
-        setattr(g, field, {"BB_GUID": "stack-a", "BB_COUNT": 3, "BB_ON_LIST": False}[field])
+        setattr(g, field, {"BB_GUID": "stack-a", "BB_COUNT": 3, "BB_PROTECTED": False}[field])
     ns.DeleteEntries(lua.table_from([cleanup]))
     ns.NOTES[4775] = lua.table(verdict="keep")
     drive()
@@ -7436,7 +7554,6 @@ def main():
         for name, old in pairs(BB_OLD_UI) do ui[name] = old end
         BB_NS.EvaluateCarried = BB_OLD_EVALUATE
     """)
-    ns.OnAList = old_on_list
     ns.OnProtectingList, ns.CheckedQuestInUse = old_protected, old_checked_quest
     lua.execute("""
         C_Container.PickupContainerItem, CursorHasItem, DeleteCursorItem, C_Cursor =
@@ -8823,7 +8940,7 @@ def main():
         local contexts, scans = 0, 0
         ns.Context = function() contexts=contexts+1; return oldContext() end
         C_Container.GetContainerNumSlots = function(...) scans=scans+1; return oldSlots(...) end
-        local many = {items={}, groups={food=true, ["class:7"]=true, ["subclass:4:1"]=true}}
+        local many = {items={}, groups={food=true, ["parent:mats@mine"]=true, ["subclass:4:1"]=true}}
         for i = 1, 100 do contents(many) end
         assert(contexts == 0 and scans == 0, "redrawing category icons does not build contexts or scan bags")
         ns.Context, C_Container.GetContainerNumSlots = oldContext, oldSlots
@@ -8924,7 +9041,8 @@ def main():
     """)
     print("ok: list editor ownership, stale dialogs, links and redraw work")
 
-    # (0.1.407) a kind's header at the top of its page: a banner that hangs from the top edge and fades out
+    # (owner, 2026-12-20: "a more modern main header; it has the same picture as the tab") which tab you are on: its
+    # name large, one line about it, the kind's colour at the left edge fading to the right; no picture
     lua.execute("""
         local ns = BB_NS
         local function up(fn, wanted)
@@ -8935,77 +9053,50 @@ def main():
             end
             error("missing upvalue " .. wanted)
         end
-        local Card = up(up(up(ns.RefreshPockets, "Refresh"), "Layout"), "Card")
+        local Layout = up(up(ns.RefreshPockets, "Refresh"), "Layout")
+        local SetIntro, Intro = up(Layout, "SetIntro"), up(ns.PocketPanel, "Intro")
         local oldCreate, oldColor = CreateFrame, CreateColor
-        local made = 0
-        CreateFrame = function() made = made + 1 return {} end
         CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-        local function Texture()
-            local t = { points = {} }
-            function t:SetPoint(point, rel, relPoint) table.insert(self.points, { point = point, rel = rel, relPoint = relPoint }) end
-            function t:SetHeight(h) self.h = h end
+        local function Piece(kind)
+            local t = { kind = kind }
             function t:SetColorTexture(r, g, b, a) self.solid = { r = r, g = g, b = b, a = a } end
             function t:SetGradient(direction, low, high) self.gradient = { direction = direction, low = low, high = high } end
-            return t
+            function t:SetTexture(v) self.picture = v end
+            function t:SetAtlas(v) self.picture = v end
+            function t:SetText(v) self.text = v end
+            function t:GetStringHeight() return self.text and #self.text > 60 and 24 or 12 end
+            function t:SetHeight(h) self.h = h end
+            return setmetatable(t, { __index = function(_, k) if type(k) == "string" and k:match("^%u") then return function() end end end })
         end
-        local intro = { textures = {} }
-        function intro:CreateTexture(_, layer)
-            local t = Texture()
-            t.layer = layer
-            table.insert(self.textures, t)
-            return t
+        local pieces = {}
+        CreateFrame = function()
+            local f = Piece("Frame")
+            function f:CreateTexture() local t = Piece("Texture") pieces[#pieces + 1] = t return t end
+            function f:CreateFontString() return Piece("FontString") end
+            return f
         end
-        local window = { intro = intro }
-        local teal, rose = { 0.2, 0.85, 0.8 }, { 1, 0.45, 0.7 }
-        local function Pieces()
-            local fades, line = {}, nil
-            for _, t in ipairs(intro.textures) do
-                if t.gradient then table.insert(fades, t) else line = t end
-            end
-            return fades, line
+        local intro = Intro({})
+        local window = { intro = intro, content = { GetWidth = function() return 300 end } }
+        local heights = {}
+        for _, k in ipairs(ns.POCKET_KINDS) do
+            SetIntro(window, k)
+            assert(intro.name.text == (k.plural or k.label) and intro.about.text == k.about, "the tab's name and its line")
+            assert(intro.wash.gradient.direction == "HORIZONTAL" and intro.wash.gradient.low.a > 0.3 and intro.wash.gradient.high.a == 0,
+                "the colour fades out to the right")
+            assert(math.abs(intro.bar.solid.r - k.color[1] * 0.9) < 1e-6, "its own colour at the edge")
+            heights[intro.h] = true
         end
-        local function Edge(t, point, rel)
-            for _, p in ipairs(t.points) do
-                if p.point == point then return p.rel == intro and p.relPoint == rel end
-            end
-            return false
-        end
-
-        Card(window, teal)
-        assert(made == 0, "a banner of textures: no framed card, no frame at all")
-        assert(#intro.textures == 3, "a tint, a light and a line along the top")
-        local fades, line = Pieces()
-        assert(#fades == 2, "the tint and the light both fade")
-        for _, t in ipairs(fades) do
-            assert(t.gradient.direction == "VERTICAL", "they fade down the header, not across it")
-            assert(t.gradient.low.a == 0, "gone at the bottom, under the header")
-            assert(t.gradient.high.a > 0.2, "strongest at the top edge")
-            assert(Edge(t, "TOPLEFT", "TOPLEFT") and Edge(t, "BOTTOMRIGHT", "BOTTOMRIGHT"),
-                "from the header's top edge to its bottom edge")
-        end
-        local light = fades[2].gradient.high
-        -- (owner, 2026-12-18, the rustic look: the light is the kind's colour browned, the tint dark leather, the line aged gold)
-        local accent = BB_NS.FlagAccent(teal)
-        assert(math.abs(light.r - accent[1]) < 1e-6 and math.abs(light.g - accent[2]) < 1e-6 and math.abs(light.b - accent[3]) < 1e-6,
-            "the light is the kind's colour, browned")
-        local tint = fades[1].gradient.high
-        assert(tint.r < 0.2 and tint.g < 0.2 and tint.b < 0.2, "the tint is a dark one")
-        assert(line.h == 1 and line.solid.a >= 0.5 and line.solid.r == BB_NS.FLAG_TRIM[1], "a line along the top in aged gold")
-        assert(Edge(line, "TOPLEFT", "TOPLEFT") and Edge(line, "TOPRIGHT", "TOPRIGHT"), "the line is the header's top edge")
-
-        Card(window, rose)
-        assert(#intro.textures == 3 and made == 0, "another kind paints the same pieces again")
-        assert(math.abs(fades[2].gradient.high.r - BB_NS.FlagAccent(rose)[1]) < 1e-6 and line.solid.b == BB_NS.FLAG_TRIM[3],
-            "in its own (browned) colour")
-
-        -- an engine with no gradients: the colours stay, flat and faint
+        assert(#pieces == 3, "a plate, a wash and an edge")
+        for _, t in ipairs(pieces) do assert(not t.picture, "no picture: the tab beside it has it") end
+        local n = 0
+        for _ in pairs(heights) do n = n + 1 end
+        assert(n == 1, "the same height on every tab: the page does not jump")
         CreateColor = nil
-        Card(window, teal)
-        assert(fades[1].solid and fades[2].solid and fades[2].solid.a > 0 and fades[2].solid.a < 0.28,
-            "without gradients a flat, fainter wash")
+        SetIntro(window, ns.POCKET_KINDS[1])
+        assert(intro.wash.solid.a < 0.3, "without gradients a flat, faint wash")
         CreateFrame, CreateColor = oldCreate, oldColor
     """)
-    print("ok: a kind's header is a banner that fades out under it")
+    print("ok: the header of a tab")
 
     # (0.1.408) Bank Buddy's tabs are the kinds (Carry, Bank, Keep, Send, Sell); no tab open is the
     # launcher, the open tab clicked again is the launcher; the default Carry lists can be re-added; a
@@ -9060,12 +9151,22 @@ def main():
 
         -- a menu that keeps its entries
         local menu
-        local function Menu()
+        local Menu
+        function Menu()
             local root = { nodes = {} }
             local function Node(kind, text, selected, set)
                 local n = { kind = kind, text = text, selected = selected, set = set }
                 function n:SetTooltip(fn) self.tip = fn end
-                function n:CreateButton(label, fn) self.sub = self.sub or {} self.sub[label] = fn or true end
+                setmetatable(n, { __index = function(_, k)
+                    -- (a submenu: entries of its own)
+                    if type(k) == "string" and k:find("^Create") then
+                        return function(self, ...)
+                            local sub = rawget(self, "sub") or Menu()
+                            rawset(self, "sub", sub)
+                            return sub[k](sub, ...)
+                        end
+                    end
+                end })
                 table.insert(root.nodes, n)
                 return n
             end
@@ -9176,7 +9277,9 @@ def main():
             assert(at[1] == "RIGHT" and at[2] == page.tabs[i] and at[3] == "LEFT", "level with its tab")
             assert(row.name.text:find(ns.POCKET_KINDS[i].label, 1, true) and row.about.text == ns.POCKET_KINDS[i].about)
         end
-        assert(page.kindRows[1].count.text == "13 in 6", "Carry holds the default lists' ten categories: " .. tostring(page.kindRows[1].count.text))
+        local held = 0
+        for _, p in ipairs(ns.PocketsOf("pouch", alt)) do held = held + #ns.PocketEntries(p) end
+        assert(page.kindRows[1].count.text == held .. " in 6", "Carry holds the default lists' filters: " .. tostring(page.kindRows[1].count.text))
         assert(page.kindRows[3].count.text == "empty", "Send starts empty")
         assert(page.kindRows[4].count.text ~= "empty", "Sell starts with its default rules: " .. page.kindRows[4].count.text)
         local reAdd = page.reAdd
@@ -9200,91 +9303,105 @@ def main():
         end
         assert(supplies and dungeon and page.kind == "pouch")
         local cards = page.headers.frames
-        assert(cards[1].name.text == "Basics" and cards[2].name.text == "Supplies" and cards[3].name.text == "Dungeon supplies")
+        assert(cards[1].name.text == "Always with me" and cards[2].name.text == "Supplies" and cards[3].name.text == "Dungeon supplies")
         local function CellOf(p, group)
             for _, r in ipairs(page.rows.frames) do
                 if r.shown and r.pocket == p and r.content.group == group then return r end
             end
         end
-        for i, w in ipairs({ { supplies, "food", 1 }, { supplies, "drink", 1 }, { supplies, "bandage", 2 },
-            { supplies, "healing", 2 }, { supplies, "power", 2 }, { dungeon, "healing", 4 }, { dungeon, "power", 4 } }) do
+        for i, w in ipairs({ { supplies, "food@mine", 1 }, { supplies, "drink@mine", 1 }, { supplies, "bandage@mine", 2 },
+            { supplies, "healing@mine", 2 }, { supplies, "mana@mine", 2 }, { dungeon, "healing@mine", 4 }, { dungeon, "mana@mine", 4 } }) do
             local cell = CellOf(w[1], w[2])
             assert(cell and cell.content.amount == w[3] and cell.count.text == tostring(w[3]), "the number in the slot's corner: " .. i)
             assert(cell.plates[1].shown, "a category is a pile")
+            assert(cell.sign.shown, "which of them: a small picture in the corner")
         end
         local order = {}
         for _, r in ipairs(page.rows.frames) do if r.shown then table.insert(order, r.content.key) end end
-        assert(table.concat(order, ","):find("^i:6948,i:211527,g:gathering,g:food,"), "in the order of the bags: " .. table.concat(order, ","))
+        assert(table.concat(order, ","):find("^i:6948,i:211527,g:classitem@mine,g:gathering@mine,g:food@mine,"), "in the order of the bags: " .. table.concat(order, ","))
         assert(not page.rows.frames[1].plates[1].shown, "one item is no pile")
         -- every open list has an empty slot for the next thing; the first one carries the +
         local plus = {}
         for _, b in ipairs(page.empties.frames) do if b.shown and b.plus.shown then plus[b.card.pocket] = true end end
         assert(plus[supplies] and plus[dungeon], "room for more on each list")
-        local food = CellOf(supplies, "food")
+        local food = CellOf(supplies, "food@mine")
         food.hooked.OnEnter[#food.hooked.OnEnter](food)
-        assert(lines[1] == "Food" and lines[2] == "The best items of this category, in 1 bag slot."
-            and lines[3] == "Click to change how many.", table.concat(lines, "|"))
+        assert(lines[1] == "Food: my level" and table.concat(lines, "|"):find("1 stack", 1, true)
+            and lines[#lines] == "Click to change it.", table.concat(lines, "|"))
 
         -- folded: the title line and how much it holds
         local tall = cards[2].height
         cards[2].title.scripts.OnClick(cards[2].title, "LeftButton")
-        assert(supplies.collapsed and cards[2].height < tall and cards[2].count.text == "5" and not CellOf(supplies, "food"), "folded")
+        assert(supplies.collapsed and cards[2].height < tall and cards[2].count.text == "6" and not CellOf(supplies, "food@mine"), "folded")
         cards[2].title.scripts.OnClick(cards[2].title, "LeftButton")
         assert(not supplies.collapsed and cards[2].height == tall and cards[2].count.text == "", "open again")
         -- the list's menu
         cards[2].title.scripts.OnClick(cards[2].title, "RightButton")
         assert(Texts(menu) == "title:Supplies|button:Rename|button:Move up|button:Move down|divider:|button:Delete", Texts(menu))
 
-        -- a slot's menu: all of it or a number of bag slots, another list, off the list
+        -- a slot's menu: which of them, how many stacks, another list, off the list
         local function Pick(m, text)
-            for _, n in ipairs(m.nodes) do if n.text == text then n.set() return true end end
+            for _, n in ipairs(m.nodes) do
+                if n.text == text then n.set() return true end
+                if n.sub and n.sub.nodes and Pick(n.sub, text) then return true end
+            end
         end
         local function Picked(m)
-            for _, n in ipairs(m.nodes) do if n.kind == "radio" and n.selected() then return n.text end end
+            local on = {}
+            local function Walk(list)
+                for _, n in ipairs(list) do
+                    if n.kind == "radio" and n.selected() then on[#on + 1] = n.text end
+                    if n.sub and n.sub.nodes then Walk(n.sub.nodes) end
+                end
+            end
+            Walk(m.nodes)
+            return table.concat(on, ",")
         end
-        food = CellOf(supplies, "food")
+        food = CellOf(supplies, "food@mine")
         menu = nil
         food.scripts.OnClick(food)
-        assert(menu and menu.anchor == food and Picked(menu) == "1 slot")
-        assert(Texts(menu) == "title:Food|radio:All of it|radio:1 slot|radio:2 slots|radio:3 slots|radio:4 slots|radio:6 slots"
-            .. "|divider:|button:Move to|button:Take it off the list", Texts(menu))
-        Pick(menu, "3 slots")
-        assert(supplies.amounts.food == 3 and not supplies.groups.food)
+        assert(menu and menu.anchor == food and Picked(menu) == "My level,1 stack", Picked(menu))
+        assert(Texts(menu) == "title:Food: my level|radio:All of them|radio:My level|radio:Below my level|radio:Above my level"
+            .. "|divider:|button:How many: 1 stack|button:Move to|button:Take it off the list", Texts(menu))
+        Pick(menu, "3 stacks")
+        assert(supplies.amounts["food@mine"] == 3 and not supplies.groups["food@mine"])
         ns.RefreshPockets()
-        assert(CellOf(supplies, "food").count.text == "3", "the slot follows")
-        Pick(menu, "All of it")
-        assert(supplies.groups.food == true and supplies.amounts.food == nil, "the whole category")
+        assert(CellOf(supplies, "food@mine").count.text == "3", "the slot follows")
+        Pick(menu, "All")
+        assert(supplies.groups["food@mine"] == true and supplies.amounts["food@mine"] == nil, "the whole category")
         ns.RefreshPockets()
-        assert(CellOf(supplies, "food").count.text == "", "no number")
-        Pick(menu, "1 slot")
+        assert(CellOf(supplies, "food@mine").count.text == "", "no number")
+        Pick(menu, "1 stack")
         page.pocketEpoch = page.pocketEpoch + 1
-        Pick(menu, "4 slots")
-        assert(supplies.amounts.food == 1 and said[#said] == "the list changed; nothing was changed.", "a stale menu changes nothing")
-        -- "each" categories count slots of every item
+        Pick(menu, "4 stacks")
+        assert(supplies.amounts["food@mine"] == 1 and said[#said] == "the list changed; nothing was changed.", "a stale menu changes nothing")
+        -- "each" categories count stacks of every item
         ns.PocketAddGroup(supplies, "buff")
         ns.RefreshPockets()
         local buff = CellOf(supplies, "buff")
+        assert(not buff.sign.shown, "all of them: no small picture")
         buff.scripts.OnClick(buff)
-        assert(Picked(menu) == "All of it" and Pick(menu, "2 of each"))
+        assert(Picked(menu) == "All of them,All" and Pick(menu, "2 stacks of each"), Picked(menu))
         ns.RefreshPockets()
         buff = CellOf(supplies, "buff")
         buff.hooked.OnEnter[#buff.hooked.OnEnter](buff)
-        assert(supplies.amounts.buff == 2 and lines[2] == "2 bag slots of each item of this category.", lines[2])
+        assert(supplies.amounts.buff == 2 and table.concat(lines, "|"):find("2 stacks of each", 1, true), table.concat(lines, "|"))
         buff.remove.scripts.OnClick()
-        assert(supplies.amounts.buff == nil and not supplies.groups.buff, "the X takes it off, slots and all")
-        -- a category with no amount is not asked for one
-        ns.PocketAddGroup(supplies, "cloth")
+        assert(supplies.amounts.buff == nil and not supplies.groups.buff, "the X takes it off, number and all")
+        -- gear has no stacks to count
+        ns.PocketAddGroup(supplies, "shirt")
         ns.RefreshPockets()
-        local cloth = CellOf(supplies, "cloth")
-        cloth.scripts.OnClick(cloth)
-        assert(Texts(menu) == "title:All cloth|button:Move to|button:Take it off the list", Texts(menu))
+        local shirt = CellOf(supplies, "shirt")
+        shirt.scripts.OnClick(shirt)
+        assert(Texts(menu) == "title:Shirts and tabards|button:Move to|button:Take it off the list", Texts(menu))
         Pick(menu, "Take it off the list")
-        assert(not supplies.groups.cloth)
+        assert(not supplies.groups.shirt)
         -- a category asked as slots moves with its number
         local third = ns.NewPocket("pouch", "Third", alt)
-        assert(ns.PocketMove(supplies, third, { group = "drink" }, true) and third.amounts.drink == 1 and not supplies.amounts.drink)
-        assert(ns.PocketMove(third, supplies, { group = "drink" }, true) and supplies.amounts.drink == 1)
-        assert(ns.PocketReorder(supplies, "g:drink", "g:bandage"))
+        local DRINK = "drink@mine"
+        assert(ns.PocketMove(supplies, third, { group = DRINK }, true) and third.amounts[DRINK] == 1 and not supplies.amounts[DRINK])
+        assert(ns.PocketMove(third, supplies, { group = DRINK }, true) and supplies.amounts[DRINK] == 1)
+        assert(ns.PocketReorder(supplies, "g:" .. DRINK, "g:bandage@mine"))
         -- a list dropped on another takes its place, on the fixed one: last of yours
         assert(ns.PocketListReorder(third, supplies))
         local own = ns.PocketsOf("pouch", alt)
@@ -9299,11 +9416,10 @@ def main():
         local empty
         for _, b in ipairs(page.empties.frames) do if b.shown and b.card.pocket == supplies then empty = b break end end
         empty.scripts.OnClick(empty)
-        assert(Texts(menu):find("^title:Add a category") and Texts(menu):find("button:Materials|", 1, true), Texts(menu))
-        assert(not Texts(menu):find("Potions and bandages", 1, true), "what is on the list is not offered again")
-        Pick(menu, "Hearthstone")
-        assert(supplies.groups.hearthstone, "a category without an item at hand")
-        ns.PocketRemoveGroup(supplies, "hearthstone")
+        assert(Texts(menu):find("^title:Add to this list") and Texts(menu):find("button:Materials|", 1, true), Texts(menu))
+        Pick(menu, ns.Filter("junk").label)
+        assert(supplies.groups.junk, "a category without an item at hand")
+        ns.PocketRemoveGroup(supplies, "junk")
         assert(page.newBar.shown, "New list under the lists")
         Click(2)
         local bankList = ns.PocketsOf("stash", alt)[1]
@@ -9312,7 +9428,8 @@ def main():
         assert(page.kind == "stash" and not page.newBar.shown and not page.headers.frames[1].title.shown, "Bank: one plain list")
         local banked = CellOf(bankList, "food")
         banked.scripts.OnClick(banked)
-        assert(Texts(menu) == "title:All food|button:Take it off the list", "a Bank list has no slots: " .. Texts(menu))
+        assert(Texts(menu) == "title:Food|radio:All of them|radio:My level|radio:Below my level|radio:Above my level|divider:"
+            .. "|button:Move to|button:Take it off the list", "a Bank list has no numbers: " .. Texts(menu))
         local mirrored
         for _, r in ipairs(page.rows.frames) do if r.shown and r.card.mirror then mirrored = r break end end
         menu = nil
@@ -9352,14 +9469,14 @@ def main():
         assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies|divider:|button:Re-add all",
             "one is missing: Re-add all, and no by-category button while there is one category: " .. Texts(m))
         assert(m.nodes[3].selected() and not m.nodes[4].selected(), "the missing one is not ticked")
-        local before = supplies.amounts.healing
+        local before = supplies.amounts["healing@mine"]
         m.nodes[4].set()
         local again
         for _, p in ipairs(ns.Pockets(alt)) do if p.default == "dungeon" then again = p end end
-        assert(again and again ~= dungeon and again.amounts.healing == 4 and again.live.raid and not again.live.quest,
+        assert(again and again ~= dungeon and again.amounts["healing@mine"] == 4 and again.live.raid and not again.live.quest,
             "made again, as it was")
         assert(said[#said] == 'added the Carry list "Dungeon supplies".', said[#said])
-        assert(supplies.amounts.healing == before and supplies.amounts.food == 1, "the other one is as it was")
+        assert(supplies.amounts["healing@mine"] == before and supplies.amounts["food@mine"] == 1, "the other one is as it was")
         m.nodes[4].set()
         assert(#ns.Pockets(alt) == lists, "once: it is there now")
         -- a renamed default keeps its stamp: it is there; so is a list of yours with the name
@@ -9378,21 +9495,21 @@ def main():
         ns.DeletePocket(named)
         supplies.name = "Supplies"
         -- all at once: only what is missing, what is there stays as it is
-        ns.PocketRemoveGroup(supplies, "drink")
+        ns.PocketRemoveGroup(supplies, "drink@mine")
         m = Open()
         assert(Texts(m):sub(-17) == "button:Re-add all" and m.nodes[3].selected() and not m.nodes[4].selected(), Texts(m))
         for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
-        assert(Default("supplies") == supplies and supplies.amounts.drink == nil and Default("dungeon")
+        assert(Default("supplies") == supplies and supplies.amounts["drink@mine"] == nil and Default("dungeon")
             and said[#said] == "added 1 Carry list.", "the list that is there is not made again, nor mended")
         ns.DeletePocket(Default("supplies"))
         ns.DeletePocket(Default("dungeon"))
         m = Open()
         for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
-        assert(Default("supplies") and Default("supplies").amounts.drink == 1 and Default("dungeon")
+        assert(Default("supplies") and Default("supplies").amounts["drink@mine"] == 1 and Default("dungeon")
             and said[#said] == "added 2 Carry lists.", said[#said])
         -- by category, once there is more than one
         table.insert(ns.DEFAULT_PACKAGES, { id = "tools", category = "Tools", name = "Test tools", live = { "craft" },
-            about = "Test.", amounts = function() return {} end })
+            about = "Test.", contents = function() return {} end })
         ns.DeletePocket(Default("supplies"))
         ns.DeletePocket(Default("dungeon"))
         m = Open()
@@ -9441,7 +9558,7 @@ def main():
         ns.PocketAdd(b, 2592)
         local e = ns.PocketEntries(a)
         assert(e[1] == "i:2589" and e[2] == "g:cloth", "added order: " .. table.concat(e, ","))
-        assert(ns.PocketPosition(a, 2589, "cloth") == 1 and ns.PocketPosition(a, 2592, "cloth") == 2, "an item beats its category's place")
+        assert(ns.PocketPlace(a, "i:2589") == 1 and ns.PocketPlace(a, "g:cloth") == 2, "each entry has its place")
         assert(ns.MovePocketEntry(a, "g:cloth", -1) and ns.PocketEntries(a)[1] == "g:cloth", "moved up")
         assert(not ns.MovePocketEntry(a, "g:cloth", -1), "not past the top")
         assert(ns.PocketReorder(a, "g:cloth", "i:2589") and ns.PocketEntries(a)[2] == "g:cloth", "dropped on a row: takes its place")
@@ -9465,8 +9582,8 @@ def main():
         ns.ResetLists()
         local names = {}
         for _, p in ipairs(ns.Pockets()) do if p.kind == "pouch" and not p.fixed then names[#names + 1] = p.name end end
-        assert(table.concat(names, ",") == "Basics,Supplies,Dungeon supplies,Camping,Quest items,Crafting materials", table.concat(names, ","))
-        assert(next(ns.OtherPocket("stash").groups) == nil and not ns.OtherPocket("stash").items[2589], "the Bank list is the default again")
+        assert(table.concat(names, ",") == "Always with me,Supplies,Dungeon supplies,Quest items,Camping,Crafting", table.concat(names, ","))
+        assert(ns.OtherPocket("stash").groups["parent:gear@above"] and not ns.OtherPocket("stash").items[2589], "the Bank list is the default again")
         assert(StaticPopupDialogs.BAGBUDDY_RESET_LISTS.OnAccept, "a confirm popup")
     """)
     print("ok: reset the lists to the defaults")
@@ -9497,6 +9614,7 @@ def main():
         entry()
         assert(made and made.kind == "hoard" and made.name == "SendAlt" and ns.PocketRecipients(made)[1] == "SendAlt-Realm",
             "named after the person, with them on it")
+        assert(made.groups.use, "a character of yours: what they can use, to begin with")
         ns.DeletePocket(made)
         ns.db.chars["SendAlt-Realm"], ns.db.bags["SendAlt-Realm"] = nil, nil
         MenuUtil, C_Timer.After = oldMenu, oldAfter
@@ -9552,22 +9670,20 @@ def main():
         assert(#jobs == 1 and not picks and not rowCurrent,
             "the recipient picker cannot race the content choice, even when the source row refreshes")
         table.remove(jobs, 1)()
-        assert(seenLink == "item:2589:variant" and menu.buttons["All variants of Variant"])
-        local gear = menu.buttons["Gear filters"]
-        local nearUnknown = false
-        for label in pairs(gear.buttons) do
-            if label:find("within 10 item levels", 1, true) and label:find("not known yet", 1, true) then nearUnknown = true end
+        assert(seenLink == "item:2589:variant" and menu.buttons["Only Variant"])
+        assert(menu.buttons["Gear you tagged Tank"] and not menu.buttons["Gear you tagged Healer"],
+            "alt filters use the alt's tags")
+        for label in pairs(menu.buttons) do
+            assert(not label:find("this one", 1, true), "the alt's level is not known: nothing is claimed: " .. label)
         end
-        assert(menu.buttons["Gear you tagged Tank"] and not menu.buttons["Gear you tagged Healer"] and nearUnknown,
-            "alt filters use the alt's tags and never the active character's equipped gear")
         local list
         for _, p in ipairs(ns.PocketsOf("hoard", alt)) do if p.name == "For a friend" then list=p end end
         assert(list and not list.items[2589])
-        menu.buttons["All variants of Variant"].click()
+        menu.buttons["Only Variant"].click()
         assert(list.items[2589] and #jobs == 0 and not picks, "whom was asked before: no picker after the content")
         assert(ns.PocketOwner(list) == alt and not ns.PocketExists(list, owner))
         current = false
-        local choose = menu.buttons["All variants of Variant"].click
+        local choose = menu.buttons["Only Variant"].click
         list.items[2589] = nil
         choose()
         assert(not list.items[2589], "an obsolete content choice cannot edit the list")
@@ -10673,8 +10789,8 @@ def main():
         actions["Smoke dungeon"]()
         assert(not pocket.items[1234] and pocket.items[5678] and pocket.live.raid,
             "only reviewed selected items are added to the chosen raid Carry list")
-        local e = {itemID=5678, group="armor", inBank=true, f={classID=4}}
-        assert(BB_NS.ApplyPockets(e, {pockets=BB_NS.Pockets(key), mode="raid"}))
+        local e = {itemID=5678, inBank=true, quality=1, count=1, f={name="Robe", classID=4, subClassID=1, red={}}}
+        BB_NS.Decide({e}, {pockets=BB_NS.Pockets(key), mode="raid", class="MAGE", level=30})
         local moves = BB_NS.PlanPack("take", {e}, {bags=10, bank=10, keepFree=0}, "raid")
         assert(e.place == "bags" and #moves == 1 and moves[1] == e, "raid Pack Bags takes the selected bank item")
         assert(not BB_NS.PocketAddDungeonItems(pocket, "Other-Realm", {1234}), "the wrong character cannot edit the list")
@@ -10994,80 +11110,34 @@ def main():
     """)
     print("ok: shared bank filter menu and live highlights")
 
+    # a gear filter on a list reaches the packing plan, and what is not known is protected
     lua.execute("""
-        local matches = BB_NS.GearPocketRuleMatches
-        local f = {name="Armor", classID=4, subClassID=1, reqLevel=40, reqLevelKnown=true,
-            equipLoc="INVTYPE_CHEST", classes={"MAGE"}}
-        local ctx = {level=40, class="PRIEST", gearTags={[1234]={healer=true}},
-            ItemLevel=function() return 50 end, Equipped=function() return 40 end}
-        assert(matches("gear:level", 1234, f, ctx, "item:1234"))
-        assert(matches("gear:near", 1234, f, ctx, "item:1234"), "the 10-level boundary is included")
-        ctx.ItemLevel = function() return 51 end
-        assert(not matches("gear:near", 1234, f, ctx, "item:1234"))
-        assert(matches("gear:otherclass", 1234, f, ctx, "item:1234"))
-        f.classes = {"MAGE", "UNKNOWN"}
-        assert(matches("gear:otherclass", 1234, f, ctx, "item:1234") == nil,
-            "an incomplete class list cannot prove other-class-only gear")
-        f.classes = {"MAGE"}
-        assert(matches("gear:role:healer", 1234, f, ctx, "item:1234"))
-        assert(not matches("gear:role:tank", 1234, f, ctx, "item:1234"))
-        ctx.gearFacts = true
-        assert(matches("gear:level", 1234, f, ctx, "item:1234") == nil
-            and matches("gear:otherclass", 1234, f, ctx, "item:1234") == nil,
-            "missing player level or class is not replaced by a guessed default")
-        ctx.gearFacts = nil
-        f.reqLevelKnown = false
-        assert(matches("gear:level", 1234, f, ctx, "item:1234") == nil, "unknown required level is not guessed")
-        ctx.RequiredLevel = function(link) return link == "item:1234:variant" and 41 or 40 end
-        assert(not matches("gear:level", 1234, f, ctx, "item:1234:variant"),
-            "required-level rules read the exact item variant")
-        assert(matches("gear:level", 1234, f, ctx, nil) == nil,
-            "a missing link cannot authorize a variant-specific rule")
-        ctx.RequiredLevel = nil
-        f.reqLevelKnown, f.classes = true, nil
-        assert(matches("gear:otherclass", 1234, f, ctx, "item:1234") == nil, "unknown class is not guessed")
-        assert(matches("gear:near", 1234, f, ctx, nil) == nil, "unknown link is not guessed")
-        assert(not matches("gear:level", 1234, {classID=7}, ctx, "item:1234"), "filters apply only to gear")
-        f.classes = {"MAGE"}
-        ctx.ItemLevel = function() return 50 end
+        local f = {itemID=1234, name="Armor", classID=4, subClassID=1, reqLevel=40, reqLevelKnown=true,
+            equipLoc="INVTYPE_CHEST", red={}}
+        local ctx = {level=40, class="PRIEST", profs={}, profByName={}, smallestBag=10}
         local p = BB_NS.NewPocket("pouch", "Gear facts", BB_NS.CharKey())
-        BB_NS.PocketAddGroup(p, "gear:near")
+        BB_NS.PocketAddGroup(p, "subclass:4:1@mine")
         BB_NS.SetPocketLive(p, "raid", true)
-        local e = {itemID=1234, link="item:1234", group="armor", inBank=true, f=f}
+        local e = {itemID=1234, link="item:1234", inBank=true, quality=2, count=1, f=f}
         ctx.pockets, ctx.mode = BB_NS.Pockets(), "raid"
-        assert(BB_NS.ApplyPockets(e, ctx) and e.place == "bags")
-        assert(BB_NS.PocketOfKind(ctx.pockets, "pouch", 1234, "armor", "raid", f, ctx, e.link),
-            "bank marks use the same gear-rule context")
-        assert(#BB_NS.PlanPack("take", {e}, {bags=10, bank=10, keepFree=0}, "raid") == 1,
-            "factual gear-list matches reach the raid packing plan")
-        local oldFacts, oldGroup, oldContext, oldInfo = BB_NS.Facts, BB_NS.GroupOf, BB_NS.Context, C_Item.GetItemInfo
-        BB_NS.Facts, BB_NS.GroupOf = function() return f end, function() return "armor" end
-        local contextCalls = 0
-        BB_NS.Context = function() contextCalls = contextCalls + 1 return ctx end
-        C_Item.GetItemInfo = function() return nil, "item:1234" end
-        ctx.ItemLevel = function() return nil end
-        local cache = {}
-        assert(BB_NS.OnAList(1234, cache) and BB_NS.OnAList(1234, cache),
-            "unverifiable dynamic list matches are protected from deletion")
-        assert(contextCalls == 1, "one cleanup scan reuses its dynamic-rule context")
-        ctx.ItemLevel = function(link) return link == "item:1234:variant" and 50 or 80 end
-        assert(BB_NS.OnAList(1234, cache, "item:1234:variant"),
-            "protection uses the exact stack link, not a generic item link")
-        assert(not BB_NS.OnAList(1234, cache, "item:1234:other"),
-            "an exact known nonmatch need not be protected")
-        local oldPockets = BB_NS.Pockets
-        local sellOnly = {kind="trade", items={}, groups={["gear:near"]=true}}
-        BB_NS.Pockets = function() return {sellOnly} end
-        assert(BB_NS.OnProtectingList(1234, "item:1234:variant") == false,
-            "an explicit Sell list alone is not protection against selling")
-        BB_NS.Pockets = function() return {sellOnly, {kind="coffer", items={}, groups={["gear:near"]=true}}} end
-        ctx.ItemLevel = function() return nil end
-        assert(BB_NS.OnProtectingList(1234, "item:1234:variant"),
-            "an uncertain Keep-list match cannot authorize a sale")
-        BB_NS.Pockets = oldPockets
-        BB_NS.Facts, BB_NS.GroupOf, BB_NS.Context = oldFacts, oldGroup, oldContext
-        C_Item.GetItemInfo = oldInfo
+        BB_NS.Decide({e}, ctx)
+        assert(e.place == "bags" and BB_NS.PocketOfKind(e, "pouch"), "bank marks use the same decision")
+        assert(#BB_NS.PlanPack("take", {e}, {bags=10, bank=10, keepFree=0}, "raid") == 1, "in the raid packing plan")
         BB_NS.DeletePocket(p)
+
+        local oldEntry, oldContext = BB_NS.EntryOf, BB_NS.Context
+        BB_NS.Context = function() return ctx end
+        BB_NS.EntryOf = function(id, link) return {itemID=id, link=link, quality=2, count=1, f=f} end
+        ctx.pockets = {{kind="trade", items={}, groups={["armor"]=true}, live={}}}
+        assert(BB_NS.OnProtectingList(1234, "item:1234") == false, "the Sell list alone is no protection against selling")
+        f.reqLevelKnown, f.reqLevel = false, 0
+        ctx.pockets[2] = {kind="stash", items={}, groups={["armor@mine"]=true}, live={raid=true}}
+        e = {itemID=1234, quality=2, count=1, f=f}
+        BB_NS.Decide({e}, ctx)
+        assert(e.place == "stay" and BB_NS.OnProtectingList(1234, "item:1234") ~= nil, "an uncertain match cannot authorize a sale")
+        f.name = ""
+        assert(BB_NS.OnProtectingList(1234, "item:1234"), "unknown details: protected")
+        BB_NS.EntryOf, BB_NS.Context = oldEntry, oldContext
     """)
     print("ok: factual gear list rules")
 
@@ -11222,7 +11292,7 @@ def main():
         DeleteCursorItem = function() deleted = deleted + 1; cursor = nil end
         C_Item.GetItemMaxStackSizeByID = function() return 20 end
         C_Item.GetItemFamily = function() return lootFamily end
-        C_Item.GetItemInfoInstant = function(link) return tonumber(link:match("item:(%d+)")) end
+        C_Item.GetItemInfoInstant = function(link) return tonumber(link) or tonumber(link:match("item:(%d+)")) end
         C_Item.GetItemInfo = function()
             return "Item", nil, nil, nil, nil, nil, nil, 20, nil, nil, 1, nil, nil, nil, nil, nil, lootReagent
         end

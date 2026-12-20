@@ -36,22 +36,19 @@ build the filter logic from there": nothing built in that the player cannot see 
   move to, take off; the X comes with the mouse. An empty slot takes an item, a click on it picks a category. A click
   on the title folds, the gear (or a right click) renames, moves, deletes. "New list" under the last one.
 - **Bank**, **Sell**: one plain list each, no title. **Send**: a list per person ("Send to someone new...", "Choose who").
-- **Keep** is gone: Clean Up's Keep asks "In your bags" / "In the bank" and puts the item on the Other list.
-  Anything on a list is never sold or thrown away. What the addon would sell on its own is the Sell side.
-- The Hearthstone, camp things and gathering tools are no longer carried by a built-in rule (only the lists).
-- Default lists (a new character, or Settings > Other > Lists > "Reset to defaults", which deletes every list):
-  Carry: Basics (the Hearthstone and sleeping bag as items, the gathering tools), Supplies, Dungeon supplies, Camping, Quest items,
-  Crafting materials (Crafting loadout only). Bank: empty (Crafting materials banks them outside Crafting). Sell: grey items, then the
-  materials none of your professions use (the first on the Sell list goes furthest to the back). Send: empty. Those
-  three are categories made of what Bag Buddy's judgement says (`ns.AUTO_GROUPS`), usable on any list.
-- Recipes by profession (owner, 2026-12-20): "First Aid recipes" and the others, under Recipes; narrower than "All
-  recipes", so First Aid on a Carry or Bank list and All recipes on Sell keeps the First Aid ones and sells the rest.
+- **The filters** (owner, 2026-12-20; `docs/lists.md`): what it is (family, category, type) and which of them (my level /
+  below / above, my professions, my class, active / old quest items...), how many stacks of any item or filter, the
+  narrower entry decides. No hidden rule: what is on no list is left where it is. The default lists and why they hold
+  what they hold are in `docs/lists.md` too. Settings > Other > Lists > "Reset to defaults" makes them again.
+- Quest items whose quest is done are on the Sell list: marked to throw away, until you move one, or all, to the Bank list.
+- The header of a tab has no picture any more (the tab beside it has it): its name, one line, its colour at the edge.
 - The back of the bags, from the back: junk to a vendor, junk for the auction house, what is sent, the bank.
-- Open: when going to the bank without a sell run, where do vendor items go (owner's note unclear); "active" quest
-  items only; rage / energy potions by class (the power category is one).
-- Category order window gone. What is on no list sorts in a fixed order (Bag Buddy's category order).
-Not verified in game: all of it. The old single filter list is parked on `feat/filters`, not used.
-After the MVP (backlog, one at a time): the game's own sort for the unlisted, conditions-based categories, gear rules.
+- Open: when going to the bank without a sell run, where do vendor items go (owner's note unclear).
+- Open: whether gear below your level belongs on the default Sell list (now: left alone, the player drops it there).
+Not verified in game: all of it, above all the menus (submenus with ticks and radio buttons, their tooltips), the small
+pictures in the slots' corner, "Requires <profession>" read from tooltips, `GetItemSubClassInfo` for the weapon types.
+The old single filter list is parked on `feat/filters`, not used.
+After the MVP (backlog, one at a time): the game's own sort for the unlisted.
 
 ## Backlog
 
@@ -77,7 +74,8 @@ category, overridden by filters). Make the filters the single source of truth.
   package returns, the open package decisions (Camp, profession and gathering packages, quantity of one
   item, category-vs-Carry-slot precedence, free bag space), the MVP package rules not built, gear rules
   and filters. Decisions are made again under the new model, not before it.
-- **Next step:** build `docs/filters.md` (section 10) on one branch, then the owner's test in the game.
+- **Next step:** the owner tries the active topic's lists and filters in the game; what is left of this topic is decided
+  then. (`docs/filters.md` is the rejected rule builder's design.)
 
 ### 2. Companion windows, one by one (after 1)
 Go through each little helper window with the owner: auction house, vendor, trade, mail.

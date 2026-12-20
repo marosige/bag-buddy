@@ -7,50 +7,6 @@ ns.GEAR_ROLES = {
     { key = "ranged", label = "Ranged damage" },
 }
 
-ns.GEAR_POCKET_RULES = {
-    { key = "gear:level", label = "Gear with required level at or below yours" },
-    { key = "gear:near", label = "Gear within 10 item levels of your lowest equipped match" },
-    { key = "gear:otherclass", label = "Gear explicitly restricted to other classes" },
-    { key = "gear:role:tank", label = "Gear you tagged Tank" },
-    { key = "gear:role:healer", label = "Gear you tagged Healer" },
-    { key = "gear:role:melee", label = "Gear you tagged Melee damage" },
-    { key = "gear:role:ranged", label = "Gear you tagged Ranged damage" },
-}
-
-function ns.GearPocketRuleMatches(rule, itemID, facts, ctx, link)
-    if not facts or (facts.classID ~= 2 and facts.classID ~= 4) then return false end
-    if not ctx then return nil end
-    if rule == "gear:level" then
-        local playerLevel = ctx.level
-        if ctx.gearFacts then playerLevel = ctx.gearLevel end
-        local required
-        if ctx.RequiredLevel then
-            required = link and ctx.RequiredLevel(link)
-        elseif facts.reqLevelKnown then
-            required = facts.reqLevel
-        end
-        if type(required) ~= "number" or type(playerLevel) ~= "number" then return nil end
-        return required <= playerLevel
-    elseif rule == "gear:near" then
-        if not (link and facts.equipLoc and ctx.ItemLevel and ctx.Equipped) then return nil end
-        local itemLevel, wornLevel = ctx.ItemLevel(link), ctx.Equipped(facts.equipLoc)
-        if type(itemLevel) ~= "number" or type(wornLevel) ~= "number" then return nil end
-        return math.abs(itemLevel - wornLevel) <= 10
-    elseif rule == "gear:otherclass" then
-        local playerClass = ctx.class
-        if ctx.gearFacts then playerClass = ctx.gearClass end
-        if not (playerClass and ns.CompleteClassRestriction(facts)) then return nil end
-        for _, class in ipairs(facts.classes) do if class == playerClass then return false end end
-        return true
-    end
-    local role = rule:match("^gear:role:([a-z]+)$")
-    if role then
-        local tags = ctx.gearTags and ctx.gearTags[itemID]
-        return tags and tags[role] == true or false
-    end
-    return false
-end
-
 function ns.ProfileRoles(key)
     return ns.db.profileRoles and ns.db.profileRoles[key] or {}
 end

@@ -445,7 +445,7 @@ end
 local function ReadQuestInUse(bag, slot, itemID, name)
     local ok, state = pcall(function()
         assert(C_Container.GetContainerItemQuestInfo)
-        local q = C_Container.GetContainerItemQuestInfo(bag, slot) or {}
+        local q = bag and slot and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
         local env = ns.env
         local used, ids = q.isActive and true or false, {}
         local mention, mentioned = env.logMention(name, itemID)
@@ -533,6 +533,25 @@ function ns.JudgeItem(it, env)
     return nil, "it is not a quest item and no quest is known for it"
 end
 
+-- (owner, 2026-12-20) where the quest of a decided quest item stands (Filters.lua): "active" (a quest in your log
+-- uses it), "old" (every quest known for it is done, or it is known to be left over), "inactive" (its quest is not
+-- in your log, or not known); nil while Questie's quests are still being matched
+function ns.QuestState(e)
+    local name = e.f and e.f.name
+    if ns.QuestInUse(e.bag, e.slot, e.itemID, name) then return "active" end
+    local note = ns.NOTES and ns.NOTES[e.itemID]
+    if note and note.verdict == "junk" then return "old" end
+    if Indexing() then return nil end
+    local ok, verdict = pcall(function()
+        local q = e.bag and e.slot and C_Container.GetContainerItemQuestInfo
+            and C_Container.GetContainerItemQuestInfo(e.bag, e.slot) or {}
+        return (ns.JudgeItem({ name = name, itemID = e.itemID, isQuest = true, startsQuest = e.f and e.f.startsQuest,
+            questID = q.questID, isActive = q.isActive }))
+    end)
+    if not ok then return nil end
+    return verdict and verdict.state == "done" and verdict.confidence == "high" and "old" or "inactive"
+end
+
 local RANK = { high = 1, medium = 2, low = 3 }
 
 -- Nothing to it (owner: a lore item like Bloody Map belongs on the list, uncertain): a soulbound,
@@ -581,18 +600,22 @@ end
 -- trace: a list the evidence on every candidate looked at is added to (the debug export)
 function ns.FindUnneeded(bags, trace)
     -- 1) the candidates: quest items, and items that start a quest
-    local cands, ids, listCache = {}, {}, {}
+    local cands, ids = {}, {}
     if not bags then
         bags = {}
         for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(bags, bag) end
     end
-    -- (an item you keep is yours to decide)
+    -- (what a list of yours keeps is yours to decide; what the Sell list throws away belongs here)
+    local function Kept(bag, slot, itemID)
+        local e = ns.db and ns.PlaceOf and ns.PlaceOf(bag, slot)
+        return e and e.itemID == itemID and e.yours and e.place ~= "sell" or false
+    end
     for _, bag in ipairs(bags) do
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local note = info and info.itemID and ns.NOTES and ns.NOTES[info.itemID]
             -- (a Waylaid Crate is never a quest leftover: some sealed ones are quest items)
-            if info and info.itemID and not (ns.db and ns.OnAList and ns.OnAList(info.itemID, listCache, info.hyperlink))
+            if info and info.itemID and not Kept(bag, slot, info.itemID)
                 and not (note and note.verdict == "keep") and not (ns.WAYLAID and ns.WAYLAID[info.itemID]) then
                 local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
                 local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(info.itemID))

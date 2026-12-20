@@ -394,11 +394,11 @@ local function QuestRank(e)
 end
 
 -- a decided entry's rank and tier in Bag Buddy's order
-local function Rank(e, discard, ranks)
+local function Rank(e, ranks)
     local tier = TIER[e.place] or (e.sellTo == "ah" and 2 or 3)
-    if e.quality == 0 then tier = 4 end
-    -- quest items you can throw away: the very end, after the junk
-    if discard[e.itemID] then tier = 5 end
+    if e.quality == 0 and (e.place == "sell" or (e.place == "stay" and not e.yours)) then tier = 4 end
+    -- what you can throw away: the very end, after the junk
+    if e.discard then tier = 5 end
     local rank = ns.GroupRank(e.group, ranks) * 10
     if e.listRank then
         -- (owner, 2026-12-19) what is on a Carry list lit in this loadout comes first, the lists in their order and
@@ -413,11 +413,8 @@ local function Rank(e, discard, ranks)
         rank = rank + (CAMP_RANK[e.itemID] or 6)
     elseif e.group == "gathering" then
         rank = ns.GroupRank("camping", ranks) * 10 + GATHERING_RANK
-    elseif e.check then
-        -- gear to look at (owner): top left, right after the quest items
-        rank = ns.GroupRank("quest", ranks) * 10 + 5
     elseif e.group == "waylaid" or (e.f and (e.f.book or e.f.crate)) then
-        -- library books and Waylaid Crates (owner): together, after the gear to look at
+        -- library books and Waylaid Crates (owner): together, after the quest items
         rank = ns.GroupRank("quest", ranks) * 10 + 6
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)
@@ -430,14 +427,12 @@ local function Rank(e, discard, ranks)
 end
 
 -- sorts decided entries (ns.Evaluate) the way they lie in your bags, for lists
--- (discard = ns.DiscardSet(), read once for the whole window)
-function ns.SortAsBags(list, entryOf, discard)
-    discard = discard or ns.DiscardSet()
+function ns.SortAsBags(list, entryOf)
     local ranks = ns.GroupRanks()
     for _, row in ipairs(list) do
         local e = entryOf(row)
         local f = e.f
-        e.classRank, e.tier = Rank(e, discard, ranks)
+        e.classRank, e.tier = Rank(e, ranks)
         e.ilvl, e.subClassID = f.ilvl, f.subClassID
         e.slotRank = (f.classID == 2 or f.classID == 4) and SLOT_ORDER[f.equipLoc] or 0
     end
@@ -463,18 +458,16 @@ local function ApplyPlaces(groups, scope, layout)
         end
     end
     ns.Decide(ns.DecisionEntries(overrides), ns.Context())
-    -- (the bank's too: they go last there, and Pack Bags takes them along to throw away)
-    local discard = ns.DiscardSet()
     local ranks = ns.GroupRanks()
     for _, e in ipairs(all) do
-        local rank, tier = Rank(e, discard, ranks)
+        local rank, tier = Rank(e, ranks)
         if scope == "bank" then
             if tier == 1 then tier = 0 end
             -- top left of the bank: what you come back for
             local first = BANK_FIRST[e.group]
             local sub = e.group == "quest" and QuestRank(e) or (e.group == "gathering" and GATHERING_RANK)
                 or CAMP_RANK[e.itemID] or 6
-            if first and not discard[e.itemID] then rank, tier = first + sub / 10 - 1000000, 0 end   -- (before what a list put first)
+            if first and not e.discard then rank, tier = first + sub / 10 - 1000000, 0 end   -- (before what a list put first)
         end
         -- (owner, 2026-12-19: Selling and Sending fill your bags from the back with what they take out, auction, vendor or mailbox alike,
         -- the useful things stay in front in their order: no layout of their own any more)
