@@ -2822,7 +2822,7 @@ def main():
     for _ in range(3):
         movement_tick()
     movement_tick()
-    assert ns.PackStatus().steps[2].text == "Move items (1/2)", ns.PackStatus().steps[2].text
+    assert ns.PackStatus().steps[2].text == "Move items", ns.PackStatus().steps[2].text
     first_moves = g.BB_MOVES
     for _ in range(3):
         movement_tick()
@@ -10302,22 +10302,20 @@ def main():
         C_QuestLog = oldLog
         -- the steps, like a quest log
         local function Names(list) local out = {} for i, st in ipairs(list) do out[i] = st.state end return table.concat(out, ",") end
-        local steps = BB_NS.PackSteps("pack", 1, 0, 0)
+        local steps = BB_NS.PackSteps("pack", 1)
         assert(Names(steps) == "active,pending,pending,pending" and steps[1].text == "Calculating", "first it works out what to move")
-        steps = BB_NS.PackSteps("pack", 2, 4, 10)
-        assert(Names(steps) == "done,active,pending,pending" and steps[2].text == "Move items (4/10)", "moving")
-        steps = BB_NS.PackSteps("pack", 3, 10, 10)
-        assert(Names(steps) == "done,done,active,pending" and steps[2].text == "Move items (10/10)", "sorting the bags")
-        assert(Names(BB_NS.PackSteps("pack", 4, 10, 10)) == "done,done,done,active", "sorting the bank")
-        steps = BB_NS.PackSteps("pack", 2, 12, 10)
-        assert(steps[2].text == "Move items (12/12)", "more moves than planned: the total grows with them")
-        steps = BB_NS.PackSteps("pack", 2, 0, 0)
+        steps = BB_NS.PackSteps("pack", 2)
+        assert(Names(steps) == "done,active,pending,pending" and steps[2].text == "Move items", "moving, no count")
+        steps = BB_NS.PackSteps("pack", 3)
+        assert(Names(steps) == "done,done,active,pending", "sorting the bags")
+        assert(Names(BB_NS.PackSteps("pack", 4)) == "done,done,done,active", "sorting the bank")
+        steps = BB_NS.PackSteps("pack", 2)
         assert(steps[2].text == "Move items", "nothing planned: no count")
-        assert(Names(BB_NS.PackSteps("pack", "done", 3, 3)) == "done,done,done,done", "all done")
-        steps = BB_NS.PackSteps("sort", 1, 0, 0, "bags")
+        assert(Names(BB_NS.PackSteps("pack", "done")) == "done,done,done,done", "all done")
+        steps = BB_NS.PackSteps("sort", 1, "bags")
         assert(#steps == 2 and Names(steps) == "active,pending" and steps[2].text == "Sort your bags", "a sort works it out first")
-        assert(Names(BB_NS.PackSteps("sort", 2, 0, 0, "bags")) == "done,active", "then it sorts")
-        assert(BB_NS.PackSteps("sort", "done", 0, 0, "bank")[2].text == "Sort the bank", "the bank's sort")
+        assert(Names(BB_NS.PackSteps("sort", 2, "bags")) == "done,active", "then it sorts")
+        assert(BB_NS.PackSteps("sort", "done", "bank")[2].text == "Sort the bank", "the bank's sort")
         -- which lists a pack option works from, with the real pockets
         assert(BB_NS.PackNeedsList("sell") == nil, "Selling works from the prices, not a list")
         local mail = BB_NS.PackNeedsList("mail")
@@ -10339,7 +10337,7 @@ def main():
     # the status panel builds a row for every step of a pack (it once built three for four steps: the last never showed)
     import re as _re
     _rows = int(_re.search(r"local MAX_STEPS = (\d+)", open("BankBuddy.lua").read()).group(1))
-    _steps = int(lua.eval("#BB_NS.PackSteps('pack', 1, 0, 0)"))
+    _steps = int(lua.eval("#BB_NS.PackSteps('pack', 1)"))
     assert _rows >= _steps, f"the status panel has {_rows} rows for {_steps} steps"
     print("ok: the status panel has a row for every step")
 

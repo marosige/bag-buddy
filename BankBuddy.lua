@@ -490,7 +490,7 @@ local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending 
 local MAX_STEPS = 4
 local STEP_ROW, STEP_ICON_SIZE = 24, 16
 
--- (owner, 2026-12-18: no bar, the n/total on the first step is enough; "the status filled the whole tall box: the title on
+-- (owner, 2026-12-18: no bar, no count either; "the status filled the whole tall box: the title on
 -- top, under it what it is, then the full-width list") the title as the box's own, a thin gold line under it, the words
 -- under that, then the steps one under another across the box, each done (green check, grey), in progress (arrow, yellow)
 -- or to do (empty box)
@@ -619,7 +619,7 @@ local function UpdateStatus(elapsed)
         if ok then status.title:SetTextColor(0.3, 0.9, 0.3) else status.title:SetTextColor(1, 0.3, 0.3) end
         status.sub:SetText(sub or "")
         local o = flash.o
-        ShowSteps(ok and ns.PackSteps(o.sort and "sort" or "pack", "done", o.moved, o.moved, o.scope) or nil)
+        ShowSteps(ok and ns.PackSteps(o.sort and "sort" or "pack", "done", o.scope) or nil)
         status:EnableMouse(true)
         status:Show()
         ShowOptions(false)

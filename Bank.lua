@@ -502,10 +502,10 @@ function ns.PackOutcome() return outcome end
 
 -- pure (owner, 2026-12-18: "like the quest log: what is done, what is going on, what is left"): the steps
 -- of a pack or a sort, each { text, state = "done" | "active" | "pending" }. kind "pack": move the items
--- (stage 1, with how many of the planned moves are done), sort your bags (2), sort the bank (3); kind "sort":
+-- (no count: a pack is over in a moment, owner 2026-12-20), sort your bags (2), sort the bank (3); kind "sort":
 -- the one sort. stage "done": all done
 local STEPS_TEXT = { "Calculating", "Move items", "Sort your bags", "Sort the bank" }
-function ns.PackSteps(kind, stage, moved, planned, scope)
+function ns.PackSteps(kind, stage, scope)
     if kind == "sort" then
         local sorting = scope == "bank" and STEPS_TEXT[4] or STEPS_TEXT[3]
         return {
@@ -516,12 +516,6 @@ function ns.PackSteps(kind, stage, moved, planned, scope)
     local list = {}
     for i, text in ipairs(STEPS_TEXT) do
         local state = (stage == "done" and "done") or (i < stage and "done") or (i == stage and "active") or "pending"
-        if i == 2 and state ~= "pending" then
-            local total = math.max(planned or 0, moved or 0)
-            if total > 0 then
-                text = string.format("%s (%d/%d)", text, math.min(moved or 0, total), total)
-            end
-        end
         list[i] = { text = text, state = state }
     end
     return list
@@ -533,14 +527,14 @@ function ns.PackStatus()
     if chain and not run and not ns.IsSorting() and GetTime() - chain.at > 1 then chain = nil end
     if run then
         return { key = run.action == "pack" and run.mode or run.action, kind = "pack",
-            steps = ns.PackSteps("pack", run.estimate == nil and 1 or 2, run.moves, run.estimate or 0) }
+            steps = ns.PackSteps("pack", run.estimate == nil and 1 or 2) }
     end
     if chain then
-        return { key = chain.key, kind = "pack", steps = ns.PackSteps("pack", chain.stage, chain.moved, chain.moved) }
+        return { key = chain.key, kind = "pack", steps = ns.PackSteps("pack", chain.stage) }
     end
     if not ns.IsSorting() then return nil end
     return { key = ns.LoadoutMode(), kind = "sort",
-        steps = ns.PackSteps("sort", ns.SortPlanning and ns.SortPlanning() and 1 or 2, 0, 0, ns.SortScope and ns.SortScope()) }
+        steps = ns.PackSteps("sort", ns.SortPlanning and ns.SortPlanning() and 1 or 2, ns.SortScope and ns.SortScope()) }
 end
 
 local function Stop(why)
