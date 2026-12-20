@@ -770,6 +770,9 @@ def main():
     assert ns.FilterMatches("for_MAGE", tier, ctx("MAGE")) and ns.FilterMatches("for_PRIEST", tier, ctx("MAGE")) and not ns.FilterMatches("for_ROGUE", tier, ctx("MAGE"))
     assert [fit("container", ctx(), item(cls=1, slots=n)) for n in (8, 10, 12)] == ["below", "mine", "above"]
     assert fit("container", ctx(), item(cls=1, sub=2, slots=12)) is False, "a herb bag is neither"
+    # (owner, 2026-12-20) a quiver is a hunter's: a druid has no use for even a big one
+    assert fit("container", ctx("DRUID"), item(cls=11, sub=2, slots=18)) == "other"
+    assert fit("container", ctx("HUNTER"), item(cls=11, sub=2, slots=18)) is False
     states = {50: "active", 51: "inactive", 52: "old"}
     q = lambda i, **kw: item(itemID=i, cls=12, quest=True, price=0, **kw)
     assert [fit("quest", ctx(quests=states), q(i)) for i in (50, 51, 52, 53)] == ["active", "inactive", "old", None]

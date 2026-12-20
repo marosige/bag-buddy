@@ -62,6 +62,7 @@ ns.FIT_SETS = {
         { key = "above", label = "bigger than mine", icon = UP, about = "Bigger than the smallest bag you use." },
         { key = "mine", label = "as big as mine", icon = READY, about = "Exactly as big as the smallest bag you use: it gains you nothing." },
         { key = "below", label = "smaller than mine", icon = DOWN, about = "Smaller than the smallest bag you use." },
+        { key = "other", label = "not for me", icon = NOT, about = "Quivers and ammo pouches: only a hunter has any use for them." },
     },
     quest = {
         { key = "active", label = "active", icon = "Interface\\GossipFrame\\AvailableQuestIcon",
@@ -472,6 +473,12 @@ end
 function RULE.bag(e, ctx)
     local f = e.f
     local against
+    -- (owner, 2026-12-20: a big quiver is nothing for a druid) quivers and ammo pouches are a hunter's
+    if f.classID == 11 then
+        local class = ClassOf(ctx)
+        if not class then return nil end
+        return class ~= "HUNTER" and "other" or false
+    end
     if f.classID == 1 and f.subClassID == 0 then against = ctx.smallestBag
     elseif f.classID == 1 and f.subClassID == 11 then against = ctx.reagentBag
     else return false end

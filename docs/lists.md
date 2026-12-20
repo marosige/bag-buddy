@@ -30,7 +30,7 @@ What it is comes in three widths, so one click takes the right amount:
 | Weapons and armor | Weapons, Armor; types: cloth, leather, mail, plate, shields, cloaks, jewelry, held items, shirts, each weapon type | my level / below / above / not for me |
 | Recipes | Recipes; a type per profession | I can learn now / can't learn yet / already known / not my professions |
 | Materials | Cloth, Leather, Ore and bars, Herbs, Meat and fish, Elemental, Enchanting, Engineering parts, Gems, Vials and dyes | my professions / not my professions |
-| Everything else | Bags and quivers (bigger than mine / as big / smaller), Things to open, Lockboxes, Keys, Mounts and pets, Other things, Junk | |
+| Everything else | Bags and quivers (bigger than mine / as big / smaller / not for me: quivers and ammo pouches of a non-hunter), Things to open, Lockboxes, Keys, Mounts and pets, Other things, Junk | |
 
 The numbers behind "my level" (`ns.FILTER_RULES`): supplies count as small more than 15 levels below you, gear more than
 10, bandages 75 skill points. Gear that names no level goes by its item level. The best supply of each kind you own (the highest level, for bandages the highest skill) is always "my level",
