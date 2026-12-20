@@ -1182,9 +1182,9 @@ def main():
         -- (owner's example) a Healing Potion: only it, or the healing potions by level, then all potions
         local m = open(p, 929, {name="Healing Potion", classID=0, subClassID=1, kind="healing", reqLevel=12})
         -- (owner, 2026-12-20: every kind its own section, the wider ones open too)
-        assert(joined(m) == "#Healing Potion|Only Healing Potion|--|#Healing potions|All healing potions|My level|"
-            .. "Below my level (this one)|Above my level|--|#Potions, elixirs and scrolls|All potions, elixirs and scrolls|My level|"
-            .. "Below my level (this one)|Above my level|Not for me", joined(m))
+        assert(joined(m) == "#Healing Potion|Only Healing Potion|--|#Healing potions|All healing potions|Above my level|My level|"
+            .. "Below my level (this one)|--|#Potions, elixirs and scrolls|All potions, elixirs and scrolls|Above my level|My level|"
+            .. "Below my level (this one)|Not for me", joined(m))
         m.buttons["Above my level"].click()
         m.buttons["Not for me"].click()
         m.buttons["Only Healing Potion"].click()
@@ -9425,7 +9425,7 @@ def main():
         menu = nil
         food.scripts.OnClick(food)
         assert(menu and menu.anchor == food and Picked(menu) == "My level,1 stack", Picked(menu))
-        assert(Texts(menu) == "title:Food: my level|radio:All of them|radio:My level|radio:Below my level|radio:Above my level"
+        assert(Texts(menu) == "title:Food: my level|radio:All of them|radio:Above my level|radio:My level|radio:Below my level"
             .. "|divider:|button:Quantity: 1 stack|button:Move to|button:Take it off the list", Texts(menu))
         Pick(menu, "3 stacks")
         assert(supplies.amounts["food@mine"] == 3 and not supplies.groups["food@mine"])
@@ -9492,7 +9492,7 @@ def main():
         assert(page.kind == "stash" and page.newBar.shown and page.newBar.text.text == "+  New group" and not page.headers.frames[1].title.shown, "Bank: one plain list, a group can be added")
         local banked = CellOf(bankList, "food")
         banked.scripts.OnClick(banked)
-        assert(Texts(menu) == "title:Food|radio:All of them|radio:My level|radio:Below my level|radio:Above my level|divider:"
+        assert(Texts(menu) == "title:Food|radio:All of them|radio:Above my level|radio:My level|radio:Below my level|divider:"
             .. "|button:Move to|button:Take it off the list", "a Bank list has no numbers: " .. Texts(menu))
         local mirrored
         for _, r in ipairs(page.rows.frames) do if r.shown and r.card.mirror then mirrored = r break end end

@@ -32,19 +32,19 @@ local READY, NOT, UP, DOWN = SIGNS .. "mine", SIGNS .. "other", SIGNS .. "above"
 -- label: after the category's name; about: one line for the tooltip; icon: the slot's small sign
 ns.FIT_SETS = {
     level = {
+        { key = "above", label = "above my level", icon = UP,
+          about = "They need a higher level or more skill than you have. Gear only your class can wear at all (a druid: no mail or plate)." },
         { key = "mine", label = "my level", icon = READY,
           about = "You can use them now, and they are not far below you." },
         { key = "below", label = "below my level", icon = DOWN,
           about = "Supplies that need a level more than " .. SUPPLY_LEVELS .. " under yours, gear more than "
               .. GEAR_LEVELS .. " under, bandages " .. SKILL_POINTS .. " skill points under your First Aid." },
-        { key = "above", label = "above my level", icon = UP,
-          about = "They need a higher level or more skill than you have. Gear only your class can wear at all (a druid: no mail or plate)." },
         { key = "other", label = "not for me", icon = NOT,
           about = "Your class or your professions can't use them. Gear your class can never wear (a druid: mail, plate, swords) is here, not above." },
     },
     recipe = {
-        { key = "can", label = "I can learn now", icon = READY, about = "Your profession and skill are enough." },
         { key = "later", label = "can't learn yet", icon = UP, about = "Your profession, but your skill or level is too low to learn them yet." },
+        { key = "can", label = "I can learn now", icon = READY, about = "Your profession and skill are enough." },
         { key = "known", label = "already known", icon = DOWN, about = "You have learned them already." },
         { key = "other", label = "not my professions", icon = NOT, about = "For a profession you don't have." },
     },
