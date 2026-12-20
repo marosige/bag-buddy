@@ -757,20 +757,30 @@ local function SectionUnder(drag)
     end
 end
 
+-- (its own frame on top of everything: the heads' own light was all that showed) the line, and the heads' light off while
+-- a group is dragged
+local sectionMark
+local function Lights(drag, on)
+    for _, s in ipairs(drag.panel.sections.frames) do
+        if s.light then s.light:SetAlpha(on and 1 or 0) end
+    end
+end
+
 function ns.SectionMark(drag)
     local target = SectionUnder(drag)
+    if not drag.dark then drag.dark = true Lights(drag, false) end
+    if not sectionMark then
+        sectionMark = CreateFrame("Frame", nil, UIParent)
+        sectionMark:SetFrameStrata("TOOLTIP")
+        sectionMark.tex = sectionMark:CreateTexture(nil, "OVERLAY")
+        sectionMark.tex:SetAllPoints()
+        sectionMark.tex:SetColorTexture(1, 0.85, 0.35, 1)
+    end
+    local mark = sectionMark
     if not target then
-        if mark then mark:Hide() end
+        mark:Hide()
         return
     end
-    if not mark then
-        mark = CreateFrame("Frame", nil, target:GetParent())
-        mark.tex = mark:CreateTexture(nil, "OVERLAY")
-        mark.tex:SetAllPoints()
-        mark.tex:SetColorTexture(1, 0.85, 0.35, 1)
-    end
-    mark:SetParent(target:GetParent())
-    mark:SetFrameLevel((tonumber((target:GetFrameLevel())) or 1) + 6)
     -- (owner, 2026-12-20: a line like the one between slots, lying flat) where the group would stand: moving up, just above the
     -- head it is dropped on; moving down, after that group's slots, i.e. above the next head or at the foot of the list
     local top = function(f) return tonumber((f:GetTop())) or 0 end
@@ -800,6 +810,8 @@ end
 CancelDrag = function()
     Aim(nil)
     if mark then mark:Hide() end
+    if sectionMark then sectionMark:Hide() end
+    if dragging and dragging.dark and dragging.panel.sections then Lights(dragging, true) end
     if dragging and dragging.panel and dragging.panel.rows then
         for _, cell in ipairs(dragging.panel.rows.frames) do
             local light = cell.GetHighlightTexture and cell:GetHighlightTexture()
