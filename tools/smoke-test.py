@@ -918,6 +918,10 @@ def main():
     assert e.reason.startswith("On your Sell list: Healing potions: below my level."), e.reason
     # (owner) the best you have is "my level" even when it is far below you, and it is never sold for being low
     assert decide(ctx(level=35, pockets=[pocket("pouch", groups=["healing@mine"]), pocket("trade", groups=["healing@below"])]), heal(1)) == ["bags"]
+    # (owner) a setting turns it off: then a low one is just low, and nothing fills the slots
+    ns.db.bestIsMine = False
+    assert decide(ctx(level=35, pockets=[pocket("pouch", groups=["healing@mine"]), pocket("trade", groups=["healing@below"])]), heal(1)) == ["sell"]
+    ns.db.bestIsMine = True
     # (owner) two slots asked for: the best fills the first, a weaker one the rest, the rest of the stacks to the bank
     two = pocket("pouch", amounts={"healing@mine": 2})
     got = decide(ctx(level=35, pockets=[two, pocket("trade", groups=["healing@below"])]), heal(30, count=5), heal(1, itemID=9101, count=3))

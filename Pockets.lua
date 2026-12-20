@@ -319,7 +319,7 @@ function ns.ApplyLists(entries, ctx, names)
         -- (owner, 2026-12-20: "I want two slots of bandages: take one Heavy Silk too") slots "my level" cannot fill are filled
         -- with the best of the same kind below your level, if only a Sell list (or none) had a say about them
         local fk = pool.hit.key:match("^g:(.-)@mine$")
-        if fk and used < pool.want and ns.FilterMatches then
+        if fk and used < pool.want and ns.FilterMatches and not (ns.db and ns.db.bestIsMine == false) then
             local more = {}
             for _, e in ipairs(entries) do
                 local top = e.hits and e.hits[1]

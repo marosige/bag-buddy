@@ -402,7 +402,7 @@ ns.SupplyRank = SupplyRank
 -- that you own counts as yours even when it is far below you; ctx.bestSupply[kind] is read once by ns.Decide
 local function SupplyFit(e, ctx)
     local fit = RawSupplyFit(e, ctx)
-    if fit == "below" and ctx.bestSupply then
+    if fit == "below" and ctx.bestSupply and not ctx.other then
         local best = ctx.bestSupply[e.base]
         if best and SupplyRank(e) >= best then return "mine" end
     end

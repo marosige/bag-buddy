@@ -951,7 +951,7 @@ function ns.Decide(entries, ctx)
     end
     -- the best supply of each kind that you own: where "my level" has nothing, it is yours (Filters.lua)
     ctx.bestSupply = nil
-    if ns.RawSupplyFit then
+    if ns.RawSupplyFit and ns.db and ns.db.bestIsMine ~= false then
         local best = {}
         for _, e in ipairs(entries) do
             local family = ns.FamilyOfBase and ns.FamilyOfBase(e.base)

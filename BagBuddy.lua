@@ -15,6 +15,7 @@ ns.DEFAULTS = {
     showCoin = true,            -- the game's junk coin on items to sell to a vendor
     showMoves = true,           -- at the bank: a glow on what Pack Bags would move (owner, 0.1.250)
     showPocketItems = true,     -- at the bank: a border around the items of the open pocket kind
+    bestIsMine = true,          -- the best supply you own is "my level" even when low, and weaker ones fill the slots left (Filters.lua)
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,

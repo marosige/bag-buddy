@@ -52,6 +52,8 @@ local SETTINGS = {
         about = function() return "Drag its title to move it, at the bank or away; Reset puts it back" end },
     widgetPoint = { full = true, label = "To-do list",
         about = function() return "Click the open list to keep it and drag it; Reset puts it back" end },
+    bestIsMine = { full = true, label = "Best supply is mine",
+        about = function() return "Use the best you own as \"my level\", even when low; weaker ones fill the slots left" end },
     resetLists = { full = true, label = "Lists",
         about = function() return "Delete every list and start from the defaults" end },
     showMinimapButton = { label = "Minimap button",
@@ -73,7 +75,7 @@ local SECTIONS = {
         "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
-    { title = "Other", keys = { "resetLists", "showMinimapButton", "farewell" } },
+    { title = "Other", keys = { "bestIsMine", "resetLists", "showMinimapButton", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
     { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
         collapse = "devOptionsOpen" },
