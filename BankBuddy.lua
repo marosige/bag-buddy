@@ -1318,12 +1318,17 @@ local function Create()
         -- (owner, 2026-12-20: a divider between the pictures and the lists' flags, in the flags' own trim)
         if not packArea.divider then
             packArea.divider = packArea:CreateTexture(nil, "BORDER")
-            packArea.divider:SetHeight(1)
-            ns.FlagBand(packArea.divider, ns.FLAG_TRIM, 0.8)
+            -- (owner, 2026-12-20: the whole way across, with the decoration of the line over the bag slots: the bank's own divider)
+            if ns.SetAtlas(packArea.divider, "bank-divider", true) then
+                packArea.divider:SetScale(0.48)
+            else
+                packArea.divider:SetHeight(1)
+                packArea.divider:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.8)
+            end
         end
         packArea.divider:ClearAllPoints()
-        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 6, -10)
-        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", 0, -10)
+        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 0, -6)
+        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", 0, -6)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end
     end
