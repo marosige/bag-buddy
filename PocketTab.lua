@@ -771,10 +771,23 @@ function ns.SectionMark(drag)
     end
     mark:SetParent(target:GetParent())
     mark:SetFrameLevel((tonumber((target:GetFrameLevel())) or 1) + 6)
+    -- (owner, 2026-12-20: a line like the one between slots, lying flat) where the group would stand: moving up, just above the
+    -- head it is dropped on; moving down, after that group's slots, i.e. above the next head or at the foot of the list
+    local top = function(f) return tonumber((f:GetTop())) or 0 end
     mark:ClearAllPoints()
     mark:SetHeight(3)
-    mark:SetPoint("LEFT", target, "BOTTOMLEFT", 0, 0)
-    mark:SetPoint("RIGHT", target, "BOTTOMRIGHT", 0, 0)
+    if top(drag.group) > top(target) then
+        mark:SetPoint("LEFT", target, "TOPLEFT", 0, 3)
+        mark:SetPoint("RIGHT", target, "TOPRIGHT", 0, 3)
+    else
+        local nextHead
+        for _, s in ipairs(drag.panel.sections.frames) do
+            if s:IsVisible() and s.pocket == drag.list and top(s) < top(target)
+                and (not nextHead or top(s) > top(nextHead)) then nextHead = s end
+        end
+        mark:SetPoint("LEFT", nextHead or drag.row, nextHead and "TOPLEFT" or "BOTTOMLEFT", 0, nextHead and 6 or 8)
+        mark:SetPoint("RIGHT", nextHead or drag.row, nextHead and "TOPRIGHT" or "BOTTOMRIGHT", 0, nextHead and 6 or 8)
+    end
     mark:Show()
 end
 
