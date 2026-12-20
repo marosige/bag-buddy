@@ -59,8 +59,9 @@ ns.FIT_SETS = {
         { key = "other", label = "other classes", icon = NOT, about = "Only other classes can use them." },
     },
     bag = {
-        { key = "mine", label = "bigger than mine", icon = UP, about = "Bigger than the smallest bag you use." },
-        { key = "other", label = "no bigger than mine", icon = DOWN, about = "No bigger than the smallest bag you use." },
+        { key = "above", label = "bigger than mine", icon = UP, about = "Bigger than the smallest bag you use." },
+        { key = "mine", label = "as big as mine", icon = READY, about = "Exactly as big as the smallest bag you use: it gains you nothing." },
+        { key = "below", label = "smaller than mine", icon = DOWN, about = "Smaller than the smallest bag you use." },
     },
     quest = {
         { key = "active", label = "active", icon = "Interface\\GossipFrame\\AvailableQuestIcon",
@@ -476,7 +477,7 @@ function RULE.bag(e, ctx)
     else return false end
     local slots = e.slots or f.slots
     if not (slots and against) then return nil end
-    return slots > against and "mine" or "other"
+    return slots > against and "above" or slots == against and "mine" or "below"
 end
 
 function RULE.quest(e, ctx)

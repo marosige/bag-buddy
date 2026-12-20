@@ -94,7 +94,7 @@ data is unknown, never zero).
 | **Profession use** | your recipes use it (skill points left) · only recipes you have not learned · none of yours · not scanned yet | `db.profMats` from the profession window |
 | **Known** | already known · not known · n/a | tooltip |
 | **Quest** | active · ready to turn in · finished or not in your log · not a quest item | `ns.QuestInUse`, Clean Up's facts |
-| **Bag** | bigger than your smallest bag · not bigger · special bag | bag size, your bags |
+| **Bag** | bigger than your smallest bag · as big · smaller · special bag | bag size, your bags |
 
 The bands of **Level** and **Gear** are not hidden constants: they are part of the condition and shown
 in it ("your level: within 5", "far below: 15 or more", "about the same: within 10 item levels"), with

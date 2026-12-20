@@ -768,7 +768,7 @@ def main():
     tier = item(cls=4, sub=1, classes=["MAGE", "PRIEST"])
     tier.group, tier.base = ns.Judge(tier, ctx("MAGE"))[:2]
     assert ns.FilterMatches("for_MAGE", tier, ctx("MAGE")) and ns.FilterMatches("for_PRIEST", tier, ctx("MAGE")) and not ns.FilterMatches("for_ROGUE", tier, ctx("MAGE"))
-    assert [fit("container", ctx(), item(cls=1, slots=n)) for n in (8, 10, 12)] == ["other", "other", "mine"]
+    assert [fit("container", ctx(), item(cls=1, slots=n)) for n in (8, 10, 12)] == ["below", "mine", "above"]
     assert fit("container", ctx(), item(cls=1, sub=2, slots=12)) is False, "a herb bag is neither"
     states = {50: "active", 51: "inactive", 52: "old"}
     q = lambda i, **kw: item(itemID=i, cls=12, quest=True, price=0, **kw)

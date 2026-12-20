@@ -526,7 +526,7 @@ ns.DEFAULT_SINGLES = {
         return { "junk", "quest@old", "#Food and drink", "parent:food@below", not ns.UsesMana(class) and "drink" or false,
             "#Potions", "parent:potions@below", "parent:potions@other", "#Bandages and cures", "parent:aid@below",
             "#Recipes", "recipe@known", "recipe@other",
-            "#Gear and the rest", "parent:gear@other", "parent:class@other", "container@other", "parent:mats@other" }
+            "#Gear and the rest", "parent:gear@other", "parent:class@other", "container@mine", "container@below", "parent:mats@other" }
     end,
 }
 
