@@ -1080,7 +1080,7 @@ def main():
     mine = lists("DRUID")
     sell = [p for p in ns.PocketsOf("trade").values()][0]
     names = [sec.name for sec in ns.PocketSections(sell).values() if sec.name]
-    assert names == ["Food and drink", "Potions", "Bandages and cures", "Recipes", "Gear and the rest"], names
+    assert names == ["Junk and finished quests", "Food and drink", "Potions", "Bandages and cures", "Recipes", "Gear and the rest"], names
     bank = [p for p in ns.PocketsOf("stash").values()][0]
     names = [sec.name for sec in ns.PocketSections(bank).values() if sec.name]
     assert names == ["Supplies for later", "Gear for later", "Recipes for later", "Books and crates"], names
