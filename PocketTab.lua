@@ -1427,7 +1427,7 @@ local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags
 -- (owner, 2026-12-20: the Packing tab on top with its flag, the pictures under it, then the lists: the kinds' tabs start
 -- below the block (its height, the air under the flag, a title "Your lists"))
 ns.PACK_BLOCK = 172
-local TABS_FOOT = 34 + 2 * (34 + 2)   -- (the kinds' tabs stand on the column's foot, two tabs' height over the money)
+local PACK_GAP = 4 + 22 + ns.PACK_BLOCK + 14   -- (owner, 2026-12-20: the lists under the block, a little air more than before)
 -- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
 -- is decided with the lists' creation task, board) the button and its menu stay built, never shown
 local READD_VISIBLE = false
@@ -1936,16 +1936,17 @@ function ns.PocketPanel(f, narrow, tabsOn)
         above = pack
         pack:Paint()
     end
-    -- the kinds' tabs fill up from the bottom (owner, 2026-12-20: Sell lowest; the gap is between them and the Packing block;
-    -- 0.1.408: Carry, Bank, Send, Sell; no Home tab); the bank's own page tabs hang from the Packing tab, in the gap
-    local n = #ns.POCKET_KINDS
-    for i = n, 1, -1 do
-        local tab = SideTab(f, tabsOn, ns.POCKET_KINDS[i])
-        if i == n then
-            tab:SetPoint("BOTTOMLEFT", tabsOn, "BOTTOMRIGHT", 0, TABS_FOOT)
+    -- the kinds' tabs under the block (0.1.408: Carry, Bank, Send, Sell; no Home tab); the bank's own page tabs hang from the last
+    for i, entry in ipairs(ns.POCKET_KINDS) do
+        local tab = SideTab(f, tabsOn, entry)
+        if i == 1 and above then
+            tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -PACK_GAP)
+        elseif above then
+            tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
         else
-            tab:SetPoint("BOTTOMLEFT", f.tabs[i + 1], "TOPLEFT", 0, 2)
+            tab:SetPoint("TOPLEFT", tabsOn, "TOPRIGHT", 0, -44)
         end
+        above = tab
         f.tabs[i] = tab
         tab:Paint()
     end
