@@ -353,10 +353,15 @@ local function Mark(drag)
             if light then light:SetAlpha(0) end
         end
     end
+    drag.over, drag.side = nil, nil
     if not target then
         if mark then mark:Hide() end
         return
     end
+    -- the cursor in the left half of a slot: the line is before it, in the right half: after it
+    local x = GetCursorPosition() / (target:GetEffectiveScale() or 1)
+    local center = (tonumber((target:GetLeft())) or 0) + CELL / 2
+    drag.over, drag.side = target, x < center and "before" or "after"
     if not mark then
         mark = CreateFrame("Frame", nil, target:GetParent())
         mark.tex = mark:CreateTexture(nil, "OVERLAY")
@@ -365,15 +370,11 @@ local function Mark(drag)
     end
     mark:SetParent(target:GetParent())
     mark:SetFrameLevel((tonumber((target:GetFrameLevel())) or 1) + 6)
-    local forward = ns.PocketPlace(drag.from, drag.content.key) < ns.PocketPlace(drag.from, target.content.key)
+    -- (items and categories alike: the slots lie side by side in a row, so the line stands upright between two of them)
+    local before = drag.side == "before"
     mark:ClearAllPoints()
-    if drag.content.group then
-        mark:SetSize(CELL, 3)
-        mark:SetPoint("CENTER", target, forward and "BOTTOM" or "TOP", 0, forward and -GAP / 2 or GAP / 2)
-    else
-        mark:SetSize(3, CELL)
-        mark:SetPoint("CENTER", target, forward and "RIGHT" or "LEFT", forward and 2 or -2, 0)
-    end
+    mark:SetSize(3, CELL)
+    mark:SetPoint("CENTER", target, before and "LEFT" or "RIGHT", before and -2 or 2, 0)
     mark:Show()
 end
 
@@ -720,7 +721,7 @@ DragStop = function()
     end
     for _, other in ipairs(drag.panel.rows.frames) do
         if other ~= drag.row and other:IsVisible() and other.pocket == to and other.content and other:IsMouseOver() then
-            ns.PocketReorder(to, drag.content.key, other.content.key)
+            ns.PocketReorder(to, drag.content.key, other.content.key, drag.side)
             return
         end
     end
@@ -1966,6 +1967,12 @@ Refresh = function(window)
         h:SetHeight(h.height)
     end
     for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
+    -- a new list under the last one (Send asks for a person on top); Bank and Sell are one list each: a new group in it,
+    -- right under it and over "Also banked by" (owner, 2026-12-20)
+    local more = kind ~= "hoard"
+    window.newBar.text:SetText(k.single and "+  New group" or "+  New list")
+    window.newBar:SetShown(more)
+    if more and k.single then table.insert(frames, window.newBar) end
     -- (owner, 0.1.324) the Carry lists that bank something somewhere: only those with an unlit
     -- loadout and something in them
     local gapped = false
@@ -1991,11 +1998,7 @@ Refresh = function(window)
     window.empties:HideFrom(ne + 1)
     window.recips:HideFrom(nt + 1)
     window.sections:HideFrom(nsec + 1)
-    -- a new list under the last one (Send asks for a person on top); Bank and Sell are one list each: a new group in it
-    local more = kind ~= "hoard"
-    window.newBar.text:SetText(k.single and "+  New group" or "+  New list")
-    window.newBar:SetShown(more)
-    if more then table.insert(frames, window.newBar) end
+    if more and not k.single then table.insert(frames, window.newBar) end
     ns.UI.Stack(window.content, frames)
 end
 

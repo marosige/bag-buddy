@@ -510,9 +510,11 @@ ns.DEFAULT_SINGLES = {
             "book", "waylaid@fill" }
     end,
     trade = function(class)
-        return { "junk", "quest@old", "parent:food@below", "parent:potions@below", "parent:aid@below",
-            not ns.UsesMana(class) and "drink" or false, "parent:potions@other", "recipe@known", "recipe@other",
-            "parent:gear@other", "parent:class@other", "container@other", "parent:mats@other" }
+        -- (owner, 2026-12-20: "groups by category, easier to see through")
+        return { "junk", "quest@old", "#Food and drink", "parent:food@below", not ns.UsesMana(class) and "drink" or false,
+            "#Potions", "parent:potions@below", "parent:potions@other", "#Bandages and cures", "parent:aid@below",
+            "#Recipes", "recipe@known", "recipe@other",
+            "#Gear and the rest", "parent:gear@other", "parent:class@other", "container@other", "parent:mats@other" }
     end,
 }
 
@@ -538,7 +540,15 @@ local function FillDefault(p, contents)
     for _, entry in ipairs(contents) do
         local what, stacks = entry, nil
         if type(entry) == "table" then what, stacks = entry[1], entry[2] end
-        if type(what) == "number" then
+        local title = type(what) == "string" and what:match("^#(.+)$")
+        if title then
+            -- (a "#Name" entry starts a group of that name)
+            p.sections = p.sections or {}
+            local id = (p.nextSection or 0) + 1
+            p.nextSection = id
+            p.sections[id] = title
+            table.insert(p.order, "s:" .. id)
+        elseif type(what) == "number" then
             p.items[what] = true
             table.insert(p.order, "i:" .. what)
             if stacks then p.amounts["i:" .. what] = stacks end
@@ -1041,7 +1051,9 @@ function ns.MovePocketEntry(p, key, delta)
 end
 
 -- (drag and drop within a list) the entry takes the place of the one it is dropped on
-function ns.PocketReorder(p, key, targetKey)
+-- (owner, 2026-12-20) with `side` "before" or "after" it goes just before or after the one it is dropped beside, as a
+-- text cursor between two slots says
+function ns.PocketReorder(p, key, targetKey, side)
     ns.PocketEntries(p)
     local order = p.order
     local from, to
@@ -1051,6 +1063,11 @@ function ns.PocketReorder(p, key, targetKey)
     end
     if not (from and to) or from == to then return false end
     table.remove(order, from)
+    if side then
+        to = 0
+        for i, k in ipairs(order) do if k == targetKey then to = i end end
+        if side == "after" then to = to + 1 end
+    end
     table.insert(order, to, key)
     Changed()
     return true

@@ -958,6 +958,13 @@ def main():
         p.addTo = nil
         assert(ns.PocketSectionOf(p, "i:2318") == id, "an add goes where the plus was")
         assert(ns.PocketReorder(p, "i:2318", "i:2592") and ns.PocketSectionOf(p, "i:2318") == nil, "a drag across the line changes group")
+        -- (owner, 2026-12-20) dropped beside a slot: just before or after it, as a text cursor
+        local function Keys() local t = {} for _, k in ipairs(ns.PocketEntries(p)) do table.insert(t, k) end return table.concat(t, ",") end
+        local first = Keys()
+        ns.PocketReorder(p, "i:2318", "i:2589", "before")
+        assert(Keys():find("i:2318,i:2589", 1, true), Keys())
+        ns.PocketReorder(p, "i:2318", "i:2589", "after")
+        assert(Keys():find("i:2589,i:2318", 1, true), Keys())
         ns.PocketRemoveSection(p, id)
         assert(#ns.PocketEntries(p) == 4 and #ns.PocketSections(p) == 1, "taking a group away keeps what is in it")
         ns.DeletePocket(p)
@@ -1051,6 +1058,8 @@ def main():
             items, groups, amounts = [], [], {}
             for entry in contents:
                 what, n = (entry[1], entry[2]) if lua_type(entry) == "table" else (entry, None)
+                if isinstance(what, str) and what.startswith("#"):
+                    continue
                 if isinstance(what, (int, float)):
                     items.append(int(what))
                 else:
@@ -1065,6 +1074,9 @@ def main():
                               fixed=True if kind != "pouch" else None))
         return out
     mine = lists("DRUID")
+    sell = [p for p in ns.PocketsOf("trade").values()][0]
+    names = [sec.name for sec in ns.PocketSections(sell).values() if sec.name]
+    assert names == ["Food and drink", "Potions", "Bandages and cures", "Recipes", "Gear and the rest"], names
     START = [   # what, questing, dungeons, crafting (a quest you are not on: bags too, owner 2026-12-20: the rest of the quest items are on the list)
         (item(itemID=6948, cls=15), "bags", "bags", "bags"), (item(itemID=211527, cls=15), "bags", "bags", "bags"),
         (item(itemID=2901, cls=2, sub=14), "bags", "bags", "bags"), (item(itemID=279981, sub=8), "bags", "bags", "bags"),
