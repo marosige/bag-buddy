@@ -1500,7 +1500,7 @@ local function Contents(p)
             local filter = ns.Filter(value)
             if filter then
                 local icon = filter.icon
-                if GetFileIDFromPath and not GetFileIDFromPath(icon) then icon = "Interface\\Icons\\INV_Misc_QuestionMark" end
+                if GetFileIDFromPath and type(icon) == "string" and not GetFileIDFromPath(icon) then   -- (a number is a file id already) icon = "Interface\\Icons\\INV_Misc_QuestionMark" end
                 table.insert(out, { group = value, key = key, label = filter.label, icon = icon, sign = filter.sign,
                     about = filter.about, amount = ns.PocketAmountOf(p, key) })
             end
