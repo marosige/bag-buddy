@@ -134,35 +134,59 @@ local ITEM_LEVEL = 4
 
 local function Live(p, mode) return p.live[mode] == true or ns.PocketAlways(p) end
 
+-- the lists that have a say in a loadout, each with its filters, the narrowest first (made once for all the items)
+local function Ready(pockets, mode)
+    local ready = {}
+    for order, p in ipairs(pockets or {}) do
+        local live = Live(p, mode)
+        local rank = p.kind == "pouch" and (live and 5 or 1) or (live and KIND_RANK[p.kind]) or nil
+        if rank then
+            local filters = {}
+            local function Add(group, amount)
+                local filter = ns.Filter(group)
+                if not filter then return end
+                local key = "g:" .. group
+                table.insert(filters, { group = group, key = key, level = filter.level, place = ns.PocketPlace(p, key), amount = amount })
+            end
+            for group in pairs(p.groups) do Add(group) end
+            for group, n in pairs(p.amounts or {}) do
+                if not p.groups[group] and not group:find("^i:") then Add(group, n) end
+            end
+            table.sort(filters, function(a, b)
+                if a.level ~= b.level then return a.level > b.level end
+                if a.place ~= b.place then return a.place < b.place end
+                return a.key < b.key
+            end)
+            table.insert(ready, { p = p, live = live, rank = rank, order = order, filters = filters })
+        end
+    end
+    return ready
+end
+
 -- every list an entry is on, the one that decides first: { p, key ("i:<itemID>" | "g:<filter>"), level, live,
 -- amount }. The second result: a list that keeps things may hold it too, but its details are not known yet
-function ns.PocketHits(pockets, e, ctx)
+function ns.PocketHits(pockets, e, ctx, ready)
     local hits, unsure = {}, false
-    for order, p in ipairs(pockets or {}) do
-        local level, key, amount
-        local live = Live(p, ctx.mode)
-        local rank = p.kind == "pouch" and (live and 5 or 1) or (live and KIND_RANK[p.kind]) or nil
+    for _, r in ipairs(ready or Ready(pockets, ctx.mode)) do
+        local p = r.p
         -- (what is bound to you can't be mailed)
-        if rank and not (p.kind == "hoard" and e.bound) then
+        if not (p.kind == "hoard" and e.bound) then
+            local level, key, amount
             if p.items[e.itemID] then
                 key = "i:" .. e.itemID
                 level, amount = ITEM_LEVEL, p.amounts and p.amounts[key]
             else
-                local function Try(group, n)
-                    local filter = ns.Filter(group)
-                    if not filter then return end
-                    local match = ns.FilterMatches(group, e, ctx)
-                    if match == nil and p.kind ~= "trade" then unsure = true end
-                    if match and (not level or filter.level > level
-                        or (filter.level == level and (ns.PocketPlace(p, "g:" .. group) < ns.PocketPlace(p, key)))) then
-                        level, key, amount = filter.level, "g:" .. group, n
+                local keeps = p.kind ~= "trade"
+                for _, f in ipairs(r.filters) do
+                    if not level or (keeps and not unsure) then
+                        local match = ns.FilterMatches(f.group, e, ctx)
+                        if match and not level then level, key, amount = f.level, f.key, f.amount end
+                        if match == nil and keeps then unsure = true end
                     end
                 end
-                for group in pairs(p.groups) do Try(group) end
-                for group, n in pairs(p.amounts or {}) do if not group:find("^i:") then Try(group, n) end end
             end
             if level then
-                table.insert(hits, { p = p, key = key, level = level, live = live, amount = amount, rank = rank, order = order })
+                table.insert(hits, { p = p, key = key, level = level, live = r.live, amount = amount, rank = r.rank, order = r.order })
             end
         end
     end
@@ -267,10 +291,10 @@ end
 -- All judged entries through the lists (pure): sets e.place, e.reason, e.yours and the sort's ranks.
 -- names(key) = a character's name, for a Send list
 function ns.ApplyLists(entries, ctx, names)
-    local pools, order = {}, {}
+    local pools, order, ready = {}, {}, Ready(ctx.pockets, ctx.mode)
     for _, e in ipairs(entries) do
         e.yours, e.sendTo, e.sendName, e.sendList, e.listRank, e.sellRank = nil, nil, nil, nil, nil, nil
-        local hits, unsure = ns.PocketHits(ctx.pockets, e, ctx)
+        local hits, unsure = ns.PocketHits(ctx.pockets, e, ctx, ready)
         e.hits, e.fillHit, e.listOn, e.listLine = hits, nil, nil, nil
         local top = hits[1]
         if (top and top.p.kind == "trade" and top.level < ITEM_LEVEL) or (not top and e.group == "lockbox") then
@@ -483,31 +507,31 @@ end
 -- you are on, the camp, and what you craft with. contents(class) = the entries in their order: a filter's key, an
 -- itemID, or { either, stacks }. A list made from one carries default = id.
 ns.DEFAULT_PACKAGES = {
-    { id = "basics", category = "Basics", name = "Always with me", live = { "quest", "raid", "craft" },
-      about = "The Hearthstone, the sleeping bag, your class reagents and your gathering tools.",
+    { id = "basics", name = "Always with me", live = { "quest", "raid", "craft" },
+      -- The Hearthstone, the sleeping bag, your class reagents and your gathering tools.
       contents = function(class)
           return { 6948, 211527, "classitem@mine", class == "HUNTER" and "ammo@mine" or false, "gathering@mine" }
       end },
-    { id = "supplies", category = "Supplies", name = "Supplies", live = { "quest", "raid" },
-      about = "Food, drink, bandages and potions of your level, a few stacks of each.",
+    { id = "supplies", name = "Supplies", live = { "quest", "raid" },
+      -- Food, drink, bandages and potions of your level, a few stacks of each.
       contents = function(class)
           return { { "food@mine", 1 }, ns.UsesMana(class) and { "drink@mine", 1 } or false, { "bandage@mine", 2 },
               { "healing@mine", 2 }, "stone", ns.UsesMana(class) and { "mana@mine", 2 } or { "rage@mine", 2 } }
       end },
-    { id = "dungeon", category = "Supplies", name = "Dungeon supplies", live = { "raid" },
-      about = "More potions and drink, elixirs, stones and oils, for Dungeons & Raids. In the bank while you quest.",
+    { id = "dungeon", name = "Dungeon supplies", live = { "raid" },
+      -- More potions and drink, elixirs, stones and oils, for Dungeons & Raids. In the bank while you quest.
       contents = function(class)
           return { { "healing@mine", 4 }, ns.UsesMana(class) and { "mana@mine", 4 } or { "rage@mine", 4 },
               ns.UsesMana(class) and { "drink@mine", 2 } or false, { "buff@mine", 1 }, { "oil@mine", 1 } }
       end },
-    { id = "quest", category = "Basics", name = "Quest items", live = { "quest", "raid", "craft" },
-      about = "What the quests in your log use, and the rest of the quest items and deliveries: writs, crates, what begins a quest.",
+    { id = "quest", name = "Quest items", live = { "quest", "raid", "craft" },
+      -- What the quests in your log use, and the rest of the quest items and deliveries: writs, crates, what begins a quest.
       contents = function() return { "quest@active", "parent:quest" } end },
-    { id = "camping", category = "Basics", name = "Camping", live = { "quest", "raid", "craft" },
-      about = "Campfires and what you set up around them. The sleeping bag is always with you.",
+    { id = "camping", name = "Camping", live = { "quest", "raid", "craft" },
+      -- Campfires and what you set up around them. The sleeping bag is always with you.
       contents = function() return { "camping" } end },
-    { id = "crafting", category = "Crafting", name = "Crafting", live = { "craft" },
-      about = "Your crafting tools and the materials your professions use: in the bags for Crafting, else in the bank.",
+    { id = "crafting", name = "Crafting", live = { "craft" },
+      -- Your crafting tools and the materials your professions use: in the bags for Crafting, else in the bank.
       contents = function() return { "crafting@mine", "parent:mats@mine" } end },
 }
 
@@ -622,8 +646,6 @@ local function Store(key)
         -- (a Send list always has whom: no Other one)
         local found = k.picks
         for _, p in ipairs(s.list) do
-            -- (one made before: an ordinary list now, to rename or delete)
-            if p.kind == k.key and p.fixed and k.picks then p.fixed = nil end
             if p.kind == k.key and p.fixed then found = true break end
         end
         if not found then
@@ -784,52 +806,6 @@ function ns.DeletePocket(p)
         if q == p then table.remove(list, i) break end
     end
     Changed()
-end
-
--- the default packages this character lacks, as ns.DEFAULT_PACKAGES' entries
-function ns.MissingDefaultPackages(key)
-    key = key or ns.CharKey()
-    local s = Store(key)
-    local out = {}
-    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
-        if not HasDefault(s, def) then table.insert(out, def) end
-    end
-    return out
-end
-
--- does the character have the default package (its own list, or one of the same name)
-function ns.HasDefaultPackage(id, key)
-    local s = Store(key)
-    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
-        if def.id == id then return HasDefault(s, def) end
-    end
-    return false
-end
-
--- Re-add default packages: makes only what is missing, never changes or removes a list that is there.
--- Returns the new list, or nil when it is there already (or is no default package)
-function ns.AddDefaultPackage(id, key)
-    key = key or ns.CharKey()
-    local s = Store(key)
-    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
-        if def.id == id and not HasDefault(s, def) then
-            local p = MakeDefault(s, key, def)
-            Changed()
-            return p
-        end
-    end
-    return nil
-end
-
--- all the missing ones, or those of one category; returns how many were made
-function ns.AddDefaultPackages(key, category)
-    local made = 0
-    for _, def in ipairs(ns.MissingDefaultPackages(key)) do
-        if not category or def.category == category then
-            if ns.AddDefaultPackage(def.id, key) then made = made + 1 end
-        end
-    end
-    return made
 end
 
 -- (owner, 2026-12-19) every list of the character deleted, the defaults made again
@@ -1043,25 +1019,6 @@ function ns.PocketMove(from, to, c, asGroup, chosenGroup)
     return true
 end
 
--- (the order) an entry one place up (-1) or down (+1) on its list; a list one place up or down among the
--- lists of its kind. Both return whether anything moved
-function ns.MovePocketEntry(p, key, delta)
-    ns.PocketEntries(p)
-    local order = p.order
-    for i, k in ipairs(order) do
-        if k == key then
-            -- (a group's marker is no entry: it stays where it is, the entry steps over it)
-            local to = i + delta
-            while order[to] and order[to]:find("^s:") do to = to + delta end
-            if to < 1 or to > #order then return false end
-            order[i], order[to] = order[to], order[i]
-            Changed()
-            return true
-        end
-    end
-    return false
-end
-
 -- (drag and drop within a list) the entry takes the place of the one it is dropped on
 -- (owner, 2026-12-20) with `side` "before" or "after" it goes just before or after the one it is dropped beside, as a
 -- text cursor between two slots says
@@ -1135,27 +1092,6 @@ function ns.PocketRemoveGroup(p, group)
     p.groups[group] = nil
     if p.amounts then p.amounts[group] = nil end
     Changed()
-end
-
--- "What you wear now": a Pouch of your equipped gear (not the shirt or the tabard)
--- the gear you are wearing into a pocket (owner, 0.1.258: from the pocket's menu, no button of its own)
-function ns.PocketAddWorn(p)
-    for slot = 1, 18 do
-        if slot ~= 4 then   -- (not the shirt)
-            local id = GetInventoryItemID("player", slot)
-            if id then
-                ns.PocketEntries(p)
-                p.items[id] = true
-                Append(p, "i:" .. id)
-            end
-        end
-    end
-    Changed()
-    return p
-end
-
-function ns.PocketFromWorn(name)
-    return ns.PocketAddWorn(ns.NewPocket("pouch", name or "What you wear now"))
 end
 
 -- Is this stack (or, without one, the item) yours to keep: its details are not known, or a list other than Sell

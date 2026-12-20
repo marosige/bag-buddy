@@ -394,12 +394,12 @@ local function QuestRank(e)
 end
 
 -- a decided entry's rank and tier in Bag Buddy's order
-local function Rank(e, ranks)
+local function Rank(e)
     local tier = TIER[e.place] or (e.sellTo == "ah" and 2 or 3)
     if e.quality == 0 and (e.place == "sell" or (e.place == "stay" and not e.yours)) then tier = 4 end
     -- what you can throw away: the very end, after the junk
     if e.discard then tier = 5 end
-    local rank = ns.GroupRank(e.group, ranks) * 10
+    local rank = ns.GroupRank(e.group) * 10
     if e.listRank then
         -- (owner, 2026-12-19) what is on a Carry list lit in this loadout comes first, the lists in their order and
         -- what is on a list in the order it was added; everything else after it, as before
@@ -412,10 +412,10 @@ local function Rank(e, ranks)
     if e.group == "camping" then
         rank = rank + (CAMP_RANK[e.itemID] or 6)
     elseif e.group == "gathering" then
-        rank = ns.GroupRank("camping", ranks) * 10 + GATHERING_RANK
+        rank = ns.GroupRank("camping") * 10 + GATHERING_RANK
     elseif e.group == "waylaid" or (e.f and (e.f.book or e.f.crate)) then
         -- library books and Waylaid Crates (owner): together, after the quest items
-        rank = ns.GroupRank("quest", ranks) * 10 + 6
+        rank = ns.GroupRank("quest") * 10 + 6
     elseif e.group == "quest" then
         rank = rank + QuestRank(e)
     end
@@ -426,29 +426,12 @@ local function Rank(e, ranks)
     return rank + 1000000, tier   -- (after everything a list put first)
 end
 
--- sorts decided entries (ns.Evaluate) the way they lie in your bags, for lists
-function ns.SortAsBags(list, entryOf)
-    local ranks = ns.GroupRanks()
-    for _, row in ipairs(list) do
-        local e = entryOf(row)
-        local f = e.f
-        e.classRank, e.tier = Rank(e, ranks)
-        e.ilvl, e.subClassID = f.ilvl, f.subClassID
-        e.slotRank = (f.classID == 2 or f.classID == 4) and SLOT_ORDER[f.equipLoc] or 0
-    end
-    table.sort(list, function(a, b)
-        local x, y = entryOf(a), entryOf(b)
-        if x.tier ~= y.tier then return x.tier < y.tier end
-        return Less(x, y)
-    end)
-end
-
 local BANK_FIRST = { hearthstone = -40, camping = -30, gathering = -30, quest = -20 }
 
 -- (owner, 0.1.344: a bandage the bank's better ones made a sale sorted with the bags' keepers) the
 -- other side counts too, as Pack Bags decides: for the bags the open bank (else the remembered one),
 -- for the bank the bags. Only decided, never moved
-local function ApplyPlaces(groups, scope, layout)
+local function ApplyPlaces(groups, scope)
     local all, overrides = {}, {}
     for _, g in ipairs(groups) do
         for i = 1, #g.slots do
@@ -458,9 +441,8 @@ local function ApplyPlaces(groups, scope, layout)
         end
     end
     ns.Decide(ns.DecisionEntries(overrides), ns.Context())
-    local ranks = ns.GroupRanks()
     for _, e in ipairs(all) do
-        local rank, tier = Rank(e, ranks)
+        local rank, tier = Rank(e)
         if scope == "bank" then
             if tier == 1 then tier = 0 end
             -- top left of the bank: what you come back for
@@ -651,7 +633,7 @@ local function TidyMove(groups, scope, bankType)
     return nil
 end
 
-local function PlanPass(scope, bankType, layout)
+local function PlanPass(scope, bankType)
     local groups = BuildGroups(scope, bankType)
     if AnyLocked(groups) then return nil, nil, groups, "locked" end
     for _, g in ipairs(groups) do
@@ -665,7 +647,7 @@ local function PlanPass(scope, bankType, layout)
             end
         end
     end
-    ApplyPlaces(groups, scope, layout)
+    ApplyPlaces(groups, scope)
     local queue, pending = {}, nil
     for _, g in ipairs(groups) do
         local ops, nextRound = ns.PlanSort(g.cur, #g.slots, g.pos)
@@ -724,7 +706,7 @@ end
 
 local function Plan()
     if run.passes >= MAX_PASSES then return Abort("too many passes") end
-    local queue, pending, groups, why = PlanPass(run.scope, run.bankType, run.layout)
+    local queue, pending, groups, why = PlanPass(run.scope, run.bankType)
     if why == "locked" then
         run.groups, run.state, run.execAt = groups, "locked", GetTime()
         return
@@ -879,7 +861,7 @@ end
 -- (the debug export) the first pass of a sort of the bags or of the open bank, planned and not run, from
 -- the slots as they are: what each slot holds with the ranks it is ordered by, then the moves of this
 -- round and the second round of a cycle. Returns the plan, or nil and why there is none now. Read only
-function ns.SortPlan(scope, bankType, layout)
+function ns.SortPlan(scope, bankType)
     scope = scope == "bank" and "bank" or "bags"
     if scope == "bank" then
         if not ns.BankOpen() then return nil, "The bank is not open." end
@@ -889,11 +871,11 @@ function ns.SortPlan(scope, bankType, layout)
             return nil, "The active bank is not available for sorting."
         end
     end
-    local ok, queue, pending, groups, why = pcall(PlanPass, scope, bankType, layout)
+    local ok, queue, pending, groups, why = pcall(PlanPass, scope, bankType)
     if not ok then return nil, tostring(queue) end
     if why == "locked" then return nil, "An item is still moving: a sort waits until the slots are unlocked." end
     if why then return nil, why end
-    local plan = { scope = scope, bankType = bankType, layout = layout, loadout = ns.LoadoutMode(),
+    local plan = { scope = scope, bankType = bankType, loadout = ns.LoadoutMode(),
         groups = {}, moves = {}, nextRound = {} }
     for _, g in ipairs(groups) do
         local bags, seen, items = {}, {}, {}
@@ -933,8 +915,8 @@ function ns.SortPlan(scope, bankType, layout)
 end
 
 -- scope "bags" (default): the carried bags; "bank": the open bank (its character or warband tabs).
--- layout "sell": the sell run's layout. onDone: called when it is done; quiet: no chat line.
-function ns.StartSort(scope, bankType, layout, onDone, quiet, requiredBank, requiredMode)
+-- onDone: called when it is done; quiet: no chat line.
+function ns.StartSort(scope, bankType, onDone, quiet, requiredBank, requiredMode)
     if run then return end
     scope = scope == "bank" and "bank" or "bags"
     requiredMode = requiredMode or ns.LoadoutMode()
@@ -974,7 +956,7 @@ function ns.StartSort(scope, bankType, layout, onDone, quiet, requiredBank, requ
     local ok, err = pcall(function()
         local state = { start = GetTime(), moves = 0, passes = 0, state = "plan", acc = THROTTLE,
             scope = scope, bankType = bankType, requiredBank = requiredBank, bankWasClosed = not ns.BankOpen(),
-            requiredMode = requiredMode, layout = layout, onDone = onDone, quiet = quiet, questState = ns.QuestFingerprint(true),
+            requiredMode = requiredMode, onDone = onDone, quiet = quiet, questState = ns.QuestFingerprint(true),
             actionToken = actionToken, bankSignature = ns.BankDecisionSignature() }
         if not ns.OwnsInventoryAction(actionToken) then return end
         run = state

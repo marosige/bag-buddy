@@ -184,7 +184,6 @@ Ids("8444 15869-15872", "key", KIND)                                            
 Ids("774 818 1206 1210 1529 1705 3864 4611 5498 5500 7909 7910 7971 11382 11754 12361 12363 12364 12799 12800 "
     .. "13926 18335 248819 248820", "gem", KIND)
 Ids("268415-268418", "seed", KIND)                                               -- for a Greenhouse
-ns.ITEM_KIND = KIND
 
 -- class reagents (space separated class tokens)
 local CLASS_ITEMS = {
@@ -249,24 +248,36 @@ local MAT_USERS = { cloth = { 197, 129 }, leather = { 165 }, metal = { 164, 202,
     herb = { 171 }, elemental = CRAFTING, enchanting = { 333 }, parts = { 202 }, gem = CRAFTING,
     mats = { 171, 164, 333, 202, 165, 197, 185, 129 } }
 
-local SLOTS = {
-    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
-    INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
-    INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 },
-    INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 },
-    INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
-    INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
-}
-
 ---------------------------------------------------------------------------
 -- Facts about an item, cached (ns.ForgetFacts clears them)
 ---------------------------------------------------------------------------
 
 local facts, factCount, refNames = {}, 0, nil
+local factKeys, unread = {}, {}   -- [itemID] = the keys its facts are kept under; [itemID] = asked for, not loaded yet
 
-function ns.ForgetFacts()
-    wipe(facts)
-    factCount = 0
+-- all of them, or one item's (its data just came in); says whether there was anything to forget or to read again
+function ns.ForgetFacts(itemID)
+    if not itemID then
+        wipe(facts)
+        wipe(factKeys)
+        wipe(unread)
+        factCount = 0
+        return true
+    end
+    local known = unread[itemID] or false
+    unread[itemID] = nil
+    for key in pairs(factKeys[itemID] or {}) do
+        known = true
+        facts[key] = nil
+        factCount = factCount - 1
+    end
+    factKeys[itemID] = nil
+    return known
+end
+
+-- an item a window shows and whose data the game has not loaded: its arrival is a reason to look again
+function ns.AwaitItem(itemID)
+    unread[itemID] = true
 end
 
 local function SpellName(id)
@@ -305,7 +316,6 @@ local function Kind(classID, sub, spellID, spellName, itemID)
     if sub == 14 then return "gadget" end
     return nil
 end
-ns.ConsumableKind = Kind
 
 -- format string of the game ("Requires %s (%d)") -> a pattern with captures
 local function Pattern(format)
@@ -341,13 +351,6 @@ local function ScanTooltip(itemID, link, f)
         local text, color = line.leftText, line.leftColor
         local slots = f.classID == 1 and type(text) == "string" and slotsPattern and text:match(slotsPattern)
         if slots then f.slots = tonumber(slots) end
-        -- gear that does something is never "clearly" worse
-        if type(text) == "string" then
-            for _, trigger in ipairs({ ITEM_SPELL_TRIGGER_ONUSE or "Use:", ITEM_SPELL_TRIGGER_ONEQUIP or "Equip:",
-                ITEM_SPELL_TRIGGER_ONPROC or "Chance on hit:" }) do
-                if text:find(trigger, 1, true) == 1 then f.effect = true end
-            end
-        end
         if type(text) == "string" and text:find(LIBRARY_LINE, 1, true) then f.book = true end
         -- a lockbox: "Locked" (owner, 0.1.272: a category for a rogue)
         if i > 1 and text == (LOCKED or "Locked") then f.locked = true end
@@ -400,32 +403,28 @@ local function ScanTooltip(itemID, link, f)
                 end
             end
         end
-        -- the weapon's type, on the right, is red while you lack the skill
-        local right, rc = line.rightText, line.rightColor
-        if i > 1 and f.classID == 2 and type(right) == "string" and rc and type(rc.r) == "number"
-            and type(rc.g) == "number" and type(rc.b) == "number"
-            and rc.r > 0.9 and rc.g < 0.3 and rc.b < 0.3 then
-            red.weapon = right
-        end
     end
     return true
 end
 
 -- f = { itemID, name, quality, classID, subClassID, equipLoc, ilvl, reqLevel, price, maxStack,
---       isReagent, spellID, kind, red, stats, slots (bag size), skillReq ("Requires First Aid (150)") }
+--       isReagent, spellID, kind, red, slots (bag size), skillReq ("Requires First Aid (150)") }
 function ns.Facts(itemID, link)
     local cacheKey = link or itemID
     local f = facts[cacheKey]
     if f then return f end
     f = { itemID = itemID, name = "", quality = 1, classID = 99, subClassID = 0, equipLoc = "", ilvl = 0,
-        reqLevel = 0, price = 0, maxStack = 1, red = {}, stats = {} }
+        reqLevel = 0, price = 0, maxStack = 1, red = {} }
     if C_Item and C_Item.GetItemInfoInstant then
         local _, _, _, loc, _, classID, sub = C_Item.GetItemInfoInstant(link or itemID)
         f.classID, f.subClassID, f.equipLoc = classID or 99, sub or 0, loc or ""
     end
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     local name, _, quality, ilvl, minLevel, _, _, stack, loc, _, price, _, _, _, _, _, reagent = getInfo(link or itemID)
-    if not name then return f end   -- not loaded yet: asked again next time
+    if not name then   -- not loaded yet: asked again next time
+        unread[itemID] = true
+        return f
+    end
     f.name, f.quality, f.ilvl, f.reqLevel, f.maxStack = name, quality or 1, ilvl or 0, minLevel or 0, stack or 1
     f.reqLevelKnown = type(minLevel) == "number"
     f.price, f.vendorPriceKnown, f.isReagent, f.equipLoc = price or 0, type(price) == "number",
@@ -443,6 +442,10 @@ function ns.Facts(itemID, link)
         if factCount >= 2048 then ns.ForgetFacts() end
         facts[cacheKey] = f
         factCount = factCount + 1
+        factKeys[itemID] = factKeys[itemID] or {}
+        factKeys[itemID][cacheKey] = true
+    else
+        unread[itemID] = true
     end
     return f
 end
@@ -486,34 +489,6 @@ function ns.ProfessionLine(name)
     return byName[name]
 end
 
-local function ItemLevel(link)
-    local level = C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
-    if not level then level = select(4, C_Item.GetItemInfo(link)) end
-    return type(level) == "number" and level > 0 and level or nil
-end
-
--- with a two-handed weapon in your hand, your off hand is not an empty slot
-local function TwoHanded()
-    local link = GetInventoryItemLink("player", 16)
-    local loc = link and C_Item.GetItemInfoInstant and select(4, C_Item.GetItemInfoInstant(link))
-    return loc == "INVTYPE_2HWEAPON"
-end
-
--- the lowest item level you wear in the slots this item goes to; nil when one of them is empty
-function ns.EquippedIlvl(equipLoc)
-    local slots = SLOTS[equipLoc]
-    if not slots then return nil end
-    local lowest
-    for _, slot in ipairs(slots) do
-        local link = GetInventoryItemLink("player", slot)
-        if not link and slot == 17 and TwoHanded() then link = GetInventoryItemLink("player", 16) end
-        local level = link and ItemLevel(link)
-        if not level then return nil end
-        lowest = lowest and math.min(lowest, level) or level
-    end
-    return lowest
-end
-
 local function SmallestBag()
     local smallest
     for bag = 1, (NUM_BAG_SLOTS or 4) do
@@ -555,8 +530,7 @@ end
 
 function ns.FreePercent(mode)
     mode = mode or ns.LoadoutMode()
-    if not FREE[mode] then return 0 end
-    return ns.db.loadout[mode].free or FREE[mode]
+    return FREE[mode] or 0
 end
 
 -- the slots of your carried bags that hold anything (no quivers, herb bags or the reagent bag)
@@ -584,17 +558,14 @@ function ns.Context(mode)
     local _, class = UnitClass("player")
     local level = UnitLevel("player")
     local profs, byName = ns.Professions()
-    local cache, itemLevels, requiredLevels = {}, {}, {}
+    local requiredLevels = {}
     moneySeen = GetMoney and GetMoney() or 0
     local pockets = ns.Pockets()
     return {
         money = moneySeen,
         ahShare = ns.AHShare(),
-        class = class or "WARRIOR",
-        level = level or 1,
-        gearFacts = true,
-        gearClass = class,
-        gearLevel = level,
+        class = class,
+        level = level,
         profs = profs,
         profByName = byName,
         mode = mode,
@@ -608,10 +579,6 @@ function ns.Context(mode)
         IndexQuests = ns.IndexItems,
         campMats = ns.CampMats(ns.db.recipes and ns.db.recipes[ns.CharKey()], function(prof) return byName[prof] ~= nil end),
         smallestBag = SmallestBag(),
-        ItemLevel = function(link)
-            if itemLevels[link] == nil then itemLevels[link] = ItemLevel(link) or false end
-            return itemLevels[link] or nil
-        end,
         RequiredLevel = function(link)
             if requiredLevels[link] == nil then
                 local getInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
@@ -619,10 +586,6 @@ function ns.Context(mode)
                 requiredLevels[link] = type(level) == "number" and level or false
             end
             return requiredLevels[link] or nil
-        end,
-        Equipped = function(loc)
-            if cache[loc] == nil then cache[loc] = ns.EquippedIlvl(loc) or false end
-            return cache[loc] or nil
         end,
         Name = function(key)
             local c = ns.db.chars and ns.db.chars[key]
@@ -723,12 +686,6 @@ end
 function ns.ToolProfession(itemID, f)
     if f and f.classID == 2 and f.subClassID == 20 then return PROF.FISHING end
     return GATHERING[itemID] or CRAFTING_TOOLS[itemID]
-end
-
--- (context-free) a gathering or crafting tool, whatever the game's type says (a fishing pole is a
--- weapon to the game): never offered as gear
-function ns.IsTool(itemID, f)
-    return ns.ToolProfession(itemID, f) ~= nil
 end
 
 -- Library books (owner): every one says so on its tooltip. Any class hands them in to the
@@ -843,10 +800,6 @@ ns.On("loaded", function()
     events:SetScript("OnEvent", function() C_Timer.After(2, ns.CheckLibrary) end)
 end)
 
--- the group of a Waylaid Crate, what to do with it
-local CRATE = { label = "Read its label: it says which materials it takes.",
-    sealed = "Deliver it to your faction's trade representative.", fill = "A supply crate: fill it when you have the materials." }
-
 -- what it is, by the game's facts alone: its category, and a word the tooltip can add
 local function Category(e)
     local f = e.f
@@ -898,7 +851,6 @@ end
 function ns.Judge(e, ctx)
     local base, why = Category(e)
     local f, class = e.f, ctx and ctx.class
-    if ctx and ctx.gearFacts then class = ctx.gearClass end
     if class and base ~= "quest" and base ~= "junk" and ns.CompleteClassRestriction(f) then
         local mine, names = false, {}
         for _, token in ipairs(f.classes) do
@@ -1378,35 +1330,6 @@ function ns.BankLayout(which, key)
     return { tabs = tabs, max = shape and shape.max, items = items, cost = shape and shape.cost }
 end
 
--- (owner, 0.1.421: "if the bags are changed by hand, none is marked") what the remembered bank of one
--- type holds, as one line: each item once, with how many of it lie there in all, by item number. Where
--- they lie is not in it, nor which tab, nor anything about your bags: loot, use and sales never change
--- it, only a move between your bags and the bank does (Bank.lua, ns.PackedNow). nil: never seen
-function ns.BankSignature(bankType)
-    if bankType == nil then return nil end
-    for _, store in ipairs(BankStores()) do
-        if store.type == bankType then
-            local list = store.table[store.key]
-            if not list then return nil end
-            local totals, ids = {}, {}
-            for _, rec in ipairs(list) do
-                local id = rec.itemID
-                if id then
-                    if not totals[id] then
-                        totals[id] = 0
-                        ids[#ids + 1] = id
-                    end
-                    totals[id] = totals[id] + (rec.count or 1)
-                end
-            end
-            table.sort(ids)
-            local parts = {}
-            for i, id in ipairs(ids) do parts[i] = id .. "x" .. totals[id] end
-            return table.concat(parts, ",")
-        end
-    end
-end
-
 -- the remembered bank as entries, or nil when it was never seen
 function ns.RememberedBank()
     local entries, seen = {}, false
@@ -1515,36 +1438,9 @@ function ns.EvaluateCarried()
     return list
 end
 
--- what the Clean Up window says about the items in your bags: [itemID] = its entry
--- (owner, 0.1.285: a finished quest's item in the bank read "Leave where it is") the open bank too
-function ns.QuestVerdicts()
-    local set = {}
-    if not ns.FindUnneeded then return set end
-    local bags
-    if ns.BankOpen and ns.BankOpen() and ns.BankBags then
-        bags = {}
-        for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(bags, bag) end
-        local types = Enum and Enum.BankType or {}
-        for _, t in ipairs({ types.Character, types.Account }) do
-            for _, b in ipairs(ns.BankBags(t)) do table.insert(bags, b) end
-        end
-    end
-    local ok, list = pcall(ns.FindUnneeded, bags)
-    if not ok then return set end
-    for _, u in ipairs(list) do
-        set[u.itemID] = set[u.itemID] or u   -- the list has the surest first
-    end
-    return set
-end
-
--- what your Sell list marks to throw away (nobody buys it): [itemID] = true
-function ns.DiscardSet()
-    local _, set = ns.DecisionSnapshot()
-    return set or {}
-end
-
 -- what the bags (and the open bank) decide, per "bag:slot", kept until something changes
 local places, dirty, decided, discard = {}, true
+local rebuiltAt   -- when they were last decided
 
 -- (owner, 0.1.343: the tooltip said "one of your best" of a bandage Selling sold, the better ones
 -- being in the bank) the bags are decided together with the bank, as Pack Bags decides them: the
@@ -1567,13 +1463,11 @@ local function Rebuild()
             if not places[key] then places[key] = e end
         end
     end
-    -- (the Clean Up window's own words about them; it asks for the places just decided)
-    dirty = false
-    local verdicts = ns.QuestVerdicts()
+    dirty, rebuiltAt = false, GetTime()
+    -- (the quest marks: how far the quest of a carried item is)
     for _, e in pairs(places) do
-        e.verdict = verdicts[e.itemID]
         if carried[e.bag] then
-            e.active = (e.quest and not e.verdict and ns.QuestInUse and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name)) or nil
+            e.active = e.quest and not e.discard and ns.QuestInUse(e.bag, e.slot, e.itemID, e.f.name) or nil
         end
     end
 end
@@ -1582,7 +1476,7 @@ end
 -- loading the item data of every auction, and what it still knows of your own items can be missing for a
 -- moment: the decisions made before the scan stay as they are, and are made again when it ends
 local function Stale()
-    return dirty and ns.ScanRunning and ns.ScanRunning() and next(places) ~= nil
+    return dirty and ns.ScanRunning() and next(places) ~= nil
 end
 
 -- Read-only shared view for displays that use the same bags-and-bank context as PlaceOf.
@@ -1596,8 +1490,20 @@ function ns.PlaceOf(bag, slot)
     return places[bag .. ":" .. slot]
 end
 
+-- the same for what is drawn on the slots. The game redraws them after every single lock and bag event, a dozen in one
+-- frame while a pack or a sort runs, and each made all the decisions again: here once a frame is enough, and four times a
+-- second while items are being moved (the refresh after the last event puts right what was left)
+local SHOWN_EVERY = 0.25
+function ns.ShownPlace(bag, slot)
+    if dirty and not Stale() then
+        local since = rebuiltAt and GetTime() - rebuiltAt or math.huge
+        if since >= SHOWN_EVERY or (since > 0 and not ns.InventoryBusy()) then Rebuild() end
+    end
+    return places[bag .. ":" .. slot]
+end
+
 function ns.MarkDirty()
-    dirty = true
+    dirty, rebuiltAt = true, nil
 end
 
 -- "bags" | "bank" | "vendor" | "auction" | "stay" of a decided entry
@@ -1610,14 +1516,6 @@ function ns.PlaceKindText(kind)
     if kind == "stay" then return "Leave where it is" end
     return ns.PLACE_TEXT[kind] or kind
 end
-
-ns.PLACE_ICON = {
-    bags = "Interface\\Icons\\INV_Misc_Bag_08",
-    bank = "Interface\\Minimap\\Tracking\\Banker",
-    vendor = "Interface\\MoneyFrame\\UI-GoldIcon",
-    auction = "Interface\\Minimap\\Tracking\\Auctioneer",
-    send = "Interface\\Icons\\INV_Letter_15",
-}
 
 ---------------------------------------------------------------------------
 -- Learning what your recipes need, when a profession window is open: the reagents of recipes that
@@ -1724,9 +1622,13 @@ for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED"
 end
 local scanQueued, refreshQueued, bagsChanged, bankOpened = false, false, true, false
 local questSeen
-events:SetScript("OnEvent", function(self, event, arg1)
+events:SetScript("OnEvent", function(self, event, arg1, loaded)
+    local itemData = event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT"
     -- (a running auction scan: the game sends item data for every auction it reads; the bags are redrawn once when it ends)
-    if (event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT") and ns.ScanRunning and ns.ScanRunning() then return end
+    if itemData and ns.ScanRunning() then return end
+    -- (the game loads item data all the time, an auction house page or a vendor's goods: only an item Bag Buddy has
+    -- read, or waits for, is a reason to decide again)
+    if itemData and (loaded == false or not ns.ForgetFacts(arg1)) then return end
     if event == "BAG_UPDATE" or event == "ITEM_LOCK_CHANGED" then
         dirty = true   -- the game redraws its buttons now; the refresh follows the delayed event
         return
@@ -1756,7 +1658,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
         if math.abs(now - moneySeen) <= moneySeen * 0.1 then return end
     end
     if event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "NEW_RECIPE_LEARNED"
-        or event == "LEARNED_SPELL_IN_TAB" or event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+        or event == "LEARNED_SPELL_IN_TAB" then
         ns.ForgetFacts()
     end
     if event == "BANKFRAME_OPENED" then bankOpened = true end
@@ -1780,18 +1682,13 @@ events:SetScript("OnEvent", function(self, event, arg1)
 end)
 
 ns.On("rulesChanged", function()
-    dirty = true
+    ns.MarkDirty()
     ns.Fire("placesChanged")
 end)
 
 ns.On("loaded", function()
     local db = ns.db
     db.profMats = db.profMats or {} -- [Name-Realm][profession name] = { [itemID] = true }
-    db.loadout = db.loadout or {}
-    for _, l in ipairs(ns.LOADOUTS) do
-        db.loadout[l.key] = db.loadout[l.key] or {}
-        if db.loadout[l.key].free == nil then db.loadout[l.key].free = FREE[l.key] end
-    end
 end)
 
 ---------------------------------------------------------------------------
@@ -1799,14 +1696,6 @@ end)
 ---------------------------------------------------------------------------
 
 local PLACE_COLOR = { bags = "ff40ff40", bank = "ffffd100", sell = "ffff8040", stay = "ff9d9d9d", send = "ff66ccff" }
-
--- why a quest item can go, in words
-local function QuestWhy(u)
-    local name = u.quest and u.quest.name
-    if name and u.state == "done" then return "Quest already done: " .. name .. "." end
-    if name and u.state == "notinlog" then return "Quest not in your log: " .. name .. "." end
-    return u.reason or ""
-end
 
 -- money the way the game writes its "Sell Price" line (coin icons)
 local function MoneyText(money)
@@ -1908,9 +1797,8 @@ local function OnItemTooltip(tooltip, data)
         local e = owner and owner.bagBuddyVerdict
         if not e and bag and slot then e = ns.PlaceOf(bag, slot) end
         if e and e.discard then
-            AddVerdict(tooltip, "|cffff4040" .. ns.PLACE_TEXT.trash .. "|r", e.reason .. (e.verdict and (" " .. QuestWhy(e.verdict)) or ""))
-        elseif e and e.verdict and not e.yours then
-            AddVerdict(tooltip, "|cffff9a3cMaybe not needed|r", QuestWhy(e.verdict))
+            local done = e.questState == "old" and ns.DoneQuest(e)
+            AddVerdict(tooltip, "|cffff4040" .. ns.PLACE_TEXT.trash .. "|r", e.reason .. (done and (" Quest already done: " .. done .. ".") or ""))
         elseif e then
             local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
                 or e.place == "send" and ("Send to " .. (e.sendName or "?"))

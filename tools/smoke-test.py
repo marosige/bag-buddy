@@ -610,13 +610,19 @@ def main():
         if quests is not None:
             c.QuestState = lambda e: quests.get(e.itemID)
         return c
+    consumable_kind = lua.eval("""function(fn)
+        for i = 1, 80 do
+            local name, value = debug.getupvalue(fn, i)
+            if name == "Kind" then return value end
+        end
+    end""")(ns.Facts)
     def item(itemID=1, cls=0, sub=0, quality=1, count=1, ilvl=1, req=0, loc="", spell=None, price=10, stack=1,
              red=None, bound=False, quest=False, reagent=False, skill=None, prof=None, classes=None, slots=None, loot=None, startsQuest=None):
         f = lua.table(itemID=itemID, startsQuest=startsQuest, name="i%d" % itemID, quality=quality, classID=cls, subClassID=sub, equipLoc=loc,
                       ilvl=ilvl, reqLevel=req, reqLevelKnown=True, price=price, maxStack=stack, spellID=spell, isReagent=reagent,
                       red=lua.table_from(red or {}), stats=lua.table(), skillReq=skill, skillName=prof, slots=slots,
                       classes=lua.table_from(classes) if classes else None, classesComplete=True if classes else None)
-        f.kind = ns.ConsumableKind(cls, sub, spell, None, itemID)
+        f.kind = consumable_kind(cls, sub, spell, None, itemID)
         return lua.table(itemID=itemID, f=f, count=count, quality=quality, bound=bound, quest=quest, loot=loot)
     def decide(c, *entries):
         ns.Decide(lua.table_from(list(entries)), c)
@@ -1388,12 +1394,12 @@ def main():
             records, total, reads = list, #list, {}
             ns.db.auctionAsked = nil
             ns.ScanAuctions()
-            assert(ns.IsScanningAuctions())
+            assert(ns.ScanRunning())
             events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE")
         end
         local function tick() if driver.scripts.OnUpdate then driver.scripts.OnUpdate(driver, 0.1) end end
         local function finish()
-            for i = 1, 20 do if not ns.IsScanningAuctions() then return end; tick() end
+            for i = 1, 20 do if not ns.ScanRunning() then return end; tick() end
             error("scan did not finish")
         end
         local list = {
@@ -1418,7 +1424,7 @@ def main():
         records[2] = previous
         begin(list); tick()
         events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE")
-        assert(ns.IsScanningAuctions(), "another result event is only the game caching item data: no reason to stop")
+        assert(ns.ScanRunning(), "another result event is only the game caching item data: no reason to stop")
         records[2] = {itemID=4775, count=1, buyout=121}
         finish()
         assert(store.items == originalItems, "a change of the auctions is still caught by the second read")
@@ -1432,25 +1438,35 @@ def main():
             return readItem(i)
         end
         tick()
-        assert(up(ns.IsScanningAuctions, "scan").state == "read",
+        assert(up(ns.ScanRunning, "scan").state == "read",
             "a cancelled scan cannot advance or stop its replacement")
         events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
-        for i = 1, 2000 do store.items[100000 + i] = {[200]={100, 3, 2}} end
         begin(list); tick()
-        for i = 1, 10 do
-            local s = up(ns.IsScanningAuctions, "scan")
-            if s and s.state == "save" then break end
-            tick()
-        end
-        assert(up(ns.IsScanningAuctions, "scan").state == "save")
+        assert(up(ns.ScanRunning, "scan").state == "verify")
         events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
-        assert(store.items == originalItems and days[200] == original,
-            "closing while staging leaves all previous prices untouched")
-        for i = 1, 2000 do store.items[100000 + i] = nil end
+        assert(not ns.ScanRunning() and store.items == originalItems and days[200] == original,
+            "closing before the second read is done stops the scan and publishes nothing")
+        -- (2026-12-20) once the auctions are read twice the auction house may be left: the prices follow
+        for i = 1, 3000 do store.items[100000 + i] = {[200]={100, 3, 2}} end
         begin(list); tick(); tick()
-        assert(up(ns.IsScanningAuctions, "scan").state == "verify")
+        assert(up(ns.ScanRunning, "scan").state == "sum", "read and verified")
+        shown = false
         events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
-        assert(store.items == originalItems, "closing before verification cannot publish the staged prices")
+        assert(ns.ScanRunning() and ns.ScanStatus():find("^Auctions read: you can leave"), ns.ScanStatus())
+        tick()
+        assert(up(ns.ScanRunning, "scan").state == "save" and store.items == originalItems and days[200] == original,
+            "the old prices stay until all the new ones are there")
+        local busy = ns.InventoryBusy
+        ns.InventoryBusy = function() return true end
+        for i = 1, 12 do tick() end
+        assert(ns.ScanRunning() and store.items == originalItems, "never in the middle of a pack or a sort")
+        ns.InventoryBusy = busy
+        tick()
+        assert(not ns.ScanRunning() and store.items ~= originalItems and store.items[4775][200][1] == 120
+            and store.items[100001], "saved away from the auction house, the other items kept")
+        shown = true
+        store.items = originalItems
+        for i = 1, 3000 do store.items[100000 + i] = nil end
         store.items[999999] = {invalid={100, 3, 2}}
         begin(list); finish()
         assert(store.items == originalItems and days[200] == original,
@@ -1463,14 +1479,14 @@ def main():
         C_Map.GetBestMapForUnit = function() error("map unavailable") end
         tick()
         C_Map.GetBestMapForUnit = getMap
-        assert(not ns.IsScanningAuctions() and store.items == originalItems,
+        assert(not ns.ScanRunning() and store.items == originalItems,
             "an API exception stops the current scan without committing")
         ns.db.auctionAsked = nil
         ns.ScanAuctions()
         C_Map.GetBestMapForUnit = function() error("map unavailable") end
         events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE")
         C_Map.GetBestMapForUnit = getMap
-        assert(not ns.IsScanningAuctions() and store.items == originalItems,
+        assert(not ns.ScanRunning() and store.items == originalItems,
             "an exception while receiving results also stops the scan")
         begin({list[1], {itemID=4775, count=1}, list[3]}); finish()
         assert(days[200] == original, "missing critical fields cannot overwrite good data")
@@ -1496,7 +1512,7 @@ def main():
         assert(days[200] == original and not days[201], "a scan cannot cross a day boundary")
         now = now - 86400
         begin(list); events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
-        assert(not ns.IsScanningAuctions() and days[200] == original, "closing cancels without saving")
+        assert(not ns.ScanRunning() and days[200] == original, "closing cancels without saving")
         map = 1434
         begin(list); finish()
         assert(ns.db.auction["Neutral AHTest"].items[4775][200][1] == 120,
@@ -1548,7 +1564,7 @@ def main():
         assert(ns.AuctionKey() == nil and ns.AHPrice(4775) == nil, "an unknown ruleset has no shared fallback")
         ns.db.auctionAsked = nil
         ns.ScanAuctions()
-        assert(not ns.IsScanningAuctions(), "an unknown ruleset cannot start a scan")
+        assert(not ns.ScanRunning(), "an unknown ruleset cannot start a scan")
         C_GameRules = {GetCurrentGameModeRecordID=function() return 0 end}
         assert(not ns.AuctionKey(), "an invalid ruleset id is not a shared market")
         C_GameRules.GetCurrentGameModeRecordID = function() return 15 end
@@ -1559,7 +1575,7 @@ def main():
         map = nil
         ns.db.auctionAsked = nil
         ns.ScanAuctions()
-        assert(not ns.IsScanningAuctions(), "an unknown market cannot start a scan")
+        assert(not ns.ScanRunning(), "an unknown market cannot start a scan")
         map = 1
         -- (0.1.416) what the game does while the auctions are read: every item it has to fetch from the
         -- server fires REPLICATE_ITEM_LIST_UPDATE again. That is not a new answer: the scan goes on and
@@ -1567,10 +1583,10 @@ def main():
         rawset(events, "UnregisterEvent", function(self, e) self.events[e] = nil end)
         local function frame()
             tick()
-            if ns.IsScanningAuctions() then events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE") end
+            if ns.ScanRunning() then events.scripts.OnEvent(events, "REPLICATE_ITEM_LIST_UPDATE") end
         end
         local function run()
-            for i = 1, 40 do if not ns.IsScanningAuctions() then return end; frame() end
+            for i = 1, 40 do if not ns.ScanRunning() then return end; frame() end
             error("scan did not finish")
         end
         local gameList = {}
@@ -1600,7 +1616,7 @@ def main():
         begin(gameList); run()
         _G.C_AddOns = hadAddOns
         local done = ns.db.auctionScan
-        assert(done.text:find("^auction house scanned: 2500 auctions") and done.stage == "verify" and done.total == 2500
+        assert(done.text:find("^auction house scanned: 2500 auctions") and done.stage == "save" and done.total == 2500
             and not done.check and done.version == "9.8.7", "a finished scan is recorded with the version that ran it: " .. done.text)
         -- (0.1.417) the check: the auctions the game already holds, read the same way and to the same end, with
         -- nothing asked of the server (its limit may be on) and nothing saved
@@ -1609,7 +1625,7 @@ def main():
         ns.db.auctionAsked = now - 60
         local keepItems, keepAsked = ns.db.auction["Horde AHTest"].items, ns.db.auctionAsked
         ns.ScanAuctions(true)
-        assert(ns.IsScanningAuctions(), "a check runs while the server limit is on")
+        assert(ns.ScanRunning(), "a check runs while the server limit is on")
         run()
         assert(asks == 0 and ns.db.auctionAsked == keepAsked and ns.db.auction["Horde AHTest"].items == keepItems,
             "a check asks for nothing and saves nothing")
@@ -1623,7 +1639,7 @@ def main():
             "a check that cannot read the auctions names the one: " .. ns.db.auctionScan.text)
         records, total = {}, 0
         ns.ScanAuctions(true)
-        assert(not ns.IsScanningAuctions() and ns.db.auctionScan.text:find("the game holds no auctions right now", 1, true),
+        assert(not ns.ScanRunning() and ns.db.auctionScan.text:find("the game holds no auctions right now", 1, true),
             "with nothing held the check says so at once")
         rawset(events, "UnregisterEvent", nil)
         local update = up(ns.ScanAuctions, "UpdateButton")
@@ -1695,15 +1711,6 @@ def main():
     assert e.sellTo == "vendor" and "Only" in e.reason and "more at auction" in e.reason, e.reason
     assert ns.AHMinGain(0, 2) == 100, "at least 1 silver"
     print("ok: auction house prices")
-    # a two-hander in your hand: the off hand is not an empty slot, a one-hander is compared with it
-    lua.execute("""SAVED_LINK, SAVED_INSTANT, SAVED_DETAIL = GetInventoryItemLink, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo
-        GetInventoryItemLink = function(unit, slot) if slot == 16 then return "staff" end end
-        C_Item.GetItemInfoInstant = function() return 1, "", "", "INVTYPE_2HWEAPON" end
-        C_Item.GetDetailedItemLevelInfo = function() return 30 end""")
-    assert ns.EquippedIlvl("INVTYPE_WEAPON") == 30 and ns.EquippedIlvl("INVTYPE_SHIELD") == 30
-    lua.execute("C_Item.GetItemInfoInstant = function() return 1, '', '', 'INVTYPE_WEAPON' end")
-    assert ns.EquippedIlvl("INVTYPE_SHIELD") is None, "one-hander: the off hand is empty"
-    lua.execute("GetInventoryItemLink, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo = SAVED_LINK, SAVED_INSTANT, SAVED_DETAIL")
     # camp recipes: their materials, and what you make those from, are kept however grey they are
     recipes = lua.eval("""{ [1] = { out = 279979, reagents = { 2318 }, camp = true, prof = "Leatherworking" },
         [2] = { out = 279960, reagents = { 1251 }, camp = true, prof = "First Aid" },
@@ -1815,31 +1822,9 @@ def main():
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
     print("ok: Bag Buddy's order (%d moves)" % moves)
 
-    lst = list(ns.GroupList().values())
-    # the nine "<Class> items" groups are one row of the order, and rank with it
-    assert "for_MAGE" not in lst and "otherclass" in lst and ns.GroupRank("for_MAGE") == ns.GroupRank("otherclass")
+    # the nine "<Class> items" groups rank as one
+    assert ns.GroupRank("for_MAGE") == ns.GroupRank("otherclass") < 99
     lua.globals().BB_BENCH_NS = ns
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        local original, calls = ns.GroupList, 0
-        ns.GroupList = function() calls = calls + 1; return original() end
-        local entries = {}
-        for i = 1, 100 do
-            entries[i] = { itemID=i, count=1, quality=1, group="food", place="bags",
-                f={ classID=7, subClassID=0, ilvl=1 } }
-        end
-        ns.SortAsBags(entries, function(e) return e end, {})
-        assert(calls == 1, "one group order snapshot per list, not one per item")
-        ns.GroupList = original
-    """)
-    print("ok: one group order snapshot")
-
-    # a list of entries sorted the way the bags lie: the sleeping bag before the campfire kit
-    lst = ns.Evaluate(lua.table(0))
-    camp = lua.table_from([e for e in lst.values() if e.group == "camping"])
-    ns.SortAsBags(camp, lua.eval("function(e) return e end"))
-    assert [e.itemID for e in camp.values()][:2] == [211527, 279981], [e.itemID for e in camp.values()]
-    print("ok: list in bag order")
 
     # ------------------------------------------------------------------
     # at the bank: Pack Bags, a sell run, Pack Bags again
@@ -2146,9 +2131,16 @@ def main():
         BAGS[6][2] = {itemID=4775, count=1}
         BB_BANK_OPEN = true
         ns.RememberBank()
-        local live = ns.PackMoveCounts()
+        local function Counts()
+            local counts = { split = {} }
+            for _, key in ipairs({ "quest", "raid", "craft", "sell", "mail" }) do
+                counts[key], counts.split[key], counts.away = ns.PackMoveCount(key)
+            end
+            return counts
+        end
+        local live = Counts()
         BB_BANK_OPEN = false
-        local away = ns.PackMoveCounts()
+        local away = Counts()
         BB_COUNTS = { live = live, away = away }
     """)
     counts = lua.eval("BB_COUNTS")
@@ -2261,10 +2253,10 @@ def main():
                 place=bank and "bags" or "bank", plain=true}
         end
         local intoX, intoY, outZ, outY = item(11, false), item(12, false), item(13, true), item(12, true)
-        local pairs = ns.PlanSwaps("pack", {intoX, intoY, outZ, outY}, "quest")
+        local pairs = ns.PlanSwaps("pack", {intoX, intoY, outZ, outY})
         assert(#pairs == 2, "safe matching must not miss a possible pair")
         for _, pair in ipairs(pairs) do assert(pair[1].itemID ~= pair[2].itemID) end
-        assert(#ns.PlanSwaps("pack", {intoY, outY}, "quest") == 0,
+        assert(#ns.PlanSwaps("pack", {intoY, outY}) == 0,
             "identical full or partial stacks are not treated as an exchange")
     """)
 
@@ -2273,9 +2265,9 @@ def main():
         local ns = BB_BENCH_NS
         local junk = {itemID=21, inBank=false, group="other", order=21, place="sell", sellTo="vendor", plain=true}
         local want = {itemID=22, inBank=true, group="other", order=22, place="bags", plain=true}
-        assert(#ns.PlanSwaps("pack", {junk, want}, "quest", 0) == 1, "no free slot: the junk makes way")
-        assert(#ns.PlanSwaps("pack", {junk, want}, "quest", 1) == 0, "a free slot for it: one move, no exchange")
-        assert(#ns.PlanSwaps("pack", {junk, want}, "quest") == 1, "no count given: as before")
+        assert(#ns.PlanSwaps("pack", {junk, want}, 0) == 1, "no free slot: the junk makes way")
+        assert(#ns.PlanSwaps("pack", {junk, want}, 1) == 0, "a free slot for it: one move, no exchange")
+        assert(#ns.PlanSwaps("pack", {junk, want}) == 1, "no count given: as before")
     """)
 
     for parked_change in ("unchanged", "merged", "variant", "gone"):
@@ -2466,7 +2458,7 @@ def main():
         BAGS[7] = {}
         BB_OLD_PARKED = ns.Parked()
         ns.db.parked[ns.CharKey()] = { ["parked-original"] = { link = C_Container.GetContainerItemInfo(6, 2).hyperlink, count = 3 } }
-        BB_BENCH_NS.StartSort("bank", 0, nil, nil, true)
+        BB_BENCH_NS.StartSort("bank", 0, nil, true)
     """)
     drive()
     stacks = {item.guid: item.count for item in g.BAGS[6].values()}
@@ -2490,7 +2482,7 @@ def main():
         BAGS[7] = {}
         BB_OLD_PARKED = ns.Parked()
         ns.db.parked[ns.CharKey()] = { ["parked-lone"] = { link = C_Container.GetContainerItemInfo(6, 4).hyperlink, count = 1 } }
-        BB_BENCH_NS.StartSort("bank", 0, nil, nil, true)
+        BB_BENCH_NS.StartSort("bank", 0, nil, true)
     """)
     drive()
     lone = [slot for slot, item in g.BAGS[6].items() if item.guid == "parked-lone"]
@@ -2547,133 +2539,27 @@ def main():
     """)
     movement_restore()
 
-    # (0.1.421: "the marked one is the one packed last; if the bags are changed by hand, none") what the bags
-    # are packed for is the last pack that finished, while the bank still holds what it left. Loot, use and
-    # sales change only the bags; a move between the bags and the bank, by hand or by anything, ends it
+    # (owner, 2026-12-18) what is marked is what the bags were last packed for, whatever moves afterwards; a loadout
+    # picked away from the bank, where only the bags are sorted, is the last one too
     movement_fixture()
-    lua.execute("""
-        local db = BB_BENCH_NS.db
-        BB_OLD_PACKED_BANK, BB_OLD_BANK, BB_OLD_WARBAND = db.packedBank, db.bank[BB_BENCH_NS.CharKey()], db.warband
-        db.packedBank = nil
-    """)
-    assert ns.PackedNow() is None, "a pack recorded before the bank was kept with it: nothing is claimed"
     ns.Pack("pack")
     drive()
     mode = lua.eval("BB_BENCH_NS.LoadoutMode()")
-    assert ns.db.packedFor[ns.CharKey()] == mode and ns.PackedNow() == mode, "the pack that finished is what the bags are packed for"
-    assert ns.db.packedBank[ns.CharKey()].sig and ns.db.packedBank[ns.CharKey()].type == 0, \
-        "kept with what the character bank held when it finished"
+    assert ns.db.packedFor[ns.CharKey()] == mode and ns.PackedLast() == mode, "the pack that finished"
     lua.execute("""
         local ns = BB_BENCH_NS
-        for slot = 1, SIZES[0] do
-            if not BAGS[0][slot] then BAGS[0][slot] = {itemID=6948, count=1} break end   -- loot
-        end
-        for slot, item in pairs(BAGS[0]) do
-            if item.itemID ~= 6948 then BAGS[0][slot] = nil break end   -- used up or sold
-        end
+        for slot in pairs(BAGS[6]) do BAGS[6][slot] = nil break end   -- taken out of the bank by hand
         ns.RememberBank()
-    """)
-    assert ns.PackedNow() == mode, "loot, use and sales change only the bags: still packed"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        BB_TOOK = nil
-        for slot, item in pairs(BAGS[6]) do
-            for free = 1, SIZES[0] do
-                if not BAGS[0][free] then
-                    BAGS[0][free], BAGS[6][slot] = item, nil
-                    BB_TOOK = { slot = slot, free = free, item = item }
-                    break
-                end
-            end
-            if BB_TOOK then break end
-        end
-        ns.RememberBank()
-    """)
-    assert lua.eval("BB_TOOK ~= nil"), "the pack left something in the bank to take out by hand"
-    assert ns.PackedNow() is None, "something taken out of the bank by hand: none is marked"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        BAGS[6][BB_TOOK.slot], BAGS[0][BB_TOOK.free] = BB_TOOK.item, nil
-        ns.RememberBank()
-    """)
-    assert ns.PackedNow() == mode, "put back as it was: the bank holds what the pack left again"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        for slot, item in pairs(BAGS[6]) do
-            for free = 1, SIZES[6] do
-                if not BAGS[6][free] then BAGS[6][free], BAGS[6][slot] = item, nil break end
-            end
-            break
-        end
-        ns.RememberBank()
-    """)
-    assert ns.PackedNow() == mode, "an item moved to another slot of the bank, as a sort does: where things lie does not count"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        for _, item in pairs(BAGS[6]) do item.count = item.count + 3 BB_MORE = item break end   -- more of it put in by hand
-        ns.RememberBank()
-    """)
-    assert ns.PackedNow() is None, "more of an item in the bank than the pack left: none is marked"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        BB_MORE.count = BB_MORE.count - 3
-        BB_MORE = nil
-        ns.RememberBank()
-    """)
-    assert ns.PackedNow() == mode, "and the same count again: marked again"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        for slot = 1, SIZES[6] do
-            if not BAGS[6][slot] then BAGS[6][slot] = {itemID=6948, count=1} break end   -- put in by hand
-        end
-        ns.RememberBank()
-    """)
-    assert ns.PackedNow() is None, "something put into the bank by hand: none is marked"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        ns.db.packedBank[ns.CharKey()] = { type = 0 }
-        ns.db.bank[ns.CharKey()] = nil
-    """)
-    assert ns.PackedNow() is None, "a bank that could not be read when it finished, or never seen: nothing is claimed"
-    # (owner, 2026-12-18) a loadout picked away from the bank is the marked one afterwards, though only the bags were sorted
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        local wasOpen, was = BB_BANK_OPEN, ns.db.packedBank[ns.CharKey()]
-        local oldSort, oldMode = ns.StartSort, ns.LoadoutMode()
+        assert(ns.PackedLast() == ns.LoadoutMode(), "still the last one")
+        local wasOpen, oldSort, oldMode, was = BB_BANK_OPEN, ns.StartSort, ns.LoadoutMode(), ns.db.packedLast[ns.CharKey()]
         ns.StartSort = function() end
         BB_BANK_OPEN = false
-        ns.db.packedBank[ns.CharKey()] = { type = 0, sig = "x", pick = "mail" }
-        ns.UseLoadout("craft")
-        BB_PICKED = ns.PackedLast()
+        ns.PackFor("craft")
+        assert(ns.PackedLast() == "craft", "Sort your bags for Crafting away from the bank: Crafting is the marked option")
         BB_BANK_OPEN = wasOpen
         ns.StartSort = oldSort
         ns.SetLoadoutMode(oldMode)
-        ns.db.packedBank[ns.CharKey()] = was
-    """)
-    assert lua.eval("BB_PICKED") == "craft", "Sort your bags for Crafting away from the bank: Crafting is the marked option"
-    movement_restore()
-    # the warband bank is its own: a pack made there is ended by a change there, not in the character bank
-    movement_fixture()
-    lua.execute("BB_BANK_TYPE = 1")
-    ns.Pack("pack")
-    drive()
-    assert ns.PackedNow() == mode and ns.db.packedBank[ns.CharKey()].type == 1, "a pack at the warband bank"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        BAGS[6][4] = {itemID=6948, count=1}
-        ns.RememberBank()
-    """)
-    assert ns.PackedNow() == mode, "the character bank is not what that pack was about"
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        BAGS[7][4] = {itemID=6948, count=1}
-        ns.RememberBank()
-    """)
-    assert ns.PackedNow() is None, "the warband bank changed: none is marked"
-    lua.execute("""
-        local db = BB_BENCH_NS.db
-        db.packedBank, db.bank[BB_BENCH_NS.CharKey()], db.warband = BB_OLD_PACKED_BANK, BB_OLD_BANK, BB_OLD_WARBAND
-        BB_OLD_PACKED_BANK, BB_OLD_BANK, BB_OLD_WARBAND = nil, nil, nil
+        ns.db.packedLast[ns.CharKey()] = was
     """)
     movement_restore()
 
@@ -2913,7 +2799,7 @@ def main():
     lua.execute("ItemLocation, C_Item.GetItemGUID = BB_TEST_OLD_LOCATION, BB_TEST_OLD_GUID")
     movement_restore()
 
-    # A locked/delayed server update cannot start the next queued move.
+    # A batch goes out together; a locked/delayed server update of one of its moves holds back everything after it.
     movement_fixture()
     lua.execute("""
         BAGS[0][2] = {itemID=2589, count=10}
@@ -2929,22 +2815,57 @@ def main():
         C_Container.PickupContainerItem = function(...)
             BB_MOVES = BB_MOVES + 1
             BB_REAL_PICKUP(...)
-            if BB_MOVES == 2 then BB_DELAY = true end
+            if BB_MOVES == 4 then BB_DELAY = true end
         end
     """)
     ns.Pack("pack")
     for _ in range(3):
         movement_tick()
     movement_tick()
+    assert ns.PackStatus().steps[2].text == "Move items (1/2)", ns.PackStatus().steps[2].text
     first_moves = g.BB_MOVES
     for _ in range(3):
         movement_tick()
-    assert first_moves == 2 and g.BB_MOVES == first_moves, "next move ran before confirmation"
+    assert first_moves == 4 and g.BB_MOVES == first_moves and ns.PackBusy(), "nothing moves before the whole batch is confirmed"
     g.BB_DELAY = False
     drive()
     assert not g.CursorHasItem() and ns.db.packedFor[ns.CharKey()] != "before"
     lua.execute("C_Container.GetContainerItemInfo = BB_REAL_INFO")
     movement_restore()
+
+    # (2026-12-20) speed: 20 stacks go into the bank in two batches of at most 12, and what another hand changes between
+    # them stops the pack before anything else is picked up
+    for meddle in (False, True):
+        movement_fixture()
+        lua.execute("""
+            SIZES[0], SIZES[6] = 20, 30
+            BAGS[0], BAGS[6] = {}, {}
+            for i = 1, 20 do BAGS[0][i] = {itemID=2589, count=20} end
+            BB_BATCHES = {}
+        """)
+        ns.Pack("pack")
+        looks, last = 0, 0
+        while not ns.IsSorting() and ns.PackBusy() and looks < 20:
+            movement_tick()
+            looks += 1
+            if g.BB_MOVES > last:
+                g.BB_BATCHES[len(g.BB_BATCHES) + 1] = g.BB_MOVES - last
+                last = g.BB_MOVES
+                if meddle:
+                    lua.execute("""
+                        BAGS[0][20].count = 7
+                        for _, f in ipairs(ALL_FRAMES) do
+                            if f.events.BAG_UPDATE and f.scripts.OnEvent then f.scripts.OnEvent(f, "BAG_UPDATE", 0) end
+                        end
+                    """)
+        batches = list(g.BB_BATCHES.values())
+        if meddle:
+            assert batches == [24] and not ns.PackBusy(), ("a stack changed by another hand stops the pack", batches)
+        else:
+            assert batches[:2] == [24, 16] and looks <= 15, (batches, looks)
+            drive()
+            assert len(list(g.BAGS[0].values())) == 0 and sum(i.count for i in g.BAGS[6].values()) == 400
+        movement_restore()
 
     # A bank sort cannot continue a dependent round after a bank switch or cursor pickup.
     for interruption in ("bank-type", "closed", "cursor", "other-inventory"):
@@ -2953,7 +2874,7 @@ def main():
             BAGS[6][1] = {itemID=929, count=5}
             BAGS[6][2] = {itemID=6948, count=1}
             BB_SORT_DONE = false
-            BB_BENCH_NS.StartSort("bank", 0, nil, function() BB_SORT_DONE=true end, true)
+            BB_BENCH_NS.StartSort("bank", 0, function() BB_SORT_DONE=true end, true)
         """)
         movement_tick()
         before = g.BB_MOVES
@@ -3214,7 +3135,7 @@ def main():
     assert any(m.itemID == 6948 and m.fromBank for m in quest.moves.values()), "Questing takes the Hearthstone out of the bank"
     assert next(r for r in runs if r.id == "mail").phases[1] == "keep" and next(r for r in runs if r.id == "sell").phases[2] == "fetch"
     assert len(pack.inputs.entries) == 5 and pack.inputs.bankType == 0 and pack.inputs.rules is not None
-    assert sort.results.bank.moves is not None and sort.results.bags.moves is not None and sort.results.bagsSelling.groups is None
+    assert sort.results.bank.moves is not None and sort.results.bags.moves is not None
     assert len(swap.results) == 1 and swap.results[1].bag == 1 and swap.results[1].held == 1 \
         and "could not be verified" in swap.results[1].unverified and swap.results[1].moves is None, \
         "a bag whose items cannot be verified is reported as such, not planned"
@@ -4054,7 +3975,7 @@ def main():
     assert contents(sup) == {"g:food@mine": 1, "g:drink@mine": 1, "g:bandage@mine": 2, "g:healing@mine": 2, "g:stone": None, "g:mana@mine": 2}
     assert contents(dun)["g:healing@mine"] == 4 and contents(dun)["g:buff@mine"] == 1
     assert dict(sup["live"].items()) == {"quest": True, "raid": True} and dict(dun["live"].items()) == {"raid": True}
-    assert sup["kind"] == "pouch" and not sup["fixed"] and len(ns.MissingDefaultPackages()) == 0
+    assert sup["kind"] == "pouch" and not sup["fixed"]
 
     # editing a Carry list: how many of an item or a filter (owner: "2 stacks of Leaded Vials")
     mine = ns.NewPocket("pouch", "Mine")
@@ -4082,24 +4003,10 @@ def main():
     assert not mine["groups"]["food"] and not mine["amounts"]["food"]
     ns.DeletePocket(mine)
 
-    # Re-add default packages: only what is missing, nothing there is changed, nothing comes back by itself
+    # a default list you delete does not come back by itself
     ns.DeletePocket(sup)
-    assert [d["id"] for d in ns.MissingDefaultPackages().values()] == ["supplies"]
     assert not [p for p in ns.Pockets().values() if p["default"] == "supplies"], "no list comes back by itself"
-    made = ns.AddDefaultPackage("supplies")
-    assert made["default"] == "supplies" and made["amounts"]["food@mine"] == 1 and ns.AddDefaultPackage("supplies") is None
-    ns.PocketRemoveGroup(made, "food@mine")
-    ns.RenamePocket(made, "My supplies")
-    assert ns.AddDefaultPackage("supplies") is None and not made["amounts"]["food@mine"], "what is there is left as it is"
-    assert ns.HasDefaultPackage("supplies") and len(ns.MissingDefaultPackages()) == 0
-    ns.DeletePocket(made)
-    ns.DeletePocket(dun)
-    other = ns.NewPocket("pouch", "SUPPLIES")
-    assert ns.AddDefaultPackage("supplies") is None and [d["id"] for d in ns.MissingDefaultPackages().values()] == ["dungeon"], \
-        "a list of yours with the name is there already"
-    ns.DeletePocket(other)
-    assert ns.AddDefaultPackages(None, "Nothing") == 0 and ns.AddDefaultPackage("nothing") is None
-    assert ns.AddDefaultPackages(None, "Supplies") == 2 and ns.AddDefaultPackages() == 0
+    ns.ResetLists()
 
     # a character's first lists: for its own class (a warrior drinks nothing), none for a name that is no character
     lua.execute('''
@@ -4265,7 +4172,7 @@ def main():
             env.questZone, env.questLevels }
         local plain = BB_NS.FindUnneeded()
         local trace = {}
-        local traced = BB_NS.FindUnneeded(nil, trace)
+        local traced = BB_NS.FindUnneeded(trace)
         assert(#traced == #plain and #trace == 1 and trace[1].itemID == 7001 and trace[1].listed == true
             and trace[1].confidence == "medium" and trace[1].isQuest == true and #trace[1].quests == 0
             and trace[1].questieFound == false and trace[1].game.isQuestItem == false, "a candidate nothing names")
@@ -4276,7 +4183,7 @@ def main():
         env.questName, env.questZone = function(q) return "Quest " .. q end, function(q) return q == 10 and "Durotar" or nil end
         env.questLevels = function() return 5, 12 end
         trace = {}
-        traced = BB_NS.FindUnneeded(nil, trace)
+        traced = BB_NS.FindUnneeded(trace)
         local row = trace[1]
         assert(#traced == 1 and row.listed and row.state == "done" and row.verdictQuest == 12 and row.startQuest == 12
             and row.confidence == "medium" and row.reason:find("Done: Quest 12", 1, true), "the verdict is the one listed")
@@ -4286,7 +4193,7 @@ def main():
             "the start quest, then the related ones, each with what the log and Questie say")
         env.logMention = function() return "Hunt for Tusks", 77 end
         trace = {}
-        traced = BB_NS.FindUnneeded(nil, trace)
+        traced = BB_NS.FindUnneeded(trace)
         assert(#traced == 0 and #trace == 1 and trace[1].listed == false and trace[1].inLog.title == "Hunt for Tusks"
             and trace[1].inLog.questID == 77 and trace[1].kept:find("Hunt for Tusks", 1, true) and trace[1].reason == nil,
             "a quest in your log needs it: kept, and why")
@@ -4302,7 +4209,7 @@ def main():
         env.isCompleted, env.isOnQuest = function() return false end, function() return false end
         env.questName, env.questZone, env.questLevels = function(q) return "Quest " .. q end, function() end, nil
         trace = {}
-        BB_NS.FindUnneeded(nil, trace)
+        BB_NS.FindUnneeded(trace)
         row = trace[1]
         assert(row.tooltip.quest == true and row.tooltip.startsQuest == true and row.tooltip.use == true and row.game.questID == 13
             and row.game.isQuestItem == true and row.game.isActive == true and row.note.verdict == "junk"
@@ -4311,7 +4218,7 @@ def main():
             "the start quest, the related ones, then the game's")
         C_Container.GetContainerItemQuestInfo = function() return {isQuestItem = true, questID = 10} end
         trace = {}
-        BB_NS.FindUnneeded(nil, trace)
+        BB_NS.FindUnneeded(trace)
         assert(#trace[1].quests == 2 and trace[1].quests[1].id == 12 and trace[1].quests[2].id == 10, "a quest named twice is listed once")
         C_TooltipInfo, C_Container.GetContainerItemQuestInfo = oldTip, oldQuestInfo
         BB_NS.NOTES[7001] = nil
@@ -4319,15 +4226,27 @@ def main():
         env.logMention, env.startQuest, env.relatedQuests, env.isCompleted, env.isOnQuest, env.questName, env.questZone,
             env.questLevels = table.unpack(old, 1, 8)
     """)
+    # the tooltip of a quest item to throw away names its finished quest; nothing when the quest is not known to be done
+    lua.execute("""
+        local ns, env = BB_NS, BB_NS.env
+        local old = { env.logMention, env.startQuest, env.relatedQuests, env.isCompleted, env.isOnQuest, env.questName }
+        local done = true
+        env.logMention, env.startQuest, env.relatedQuests = function() end, function() end, function() return { 10 } end
+        env.isCompleted, env.isOnQuest, env.questName = function() return done end, function() return false end, function(q) return "Quest " .. q end
+        local e = { itemID = 7001, bag = 0, slot = 1, f = { name = "Old Note" } }
+        assert(ns.DoneQuest(e) == "Quest 10", tostring(ns.DoneQuest(e)))
+        done = false
+        assert(ns.DoneQuest(e) == nil)
+        env.logMention, env.startQuest, env.relatedQuests, env.isCompleted, env.isOnQuest, env.questName = table.unpack(old, 1, 6)
+    """)
     print("ok: checked quest protection")
 
     # a quest item you can surely throw away: a red X, and the very end of the bags (after the junk)
     ns.NOTES[victim] = lua.table(verdict="junk", note="Worthless: test")
     lua.execute("BAGS[0][2] = { itemID = 4775, count = 1 }; BAGS[0][3] = { itemID = 6948, count = 1 }")
     ns.MarkDirty()
-    assert ns.DiscardSet()[victim] and ns.PlaceOf(0, 1).discard, "marked"
+    assert ns.PlaceOf(0, 1).discard, "marked"
     assert not ns.PlaceOf(0, 2).discard
-    assert "Worthless" in ns.PlaceOf(0, 1).verdict.reason, "the tooltip's reason"
     ns.StartSort("bags")
     drive()
     assert [g.BAGS[0][i].itemID if g.BAGS[0][i] else None for i in range(1, 5)] == [6948, None, 4775, victim], \
@@ -4399,14 +4318,14 @@ def main():
         }
     """)
     ns.ScanAuctions()
-    assert g.REPLICATE_ASKED and ns.IsScanningAuctions()
-    assert ns.ScanProgress() is None, "waiting for the auction house"
+    assert g.REPLICATE_ASKED and ns.ScanRunning()
+    assert not ns.ScanProgress(), "waiting for the auction house"
     assert ns.ScanText() == "Scanning..." and ns.ScanStatus().startswith("Waiting for the auction house: 0 s"), ns.ScanStatus()
     for fr in g.EVENT_FRAMES.values():
         if fr.events["REPLICATE_ITEM_LIST_UPDATE"] and fr.scripts["OnEvent"] is not None:
             fr.scripts["OnEvent"](fr, "REPLICATE_ITEM_LIST_UPDATE")
             break
-    assert ns.ScanProgress() == 0 and ns.ScanText() == "Scanning..." and ns.ScanStatus().startswith("Scanning: 0%")
+    assert ns.ScanProgress()[0] == 0 and ns.ScanText() == "Scanning..." and ns.ScanStatus().startswith("Reading the auctions: 0%")
     # while a scan runs the item data the game sends does not redraw the bags; one redraw comes when it ends
     lua.execute("""
         BB_REDRAWS = 0
@@ -4418,18 +4337,18 @@ def main():
             fr.scripts["OnEvent"](fr, "GET_ITEM_INFO_RECEIVED", 6948)
     assert lua.eval("BB_REDRAWS") == 0, "item data during a scan does not redraw"
     steps = []
-    while ns.IsScanningAuctions():
+    while ns.ScanRunning():
         for fr in [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]:
             fr.scripts["OnUpdate"](fr, 0.1)
         steps.append(ns.ScanProgress())
-    assert steps[0] == 45 and steps[-1] is None, steps
-    assert not ns.IsScanningAuctions() and lua.eval("BB_NS.ScanRunning()") is False
+    assert steps[0] == (50, True) and steps[1] == (0, False) and steps[-1] is None, steps
+    assert not ns.ScanRunning() and lua.eval("BB_NS.ScanRunning()") is False
     assert lua.eval("BB_REDRAWS") >= 1, "the bags are redrawn when the scan ends"
     assert ns.AHPrice(9001) == 100, ns.AHPrice(9001)
     assert any("4 auctions, 1 items" in m for m in g.PRINTED.values()), list(g.PRINTED.values())[-2:]
     assert ns.ScanWait() > 0 and ns.ScanText() == "Server limit: 15 min", ns.ScanText()
     ns.ScanAuctions()
-    assert not ns.IsScanningAuctions(), "the server limit also applies to direct scan requests"
+    assert not ns.ScanRunning(), "the server limit also applies to direct scan requests"
     db.auctionAsked = None
     ns.ScanAuctions()
     for fr in g.EVENT_FRAMES.values():
@@ -4438,11 +4357,11 @@ def main():
             break
     for fr in [f for f in g.ALL_FRAMES.values() if f.scripts["OnUpdate"] is not None]:
         fr.scripts["OnUpdate"](fr, 0.1)
-    assert ns.ScanProgress() == 45
+    assert ns.ScanProgress()[0] == 50
     for fr in g.EVENT_FRAMES.values():
         if fr.events["AUCTION_HOUSE_CLOSED"] and fr.scripts["OnEvent"] is not None:
             fr.scripts["OnEvent"](fr, "AUCTION_HOUSE_CLOSED")
-    assert not ns.IsScanningAuctions(), "closing also stops the summarizing phase"
+    assert not ns.ScanRunning(), "closing stops the second read"
     # what a vendor sells is never worth more at the auction house (limited stock does not count)
     lua.execute("""
         GetMerchantNumItems = function() return 2 end
@@ -4739,8 +4658,6 @@ def main():
     """)
     ns.ShowPocketKind(None)
     lua.execute("CreateFrame = BB_CREATE")
-    opts = [(o.label, o.money) for o in ns.SellOptions().values()]
-    assert opts[0][0] == "After selling" and len(opts) == 5 and all(m <= opts[0][1] for _, m in opts), opts
     assert not [m for m in g.PRINTED.values() if "Bank Buddy" in m], list(g.PRINTED.values())[-2:]
     ns.Fire("placesChanged")
     lua.execute("BankFrame = nil")
@@ -4940,25 +4857,27 @@ def main():
     lua.execute("BagItemSearchBox, BB_SEARCH_POINT, BB_NS_HEADER, GameTooltip = nil, nil, nil, BB_TIP")
     # the bag window: its name where the game writes it, a gear for the settings, moved by its title
     ns.SetupBagWindow(combined)
-    # things saved under the first name alone move to the whole name
-    lua.execute("""NameUtil = { FormatUnitNameForDisplay = function() return "Tester Smith" end }""")
-    db.recipes = db.recipes or lua.table()
-    db.recipes["Tester-Realm"] = lua.table(x=1)
-    db.vendorApproved = lua.table_from({"Tester-Realm": lua.table_from({4775: True})})
-    db.cooperation = lua.table_from({"Tester-Realm": lua.table_from({"Bob": lua.table_from({"x": True})})})
-    ns.AdoptOldKey()
-    assert db.recipes["Tester Smith-Realm"].x == 1 and db.recipes["Tester-Realm"] is None
-    assert db.vendorApproved["Tester Smith-Realm"] is None and db.cooperation["Tester Smith-Realm"] is None, \
-        "first-name migration must not transfer approvals or cooperation permissions"
-    db.recipes["Tester Smith-Realm"] = None
-    db.vendorApproved, db.cooperation = None, None
-    lua.execute("NameUtil = nil")
     # quest items: ready to hand in, then in progress, then the rest
     real = ns.QuestInUse
     ns.QuestInUse = lambda bag, slot, itemID, name: {1: "progress", 2: "turnin"}.get(itemID, False)
     rows = lua.table_from([lua.table(e=lua.table(itemID=i, group="quest", place="stay", quality=1, count=1,
         f=lua.table(classID=12, subClassID=0, ilvl=1, name="q"))) for i in (3, 1, 2)])
-    ns.SortAsBags(rows, lambda row: row.e, lua.table())
+    rank = lua.eval("""function(fn)
+        local seen = {}
+        local function find(f, depth)
+            if seen[f] or depth < 0 then return end
+            seen[f] = true
+            for i = 1, 100 do
+                local name, value = debug.getupvalue(f, i)
+                if not name then return end
+                if name == "Rank" then return value end
+                local found = type(value) == "function" and find(value, depth - 1)
+                if found then return found end
+            end
+        end
+        return find(fn, 5)
+    end""")(ns.SortPlan)
+    rows = lua.table_from(sorted(rows.values(), key=lambda row: rank(row.e)))
     assert [r.e.itemID for r in rows.values()] == [2, 1, 3], [r.e.itemID for r in rows.values()]
     ns.QuestInUse = real
     # the reagent bag's slots in the combined bag: the frame is that much higher
@@ -6073,12 +5992,12 @@ def main():
         widget.scripts.OnLeave(widget)
         -- (owner, 2026-12-19: Questing packed, then only sorted for Dungeons & Raids away from the bank: the last one picked counts)
         ns.db.packedFor = { [char] = "quest" }
-        ns.db.packedBank = { [char] = { pick = "raid" } }
+        ns.db.packedLast = { [char] = "raid" }
         widget.scripts.OnEnter(widget)
         RunTimers(1)
         assert(not st.shown, "no jumping up after a loadout picked for a dungeon away from the bank")
         widget.scripts.OnLeave(widget)
-        ns.db.packedBank = nil
+        ns.db.packedLast = nil
         ns.db.packedFor = { [char] = "raid" }
         widget.scripts.OnMouseUp(widget, "LeftButton")
         assert(st.shown and tree.scripts.OnUpdate, "a click on the bar opens it")
@@ -9355,17 +9274,11 @@ def main():
         assert(page.kindRows[1].count.text == held .. " in 6", "Carry holds the default lists' filters: " .. tostring(page.kindRows[1].count.text))
         assert(page.kindRows[3].count.text == "empty", "Send starts empty")
         assert(page.kindRows[4].count.text ~= "empty", "Sell starts with its default rules: " .. page.kindRows[4].count.text)
-        local reAdd = page.reAdd
-        assert(not reAdd.shown, "(2026-12-18) the Re-add button is out of the launcher for now")
-        assert(reAdd.points[1][1] == "TOPLEFT" and reAdd.points[1][2] == page.kindRows[4]
-            and reAdd.points[1][3] == "BOTTOMLEFT", "built under the last row, not shown")
-        assert(reAdd.button.text == "Re-add default packages" and reAdd.button.scripts.OnClick)
         page.kindRows[3].scripts.OnClick(page.kindRows[3])
         assert(page.kind == "hoard" and page.tabs[3].checked and page.intro.shown, "a click on a row opens the kind")
-        assert(not page.kindRows[3].shown and not page.kindRows[1].shown and not reAdd.shown,
-            "an open kind: no launcher rows, no button")
+        assert(not page.kindRows[3].shown and not page.kindRows[1].shown, "an open kind: no launcher rows")
         Click(3)
-        assert(page.kind == nil and page.kindRows[3].shown and not reAdd.shown and not page.intro.shown, "and the launcher is back")
+        assert(page.kind == nil and page.kindRows[3].shown and not page.intro.shown, "and the launcher is back")
         assert(ns.pocketKind == nil, "another character's view marks nothing")
 
         -- Carry: the default lists, their categories as slots, the number in the picture's corner
@@ -9518,107 +9431,13 @@ def main():
         end
         assert(ns.PocketRows(7, 7) == 2 and ns.PocketRows(6, 7) == 1 and ns.PocketRows(7, 7, 1, true) == 1 and ns.PocketRows(0, 7, 2) == 2)
 
-        -- Re-add default packages: the button on the launcher, one by one, by category or all; never a change
-        local function Open() reAdd.button.scripts.OnClick(reAdd.button) return menu end
-        local originalDefaults = { table.unpack(ns.DEFAULT_PACKAGES) }
-        local removedDefaults = {}   -- (the menu tests below are about Supplies and Dungeon supplies; the others are tested apart)
-        for i = #ns.DEFAULT_PACKAGES, 1, -1 do
-            local id = ns.DEFAULT_PACKAGES[i].id
-            if id ~= "supplies" and id ~= "dungeon" then table.insert(removedDefaults, 1, table.remove(ns.DEFAULT_PACKAGES, i)) end
-        end
-        local m = Open()
-        assert(m.anchor == reAdd.button)
-        assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies",
-            "nothing missing: no button to add: " .. Texts(m))
-        assert(m.nodes[3].selected() and m.nodes[4].selected(), "ticked: there")
-        local lists = #ns.Pockets(alt)
-        m.nodes[3].set()
-        assert(#ns.Pockets(alt) == lists, "a ticked one does nothing")
-        local tip = {}
-        m.nodes[4].tip({ SetText = function(_, t) tip.title = t end, AddLine = function(_, t) tip.line = t end })
-        assert(tip.title == "Dungeon supplies" and tip.line == ns.DEFAULT_PACKAGES[2].about)
-        ns.DeletePocket(dungeon)
-        m = Open()
-        assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies|divider:|button:Re-add all",
-            "one is missing: Re-add all, and no by-category button while there is one category: " .. Texts(m))
-        assert(m.nodes[3].selected() and not m.nodes[4].selected(), "the missing one is not ticked")
-        local before = supplies.amounts["healing@mine"]
-        m.nodes[4].set()
-        local again
-        for _, p in ipairs(ns.Pockets(alt)) do if p.default == "dungeon" then again = p end end
-        assert(again and again ~= dungeon and again.amounts["healing@mine"] == 4 and again.live.raid and not again.live.quest,
-            "made again, as it was")
-        assert(said[#said] == 'added the Carry list "Dungeon supplies".', said[#said])
-        assert(supplies.amounts["healing@mine"] == before and supplies.amounts["food@mine"] == 1, "the other one is as it was")
-        m.nodes[4].set()
-        assert(#ns.Pockets(alt) == lists, "once: it is there now")
-        -- a renamed default keeps its stamp: it is there; so is a list of yours with the name
-        local function Default(id)
-            for _, p in ipairs(ns.Pockets(alt)) do if p.default == id then return p end end
-        end
-        supplies.name = "My food"
-        m = Open()
-        assert(m.nodes[3].selected() and m.nodes[4].selected(), "renamed, it is still the default: by its stamp")
-        ns.DeletePocket(again)
-        local named = ns.NewPocket("pouch", "dungeon SUPPLIES", alt)
-        m = Open()
-        assert(m.nodes[4].selected() and not Default("dungeon"), "a list of yours with the name is there already")
-        m.nodes[4].set()
-        assert(not Default("dungeon"), "no second one next to a list of yours")
-        ns.DeletePocket(named)
-        supplies.name = "Supplies"
-        -- all at once: only what is missing, what is there stays as it is
-        ns.PocketRemoveGroup(supplies, "drink@mine")
-        m = Open()
-        assert(Texts(m):sub(-17) == "button:Re-add all" and m.nodes[3].selected() and not m.nodes[4].selected(), Texts(m))
-        for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
-        assert(Default("supplies") == supplies and supplies.amounts["drink@mine"] == nil and Default("dungeon")
-            and said[#said] == "added 1 Carry list.", "the list that is there is not made again, nor mended")
-        ns.DeletePocket(Default("supplies"))
-        ns.DeletePocket(Default("dungeon"))
-        m = Open()
-        for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
-        assert(Default("supplies") and Default("supplies").amounts["drink@mine"] == 1 and Default("dungeon")
-            and said[#said] == "added 2 Carry lists.", said[#said])
-        -- by category, once there is more than one
-        table.insert(ns.DEFAULT_PACKAGES, { id = "tools", category = "Tools", name = "Test tools", live = { "craft" },
-            about = "Test.", contents = function() return {} end })
-        ns.DeletePocket(Default("supplies"))
-        ns.DeletePocket(Default("dungeon"))
-        m = Open()
-        assert(Texts(m) == "title:Default packages|title:Supplies|checkbox:Supplies|checkbox:Dungeon supplies|button:Re-add all Supplies"
-            .. "|title:Tools|checkbox:Test tools|button:Re-add all Tools|divider:|button:Re-add all", Texts(m))
-        for _, n in ipairs(m.nodes) do if n.text == "Re-add all Tools" then n.set() end end
-        assert(ns.HasDefaultPackage("tools", alt) and not ns.HasDefaultPackage("supplies", alt)
-            and not ns.HasDefaultPackage("dungeon", alt), "one category only")
-        assert(said[#said] == "added 1 Carry list.", said[#said])
-        m = Open()
-        for _, n in ipairs(m.nodes) do if n.text == "Re-add all Supplies" then n.set() end end
-        assert(ns.HasDefaultPackage("supplies", alt) and ns.HasDefaultPackage("dungeon", alt), "the Supplies category")
-        ns.DeletePocket(Default("tools"))
-        table.remove(ns.DEFAULT_PACKAGES)
-        assert(#ns.DEFAULT_PACKAGES == 2 and #ns.MissingDefaultPackages(alt) == 0)
-        -- a menu left open while the view changes adds nothing; and it adds to the view's character
-        ns.DeletePocket(Default("dungeon"))
-        m = Open()
-        page.pocketEpoch = page.pocketEpoch + 1
-        for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
-        for _, n in ipairs(m.nodes) do if n.kind == "checkbox" and not n.selected() then n.set() end end
-        assert(#ns.MissingDefaultPackages(alt) == 1 and said[#said] == "the view changed; nothing was added.", said[#said])
-        local mine = #ns.Pockets()
-        m = Open()
-        for _, n in ipairs(m.nodes) do if n.text == "Re-add all" then n.set() end end
-        assert(#ns.MissingDefaultPackages(alt) == 0 and #ns.Pockets() == mine, "for the view's character, not the active one")
-
-        for i = #ns.DEFAULT_PACKAGES, 1, -1 do table.remove(ns.DEFAULT_PACKAGES, i) end
-        for _, def in ipairs(originalDefaults) do table.insert(ns.DEFAULT_PACKAGES, def) end
         -- (the page's Settings row for the category order is tested with the Settings page)
         for i, p in ipairs(panels) do if p == page then table.remove(panels, i) break end end
         ns.db.chars[alt], ns.db.pockets[alt] = nil, nil
         CreateFrame, MenuUtil, ns.Print, ns.RefreshMarks, ns.RefreshBankBuddy, ns.pocketKind, GameTooltip, ns.db.showPocketItems =
             old.create, old.menu, old.print, old.marks, old.bank, old.kind, old.tip, old.items
     """)
-    print("ok: tabs are the kinds, the launcher, Re-add default packages, slots of a category")
+    print("ok: tabs are the kinds, the launcher, slots of a category")
 
     # (owner, 2026-12-19) the order of the lists and of what is on them is the order of the bags
     lua.execute("""
@@ -9632,8 +9451,7 @@ def main():
         local e = ns.PocketEntries(a)
         assert(e[1] == "i:2589" and e[2] == "g:cloth", "added order: " .. table.concat(e, ","))
         assert(ns.PocketPlace(a, "i:2589") == 1 and ns.PocketPlace(a, "g:cloth") == 2, "each entry has its place")
-        assert(ns.MovePocketEntry(a, "g:cloth", -1) and ns.PocketEntries(a)[1] == "g:cloth", "moved up")
-        assert(not ns.MovePocketEntry(a, "g:cloth", -1), "not past the top")
+        assert(ns.PocketReorder(a, "i:2589", "g:cloth") and ns.PocketEntries(a)[1] == "g:cloth", "moved up")
         assert(ns.PocketReorder(a, "g:cloth", "i:2589") and ns.PocketEntries(a)[2] == "g:cloth", "dropped on a row: takes its place")
         assert(not ns.PocketReorder(a, "g:cloth", "g:cloth"))
         ns.PocketRemoveGroup(a, "cloth")
@@ -10269,20 +10087,16 @@ def main():
         assert(c[3].y == c[1].y and c[3].x > c[1].x and c[5].x > c[3].x and c[5].y == c[1].y, "Crafting in the middle, Sending right, on the top row")
         assert(c[4].x == c[5].x and c[4].y == c[2].y, "Selling under Sending")
         assert(c[1].y >= 2 and c[1].y <= 12, "under the ribbon, with little air: " .. tostring(c[1].y))
-        assert(#plan.links == 2 and plan.links[1].from == "quest" and plan.links[1].to == "raid"
-            and plan.links[2].from == "mail" and plan.links[2].to == "sell", "an arrow down from Questing and from Sending")
-        assert(plan.links[1].y < plan.links[1].y2 and plan.links[1].y2 <= c[2].y + 10, "the arrow runs from a node to the next")
-        assert(plan.caption and plan.caption.x > c[3].x, "At the bank over the right column")
         assert(c[4].y + c[4].height <= 300 - 12 and c[5].x + c[5].width <= 300 - 12, "all of it inside the panel")
-        assert(plan.link >= 18 and plan.link <= 26, "the arrow's room stays between its bounds")
+        assert(plan.gap >= 18 and plan.gap <= 26, "the room between the rows stays between its bounds")
         plan = BB_NS.PackRows(300, 600, keys)
-        assert(plan.link == 26, "a tall panel: the arrow's room at its largest")
+        assert(plan.gap == 26, "a tall panel: at its largest")
         plan = BB_NS.PackRows(300, 140, keys)
-        assert(plan.link == 18, "a short panel: at its least")
-        local okCounts, counts = pcall(BB_NS.PackMoveCounts)
-        assert(okCounts and (counts == nil or counts.away == true), "away from the bank the counts come from the remembered bank or not at all")
+        assert(plan.gap == 18, "a short panel: at its least")
+        local okCounts, count, _, away = pcall(BB_NS.PackMoveCount, "quest")
+        assert(okCounts and (count == nil or away == true), "away from the bank the counts come from the remembered bank or not at all")
         plan = BB_NS.PackRows(300, 300, { "quest", "raid", "craft" })
-        assert(#plan.cells == 3 and #plan.links == 1 and plan.caption == nil, "no runs: no bank column, no caption")
+        assert(#plan.cells == 3, "no runs: no bank column")
 
         -- the boxes: the picker's has the border only; the middle's shadows hang from its top edge
         local function up(fn, wanted)
@@ -10409,6 +10223,13 @@ def main():
         local needs, opened = nil, nil
         BB_NS.PackNeedsList = function(key) return needs and needs[key] or nil end
         BB_NS.ShowPocketKind = function(kind) opened = kind end
+        local function Selling()
+            for i = 1, 20 do
+                local name, value = debug.getupvalue(BB_NS.SetBankSelling, i)
+                if name == "selling" then return value end
+            end
+            error("no selling")
+        end
         local function Press(key)
             calls, said = {}, {}
             BB_NS.PackFor(key)
@@ -10416,9 +10237,9 @@ def main():
         end
         BB_NS.BankOpen = function() return true end
         assert(Press("raid") == "mode:raid,pack:pack", "at the bank a loadout is picked and packs at once")
-        assert(Press("sell") == "pack:sell" and BB_NS.BankSelling() == "sell", "Selling takes its items out at once")
-        assert(Press("mail") == "pack:mail" and BB_NS.BankSelling() == "mail", "and so does Sending")
-        assert(Press("quest") == "mode:quest,pack:pack" and BB_NS.BankSelling() == false, "a loadout ends the run in use")
+        assert(Press("sell") == "pack:sell" and Selling() == "sell", "Selling takes its items out at once")
+        assert(Press("mail") == "pack:mail" and Selling() == "mail", "and so does Sending")
+        assert(Press("quest") == "mode:quest,pack:pack" and Selling() == false, "a loadout ends the run in use")
         BB_NS.BankOpen = function() return false end
         assert(Press("craft") == "mode:craft,sort:bags", "away from the bank a loadout sorts your bags")
         assert(Press("sell") == "" and #said == 1 and said[1]:find("open the bank first", 1, true), "a run needs the bank")
@@ -10428,7 +10249,7 @@ def main():
         opened = nil
         assert(Press("mail") == "" and opened == "hoard", "Sending with no Send list opens the Send tab, no pack")
         opened = nil
-        assert(Press("craft") == "" and opened == "pouch" and BB_NS.BankSelling() == false,
+        assert(Press("craft") == "" and opened == "pouch" and Selling() == false,
             "a loadout with no Carry list lit opens the Carry tab: no pack, no loadout change")
         opened = nil
         assert(Press("sell") == "pack:sell" and opened == nil, "Selling works from the prices: it never opens a tab")
@@ -11253,6 +11074,51 @@ def main():
         C_Timer.After = oldAfter
     """)
     print("ok: bank refresh coalescing")
+
+    # (2026-12-20) speed: the game's storm of lock and bag events while items move does not decide everything again each time
+    lua.execute("""
+        local ns = BB_NS
+        local oldAfter, oldTime, oldDecide, oldBusy = C_Timer.After, GetTime, ns.Decide, ns.InventoryBusy
+        local jobs, runs, now, decided, busy = {}, 0, 1000, 0, false
+        C_Timer.After = function(_, fn) table.insert(jobs, fn) end
+        local soon = ns.Once(function() runs = runs + 1 end)
+        for i = 1, 50 do soon() end
+        assert(#jobs == 1 and runs == 0)
+        jobs[1]()
+        assert(runs == 1)
+        soon()
+        assert(#jobs == 2, "asked for again after it ran")
+        GetTime = function() return now end
+        ns.InventoryBusy = function() return busy end
+        ns.Decide = function(...) decided = decided + 1 return oldDecide(...) end
+        local function Locked()
+            for _, f in ipairs(ALL_FRAMES) do
+                if f.events.ITEM_LOCK_CHANGED and f.events.TRADE_SKILL_SHOW and f.scripts.OnEvent then
+                    f.scripts.OnEvent(f, "ITEM_LOCK_CHANGED", 0, 1)
+                end
+            end
+        end
+        ns.MarkDirty()
+        ns.ShownPlace(0, 1)
+        assert(decided == 1)
+        for i = 1, 24 do Locked() ns.ShownPlace(0, 1) end
+        assert(decided == 1, "one frame: decided once")
+        now = now + 0.02
+        ns.ShownPlace(0, 1)
+        assert(decided == 2, "the next frame sees the change")
+        busy = true
+        for i = 1, 10 do now = now + 0.02 Locked() ns.ShownPlace(0, 1) end
+        assert(decided == 2, "while items move: four times a second at most")
+        now = now + 0.1
+        ns.ShownPlace(0, 1)
+        assert(decided == 3)
+        Locked()
+        ns.PlaceOf(0, 1)
+        assert(decided == 4, "what acts on a decision always gets it fresh")
+        C_Timer.After, GetTime, ns.Decide, ns.InventoryBusy = oldAfter, oldTime, oldDecide, oldBusy
+        ns.MarkDirty()
+    """)
+    print("ok: event storms decide once")
 
     # Loot swaps are explicit, sequential, and wait for both server outcomes.
     lua.execute("""

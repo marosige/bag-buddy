@@ -154,7 +154,7 @@ local function Header(parent)
     local h = CreateFrame("Button", nil, parent)
     h.height = HEAD
     h:SetHeight(h.height)
-    local trim, dark, body = ns.FLAG_TRIM, ns.FLAG_TRIM_DARK, ns.FLAG_BODY
+    local trim = ns.FLAG_TRIM
     -- (the card has no plate or edge of its own now: the head line carries the look)
     h.card = h:CreateTexture(nil, "BACKGROUND")
     h.card:SetPoint("TOPLEFT", 0, 0)
@@ -1475,14 +1475,7 @@ function ns.NewPocketFor(kind, anchor, after, key, valid)
     ns.AskPocketName(kind, function(name)
         if valid and not valid() then ns.Print("the item view changed; no list was created.") return end
         local p = ns.NewPocket(kind, name, key)
-        local deferred = after and after(p)
-        if false then
-            C_Timer.After(0, function()
-                if (not valid or valid()) and ns.PocketExists(p, key or ns.CharKey()) then
-                    ns.PickRecipients(anchor, p, valid)
-                end
-            end)
-        end
+        if after then after(p) end
     end)
 end
 
@@ -1552,6 +1545,7 @@ local function Contents(p)
         if kind == "i" then
             local itemID = tonumber(value)
             local name, link, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+            if not name then ns.AwaitItem(itemID) end
             table.insert(out, { itemID = itemID, key = key, label = name or ("item " .. itemID), link = link, quality = quality,
                 amount = ns.PocketAmountOf(p, key), icon = icon or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)) })
         else
@@ -1655,10 +1649,6 @@ local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags
 -- below the block (its height, the air under the flag, a title "Your lists"))
 ns.PACK_BLOCK = 172
 local PACK_GAP = 4 + 22 + ns.PACK_BLOCK + 14   -- (owner, 2026-12-20: the lists under the block, a little air more than before)
--- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
--- is decided with the lists' creation task, board) the button and its menu stay built, never shown
-local READD_VISIBLE = false
-
 -- The launcher (owner, 0.1.252: when no kind is open; 0.1.408: no Home tab and no title of its own):
 -- each kind with a line and how much it holds (a click opens it). (0.1.266: no settings here, the eyes
 -- do it) (owner, 0.1.280: with the tabs on the window's edge each row sits level with its tab, no icon
@@ -1750,100 +1740,12 @@ local function Beside(window, row, tab, width)
     row:Show()
 end
 
--- "Re-add default packages" (owner, 0.1.408): the default Carry lists, one by one, by category or all
--- at once. Only what is missing is made; a list that is there is never changed or removed.
-local function ReAddMenu(anchor, window)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then
-        ns.Print("the menu is unavailable; nothing was added.")
-        return
-    end
-    local key, active, epoch = window.characterKey or ns.CharKey(), ns.CharKey(), window.pocketEpoch
-    local function Current()
-        return window:IsVisible() and window.pocketEpoch == epoch and ns.CharKey() == active
-            and (window.characterKey or active) == key
-    end
-    local function Add(def)
-        if not Current() then ns.Print("the view changed; nothing was added.") return end
-        local made = ns.AddDefaultPackage(def.id, key)
-        if made then ns.Print("added the Carry list \"" .. made.name .. "\".") end
-    end
-    local function AddAll(category)
-        if not Current() then ns.Print("the view changed; nothing was added.") return end
-        local count = ns.AddDefaultPackages(key, category)
-        if count > 0 then ns.Print("added " .. count .. (count == 1 and " Carry list." or " Carry lists.")) end
-    end
-    MenuUtil.CreateContextMenu(anchor, function(_, root)
-        root:CreateTitle("Default packages")
-        local categories, order = {}, {}
-        for _, def in ipairs(ns.DEFAULT_PACKAGES) do
-            if not categories[def.category] then
-                categories[def.category] = {}
-                table.insert(order, def.category)
-            end
-            table.insert(categories[def.category], def)
-        end
-        local anyMissing = false
-        for _, category in ipairs(order) do
-            root:CreateTitle(category)
-            local missing = false
-            for _, def in ipairs(categories[category]) do
-                local pack = def
-                if not ns.HasDefaultPackage(pack.id, key) then missing = true end
-                -- ticked = it is there: clicking it changes nothing, an unticked one is made
-                local b = root:CreateCheckbox(pack.name, function() return ns.HasDefaultPackage(pack.id, key) end,
-                    function() if not ns.HasDefaultPackage(pack.id, key) then Add(pack) end end)
-                if b and b.SetTooltip then
-                    b:SetTooltip(function(tip)
-                        tip:SetText(pack.name)
-                        tip:AddLine(pack.about, 1, 1, 1, true)
-                    end)
-                end
-            end
-            anyMissing = anyMissing or missing
-            if missing and #order > 1 then
-                local name = category
-                root:CreateButton("Re-add all " .. name, function() AddAll(name) end)
-            end
-        end
-        if anyMissing then
-            root:CreateDivider()
-            root:CreateButton("Re-add all", function() AddAll(nil) end)
-        end
-    end)
-end
-
--- the button, beside the tabs under the last kind's row (else the last frame of the list)
-local function ReAdd(window, below, frames)
-    local holder = window.reAdd
-    if not holder then
-        holder = CreateFrame("Frame", nil, window.tabsOn and window or window.content)
-        holder.height = 34
-        holder:SetHeight(holder.height)
-        if window.tabsOn then holder:SetFrameLevel(window:GetFrameLevel() + 20) end
-        holder.button = ns.UI.Button(holder, "Re-add default packages", 180, 22)
-        holder.button:SetPoint("LEFT", 10, 0)
-        holder.button:SetScript("OnClick", function(self) ReAddMenu(self, window) end)
-        ns.UI.Tooltip(holder.button, { "Re-add default packages",
-            "Brings back a default list you deleted, one by one or all at once. A list that is there is not changed." })
-        window.reAdd = holder
-    end
-    if below then
-        holder:ClearAllPoints()
-        holder:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -6)
-        holder:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 0, -6)
-        holder:SetShown(READD_VISIBLE)
-    else
-        table.insert(frames, holder)
-    end
-end
-
 local function Launcher(window)
     window.intro:Hide()
     window.intro.eye:Hide()
     local frames = {}
     window.kindRows = window.kindRows or {}
     local width = ListWidth(window)
-    local last
     for i, entry in ipairs(ns.POCKET_KINDS) do
         local row = window.kindRows[i] or KindRow(window, entry)
         window.kindRows[i] = row
@@ -1857,7 +1759,6 @@ local function Launcher(window)
         local tab = window.tabsOn and window.tabs[i]
         if tab then
             Beside(window, row, tab, width)
-            last = row
         else
             row.about:SetWidth(width - 52)
             row.height = math.max(44, 10 + (tonumber((row.name:GetStringHeight())) or 14) + 3
@@ -1881,7 +1782,6 @@ local function Launcher(window)
     window.gap:Hide()
     if window.sendBar then window.sendBar:Hide() end
     if window.newBar then window.newBar:Hide() end
-    ReAdd(window, last, frames)
     ns.UI.Stack(window.content, frames)
     if window.onRows then window.onRows() end
 end

@@ -271,9 +271,8 @@ end
 -- The picker (owner, 0.1.245: a nicer look; 0.1.259: bottom right, under the pockets; 0.1.261: like the
 -- stance bar; 0.1.421: "an unnecessary double click"): the loadouts and the runs as five options, each the
 -- stance bar's picture with its name beside it, and a click on one is the pack itself (ns.PackFor; away
--- from the bank a loadout sorts your bags). What is marked is not what was picked but what your bags were
--- last packed for, while that still holds (ns.PackedNow): none after something was moved by hand between
--- your bags and the bank. There is no Pack Bags button any more.
+-- from the bank a loadout sorts your bags). What is marked is what your bags were last packed for
+-- (ns.PackedLast). There is no Pack Bags button any more.
 ---------------------------------------------------------------------------
 
 local SELL = { key = "sell", label = "Selling", icon = "Interface\\Icons\\INV_Misc_Coin_01", color = { 1, 0.82, 0.2 } }
@@ -289,14 +288,12 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
 local TITLE_H = 2                     -- (the air above the options: the pack flag is a row of the panel, above the box)
-local CAPTION_H = 0                    -- ("At the bank" over the right column was taken off, owner 2026-12-18: the tooltips say it)
 local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
 local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
 local NAME_GAP, LABEL_H = 6, 16        -- (air between frame and name; the name: one line)
 -- (owner, 2026-12-18: "Dungeons & Raids does not fit") the words under a node, where the full name is too long
 local SHORT_NAME = { raid = "Dungeons" }
-local LINK_MIN, LINK_MAX = 18, 26      -- (the line between two nodes of a column)
-local BANNER_H = 42   -- (the ribbon; owner, 2026-12-18: bigger, the title alone in it)
+local GAP_MIN, GAP_MAX = 18, 26        -- (the air between the two rows)
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 -- the talent window's own node art (Blizzard_TalentButtonArt: the Square set): the frame by state and the shadow (owner:
@@ -493,16 +490,6 @@ local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending 
 local MAX_STEPS = 4
 local STEP_ROW, STEP_ICON_SIZE = 24, 16
 
--- a colour that grows towards the top, as the kinds' banners (PocketTab's Card): clear at the foot, `top` at the head
-local function FadeUp(tex, r, g, b, top)
-    if tex.SetGradient and CreateColor then
-        tex:SetColorTexture(1, 1, 1, 1)
-        tex:SetGradient("VERTICAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, top))
-    else
-        tex:SetColorTexture(r, g, b, top / 2)
-    end
-end
-
 -- (owner, 2026-12-18: no bar, the n/total on the first step is enough; "the status filled the whole tall box: the title on
 -- top, under it what it is, then the full-width list") the title as the box's own, a thin gold line under it, the words
 -- under that, then the steps one under another across the box, each done (green check, grey), in progress (arrow, yellow)
@@ -595,11 +582,7 @@ local function ShowOptions(on)
         row.about:SetText(ns.PackAbout(atBank))
     end
     if on then SetPackLook(ns.BankOpen()) end
-    for _, k in ipairs({ "caption" }) do
-        if packArea[k] then packArea[k]:Hide() end
-    end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
-    for _, link in ipairs(packArea.links or {}) do link.line:SetShown(false) end
 end
 
 -- called on every refresh and every tenth of a second while the picker shows
@@ -646,9 +629,7 @@ local function UpdateStatus(elapsed)
     status:Hide()
     ShowOptions(true)
 end
-ns.UpdatePackStatus = UpdateStatus
 
-local PaintLinks   -- (below, where the arrows are laid out)
 function ns.RefreshBankBuddyTop()
     if not frame then return end
     -- (owner, 0.1.370) away from the bank only your bags can be sorted: the runs take items out of the bank
@@ -661,50 +642,29 @@ function ns.RefreshBankBuddyTop()
         b:SetEnabled(usable and not busy)
         b:Look(b.key == packed, usable, busy)
     end
-    PaintLinks()
     UpdateStatus(0)
 end
 
 -- the mini talent tree (owner, 2026-12-18: "top left Questing, an arrow down to raiding; in the middle Crafting, nothing
--- under it; the right column Sending, an arrow down to Selling"): where each option stands, { column, row }, and the
--- arrows between two of them
+-- under it; the right column Sending, an arrow down to Selling"; the arrows went): where each option stands, { column, row }
 local PACK_GRID = { quest = { 1, 1 }, raid = { 1, 2 }, craft = { 2, 1 }, mail = { 3, 1 }, sell = { 3, 2 } }
-local PACK_LINKS = { { "quest", "raid" }, { "mail", "sell" } }
 
 -- pure: the nodes in a panel w x h for the options `keys` (in PACK_GRID's places): three columns, two rows, the
 -- picture of each at the top of its cell (the node frame reaching FRAME_PAD round it) with its name under it; the
--- right column's caption "At the bank" over it; the arrow's room between the rows is what the height leaves, LINK_MIN
--- to LINK_MAX; the block in the middle of what is left under the banner.
--- cells[i] = { x, y, width, height } with y from the panel's top; also links = { { x, y, y2, from, to } } (the
--- line's x, its top and bottom), caption = { x, y } (nil when the bank's column is not there),
--- height.
+-- air between the rows is what the height leaves, GAP_MIN to GAP_MAX.
+-- cells[i] = { x, y, width, height } with y from the panel's top; also height, gap
 function ns.PackRows(w, h, keys)
     local inner = math.max(60, w - 2 * BOX_PAD)
     local cw = math.floor(inner / 3)
     local nodeH = FRAME_PAD * 2 + ICON + NAME_GAP + LABEL_H
-    local avail = h - TITLE_H - BOX_PAD - CAPTION_H
-    local link = math.max(LINK_MIN, math.min(LINK_MAX, avail - 2 * nodeH))
-    local block = 2 * nodeH + link
-    local top = TITLE_H + CAPTION_H + 0   -- (owner, 2026-12-18: the pictures as high as they go; the air is left under them, over the foot line)
-    local cells, at, caption = {}, {}, nil
+    local gap = math.max(GAP_MIN, math.min(GAP_MAX, h - TITLE_H - BOX_PAD - 2 * nodeH))
+    -- (owner, 2026-12-18: the pictures as high as they go; the air is left under them, over the foot line)
+    local cells = {}
     for i, key in ipairs(keys) do
         local g = PACK_GRID[key] or { 1, 1 }
-        cells[i] = { x = BOX_PAD + (g[1] - 1) * cw, y = top + (g[2] - 1) * (nodeH + link), width = cw, height = nodeH }
-        at[key] = cells[i]
-        if key == "mail" or key == "sell" then
-            caption = { x = BOX_PAD + 2 * cw + math.floor(cw / 2), y = top - CAPTION_H }
-        end
+        cells[i] = { x = BOX_PAD + (g[1] - 1) * cw, y = TITLE_H + (g[2] - 1) * (nodeH + gap), width = cw, height = nodeH }
     end
-    local links = {}
-    for _, l in ipairs(PACK_LINKS) do
-        local from, to = at[l[1]], at[l[2]]
-        if from and to then
-            -- from under the upper node's name to the lower node's frame
-            table.insert(links, { x = from.x + math.floor(from.width / 2), y = from.y + from.height - 4,
-                y2 = to.y + 2, from = l[1], to = l[2] })
-        end
-    end
-    return { cells = cells, links = links, caption = caption, height = block, link = link }
+    return { cells = cells, height = 2 * nodeH + gap, gap = gap }
 end
 
 local function LayoutPack()
@@ -720,73 +680,10 @@ local function LayoutPack()
         b:SetSize(cell.width, cell.height)
         b:Size()
     end
-    -- the lines between the nodes of a column, on a frame above the nodes' cells
-    for i, link in ipairs(packArea.links) do
-        local l = plan.links[i]
-        link.plan = l
-        if l then
-            link.line:ClearAllPoints()
-            link.line:SetPoint("TOP", packArea.arrows, "TOPLEFT", l.x, -l.y)
-            link.line:SetSize(2, math.max(2, l.y2 - l.y))
-        end
-    end
-    local caption = packArea.caption
-    packArea.captionWanted = plan.caption ~= nil
-    if caption and plan.caption then
-        caption:ClearAllPoints()
-        caption:SetPoint("CENTER", packArea, "TOPLEFT", plan.caption.x, -(plan.caption.y + CAPTION_H / 2))
-    end
     if packArea.optionsShown ~= false then ShowOptions(true) end
 end
 
--- (owner, 2026-12-18: "the arrow does not fit, a plain line only") a plain line between two nodes of a column: yellow when
--- either end is the chosen one, grey else
-PaintLinks = function()
-    local packed = ns.PackedLast and ns.PackedLast()
-    for _, link in ipairs(packArea.links or {}) do
-        local l = link.plan
-        local lit = l and (l.from == packed or l.to == packed)
-        local c = lit and { 1, 0.82, 0.2, 0.95 } or { 0.5, 0.5, 0.53, 0.9 }
-        link.line:SetColorTexture(c[1], c[2], c[3], c[4])
-        link.line:SetShown(false)   -- (owner, 2026-12-18: no lines between the nodes, only the pictures)
-    end
-end
-
--- a one pixel line that is `a` strong at its top and `b` at its foot (a plain line where the client has no gradient)
-local function FadeSide(tex, c, top, bottom)
-    if tex.SetGradient and CreateColor then
-        tex:SetColorTexture(1, 1, 1, 1)
-        tex:SetGradient("VERTICAL", CreateColor(c[1], c[2], c[3], bottom), CreateColor(c[1], c[2], c[3], top))
-    else
-        tex:SetColorTexture(c[1], c[2], c[3], (top + bottom) / 2)
-    end
-end
-
--- the panel (owner, 2026-12-18: "the flag of the kinds turned a quarter, fading downwards; a frame along its top and
--- sides, running together with the tab's own rim as the kinds' flags do; the whole lower part has a frame too"): dark,
--- a muted violet (owner: not neon, as the kinds' soft tones) fading
--- from its top down to nothing, the words in the middle of it. The frame lines that meet the tab are laid by
--- `AttachPackFrame` once the tab exists.
-local function Box()
-    -- (owner, 2026-12-18: the pack flag is a launcher row of the pockets' panel, PocketTab.lua, beside the Packing tab; under it
-    -- the options lie on the window's own black marble: nothing of ours behind them)
-    packArea.banner = {}
-    packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    packArea.caption:SetText("")
-    packArea.caption:Hide()
-    -- the lines between the nodes of a column, on a frame of their own above the cells
-    packArea.arrows = CreateFrame("Frame", nil, packArea)
-    packArea.arrows:SetAllPoints(packArea)
-    packArea.arrows:SetFrameLevel(packArea:GetFrameLevel() + 1)
-    packArea.links = {}
-    for i = 1, #PACK_LINKS do
-        packArea.links[i] = { line = packArea.arrows:CreateTexture(nil, "ARTWORK") }
-        packArea.links[i].line:SetColorTexture(0.5, 0.5, 0.53, 0.9)
-    end
-end
-
 local function Picker()
-    Box()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Option(l) end
     table.insert(loadouts, Option(SELL))
     table.insert(loadouts, Option(MAIL))
@@ -795,24 +692,23 @@ local function Picker()
     status = BuildStatus()
     -- (owner, 2026-12-18) the slot moves each pack needs, on the nodes: planned again a second after the bags, the bank or
     -- the places changed, never while something runs, and only at the bank
-    local dirty, last = true, 0
+    local dirty, last, nextOne = true, 0, nil
     local function Dirty() dirty = true end
     for _, event in ipairs({ "placesChanged", "inventoryAction", "rulesChanged" }) do ns.On(event, Dirty) end
     packArea:HookScript("OnShow", Dirty)
     packArea:SetScript("OnUpdate", function(_, elapsed)
         UpdateStatus(elapsed)
-        if dirty and GetTime() - last > 1 and packArea:IsShown() then
-            dirty, last = false, GetTime()
-            -- (owner, 2026-12-18: the numbers flickered and changed during a run) nothing is counted, nor cleared, while something runs
-            if ns.InventoryBusy and ns.InventoryBusy() then
-                dirty = true
-            else
-                local counts = ns.PackMoveCounts and ns.PackMoveCounts()
-                if counts then
-                    for _, b in ipairs(loadouts) do b:SetCount(counts[b.key], counts.away, counts.split and counts.split[b.key]) end
-                end
-            end
+        -- (owner, 2026-12-18: the numbers flickered and changed during a run) nothing is counted, nor cleared, while something runs
+        if not (dirty or nextOne) or ns.InventoryBusy() or not packArea:IsShown() then return end
+        if dirty then
+            if GetTime() - last <= 1 then return end
+            dirty, last, nextOne = false, GetTime(), 1
         end
+        -- (one option a frame: each number is a whole plan)
+        local b = loadouts[nextOne]
+        nextOne = loadouts[nextOne + 1] and nextOne + 1 or nil
+        local n, split, away = ns.PackMoveCount(b.key)
+        if n then b:SetCount(n, away, split) end
     end)
     frame.LayoutPack = LayoutPack
     packArea:SetScript("OnSizeChanged", LayoutPack)
@@ -1362,12 +1258,13 @@ local function Create()
         "INVENTORY_SEARCH_UPDATE", "BAG_CONTAINER_UPDATE", "PLAYERBANKSLOTS_CHANGED", "PLAYER_MONEY" }) do
         pcall(f.RegisterEvent, f, event)
     end
+    local UpdateSoon = ns.Once(function() if f:IsVisible() then Update() end end)
     f:SetScript("OnEvent", function(_, event)
         if active and (event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE" or event == "PLAYERBANKSLOTS_CHANGED") then
             ChangeLiveContext()
         end
         if event == "ITEM_LOCK_CHANGED" or event == "BAG_UPDATE_COOLDOWN" or event == "INVENTORY_SEARCH_UPDATE" then
-            Update()
+            UpdateSoon()
         elseif event == "PLAYER_MONEY" then
             f.sell:Update()
         else

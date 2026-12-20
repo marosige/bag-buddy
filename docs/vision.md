@@ -76,9 +76,8 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   Questing and Dungeons & Raids: 1 food, 1 drink for a class that uses mana, 2 bandages, 2 healing
   potions, 2 mana, rage or energy potions) and *Dungeon supplies* (lit for Dungeons & Raids: 4 healing
   and 4 power potions), so Questing carries 2 healing and Dungeons & Raids 4. They are made once; a list
-  the player deletes does not return by itself, and nothing the player made is touched. *Re-add default
-  packages* (under the kinds, with no tab open) offers them one by one, by category or all at once, and
-  never deletes or overwrites. Not made yet, waiting for the owner: the Camp package, the profession and
+  the player deletes does not return by itself, and nothing the player made is touched. Settings > Other >
+  Lists > *Reset to defaults* makes all the default lists again. Not made yet, waiting for the owner: the Camp package, the profession and
   gathering packages, quantities for a single item, and the free bag space.
 - Loadouts (Questing, Dungeons & Raids, Crafting): Questing and Dungeons & Raids have a free-space
   target, a percentage of ordinary bag slots (20 % and 10 %, no setting in 0.1.408), for Pack Bags;
@@ -177,8 +176,8 @@ button under it, "an unnecessary double click"): the loadouts (Questing, Dungeon
 Crafting) and the runs (Selling, Sending) as five options, each its picture with its name beside it,
 in two columns in the middle of the box, no button, no shadow behind it. A click on an option is the
 pack itself, on the conditions the button had; while a pack or a sort runs they do nothing. The
-marked one is what your bags were last packed for, and only while that holds: it goes when something
-is taken out of the bank or put into it by hand, not when you loot, use or sell. Another character's
+marked one is what your bags were last packed for, whatever moved since: yellow when all is in order, green
+with the number of items out of place. Another character's
 saved view is the bank's part and their lists. The character chooser shows class icon, class-coloured name and level,
 with an arrow only for other characters. Choosing an alt closes the live bank first and opens their
 saved view. Gear filters and dungeon preparation are available in both views; list editing uses the
@@ -189,7 +188,7 @@ On the right of Bank Buddy, a list's **kind** says what happens to its contents.
 switch between kinds; each has its own icon, colour and short description. The tabs run Carry, Bank,
 Keep, Send, Sell from the top (owner, 0.1.408); there is no Home tab and no Packing tab. With no tab
 open a launcher shows the kinds as ribbons level with their tabs, each with its line and how much it
-holds, and the *Re-add default packages* button; the open tab clicked again closes it.
+holds; the open tab clicked again closes it.
 
 | Kind | Does | Colour |
 |---|---|---|
@@ -309,9 +308,10 @@ The companion says what matters on the window itself (owner, 0.1.365): under the
 state, then "Show auction estimates on items" with a grey line, then "Minimum extra auction profit"
 with its whole choice ("0.05% of your money"), what it means (net of the 5% cut, at least 1 silver,
 an auction must also pay 20% more than a vendor) and what it is with your money now.
-Closing either window stops it. Incomplete or changed results, an unidentified market or a market
-change cancel the scan without replacing saved prices. Work is divided into small updates, and the
-results are checked again before an atomic save. Listings outside the selected price cluster and
+Scan fast, process afterwards (owner, 2026-12-20: "you have to stand there for it"): the auctions are read
+twice in a row, then the window and a chat line say you can leave, and the prices are worked out in the
+background. Closing either window before that stops it. Incomplete or changed results, an unidentified
+market or a market change cancel the scan without replacing saved prices. The save is atomic. Listings outside the selected price cluster and
 discarded days do not count towards the minimum sample; older scans without verified filtered counts
 contribute at most one listing per day. Prices are scoped to faction, ruleset and day; no automatic
 auction action.

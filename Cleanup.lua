@@ -267,6 +267,7 @@ end
 ---------------------------------------------------------------------------
 
 local logSnapshot, logTime = nil, -10
+local inUse = {}   -- [item and what the game says of it] = ns.QuestInUse's answer
 
 local function LogSnapshot()
     if logSnapshot and GetTime() - logTime < 1 then return logSnapshot end
@@ -331,6 +332,7 @@ end
 
 function ns.ForgetQuestLog()
     logSnapshot, logTime = nil, -10
+    wipe(inUse)
 end
 
 -- (owner, 2026-12-18: "packing stopped: your quest log changed", with the quest log untouched, at the bank) an
@@ -431,15 +433,6 @@ function ns.QuestLogView()
     return out
 end
 
--- the finished quests in your log, as one string: it changes when a mark must (Rules.lua)
-function ns.ReadyQuests()
-    local ids = {}
-    for _, quest in ipairs(LogSnapshot()) do
-        if Ready(quest.id) then table.insert(ids, quest.id) end
-    end
-    return table.concat(ids, " ")
-end
-
 -- does a quest in your log use this item right now? (the game's mark, the log's text, Questie)
 -- "turnin" when such quests only wait to be handed in, "progress" when one is still being done
 local function ReadQuestInUse(bag, slot, itemID, name)
@@ -478,8 +471,12 @@ function ns.CheckedQuestInUse(bag, slot, itemID, name)
     return ReadQuestInUse(bag, slot, itemID, name)
 end
 
+-- the same, kept until your quest log changes (asked several times for each quest item at every decision)
 function ns.QuestInUse(bag, slot, itemID, name)
-    return ReadQuestInUse(bag, slot, itemID, name) or false
+    local q = bag and slot and C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot) or {}
+    local key = itemID .. ":" .. (q.questID or 0) .. (q.isActive and "!" or "") .. (name or "")
+    if inUse[key] == nil then inUse[key] = ReadQuestInUse(bag, slot, itemID, name) or false end
+    return inUse[key]
 end
 
 function ns.JudgeItem(it, env)
@@ -533,6 +530,18 @@ function ns.JudgeItem(it, env)
     return nil, "it is not a quest item and no quest is known for it"
 end
 
+-- the quest database's verdict on a decided quest item; false when it keeps it, nil when it could not be asked
+local function StateVerdict(e, name)
+    local ok, verdict = pcall(function()
+        local q = e.bag and e.slot and C_Container.GetContainerItemQuestInfo
+            and C_Container.GetContainerItemQuestInfo(e.bag, e.slot) or {}
+        return (ns.JudgeItem({ name = name, itemID = e.itemID, isQuest = true, startsQuest = e.f and e.f.startsQuest,
+            questID = q.questID, isActive = q.isActive }))
+    end)
+    if not ok then return nil end
+    return verdict or false
+end
+
 -- (owner, 2026-12-20) where the quest of a decided quest item stands (Filters.lua): "active" (a quest in your log
 -- uses it), "old" (every quest known for it is done, or it is known to be left over), "inactive" (its quest is not
 -- in your log, or not known); nil while Questie's quests are still being matched
@@ -542,14 +551,15 @@ function ns.QuestState(e)
     local note = ns.NOTES and ns.NOTES[e.itemID]
     if note and note.verdict == "junk" then return "old" end
     if Indexing() then return nil end
-    local ok, verdict = pcall(function()
-        local q = e.bag and e.slot and C_Container.GetContainerItemQuestInfo
-            and C_Container.GetContainerItemQuestInfo(e.bag, e.slot) or {}
-        return (ns.JudgeItem({ name = name, itemID = e.itemID, isQuest = true, startsQuest = e.f and e.f.startsQuest,
-            questID = q.questID, isActive = q.isActive }))
-    end)
-    if not ok then return nil end
+    local verdict = StateVerdict(e, name)
+    if verdict == nil then return nil end
     return verdict and verdict.state == "done" and verdict.confidence == "high" and "old" or "inactive"
+end
+
+-- the finished quest of a decided quest item, for its tooltip: its name, nil when not known
+function ns.DoneQuest(e)
+    local verdict = StateVerdict(e, e.f and e.f.name)
+    return verdict and verdict.state == "done" and ns.env.questName(verdict.quest) or nil
 end
 
 local RANK = { high = 1, medium = 2, low = 3 }
@@ -596,15 +606,12 @@ local function Evidence(c, name)
 end
 
 -- Scans the carried bags; returns the list, best verdicts first.
--- bags: which to look in (default your bags; the open bank too for the marks: ns.QuestVerdicts)
 -- trace: a list the evidence on every candidate looked at is added to (the debug export)
-function ns.FindUnneeded(bags, trace)
+function ns.FindUnneeded(trace)
     -- 1) the candidates: quest items, and items that start a quest
     local cands, ids = {}, {}
-    if not bags then
-        bags = {}
-        for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(bags, bag) end
-    end
+    local bags = {}
+    for bag = 0, (NUM_BAG_SLOTS or 4) do table.insert(bags, bag) end
     -- (what a list of yours keeps is yours to decide; what the Sell list throws away belongs here)
     local function Kept(bag, slot, itemID)
         local e = ns.db and ns.PlaceOf and ns.PlaceOf(bag, slot)

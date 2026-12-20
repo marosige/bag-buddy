@@ -36,9 +36,6 @@ ns.DEFAULTS = {
     devOptionsOpen = false,     -- (owner, 0.1.385) the Developer Options section opened in Settings (closed at first)
 }
 
--- Forever detection (Blizzard's "Camelot" client)
-ns.isForever = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
-
 -- the last lines printed this session, for /bab debug (window build errors end up here)
 ns.printLog = {}
 local LOG_SIZE = 40
@@ -82,20 +79,6 @@ function ns.CharKey()
     return ns.FullName() .. "-" .. (GetRealmName() or "?")
 end
 
--- what was saved under the first name alone (up to 0.1.162) is yours: taken over once
-local PER_CHARACTER = { "bank", "bankTabs", "bags", "bagTabs", "chars", "profMats", "recipes", "pockets", "packedFor", "packedBank", "gameChanges", "gameDeclined", "parked", "gearRoles", "profileRoles", "friendProfiles" }
-function ns.AdoptOldKey()
-    local old, new = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?"), ns.CharKey()
-    if old == new or not ns.db then return end
-    for _, name in ipairs(PER_CHARACTER) do
-        local t = ns.db[name]
-        if type(t) == "table" and t[old] ~= nil then
-            if t[new] == nil then t[new] = t[old] end
-            t[old] = nil
-        end
-    end
-end
-
 -- your name as the game shows it: on Forever a first name and a surname (UnitName's second return
 -- is the surname there, not the realm), joined by the game's own NameUtil
 function ns.FullName()
@@ -119,6 +102,19 @@ end
 
 function ns.Fire(name, ...)
     for _, fn in ipairs(listeners[name] or {}) do fn(...) end
+end
+
+-- fn, however often it is asked for, once on the next frame (a pack or a sort brings dozens of the game's events in one)
+function ns.Once(fn)
+    local waiting = false
+    return function()
+        if waiting then return end
+        waiting = true
+        C_Timer.After(0, function()
+            waiting = false
+            fn()
+        end)
+    end
 end
 
 local inventoryAction
@@ -168,7 +164,7 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "packedBank", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "packedLast", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
 
 -- when something was last read from the game (db.seen[what][key] = time()): the debug export says
 -- how fresh each saved thing is. what: "bags", "bank" (key: a character or "warband"), "professions"
@@ -199,15 +195,14 @@ local function InitDB()
     for key, value in pairs(ns.DEFAULTS) do
         if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
     end
-    BagBuddyDB.gearRole = nil
+    -- (what earlier test versions saved and nothing reads any more)
+    for _, key in ipairs({ "gearRole", "packedBank", "loadout", "groupOrder", "confirmSell", "autoSellTips" }) do BagBuddyDB[key] = nil end
     ns.db = BagBuddyDB
 end
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
-frame:RegisterEvent("PLAYER_LOGIN")   -- (your whole name is known)
-frame:SetScript("OnEvent", function(self, event, name)
-    if event == "PLAYER_LOGIN" then return ns.AdoptOldKey() end
+frame:SetScript("OnEvent", function(self, _, name)
     if name ~= ADDON then return end
     self:UnregisterEvent("ADDON_LOADED")
     InitDB()
@@ -227,7 +222,7 @@ local HELP = {
     { "/bab scancheck", "at the auction house: read the auctions the game already holds and say whether a scan could save them; asks the server for nothing" },
     { "/bab parked", "list the stacks Selling put away and where each one is now; moves nothing" },
     { "/bab forgetparked", "forget parked stack tracking after checking both banks; moves nothing" },
-    { "/bab mode", "switch between the Questing and Dungeons & Raids loadouts" },
+    { "/bab mode", "the next loadout: Questing, Dungeons & Raids, Crafting" },
     { "/bab why <item>", "what Bag Buddy knows about a quest item" },
     { "/bab debug", "export Bag Buddy's data and calculations for checking (then /reload)" },
 }

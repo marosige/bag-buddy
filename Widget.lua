@@ -631,7 +631,7 @@ local function State()
         scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor(),
         asks = ns.GameAsks(), library = ns.LibraryHere and ns.LibraryHere() }
     s.autoSell = ns.Full() and ns.db.autoSell and true or false
-    s.scanBusy = (ns.IsScanningAuctions and ns.IsScanningAuctions()) or (ns.ScanWait and ns.ScanWait() > 0) or false
+    s.scanBusy = ns.ScanRunning() or (ns.ScanWait and ns.ScanWait() > 0) or false
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
     local carried = ns.CarriedBags()

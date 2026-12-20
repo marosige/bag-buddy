@@ -26,7 +26,12 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Dumb MVP: the lists are the rules** (owner, 2026-12-19; branch `feat/bag-groups`, from `main`). "A dumb MVP, and
+**Before the beta: no old logic, speed** (owner, 2026-12-20; branch `fix/old-logic-and-speed`, from `main`). The lists and
+filters are approved ("everything is good"). Everything the old rules left behind is out, also from the debug export. The
+auction scan reads fast and works the prices out afterwards; a pack sends up to 12 checked moves at once; the bags'
+decisions are made once a frame instead of after every event. Not verified in game (`docs/before-release.md`, section 2).
+
+**Dumb MVP: the lists are the rules** (owner, 2026-12-19; on `main`). "A dumb MVP, and
 build the filter logic from there": nothing built in that the player cannot see on a list.
 - **Carry** lists (several, in an order; Questing / Dungeons & Raids / Crafting lit): the order of the lists and of what
   is on them is the order of the bags.
@@ -64,7 +69,7 @@ category, overridden by filters). Make the filters the single source of truth.
   behaves as without Bag Buddy: icons and the bank are there, nothing is moved or fixed automatically.
 - **The order of the filters is the sort order**, changed in the filter view (e.g. Hearthstone always at the
   top: put it in the top filter). Items can be moved inside a filter too (health potions, then mana
-  potions), and filters among themselves. The separate category order (`db.groupOrder`) folds into this.
+  potions), and filters among themselves.
 - **Item facts first.** What the addon knows of an item must be reworked: stop guessing, use only what the
   game gives. Think through every kind of item, its categories and how they are filtered, including
   level and gear relative to the player: a chest vs a leather chest; low-gear, low-level, high-level and
@@ -124,8 +129,8 @@ Go through each little helper window with the owner: auction house, vendor, trad
 - **Own icons' look:** darker, like the game's, keep the eyes.
 
 ### 7. Auction scan
-- **A scan stands long at single percents between 50% and 80%** (over 2 minutes; reading or pricing stage
-  not looked into).
+- **A scan stood long at single percents between 50% and 80%** (over 2 minutes): that was the pricing, at the auction
+  house. On `fix/old-logic-and-speed` it runs after the reading, away from it; closed once the owner has seen it.
 
 ### 8. Safety and tooling
 - **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap.
