@@ -541,29 +541,36 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
                 end
             end
         end
-        -- (owner, 2026-12-20) a list with groups: into one of them
-        if p.sections and next(p.sections) then
-            local into = root:CreateButton("Move to group")
-            if into then
-                local here = ns.PocketSectionOf(p, key)
-                into:CreateRadio("(no group)", function() return here == nil end,
-                    function() Do(function() ns.PocketToSection(p, key, nil) end) end)
-                for _, s in ipairs(ns.PocketSections(p)) do
-                    if s.id then
-                        local id = s.id
-                        into:CreateRadio(s.name, function() return here == id end,
-                            function() Do(function() ns.PocketToSection(p, key, id) end) end)
-                    end
+        -- (owner, 2026-12-20: one "Move to", in parts) a group of this list, then any other list, of any kind
+        local move
+        local function Move()
+            move = move or root:CreateButton("Move to")
+            return move
+        end
+        if p.sections and next(p.sections) and Move() then
+            move:CreateTitle("Group in this list")
+            local here = ns.PocketSectionOf(p, key)
+            move:CreateRadio("(no group)", function() return here == nil end,
+                function() Do(function() ns.PocketToSection(p, key, nil) end) end)
+            for _, s in ipairs(ns.PocketSections(p)) do
+                if s.id then
+                    local id = s.id
+                    move:CreateRadio(s.name, function() return here == id end,
+                        function() Do(function() ns.PocketToSection(p, key, id) end) end)
                 end
             end
         end
         -- (owner: "then move it out of Sell") any other list, of any kind
-        local move
+        local titled
         for _, k in ipairs(ns.POCKET_KINDS) do
             for _, q in ipairs(ns.PocketsOf(k.key, owner)) do
                 if q ~= p and not (filter and filter.node.sendOnly and k.key ~= "hoard") then
                     local to = q
-                    move = move or root:CreateButton("Move to")
+                    if Move() and not titled then
+                        titled = true
+                        if p.sections and next(p.sections) then move:CreateDivider() end
+                        move:CreateTitle("Another list")
+                    end
                     if move then
                         move:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. ns.PocketKindText(k.key, to.name), function()
                             Do(function()
