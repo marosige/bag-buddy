@@ -1821,6 +1821,7 @@ end
 -- the right: "Vendor" (what a vendor pays) and "Auction" (what you get after the auction
 -- house's 5% cut, when there is an auction price), for the whole stack like the game's line ("x5";
 -- with Shift for one item). Returns { { label, money } }
+local vendorSeen = {}
 function ns.PriceLines(itemID, count)
     if not itemID then return {} end
     local unit = ns.AHPrice and ns.AHPrice(itemID)
@@ -1828,6 +1829,9 @@ function ns.PriceLines(itemID, count)
     local suffix = (n > 1 and (" |cff66ccffx" .. n .. "|r") or "") .. ":"
     local lines = {}
     local vendor = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
+    -- (owner, 2026-12-20: the tooltip flickered while an auction scan ran: the game loads data of every auction and can
+    -- answer nil for a moment for an item whose price it told before) the last price seen stands in for a missing one
+    if vendor then vendorSeen[itemID] = vendor else vendor = vendorSeen[itemID] end
     if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
     if unit then table.insert(lines, { "Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) }) end
     return lines
