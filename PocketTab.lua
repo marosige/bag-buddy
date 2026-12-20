@@ -1424,7 +1424,11 @@ local PACK_ENTRY = { key = "pack", home = true, label = "Packing", atlas = "bags
     tint = ns.PACK_COLOR,   -- (violet, as the pack panel's banner and frame: none of the kinds' colours; the game's own gold rim looked selected all the time)
     about = "Pack your bags for what you are about to do. Press a kind's tab again to come back here." }
 -- (owner, 2026-12-19: the Keep tab is gone, the Packing tab stays where it was: one tab (34 + 2) more room above it)
-local PACK_GAP = 16 + 34 + 2
+-- (owner, 2026-12-20: the Packing tab on top with its flag, the pictures under it, then the lists: the kinds' tabs start
+-- below the block (its height, the air under the flag, a title "Your lists"))
+ns.PACK_BLOCK = 172
+local LISTS_TITLE_H = 22
+local PACK_GAP = 4 + 10 + ns.PACK_BLOCK + LISTS_TITLE_H
 -- (owner, 2026-12-18: "take the Re-add default packages button out for now"; how a deleted default list is added again
 -- is decided with the lists' creation task, board) the button and its menu stay built, never shown
 local READD_VISIBLE = false
@@ -1621,6 +1625,18 @@ local function Launcher(window)
         row.count:Hide()
         Beside(window, row, window.packTab, width)
     end
+    -- (owner, 2026-12-20: a word over the lists' flags)
+    if window.tabsOn and window.kindRows[1] then
+        local title = window.listsTitle
+        if not title then
+            title = ns.UI.Text(window, "GameFontNormal")
+            title:SetText("Your lists")
+            window.listsTitle = title
+        end
+        title:ClearAllPoints()
+        title:SetPoint("BOTTOMLEFT", window.kindRows[1], "TOPLEFT", 10, 6)
+        title:Show()
+    end
     window.headers:HideFrom(1)
     window.rows:HideFrom(1)
     window.empties:HideFrom(1)
@@ -1650,6 +1666,7 @@ Refresh = function(window)
     if not kind then return Launcher(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.packRow then window.packRow:Hide() end
+    if window.listsTitle then window.listsTitle:Hide() end
     if window.reAdd then window.reAdd:Hide() end
     window.intro.eye:Show()
     window.intro.eye:Paint()
@@ -1902,26 +1919,28 @@ function ns.PocketPanel(f, narrow, tabsOn)
     end)
     f.tabs = {}
     local above
-    -- the kinds' tabs, from the top (owner, 0.1.408: Carry, Bank, Keep, Send, Sell; no Home tab and
-    -- no Packing tab)
+    -- the Packing tab on top (owner, 2026-12-20), its block under it
+    if tabsOn then
+        local pack = SideTab(f, tabsOn, PACK_ENTRY)
+        pack:SetPoint("TOPLEFT", tabsOn, "TOPRIGHT", 0, -44)   -- (owner, 0.1.249: a little higher)
+        f.packTab = pack
+        above = pack
+        pack:Paint()
+    end
+    -- the kinds' tabs after the block (owner, 0.1.408: Carry, Bank, Keep, Send, Sell; no Home tab); the bank's own page
+    -- tabs hang from the last
     for i, entry in ipairs(ns.POCKET_KINDS) do
         local tab = SideTab(f, tabsOn, entry)
-        if above then
+        if i == 1 and above then
+            tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -PACK_GAP)
+        elseif above then
             tab:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -2)
         else
-            tab:SetPoint("TOPLEFT", tabsOn, "TOPRIGHT", 0, -44)   -- (owner, 0.1.249: a little higher)
+            tab:SetPoint("TOPLEFT", tabsOn, "TOPRIGHT", 0, -44)
         end
         above = tab
         f.tabs[i] = tab
         tab:Paint()
-    end
-    -- the Packing tab, after a gap (owner, 2026-12-18); the bank's own page tabs hang from it
-    if tabsOn and above then
-        local pack = SideTab(f, tabsOn, PACK_ENTRY)
-        pack:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -PACK_GAP)
-        f.packTab = pack
-        above = pack
-        pack:Paint()
     end
     f.lastTab = above
     -- (owner, 2026-12-18: away from the bank the saved view builds a pocket panel of its own, hidden while Bank Buddy's is

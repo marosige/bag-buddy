@@ -785,40 +785,6 @@ local function Box()
     end
 end
 
--- (the fill is as strong as the flag's own ribbon so the flag runs on into it)
--- (owner, 2026-12-18: "the pictures a part of the pack flag: it must be clear that this does not open a tab, it is down here
--- under the flag, and it is that tab") the flag and its options as one block: a faint violet that grows towards the Packing
--- tab behind both, the tab's side running down in a line to a foot line, so the flag reads as the block's head
-local function PackGroup(row)
-    local c = BANNER_COLOR
-    local g = packArea.group
-    if not g then
-        g = {
-            fill = packArea:CreateTexture(nil, "BACKGROUND", nil, 1),
-            edge = packArea:CreateTexture(nil, "BORDER"),
-            foot = packArea:CreateTexture(nil, "BORDER"),
-        }
-        packArea.group = g
-        local body, trim = ns.FLAG_BODY, ns.FLAG_TRIM
-        ns.FlagBand(g.fill, ns.PACK_COLOR, 0.32)   -- (owner, 2026-12-18: clear on the left to the tab, the whole height; dark leather, not a colour)
-        ns.FlagBand(g.foot, trim, 0.8)
-        g.edge:SetWidth(1)
-        g.edge:SetColorTexture(trim[1], trim[2], trim[3], 0.7)
-        g.foot:SetHeight(1)
-    end
-    g.fill:ClearAllPoints()
-    -- (owner, 2026-12-18: no gap under the flag: the fill starts at the flag's own lower edge, its ribbon being 3 px inside the row)
-    g.fill:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, 3)
-    g.fill:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
-    -- (the flag's own lower line is its edge; the block hangs from it)
-    g.edge:ClearAllPoints()
-    g.edge:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, 3)
-    g.edge:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
-    g.foot:ClearAllPoints()
-    g.foot:SetPoint("BOTTOMLEFT", packArea, "BOTTOMLEFT", 0, 0)
-    g.foot:SetPoint("BOTTOMRIGHT", packArea, "BOTTOMRIGHT", 0, 0)
-end
-
 local function Picker()
     Box()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Option(l) end
@@ -1343,9 +1309,11 @@ local function Create()
         local row = p.packRow
         if not row then return end
         packArea:ClearAllPoints()
+        -- (owner, 2026-12-20: the pack flag on top like a list's header, the pictures under it with no backing of their
+        -- own, then a gap and the lists) a block of a fixed height: the kinds' tabs are placed below it
         packArea:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -4)
-        packArea:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 2, BAR + 9)   -- (a little air under the foot line)
-        PackGroup(row)
+        packArea:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -4)
+        packArea:SetHeight(ns.PACK_BLOCK)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end
     end
