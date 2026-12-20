@@ -919,6 +919,7 @@ def main():
     e = heal(1)
     decide(ctx(level=35, pockets=[pocket("trade", groups=["healing@below"], name="Sell")]), e, heal(30))
     assert e.reason.startswith("On your Sell list: Healing potions: below my level."), e.reason
+    assert str(e.listLine).endswith("Healing potions: below my level"), e.listLine
     # (owner) the best you have is "my level" even when it is far below you, and it is never sold for being low
     assert decide(ctx(level=35, pockets=[pocket("pouch", groups=["healing@mine"]), pocket("trade", groups=["healing@below"])]), heal(1)) == ["bags"]
     # (owner) a setting turns it off: then a low one is just low, and nothing fills the slots

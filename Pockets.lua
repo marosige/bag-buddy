@@ -192,6 +192,18 @@ local function Apply(e, hit, ctx, names)
     local _, group = ns.PocketSectionOf(p, hit.key)
     if group then on = on .. ', in the group "' .. group .. '"' end
     on = on .. EntryText(hit) .. "."
+    -- (owner, 2026-12-20: "the tooltip is too long, only the list's picture") the tooltip's line: the picture of the list's
+    -- kind, then the filter (or the item), the list's name when it has one of its own, the group
+    do
+        local parts = {}
+        local filter = hit.key:find("^g:") and ns.Filter(hit.key:sub(3))
+        table.insert(parts, filter and filter.label or (e.f and e.f.name) or "this item")
+        if p.name ~= ns.POCKET_KIND[p.kind].label then table.insert(parts, "list " .. Quote(p)) end
+        if group then table.insert(parts, 'group "' .. group .. '"') end
+        local icon = ns.PocketIcon and ns.PocketIcon(p.kind)
+        e.listOn = on
+        e.listLine = (icon and ("|T" .. icon .. ":16|t ") or "") .. table.concat(parts, "  ·  ")
+    end
     e.yours = true
     if p.kind == "pouch" and hit.live then
         e.place, e.reason = "bags", on
@@ -261,7 +273,7 @@ function ns.ApplyLists(entries, ctx, names)
     for _, e in ipairs(entries) do
         e.yours, e.sendTo, e.sendName, e.sendList, e.listRank, e.sellRank = nil, nil, nil, nil, nil, nil
         local hits, unsure = ns.PocketHits(ctx.pockets, e, ctx)
-        e.hits, e.fillHit = hits, nil
+        e.hits, e.fillHit, e.listOn, e.listLine = hits, nil, nil, nil
         local top = hits[1]
         if (top and top.p.kind == "trade" and top.level < ITEM_LEVEL) or (not top and e.group == "lockbox") then
             top = Wanted(e, ctx) or top

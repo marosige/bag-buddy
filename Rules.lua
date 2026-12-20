@@ -1890,7 +1890,11 @@ local function OnItemTooltip(tooltip, data)
             local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
                 or e.place == "send" and ("Send to " .. (e.sendName or "?"))
                 or ns.PLACE_TEXT[e.place]
-            AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", e.reason)
+            local reason = e.reason
+            if e.listOn and e.listLine and reason:sub(1, #e.listOn) == e.listOn then
+                reason = e.listLine .. "." .. reason:sub(#e.listOn + 1)   -- (the list as its picture and the filter)
+            end
+            AddVerdict(tooltip, "|c" .. (PLACE_COLOR[e.place] or "ffffffff") .. where .. "|r", reason)
         end
     end
 end
