@@ -89,5 +89,5 @@ in ("On your Bank list, in the group "Crafting later": ..."). Taking a group awa
 ## The signs
 
 The round badge in a slot's corner and in the menus: yellow gem = yours, orange up = above you / not yet, green down = below
-you / known (the quest log's colours for a level), red slashed circle = not for you. There is no grey or red level: far below
+you / known (one colour system for a level, as in the owner's other addon), red slashed circle = not for you. There is no grey or red level: far below
 is "below", far above is "above".

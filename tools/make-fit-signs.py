@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the four small signs of the filters' fits (mine, above, below, not for me) as 64x64 TGAs in the addon folder.
 
-Round, a dark bronze rim with a light on its top edge, a coloured gem-like inside (the quest log's yellow, green and orange for the levels), a cream glyph with a dark edge:
+Round, a dark bronze rim with a light on its top edge, a coloured gem-like inside (the colours of the owner's other addon: yellow, green, orange, red), a cream glyph with a dark edge:
 the game's own badge mood, all four of one make. Pure Python (no Pillow): `python3 tools/make-fit-signs.py`.
 A new or changed texture needs a full game restart.
 """
@@ -35,10 +35,10 @@ def nope(x, y):
 
 SIGNS = {
     # (the quest log's own colours for how a level stands to yours: yellow = yours, green = easier, orange = harder)
-    "mine": ((240, 196, 20), gem),
-    "above": ((240, 120, 48), chevron(True)),
-    "below": ((64, 180, 64), chevron(False)),
-    "other": ((196, 56, 50), nope),
+    "mine": ((237, 215, 53), gem),
+    "above": ((228, 127, 38), chevron(True)),
+    "below": ((69, 184, 64), chevron(False)),
+    "other": ((197, 52, 39), nope),
 }
 
 def mix(a, b, t):
