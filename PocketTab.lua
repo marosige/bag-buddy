@@ -560,26 +560,49 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
                 end
             end
         end
-        -- (owner: "then move it out of Sell") any other list, of any kind
-        local titled
+        -- (owner: "then move it out of Sell"; 2026-12-20: a section per kind in its colour, its lists, and a new one) any
+        -- other list, of any kind
+        local content = { itemID = c.itemID, group = c.group and key:sub(3) }
+        local first = true
         for _, k in ipairs(ns.POCKET_KINDS) do
-            for _, q in ipairs(ns.PocketsOf(k.key, owner)) do
-                if q ~= p and not (filter and filter.node.sendOnly and k.key ~= "hoard") then
-                    local to = q
-                    if Move() and not titled then
-                        titled = true
-                        if p.sections and next(p.sections) then move:CreateDivider() end
-                        move:CreateTitle("Another list")
-                    end
-                    if move then
-                        move:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. ns.PocketKindText(k.key, to.name), function()
+            if not (filter and filter.node.sendOnly and k.key ~= "hoard") and Move() then
+                if first and not (p.sections and next(p.sections)) then first = false end
+                if not first or (p.sections and next(p.sections)) then move:CreateDivider() end
+                first = false
+                move:CreateTitle(ns.PocketKindText(k.key, k.label))
+                for _, q in ipairs(ns.PocketsOf(k.key, owner)) do
+                    if q ~= p then
+                        local to = q
+                        move:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. to.name, function()
                             Do(function()
-                                if ns.PocketExists(to, owner) then
-                                    ns.PocketMove(p, to, { itemID = c.itemID, group = c.group and key:sub(3) }, c.group ~= nil)
-                                end
+                                if ns.PocketExists(to, owner) then ns.PocketMove(p, to, content, c.group ~= nil) end
                             end)
                         end)
                     end
+                end
+                if k.single then
+                    -- (one list: a new group in it)
+                    local list = ns.PocketsOf(k.key, owner)[1]
+                    if list then
+                        move:CreateButton(ns.PocketKindText(k.key, "+  New group"), function()
+                            Do(function()
+                                ns.AskGroupName(function(name)
+                                    if not ns.PocketExists(list, owner) then return end
+                                    local id = ns.PocketAddSection(list, name)
+                                    if list ~= p then ns.PocketMove(p, list, content, c.group ~= nil) end
+                                    if id then ns.PocketToSection(list, c.group and ("g:" .. key:sub(3)) or ("i:" .. c.itemID), id) end
+                                end)
+                            end)
+                        end)
+                    end
+                else
+                    move:CreateButton(ns.PocketKindText(k.key, "+  New list"), function()
+                        Do(function()
+                            ns.NewPocketFor(k.key, anchor, function(newList)
+                                if newList and ns.PocketExists(p, owner) then ns.PocketMove(p, newList, content, c.group ~= nil) end
+                            end, owner, valid)
+                        end)
+                    end)
                 end
             end
         end
