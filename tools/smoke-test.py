@@ -1751,8 +1751,9 @@ def main():
     # (owner, 2026-12-19: the default lists decide: Basics, Supplies, then Camping)
     assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick",
                         "Tough Jerky", "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion",
-                        "Mana Potion", "Basic Campfire Kit", "Kodo Skin Scroll", "Swiftness Potion"] and got[11] == "Sword", got
-    assert got[-4:] == [None, "Linen Cloth", "Minor Healing Potion", "Cracked Bill"], got
+                        "Mana Potion", "Basic Campfire Kit", "Kodo Skin Scroll", "Swiftness Potion"] and got[11] is None, got
+    # (owner, 2026-12-20: weapons not for you are on the default Sell list: the druid's sword goes to the back with it)
+    assert got[-4:] == ["Linen Cloth", "Sword", "Minor Healing Potion", "Cracked Bill"], got
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
     print("ok: Bag Buddy's order (%d moves)" % moves)

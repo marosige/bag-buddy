@@ -472,7 +472,7 @@ ns.DEFAULT_SINGLES = {
     trade = function(class)
         return { "junk", "quest@old", "parent:food@below", "parent:potions@below", "parent:aid@below",
             not ns.UsesMana(class) and "drink" or false, "parent:potions@other", "recipe@known", "recipe@other",
-            "parent:class@other", "container@other", "parent:mats@other" }
+            "parent:gear@other", "parent:class@other", "container@other", "parent:mats@other" }
     end,
 }
 
