@@ -410,6 +410,8 @@ local function Ghost()
         self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale + 8, y / scale - 8)
         if dragging and dragging.group then
             ns.SectionMark(dragging)
+        elseif dragging and dragging.list then
+            ns.ListMark(dragging)
         elseif dragging then
             Aim(Target(dragging.panel))
             Mark(dragging)
@@ -799,6 +801,30 @@ function ns.SectionMark(drag)
         mark:SetPoint("RIGHT", nextHead or drag.row, nextHead and "TOPRIGHT" or "BOTTOMRIGHT", 0, nextHead and 6 or 8)
     end
     mark:Show()
+end
+
+-- (owner, 2026-12-20: the same flat line for a list as for a group, not a yellow card) a list dragged by its title: the line
+-- above the list it is dropped on when moving up, under it when moving down, and no light on the card
+function ns.ListMark(drag)
+    local target = Target(drag.panel)
+    if target and (target == drag.row or target.pocket.kind ~= drag.list.kind or target.pocket.fixed) then target = nil end
+    if not sectionMark then
+        sectionMark = CreateFrame("Frame", nil, UIParent)
+        sectionMark:SetFrameStrata("TOOLTIP")
+        sectionMark.tex = sectionMark:CreateTexture(nil, "OVERLAY")
+        sectionMark.tex:SetAllPoints()
+        sectionMark.tex:SetColorTexture(1, 0.85, 0.35, 1)
+    end
+    if not target then
+        sectionMark:Hide()
+        return
+    end
+    local up = (tonumber((drag.row:GetTop())) or 0) > (tonumber((target:GetTop())) or 0)
+    sectionMark:ClearAllPoints()
+    sectionMark:SetHeight(3)
+    sectionMark:SetPoint("LEFT", target, up and "TOPLEFT" or "BOTTOMLEFT", 0, up and 2 or 0)
+    sectionMark:SetPoint("RIGHT", target, up and "TOPRIGHT" or "BOTTOMRIGHT", 0, up and 2 or 0)
+    sectionMark:Show()
 end
 
 SectionDragStart = function(s)
