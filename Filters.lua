@@ -73,9 +73,9 @@ ns.FIT_SETS = {
           about = "Every quest known for them is done. On the Sell list, what nobody buys is marked to throw away." },
     },
     waylaid = {
-        -- (owner, 2026-12-20: yellow first, then the orange arrow up: there is more to put in)
-        { key = "sealed", label = "ready to deliver", icon = READY, about = "For your faction's trade representative." },
+        -- (owner, 2026-12-20: the orange arrow up is always above the yellow one, as in the other sets)
         { key = "fill", label = "to fill", icon = UP, about = "Supply crates that wait for their materials." },
+        { key = "sealed", label = "ready to deliver", icon = READY, about = "For your faction's trade representative." },
     },
 }
 -- the same without "not for me", for what everyone can use
