@@ -837,15 +837,16 @@ local function Category(e)
     if id == HEARTHSTONE then return "hearthstone" end
     -- (some sealed crates and the writs are quest items: their own words, never a quest item to throw away)
     local waylaid = WAYLAID[id] or (f.crate and "fill")
-    if waylaid then return "waylaid", CRATE[waylaid] end
-    if kind == "writ" then return "writ", "Craft what it asks for, then hand it in." end
+    -- (owner, 2026-12-20: "that is not what the addon is about") what an item is for is not told in its tooltip
+    if waylaid then return "waylaid" end
+    if kind == "writ" then return "writ" end
     -- (owner, 2026-12-20) "This Item Begins a Quest": a quest item, before its quest is taken too
-    if f.startsQuest then return "quest", "Its tooltip says it begins a quest." end
+    if f.startsQuest then return "quest" end
     local note = ns.NOTES and ns.NOTES[id]
     if e.quest or class == 12 or (note and note.verdict == "junk") then return "quest" end
-    if f.locked then return "lockbox", "Locked: a rogue can open it." end
-    if kind == "open" or e.loot then return "open", "Open it." end
-    if f.book then return "book", (Book()) end
+    if f.locked then return "lockbox" end
+    if kind == "open" or e.loot then return "open" end
+    if f.book then return "book", (Book()) end   -- (where to hand it in: that is the addon's own business)
     if e.quality == 0 then return "junk" end
     local tool = ns.ToolProfession(id, f)
     if tool then return (tool == PROF.FISHING or GATHERING[id]) and "gathering" or "crafting" end
