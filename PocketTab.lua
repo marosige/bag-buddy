@@ -97,7 +97,7 @@ local function Intro(parent)
 end
 
 local Refresh    -- (below)
-local TakeCursor, CardMenu, ListDragStart, DragStop   -- (below)
+local TakeCursor, CardMenu, ListDragStart, DragStop, SectionDragStart, CancelDrag, dragging   -- (below)
 
 local function PanelRequest(panel, p, anchor)
     local owner, active = ns.PocketOwner(p), ns.CharKey()
@@ -219,7 +219,7 @@ local function Header(parent)
         local l = ns.LOADOUTS[i]
         local b = CreateFrame("Button", nil, t)
         b:SetSize(18, 18)
-        b:SetPoint("RIGHT", previous or h.menu, "LEFT", previous and -5 or -10, 0)
+        b:SetPoint("RIGHT", previous or h.menu, "LEFT", previous and -3 or -8, 0)
         b.tex = b:CreateTexture(nil, "ARTWORK")
         b.tex:SetAllPoints()
         b.tex:SetTexture(l.icon)
@@ -262,7 +262,14 @@ local function Header(parent)
         local right = always and self.menu or self.loadouts[1]
         self.count:ClearAllPoints()
         self.count:SetPoint("RIGHT", right, "LEFT", -10, 0)
-        self.name:SetPoint("RIGHT", self.count, "LEFT", -6, 0)
+        -- (owner, 2026-12-20: "Dungeon suppli..." was cut) the name has the room up to the icons unless the count shows
+        self.name:ClearAllPoints()
+        self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
+        if p.collapsed then
+            self.name:SetPoint("RIGHT", self.count, "LEFT", -6, 0)
+        else
+            self.name:SetPoint("RIGHT", right, "LEFT", -6, 0)
+        end
         for _, b in ipairs(self.loadouts) do
             b:SetShown(not always)
             local on = p.live[b.key] == true
@@ -324,7 +331,7 @@ end
 -- Dragging: a slot onto a slot of its list takes that place in the order, onto another list it moves
 -- there; a list's title onto another list takes its place. The picture follows the mouse and the list
 -- under it warms.
-local dragging, ghost, aimed
+local ghost, aimed
 
 -- the card under the mouse that may take what is dragged
 local function Target(panel)
@@ -401,7 +408,9 @@ local function Ghost()
         local scale = UIParent:GetEffectiveScale()
         self:ClearAllPoints()
         self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale + 8, y / scale - 8)
-        if dragging then
+        if dragging and dragging.group then
+            ns.SectionMark(dragging)
+        elseif dragging then
             Aim(Target(dragging.panel))
             Mark(dragging)
         end
@@ -740,7 +749,42 @@ ListDragStart = function(h)
     StartDrag({ list = p, row = h, panel = h.panel, valid = PanelRequest(h.panel, p, h) }, nil, p.name)
 end
 
-local function CancelDrag()
+-- the group head under the mouse that the dragged group would take the place of (the part before the first group: nothing
+-- under the mouse, the group goes first when dropped on the card's own title line)
+local function SectionUnder(drag)
+    for _, s in ipairs(drag.panel.sections.frames) do
+        if s ~= drag.group and s:IsVisible() and s.pocket == drag.list and s.group and s:IsMouseOver() then return s end
+    end
+end
+
+function ns.SectionMark(drag)
+    local target = SectionUnder(drag)
+    if not target then
+        if mark then mark:Hide() end
+        return
+    end
+    if not mark then
+        mark = CreateFrame("Frame", nil, target:GetParent())
+        mark.tex = mark:CreateTexture(nil, "OVERLAY")
+        mark.tex:SetAllPoints()
+        mark.tex:SetColorTexture(1, 0.85, 0.35, 1)
+    end
+    mark:SetParent(target:GetParent())
+    mark:SetFrameLevel((tonumber((target:GetFrameLevel())) or 1) + 6)
+    mark:ClearAllPoints()
+    mark:SetHeight(3)
+    mark:SetPoint("LEFT", target, "BOTTOMLEFT", 0, 0)
+    mark:SetPoint("RIGHT", target, "BOTTOMRIGHT", 0, 0)
+    mark:Show()
+end
+
+SectionDragStart = function(s)
+    local p, g = s.pocket, s.group
+    if not (p and g and g.id and s.card and not s.card.mirror) then return end
+    StartDrag({ list = p, group = s, id = g.id, row = s.card, panel = s.card.panel, valid = PanelRequest(s.card.panel, p, s.card) }, nil, g.name)
+end
+
+CancelDrag = function()
     Aim(nil)
     if mark then mark:Hide() end
     if dragging and dragging.panel and dragging.panel.rows then
@@ -756,8 +800,13 @@ end
 DragStop = function()
     if not dragging then return end
     local drag = dragging
+    local over = drag.group and SectionUnder(drag)
     CancelDrag()
     if not drag.valid() then return end
+    if drag.group then
+        if over and over.group and over.pocket == drag.list then ns.PocketSectionMove(drag.list, drag.id, over.group.id) end
+        return
+    end
     local h = Target(drag.panel)
     if not h then return end
     local to = h.pocket
@@ -1005,7 +1054,11 @@ local function SectionLabel(parent)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b.count:SetPoint("RIGHT", b.menu, "LEFT", -10, 0)
     b.name:SetPoint("RIGHT", b.count, "LEFT", -6, 0)
-    ns.UI.Tooltip(b, { "Group", "Click to fold it. Right click: rename it or take it away. The entries stay on the list." })
+    ns.UI.Tooltip(b, { "Group", "Click to fold it, drag it to move it with its entries. Right click: rename it or take it away. The entries stay on the list." })
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) SectionDragStart(self) end)
+    b:SetScript("OnDragStop", function() DragStop() end)
+    b:HookScript("OnHide", function(self) if dragging and dragging.group == self then CancelDrag() end end)
     local function Menu(self)
         local p, g, card = self.pocket, self.group, self.card
         if not (p and g and MenuUtil and MenuUtil.CreateContextMenu) then return end
@@ -1035,7 +1088,11 @@ local function SectionLabel(parent)
     function b:Fill(card, p, g, count)
         self.card, self.pocket, self.group = card, p, g
         self.name:SetText(g.name)
-        self:Look(p.kind, p.foldedGroups and p.foldedGroups[g.id], count)
+        local folded = p.foldedGroups and p.foldedGroups[g.id]
+        self.name:ClearAllPoints()
+        self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
+        self.name:SetPoint("RIGHT", folded and self.count or self.menu, "LEFT", folded and -6 or -10, 0)
+        self:Look(p.kind, folded, count)
     end
     return b
 end

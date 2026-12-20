@@ -978,6 +978,18 @@ def main():
         assert(Keys():find("i:2318,i:2589", 1, true), Keys())
         ns.PocketReorder(p, "i:2318", "i:2589", "after")
         assert(Keys():find("i:2589,i:2318", 1, true), Keys())
+        -- (owner, 2026-12-20) the groups by drag and drop: a group moves with its entries
+        local function Names() local t = {} for _, s in ipairs(ns.PocketSections(p)) do table.insert(t, (s.name or "-") .. ":" .. #s.keys) end return table.concat(t, ",") end
+        local second = ns.PocketAddSection(p, "Second")
+        ns.PocketToSection(p, "i:2318", second)
+        local third = ns.PocketAddSection(p, "Third")
+        local before = Names()
+        assert(ns.PocketSectionMove(p, id, second) == true)
+        assert(Names():find("Second:1,Crafting later:2,Third:0", 1, true), Names())
+        assert(ns.PocketSectionMove(p, third, second) and Names():find("Third:0,Second:1,Crafting later:2", 1, true), Names())
+        assert(not ns.PocketSectionMove(p, third, third) and not ns.PocketSectionMove(p, third, 99))
+        ns.PocketRemoveSection(p, second)
+        ns.PocketRemoveSection(p, third)
         ns.PocketRemoveSection(p, id)
         assert(#ns.PocketEntries(p) == 4 and #ns.PocketSections(p) == 1, "taking a group away keeps what is in it")
         ns.DeletePocket(p)

@@ -785,6 +785,41 @@ function ns.PocketRemoveSection(p, id)
     ns.Fire("rulesChanged")
 end
 
+-- (owner, 2026-12-20: the groups' order by drag and drop) a group with its entries takes the place of the one it is dropped
+-- on: moving down it goes after that group's entries, moving up before its head. A target of nil is the part before the
+-- first group, so the group goes to the very front
+function ns.PocketSectionMove(p, id, targetId)
+    if not (p and p.sections and p.sections[id]) or id == targetId or (targetId and not p.sections[targetId]) then return false end
+    ns.PocketEntries(p)
+    local order = p.order
+    local function Head(sid)
+        for i, k in ipairs(order) do if k == "s:" .. sid then return i end end
+    end
+    local function Tail(from)
+        local to = from
+        while order[to + 1] and not order[to + 1]:find("^s:%d+$") do to = to + 1 end
+        return to
+    end
+    local from = Head(id)
+    if not from then return false end
+    local block = {}
+    for i = from, Tail(from) do table.insert(block, order[i]) end
+    local at
+    if targetId then
+        local head = Head(targetId)
+        if not head then return false end
+        at = head < from and head or Tail(head) + 1
+    else
+        at = 1
+    end
+    for _ = 1, #block do table.remove(order, from) end
+    if at > from then at = at - #block end
+    for i, key in ipairs(block) do table.insert(order, at + i - 1, key) end
+    version = version + 1
+    ns.Fire("rulesChanged")
+    return true
+end
+
 -- a new pocket: a Pouch lives in no loadout until you tick one, the put-away kinds in all
 function ns.NewPocket(kind, name, key)
     local s = Store(key)
