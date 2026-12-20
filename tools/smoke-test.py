@@ -9361,7 +9361,7 @@ def main():
         assert(plus[supplies] and plus[dungeon], "room for more on each list")
         local food = CellOf(supplies, "food@mine")
         food.hooked.OnEnter[#food.hooked.OnEnter](food)
-        assert(lines[1] == "Food: my level" and table.concat(lines, "|"):find("1 stack", 1, true)
+        assert(lines[1] == "Food" and lines[2]:find("My level", 1, true) and table.concat(lines, "|"):find("1 stack", 1, true)
             and lines[#lines] == "Click to change it.", table.concat(lines, "|"))
 
         -- folded: the title line and how much it holds

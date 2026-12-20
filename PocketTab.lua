@@ -761,8 +761,9 @@ end
 local function MatchLines(tip, p, key)
     local list = Matches(p, key)
     if not list then return end
-    if #list == 0 then tip:AddLine("You have none now.", 0.5, 0.5, 0.5, true) return end
-    tip:AddLine("You have now:", 1, 0.82, 0)
+    tip:AddLine(" ")
+    tip:AddLine("You have now", 1, 0.82, 0)
+    if #list == 0 then tip:AddLine("None.", 0.5, 0.5, 0.5, true) return end
     for i = 1, math.min(#list, MATCHES) do
         local row = list[i]
         local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[row.quality or 1]
@@ -772,9 +773,29 @@ local function MatchLines(tip, p, key)
     if #list > MATCHES then tip:AddLine("and " .. (#list - MATCHES) .. " more", 0.5, 0.5, 0.5) end
 end
 
-local function AmountLine(p, c)
+-- (owner, 2026-12-20: "the information runs together") a slot's tooltip in parts with a blank line between: what it is and
+-- which of them (in the badge's colour), what that means, the quantity, what you have now, the hint
+local FIT_COLOR = { mine = { 0.45, 0.85, 0.5 }, above = { 1, 0.82, 0.25 }, below = { 0.55, 0.75, 1 }, other = { 1, 0.45, 0.4 } }
+
+local function FitLine(tip, filter)
+    local fit
+    for _, f in ipairs(filter.node.fits and ns.FIT_SETS[filter.node.fits] or {}) do
+        if f.key == filter.fit then fit = f end
+    end
+    if not fit then
+        if filter.node.fits then tip:AddLine("All of them", 0.8, 0.8, 0.8) end
+        return
+    end
+    local color = FIT_COLOR[(fit.icon or ""):match("fit%-(%a+)$") or ""] or { 1, 1, 1 }
+    tip:AddLine((fit.icon and ("|T" .. fit.icon .. ":16|t ") or "") .. Capital(fit.label), color[1], color[2], color[3])
+end
+
+local function QuantityLines(tip, p, c)
     local filter = c.group and ns.Filter(c.group)
-    return "Carries " .. HowMany(p, c) .. (filter and filter.amount == "best" and ", the best ones" or "") .. ". The rest goes where your other lists say, else into the bank."
+    tip:AddLine(" ")
+    tip:AddLine("Quantity", 1, 0.82, 0)
+    tip:AddLine(Capital(HowMany(p, c)) .. (filter and filter.amount == "best" and ", the best ones" or ""), 1, 1, 1, true)
+    tip:AddLine("The rest goes where your other lists say, else into the bank.", 0.6, 0.6, 0.6, true)
 end
 
 -- One thing on a list, as an item slot. A filter is a pile: plates behind its picture, and which of them as a small
@@ -828,14 +849,23 @@ local function Cell(parent)
         if not c then return end
         if c.itemID then
             tip:SetItemByID(c.itemID)
-            tip:AddLine(b.haveText or "", 1, 1, 1, true)
+            if b.haveText then
+                tip:AddLine(" ")
+                tip:AddLine(b.haveText, 0.75, 0.9, 0.75, true)
+            end
         else
-            tip:SetText(c.label)
+            local filter = ns.Filter(c.group)
+            tip:SetText(filter and filter.node.label or c.label)
+            if filter then FitLine(tip, filter) end
+            tip:AddLine(" ")
             tip:AddLine(c.about, 1, 1, 1, true)
-            MatchLines(tip, b.pocket, c.key)
         end
-        if c.amount then tip:AddLine(AmountLine(b.pocket, c), 1, 1, 1, true) end
-        if not b.card.mirror then tip:AddLine("Click to change it.", 0.5, 0.5, 0.5, true) end
+        if c.amount then QuantityLines(tip, b.pocket, c) end
+        if c.group then MatchLines(tip, b.pocket, c.key) end
+        if not b.card.mirror then
+            tip:AddLine(" ")
+            tip:AddLine("Click to change it.", 0.5, 0.5, 0.5, true)
+        end
     end)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", function()
