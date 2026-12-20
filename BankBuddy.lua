@@ -1327,8 +1327,9 @@ local function Create()
             end
         end
         packArea.divider:ClearAllPoints()
-        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 0, -6)
-        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", 0, -6)
+        -- (owner, 2026-12-20: a dot and some air at both ends)
+        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 10, -6)
+        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", -16, -6)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end
     end
