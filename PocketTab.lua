@@ -583,7 +583,8 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
                 end
             end
         end
-        root:CreateButton("Take it off the list", function()
+        -- (owner, 2026-12-20: the X on the slot is gone; this is the one way, last, in a red that fits the game)
+        root:CreateButton("|cffd9604cTake it off the list|r", function()
             Do(function()
                 if c.group then ns.PocketRemoveGroup(p, key:sub(3)) else ns.PocketRemoveItem(p, c.itemID) end
             end)
@@ -849,7 +850,7 @@ local function Cell(parent)
     end)
     ns.UI.Tooltip(b.remove, { "Take it off the list" })
     local function Leave() if not b:IsMouseOver() then b.remove:Hide() end end
-    b:HookScript("OnEnter", function() b.remove:SetShown(b.card ~= nil and not b.card.mirror) end)
+    b:HookScript("OnEnter", function() b.remove:Hide() end)   -- (no X on the slot any more: the menu has it)
     b:HookScript("OnLeave", Leave)
     b.remove:HookScript("OnLeave", Leave)
     ns.UI.Tooltip(b, function(tip)

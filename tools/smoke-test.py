@@ -9224,7 +9224,7 @@ def main():
         function Menu()
             local root = { nodes = {} }
             local function Node(kind, text, selected, set)
-                if text then text = text:gsub("^|T.-|t ", "") end   -- (a fit's badge in front)
+                if text then text = text:gsub("^|T.-|t ", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end   -- (a fit's badge in front, a colour)
                 local n = { kind = kind, text = text, selected = selected, set = set }
                 function n:SetTooltip(fn) self.tip = fn end
                 setmetatable(n, { __index = function(_, k)
