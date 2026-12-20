@@ -215,7 +215,7 @@ local function Apply(e, hit, ctx, names)
         end
         e.listRank = (p.fixed and 900 or index) * 1000 + math.min(ns.PocketPlace(p, hit.key), 999) / 1000
     elseif p.kind == "pouch" then
-        e.place, e.reason = "bank", on .. " Not in this loadout."
+        e.place, e.reason = "bank", on .. " Kept in the bank as a reserve."
     elseif p.kind == "stash" then
         e.place, e.reason = "bank", on
     elseif p.kind == "hoard" then
