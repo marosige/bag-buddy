@@ -142,12 +142,12 @@ end
 -- the quest log's gold glow, a full colour icon and a gold name, the other is grey. Under the box,
 -- what the one that is on means. Next to another bag addon Sidekick is on by itself, and Bag Buddy's
 -- side offers to turn that addon off
-local BOX_H, RIBBON_H = 116, 126
+local BOX_H, RIBBON_H = 140, 150
 
 local STEPS = {
-    { key = "sidekick", label = "Make Room", about = "Your bags stay the game's. Only the clean-up window.", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-    { key = "enchanted", label = "Enchanted Bag", about = "Simple bags and bank: locked places, move to bank.", icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
-    { key = "full", label = "Bag Buddy", about = "Detailed lists that pack, sort and sell for you.", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
+    { key = "sidekick", label = "Make Room", about = "- Clean Up window\n- Loot swap\n- Game's own bags", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+    { key = "enchanted", label = "Enchanted Bag", about = "- Locked places\n- Move to bank\n- Grey items sold", icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
+    { key = "full", label = "Bag Buddy", about = "- Packing lists\n- Sort, sell, send\n- Auction prices", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
 }
 
 local function ModeText(mode)
@@ -218,10 +218,10 @@ local function Ribbon(holder, pick)
         name:SetPoint("TOP", icon, "BOTTOM", 0, -4)
         name:SetText(l.label)
         local about = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        about:SetPoint("TOP", name, "BOTTOM", 0, -3)
-        about:SetPoint("LEFT", b, "LEFT", 8, 0)
-        about:SetPoint("RIGHT", b, "RIGHT", -8, 0)
-        about:SetJustifyH("CENTER")
+        about:ClearAllPoints()
+        about:SetPoint("TOP", name, "BOTTOM", 0, -6)
+        about:SetWidth(110)
+        about:SetJustifyH("LEFT")
         about:SetWordWrap(true)
         about:SetText(l.about)
         local tick = b:CreateTexture(nil, "OVERLAY")
