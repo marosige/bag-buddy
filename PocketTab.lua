@@ -143,9 +143,17 @@ local function HeadLook(f)
     -- (Enchanted Bag: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
     function f:Fixed(arrow)
         local ok = false
+        if not rawget(self, "fold2") then
+            self.fold2 = self:CreateTexture(nil, "ARTWORK")
+            self.fold2:SetSize(16, 16)
+            self.fold2:SetPoint("LEFT", self.fold, "RIGHT", 2, 0)
+        end
+        self.fold2:SetShown(arrow and true or false)
+        self.name:SetPoint("LEFT", arrow and self.fold2 or self.fold, "RIGHT", 6, 0)
         if arrow then
-            ok = ns.SetAtlas(self.fold, "common-icon-backarrow")
-            if not ok then self.fold:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up") end
+            -- (the backpack and the bank: what goes from one to the other)
+            self.fold:SetTexture(ns.PocketIcon("carry"))
+            self.fold2:SetTexture(ns.PocketIcon("bank"))
         else
             ok = ns.SetAtlas(self.fold, "UI-LFG-PadLock") or ns.SetAtlas(self.fold, "VignetteLoot-locked")
             if not ok then self.fold:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon") end
@@ -154,6 +162,7 @@ local function HeadLook(f)
         self.fold:Show()
     end
     function f:Look(kind, collapsed, count)
+        if rawget(self, "fold2") then self.fold2:Hide() end
         if not ns.SetAtlas(self.fold, collapsed and "QuestLog-icon-expand" or "QuestLog-icon-shrink") then
             self.fold:SetTexture(collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
         end
@@ -1645,7 +1654,7 @@ local function SetIntro(window, k)
     -- (owner, 0.1.257: the Coffers' line is shorter, the page jumped) as tall as the longest line of
     -- any kind, the same height on every tab
     local aboutH = 0
-    for _, entry in ipairs(ns.POCKET_KINDS) do
+    for _, entry in ipairs(k.own and { k } or ns.POCKET_KINDS) do
         intro.about:SetText(entry.about)
         aboutH = math.max(aboutH, tonumber((intro.about:GetStringHeight())) or 12)
     end
@@ -1914,8 +1923,8 @@ local function SellPage(window, which)
 end
 
 -- (owner, 2026-12-21) Enchanted Bag's home: no kinds, no tabs; its banner, then the lists
-local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Enchanted Bag",
-    about = "Drag items, or a whole category like leather, onto the lists below: what stays in your backpack and what goes to the bank." }
+local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Your rules", own = true,
+    about = "Drag items, or a whole category like leather, onto the lists." }
 
 Refresh = function(window)
     if not window:IsVisible() then return end
@@ -2099,46 +2108,56 @@ Refresh = function(window)
         -- (one list for your bags, two groups for the bank: a line over each says which)
         local captions = window.captions or {}
         window.captions = captions
-        local function Caption(i, kindKey, text)
+        local function Caption(i, kindKey, text, line)
             local c = captions[i]
             if not c then
                 c = CreateFrame("Frame", nil, window.content)
-                c.height = 28
-                c:SetHeight(28)
+                c.height = 44
+                c:SetHeight(44)
                 c.back = c:CreateTexture(nil, "BACKGROUND")
                 c.back:SetAllPoints()
-                c.back:SetColorTexture(0.1, 0.08, 0.05, 0.85)
-                local trim = ns.FLAG_TRIM
-                for _, edge in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-                    local t = c:CreateTexture(nil, "BORDER")
-                    t:SetColorTexture(trim[1], trim[2], trim[3], 0.8)
-                    if edge == "TOP" or edge == "BOTTOM" then
-                        t:SetHeight(1)
-                        t:SetPoint(edge .. "LEFT")
-                        t:SetPoint(edge .. "RIGHT")
-                    else
-                        t:SetWidth(1)
-                        t:SetPoint("TOP" .. edge)
-                        t:SetPoint("BOTTOM" .. edge)
-                    end
-                end
+                c.back:SetColorTexture(0, 0, 0, 0.35)
+                c.bar = c:CreateTexture(nil, "BORDER")
+                c.bar:SetWidth(4)
+                c.bar:SetPoint("TOPLEFT")
+                c.bar:SetPoint("BOTTOMLEFT")
+                c.wash = c:CreateTexture(nil, "BORDER")
+                c.wash:SetPoint("TOPLEFT", 4, 0)
+                c.wash:SetPoint("BOTTOMRIGHT")
+                c.rule = c:CreateTexture(nil, "BORDER")
+                c.rule:SetHeight(1)
+                c.rule:SetPoint("BOTTOMLEFT")
+                c.rule:SetPoint("BOTTOMRIGHT")
                 c.icon = c:CreateTexture(nil, "ARTWORK")
-                c.icon:SetSize(18, 18)
-                c.icon:SetPoint("LEFT", PAD, 0)
-                c.text = ns.UI.Text(c, "GameFontNormal")
-                c.text:SetPoint("LEFT", c.icon, "RIGHT", 6, 0)
+                c.icon:SetSize(28, 28)
+                c.icon:SetPoint("LEFT", 14, 0)
+                c.text = ns.UI.Text(c, "GameFontNormalLarge")
+                c.text:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, 0)
+                c.line = ns.UI.Text(c, "GameFontDisableSmall")
+                c.line:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 10, 0)
                 captions[i] = c
             end
+            local kc = ns.POCKET_KIND[kindKey].color
+            local ac = ns.FlagAccent(kc)
+            c.bar:SetColorTexture(kc[1] * 0.9, kc[2] * 0.9, kc[3] * 0.9, 1)
+            if c.wash.SetGradient and CreateColor then
+                c.wash:SetColorTexture(1, 1, 1, 1)
+                c.wash:SetGradient("HORIZONTAL", CreateColor(ac[1], ac[2], ac[3], 0.4), CreateColor(ac[1], ac[2], ac[3], 0))
+            else
+                c.wash:SetColorTexture(ac[1], ac[2], ac[3], 0.18)
+            end
+            c.rule:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.5)
             c.icon:SetTexture(ns.PocketIcon(kindKey))
             c.text:SetText(text)
+            c.line:SetText(line)
             c:Show()
             table.insert(frames, c)
         end
-        Caption(1, "carry", "Backpack")
+        Caption(1, "carry", "Backpack", "Stays with you, in the order you add it.")
         for _, p in ipairs(ns.PocketsOf("carry", window.characterKey)) do
             if not p.fixed or #ns.PocketEntries(p) > 0 then List(p) end
         end
-        Caption(2, "bank", "Bank")
+        Caption(2, "bank", "Bank", "Kept in the bank. What you put under Move to bank goes there.")
         for _, p in ipairs(ns.PocketsOf("bank", window.characterKey)) do List(p) end
     else
         for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
@@ -2180,33 +2199,51 @@ Refresh = function(window)
     if more and not k.single then table.insert(frames, window.newBar) end
     -- (owner, 2026-12-21) at the foot of Enchanted Bag: the way to the detailed lists; the X says no thanks, for good
     if window.promo then window.promo:Hide() end
-    if enchanted and not ns.db.getMoreHidden then
+    -- (it comes back after a while, once the lists have filled up)
+    local function WantsPromo()
+        if not ns.db.getMoreHidden then return true end
+        local n = 0
+        for _, k2 in ipairs({ "carry", "bank" }) do
+            for _, p in ipairs(ns.PocketsOf(k2, window.characterKey)) do n = n + #ns.PocketEntries(p) end
+        end
+        return n >= 6 and (time() - (tonumber(ns.db.getMoreHidden) or 0)) > 3 * 86400
+    end
+    if enchanted and WantsPromo() then
         local promo = window.promo
         if not promo then
             promo = CreateFrame("Frame", nil, window.content)
-            promo.height = 92
-            promo:SetHeight(92)
             promo.back = promo:CreateTexture(nil, "BACKGROUND")
             promo.back:SetAllPoints()
-            promo.back:SetColorTexture(0.1, 0.08, 0.05, 0.85)
-            local trim = ns.FLAG_TRIM
-            promo.line = promo:CreateTexture(nil, "BORDER")
-            promo.line:SetHeight(1)
-            promo.line:SetPoint("TOPLEFT")
-            promo.line:SetPoint("TOPRIGHT")
-            promo.line:SetColorTexture(trim[1], trim[2], trim[3], 0.8)
+            promo.back:SetColorTexture(0, 0, 0, 0.35)
+            promo.bar = promo:CreateTexture(nil, "BORDER")
+            promo.bar:SetWidth(4)
+            promo.bar:SetPoint("TOPLEFT")
+            promo.bar:SetPoint("BOTTOMLEFT")
+            local kc = ns.PACK_COLOR
+            promo.bar:SetColorTexture(kc[1] * 0.9, kc[2] * 0.9, kc[3] * 0.9, 1)
+            promo.wash = promo:CreateTexture(nil, "BORDER")
+            promo.wash:SetPoint("TOPLEFT", 4, 0)
+            promo.wash:SetPoint("BOTTOMRIGHT")
+            local ac = ns.FlagAccent(kc)
+            if promo.wash.SetGradient and CreateColor then
+                promo.wash:SetColorTexture(1, 1, 1, 1)
+                promo.wash:SetGradient("HORIZONTAL", CreateColor(ac[1], ac[2], ac[3], 0.4), CreateColor(ac[1], ac[2], ac[3], 0))
+            else
+                promo.wash:SetColorTexture(ac[1], ac[2], ac[3], 0.18)
+            end
+            promo.logo = promo:CreateTexture(nil, "ARTWORK")
+            promo.logo:SetSize(28, 28)
+            promo.logo:SetPoint("TOPLEFT", 14, -10)
+            promo.logo:SetTexture(ns.PORTRAIT or "Interface\\AddOns\\BagBuddy\\icon.tga")
             promo.title = ns.UI.Text(promo, "GameFontNormalLarge")
-            promo.title:SetPoint("TOPLEFT", PAD, -10)
+            promo.title:SetPoint("LEFT", promo.logo, "RIGHT", 10, 0)
             promo.title:SetText("Get more out of Bag Buddy")
             promo.about = ns.UI.Text(promo, "GameFontHighlightSmall")
-            promo.about:SetPoint("TOPLEFT", promo.title, "BOTTOMLEFT", 0, -4)
-            promo.about:SetPoint("RIGHT", promo, "RIGHT", -34, 0)
+            promo.about:SetPoint("TOPLEFT", promo.logo, "BOTTOMLEFT", 0, -8)
             promo.about:SetJustifyH("LEFT")
             promo.about:SetWordWrap(true)
-            promo.about:SetText("Detailed lists pack your bags for questing, dungeons and crafting, and sell and send what you do not need. Your simple lists are kept for when you come back.")
+            promo.about:SetText("The detailed lists pack your bags for questing, dungeons and crafting, and sell or send what you do not need. These simple lists are kept for when you come back.")
             promo.try = ns.UI.Button(promo, "Try the detailed lists", 170, 22)
-            promo.try:SetPoint("BOTTOMLEFT", PAD, 8)
-            promo.try:SetScript("OnClick", function() ns.PickLevel("full") end)
             promo.close = CreateFrame("Button", nil, promo)
             promo.close:SetSize(18, 18)
             promo.close:SetPoint("TOPRIGHT", -8, -8)
@@ -2216,20 +2253,28 @@ Refresh = function(window)
                 promo.close.tex:SetTexture("Interface\\Buttons\\UI-StopButton")
             end
             promo.close.tex:SetAlpha(0.7)
+            promo.try:SetScript("OnClick", function() ns.PickLevel("full") end)
             promo.close:SetScript("OnEnter", function(self)
                 self.tex:SetAlpha(1)
                 GameTooltip:SetOwner(self, "ANCHOR_LEFT")
                 GameTooltip:SetText("Not interested")
-                GameTooltip:AddLine("Do not show this again.", 1, 1, 1, true)
+                GameTooltip:AddLine("Hide this. It may come back later, once your lists have grown.", 1, 1, 1, true)
                 GameTooltip:Show()
             end)
             promo.close:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.7) GameTooltip:Hide() end)
             promo.close:SetScript("OnClick", function()
-                ns.db.getMoreHidden = true
+                ns.db.getMoreHidden = time()
                 ns.RefreshPockets()
             end)
             window.promo = promo
         end
+        local width = ListWidth(window)
+        promo.about:SetWidth(width - 14 - 20)
+        promo.try:ClearAllPoints()
+        promo.try:SetPoint("BOTTOMLEFT", 14, 10)
+        local h = 10 + 28 + 8 + (tonumber((promo.about:GetStringHeight())) or 36) + 10 + 22 + 10
+        promo.height = h
+        promo:SetHeight(h)
         promo:Show()
         table.insert(frames, promo)
     end
