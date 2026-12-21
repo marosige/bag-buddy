@@ -1828,6 +1828,72 @@ local function Launcher(window)
     if window.onRows then window.onRows() end
 end
 
+-- (owner, 2026-12-21: the Sell page has tabs, and a gear on the ones that are settings) the strip under the Sell page's heading
+local SELL_TABS = { { key = "lists", label = "Sell list" }, { key = "vendor", label = "Vendor", gear = true },
+    { key = "auction", label = "Auction", gear = true } }
+local function SellTabs(window)
+    if window.sellBar then return window.sellBar end
+    local bar = CreateFrame("Frame", nil, window.content)
+    bar.height = 30
+    bar:SetHeight(30)
+    bar.tabs = {}
+    local previous
+    local trim = ns.FLAG_TRIM
+    for _, def in ipairs(SELL_TABS) do
+        local b = CreateFrame("Button", nil, bar)
+        b:SetHeight(26)
+        b.text = ns.UI.Text(b, "GameFontNormal")
+        b.text:SetText(def.label)
+        local x = 8
+        if def.gear then
+            b.gear = b:CreateTexture(nil, "ARTWORK")
+            b.gear:SetSize(14, 14)
+            b.gear:SetPoint("LEFT", 8, 0)
+            if not ns.SetAtlas(b.gear, "questlog-icon-setting") then b.gear:SetTexture("Interface\\Buttons\\UI-OptionsButton") end
+            x = 26
+        end
+        b.text:SetPoint("LEFT", x, 0)
+        b:SetWidth(x + math.max(30, tonumber((b.text:GetStringWidth())) or 40) + 10)
+        b.under = b:CreateTexture(nil, "ARTWORK")
+        b.under:SetHeight(2)
+        b.under:SetPoint("BOTTOMLEFT", 0, 0)
+        b.under:SetPoint("BOTTOMRIGHT", 0, 0)
+        b.under:SetColorTexture(trim[1], trim[2], trim[3], 1)
+        b.light = b:CreateTexture(nil, "HIGHLIGHT")
+        b.light:SetAllPoints()
+        b.light:SetColorTexture(trim[1], trim[2], trim[3], 0.13)
+        b:SetPoint("BOTTOMLEFT", previous or bar, previous and "BOTTOMRIGHT" or "BOTTOMLEFT", previous and 2 or 0, 0)
+        b:SetScript("OnClick", function()
+            window.sellTab = def.key
+            Refresh(window)
+        end)
+        b.key = def.key
+        bar.tabs[#bar.tabs + 1] = b
+        previous = b
+    end
+    function bar:Paint(current)
+        for _, b in ipairs(self.tabs) do
+            local on = b.key == current
+            b.under:SetShown(on)
+            b.text:SetFontObject(on and "GameFontNormal" or "GameFontHighlight")
+            if b.gear then b.gear:SetDesaturated(not on) end
+        end
+    end
+    window.sellBar = bar
+    return bar
+end
+
+local function SellPage(window, which)
+    window.sellPages = window.sellPages or {}
+    local page = window.sellPages[which]
+    if not page then
+        local make = which == "vendor" and ns.VendorSettingsPage or ns.AuctionSettingsPage
+        page = make(window.content, ListWidth(window))
+        window.sellPages[which] = page
+    end
+    return page
+end
+
 Refresh = function(window)
     if not window:IsVisible() then return end
     local kind = window.kind
@@ -1854,6 +1920,8 @@ Refresh = function(window)
     end
     for _, tab in ipairs(window.tabs) do tab:Paint() end
     if window.packTab then window.packTab:Paint() end
+    if window.sellBar then window.sellBar:Hide() end
+    for _, page in pairs(window.sellPages or {}) do page:Hide() end
     if not kind then return Launcher(window) end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.packRow then window.packRow:Hide() end
@@ -1867,6 +1935,25 @@ Refresh = function(window)
     table.insert(frames, window.intro)
     if window.sendBar then window.sendBar:SetShown(kind == "hoard") end
     if kind == "hoard" and window.sendBar then table.insert(frames, window.sendBar) end
+    -- the Sell page: its lists, or the settings of the vendor and of the auction house (not another character's)
+    if kind == "trade" and not window.characterKey or kind == "trade" and window.characterKey == ns.CharKey() then
+        local bar = SellTabs(window)
+        local tab = window.sellTab or "lists"
+        bar:Paint(tab)
+        table.insert(frames, bar)
+        if tab ~= "lists" then
+            local page = SellPage(window, tab)
+            window.headers:HideFrom(1)
+            window.rows:HideFrom(1)
+            window.empties:HideFrom(1)
+            window.recips:HideFrom(1)
+            window.sections:HideFrom(1)
+            if page.Update then page:Update() end
+            table.insert(frames, page)
+            ns.UI.Stack(window.content, frames)
+            return
+        end
+    end
 
     local nh, nr, ne, nt, nsec = 0, 0, 0, 0, 0
     local countItem = CountItems(window.characterKey or ns.CharKey())

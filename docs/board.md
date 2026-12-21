@@ -128,7 +128,24 @@ Go through each little helper window with the owner: auction house, vendor, trad
   only; open: a character with no bag, old choices).
 - **Own icons' look:** darker, like the game's, keep the eyes.
 
-### 7. Auction scan
+### 6b. Starting configurations (owner, 2026-12-21)
+- **Suggested filter configurations at the addon's start** (a first-run choice, also in Settings): the default lists as now, and an
+  empty one, "Use Bag Buddy as a simple WoW bag" (no lists at all).
+- **No filters, the game's order:** with no list at all, "Sort Bags" sorts in the game's own order.
+- **A loadout with no list is grey:** Questing, Dungeons & Raids or Crafting: when no list is lit for it, its button in Bank Buddy
+  is grey (and says why).
+- Not started.
+
+### 7. Auction scan and selling (owner, 2026-12-21; branch `fix/old-logic-and-speed`)
+- **Built, not verified in game:** the auction companion has a sale section: the next item with its tooltip written out, the
+  usual and today's auction price, the vendor price, what it would be listed for (smart price, usual, +5%, +10%), the deposit,
+  and how long to wait; Post (one click, one auction: the game asks it), Skip, Put on a list. The Auction switch in Settings.
+  The vendor window stays away when there is nothing to sell.
+- **Also built:** the Sell page's tabs (Sell list / Vendor / Auction), the last two with a gear: the auto-sell and approved
+  items of the vendor; the Auction switch, price rule, time, minimum profit, tooltip prices and approved items. The vendor window
+  has the same card (click a row) over its list.
+- **Open:** the deposit, `PostItem` / `PostCommodity` and the durations are the game's calls, unseen on Forever; the card's height
+  with a long tooltip; whether one Post click per auction is smooth enough (bulk selling, if the game has it, is not used).
 - **A scan stood long at single percents between 50% and 80%** (over 2 minutes): that was the pricing, at the auction
   house. On `fix/old-logic-and-speed` it runs after the reading, away from it; closed once the owner has seen it.
 

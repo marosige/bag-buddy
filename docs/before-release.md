@@ -502,6 +502,18 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   reveals the open tab's entry without closing other folders, "Compact folders" off shows the full
   tree, Refresh works it out again, item rows show the item's tooltip. Nothing runs while it is shut.
 
+## 6b. Selling (2026-12-21, `fix/old-logic-and-speed`)
+- At the auction house after a scan: the companion shows the next item with its tooltip written out (nothing on the mouse), the
+  usual and today's price, the vendor price, what it would be listed for and the deposit, and "Wait about N days" or "Sell now".
+  Post posts one auction per click and moves on; Skip passes it; Put on a list opens the lists menu. A new type says "Approve & post".
+  Check a stack, a gear piece (one auction, a buyout) and a commodity; the durations are the game's own words; nothing posts when
+  the item changed meanwhile.
+- Bank Buddy > Sell: the tabs Sell list / Vendor / Auction; the price rule, the time, the minimum profit, the approved items and
+  the Auction switch work and persist. With Auction off: no companion window, no scan, no auction price in tooltips, every item for
+  sale has the plain coin mark, and the vendor window still lists what a vendor buys.
+- At a vendor with nothing to sell no Bag Buddy window; with something, the window with the card and the list; close it and it stays
+  closed until you leave.
+
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is

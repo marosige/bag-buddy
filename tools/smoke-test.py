@@ -11159,6 +11159,19 @@ def main():
     """)
     print("ok: auction switch")
 
+    # the Sell page's two settings pages build, read the settings and fill in the counts
+    lua.execute("""
+        local ns = BB_NS
+        local parent = CreateFrame("Frame")
+        for _, make in ipairs({ ns.VendorSettingsPage, ns.AuctionSettingsPage }) do
+            local page = make(parent, 300)
+            assert(page and page.height and page.height > 100 and type(page.Update) == "function", "a page with a height")
+            page:Update()
+        end
+        assert(ns.AuctionApprovedCount() == 0 and ns.VendorApprovedCount() >= 0)
+    """)
+    print("ok: sell settings pages")
+
     # Loot swaps are explicit, sequential, and wait for both server outcomes.
     lua.execute("""
         local function up(fn, wanted)

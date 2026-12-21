@@ -6,6 +6,8 @@ local shown = {}
 local selection, blocked = {}, {}
 local ROW_H = 32
 local visit, visitOpen = 0, false
+local focus   -- the guid of the stack whose card is shown
+local CARD_W = 340
 local dismissed, hiding = false, false   -- you closed it yourself this visit; we hide it ourselves
 
 local function PlayerGUID()
@@ -67,6 +69,14 @@ function ns.VendorMatches(e)
         if e.requireVendor and (current.place ~= "sell" or current.sellTo ~= "vendor") then return false end
     end
     return true
+end
+
+-- the settings page of the vendor
+function ns.VendorApprovalKey() return PlayerGUID() end
+function ns.VendorApprovedCount()
+    local n = 0
+    for _ in pairs(Approvals() or {}) do n = n + 1 end
+    return n
 end
 
 function ns.VendorApproved(itemID)
@@ -186,8 +196,12 @@ local function Row()
             Render(shown)
         end
     end)
-    ns.UI.Tooltip(row, function(tip, self)
-        if self.link then tip:SetHyperlink(self.link) end
+    -- (owner, 2026-12-21: no tooltip on the mouse, what it says is written out in the card) a click on a row shows it there
+    row:SetScript("OnClick", function(self)
+        if self.entry then
+            focus = self.entry.guid
+            Render(shown)
+        end
     end)
     return row
 end
@@ -217,6 +231,30 @@ Render = function(list)
         table.insert(frames, row)
     end
     window.rows:HideFrom(#list + 1)
+    -- the card of the one you look at: the first, until you click another
+    local current = list[1]
+    for _, e in ipairs(list) do if e.guid == focus then current = e end end
+    local height = 0
+    if window.card then
+        for _, row in ipairs(frames) do
+            if type(row.selected) == "table" then row.selected:SetShown(row.entry == current) end
+        end
+        if current then
+            local ah = ns.AuctionOn() and ns.AHPrice(current.itemID)
+            local rows = {
+                { "Vendor pays", ns.Money(current.value) .. (current.count > 1 and " for all" or "") },
+            }
+            if ah then table.insert(rows, { "Auction, usual", ns.Money(ah) .. (current.count > 1 and " each" or "") }) end
+            table.insert(rows, { "Approved", ns.VendorApproved(current.itemID) and "yes, sold without asking" or "new: your click approves it" })
+            height = window.card:Set(current, rows, nil)
+        else
+            height = window.card:Set(nil, nil, nil, "Nothing to sell.")
+        end
+        window.card:SetShown(#list > 0)
+        window.scroll:ClearAllPoints()
+        window.scroll:SetPoint("TOPLEFT", window.body, "TOPLEFT", 8, -(25 + height + 6))
+        window.scroll:SetPoint("BOTTOMRIGHT", window.body, "BOTTOMRIGHT", -22, 6)
+    end
     ns.UI.Stack(window.content, frames)
     window.empty:SetText("Nothing to sell.")
     window.empty:SetShown(#list == 0)
@@ -248,7 +286,7 @@ function ns.SellShown()
 end
 
 local function Create()
-    local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 460, host, function()
+    local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 640, host, function()
         if ns.StopSelling then ns.StopSelling() end
     end)
     window = f
@@ -261,6 +299,8 @@ local function Create()
     f.warning = ns.UI.Text(f.body, "GameFontHighlightSmall")
     f.warning:SetPoint("TOPLEFT", 8, -5)
     f.warning:SetText("Only the last 12 sales can be bought back.")
+    f.card = ns.SellCard(f.body, f.listWidth)
+    f.card:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
     f.scroll:ClearAllPoints()
     f.scroll:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
     f.scroll:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -22, 6)

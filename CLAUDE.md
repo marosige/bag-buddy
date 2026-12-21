@@ -56,6 +56,17 @@ it uses (`ns.BagHeaderButtons`, `ns.BagSwapBusy`, `ns.SettingsPage`, `ns.DebugBy
 - The auction scan: see "Auction house prices".
 Not verified in game: all of it.
 
+**Selling (owner, 2026-12-21, branch `fix/old-logic-and-speed`):** `AuctionSell.lua` (the price advice, pure: `ns.PriceAdvice(days, today,
+accept, vendor)` = usual, now, smart price, supply against the usual, whether to wait and for how many days; `ns.ListingPrice(advice, mode)`
+with modes smart / auto / plus5 / plus10 = `db.ahPriceMode`; the queue `ns.AuctionQueue()`, `ns.AuctionCanPost` (every check a sale
+needs), `ns.AuctionPost` = one `C_AuctionHouse.PostItem` / `PostCommodity` on the player's click, approved types in `db.ahApproved`; the sale
+section of the auction companion `ns.BuildAuctionSale`), `SellCard.lua` (`ns.SellCard`: an item's icon, name, its tooltip written out and
+price rows, used by the auction and the vendor window; no tooltip on the mouse), `SellSettings.lua` (the Vendor and Auction pages of the Sell
+page's tabs in `PocketTab.lua`: `SellTabs`, `window.sellTab`). `db.auctionOn` (Settings > Other > Auction, `ns.AuctionOn()`): off = no
+companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and `SellTo` says "vendor" for everything (`ctx.auction == false`);
+`db.showAHPrice` hides only the tooltip lines. The vendor window is not shown when nothing is to be sold, and one you close stays closed
+for the visit (`dismissed`). Nothing is posted or sold without a click. Not verified in game: all of it.
+
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,
 drop slots or note badge. The header of a tab (`Intro`) has no picture: the tab beside it has it. Descriptions of list

@@ -158,6 +158,12 @@ function ns.AuctionApproved(itemID)
     return a and a[itemID] == true or false
 end
 
+function ns.AuctionApprovedCount()
+    local n = 0
+    for _ in pairs(Approvals() or {}) do n = n + 1 end
+    return n
+end
+
 function ns.AuctionForget(itemID)
     local a = Approvals()
     if a then a[itemID] = nil end

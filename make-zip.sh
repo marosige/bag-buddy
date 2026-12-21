@@ -8,7 +8,7 @@ set -euo pipefail
 
 ADDON=BagBuddy
 # everything that goes into the zip; add new textures / Lua files here
-FILES=(BagBuddy.toc Bindings.xml icon.tga portrait.tga backpack.tga bankbuddy.tga bagbuddy-bar.tga bankbuddy-bar.tga widget-back.tga fit-all.tga fit-mine.tga fit-above.tga fit-below.tga fit-other.tga BagBuddy.lua UI.lua Companion.lua BankView.lua MaterialSkills.lua Rules.lua Filters.lua Pockets.lua Gear.lua SortOrder.lua Options.lua PocketTab.lua Marks.lua Sort.lua Notes.lua Cleanup.lua MakeRoom.lua Loot.lua Bank.lua BagSwap.lua BankBuddy.lua SellCard.lua Merchant.lua Cooperation.lua Mail.lua Trade.lua Widget.lua Auction.lua AuctionSell.lua Money.lua BagButton.lua BagWindow.lua ReagentBag.lua Minimap.lua Debug.lua DebugView.lua)
+FILES=(BagBuddy.toc Bindings.xml icon.tga portrait.tga backpack.tga bankbuddy.tga bagbuddy-bar.tga bankbuddy-bar.tga widget-back.tga fit-all.tga fit-mine.tga fit-above.tga fit-below.tga fit-other.tga BagBuddy.lua UI.lua Companion.lua BankView.lua MaterialSkills.lua Rules.lua Filters.lua Pockets.lua Gear.lua SortOrder.lua Options.lua PocketTab.lua Marks.lua Sort.lua Notes.lua Cleanup.lua MakeRoom.lua Loot.lua Bank.lua BagSwap.lua BankBuddy.lua SellCard.lua Merchant.lua SellSettings.lua Cooperation.lua Mail.lua Trade.lua Widget.lua Auction.lua AuctionSell.lua Money.lua BagButton.lua BagWindow.lua ReagentBag.lua Minimap.lua Debug.lua DebugView.lua)
 
 cd "$(dirname "$0")"
 
