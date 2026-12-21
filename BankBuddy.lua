@@ -1318,7 +1318,7 @@ local function Create()
     Picker()
     -- (owner, 2026-12-18: "the Home screen: the kinds on top, the pack list right under them; a kind open (edit) has the
     -- whole column, the pack list gone; the tab again and it is Home again") the pockets tell which is showing
-    p.onKind = function(kind) packArea:SetShown(kind == nil and p.packTab ~= nil) end
+    p.onKind = function(kind) packArea:SetShown(kind == nil and p.packTab ~= nil and not ns.Enchanted()) end
     -- (the launcher has laid its rows, the pack flag among them: the options lie under it)
     p.onRows = function()
         local row = p.packRow

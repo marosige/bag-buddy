@@ -256,7 +256,7 @@ local function Header(parent)
         if plain then return end
         self.title:Look(p.kind, p.collapsed, count)
         local own = not p.fixed and not mirror
-        self.menu:SetShown(own)
+        self.menu:SetShown(own and not ns.Enchanted())
         self.name:SetText(p.name)
         local always = ns.PocketAlways(p)
         local right = always and self.menu or self.loadouts[1]
@@ -271,7 +271,7 @@ local function Header(parent)
             self.name:SetPoint("RIGHT", right, "LEFT", -6, 0)
         end
         for _, b in ipairs(self.loadouts) do
-            b:SetShown(not always)
+            b:SetShown(not always and not ns.Enchanted())
             local on = p.live[b.key] == true
             if mirror then on = not on end
             b.tex:SetDesaturated(not on)
@@ -1894,9 +1894,14 @@ local function SellPage(window, which)
     return page
 end
 
+-- (owner, 2026-12-21) Enchanted Bag's home: no kinds, no tabs; its banner, then the lists
+local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Get more out of Bag Buddy",
+    about = "Drag items, or a whole category like leather, onto the lists below." }
+
 Refresh = function(window)
     if not window:IsVisible() then return end
-    local kind = window.kind
+    local enchanted = ns.Enchanted()
+    local kind = not enchanted and window.kind or nil
     -- (owner, 2026-12-18: Bank Buddy's pack options are the Home screen's lower half; an open kind has the column)
     if window.onKind then window.onKind(kind) end
     if window.pocketLastKind ~= kind or window.pocketLastOwner ~= window.characterKey then
@@ -1920,9 +1925,14 @@ Refresh = function(window)
     end
     for _, tab in ipairs(window.tabs) do tab:Paint() end
     if window.packTab then window.packTab:Paint() end
+    if enchanted then
+        -- (no tabs on the edge: two lists and the bank's two groups, nothing to open)
+        for _, tab in ipairs(window.tabs) do tab:Hide() end
+        if window.packTab then window.packTab:Hide() end
+    end
     if window.sellBar then window.sellBar:Hide() end
     for _, page in pairs(window.sellPages or {}) do page:Hide() end
-    if not kind then
+    if not kind and not enchanted then
         -- (owner, 2026-12-21: the groups of the page just left stayed over the Home screen after some ways of getting here)
         for _, pool in ipairs({ window.headers, window.rows, window.empties, window.recips, window.sections }) do
             if pool and pool.HideFrom then pool:HideFrom(1) end
@@ -1932,12 +1942,32 @@ Refresh = function(window)
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.packRow then window.packRow:Hide() end
     if window.reAdd then window.reAdd:Hide() end
-    window.intro.eye:Show()
-    window.intro.eye:Paint()
-    local k = ns.POCKET_KIND[kind]
+    window.intro:Show()
+    window.intro.eye:SetShown(not enchanted)
+    if not enchanted then window.intro.eye:Paint() end
+    local k = enchanted and ENCHANTED_K or ns.POCKET_KIND[kind]
 
     local frames = {}
     SetIntro(window, k)
+    window.intro.name:SetFontObject(enchanted and "GameFontNormalLarge" or (_G.GameFontNormalHuge and "GameFontNormalHuge" or "GameFontNormalLarge"))
+    do
+        local try = window.intro.try
+        if enchanted and not try then
+            try = ns.UI.Button(window.intro, "Try the detailed lists", 170, 22)
+            try:SetPoint("BOTTOMLEFT", window.intro, "BOTTOMLEFT", INTRO_X, 8)
+            try:SetScript("OnClick", function() ns.PickLevel("full") end)
+            ns.UI.Tooltip(try, function(tip)
+                tip:SetText("Bag Buddy")
+                tip:AddLine("Switch to the detailed lists: supplies, quests, camp and crafting for every loadout, and the packing between your bags and the bank. Your simple lists are kept for when you come back.", 1, 1, 1, true)
+            end)
+            window.intro.try = try
+        end
+        if try then try:SetShown(enchanted) end
+        if enchanted then
+            window.intro.height = window.intro.height + 30
+            window.intro:SetHeight(window.intro.height)
+        end
+    end
     table.insert(frames, window.intro)
     if window.sendBar then window.sendBar:SetShown(kind == "send") end
     if kind == "send" and window.sendBar then table.insert(frames, window.sendBar) end
@@ -1967,7 +1997,7 @@ Refresh = function(window)
     -- One list's card with its slots on it. mirror: a Carry list shown on the Bank page (owner, 0.1.324:
     -- its unlit loadouts bank it), lit where it is banked; changed on its own page
     local function List(p, mirror)
-        local plain = k.single and not mirror   -- (owner, 2026-12-19: Bank and Sell are one plain list, no name)
+        local plain = ns.POCKET_KIND[p.kind].single and not mirror   -- (owner, 2026-12-19: Bank and Sell are one plain list, no name)
         local contents = Contents(p)
         nh = nh + 1
         local h = window.headers:Get(nh)
@@ -2063,10 +2093,17 @@ Refresh = function(window)
         h.height = y + rows * (CELL + GAP) - GAP + PAD + UNDER
         h:SetHeight(h.height)
     end
-    for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
+    if enchanted then
+        for _, p in ipairs(ns.PocketsOf("carry", window.characterKey)) do
+            if not p.fixed or #ns.PocketEntries(p) > 0 then List(p) end
+        end
+        for _, p in ipairs(ns.PocketsOf("bank", window.characterKey)) do List(p) end
+    else
+        for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
+    end
     -- a new list under the last one (Send asks for a person on top); Bank and Sell are one list each: a new group in it,
     -- right under it and over "Also banked by" (owner, 2026-12-20)
-    local more = kind ~= "send"
+    local more = not enchanted and kind ~= "send"
     window.newBar.text:SetText((k.single or kind == "carry") and "+  New group" or "+  New list")
     window.newBar:SetShown(more)
     if more and k.single then table.insert(frames, window.newBar) end
