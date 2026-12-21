@@ -1172,12 +1172,8 @@ end
 function ns.PackFor(key)
     if ns.PackBusy() or ns.InventoryBusy() then return end
     -- (owner, 2026-12-18: Sending was not set up, and the click only marked it) with nothing on its lists the
-    -- option has nothing to pack: it opens the tab of that kind of list instead
-    local need = ns.PackNeedsList and ns.PackNeedsList(key)
-    if need then
-        if ns.ShowPocketKind then ns.ShowPocketKind(need) end
-        return
-    end
+    -- option has nothing to pack (owner, 2026-12-21: and its button is grey): a click does nothing at all
+    if ns.PackNeedsList and ns.PackNeedsList(key) then return end
     if key == "sell" or key == "mail" then
         if not ns.BankOpen() then
             ns.Print("open the bank first.")

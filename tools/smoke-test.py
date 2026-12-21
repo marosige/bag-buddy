@@ -10307,9 +10307,9 @@ def main():
         BB_NS.BankOpen = function() return true end
         needs = { mail = "hoard", craft = "pouch" }
         opened = nil
-        assert(Press("mail") == "" and opened == "hoard", "Sending with no Send list opens the Send tab, no pack")
+        assert(Press("mail") == "" and opened == nil, "Sending with no Send list does nothing")
         opened = nil
-        assert(Press("craft") == "" and opened == "pouch" and Selling() == false,
+        assert(Press("craft") == "" and opened == nil and Selling() == false,
             "a loadout with no Carry list lit opens the Carry tab: no pack, no loadout change")
         opened = nil
         assert(Press("sell") == "pack:sell" and opened == nil, "Selling works from the prices: it never opens a tab")
