@@ -164,3 +164,5 @@ Go through each little helper window with the owner: auction house, vendor, trad
 - The owner's approval in the game: remove the entry here (and its notes in `docs/before-release.md`).
   Closed topics are not kept.
 - Update the active topic when it changes hands (end of session included).
+
+- **Widget quiet (owner, 2026-12-21):** built, see before-release 6c; the thresholds (30 % / 20 %) and the 8 items for the bank are guesses to tune after trying.

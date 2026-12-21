@@ -67,6 +67,16 @@ companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and `Sel
 `db.showAHPrice` hides only the tooltip lines. The vendor window is not shown when nothing is to be sold, and one you close stays closed
 for the visit (`dismissed`). Nothing is posted or sold without a click. Not verified in game: all of it.
 
+**The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar is not
+shown at all (no "All set"). Away from town it says only what concerns you now: bags nearly full (`LOW` free slots) -> the ways
+out, two lines at most, what can be done here first: finished quest items (Throw away), "Make room: throw away N useless
+items" (`s.room` = the count Clean Up lists, `ns.RoomWanted`; a click opens Clean Up), a vendor soon, the auction house (only
+in a town with one), the bank only when full, with 8+ things for it, or nothing else is left. Lines about the bank, a vendor,
+a mailbox, a run and the library are shown only where that place is (`s.here`). Supplies running short: pure
+`ns.SupplyStatus(pockets, mode, entries, carried)` (Pockets.lua) compares what the lit Carry lists ask for in slots with what
+you carry: grey at 30 % or less, yellow at 20 % or less and when out (out only for what you have carried before,
+`db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). Not verified in game.
+
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,
 drop slots or note badge. The header of a tab (`Intro`) has no picture: the tab beside it has it. Descriptions of list

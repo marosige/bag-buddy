@@ -381,6 +381,60 @@ function ns.ApplyLists(entries, ctx, names)
     end
 end
 
+-- (pure; owner, 2026-12-21: "the drink runs out: say so, grey, then yellow") what the Carry lists lit in the loadout ask for in
+-- slots, against what you carry: only the ones running short, the lowest first. entries = decided (ApplyLists), carried[bag] = a
+-- bag of yours. { label, have, banked, want (items, nil: not known), ratio, level = "low" | "critical" | "out" }
+local LOW_AT, CRITICAL_AT = 0.30, 0.20
+function ns.SupplyStatus(pockets, mode, entries, carried)
+    local asks = {}
+    for _, p in ipairs(pockets or {}) do
+        if p.kind == "pouch" and p.live and Live(p, mode) then
+            for what, n in pairs(p.amounts or {}) do
+                local filter = not what:find("^i:") and ns.Filter(what)
+                if what:find("^i:") or (filter and filter.amount ~= "each") then
+                    local a = asks[what]
+                    if not a then
+                        a = { key = what:find("^i:") and what or ("g:" .. what), stacks = 0, label = filter and filter.label, have = 0, banked = 0, size = 0 }
+                        asks[what] = a
+                    end
+                    a.stacks = math.max(a.stacks, n)
+                end
+            end
+        end
+    end
+    local out, haveBy = {}, {}
+    if next(asks) == nil then return out, haveBy end
+    for _, e in ipairs(entries or {}) do
+        local count, size = e.count or 1, e.f and e.f.maxStack or 1
+        for _, a in pairs(asks) do
+            local hit = e.fillHit and e.fillHit.key == a.key
+            for _, h in ipairs(e.hits or {}) do
+                if h.key == a.key and h.p.kind == "pouch" and h.live then hit = true end
+            end
+            if hit then
+                if carried[e.bag] then a.have = a.have + count else a.banked = a.banked + count end
+                a.size = math.max(a.size, size)
+                if not a.label and e.f and e.f.name and a.key:find("^i:") then a.label = e.f.name end
+            end
+        end
+    end
+    for _, a in pairs(asks) do
+        haveBy[a.key] = a.have
+        local want = a.size > 0 and a.stacks * a.size or nil
+        local ratio = want and a.have / want or nil
+        local level = a.have == 0 and "out" or (ratio and ratio <= CRITICAL_AT and "critical") or (ratio and ratio <= LOW_AT and "low") or nil
+        if level then
+            table.insert(out, { key = a.key, label = a.label or "Supplies", have = a.have, banked = a.banked, want = want,
+                ratio = ratio or 0, level = level })
+        end
+    end
+    table.sort(out, function(x, y)
+        if x.ratio ~= y.ratio then return x.ratio < y.ratio end
+        return x.key < y.key
+    end)
+    return out, haveBy
+end
+
 -- does a list of this kind hold the decided entry? found, and whether one of those lives in the loadout
 -- (Bank Buddy's border around them)
 function ns.PocketOfKind(e, kind)

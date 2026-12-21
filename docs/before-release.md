@@ -514,6 +514,14 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 - At a vendor with nothing to sell no Bag Buddy window; with something, the window with the card and the list; close it and it stays
   closed until you leave.
 
+## 6c. The quiet widget (2026-12-21)
+- Questing far from town with roomy bags: no bar text at all, only the bag slots. Nothing about the bank or a vendor.
+- Bags nearly full in the field: Throw away (yellow) and "Make room: throw away N useless items" (click opens Clean Up with the
+  same N); a vendor line only when full or when it is the way out.
+- A slot-asked supply (drink, food, bandages, potions) under 30 % of its slots: grey "running low"; under 20 %: yellow; the open
+  list says how many wait in the bank. Check the numbers against a real stack of 20.
+- In a capital: bank, vendor, auction and mailbox lines come back.
+
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
