@@ -142,12 +142,12 @@ end
 -- the quest log's gold glow, a full colour icon and a gold name, the other is grey. Under the box,
 -- what the one that is on means. Next to another bag addon Sidekick is on by itself, and Bag Buddy's
 -- side offers to turn that addon off
-local BOX_H, RIBBON_H = 54, 84
+local BOX_H, RIBBON_H = 116, 126
 
 local STEPS = {
-    { key = "sidekick", label = "Make Room", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-    { key = "enchanted", label = "Enchanted Bag", icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
-    { key = "full", label = "Bag Buddy", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
+    { key = "sidekick", label = "Make Room", about = "Your bags stay the game's. Only the clean-up window.", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+    { key = "enchanted", label = "Enchanted Bag", about = "Simple bags and bank: locked places, move to bank.", icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
+    { key = "full", label = "Bag Buddy", about = "Detailed lists that pack, sort and sell for you.", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
 }
 
 local function ModeText(mode)
@@ -209,20 +209,27 @@ local function Ribbon(holder, pick)
         local hover = b:CreateTexture(nil, "HIGHLIGHT")
         hover:SetAllPoints()
         hover:SetColorTexture(1, 1, 1, 0.06)
-        local name = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        name:SetPoint("CENTER", 12, 0)
-        name:SetFontObject("GameFontNormal")
-        name:SetText(l.label)
+        -- picture, name and a small line, each side its own card
         local icon = b:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(24, 24)
-        icon:SetPoint("RIGHT", name, "LEFT", -6, 0)
+        icon:SetSize(36, 36)
+        icon:SetPoint("TOP", b, "TOP", 0, -8)
         icon:SetTexture(l.icon)
+        local name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        name:SetPoint("TOP", icon, "BOTTOM", 0, -4)
+        name:SetText(l.label)
+        local about = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        about:SetPoint("TOP", name, "BOTTOM", 0, -3)
+        about:SetPoint("LEFT", b, "LEFT", 8, 0)
+        about:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+        about:SetJustifyH("CENTER")
+        about:SetWordWrap(true)
+        about:SetText(l.about)
         local tick = b:CreateTexture(nil, "OVERLAY")
         tick:SetSize(16, 16)
-        tick:SetPoint("LEFT", name, "RIGHT", 8, 0)
+        tick:SetPoint("LEFT", name, "RIGHT", 4, 0)
         tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
         b:SetScript("OnClick", function() pick(l.key) end)
-        sides[i] = { key = l.key, button = b, glow = glow, name = name, icon = icon, tick = tick }
+        sides[i] = { key = l.key, button = b, glow = glow, name = name, icon = icon, tick = tick, about = about }
     end
     box:SetScript("OnSizeChanged", Place)
     Place()
@@ -240,8 +247,9 @@ local function Ribbon(holder, pick)
             side.name:SetFontObject(on and "GameFontNormal" or "GameFontDisable")
             side.icon:SetDesaturated(not on)
             side.icon:SetAlpha(on and 1 or 0.45)
+            side.about:SetTextColor(on and 1 or 0.6, on and 1 or 0.6, on and 1 or 0.6)
         end
-        text:SetText(ModeText(mode))
+        text:SetText(ns.OtherBagAddon() and ModeText(mode) or "")
     end
 end
 
