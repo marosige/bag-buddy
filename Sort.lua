@@ -928,6 +928,17 @@ function ns.StartSort(scope, bankType, onDone, quiet, requiredBank, requiredMode
         ns.Print("put down the item on your cursor first.")
         return
     end
+    -- (owner, 2026-12-21: "with no list at all Sort Bags is the game's own order") nothing on any list: Bag Buddy decides
+    -- nothing, the game sorts
+    if ns.HasAnyList and not ns.HasAnyList() then
+        if scope == "bank" and ns.BankOpen() then
+            local ok = C_Container.SortBank and pcall(C_Container.SortBank, bankType or ns.ActiveBankType())
+            if not ok then ns.Print("the game could not sort the bank.") end
+        elseif scope ~= "bank" and C_Container.SortBags then
+            pcall(C_Container.SortBags)
+        end
+        return
+    end
     if scope == "bank" then
         if not ns.BankOpen() then
             ns.Print("open the bank first.")

@@ -141,7 +141,8 @@ Go through each little helper window with the owner: auction house, vendor, trad
 - **No filters, the game's order:** with no list at all, "Sort Bags" sorts in the game's own order.
 - **A loadout with no list is grey:** Questing, Dungeons & Raids or Crafting: when no list is lit for it, its button in Bank Buddy
   is grey (and says why).
-- Not started.
+- Built on `feat/start-configurations` (three configurations: Bag Buddy, Locked places, Plain bags; the game's sort with no list; a
+  grey loadout button with no list); waits for the owner's test (`docs/before-release.md` 7).
 
 ### 6c. Quest series as a category (owner, 2026-12-21)
 - A famous quest series with many items gets one category above "Quest items", with the finished book's icon: first

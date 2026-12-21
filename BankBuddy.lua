@@ -431,7 +431,9 @@ local function Option(l)
         self.marked = marked
         self.lookArgs = { marked, usable, busy }
         self:SetChecked(marked)
-        local off = not usable and not marked
+        -- (owner, 2026-12-21: "no list for Questing, Dungeons or Crafting: the button is grey") nothing lit for it
+        local empty = ns.PackNeedsList and ns.PackNeedsList(l.key) and true or false
+        local off = (not usable and not marked) or empty
         -- the picture is in colour for every option that can be done here; grey where it cannot
         self.icon:SetDesaturated(off)
         self.icon:SetAlpha(off and 0.55 or 1)

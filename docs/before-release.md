@@ -528,7 +528,15 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
-waiting now.
+waiting now except:
+- **Starting configurations** (branch `feat/start-configurations`, from `fix/old-logic-and-speed`, built while the owner was away,
+  2026-12-21): `ns.START_CONFIGS`: Bag Buddy (the default lists), Locked places (one Carry list "Stays in my bags" with the
+  Hearthstone and your gathering tools, an empty Bank list and Sell list for you to fill) and Plain bags (no lists). Asked once
+  after the first "Yes, run my bags" and in Settings > Other > Starting lists > Choose (replaces this character's lists after a
+  question). With no list at all Sort Bags is the game's own (`C_Container.SortBags`, `SortBank`); a loadout with no list lit for it
+  is grey in Bank Buddy. Test: pick each, look at the lists; on Plain bags press Sort Bags and compare with the game's order; a
+  Questing option with no Carry list is grey and its click opens the Carry tab. Open: `C_Container.SortBank` on Forever; the
+  window's look. Status: built, smoke test green, not tried in game.
 
 ## 8. The last review, just before the release (owner, 2026-12-19)
 Not before: many functions can still change until then.

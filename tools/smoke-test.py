@@ -5001,6 +5001,34 @@ def main():
     # in the field nothing about town is said while the bags are fine
     assert tasks(bank=20, sell=15) == [], "no bank or vendor line away from town with room"
     assert tasks(bank=20, here=("bank",)) == [("bank", "green")]
+    # starting configurations: full = the default lists, locked = one Carry list and empty Bank / Sell, empty = nothing on any list
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local function Names()
+            local out = {}
+            for _, p in ipairs(ns.Pockets()) do table.insert(out, p.kind .. ":" .. p.name) end
+            return table.concat(out, ",")
+        end
+        local before = ns.db.startConfig
+        ns.db.startConfig = nil
+        assert(ns.StartConfig() == "full")
+        ns.ResetLists()
+        assert(ns.HasAnyList() and Names():find("Always with me", 1, true), Names())
+        assert(ns.SetStartConfig("locked"))
+        assert(Names():find("Stays in my bags", 1, true) and not Names():find("Always with me", 1, true), Names())
+        local carry
+        for _, p in ipairs(ns.Pockets()) do if p.kind == "pouch" then carry = p end end
+        assert(carry.items[6948] and carry.groups["gathering@mine"] and carry.live.quest and carry.live.raid and carry.live.craft)
+        for _, p in ipairs(ns.Pockets()) do
+            if p.kind == "stash" or p.kind == "trade" then assert(not next(p.items) and not next(p.groups), "empty " .. p.kind) end
+        end
+        assert(ns.SetStartConfig("empty"))
+        assert(not ns.HasAnyList(), "plain bags: nothing on any list")
+        assert(ns.PackNeedsList("quest") == "pouch", "no list for Questing: its button is grey")
+        assert(not ns.SetStartConfig("nonsense") and ns.db.startConfig == "empty")
+        ns.db.startConfig = before
+        ns.ResetLists()
+    """)
     # supplies running short (pure: ns.SupplyStatus)
     lua.execute("""
         local ns = BB_BENCH_NS

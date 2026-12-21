@@ -24,6 +24,19 @@ StaticPopupDialogs["BAGBUDDY_RESET_LISTS"] = {
     end,
 }
 
+-- (owner, 2026-12-21) which lists a character starts from: asked in the first-run window and again here
+StaticPopupDialogs["BAGBUDDY_START_CONFIG"] = {
+    text = "Replace every list of this character with \"%s\"?",
+    button1 = OKAY or "Okay",
+    button2 = CANCEL or "Cancel",
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    OnAccept = function(_, data)
+        if data and ns.SetStartConfig(data) then ns.Print("the lists start from \"" .. data .. "\" now.") end
+    end,
+}
+
 -- full = only when Bag Buddy runs the bags; when(): shown only then; about(mode): the grey line
 local SETTINGS = {
     showCoin = { full = true, label = "Marks on your bags",
@@ -59,6 +72,8 @@ local SETTINGS = {
         about = function() return "Click the open list to keep it and drag it; Reset puts it back" end },
     bestIsMine = { full = true, label = "Best supply is mine",
         about = function() return "Use the best you own as \"my level\", even when low; weaker ones fill the slots left" end },
+    startConfig = { full = true, label = "Starting lists",
+        about = function() return "Bag Buddy, locked places or plain bags" end },
     resetLists = { full = true, label = "Lists",
         about = function() return "Delete every list and start from the defaults" end },
     showMinimapButton = { label = "Minimap button",
@@ -80,7 +95,7 @@ local SECTIONS = {
         "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
-    { title = "Other", keys = { "auctionOn", "showAHPrice", "bestIsMine", "resetLists", "showMinimapButton", "farewell" } },
+    { title = "Other", keys = { "auctionOn", "showAHPrice", "bestIsMine", "startConfig", "resetLists", "showMinimapButton", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
     { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
         collapse = "devOptionsOpen" },
@@ -365,6 +380,10 @@ local function Build(f)
                 Add(row, BagStartDropdown(row))
             elseif key == "freeStyle" then
                 Add(row, FreeStyleDropdown(row))
+            elseif key == "startConfig" then
+                local button = ns.UI.Button(row, "Choose...", 120, 22)
+                button:SetScript("OnClick", function() ns.ShowStartChoice(false) end)
+                row:Control(button)
             elseif key == "resetLists" then
                 local button = ns.UI.Button(row, "Reset to defaults", 120, 22)
                 button:SetScript("OnClick", function() StaticPopup_Show("BAGBUDDY_RESET_LISTS") end)
@@ -548,12 +567,67 @@ local function CreateWelcome()
         local button = ns.UI.Button(f.body, choice[2], 170, 24)
         button:SetPoint("BOTTOM", (i == 1 and -95 or 95), 14)
         button:SetScript("OnClick", function()
+            -- (a "Yes" asks the way to start next, once)
+            if choice[1] == "full" and not ns.db.startAsked then
+                ns.db.startAsked = true
+                ns.ShowStartChoice(true)
+            end
             if not ns.ChooseLevel(choice[1]) then f:Hide() end
         end)
     end
     f.status:SetText("You can change that in the settings later.")
     f.status:SetFontObject("GameFontDisableSmall")
     return f
+end
+
+-- the three starting configurations (ns.START_CONFIGS), each a button and what it means. first: the first-run window (applies at
+-- once); else it replaces this character's lists after a question
+local startChoice
+local function CreateStartChoice()
+    local f = ns.UI.Window("BagBuddyStartWindow", "Bag Buddy", 480, 340)
+    f:SetPoint("CENTER", 0, 80)
+    f:SetFrameStrata("DIALOG")
+    ns.UI.Page(f, { scroll = false })
+    local title = ns.UI.Text(f.toolbar, "GameFontNormalLarge")
+    title:SetPoint("LEFT", 6, 0)
+    title:SetText("How do you want to start?")
+    f.picks = {}
+    for i, c in ipairs(ns.START_CONFIGS) do
+        local button = ns.UI.Button(f.body, c.label, 130, 24)
+        button:SetPoint("TOPLEFT", 14, -14 - (i - 1) * 90)
+        local about = ns.UI.Text(f.body, "GameFontHighlightSmall")
+        about:SetPoint("TOPLEFT", button, "TOPRIGHT", 12, -2)
+        about:SetWidth(300)
+        about:SetJustifyH("LEFT")
+        about:SetWordWrap(true)
+        about:SetText(c.about)
+        button:SetScript("OnClick", function()
+            if f.first then
+                ns.SetStartConfig(c.key)
+                f:Hide()
+            else
+                StaticPopup_Show("BAGBUDDY_START_CONFIG", c.label, nil, c.key)
+                f:Hide()
+            end
+        end)
+        f.picks[i] = button
+    end
+    f.status:SetText("You can change that in the settings later.")
+    f.status:SetFontObject("GameFontDisableSmall")
+    return f
+end
+
+function ns.ShowStartChoice(first)
+    if not startChoice then
+        local ok, result = pcall(CreateStartChoice)
+        if not ok then
+            ns.Print("could not build the window: " .. tostring(result))
+            return
+        end
+        startChoice = result
+    end
+    startChoice.first = first and true or false
+    startChoice:Show()
 end
 
 function ns.ShowWelcome()

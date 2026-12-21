@@ -77,6 +77,12 @@ a mailbox, a run and the library are shown only where that place is (`s.here`). 
 you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
 `db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.
 
+**Starting configurations (owner, 2026-12-21, branch `feat/start-configurations`):** `ns.START_CONFIGS` (Pockets.lua: full / locked / empty), `db.startConfig`
+(`ns.StartConfig()`), used by the character's first lists and by Reset; `ns.SetStartConfig(key)` replaces this character's lists;
+`ns.HasAnyList()`: with none, `ns.StartSort` hands the sort to the game; `ns.ShowStartChoice(first)` (Options.lua, once after the
+first "Yes", and Settings > Other > Starting lists); Bank Buddy's loadout button is grey when `ns.PackNeedsList` says no list is lit.
+Not verified in game.
+
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,
 drop slots or note badge. The header of a tab (`Intro`) has no picture: the tab beside it has it. Descriptions of list

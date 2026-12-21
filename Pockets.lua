@@ -618,6 +618,29 @@ local function CharClass(key)
     if key == ns.CharKey() then return (select(2, UnitClass("player"))) end
 end
 
+-- (owner, 2026-12-21: "suggested starting configurations, one of them empty") what a character's lists start from:
+--   empty  = no lists at all: Bag Buddy as a simple WoW bag, nothing is moved or decided, the bags sort the game's way
+--   locked = one Carry list with what you want to stay in your bags (the Hearthstone, the gathering tools) and an empty Bank
+--            list, for the player to fill with what to lock in place; everything else is left where it is
+--   full   = the default lists above
+-- The pick is db.startConfig (chosen in the first-run window or in Settings > Other > Lists), used whenever a
+-- character's lists are made or reset
+ns.START_CONFIGS = {
+    { key = "full", label = "Bag Buddy", about = "Lists for your supplies, quests, camp and crafting, a Bank list and a Sell list: Bag Buddy packs, sorts and sells." },
+    { key = "locked", label = "Locked places", about = "One list for what stays in your bags (the Hearthstone and your gathering tools) and an empty Bank list: put on them what you want locked in place. Everything else is left where it is." },
+    { key = "empty", label = "Plain bags", about = "No lists: your bags work as the game's own. Nothing is moved or decided; Sort Bags is the game's." },
+}
+local LOCKED_PACKAGES = {
+    { id = "locked", name = "Stays in my bags", live = { "quest", "raid", "craft" },
+      contents = function() return { 6948, "gathering@mine" } end },
+}
+
+function ns.StartConfig()
+    local pick = ns.db and ns.db.startConfig
+    for _, c in ipairs(ns.START_CONFIGS) do if c.key == pick then return pick end end
+    return "full"
+end
+
 -- a list of this character's is that default when it was made from it, or has its name (never a
 -- second one next to a list of yours)
 local function HasDefault(s, def)
@@ -671,11 +694,13 @@ local function Seed(s, key)
     if s.defaults then return end
     if not (key == ns.CharKey() or (ns.db.chars and ns.db.chars[key])) then return end
     s.defaults = 4
-    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
+    local config = ns.StartConfig()
+    local packages = config == "full" and ns.DEFAULT_PACKAGES or config == "locked" and LOCKED_PACKAGES or {}
+    for _, def in ipairs(packages) do
         if not HasDefault(s, def) then MakeDefault(s, key, def) end
     end
     for _, p in ipairs(s.list) do
-        local contents = p.fixed and ns.DEFAULT_SINGLES[p.kind]
+        local contents = config == "full" and p.fixed and ns.DEFAULT_SINGLES[p.kind]
         if contents then
             p.order, p.amounts = {}, p.amounts or {}
             FillDefault(p, contents(CharClass(key)))
@@ -873,6 +898,25 @@ function ns.ResetLists(key)
     ns.db.pockets[key] = nil
     Store(key)
     Changed()
+end
+
+-- (owner, 2026-12-21) the pick of a starting configuration: remembered for every character made or reset from now on, and
+-- made for this one now (its lists are replaced)
+function ns.SetStartConfig(config, key)
+    local known
+    for _, c in ipairs(ns.START_CONFIGS) do if c.key == config then known = true end end
+    if not known then return false end
+    ns.db.startConfig = config
+    ns.ResetLists(key)
+    return true
+end
+
+-- whether any list of the character holds anything: with none, Bag Buddy decides nothing and the game's sort is the sort
+function ns.HasAnyList(key)
+    for _, p in ipairs(ns.Pockets(key)) do
+        if next(p.items or {}) or next(p.groups or {}) or next(p.amounts or {}) then return true end
+    end
+    return false
 end
 
 function ns.RenamePocket(p, name)
