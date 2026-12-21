@@ -268,6 +268,14 @@ local function Joke(itemID, price)
     return sells == 0 and class == QUEST_CLASS
 end
 
+-- the days kept of an item here, with what makes a day count (a joke price does not): for the price advice
+function ns.AuctionDays(itemID)
+    local store = itemID and Store()
+    local days = store and store.items[itemID]
+    if not days then return nil end
+    return days, function(price) return Joke(itemID, price) == false end
+end
+
 function ns.AHPrice(itemID)
     if not itemID then return nil end
     local faction = UnitFactionGroup and UnitFactionGroup("player")
@@ -756,10 +764,10 @@ end
 ---------------------------------------------------------------------------
 
 local button, window, countdown = nil, nil, 0
-local buttonText, buttonEnabled, noteText, nowText, FitWindow
+local buttonText, buttonEnabled, noteText, FitWindow
 
 -- (owner, 0.1.365) room for every line in full: no cut-off choice, a plain name and a grey why
-local W, H, LEFT = 340, 340, 24
+local W, H, LEFT = 420, 340, 24
 local TEXT_W, SHARE_W = W - 2 * LEFT, 210
 ns.AUCTION_TEXT = {
     prices = "Show auction estimates on items",
@@ -829,11 +837,6 @@ UpdateButton = function()
         noteText = note
         if FitWindow then FitWindow() end
     end
-    local now = ns.AHShareNow(GetMoney and GetMoney() or 0, ns.AHShare())
-    if window.now and now ~= nowText then
-        window.now:SetText(now)
-        nowText = now
-    end
 end
 
 local function ScheduleCountdown()
@@ -879,37 +882,10 @@ local function Setup()
     local line = ns.UI.Divider(window)
     line:SetPoint("TOPLEFT", window.note, "BOTTOMLEFT", 0, -12)
     line:SetWidth(TEXT_W)
-    local prices = ns.UI.Checkbox(window)
-    prices:SetPoint("TOPLEFT", line, "BOTTOMLEFT", -4, -10)
-    local priceLabel = ns.UI.Text(window, "GameFontHighlight")
-    priceLabel:SetPoint("LEFT", prices, "RIGHT", 4, 0)
-    priceLabel:SetText(ns.AUCTION_TEXT.prices)
-    local priceNote = Note(priceLabel, 2)
-    priceNote:SetText(ns.AUCTION_TEXT.pricesNote)
-    prices:SetChecked(ns.db.showAHPrice)
-    prices:SetScript("OnClick", function(self) ns.db.showAHPrice = self:GetChecked() and true or false end)
-    local box = tonumber((prices:GetWidth())) or 26
-    priceNote:SetWidth(TEXT_W - box)
-    local shareLabel = ns.UI.Text(window, "GameFontHighlight")
-    shareLabel:SetPoint("TOPLEFT", priceNote, "BOTTOMLEFT", -box, -16)
-    shareLabel:SetText(ns.AUCTION_TEXT.share)
-    local share = ns.UI.Dropdown(window, SHARE_W, function(_, root)
-        for _, n in ipairs(ns.AH_SHARES) do
-            root:CreateRadio(n .. "% of your money", function() return ns.AHShare() == n end,
-                function() ns.SetAHShare(n); UpdateButton() end)
-        end
-    end, function() return ns.AHShare() .. "% of your money" end)
-    local below = shareLabel
-    if share then
-        share:SetPoint("TOPLEFT", shareLabel, "BOTTOMLEFT", 0, -6)
-        below = share
-    end
-    local shareNote = Note(below, 8)
-    shareNote:SetText(ns.AUCTION_TEXT.shareNote)
-    window.now = Note(shareNote, 6)
-    window.now:SetFontObject("GameFontHighlightSmall")
-    window.texts = { prices = priceLabel, pricesNote = priceNote, share = shareLabel, shareNote = shareNote }
-    window.share = share
+    -- the sale: the next item to post, its prices, and the ones after it (AuctionSell.lua)
+    window.sale = ns.BuildAuctionSale(window, line, TEXT_W)
+    window.sale.onSize = function() if FitWindow then FitWindow() end end
+    window.bottom = window.sale
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Scan Prices")
@@ -922,7 +898,7 @@ local function Setup()
     FitWindow = function()
         C_Timer.After(0, function()
             if not window:IsShown() then return end
-            local top, bottom = tonumber((window:GetTop())), tonumber((window.now:GetBottom()))
+            local top, bottom = tonumber((window:GetTop())), tonumber((window.sale:GetBottom()))
             if top and bottom and top > bottom then
                 window:SetHeight(math.ceil(top - bottom) + 20)
                 window:Place()

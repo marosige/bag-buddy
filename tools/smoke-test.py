@@ -4422,19 +4422,8 @@ def main():
         local window
         for _, r in ipairs(made) do if r.kind == "window" then window = r end end
         assert(window and window.title == "Auction prices" and window.w >= 340, "one window beside the auction house")
-        local t = window.texts
-        assert(t.prices.text == "Show auction estimates on items"
-            and t.pricesNote.text == "Show Bag Buddy's estimated auction value in item tooltips."
-            and t.share.text == "Minimum extra auction profit", "plain names for both settings")
-        assert(t.shareNote.text:find("1 silver", 1, true) and t.shareNote.text:find("20% more than a vendor", 1, true)
-            and t.shareNote.text:find("5% auction cut", 1, true), "the threshold's meaning is on the window")
-        assert(window.share.selection == "0.05% of your money" and window.share.width >= 200,
-            "the choice is wide enough for its whole text")
-        for _, fs in ipairs({window.note, t.pricesNote, t.shareNote, window.now}) do
-            assert(fs.wrap == true and fs.width and fs.width > 200, "notes wrap inside the window")
-        end
-        assert(window.note.text == ns.ScanStatus() and window.now.text:find("^With your money now: at least "),
-            "the scan state and today's threshold are shown")
+        assert(window.sale and window.note.wrap == true and window.note.width > 200, "the scan note wraps inside the window")
+        assert(window.note.text == ns.ScanStatus(), "the scan state is shown")
         ns.db.ahShare = share
         for k, v in pairs(saved) do UI[k] = v end
     """, ns)
@@ -11117,6 +11106,41 @@ def main():
         ns.MarkDirty()
     """)
     print("ok: event storms decide once")
+
+    # the auction advice: the usual price, the crowd, the vendor's floor, and whether to wait
+    lua.execute("""
+        local ns = BB_NS
+        local today = 100
+        local function Days(prices, counts)
+            local d = {}
+            for i = 1, #prices do d[today - (#prices - i)] = { prices[i], counts[i], 2 } end
+            return d
+        end
+        -- a steady market: the advice is the usual price, sell now
+        local steady = ns.PriceAdvice(Days({1000, 1010, 990, 1000, 1005}, {20, 20, 21, 20, 20}), today, nil, 100)
+        assert(steady and steady.smart > 900 and steady.smart < 1100 and steady.wait == 0, "steady: sell now")
+        assert(ns.ListingPrice(steady, "auto", 100) == steady.estimate)
+        assert(ns.ListingPrice(steady, "plus5", 100) == math.floor(steady.estimate * 1.05 + 0.5))
+        assert(ns.ListingPrice(steady, "plus10", 100) > ns.ListingPrice(steady, "plus5", 100))
+        -- twice the auctions as usual: lower; half of them: higher
+        local crowded = ns.PriceAdvice(Days({1000, 1000, 1000, 1000, 1000}, {20, 20, 20, 20, 40}), today, nil, 0)
+        local thin = ns.PriceAdvice(Days({1000, 1000, 1000, 1000, 1000}, {20, 20, 20, 20, 10}), today, nil, 0)
+        assert(crowded.smart < steady.estimate and thin.smart > crowded.smart, crowded.smart .. " " .. thin.smart)
+        assert(crowded.smart >= 920 and thin.smart <= 1120, "the crowd moves it a little, not a lot")
+        -- today well under the usual: wait, with the days and the price it comes back to
+        local low = ns.PriceAdvice(Days({1000, 1000, 1000, 1000, 700}, {20, 20, 20, 20, 20}), today, nil, 0)
+        assert(low.wait >= 1 and low.wait <= 7 and low.waitPrice and low.waitPrice > 900, "wait: " .. tostring(low.wait))
+        assert(ns.WaitText(low):find("^Wait about"), ns.WaitText(low))
+        assert(ns.WaitText(steady) == "Sell now")
+        -- never under what a vendor pays after the cut
+        local cheap = ns.PriceAdvice(Days({100, 100, 100, 100, 100}, {20, 20, 20, 20, 20}), today, nil, 95)
+        assert(ns.ListingPrice(cheap, "smart", 95) >= math.ceil(95 / 0.95) and ns.ListingPrice(cheap, "auto", 95) >= 100)
+        -- too few days: still an answer, and it says it is rough
+        local few = ns.PriceAdvice({ [today] = { 500, 5, 2 }, [today - 1] = { 500, 5, 2 } }, today, nil, 0)
+        assert(few == nil or #few.why >= 1, "a rough price says so")
+        assert(ns.PriceAdvice(nil, today) == nil and ns.ListingPrice(nil, "smart") == nil)
+    """)
+    print("ok: auction price advice")
 
     # Loot swaps are explicit, sequential, and wait for both server outcomes.
     lua.execute("""

@@ -28,12 +28,14 @@ Loot.lua
 Bank.lua
 BagSwap.lua
 BankBuddy.lua
+SellCard.lua
 Merchant.lua
 Cooperation.lua
 Mail.lua
 Trade.lua
 Widget.lua
 Auction.lua
+AuctionSell.lua
 Money.lua
 BankView.lua
 BagButton.lua

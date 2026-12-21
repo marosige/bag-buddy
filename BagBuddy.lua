@@ -10,6 +10,8 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 -- account-wide saved variables; every setting has a default here
 ns.DEFAULTS = {
     loadoutMode = "quest",      -- "quest" (Questing), "raid" (Dungeons & Raids) or "craft" (Crafting), Rules.lua
+    ahPriceMode = "smart",      -- what an auction is listed for: "auto" (the usual price), "plus5", "plus10", "smart"
+    ahDuration = 1,             -- how long: 1, 2 or 3, the game's own three (the shortest first)
     ahShare = 0.1,              -- sell at auction when it pays this % of your money more than a vendor
     autoSell = false,           -- sell previously approved vendor items when a vendor window opens
     showCoin = true,            -- the game's junk coin on items to sell to a vendor
@@ -164,7 +166,7 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "packedLast", "gameChanges", "gameDeclined", "parked", "vendorApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "packedLast", "gameChanges", "gameDeclined", "parked", "vendorApproved", "ahApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
 
 -- when something was last read from the game (db.seen[what][key] = time()): the debug export says
 -- how fresh each saved thing is. what: "bags", "bank" (key: a character or "warband"), "professions"
