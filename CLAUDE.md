@@ -67,7 +67,7 @@ companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and `Sel
 `db.showAHPrice` hides only the tooltip lines. The vendor window is not shown when nothing is to be sold, and one you close stays closed
 for the visit (`dismissed`). Nothing is posted or sold without a click. Not verified in game: all of it.
 
-**The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar is not
+**The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar writes nothing (the mouse on it still opens the list: "All set")
 shown at all (no "All set"). Away from town it says only what concerns you now: bags nearly full (`LOW` free slots) -> the ways
 out, two lines at most, what can be done here first: finished quest items (Throw away), "Make room: throw away N useless
 items" (`s.room` = the count Clean Up lists, `ns.RoomWanted`; a click opens Clean Up), a vendor soon, the auction house (only

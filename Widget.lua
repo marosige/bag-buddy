@@ -1421,13 +1421,11 @@ function ns.RefreshWidget()
     if not on then return end
     local tasks = ns.WidgetTasks(State())
     -- (owner, 2026-12-21: "no text unless it is about me right now") nothing to say: no bar, the bag slots show
-    widget:SetShown(#tasks > 0 and not editing)
-    if #tasks == 0 then
-        widget.tasks = {}
-        return
-    end
+    -- the bar stays (the mouse on it still opens the list, which then says all is well) but writes nothing on itself
+    local quiet = #tasks == 0
+    if quiet then tasks = { ALL_SET } end
     -- (owner, 0.1.312) the bar keeps its height: the two most urgent; the mouse on it shows them all
-    local shown = math.min(#tasks, SHOWN)
+    local shown = quiet and 0 or math.min(#tasks, SHOWN)
     Anchor(shown * LINE_H + 12)
     Tiles()
     local top = math.floor(((tonumber((widget:GetHeight())) or 0) - shown * LINE_H) / 2)
