@@ -34,6 +34,11 @@ local SETTINGS = {
         about = function() return "In place of the game's bag slots: what your bags need" end },
     showBagSlots = { full = true, label = "Bag slots",
         about = function() return "Under the bag window's bags: your bags to swap one, and the keyring" end },
+    auctionOn = { full = true, label = "Auction",
+        about = function() return "Auction window and scan, auction prices, auction or vendor for each item. Off: for another auction addon" end },
+    showAHPrice = { full = true, label = "Auction price in tooltips",
+        when = function() return ns.db.auctionOn ~= false end,
+        about = function() return "Vendor and auction price lines on items" end },
     showTooltip = { full = true, label = "Advice in tooltips",
         about = function() return "What to do with each item, and why" end },
     farewell = { full = true, label = "Farewell",
@@ -75,7 +80,7 @@ local SECTIONS = {
         "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
-    { title = "Other", keys = { "bestIsMine", "resetLists", "showMinimapButton", "farewell" } },
+    { title = "Other", keys = { "auctionOn", "showAHPrice", "bestIsMine", "resetLists", "showMinimapButton", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
     { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
         collapse = "devOptionsOpen" },
@@ -86,6 +91,8 @@ local function Coin(t)
     if not ns.SetAtlas(t, "bags-junkcoin") then t:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon") end
 end
 local ICONS = {
+    auctionOn = { "Interface\\Minimap\\Tracking\\Auctioneer" },
+    showAHPrice = { "Interface\\MoneyFrame\\UI-GoldIcon" },
     showCoin = Coin,
     bagStart = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Bag_08" },
     showTooltip = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" },

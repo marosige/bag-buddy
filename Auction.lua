@@ -277,7 +277,7 @@ function ns.AuctionDays(itemID)
 end
 
 function ns.AHPrice(itemID)
-    if not itemID then return nil end
+    if not itemID or not ns.AuctionOn() then return nil end
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if faction ~= "Alliance" and faction ~= "Horde" then return nil end
     local market, day = ns.AuctionKey(), Today()
@@ -797,7 +797,7 @@ end
 -- the Scan Prices button: only when Bag Buddy runs the bags (its own scan only, no other AH addon's:
 -- docs/vision.md); selling needs the prices
 function ns.ScanWanted()
-    return ns.Full()
+    return ns.AuctionOn()
 end
 
 -- (owner, 0.1.365: the window has room, so it says what matters in it, not only in tooltips)
@@ -911,7 +911,12 @@ local function Setup()
     ScheduleCountdown()
 end
 
-ns.On("settings", function() if UpdateButton then UpdateButton() end end)
+ns.On("settings", function()
+    if UpdateButton then UpdateButton() end
+    -- (switched off: the window goes at once; switched on at the auction house: it comes)
+    if window and window:IsShown() and not ns.ScanWanted() then window:Hide() end
+    if ns.ScanWanted() and _G.AuctionHouseFrame and _G.AuctionHouseFrame:IsShown() and not (window and window:IsShown()) then Setup() end
+end)
 
 local setup = CreateFrame("Frame")
 setup:RegisterEvent("ADDON_LOADED")

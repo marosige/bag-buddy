@@ -11142,6 +11142,23 @@ def main():
     """)
     print("ok: auction price advice")
 
+    # (owner, 2026-12-21) the Auction switch off: no auction price, no scan, no tooltip prices, everything for sale goes to a vendor
+    lua.execute("""
+        local ns = BB_NS
+        local was = ns.db.auctionOn
+        assert(ns.AuctionOn() == true and ns.ScanWanted() == true and ns.ShowAHPrice() == true, "on by default")
+        ns.db.auctionOn = false
+        assert(not ns.AuctionOn() and not ns.ScanWanted() and not ns.ShowAHPrice() and ns.AHPrice(6948) == nil,
+            "off: no scan, no tooltip prices, no auction price")
+        local ctx = ns.Context("quest")
+        assert(ctx.auction == false, "the decisions know it")
+        ns.db.auctionOn = was
+        ns.db.showAHPrice = false
+        assert(ns.AuctionOn() and not ns.ShowAHPrice(), "the tooltip prices have a switch of their own")
+        ns.db.showAHPrice = true
+    """)
+    print("ok: auction switch")
+
     # Loot swaps are explicit, sequential, and wait for both server outcomes.
     lua.execute("""
         local function up(fn, wanted)

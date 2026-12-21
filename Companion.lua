@@ -58,7 +58,13 @@ end
 
 -- our "Vendor" / "Auction" tooltip lines: only when Bag Buddy runs the bags, and your setting
 function ns.ShowAHPrice()
-    return ns.Full() and ns.db.showAHPrice ~= false
+    return ns.AuctionOn() and ns.db.showAHPrice ~= false
+end
+
+-- (owner, 2026-12-21: "whoever has another auction addon") Bag Buddy's auction logic, off: no auction window, no scan, no
+-- auction price on a tooltip, and what is for sale is for sale: a vendor window or the auction house decides what happens
+function ns.AuctionOn()
+    return ns.Full() and ns.db ~= nil and ns.db.auctionOn ~= false
 end
 
 -- takes a reload: the buttons are put on the game's windows when they load. "full" next to another

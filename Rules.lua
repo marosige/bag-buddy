@@ -564,6 +564,7 @@ function ns.Context(mode)
     return {
         money = moneySeen,
         ahShare = ns.AHShare(),
+        auction = ns.AuctionOn(),
         class = class,
         level = level,
         profs = profs,
@@ -871,6 +872,8 @@ end
 local function SellTo(e, ctx)
     local f = e.f
     local vendor = f.price or 0
+    -- (the auction logic off: for sale is for sale, the vendor window or the auction house says what happens)
+    if ctx.auction == false then return "vendor" end
     if e.bound then return vendor > 0 and "vendor" or nil, vendor > 0 and "Bound to you: only a vendor takes it." or nil end
     if e.quality == 0 then return vendor > 0 and "vendor" or nil, vendor > 0 and "Junk: a vendor takes it." or nil end
     -- scanned prices decide
