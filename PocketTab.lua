@@ -2171,11 +2171,11 @@ Refresh = function(window)
             c:Show()
             table.insert(frames, c)
         end
-        Caption(1, "carry", "Backpack", "Stays with you, in the order you add it.")
+        Caption(1, "carry", "Backpack", "Stays with you.")
         for _, p in ipairs(ns.PocketsOf("carry", window.characterKey)) do
             if not p.fixed or #ns.PocketEntries(p) > 0 then List(p) end
         end
-        Caption(2, "bank", "Bank", "Kept in the bank. What you put under Move to bank goes there.")
+        Caption(2, "bank", "Bank", "Stays in the bank, or moves there.")
         for _, p in ipairs(ns.PocketsOf("bank", window.characterKey)) do List(p) end
     else
         for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
