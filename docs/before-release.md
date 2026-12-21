@@ -528,7 +528,18 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
-waiting now.
+waiting now except:
+- **Safety review of the in-game actions** (branch `fix/action-safety-review`, from `fix/old-logic-and-speed`, read while the owner was
+  away, 2026-12-21; code reading only, nothing tried in game). Read: the Clean Up deletion and the vendor sale (`Cleanup.lua`
+  `DeleteStep`), the loot swap (`Loot.lua`), the mail and trade fills, the bag swap, the auction post. Found: every deleting, selling
+  or posting step runs on the player's click, one item at a time, and checks again just before the call: the same character and
+  player, no combat, an empty cursor, the stack still the one decided on (`ns.VendorMatches`), no quest using it
+  (`ns.CheckedQuestInUse`), no list protecting it, the window it needs still open; the loot swap only deletes what a Sell list or
+  a grey rule gave away (`ns.RoomTier`), never a quest item, the Hearthstone or a list's item; nothing sends a letter, accepts a
+  trade or buys. Added: a test that fails when any other file calls `DeleteCursorItem`, `UseContainerItem`, `PostItem`,
+  `PostCommodity`, `SendMail`, `AcceptTrade` and the like, so a new place that acts on items has to be reviewed on purpose.
+  Not settled without the game: taint from `DeleteCursorItem` in an `OnUpdate`, whether the game's own confirmation dialog can
+  appear for a high-value item (the swap aborts on a dialog), the buyback check on Forever, `PickupContainerItem` timing.
 
 ## 8. The last review, just before the release (owner, 2026-12-19)
 Not before: many functions can still change until then.
