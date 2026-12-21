@@ -90,7 +90,10 @@ with "Try the detailed lists" = `ns.PickLevel("full")` and an X that hides it fo
 Bank Buddy's strip and over the game's sort button at the live bank (`ns.ApplyGameSort`), a "Move to the bank" icon (`f.mover`, only at the
 bank and while `ns.PackMoveCount` > 0, runs `ns.Pack("pack")`), no tooltip comment for an item on no list, a filter nobody sees that sells what the
 game calls junk (`ApplyLists`: quality 0 with a vendor price -> sell, vendor; `ns.AutoSell()` is on in this level and `ns.VendorApproved` takes grey
-items; `ctx.auction` is false: the scan runs, nothing is decided by it). Not verified in game: all of it.
+items; `ctx.auction` is false: the scan runs, nothing is decided by it). Sort order (owner, 2026-12-22): no list holds anything = the game's own
+sort (`C_Container.SortBags` / `SortBank`); else what a lit Carry list names first in its order, the rest in the game's order (`CLASS_ORDER`,
+`Less`, `AsTheGame` in Sort.lua: consumables by vendor price, misc low subclass first, fishing pole after weapons), grey and "Move to bank"
+items at the back. Not verified in game: all of it.
 
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,

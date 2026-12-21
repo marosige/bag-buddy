@@ -1832,6 +1832,23 @@ def main():
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
     print("ok: Bag Buddy's order (%d moves)" % moves)
 
+    # Enchanted Bag: the locked list first, in its order, then the game's own order (classes, consumables by price)
+    ns.PickLevel("enchanted")
+    lua.execute("""
+        for b = 0, 6 do BAGS[b] = {} end
+        for i, id in ipairs({ 4775, 118, 2589, 929, 3192, 1710, 5838, 3827, 159, 6948, 2901, 117 }) do
+            BAGS[0][i] = { itemID = id, count = id == 1710 and 3 or id == 929 and 5 or 1 }
+        end
+    """)
+    ns.ForgetFacts()
+    ns.StartSort("bags")
+    drive()
+    got = names(0)
+    assert got[:2] == ["Hearthstone", "Mining Pick"], got
+    rest = got[2:12]
+    assert rest.index("Mana Potion") < rest.index("Sword") < rest.index("Linen Cloth") < rest.index("Kodo Skin Scroll"), got
+    ns.PickLevel("full")
+
     # the nine "<Class> items" groups rank as one
     assert ns.GroupRank("for_MAGE") == ns.GroupRank("otherclass") < 99
     lua.globals().BB_BENCH_NS = ns
