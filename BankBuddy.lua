@@ -26,7 +26,7 @@ local PAD = 14                   -- the middle's side margins
 local BAGS_W = PAD * 2 + COLUMNS * SIZE + (COLUMNS - 1) * SPACING
 local POCKETS_W = 300
 local EXTRA = BAGS_W + POCKETS_W
-local TOP, BOTTOM = 32, 116      -- the bags' area: under the character, above the bag slots
+local TOP, BOTTOM = 63, 116      -- the bags' area: under the search strip, as far down as the bank's items begin (BankView.lua), above the bag slots
 -- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker's box,
 -- bottom right, under the pockets (0.1.421: five options with their names, two columns)
 local SLOT_LINE = 87             -- the bag slots' line from the bottom (the bank's own: 115 x 0.75)
@@ -45,7 +45,6 @@ local active, original
 local hosted, hooked              -- the saved view while we live in it (away from the bank); the bank's hooks
 local LivePieces
 
-local VIEW_TOP = 63              -- where the saved view's bank items begin (BankView.lua TOP)
 local SHADOW_TOP = 22             -- (BankPanelEdgeShadowTemplate: its top corners this far down)
 
 local function SavePoints(object, saveWidth)
@@ -1189,10 +1188,71 @@ local function Create()
     box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
     box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
+    -- (owner, 2026-12-21: the bag window has a strip at its top: search, Clean Up and the sort; the same here, over your bags)
+    do
+        local sortB = CreateFrame("Button", nil, mid)
+        sortB:SetSize(28, 26)
+        sortB:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -PAD, -30)
+        local up, down = sortB:CreateTexture(nil, "ARTWORK"), sortB:CreateTexture(nil, "ARTWORK")
+        up:SetAllPoints()
+        down:SetAllPoints()
+        if ns.SetAtlas(up, "bags-button-autosort-up") and ns.SetAtlas(down, "bags-button-autosort-down") then
+            sortB:SetNormalTexture(up)
+            sortB:SetPushedTexture(down)
+        else
+            up:SetTexture("Interface\\Icons\\INV_Pet_Broom")
+            up:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            down:Hide()
+        end
+        sortB:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        sortB:RegisterForClicks("LeftButtonUp")
+        sortB:SetScript("OnClick", function()
+            if SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 then PlaySound(SOUNDKIT.UI_BAG_SORTING_01) end
+            ns.StartSort("bags")
+        end)
+        sortB:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Sort Bags")
+            GameTooltip:AddLine("Sorts your bags only, not the bank.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        sortB:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        local clean = CreateFrame("Button", nil, mid)
+        clean:SetSize(28, 26)
+        clean:SetPoint("RIGHT", sortB, "LEFT", -2, 0)
+        local icon = clean:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(20, 20)
+        icon:SetPoint("CENTER")
+        icon:SetTexture("Interface\\Icons\\INV_Crate_01")
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local rim = clean:CreateTexture(nil, "OVERLAY")
+        rim:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+        rim:SetSize(36, 36)
+        rim:SetPoint("CENTER")
+        clean:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        clean:RegisterForClicks("LeftButtonUp")
+        clean:SetScript("OnClick", function() ns.ToggleCleanup() end)
+        clean:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Clean Up")
+            GameTooltip:AddLine("What you can throw away or sell when you need room. Nothing goes until you choose.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        clean:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- the game's own bag search (it filters the items of your bags; the events above refill the slots)
+        local ok, search = pcall(CreateFrame, "EditBox", "BagBuddyBankBagSearch", mid, "BagSearchBoxTemplate")
+        if ok and search then
+            search:SetPoint("TOPLEFT", mid, "TOPLEFT", PAD + 8, -33)
+            search:SetPoint("RIGHT", clean, "LEFT", -8, 0)
+            search:SetHeight(20)
+            f.bagSearch = search
+        end
+        f.stripSort, f.stripClean = sortB, clean
+    end
     PlaceBox = function()
         -- (owner, 2026-12-21: in the saved view your bags began far above where the bank's items begin: the same top padding)
         box:ClearAllPoints()
-        box:SetPoint("TOPLEFT", PAD, hosted and -VIEW_TOP or -TOP)
+        box:SetPoint("TOPLEFT", PAD, -TOP)
         box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
     end
     area = CreateFrame("Frame", nil, box)
