@@ -428,11 +428,13 @@ local function Option(l)
     -- (the mark shows in full also where the option cannot be clicked: Selling is the mark you most want to
     -- see away from the bank, with its items in your bags)
     function b:Look(marked, usable, busy)
-        self.marked = marked
         self.lookArgs = { marked, usable, busy }
-        self:SetChecked(marked)
-        -- (owner, 2026-12-21: "no list for Questing, Dungeons or Crafting: the button is grey") nothing lit for it
+        -- (owner, 2026-12-21: "no list for Questing, Dungeons or Crafting: the button is grey") nothing lit for it: not marked
+        -- either, however it was packed before
         local empty = ns.PackNeedsList and ns.PackNeedsList(l.key) and true or false
+        if empty then marked = false end
+        self.marked = marked
+        self:SetChecked(marked)
         local off = (not usable and not marked) or empty
         -- the picture is in colour for every option that can be done here; grey where it cannot
         self.icon:SetDesaturated(off)
