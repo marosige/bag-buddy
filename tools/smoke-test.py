@@ -6284,6 +6284,11 @@ def main():
         widget.GetWidth, widget.GetHeight = nil, nil
         tree.IsShown, tree.Show, tree.Hide, tree.SetSize, tree.IsMouseOver = nil, nil, nil, nil, nil
         ns.WidgetTasks = realTasks
+        -- (owner, 2026-12-21: "the widget does not expand") a quiet bar, nothing to say, still opens by the pointer
+        ns.WidgetTasks = function() return {} end
+        ns.RefreshWidget()
+        assert(#widget.tasks == 1 and widget.tasks[1].key == "done")
+        ns.WidgetTasks = realTasks
     """)
     print("ok widget: amounts on the lines, the open list once over the bar")
     # (owner, 0.1.367) Bag Buddy's own bag bar where the game's stood: the game's bar away (back in
