@@ -140,6 +140,19 @@ local function HeadLook(f)
     f.menu:SetScript("OnEnter", function(self) self.tex:SetAlpha(1) end)
     f.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
     -- kind: its colour at the left edge and in the tint; collapsed: the plus; count: how many it holds when folded
+    -- (Enchanted Bag: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
+    function f:Fixed(arrow)
+        local ok = false
+        if arrow then
+            ok = ns.SetAtlas(self.fold, "common-icon-backarrow")
+            if not ok then self.fold:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up") end
+        else
+            ok = ns.SetAtlas(self.fold, "UI-LFG-PadLock") or ns.SetAtlas(self.fold, "VignetteLoot-locked")
+            if not ok then self.fold:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon") end
+        end
+        self.fold:SetTexCoord(0, 1, 0, 1)
+        self.fold:Show()
+    end
     function f:Look(kind, collapsed, count)
         if not ns.SetAtlas(self.fold, collapsed and "QuestLog-icon-expand" or "QuestLog-icon-shrink") then
             self.fold:SetTexture(collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
@@ -256,7 +269,7 @@ local function Header(parent)
         self.title:SetShown(not plain)
         if plain then return end
         self.title:Look(p.kind, p.collapsed and not ns.Enchanted(), count)
-        self.fold:SetShown(not ns.Enchanted())
+        if ns.Enchanted() then self.title:Fixed(false) end
         local own = not p.fixed and not mirror
         self.menu:SetShown(own and not ns.Enchanted())
         self.name:SetText(p.name)
@@ -1082,7 +1095,7 @@ local function SectionLabel(parent)
         self.name:SetPoint("RIGHT", folded and self.count or self.menu, "LEFT", folded and -6 or -10, 0)
         self:Look(p.kind, folded, count)
         -- (Enchanted Bag: a group neither folds nor has a menu)
-        self.fold:SetShown(not simple)
+        if simple then self:Fixed(g.name == "Move to bank") end
         self.menu:SetShown(not simple and not folded)
     end
     return b
@@ -2107,10 +2120,27 @@ Refresh = function(window)
             local c = captions[i]
             if not c then
                 c = CreateFrame("Frame", nil, window.content)
-                c.height = 26
-                c:SetHeight(26)
+                c.height = 28
+                c:SetHeight(28)
+                c.back = c:CreateTexture(nil, "BACKGROUND")
+                c.back:SetAllPoints()
+                c.back:SetColorTexture(0.1, 0.08, 0.05, 0.85)
+                local trim = ns.FLAG_TRIM
+                for _, edge in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+                    local t = c:CreateTexture(nil, "BORDER")
+                    t:SetColorTexture(trim[1], trim[2], trim[3], 0.8)
+                    if edge == "TOP" or edge == "BOTTOM" then
+                        t:SetHeight(1)
+                        t:SetPoint(edge .. "LEFT")
+                        t:SetPoint(edge .. "RIGHT")
+                    else
+                        t:SetWidth(1)
+                        t:SetPoint("TOP" .. edge)
+                        t:SetPoint("BOTTOM" .. edge)
+                    end
+                end
                 c.icon = c:CreateTexture(nil, "ARTWORK")
-                c.icon:SetSize(16, 16)
+                c.icon:SetSize(18, 18)
                 c.icon:SetPoint("LEFT", PAD, 0)
                 c.text = ns.UI.Text(c, "GameFontNormal")
                 c.text:SetPoint("LEFT", c.icon, "RIGHT", 6, 0)
@@ -2121,11 +2151,11 @@ Refresh = function(window)
             c:Show()
             table.insert(frames, c)
         end
-        Caption(1, "carry", "In your bags")
+        Caption(1, "carry", "Backpack")
         for _, p in ipairs(ns.PocketsOf("carry", window.characterKey)) do
             if not p.fixed or #ns.PocketEntries(p) > 0 then List(p) end
         end
-        Caption(2, "bank", "In the bank")
+        Caption(2, "bank", "Bank")
         for _, p in ipairs(ns.PocketsOf("bank", window.characterKey)) do List(p) end
     else
         for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
