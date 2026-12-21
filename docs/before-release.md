@@ -528,7 +528,13 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
-waiting now.
+waiting now except:
+- **Debug export gaps** (branch `feat/debug-export-gaps`, from `fix/old-logic-and-speed`, built while the owner was away, 2026-12-21):
+  new source "Packs and sorts as they ended" (`db.runLog`, the last 12 runs: finished or stopped, why, the first round's moves), the
+  vendor calculation's `window` (rows and ticks of the open vendor window), the last loot swap kept over a reload (`db.lastLootSwap`,
+  written at logout). Left open: the single auctions of a scan (one price a day is kept), Questie's own data, other characters'
+  item decisions. Test: make a pack and a sort, export, read the new source; open the vendor window, export, read `window`.
+  Open: that `PLAYER_LOGOUT` still writes `lastLootSwap` before the saved variables are taken. Status: built, smoke test green.
 
 ## 8. The last review, just before the release (owner, 2026-12-19)
 Not before: many functions can still change until then.

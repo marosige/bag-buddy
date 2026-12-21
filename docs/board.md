@@ -165,7 +165,8 @@ Go through each little helper window with the owner: auction house, vendor, trad
 
 ### 8. Safety and tooling
 - **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap.
-- **Debug export:** six gaps it lists itself (`coverage.notExported`).
+- **Debug export:** closed three of its six gaps on `feat/debug-export-gaps` (the runs as they ended, the vendor window's ticks, the
+  last loot swap over a reload); left open on purpose: the single auctions, Questie's own data, other characters' decisions.
 - **Wowhead re-check now and then (owner):** `docs/wowhead-check.md` says how; `MaterialSkills.lua` (material skill ranges, Forever) is from 2026-12-20. Not verified in game: the lists' materials fit.
 - **`ai-project-seed`:** push failed with a 403; waits for the debug feature to settle; not touched here.
 

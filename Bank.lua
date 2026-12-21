@@ -497,6 +497,15 @@ function ns.NotePackOutcome(o)
     o.at = GetTime()
     outcome = o
     chain = nil
+    -- (the debug export, "what the game really did") the last runs as they ended: kept over a reload
+    if ns.db then
+        local log = ns.db.runLog or {}
+        ns.db.runLog = log
+        table.insert(log, { when = time and time() or 0, ok = o.ok and true or false, key = o.key, sort = o.sort and true or nil,
+            scope = o.scope, nochange = o.nochange and true or nil, moved = o.moved, why = o.why,
+            character = ns.CharKey and ns.CharKey() or nil })
+        while #log > 12 do table.remove(log, 1) end
+    end
 end
 function ns.PackOutcome() return outcome end
 
