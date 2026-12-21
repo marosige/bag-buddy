@@ -234,14 +234,46 @@ local function BagSlot(i, bag)
     return b
 end
 
--- the game's sort button (the broom, where the game puts it): hidden while Bag Buddy sorts and packs, shown as it is
--- when no list holds anything (owner, 2026-12-21: "no filter: the game's sort button")
+-- the game's sort button stays hidden (Pack Bags is ours). When every sort is the same (owner, 2026-12-21: nothing on any list,
+-- or only lists that apply to every loadout alike) a brush of our own lies over it at the live bank: it sorts the bank
+local bankBrush
 function ns.ApplyGameSort()
     local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
     if not (sort and active) then return end
-    local plain = ns.HasAnyList and not ns.HasAnyList()
-    sort:SetAlpha(plain and (original and original.sortAlpha or 1) or 0)
-    sort:EnableMouse(plain and true or false)
+    sort:SetAlpha(0)
+    sort:EnableMouse(false)
+    if not bankBrush then
+        local b = CreateFrame("Button", nil, sort)
+        b:SetIgnoreParentAlpha(true)
+        b:SetSize(28, 26)
+        b:SetPoint("CENTER", sort, "CENTER")
+        b:SetFrameLevel((tonumber((sort:GetFrameLevel())) or 1) + 2)
+        local up, down = b:CreateTexture(nil, "ARTWORK"), b:CreateTexture(nil, "ARTWORK")
+        up:SetAllPoints()
+        down:SetAllPoints()
+        if ns.SetAtlas(up, "bags-button-autosort-up") and ns.SetAtlas(down, "bags-button-autosort-down") then
+            b:SetNormalTexture(up)
+            b:SetPushedTexture(down)
+        else
+            up:SetTexture("Interface\\Icons\\INV_Pet_Broom")
+            up:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            down:Hide()
+        end
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        b:RegisterForClicks("LeftButtonUp")
+        b:SetScript("OnClick", function()
+            if SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 then PlaySound(SOUNDKIT.UI_BAG_SORTING_01) end
+            ns.StartSort("bank")
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Sort Bank")
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        bankBrush = b
+    end
+    bankBrush:SetShown(ns.SimpleLists and ns.SimpleLists() and true or false)
 end
 
 local PlaceBox
@@ -391,6 +423,11 @@ local function Option(l)
         GameTooltip:SetText(l.label)
         local atBank = ns.BankOpen()
         local need = ns.PackNeedsList and ns.PackNeedsList(l.key)
+        if ns.SimpleLists and ns.SimpleLists() then
+            GameTooltip:AddLine("Add more complex lists and you can pack your bags for this.", 1, 1, 1, true)
+            GameTooltip:Show()
+            return
+        end
         if need then
             GameTooltip:AddLine("Nothing set up for this yet: a click opens the "
                 .. ns.POCKET_KIND[need].label .. " tab.", 1, 1, 1, true)
@@ -436,11 +473,12 @@ local function Option(l)
     -- marked: your bags were last packed for this; usable: it can be done here; busy: a packing or a sort runs
     -- (the mark shows in full also where the option cannot be clicked: Selling is the mark you most want to
     -- see away from the bank, with its items in your bags)
+    -- (owner, 2026-12-21: with nothing but simple lists every pack would be the same: the options wait for more complex lists)
     function b:Look(marked, usable, busy)
         self.lookArgs = { marked, usable, busy }
         -- (owner, 2026-12-21: "no list for Questing, Dungeons or Crafting: the button is grey") nothing lit for it: not marked
         -- either, however it was packed before
-        local empty = ns.PackNeedsList and ns.PackNeedsList(l.key) and true or false
+        local empty = (ns.SimpleLists and ns.SimpleLists()) or (ns.PackNeedsList and ns.PackNeedsList(l.key) and true or false)
         if empty then marked = false end
         self.marked = marked
         self:SetChecked(marked)
@@ -562,6 +600,7 @@ end
 -- (things put into it) at an open bank, where the options pack between your bags and the bank. Pure for the test.
 -- (owner, 2026-12-18: the pack's flag has its words under the name, as the lists' flags do; they differ with a bank open)
 function ns.PackAbout(atBank)
+    if ns.SimpleLists and ns.SimpleLists() then return "Add more complex lists and you can pack your bags." end
     if atBank then return "Brings out of the bank what you need, puts the rest in, then sorts." end
     return "Sorts your bags for what you are about to do."
 end
@@ -651,7 +690,7 @@ function ns.RefreshBankBuddyTop()
     local packed = ns.PackedLast and ns.PackedLast()
     SetPackLook(atBank)
     for _, b in ipairs(loadouts) do
-        local usable = atBank or not RUNS[b.key]
+        local usable = (atBank or not RUNS[b.key]) and not (ns.SimpleLists and ns.SimpleLists())
         b:SetEnabled(usable and not busy)
         b:Look(b.key == packed, usable, busy)
     end
@@ -765,6 +804,7 @@ local function Refresh()
     if not (frame and frame:IsVisible()) then return end
     if ns.UpdatePackPreview then ns.UpdatePackPreview() end
     if ns.RefreshMarks then ns.RefreshMarks() end
+    if frame.PlaceStrip then frame:PlaceStrip() end
     Layout()
     FreeText()
     LayoutBagSlots()   -- (after the free slots' text: the row keeps clear of it)
@@ -1033,6 +1073,7 @@ local function RestoreBank()
         for _, point in ipairs(saved.points) do object:SetPoint((unpack or table.unpack)(point, 1, 5)) end
         if saved.width then object:SetWidth(saved.width) end
     end
+    if bankBrush then bankBrush:Hide() end
     if original.sort then
         original.sort:SetAlpha(original.sortAlpha)
         original.sort:EnableMouse(original.sortMouse)
@@ -1217,37 +1258,28 @@ local function Create()
             GameTooltip:Show()
         end)
         sortB:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        local clean = CreateFrame("Button", nil, mid)
-        clean:SetSize(28, 26)
-        clean:SetPoint("RIGHT", sortB, "LEFT", -2, 0)
-        local icon = clean:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(20, 20)
-        icon:SetPoint("CENTER")
-        icon:SetTexture("Interface\\Icons\\INV_Crate_01")
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        local rim = clean:CreateTexture(nil, "OVERLAY")
-        rim:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-        rim:SetSize(36, 36)
-        rim:SetPoint("CENTER")
-        clean:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-        clean:RegisterForClicks("LeftButtonUp")
-        clean:SetScript("OnClick", function() ns.ToggleCleanup() end)
-        clean:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText("Clean Up")
-            GameTooltip:AddLine("What you can throw away or sell when you need room. Nothing goes until you choose.", 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        clean:SetScript("OnLeave", function() GameTooltip:Hide() end)
         -- the game's own bag search (it filters the items of your bags; the events above refill the slots)
         local ok, search = pcall(CreateFrame, "EditBox", "BagBuddyBankBagSearch", mid, "BagSearchBoxTemplate")
         if ok and search then
-            search:SetPoint("TOPLEFT", mid, "TOPLEFT", PAD + 8, -33)
-            search:SetPoint("RIGHT", clean, "LEFT", -8, 0)
             search:SetHeight(20)
             f.bagSearch = search
         end
-        f.stripSort, f.stripClean = sortB, clean
+        -- (owner, 2026-12-21: the brush only when every sort is the same: nothing on any list, or only lists that apply to
+        -- every loadout alike; the search takes the room it leaves)
+        function f:PlaceStrip()
+            local simple = ns.SimpleLists and ns.SimpleLists()
+            sortB:SetShown(simple and true or false)
+            if self.bagSearch then
+                self.bagSearch:ClearAllPoints()
+                self.bagSearch:SetPoint("TOPLEFT", mid, "TOPLEFT", PAD + 8, -33)
+                if simple then
+                    self.bagSearch:SetPoint("RIGHT", sortB, "LEFT", -8, 0)
+                else
+                    self.bagSearch:SetPoint("RIGHT", mid, "RIGHT", -PAD - 4, 0)
+                end
+            end
+        end
+        f:PlaceStrip()
     end
     PlaceBox = function()
         -- (owner, 2026-12-21: in the saved view your bags began far above where the bank's items begin: the same top padding)

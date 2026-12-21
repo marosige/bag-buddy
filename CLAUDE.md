@@ -81,7 +81,11 @@ you carry: grey under 40 % of the items (not slots), orange at 20 % or less and 
 (`ns.StartConfig()`), used by the character's first lists and by Reset; `ns.SetStartConfig(key)` replaces this character's lists;
 `ns.HasAnyList()`: with none, `ns.StartSort` hands the sort to the game; `ns.ShowStartChoice(first)` (Options.lua, once after the
 first "Yes", and Settings > Other > Starting lists); Bank Buddy's loadout button is grey when `ns.PackNeedsList` says no list is lit.
-Not verified in game.
+`ns.SimpleLists()` (Pockets.lua): true when every sort would be the same (nothing on any list, or only Carry / Bank lists lit in all
+loadouts, nothing to send or sell, e.g. Locked places): then a brush of our own sorts (over your bags in Bank Buddy's strip, and over
+the game's sort button at the live bank, `ns.ApplyGameSort`), the pack options are off with "Add more complex lists and you can pack
+your bags." and Selling and Sending too; Bank Buddy's strip over your bags (search, brush only when simple) has no Clean Up button.
+Locked places: a Carry list "Locked" (Hearthstone, gathering tools) and the Bank list renamed "Locked", empty. Not verified in game.
 
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,

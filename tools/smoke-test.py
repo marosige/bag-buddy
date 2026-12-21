@@ -5015,7 +5015,8 @@ def main():
         ns.ResetLists()
         assert(ns.HasAnyList() and Names():find("Always with me", 1, true), Names())
         assert(ns.SetStartConfig("locked"))
-        assert(Names():find("Stays in my bags", 1, true) and not Names():find("Always with me", 1, true), Names())
+        assert(Names():find("pouch:Locked", 1, true) and Names():find("stash:Locked", 1, true) and not Names():find("Always with me", 1, true), Names())
+        assert(ns.SimpleLists(), "Locked places: every sort is the same")
         local carry
         for _, p in ipairs(ns.Pockets()) do if p.kind == "pouch" then carry = p end end
         assert(carry.items[6948] and carry.groups["gathering@mine"] and carry.live.quest and carry.live.raid and carry.live.craft)
@@ -5024,8 +5025,12 @@ def main():
         end
         assert(ns.SetStartConfig("empty"))
         assert(not ns.HasAnyList(), "plain bags: nothing on any list")
+        assert(ns.SimpleLists(), "plain bags: every sort is the same")
         assert(ns.PackNeedsList("quest") == "pouch", "no list for Questing: its button is grey")
         assert(not ns.SetStartConfig("nonsense") and ns.db.startConfig == "empty")
+        ns.db.startConfig = "full"
+        ns.ResetLists()
+        assert(not ns.SimpleLists(), "the full lists differ between loadouts")
         ns.db.startConfig = before
         ns.ResetLists()
     """)
