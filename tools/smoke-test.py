@@ -647,6 +647,9 @@ def main():
         # (owner, MVP list) Forever's Waylaid Crates, some of them quest items; writs are no quest leftovers either
         ("waylaid", dict(itemID=248549, cls=15)), ("waylaid", dict(itemID=248707, cls=0, sub=8)),
         ("waylaid", dict(itemID=248765, cls=12, quest=True)), ("writ", dict(itemID=264020, cls=12, quest=True)),
+        # (owner, 2026-12-21) quest series: pages, chapters and the book, quest items or not
+        ("greenhills", dict(itemID=2725, cls=12, quest=True)), ("greenhills", dict(itemID=2756, cls=12)),
+        ("greenhills", dict(itemID=2755, cls=15)), ("shredder", dict(itemID=16650, cls=12)),
         ("food", dict(sub=5)), ("drink", dict(sub=5, spell=430)), ("healing", dict(sub=1, spell=439)),
         ("mana", dict(sub=1, spell=437)), ("rage", dict(sub=1, spell=6612)), ("rage", dict(sub=1, spell=9512)),
         ("potion", dict(sub=1, spell=1)), ("buff", dict(sub=2)), ("buff", dict(sub=3)), ("scroll", dict(sub=4)),
@@ -681,6 +684,16 @@ def main():
     crate = item(itemID=998547, cls=0, sub=8)
     crate.f.crate = True
     assert ns.Judge(crate, ctx())[1] == "waylaid", "an unknown one by its tooltip"
+    # a quest series has a category above the quest items, in the quest family, and is never a finished-quest leftover
+    assert ns.GROUP.greenhills.index < ns.GROUP.quest.index and ns.GROUP.shredder.index < ns.GROUP.quest.index
+    assert ns.Filter("greenhills") is not None and ns.Filter("greenhills").label == "Green Hills of Stranglethorn"
+    assert ns.Filter("greenhills").node.family.id == "quest"
+    assert ns.SERIES_OF[2759] == "greenhills" and ns.SERIES_OF[16656] == "shredder" and ns.SERIES_OF[16641] is None
+    page = item(itemID=2725, cls=12, quest=True)
+    bank = lua.table_from({"kind": "stash", "name": "Bank", "items": lua.table(), "groups": lua.table_from({"greenhills": True}),
+                           "live": lua.table_from({"quest": True})})
+    assert decide(ctx(pockets=[bank]), page) == ["bank"], "a page goes where the Bank list sends the category"
+    assert decide(ctx(), item(itemID=2725, cls=12, quest=True)) == ["stay"], "on no list: left where it is, never thrown away"
     robe = item(cls=4, sub=1, quality=3, classes=["MAGE"])
     assert tuple(ns.Judge(robe, ctx())[:2]) == ("for_MAGE", "armor"), "another class's: theirs, and still armor"
     assert tuple(ns.Judge(robe, ctx("MAGE"))[:2]) == ("armor", "armor")

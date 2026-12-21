@@ -42,6 +42,28 @@ ns.SORT_GROUPS = {
     { key = "other", label = "Everything else" },
 }
 
+-- (owner, 2026-12-21) quest series with a lot of items (pages, chapters bound from pages, the whole book): one category each,
+-- above "Quest items", so the player can gather them, in the bank for example, and never meets them as finished quest items.
+-- Ids from Wowhead Forever (dataEnv=16): only the ones the database has. icon: the finished book's picture, from the game's
+-- own item. To add a series: one entry here, nothing else.
+local function Range(from, to, into)
+    for id = from, to do table.insert(into, id) end
+    return into
+end
+ns.QUEST_SERIES = {
+    { key = "greenhills", label = "Green Hills of Stranglethorn", icon = "INV_Misc_Book_08",
+      -- pages 1, 4, 6, 8, 10, 11, 14, 16, 18, 20, 21, 24-27; the book; chapters I-IV (bound from the pages)
+      ids = { 2725, 2728, 2730, 2732, 2734, 2735, 2738, 2740, 2742, 2744, 2745, 2748, 2749, 2750, 2751, 2755,
+          2756, 2757, 2758, 2759 } },
+    { key = "shredder", label = "Shredder Operating Manual", icon = "INV_Misc_Book_09",
+      -- chapters 1-3 (16642-16644), pages 1-12 (16645-16656)
+      ids = Range(16642, 16656, {}) },
+}
+ns.SERIES_OF = {}
+for _, s in ipairs(ns.QUEST_SERIES) do
+    for _, id in ipairs(s.ids) do ns.SERIES_OF[id] = s.key end
+end
+
 -- the categories, in Bag Buddy's order (Filters.lua has the tree they sit in). amount: a Carry list can ask
 -- for a number of stacks: "best" of the best ones of the category, "each" of every item of it
 ns.GROUPS = {
@@ -117,6 +139,13 @@ do
             or (token:sub(1, 1) .. token:sub(2):lower())
         table.insert(ns.GROUPS, at + k, { key = "for_" .. token, label = name .. " items", sort = "class", class = token,
             orderAs = "otherclass" })
+    end
+end
+do
+    local at
+    for i, g in ipairs(ns.GROUPS) do if g.key == "quest" then at = i end end
+    for k, s in ipairs(ns.QUEST_SERIES) do
+        table.insert(ns.GROUPS, at + k - 1, { key = s.key, label = s.label, sort = "quest" })
     end
 end
 ns.GROUP = {}
@@ -812,6 +841,8 @@ local function Category(e)
     -- (owner, 2026-12-20: "that is not what the addon is about") what an item is for is not told in its tooltip
     if waylaid then return "waylaid" end
     if kind == "writ" then return "writ" end
+    -- (owner, 2026-12-21) a page or a book of a quest series: its own category, whether or not a quest wants it
+    if ns.SERIES_OF[id] then return ns.SERIES_OF[id] end
     -- (owner, 2026-12-20) "This Item Begins a Quest": a quest item, before its quest is taken too
     if f.startsQuest then return "quest" end
     local note = ns.NOTES and ns.NOTES[id]

@@ -528,7 +528,14 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
-waiting now.
+waiting now except:
+- **Quest series as categories** (branch `feat/quest-series-category`, from `fix/old-logic-and-speed`, built while the owner was
+  away, 2026-12-21): "Green Hills of Stranglethorn" and "Shredder Operating Manual" are categories above "Quest items" in the
+  quest family (the pages, the chapters bound from pages, the whole book; ids from Wowhead Forever). Test: with pages and a
+  bound chapter in your bags, the menu on a list shows the category with the book's picture; put it on the Bank list, pack:
+  they go to the bank; they are never in Clean Up as finished quest items and never on the Sell list by themselves.
+  Open: whether the pages that Forever's database does not know (the other pages of the series) turn up as plain quest items.
+  Status: built, smoke test green, not tried in game.
 
 ## 8. The last review, just before the release (owner, 2026-12-19)
 Not before: many functions can still change until then.
