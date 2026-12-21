@@ -752,7 +752,7 @@ local function FreeText()
     if frame.bankCount and not active then frame.bankCount:Set(nil) end
     if frame.bankCount and active then
         local info = ns.BankFree()
-        frame.bankCount:Set(ns.db.showBankFree ~= false and info and info.free or nil, info and info.total, info and info.live)
+        frame.bankCount:Set(nil)   -- (owner, 2026-12-21: no free count on the bank's icon)
     end
 end
 

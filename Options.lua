@@ -62,7 +62,7 @@ local SETTINGS = {
     showBankFree = { full = true, label = "Free bank slots",
         about = function() return "On Bank Buddy's icon: your bank only, not the warband bank" end },
     freeStyle = { full = true, label = "How free slots look",
-        when = function() return ns.db.showBagFree ~= false or ns.db.showBankFree ~= false end,
+        when = function() return ns.db.showBagFree ~= false end,
         about = function() return "The game's (27) under the icon, or Bag Buddy's 27 in its corner" end },
     bagPoint = { full = true, label = "Bag Buddy window",
         about = function() return "Drag its title to move it; Reset puts it back" end },
@@ -93,7 +93,7 @@ local TOP_TEXT = "Who runs your bags? Everything below follows it."
 local SECTIONS = {
     { title = "Your bags", keys = { "bagStart", "showBagSlots", "showCoin", "showTooltip",
         "showWidget" } },
-    { title = "Free slots", keys = { "showBagFree", "showBankFree", "freeStyle" } },
+    { title = "Free slots", keys = { "showBagFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
     { title = "Other", keys = { "auctionOn", "showAHPrice", "bestIsMine", "startConfig", "resetLists", "showMinimapButton", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)

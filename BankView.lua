@@ -577,7 +577,7 @@ function Fill()
     window.empty:SetShown(layout == nil)
     if window.bankCount then
         local info = ns.BankFree(view.key)
-        window.bankCount:Set(ns.db.showBankFree ~= false and info and info.free or nil, info and info.total, info and info.live)
+        window.bankCount:Set(nil)   -- (owner, 2026-12-21: no free count on the bank's icon)
     end
     -- the bottom: what selling would leave you (left), the money (right), of the one you look at
     local money = ns.Purse and ns.Purse(key)
