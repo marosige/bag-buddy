@@ -1952,6 +1952,17 @@ Refresh = function(window)
     if not window:IsVisible() then return end
     local enchanted = ns.Enchanted()
     local kind = not enchanted and window.kind or nil
+    if not enchanted then
+        -- (what the Rules page left behind when the level changes: its banners and gaps)
+        for _, c in ipairs(window.captions or {}) do c:Hide() end
+        for _, c in ipairs(window.spacers or {}) do c:Hide() end
+        if window.intro.try then window.intro.try:Hide() end
+        -- (and the side tabs it hid)
+        if window.tabsOn then
+            for _, tab in ipairs(window.tabs) do tab:Show() end
+            if window.packTab then window.packTab:Show() end
+        end
+    end
     if not enchanted and window.promo then
         -- (the card and its room belong to Enchanted Bag only)
         window.promo:Hide()
