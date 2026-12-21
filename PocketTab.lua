@@ -1914,8 +1914,8 @@ local function SellPage(window, which)
 end
 
 -- (owner, 2026-12-21) Enchanted Bag's home: no kinds, no tabs; its banner, then the lists
-local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Get more out of Bag Buddy",
-    about = "Drag items, or a whole category like leather, onto the lists below." }
+local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Enchanted Bag",
+    about = "Drag items, or a whole category like leather, onto the lists below: what stays in your backpack and what goes to the bank." }
 
 Refresh = function(window)
     if not window:IsVisible() then return end
@@ -1969,24 +1969,7 @@ Refresh = function(window)
     local frames = {}
     SetIntro(window, k)
     window.intro.name:SetFontObject(enchanted and "GameFontNormalLarge" or (_G.GameFontNormalHuge and "GameFontNormalHuge" or "GameFontNormalLarge"))
-    do
-        local try = window.intro.try
-        if enchanted and not try then
-            try = ns.UI.Button(window.intro, "Try the detailed lists", 170, 22)
-            try:SetPoint("BOTTOMLEFT", window.intro, "BOTTOMLEFT", INTRO_X, 8)
-            try:SetScript("OnClick", function() ns.PickLevel("full") end)
-            ns.UI.Tooltip(try, function(tip)
-                tip:SetText("Bag Buddy")
-                tip:AddLine("Switch to the detailed lists: supplies, quests, camp and crafting for every loadout, and the packing between your bags and the bank. Your simple lists are kept for when you come back.", 1, 1, 1, true)
-            end)
-            window.intro.try = try
-        end
-        if try then try:SetShown(enchanted) end
-        if enchanted then
-            window.intro.height = window.intro.height + 30
-            window.intro:SetHeight(window.intro.height)
-        end
-    end
+    if window.intro.try then window.intro.try:Hide() end
     table.insert(frames, window.intro)
     if window.sendBar then window.sendBar:SetShown(kind == "send") end
     if kind == "send" and window.sendBar then table.insert(frames, window.sendBar) end
@@ -2195,6 +2178,61 @@ Refresh = function(window)
     window.recips:HideFrom(nt + 1)
     window.sections:HideFrom(nsec + 1)
     if more and not k.single then table.insert(frames, window.newBar) end
+    -- (owner, 2026-12-21) at the foot of Enchanted Bag: the way to the detailed lists; the X says no thanks, for good
+    if window.promo then window.promo:Hide() end
+    if enchanted and not ns.db.getMoreHidden then
+        local promo = window.promo
+        if not promo then
+            promo = CreateFrame("Frame", nil, window.content)
+            promo.height = 92
+            promo:SetHeight(92)
+            promo.back = promo:CreateTexture(nil, "BACKGROUND")
+            promo.back:SetAllPoints()
+            promo.back:SetColorTexture(0.1, 0.08, 0.05, 0.85)
+            local trim = ns.FLAG_TRIM
+            promo.line = promo:CreateTexture(nil, "BORDER")
+            promo.line:SetHeight(1)
+            promo.line:SetPoint("TOPLEFT")
+            promo.line:SetPoint("TOPRIGHT")
+            promo.line:SetColorTexture(trim[1], trim[2], trim[3], 0.8)
+            promo.title = ns.UI.Text(promo, "GameFontNormalLarge")
+            promo.title:SetPoint("TOPLEFT", PAD, -10)
+            promo.title:SetText("Get more out of Bag Buddy")
+            promo.about = ns.UI.Text(promo, "GameFontHighlightSmall")
+            promo.about:SetPoint("TOPLEFT", promo.title, "BOTTOMLEFT", 0, -4)
+            promo.about:SetPoint("RIGHT", promo, "RIGHT", -34, 0)
+            promo.about:SetJustifyH("LEFT")
+            promo.about:SetWordWrap(true)
+            promo.about:SetText("Detailed lists pack your bags for questing, dungeons and crafting, and sell and send what you do not need. Your simple lists are kept for when you come back.")
+            promo.try = ns.UI.Button(promo, "Try the detailed lists", 170, 22)
+            promo.try:SetPoint("BOTTOMLEFT", PAD, 8)
+            promo.try:SetScript("OnClick", function() ns.PickLevel("full") end)
+            promo.close = CreateFrame("Button", nil, promo)
+            promo.close:SetSize(18, 18)
+            promo.close:SetPoint("TOPRIGHT", -8, -8)
+            promo.close.tex = promo.close:CreateTexture(nil, "ARTWORK")
+            promo.close.tex:SetAllPoints()
+            if not ns.SetAtlas(promo.close.tex, "common-icon-redx") then
+                promo.close.tex:SetTexture("Interface\\Buttons\\UI-StopButton")
+            end
+            promo.close.tex:SetAlpha(0.7)
+            promo.close:SetScript("OnEnter", function(self)
+                self.tex:SetAlpha(1)
+                GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+                GameTooltip:SetText("Not interested")
+                GameTooltip:AddLine("Do not show this again.", 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            promo.close:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.7) GameTooltip:Hide() end)
+            promo.close:SetScript("OnClick", function()
+                ns.db.getMoreHidden = true
+                ns.RefreshPockets()
+            end)
+            window.promo = promo
+        end
+        promo:Show()
+        table.insert(frames, promo)
+    end
     ns.UI.Stack(window.content, frames)
 end
 

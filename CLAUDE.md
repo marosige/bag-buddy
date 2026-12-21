@@ -84,8 +84,9 @@ Enchanted and Bag Buddy it switches at once (`ns.PickLevel` -> `ns.SwitchLists`:
 the other is made at first, `ns.ReseedLists`), to or from Make Room it waits for the reload as before. Rows marked `detail` in `Options.lua`
 (auction, best supply, Lists reset) show only in Bag Buddy. Enchanted Bag: Carry list "Locked" (`ENCHANTED_PACKAGES`: the Hearthstone, the
 gathering tools, lit in every loadout) and the Bank list with two groups, "Locked" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
-no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the banner "Get more out of
-Bag Buddy" with the button "Try the detailed lists" = `ns.PickLevel("full")`, then Carry Locked, then the Bank list), a brush over your bags in
+no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the header "Enchanted Bag", the Backpack and Bank banners over the lists
+(Carry "Bag"; the Bank list's groups "Bank" and "Move to bank"; lock signs, nothing folds), and at the foot the card "Get more out of Bag Buddy"
+with "Try the detailed lists" = `ns.PickLevel("full")` and an X that hides it for good, `db.getMoreHidden`), a brush over your bags in
 Bank Buddy's strip and over the game's sort button at the live bank (`ns.ApplyGameSort`), a "Move to the bank" icon (`f.mover`, only at the
 bank and while `ns.PackMoveCount` > 0, runs `ns.Pack("pack")`), no tooltip comment for an item on no list, a filter nobody sees that sells what the
 game calls junk (`ApplyLists`: quality 0 with a vendor price -> sell, vendor; `ns.AutoSell()` is on in this level and `ns.VendorApproved` takes grey
