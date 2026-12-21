@@ -26,6 +26,13 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
+**Where the selling topic stands (owner went away, 2026-12-21; branch `fix/old-logic-and-speed`):** built and committed, nothing
+tried in the game: the auction companion's sale section, the Auction switch, the Sell page tabs (Sell list / Vendor / Auction),
+the vendor window with the card, "Review one by one", row tooltips and the total beside the button; the quiet widget (empty bar
+opens its list; supplies grey under 40 %, orange at 20 %); the free count on the bag's icon. Next: the owner tries them and
+says what is wrong. While the owner is away, the quest-series category (backlog 6c) is built on its own branch and waits for
+review (`docs/before-release.md` 7).
+
 **Before the beta: no old logic, speed** (owner, 2026-12-20; branch `fix/old-logic-and-speed`, from `main`). The lists and
 filters are approved ("everything is good"). Everything the old rules left behind is out, also from the debug export. The
 auction scan reads fast and works the prices out afterwards; a pack sends up to 12 checked moves at once; the bags'
