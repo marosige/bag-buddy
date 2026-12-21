@@ -1928,8 +1928,8 @@ local function AddSpacer(window, frames, i)
     local sp = window.spacers[i]
     if not sp then
         sp = CreateFrame("Frame", nil, window.content)
-        sp.height = 14
-        sp:SetHeight(14)
+        sp.height = 8
+        sp:SetHeight(8)
         window.spacers[i] = sp
     end
     sp:Show()
@@ -1993,7 +1993,7 @@ Refresh = function(window)
     SetIntro(window, k)
     window.intro.name:SetFontObject(enchanted and "GameFontNormalLarge" or (_G.GameFontNormalHuge and "GameFontNormalHuge" or "GameFontNormalLarge"))
     if window.intro.try then window.intro.try:Hide() end
-    table.insert(frames, window.intro)
+    if enchanted then window.intro:Hide() else table.insert(frames, window.intro) end
     if window.sendBar then window.sendBar:SetShown(kind == "send") end
     if kind == "send" and window.sendBar then table.insert(frames, window.sendBar) end
     -- the Sell page: its lists, or the settings of the vendor and of the auction house (not another character's)
@@ -2128,8 +2128,8 @@ Refresh = function(window)
             local c = captions[i]
             if not c then
                 c = CreateFrame("Frame", nil, window.content)
-                c.height = 58
-                c:SetHeight(58)
+                c.height = 42
+                c:SetHeight(42)
                 c.back = c:CreateTexture(nil, "BACKGROUND")
                 c.back:SetAllPoints()
                 c.back:SetColorTexture(0, 0, 0, 0.35)
@@ -2145,12 +2145,12 @@ Refresh = function(window)
                 c.rule:SetPoint("BOTTOMLEFT")
                 c.rule:SetPoint("BOTTOMRIGHT")
                 c.icon = c:CreateTexture(nil, "ARTWORK")
-                c.icon:SetSize(32, 32)
-                c.icon:SetPoint("LEFT", 16, 0)
+                c.icon:SetSize(28, 28)
+                c.icon:SetPoint("LEFT", 14, 0)
                 c.text = ns.UI.Text(c, "GameFontNormalLarge")
-                c.text:SetPoint("TOPLEFT", c, "TOPLEFT", 60, -11)
+                c.text:SetPoint("TOPLEFT", c, "TOPLEFT", 54, -6)
                 c.line = ns.UI.Text(c, "GameFontDisableSmall")
-                c.line:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 60, 11)
+                c.line:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 54, 6)
                 c.line:SetPoint("RIGHT", c, "RIGHT", -10, 0)
                 c.line:SetJustifyH("LEFT")
                 captions[i] = c
@@ -2252,7 +2252,7 @@ Refresh = function(window)
             end
             promo.logo = promo:CreateTexture(nil, "ARTWORK")
             promo.logo:SetSize(32, 32)
-            promo.logo:SetPoint("TOPLEFT", 14, -14)
+            promo.logo:SetPoint("TOPLEFT", 14, -12)
             promo.logo:SetTexture(ns.PORTRAIT or "Interface\\AddOns\\BagBuddy\\icon.tga")
             promo.title = ns.UI.Text(promo, "GameFontNormalLarge")
             promo.title:SetPoint("LEFT", promo.logo, "RIGHT", 12, 0)
@@ -2260,7 +2260,7 @@ Refresh = function(window)
             promo.title:SetJustifyH("LEFT")
             promo.title:SetText("Get more out of Bag Buddy")
             promo.about = ns.UI.Text(promo, "GameFontHighlightSmall")
-            promo.about:SetPoint("TOPLEFT", promo.logo, "BOTTOMLEFT", 0, -12)
+            promo.about:SetPoint("TOPLEFT", promo.logo, "BOTTOMLEFT", 0, -10)
             promo.about:SetJustifyH("LEFT")
             promo.about:SetWordWrap(true)
             promo.about:SetText("The detailed lists pack your bags for questing, dungeons and crafting, and sell or send what you do not need. These simple lists are kept for when you come back.")
@@ -2292,8 +2292,8 @@ Refresh = function(window)
         local width = ListWidth(window)
         promo.about:SetWidth(width - 14 - 24)
         promo.try:ClearAllPoints()
-        promo.try:SetPoint("BOTTOMLEFT", 14, 14)
-        local h = 14 + 32 + 12 + (tonumber((promo.about:GetStringHeight())) or 36) + 14 + 22 + 14
+        promo.try:SetPoint("BOTTOMLEFT", 14, 12)
+        local h = 12 + 32 + 10 + (tonumber((promo.about:GetStringHeight())) or 36) + 10 + 22 + 12
         promo.height = h
         promo:SetHeight(h)
         promo:Show()
