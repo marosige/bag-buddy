@@ -24,20 +24,7 @@ StaticPopupDialogs["BAGBUDDY_RESET_LISTS"] = {
     end,
 }
 
--- (owner, 2026-12-21) which lists a character starts from: asked in the first-run window and again here
-StaticPopupDialogs["BAGBUDDY_START_CONFIG"] = {
-    text = "Replace every list of this character with \"%s\"?",
-    button1 = OKAY or "Okay",
-    button2 = CANCEL or "Cancel",
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    OnAccept = function(_, data)
-        if data and ns.SetStartConfig(data) then ns.Print("the lists start from \"" .. data .. "\" now.") end
-    end,
-}
-
--- full = only when Bag Buddy runs the bags; when(): shown only then; about(mode): the grey line
+-- full = only when Bag Buddy runs the bags (Enchanted Bag and Bag Buddy); detail = only in Bag Buddy; when(): shown only then; about(mode): the grey line
 local SETTINGS = {
     showCoin = { full = true, label = "Marks on your bags",
         about = function() return "Where each item goes, in its corner" end },
@@ -47,9 +34,9 @@ local SETTINGS = {
         about = function() return "In place of the game's bag slots: what your bags need" end },
     showBagSlots = { full = true, label = "Bag slots",
         about = function() return "Under the bag window's bags: your bags to swap one, and the keyring" end },
-    auctionOn = { full = true, label = "Auction",
+    auctionOn = { full = true, detail = true, label = "Auction",
         about = function() return "Auction window and scan, auction prices, auction or vendor for each item. Off: for another auction addon" end },
-    showAHPrice = { full = true, label = "Auction price in tooltips",
+    showAHPrice = { full = true, detail = true, label = "Auction price in tooltips",
         when = function() return ns.db.auctionOn ~= false end,
         about = function() return "Vendor and auction price lines on items" end },
     showTooltip = { full = true, label = "Advice in tooltips",
@@ -70,11 +57,9 @@ local SETTINGS = {
         about = function() return "Drag its title to move it, at the bank or away; Reset puts it back" end },
     widgetPoint = { full = true, label = "To-do list",
         about = function() return "Click the open list to keep it and drag it; Reset puts it back" end },
-    bestIsMine = { full = true, label = "Best supply is mine",
+    bestIsMine = { full = true, detail = true, label = "Best supply is mine",
         about = function() return "Use the best you own as \"my level\", even when low; weaker ones fill the slots left" end },
-    startConfig = { full = true, label = "Starting lists",
-        about = function() return "Bag Buddy, locked places or plain bags" end },
-    resetLists = { full = true, label = "Lists",
+    resetLists = { full = true, detail = true, label = "Lists",
         about = function() return "Delete every list and start from the defaults" end },
     showMinimapButton = { label = "Minimap button",
         about = function() return "Click it for the clean-up lists" end },
@@ -95,7 +80,7 @@ local SECTIONS = {
         "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
-    { title = "Other", keys = { "auctionOn", "showAHPrice", "bestIsMine", "startConfig", "resetLists", "showMinimapButton", "farewell" } },
+    { title = "Other", keys = { "auctionOn", "showAHPrice", "bestIsMine", "resetLists", "showMinimapButton", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
     { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
         collapse = "devOptionsOpen" },
@@ -141,7 +126,8 @@ end
 -- is the setting used in `mode` (the one picked, maybe before a reload)
 local function Shown(key, mode)
     local c = SETTINGS[key]
-    if c.full and mode ~= "full" then return false end
+    if c.full and mode == "sidekick" then return false end
+    if c.detail and mode ~= "full" then return false end
     if c.when and not c.when() then return false end
     return true
 end
@@ -159,7 +145,8 @@ end
 local BOX_H, RIBBON_H = 54, 84
 
 local STEPS = {
-    { key = "sidekick", label = "Sidekick", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+    { key = "sidekick", label = "Make Room", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+    { key = "enchanted", label = "Enchanted Bag", icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
     { key = "full", label = "Bag Buddy", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
 }
 
@@ -167,10 +154,13 @@ local function ModeText(mode)
     local other = ns.OtherBagAddon()
     if mode == "full" then
         return other and ("Click Bag Buddy to turn " .. other .. " off and let Bag Buddy pack, sort and sell your bags.")
-            or "Bag Buddy packs, sorts and sells your bags, made for your class, level and professions."
+            or "Bag Buddy packs, sorts and sells your bags with detailed lists, made for your class, level and professions."
+    elseif mode == "enchanted" then
+        return other and ("Click Enchanted Bag to turn " .. other .. " off and let Bag Buddy run your bags.")
+            or "Simple bags and bank: lock what stays where, move things to the bank, and grey items are sold."
     end
     return (other and (other .. " runs your bags.") or "The game's bags, or another bag addon.")
-        .. " Bag Buddy adds the Clean Up list and the loot swap."
+        .. " Bag Buddy adds the Make Room window (Clean Up) and the loot swap."
 end
 
 -- the header in `holder`; returns paint(mode)
@@ -186,23 +176,31 @@ local function Ribbon(holder, pick)
     if NineSliceUtil and NineSliceUtil.ApplyLayoutByName then
         pcall(NineSliceUtil.ApplyLayoutByName, box, "Dialog")
     end
-    -- the line between the two sides
-    local line = box:CreateTexture(nil, "ARTWORK")
-    line:SetWidth(1)
-    line:SetPoint("TOP", 0, -10)
-    line:SetPoint("BOTTOM", 0, 10)
-    line:SetColorTexture(1, 0.82, 0, 0.35)
+    -- the lines between the sides, the sides a third of the box each (laid out again when the box changes size)
+    local lines = {}
+    for i = 1, 2 do
+        lines[i] = box:CreateTexture(nil, "ARTWORK")
+        lines[i]:SetWidth(1)
+        lines[i]:SetColorTexture(1, 0.82, 0, 0.35)
+    end
 
     local sides = {}
+    local function Place()
+        local third = ((tonumber((box:GetWidth())) or 0) - 12) / 3
+        if third <= 0 then return end
+        for i, side in ipairs(sides) do
+            side.button:ClearAllPoints()
+            side.button:SetPoint("TOPLEFT", box, "TOPLEFT", 6 + (i - 1) * third, -6)
+            side.button:SetSize(third, BOX_H - 12)
+        end
+        for i, line in ipairs(lines) do
+            line:ClearAllPoints()
+            line:SetPoint("TOP", box, "TOPLEFT", 6 + i * third, -10)
+            line:SetPoint("BOTTOM", box, "BOTTOMLEFT", 6 + i * third, 10)
+        end
+    end
     for i, l in ipairs(STEPS) do
         local b = CreateFrame("Button", nil, box)
-        if i == 1 then
-            b:SetPoint("TOPLEFT", 6, -6)
-            b:SetPoint("BOTTOMRIGHT", box, "BOTTOM", -1, 6)
-        else
-            b:SetPoint("TOPLEFT", box, "TOP", 1, -6)
-            b:SetPoint("BOTTOMRIGHT", -6, 6)
-        end
         local glow = b:CreateTexture(nil, "BACKGROUND", nil, 2)
         glow:SetAllPoints()
         glow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
@@ -212,19 +210,22 @@ local function Ribbon(holder, pick)
         hover:SetAllPoints()
         hover:SetColorTexture(1, 1, 1, 0.06)
         local name = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        name:SetPoint("CENTER", 16, 0)
+        name:SetPoint("CENTER", 12, 0)
+        name:SetFontObject("GameFontNormal")
         name:SetText(l.label)
         local icon = b:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(30, 30)
-        icon:SetPoint("RIGHT", name, "LEFT", -10, 0)
+        icon:SetSize(24, 24)
+        icon:SetPoint("RIGHT", name, "LEFT", -6, 0)
         icon:SetTexture(l.icon)
         local tick = b:CreateTexture(nil, "OVERLAY")
         tick:SetSize(16, 16)
         tick:SetPoint("LEFT", name, "RIGHT", 8, 0)
         tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
         b:SetScript("OnClick", function() pick(l.key) end)
-        sides[i] = { key = l.key, glow = glow, name = name, icon = icon, tick = tick }
+        sides[i] = { key = l.key, button = b, glow = glow, name = name, icon = icon, tick = tick }
     end
+    box:SetScript("OnSizeChanged", Place)
+    Place()
     -- what the one that is on means
     local text = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     text:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 6, -7)
@@ -233,10 +234,10 @@ local function Ribbon(holder, pick)
     text:SetWordWrap(true)
     return function(mode)
         for _, side in ipairs(sides) do
-            local on = (side.key == "full") == (mode == "full")
+            local on = side.key == mode
             side.glow:SetShown(on)
             side.tick:SetShown(on)
-            side.name:SetFontObject(on and "GameFontNormalLarge" or "GameFontDisableLarge")
+            side.name:SetFontObject(on and "GameFontNormal" or "GameFontDisable")
             side.icon:SetDesaturated(not on)
             side.icon:SetAlpha(on and 1 or 0.45)
         end
@@ -335,11 +336,11 @@ local function Build(f)
     end
     local paint
     local function Pending()
-        paint(ns.db.nextLevel or ns.Mode())
+        paint(ns.db.nextLevel or ns.Level())
         local waiting = ns.db.nextLevel ~= nil
         reload:SetShown(waiting)
         f.status:SetText(waiting and "Applies after a reload." or "")
-        Layout(ns.db.nextLevel or ns.Mode())
+        Layout(ns.db.nextLevel or ns.Level())
     end
 
     f.toolbar.text = ns.UI.Text(f.toolbar, "GameFontHighlight")
@@ -353,7 +354,7 @@ local function Build(f)
     holder:SetHeight(RIBBON_H)
     f.body:SetPoint("TOPLEFT", 8, -(PAGE_TOP + 37 + RIBBON_H))
     paint = Ribbon(holder, function(mode)
-        if mode == "full" and ns.OtherBagAddon() then
+        if mode ~= "sidekick" and ns.OtherBagAddon() then
             return StaticPopup_Show("BAGBUDDY_TAKE_OVER", ns.OtherBagAddon())
         end
         if mode == "sidekick" and ns.OtherBagAddon() then return end
@@ -380,10 +381,6 @@ local function Build(f)
                 Add(row, BagStartDropdown(row))
             elseif key == "freeStyle" then
                 Add(row, FreeStyleDropdown(row))
-            elseif key == "startConfig" then
-                local button = ns.UI.Button(row, "Choose...", 120, 22)
-                button:SetScript("OnClick", function() ns.ShowStartChoice(false) end)
-                row:Control(button)
             elseif key == "resetLists" then
                 local button = ns.UI.Button(row, "Reset to defaults", 120, 22)
                 button:SetScript("OnClick", function() StaticPopup_Show("BAGBUDDY_RESET_LISTS") end)
@@ -553,81 +550,27 @@ local function CreateWelcome()
 
     local title = ns.UI.Text(f.toolbar, "GameFontNormalLarge")
     title:SetPoint("LEFT", 6, 0)
-    title:SetText("Should Bag Buddy run your bags?")
+    title:SetText("How should Bag Buddy help?")
 
     local note = ns.UI.Text(f.body, "GameFontHighlight")
     note:SetPoint("TOPLEFT", 16, -14)
     note:SetPoint("TOPRIGHT", -16, -14)
     note:SetJustifyH("CENTER")
     note:SetWordWrap(true)
-    note:SetText("Yes: it packs, sorts and sells, made for your class, level and professions."
-        .. "\n\nNo: your bags stay the game's, and Bag Buddy only tells you what you can throw away.")
+    note:SetText("Bag Buddy: detailed lists that pack, sort and sell for your class, level and professions."
+        .. "\n\nEnchanted Bag: simple bags and bank with locked places and a move-to-bank list; grey items are sold."
+        .. "\n\nMake Room only: your bags stay the game's, and Bag Buddy only tells you what you can throw away.")
 
-    for i, choice in ipairs({ { "full", "Yes, run my bags" }, { "sidekick", "No, just the clean-up" } }) do
-        local button = ns.UI.Button(f.body, choice[2], 170, 24)
-        button:SetPoint("BOTTOM", (i == 1 and -95 or 95), 14)
+    for i, choice in ipairs({ { "full", "Bag Buddy" }, { "enchanted", "Enchanted Bag" }, { "sidekick", "Make Room only" } }) do
+        local button = ns.UI.Button(f.body, choice[2], 130, 24)
+        button:SetPoint("BOTTOM", (i - 2) * 140, 14)
         button:SetScript("OnClick", function()
-            -- (a "Yes" asks the way to start next, once)
-            if choice[1] == "full" and not ns.db.startAsked then
-                ns.db.startAsked = true
-                ns.ShowStartChoice(true)
-            end
             if not ns.ChooseLevel(choice[1]) then f:Hide() end
         end)
     end
     f.status:SetText("You can change that in the settings later.")
     f.status:SetFontObject("GameFontDisableSmall")
     return f
-end
-
--- the three starting configurations (ns.START_CONFIGS), each a button and what it means. first: the first-run window (applies at
--- once); else it replaces this character's lists after a question
-local startChoice
-local function CreateStartChoice()
-    local f = ns.UI.Window("BagBuddyStartWindow", "Bag Buddy", 480, 340)
-    f:SetPoint("CENTER", 0, 80)
-    f:SetFrameStrata("DIALOG")
-    ns.UI.Page(f, { scroll = false })
-    local title = ns.UI.Text(f.toolbar, "GameFontNormalLarge")
-    title:SetPoint("LEFT", 6, 0)
-    title:SetText("How do you want to start?")
-    f.picks = {}
-    for i, c in ipairs(ns.START_CONFIGS) do
-        local button = ns.UI.Button(f.body, c.label, 130, 24)
-        button:SetPoint("TOPLEFT", 14, -14 - (i - 1) * 90)
-        local about = ns.UI.Text(f.body, "GameFontHighlightSmall")
-        about:SetPoint("TOPLEFT", button, "TOPRIGHT", 12, -2)
-        about:SetWidth(300)
-        about:SetJustifyH("LEFT")
-        about:SetWordWrap(true)
-        about:SetText(c.about)
-        button:SetScript("OnClick", function()
-            if f.first then
-                ns.SetStartConfig(c.key)
-                f:Hide()
-            else
-                StaticPopup_Show("BAGBUDDY_START_CONFIG", c.label, nil, c.key)
-                f:Hide()
-            end
-        end)
-        f.picks[i] = button
-    end
-    f.status:SetText("You can change that in the settings later.")
-    f.status:SetFontObject("GameFontDisableSmall")
-    return f
-end
-
-function ns.ShowStartChoice(first)
-    if not startChoice then
-        local ok, result = pcall(CreateStartChoice)
-        if not ok then
-            ns.Print("could not build the window: " .. tostring(result))
-            return
-        end
-        startChoice = result
-    end
-    startChoice.first = first and true or false
-    startChoice:Show()
 end
 
 function ns.ShowWelcome()

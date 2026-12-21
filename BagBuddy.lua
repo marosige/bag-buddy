@@ -33,7 +33,6 @@ ns.DEFAULTS = {
     widgetPinned = false,       -- (owner, 0.1.395) the widget's open list kept open: a click on it keeps it or lets it go
     widgetPoint = nil,          -- where you moved the kept list: { x, y } its top left in UIParent's units
     bagStart = "topleft",       -- where the combined bag starts: "topleft" (Bag Buddy) or "game" (bottom right)
-    startConfig = "full",      -- what a character's lists start from: full, locked or empty (ns.START_CONFIGS)
     wantFree = 10,              -- Clean Up lists your cheapest things until this many bag slots would be free
     minimapAngle = 215,         -- where the minimap button sits, in degrees
     devOpenTogether = false,    -- (Developer Options) Bag Buddy and Bank Buddy open together, for testing

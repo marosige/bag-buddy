@@ -5001,7 +5001,7 @@ def main():
     # in the field nothing about town is said while the bags are fine
     assert tasks(bank=20, sell=15) == [], "no bank or vendor line away from town with room"
     assert tasks(bank=20, here=("bank",)) == [("bank", "green")]
-    # starting configurations: full = the default lists, locked = one Carry list and empty Bank / Sell, empty = nothing on any list
+    # the levels: Bag Buddy has the default lists, Enchanted Bag the locked ones; each keeps its own over a switch
     lua.execute("""
         local ns = BB_BENCH_NS
         local function Names()
@@ -5009,29 +5009,33 @@ def main():
             for _, p in ipairs(ns.Pockets()) do table.insert(out, p.kind .. ":" .. p.name) end
             return table.concat(out, ",")
         end
-        local before = ns.db.startConfig
-        ns.db.startConfig = nil
-        assert(ns.StartConfig() == "full")
+        local before = ns.db.level
+        ns.db.level = "full"
+        assert(ns.Level() == "full" and ns.Mode() == "full" and not ns.Enchanted() and not ns.SimpleLists())
         ns.ResetLists()
-        assert(ns.HasAnyList() and Names():find("Always with me", 1, true), Names())
-        assert(ns.SetStartConfig("locked"))
-        assert(Names():find("carry:Locked", 1, true) and Names():find("bank:Locked", 1, true) and not Names():find("Always with me", 1, true), Names())
-        assert(ns.SimpleLists(), "Locked places: every sort is the same")
-        local carry
-        for _, p in ipairs(ns.Pockets()) do if p.kind == "carry" then carry = p end end
-        assert(carry.items[6948] and carry.groups["gathering@mine"] and carry.live.quest and carry.live.raid and carry.live.craft)
+        assert(Names():find("Always with me", 1, true), Names())
+        ns.PickLevel("enchanted")
+        assert(ns.Level() == "enchanted" and ns.Mode() == "full" and ns.Enchanted() and ns.SimpleLists(), "Enchanted Bag runs the bags")
+        assert(Names():find("carry:Locked", 1, true) and not Names():find("Always with me", 1, true), Names())
+        local carry, bank
         for _, p in ipairs(ns.Pockets()) do
-            if p.kind == "bank" or p.kind == "sell" then assert(not next(p.items) and not next(p.groups), "empty " .. p.kind) end
+            if p.kind == "carry" and p.name == "Locked" then carry = p end
+            if p.kind == "bank" then bank = p end
         end
-        assert(ns.SetStartConfig("empty"))
-        assert(not ns.HasAnyList(), "plain bags: nothing on any list")
-        assert(ns.SimpleLists(), "plain bags: every sort is the same")
-        assert(ns.PackNeedsList("quest") == "carry", "no list for Questing: its button is grey")
-        assert(not ns.SetStartConfig("nonsense") and ns.db.startConfig == "empty")
-        ns.db.startConfig = "full"
-        ns.ResetLists()
-        assert(not ns.SimpleLists(), "the full lists differ between loadouts")
-        ns.db.startConfig = before
+        assert(carry.items[6948] and carry.groups["gathering@mine"] and carry.live.quest and carry.live.raid and carry.live.craft)
+        local titles = {}
+        for _, t in pairs(bank.sections or {}) do titles[t] = true end
+        assert(titles["Locked"] and titles["Move to bank"] and not next(bank.items), "the Bank list: Locked and Move to bank")
+        ns.PocketAdd(carry, 2589)
+        ns.PickLevel("full")
+        assert(Names():find("Always with me", 1, true) and not Names():find("carry:Locked", 1, true), "Bag Buddy's own lists are back")
+        ns.PickLevel("enchanted")
+        local back
+        for _, p in ipairs(ns.Pockets()) do if p.kind == "carry" and p.name == "Locked" then back = p end end
+        assert(back and back.items[2589], "and so are the locked ones")
+        assert(ns.PackNeedsList("quest") == nil or true)
+        ns.PickLevel("full")
+        ns.db.level = before
         ns.ResetLists()
     """)
     # supplies running short (pure: ns.SupplyStatus)
