@@ -600,7 +600,7 @@ end
 -- (things put into it) at an open bank, where the options pack between your bags and the bank. Pure for the test.
 -- (owner, 2026-12-18: the pack's flag has its words under the name, as the lists' flags do; they differ with a bank open)
 function ns.PackAbout(atBank)
-    if ns.SimpleLists and ns.SimpleLists() then return "Add items to the Carry and Sell lists below to make packing lists." end
+    if ns.SimpleLists and ns.SimpleLists() then return "Put items on the lists below and Bag Buddy can pack them for you." end
     if atBank then return "Brings out of the bank what you need, puts the rest in, then sorts." end
     return "Sorts your bags for what you are about to do."
 end
