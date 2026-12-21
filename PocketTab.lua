@@ -148,12 +148,11 @@ local function HeadLook(f)
             self.fold2:SetSize(16, 16)
             self.fold2:SetPoint("LEFT", self.fold, "RIGHT", 2, 0)
         end
-        self.fold2:SetShown(arrow and true or false)
-        self.name:SetPoint("LEFT", arrow and self.fold2 or self.fold, "RIGHT", 6, 0)
+        self.fold2:Hide()
+        self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
         if arrow then
-            -- (the backpack and the bank: what goes from one to the other)
-            self.fold:SetTexture(ns.PocketIcon("carry"))
-            self.fold2:SetTexture(ns.PocketIcon("bank"))
+            -- (what goes to the bank: the bank's own picture)
+            self.fold:SetTexture(ns.PocketIcon("bank"))
         else
             ok = ns.SetAtlas(self.fold, "UI-LFG-PadLock") or ns.SetAtlas(self.fold, "VignetteLoot-locked")
             if not ok then self.fold:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon") end
@@ -1953,6 +1952,14 @@ Refresh = function(window)
     if not window:IsVisible() then return end
     local enchanted = ns.Enchanted()
     local kind = not enchanted and window.kind or nil
+    if not enchanted and window.promo then
+        -- (the card and its room belong to Enchanted Bag only)
+        window.promo:Hide()
+        if (window.foot or 0) ~= 0 then
+            window.foot = 0
+            if window.scroll and window.scroll.SetPoint then window.scroll:SetPoint("BOTTOMRIGHT", -(window.scrollRight or 8), 6) end
+        end
+    end
     -- (owner, 2026-12-18: Bank Buddy's pack options are the Home screen's lower half; an open kind has the column)
     if window.onKind then window.onKind(kind) end
     if window.pocketLastKind ~= kind or window.pocketLastOwner ~= window.characterKey then
@@ -2227,6 +2234,7 @@ Refresh = function(window)
     if more and not k.single then table.insert(frames, window.newBar) end
     -- (owner, 2026-12-21) at the foot of Enchanted Bag: the way to the detailed lists; the X says no thanks, for good
     if window.promo then window.promo:Hide() end
+    local foot = 0
     -- (it comes back after a while, once the lists have filled up)
     local function WantsPromo()
         if not ns.db.getMoreHidden then return true end
@@ -2239,7 +2247,7 @@ Refresh = function(window)
     if enchanted and WantsPromo() then
         local promo = window.promo
         if not promo then
-            promo = CreateFrame("Frame", nil, window.content)
+            promo = CreateFrame("Frame", nil, window.scroll and window.scroll:GetParent() or window.content)
             promo.back = promo:CreateTexture(nil, "BACKGROUND")
             promo.back:SetAllPoints()
             promo.back:SetColorTexture(0, 0, 0, 0.35)
@@ -2302,12 +2310,21 @@ Refresh = function(window)
         promo.about:SetWidth(width - 14 - 24)
         promo.try:ClearAllPoints()
         promo.try:SetPoint("BOTTOMLEFT", 14, 12)
+        promo:ClearAllPoints()
+        promo:SetPoint("BOTTOMLEFT", 8, 6)
+        promo:SetPoint("BOTTOMRIGHT", -8, 6)
         local h = 12 + 32 + 10 + (tonumber((promo.about:GetStringHeight())) or 36) + 10 + 22 + 12
         promo.height = h
         promo:SetHeight(h)
         promo:Show()
-        AddSpacer(window, frames, 3)
-        table.insert(frames, promo)
+        foot = h + 12
+    end
+    -- (the card stays at the foot of the page; the lists scroll above it)
+    if window.foot ~= foot then
+        window.foot = foot
+        if window.scroll and window.scroll.SetPoint then
+            window.scroll:SetPoint("BOTTOMRIGHT", -(window.scrollRight or 8), 6 + foot)
+        end
     end
     ns.UI.Stack(window.content, frames)
 end
@@ -2346,8 +2363,9 @@ do
         local w = math.floor(bodyW - 8 - right)
         if window.fullWidth == fits and math.abs((tonumber((content:GetWidth())) or 0) - w) < 1 then return end
         window.fullWidth = fits
+        window.scrollRight = right
         window.laying = true
-        scroll:SetPoint("BOTTOMRIGHT", -right, 6)
+        scroll:SetPoint("BOTTOMRIGHT", -right, 6 + (window.foot or 0))
         content:SetWidth(w)
         local ok, err = pcall(Layout, window)
         window.laying = nil
