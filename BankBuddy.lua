@@ -1272,12 +1272,9 @@ local function Create()
             sortB:SetShown(simple and true or false)
             if self.bagSearch then
                 self.bagSearch:ClearAllPoints()
-                self.bagSearch:SetPoint("TOPLEFT", mid, "TOPLEFT", PAD + 8, -33)
-                if simple then
-                    self.bagSearch:SetPoint("RIGHT", sortB, "LEFT", -8, 0)
-                else
-                    self.bagSearch:SetPoint("RIGHT", mid, "RIGHT", -PAD - 4, 0)
-                end
+                -- (owner, 2026-12-21: as wide as the bank's own search, in the middle of the same line)
+                self.bagSearch:SetWidth(ns.BANK_SEARCH_W or 320)
+                self.bagSearch:SetPoint("CENTER", mid, "TOPLEFT", BAGS_W / 2, -43)
             end
         end
         f:PlaceStrip()

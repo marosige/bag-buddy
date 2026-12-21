@@ -1197,6 +1197,7 @@ function ns.PackTooltip(key)
         ns.LoadoutLabel(key))
 end
 
+ns.BANK_SEARCH_W = SEARCH_W - BORDER   -- (Bank Buddy's search over your bags is as wide)
 local searchY
 -- width: the bank's own part (Bank Buddy makes the window wider)
 function ns.PlaceBankSearch(width)
