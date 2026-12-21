@@ -648,6 +648,28 @@ function ns.StartFarewell(on)
     if on then wipe(Mine("gameDeclined")) end
 end
 
+-- (owner, 2026-12-21: "the expanded list can say more") what the open list adds under the tasks, grey, never on the bar:
+-- the free slots, what waits for a vendor, the auction house and the bank, and every supply your lists ask for. The same
+-- facts as the tasks, as numbers
+function ns.WidgetInfo(s)
+    local info = {}
+    local function Add(key, text) table.insert(info, { key = "info:" .. key, colour = "grey", text = text }) end
+    local low = {}
+    for _, r in ipairs(s.supplies or {}) do low[r.key] = true end
+    for _, r in ipairs(s.allSupplies or {}) do
+        if not low[r.key] then
+            local text = r.label .. ": " .. r.have .. (r.want and (" of " .. r.want) or "")
+            if r.banked > 0 then text = text .. ", " .. r.banked .. " in the bank" end
+            Add("supply:" .. r.key, text)
+        end
+    end
+    if (s.sell or 0) > 0 then Add("sell", Plural(s.sell, "slot", "slots") .. " for a vendor") end
+    if (s.sellAH or 0) > 0 then Add("auction", Plural(s.sellAH, "slot", "slots") .. " for the auction house") end
+    if (s.bank or 0) > 0 then Add("bank", Plural(s.bank, "slot", "slots") .. " for the bank") end
+    if s.free then Add("free", "Free bag slots: " .. s.free) end
+    return info
+end
+
 local function State()
     local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bankSell = 0, bank = 0, sendCarried = 0,
         sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, bankSellMoney = 0, discard = 0, room = 0, send = {}, at = at,
@@ -691,10 +713,10 @@ local function State()
     end
     -- (owner, 2026-12-21) what you carry runs short: the supplies your Carry lists ask for in slots. One you never carried is no
     -- news when it is out
-    local short, have = ns.SupplyStatus(ns.Pockets(ns.CharKey()), ns.LoadoutMode(), entries, mine)
+    local short, have, every = ns.SupplyStatus(ns.Pockets(ns.CharKey()), ns.LoadoutMode(), entries, mine)
     local seen = Mine("supplySeen")
     for key, n in pairs(have or {}) do if n > 0 then seen[key] = true end end
-    s.supplies = {}
+    s.supplies, s.allSupplies = {}, every or {}
     for _, r in ipairs(short or {}) do
         if r.level ~= "out" or seen[r.key] then table.insert(s.supplies, r) end
     end
@@ -1419,11 +1441,14 @@ function ns.RefreshWidget()
     RefreshBar()
     widget:SetShown(on and not editing)
     if not on then return end
-    local tasks = ns.WidgetTasks(State())
+    local state = State()
+    local tasks = ns.WidgetTasks(state)
     -- (owner, 2026-12-21: "no text unless it is about me right now") nothing to say: no bar, the bag slots show
     -- the bar stays (the mouse on it still opens the list, which then says all is well) but writes nothing on itself
     local quiet = #tasks == 0
-    if quiet then tasks = { ALL_SET } end
+    local all = {}
+    for _, t in ipairs(quiet and { ALL_SET } or tasks) do table.insert(all, t) end
+    for _, t in ipairs(ns.WidgetInfo(state)) do table.insert(all, t) end
     -- (owner, 0.1.312) the bar keeps its height: the two most urgent; the mouse on it shows them all
     local shown = quiet and 0 or math.min(#tasks, SHOWN)
     Anchor(shown * LINE_H + 12)
@@ -1462,7 +1487,7 @@ function ns.RefreshWidget()
         b:Show()
     end
     for i = shown + 1, #lines do lines[i]:Hide() end
-    widget.tasks = tasks
+    widget.tasks = all
     if treeOpen then GrowTree() elseif widget.OpenPinned then widget.OpenPinned() end
 end
 

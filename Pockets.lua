@@ -402,8 +402,8 @@ function ns.SupplyStatus(pockets, mode, entries, carried)
             end
         end
     end
-    local out, haveBy = {}, {}
-    if next(asks) == nil then return out, haveBy end
+    local out, haveBy, every = {}, {}, {}
+    if next(asks) == nil then return out, haveBy, every end
     for _, e in ipairs(entries or {}) do
         local count, size = e.count or 1, e.f and e.f.maxStack or 1
         for _, a in pairs(asks) do
@@ -421,6 +421,9 @@ function ns.SupplyStatus(pockets, mode, entries, carried)
     for _, a in pairs(asks) do
         haveBy[a.key] = a.have
         local want = a.size > 0 and a.stacks * a.size or nil
+        if a.have > 0 or a.banked > 0 then
+            table.insert(every, { key = a.key, label = a.label or "Supplies", have = a.have, banked = a.banked, want = want })
+        end
         local ratio = want and a.have / want or nil
         local level = a.have == 0 and "out" or (ratio and ratio <= CRITICAL_AT and "critical") or (ratio and ratio <= LOW_AT and "low") or nil
         if level then
@@ -432,7 +435,8 @@ function ns.SupplyStatus(pockets, mode, entries, carried)
         if x.ratio ~= y.ratio then return x.ratio < y.ratio end
         return x.key < y.key
     end)
-    return out, haveBy
+    table.sort(every, function(x, y) return x.key < y.key end)
+    return out, haveBy, every
 end
 
 -- does a list of this kind hold the decided entry? found, and whether one of those lives in the loadout

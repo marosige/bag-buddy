@@ -5001,6 +5001,11 @@ def main():
     # in the field nothing about town is said while the bags are fine
     assert tasks(bank=20, sell=15) == [], "no bank or vendor line away from town with room"
     assert tasks(bank=20, here=("bank",)) == [("bank", "green")]
+    # the open list's extra grey lines (never on the bar)
+    info = [(i.key, i.text) for i in ns.WidgetInfo(lua.table_from({"free": 7, "sell": 2, "bank": 1, "supplies": lua.table(),
+        "allSupplies": lua.table_from([lua.table_from({"key": "g:drink", "label": "Drink", "have": 18, "want": 20, "banked": 30})])})).values()]
+    assert info == [("info:supply:g:drink", "Drink: 18 of 20, 30 in the bank"), ("info:sell", "2 slots for a vendor"),
+        ("info:bank", "1 slot for the bank"), ("info:free", "Free bag slots: 7")], info
     # supplies running short (pure: ns.SupplyStatus)
     lua.execute("""
         local ns = BB_BENCH_NS
@@ -5634,7 +5639,8 @@ def main():
         local ns = BB_BENCH_NS
         ns.db.showWidget = true
         -- (owner, 2026-12-21) with nothing to say the bar is not shown: a task makes it
-        local realTasks = ns.WidgetTasks
+        local realTasks, realInfo = ns.WidgetTasks, ns.WidgetInfo
+        ns.WidgetInfo = function() return {} end
         ns.WidgetTasks = function() return { { key = "sell", colour = "green", place = "vendor", text = "Sell at a vendor: 4 items" } } end
         ns.RefreshWidget()
         local widget
@@ -6289,6 +6295,7 @@ def main():
         ns.RefreshWidget()
         assert(#widget.tasks == 1 and widget.tasks[1].key == "done")
         ns.WidgetTasks = realTasks
+        ns.WidgetInfo = realInfo
     """)
     print("ok widget: amounts on the lines, the open list once over the bar")
     # (owner, 0.1.367) Bag Buddy's own bag bar where the game's stood: the game's bar away (back in
