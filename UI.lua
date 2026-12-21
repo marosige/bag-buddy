@@ -925,16 +925,22 @@ end
 
 function UI.KeyringSlot(parent, light, bag)
     local b = CreateFrame("Button", nil, parent)
-    -- (owner, 2026-12-21: the game's own key ring picture, the narrow one, about half as wide as a bag slot)
-    b:SetSize(19, 37)
+    -- (owner, 2026-12-21: the game's own key ring, as its bag bar draws it, wiki forever branch Camelot/MainMenuBarBagButtons:
+    -- a 33 x 45 slot, the picture ui-hud-actionbar-keyring on the small slot and the small icon frame; so 27 wide at our 37 high)
+    b:SetSize(27, 37)
     b.hover = false
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    if not ns.SetAtlas(b.bg, "UI-HUD-ActionBar-IconFrame-Slot-Small") then
+        b.bg:SetColorTexture(0.05, 0.05, 0.05, 0.8)
+    end
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    b.icon:SetTexture("Interface\\Buttons\\UI-Button-KeyRing")
-    b.icon:SetTexCoord(0, 0.5625, 0, 0.609375)
+    b.icon:SetPoint("TOPLEFT", 2, -2)
+    b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.icon:SetTexture("Interface\\Icons\\ui-hud-actionbar-keyring")
     b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.frame:SetAllPoints()
-    b.frame:Hide()
+    if not ns.SetAtlas(b.frame, "UI-HUD-ActionBar-IconFrame-Small") then b.frame:Hide() end
     b.lit = b:CreateTexture(nil, "OVERLAY")
     b.lit:SetAllPoints()
     b.lit:SetTexture("Interface\\Buttons\\CheckButtonHilight")
