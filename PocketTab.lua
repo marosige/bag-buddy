@@ -954,7 +954,8 @@ local function Cell(parent)
     end)
     ns.UI.Tooltip(b.remove, { "Take it off the list" })
     local function Leave() if not b:IsMouseOver() then b.remove:Hide() end end
-    b:HookScript("OnEnter", function() b.remove:Hide() end)   -- (no X on the slot any more: the menu has it)
+    -- (no X on the slot: the menu has it; Enchanted Bag has no menu, so the X comes back there)
+    b:HookScript("OnEnter", function() b.remove:SetShown(ns.Enchanted() and not b.card.mirror) end)
     b:HookScript("OnLeave", Leave)
     b.remove:HookScript("OnLeave", Leave)
     ns.UI.Tooltip(b, function(tip)
@@ -973,9 +974,9 @@ local function Cell(parent)
             tip:AddLine(" ")
             tip:AddLine(c.about, 1, 1, 1, true)
         end
-        if c.amount then QuantityLines(tip, b.pocket, c) end
+        if c.amount and not ns.Enchanted() then QuantityLines(tip, b.pocket, c) end
         if c.group then MatchLines(tip, b.pocket, c.key) end
-        if not b.card.mirror then
+        if not b.card.mirror and not ns.Enchanted() then
             tip:AddLine(" ")
             tip:AddLine("Click to change it.", 0.5, 0.5, 0.5, true)
         end
@@ -983,6 +984,7 @@ local function Cell(parent)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", function()
         if b.card.mirror or TakeCursor(b.card) then return end
+        if ns.Enchanted() then return end   -- (no menu here: the X takes it off the list)
         ns.PocketEntryMenu(b, b.pocket, b.content, PanelRequest(b.panel, b.pocket, b))
     end)
     b:SetScript("OnReceiveDrag", function() TakeCursor(b.card) end)
