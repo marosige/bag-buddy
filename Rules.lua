@@ -1802,6 +1802,9 @@ local function OnItemTooltip(tooltip, data)
         if e and e.discard then
             local done = e.questState == "old" and ns.DoneQuest(e)
             AddVerdict(tooltip, "|cffff4040" .. ns.PLACE_TEXT.trash .. "|r", e.reason .. (done and (" Quest already done: " .. done .. ".") or ""))
+        elseif e and e.place == "stay" and not (e.hits and e.hits[1]) and ns.SimpleLists and ns.SimpleLists() then
+            -- (owner, 2026-12-21: with no lists, or only the locked ones, "On none of your lists." on every item says nothing:
+            -- the comment is back once a list takes the item, or the lists grow past simple)
         elseif e then
             local where = e.place == "sell" and (e.sellTo == "ah" and ns.PLACE_TEXT.auction or ns.PLACE_TEXT.vendor)
                 or e.place == "send" and ("Send to " .. (e.sendName or "?"))
