@@ -300,7 +300,11 @@ function ns.ApplyLists(entries, ctx, names)
         if (top and top.p.kind == "sell" and top.level < ITEM_LEVEL) or (not top and e.group == "lockbox") then
             top = Wanted(e, ctx) or top
         end
-        if not top then
+        if not top and ns.Enchanted() and e.quality == 0 and not e.quest and (e.f.price or 0) > 0 then
+            -- (owner, 2026-12-21: Enchanted Bag has a filter nobody sees: what the game calls junk is sold to a vendor)
+            e.place, e.reason = "sell", "Junk: grey items sell to a vendor."
+            e.sellRank = nil
+        elseif not top then
             e.place, e.reason = "stay", unsure and "Its details are not known yet." or "On none of your lists."
         elseif top.p.kind == "sell" and unsure and top.level < ITEM_LEVEL then
             -- (never sold on half the facts)

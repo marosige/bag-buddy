@@ -564,7 +564,7 @@ function ns.Context(mode)
     return {
         money = moneySeen,
         ahShare = ns.AHShare(),
-        auction = ns.AuctionOn(),
+        auction = ns.AuctionOn() and not ns.Enchanted(),   -- (Enchanted Bag keeps the scan, but decides nothing by auction prices)
         class = class,
         level = level,
         profs = profs,

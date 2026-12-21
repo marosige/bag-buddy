@@ -898,6 +898,16 @@ def main():
     def placed(e, **kw):
         return decide(ctx(**kw), e)[0]
     every = ("quest", "raid", "craft")
+    # Enchanted Bag: a filter nobody sees sells what the game calls junk; Bag Buddy leaves a grey item on no list alone
+    grey = lambda: item(itemID=777, cls=15, quality=0, price=5)
+    assert placed(grey()) == "stay", "Bag Buddy: grey with no list is left where it is"
+    ns.db.level = "enchanted"
+    e = grey()
+    assert placed(e) == "sell" and e.sellTo == "vendor", "Enchanted Bag: junk goes to a vendor"
+    assert placed(item(itemID=778, cls=15, quality=0, price=0)) == "stay", "nothing a vendor takes stays"
+    assert placed(item(itemID=779, cls=15, quality=1, price=5)) == "stay", "only grey ones"
+    assert placed(grey(), pockets=[pocket("carry", [777], live=list(every))]) == "bags", "a list that wants it wins"
+    ns.db.level = "full"
     # a Carry list takes it out in its loadouts, and sends it to the bank in the others
     assert placed(cloth(), pockets=[pocket("carry", [2589], live=["quest"])]) == "bags"
     assert placed(cloth(), pockets=[pocket("carry", [2589], live=["quest"])], mode="raid") == "bank"
