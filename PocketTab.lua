@@ -1922,7 +1922,13 @@ Refresh = function(window)
     if window.packTab then window.packTab:Paint() end
     if window.sellBar then window.sellBar:Hide() end
     for _, page in pairs(window.sellPages or {}) do page:Hide() end
-    if not kind then return Launcher(window) end
+    if not kind then
+        -- (owner, 2026-12-21: the groups of the page just left stayed over the Home screen after some ways of getting here)
+        for _, pool in ipairs({ window.headers, window.rows, window.empties, window.recips, window.sections }) do
+            if pool and pool.HideFrom then pool:HideFrom(1) end
+        end
+        return Launcher(window)
+    end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.packRow then window.packRow:Hide() end
     if window.reAdd then window.reAdd:Hide() end
