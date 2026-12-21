@@ -212,7 +212,7 @@ local function Header(parent)
     t:SetScript("OnDragStop", function() DragStop() end)
     ns.UI.Tooltip(t, function(tip)
         local p = h.pocket
-        if not p then return end
+        if not p or ns.Enchanted() then return false end
         tip:SetText(p.name)
         if h.mirror then
             tip:AddLine("Edit it on the Carry page.", 1, 1, 1, true)
@@ -1066,7 +1066,11 @@ local function SectionLabel(parent)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b.count:SetPoint("RIGHT", b.menu, "LEFT", -10, 0)
     b.name:SetPoint("RIGHT", b.count, "LEFT", -6, 0)
-    ns.UI.Tooltip(b, { "Group", "Click to fold it. Right click: rename it or take it away. The entries stay on the list." })
+    ns.UI.Tooltip(b, function(tip)
+        if ns.Enchanted() then return false end
+        tip:SetText("Group")
+        tip:AddLine("Click to fold it. Right click: rename it or take it away. The entries stay on the list.", 1, 1, 1, true)
+    end)
 
     local function Menu(self)
         local p, g, card = self.pocket, self.group, self.card
@@ -1093,7 +1097,10 @@ local function SectionLabel(parent)
         ns.RefreshPockets()
     end)
     b.menu:SetScript("OnClick", function() Menu(b) end)
-    ns.UI.Tooltip(b.menu, { "Rename the group or take it away" })
+    ns.UI.Tooltip(b.menu, function(tip)
+        if ns.Enchanted() then return false end
+        tip:SetText("Rename the group or take it away")
+    end)
     function b:Fill(card, p, g, count)
         self.card, self.pocket, self.group = card, p, g
         self.name:SetText(g.name)

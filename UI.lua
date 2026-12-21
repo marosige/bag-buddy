@@ -90,7 +90,8 @@ function UI.Tooltip(frame, lines, anchor)
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, anchor or "ANCHOR_RIGHT")
         if type(lines) == "function" then
-            lines(GameTooltip, self)
+            -- (a function that answers false has nothing to say here)
+            if lines(GameTooltip, self) == false then GameTooltip:Hide() return end
         else
             GameTooltip:SetText(lines[1])
             for i = 2, #lines do GameTooltip:AddLine(lines[i], 1, 1, 1, true) end
