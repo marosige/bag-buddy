@@ -196,12 +196,15 @@ local function Row()
             Render(shown)
         end
     end)
-    -- (owner, 2026-12-21: no tooltip on the mouse, what it says is written out in the card) a click on a row shows it there
+    -- (owner, 2026-12-21) a click on a row shows it in the card
     row:SetScript("OnClick", function(self)
         if self.entry then
             focus = self.entry.guid
             Render(shown)
         end
+    end)
+    ns.UI.Tooltip(row, function(tip, self)
+        if self.link then tip:SetHyperlink(self.link) end
     end)
     return row
 end
@@ -241,25 +244,33 @@ Render = function(list)
         end
         if current then
             local ah = ns.AuctionOn() and ns.AHPrice(current.itemID)
-            local rows = {
-                { "Vendor pays", ns.Money(current.value) .. (current.count > 1 and " for all" or "") },
-            }
-            if ah then table.insert(rows, { "Auction, usual", ns.Money(ah) .. (current.count > 1 and " each" or "") }) end
+            -- (owner, 2026-12-21: "two values you cannot compare") both prices the same way: each and all of it
+            local function Both(each)
+                if current.count > 1 then
+                    return ns.Money(each) .. " each, " .. ns.Money(each * current.count) .. " all"
+                end
+                return ns.Money(each)
+            end
+            local rows = { { "Vendor pays", Both(math.floor(current.value / math.max(current.count, 1))) } }
+            if ah then table.insert(rows, { "Auction, usual", Both(ah) }) end
             table.insert(rows, { "Approved", ns.VendorApproved(current.itemID) and "yes, sold without asking" or "new: your click approves it" })
             height = window.card:Set(current, rows, nil)
         else
             height = window.card:Set(nil, nil, nil, "Nothing to sell.")
         end
         window.card:SetShown(#list > 0)
+        for _, w in ipairs({ window.review, window.sellOne, window.skipOne, window.keepOne }) do w:SetShown(#list > 0) end
+        window.current = current
+        local top = 25 + height + 6 + 24 + 6 + 14 + 6
         window.scroll:ClearAllPoints()
-        window.scroll:SetPoint("TOPLEFT", window.body, "TOPLEFT", 8, -(25 + height + 6))
+        window.scroll:SetPoint("TOPLEFT", window.body, "TOPLEFT", 8, -top)
         window.scroll:SetPoint("BOTTOMRIGHT", window.body, "BOTTOMRIGHT", -22, 6)
     end
     ns.UI.Stack(window.content, frames)
     window.empty:SetText("Nothing to sell.")
     window.empty:SetShown(#list == 0)
-    window.totalText = selected .. " items, " .. ns.Money(worth)
-    window.total:SetText(window.totalText)
+    window.totalText = selected .. " items: " .. ns.Money(worth)
+    window.status:SetText(window.totalText)
     window.warning:SetShown(selected > 12)
     window.sell:SetText(new > 0 and "Approve & sell" or "Sell shown")
     window.sell:SetEnabled(selected > 0 and not ns.IsDeleting())
@@ -286,30 +297,66 @@ function ns.SellShown()
 end
 
 local function Create()
-    local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 640, host, function()
+    local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 700, host, function()
         if ns.StopSelling then ns.StopSelling() end
     end)
     window = f
     ns.UI.Page(f)
     f.rows = ns.UI.Pool(Row)
-    f.total = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
-    f.total:SetPoint("LEFT", 6, 0)
-    f.total:SetJustifyH("LEFT")
-    f.total:SetWordWrap(false)
-    f.warning = ns.UI.Text(f.body, "GameFontHighlightSmall")
-    f.warning:SetPoint("TOPLEFT", 8, -5)
-    f.warning:SetText("Only the last 12 sales can be bought back.")
-    f.card = ns.SellCard(f.body, f.listWidth)
+    -- the card of the item being looked at, at a fixed height, with the review buttons under it; the list follows
+    local CARD_H = 250
+    f.review = ns.UI.Text(f.body, "GameFontNormal")
+    f.review:SetPoint("TOPLEFT", 8, -6)
+    f.review:SetText("Review one by one")
+    f.card = ns.SellCard(f.body, f.listWidth, CARD_H)
     f.card:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
+    f.sellOne = ns.UI.Button(f.body, "Sell it", 100, 24)
+    f.skipOne = ns.UI.Button(f.body, "Skip it", 100, 24)
+    f.keepOne = ns.UI.Button(f.body, "Put on a list", 106, 24)
+    f.sellOne:SetPoint("TOPLEFT", f.card, "BOTTOMLEFT", 0, -6)
+    f.skipOne:SetPoint("LEFT", f.sellOne, "RIGHT", 4, 0)
+    f.keepOne:SetPoint("LEFT", f.skipOne, "RIGHT", 4, 0)
+    f.warning = ns.UI.Text(f.body, "GameFontDisableSmall")
+    f.warning:SetPoint("TOPLEFT", f.sellOne, "BOTTOMLEFT", 2, -4)
+    f.warning:SetText("Only the last 12 sales can be bought back.")
+    -- (a choice is made on the ticks of the list: Sell it ticks the item and shows the next, Skip it unticks it)
+    local function Next()
+        local at
+        for i, e in ipairs(shown) do if e == window.current then at = i end end
+        local nextOne = at and shown[at + 1]
+        if nextOne then focus = nextOne.guid end
+    end
+    f.sellOne:SetScript("OnClick", function()
+        local e = window.current
+        if not e then return end
+        selection[e.guid] = true
+        blocked[e.itemID] = nil
+        Next()
+        Render(shown)
+    end)
+    f.skipOne:SetScript("OnClick", function()
+        local e = window.current
+        if not e then return end
+        selection[e.guid] = false
+        Next()
+        Render(shown)
+    end)
+    f.keepOne:SetScript("OnClick", function(self)
+        local e = window.current
+        if e and ns.PocketMenu then ns.PocketMenu(self, e.itemID, ns.CharKey(), function() return true end, e.link) end
+    end)
     f.scroll:ClearAllPoints()
     f.scroll:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
     f.scroll:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -22, 6)
-    f.auto = ns.UI.Checkbox(f.footer)
+    f.auto = ns.UI.Checkbox(f.toolbar)
     f.auto:SetPoint("LEFT", 0, 0)
+    f.autoText = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
+    f.autoText:SetPoint("LEFT", f.auto, "RIGHT", 0, 0)
+    f.autoText:SetText("Auto-sell approved")
     f.auto:SetScript("OnClick", function(self) ns.db.autoSell = self:GetChecked() and true or false end)
     ns.UI.Tooltip(f.auto, { "Sell approved items on vendor open", "Only items currently marked for a vendor are sold." })
-    f.status:SetPoint("LEFT", f.auto, "RIGHT", 0, 0)
-    f.status:SetText("Auto-sell approved")
+    f.status:SetPoint("LEFT", 6, 0)
+    f.status:SetJustifyH("LEFT")
     f.sell = ns.UI.Button(f.footer, "Approve & sell", 120, 22)
     f.sell:SetPoint("RIGHT", 0, 0)
     f.status:SetPoint("RIGHT", f.sell, "LEFT", -5, 0)
@@ -319,11 +366,6 @@ local function Create()
     f.sell:SetScript("OnClick", function() ns.SellShown() end)
     f.forget = ns.UI.Button(f.toolbar, "Forget approvals", 125, 22)
     f.forget:SetPoint("RIGHT", 0, 0)
-    f.total:SetPoint("RIGHT", f.forget, "LEFT", -8, 0)
-    f.totalHit = CreateFrame("Frame", nil, f.toolbar)
-    f.totalHit:SetAllPoints(f.total)
-    f.totalHit:EnableMouse(true)
-    ns.UI.Tooltip(f.totalHit, function(tip) tip:SetText(f.totalText or "") end)
     f.forget:SetScript("OnClick", function()
         local approvals, player = Approvals(), PlayerGUID()
         if not (approvals and player) then

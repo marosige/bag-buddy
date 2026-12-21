@@ -61,10 +61,10 @@ accept, vendor)` = usual, now, smart price, supply against the usual, whether to
 with modes smart / auto / plus5 / plus10 = `db.ahPriceMode`; the queue `ns.AuctionQueue()`, `ns.AuctionCanPost` (every check a sale
 needs), `ns.AuctionPost` = one `C_AuctionHouse.PostItem` / `PostCommodity` on the player's click, approved types in `db.ahApproved`; the sale
 section of the auction companion `ns.BuildAuctionSale`), `SellCard.lua` (`ns.SellCard`: an item's icon, name, its tooltip written out and
-price rows, used by the auction and the vendor window; no tooltip on the mouse), `SellSettings.lua` (the Vendor and Auction pages of the Sell
+price rows, a fixed height (`fixedH`: the tooltip is cut to fit, the prices keep the foot), used by the auction and the vendor window; the list rows there have the item tooltip again, owner 2026-12-21), `SellSettings.lua` (the Vendor and Auction pages of the Sell
 page's tabs in `PocketTab.lua`: `SellTabs`, `window.sellTab`). `db.auctionOn` (Settings > Other > Auction, `ns.AuctionOn()`): off = no
 companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and `SellTo` says "vendor" for everything (`ctx.auction == false`);
-`db.showAHPrice` hides only the tooltip lines. The vendor window is not shown when nothing is to be sold, and one you close stays closed
+`db.showAHPrice` hides only the tooltip lines. The vendor window (card, "Review one by one": Sell it ticks and shows the next, Skip it unticks, Put on a list; the total "N items: money" beside the sell button; every price both each and all of it) is not shown when nothing is to be sold, and one you close stays closed
 for the visit (`dismissed`). Nothing is posted or sold without a click. Not verified in game: all of it.
 
 **The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar writes nothing (the mouse on it still opens the list: "All set")

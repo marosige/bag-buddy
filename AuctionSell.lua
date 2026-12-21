@@ -301,16 +301,16 @@ function ns.BuildAuctionSale(window, anchor, width)
     s:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
     s.title = ns.UI.Text(s, "GameFontNormal")
     s.title:SetPoint("TOPLEFT", 0, 0)
-    s.sum = ns.UI.Text(s, "GameFontDisableSmall")
-    s.sum:SetPoint("TOPRIGHT", 0, -2)
-    s.sum:SetJustifyH("RIGHT")
-    s.card = ns.SellCard(s, width)
+    s.sum = ns.UI.Text(s, "GameFontHighlightSmall")
+    s.sum:SetJustifyH("LEFT")
+    s.card = ns.SellCard(s, width, 330)
     s.card:SetPoint("TOPLEFT", s.title, "BOTTOMLEFT", 0, -6)
     s.post = ns.UI.Button(s, "Post", 210, 24)
     s.skip = ns.UI.Button(s, "Skip", 60, 24)
     s.keep = ns.UI.Button(s, "Put on a list", 106, 24)
     s.skip:SetPoint("LEFT", s.post, "RIGHT", 4, 0)
     s.keep:SetPoint("LEFT", s.skip, "RIGHT", 4, 0)
+    s.sum:SetPoint("TOPLEFT", s.post, "BOTTOMLEFT", 2, -6)
     s.queue = CreateFrame("Frame", nil, s)
     s.queue:SetWidth(width)
     s.rows = ns.UI.Pool(function()
@@ -326,6 +326,11 @@ function ns.BuildAuctionSale(window, anchor, width)
         row.name:SetPoint("RIGHT", row.value, "LEFT", -6, 0)
         row:SetScript("OnClick", function(self)
             if self.entry then s.pick = self.entry.guid s:Refresh() end
+        end)
+        -- (owner, 2026-12-21: the items have a tooltip here)
+        ns.UI.Tooltip(row, function(tip, self)
+            local link = self.entry and self.entry.link
+            if link then tip:SetHyperlink(link) end
         end)
         return row
     end)
@@ -344,7 +349,7 @@ function ns.BuildAuctionSale(window, anchor, width)
             if not e.skipped then total, left = total + e.total, left + 1 end
         end
         self.title:SetText("Sell")
-        self.sum:SetText(#queue == 0 and "" or (left .. " to post, about " .. ns.Money(total)))
+        self.sum:SetText(#queue == 0 and "" or (left .. " to post: about " .. ns.Money(total)))
         local cur = self:Current(queue)
         self.cur = cur
         local y = 0
@@ -383,7 +388,7 @@ function ns.BuildAuctionSale(window, anchor, width)
         y = y + 22
         self.post:ClearAllPoints()
         self.post:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(y + 6))
-        y = y + 6 + 24 + 10
+        y = y + 6 + 24 + 6 + 14 + 8
         self.queue:ClearAllPoints()
         self.queue:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
         local frames = {}

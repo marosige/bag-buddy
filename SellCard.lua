@@ -30,9 +30,13 @@ function ns.TooltipTextLines(link, itemID)
     return out
 end
 
-function ns.SellCard(parent, width)
+-- fixed: the card's height stays this, whatever the item says (owner, 2026-12-21: "the list must not jump under it"): the
+-- prices and notes sit at its foot, the tooltip fills what is left above them and is cut where it no longer fits
+function ns.SellCard(parent, width, fixed)
     local card = CreateFrame("Frame", nil, parent)
     card:SetWidth(width)
+    card.fixedH = fixed or false
+    if fixed and card.SetClipsChildren then card:SetClipsChildren(true) end
     card.back = card:CreateTexture(nil, "BACKGROUND")
     card.back:SetAllPoints()
     card.back:SetColorTexture(0, 0, 0, 0.28)
@@ -69,9 +73,10 @@ function ns.SellCard(parent, width)
             self.item:Hide() self.name:Hide() self.sub:Hide() self.line:Hide()
             self.empty:SetText(empty or "")
             self.empty:Show()
-            self:SetHeight(60)
-            self.height = 60
-            return 60
+            local h = self.fixedH or 60
+            self:SetHeight(h)
+            self.height = h
+            return h
         end
         self.empty:Hide()
         self.item:Show() self.name:Show() self.sub:Show() self.line:Show()
@@ -80,6 +85,20 @@ function ns.SellCard(parent, width)
         self.sub:SetText(item.count and item.count > 1 and ("Stack of " .. item.count) or "")
         local y = PAD + 40 + 6
         local textW = width - 2 * PAD
+        -- with a fixed height the prices and the notes are measured first: they keep the foot
+        local footH = 0
+        if self.fixedH then
+            footH = 8 + 17 * #(rows or {}) + PAD
+            for i, text in ipairs(notes or {}) do
+                local fs = self.notes[i]
+                if not fs then
+                    fs = ns.UI.Text(self, "GameFontDisableSmall")
+                    self.notes[i] = fs
+                end
+                footH = footH + Fit(fs, text, "GameFontDisableSmall", textW) + 2
+            end
+        end
+        local limit = self.fixedH and (self.fixedH - footH - 5) or math.huge
         for i, l in ipairs(ns.TooltipTextLines(item.link, item.itemID)) do
             local fs = self.lines[i]
             if not fs then
@@ -87,13 +106,14 @@ function ns.SellCard(parent, width)
                 self.lines[i] = fs
             end
             local h = Fit(fs, l.text, "GameFontHighlightSmall", textW)
+            if y + h > limit then break end
             fs:SetTextColor(l.r, l.g, l.b)
             fs:ClearAllPoints()
             fs:SetPoint("TOPLEFT", self, "TOPLEFT", PAD, -y)
             fs:Show()
             y = y + h + 1
         end
-        y = y + 5
+        y = self.fixedH and (self.fixedH - footH) or (y + 5)
         self.line:ClearAllPoints()
         self.line:SetPoint("TOPLEFT", self, "TOPLEFT", PAD, -y)
         self.line:SetWidth(textW)
@@ -127,7 +147,7 @@ function ns.SellCard(parent, width)
             fs:Show()
             y = y + h + 2
         end
-        y = y + PAD
+        y = self.fixedH or (y + PAD)
         self:SetHeight(y)
         self.height = y
         return y

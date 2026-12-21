@@ -522,6 +522,9 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   list says how many wait in the bank. Check the numbers against a real stack of 20.
 - In a capital: bank, vendor, auction and mailbox lines come back.
 
+- Vendor and auction windows: the card keeps its height with any item, the list under it does not jump; the item tooltip on a row;
+  the total by the button; vendor: Sell it / Skip it step through and tick the list.
+
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
