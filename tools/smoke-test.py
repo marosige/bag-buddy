@@ -1834,6 +1834,10 @@ def main():
 
     # Enchanted Bag: the locked list first, in its order, then the game's own order (classes, consumables by price)
     ns.PickLevel("enchanted")
+    for p in ns.Pockets().values():
+        if p.kind == "carry":
+            ns.PocketAdd(p, 6948)
+            ns.PocketAdd(p, 2901)
     lua.execute("""
         for b = 0, 6 do BAGS[b] = {} end
         for i, id in ipairs({ 4775, 118, 2589, 929, 3192, 1710, 5838, 3827, 159, 6948, 2901, 117 }) do
@@ -1847,6 +1851,10 @@ def main():
     assert got[:2] == ["Hearthstone", "Mining Pick"], got
     rest = got[2:12]
     assert rest.index("Mana Potion") < rest.index("Sword") < rest.index("Linen Cloth") < rest.index("Kodo Skin Scroll"), got
+    for p in ns.Pockets().values():
+        if p.kind == "carry":
+            ns.PocketRemoveItem(p, 6948)
+            ns.PocketRemoveItem(p, 2901)
     ns.PickLevel("full")
 
     # the nine "<Class> items" groups rank as one
@@ -5049,7 +5057,8 @@ def main():
             if p.kind == "carry" and p.name == "Bag" then carry = p end
             if p.kind == "bank" then bank = p end
         end
-        assert(carry.items[6948] and carry.groups["gathering@mine"] and carry.live.quest and carry.live.raid and carry.live.craft)
+        assert(not next(carry.items) and not next(carry.groups) and carry.live.quest and carry.live.raid and carry.live.craft, "no filter at the start")
+        assert(not ns.HasAnyList(), "so the game's sort runs")
         local titles = {}
         for _, t in pairs(bank.sections or {}) do titles[t] = true end
         assert(titles["Bank"] and titles["Move to bank"] and not next(bank.items), "the Bank list: Bank and Move to bank")

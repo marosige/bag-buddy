@@ -629,7 +629,7 @@ end
 -- the two sets are kept apart: going from one level to the other and back brings your lists back (db.listSets)
 local ENCHANTED_PACKAGES = {
     { id = "locked", name = "Bag", live = { "quest", "raid", "craft" },
-      contents = function() return { 6948, "gathering@mine" } end },
+      contents = function() return {} end },   -- (owner, 2026-12-22: no filter at the start)
 }
 
 function ns.StartConfig()
