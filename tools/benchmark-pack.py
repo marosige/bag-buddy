@@ -125,8 +125,8 @@ def sample(dirty_events=False, scheduled=False):
         C_Bank = {FetchPurchasedBankTabData=function(t) if t==0 then return {{ID=6}} end return {} end,
             CanViewBank=function() return true end, CanUseBank=function() return true end,
             IsItemAllowedInBankType=function() return true end}
-        local carry = BB_PACK.NewPocket("pouch", "Benchmark carry")
-        local bank = BB_PACK.NewPocket("stash", "Benchmark bank")
+        local carry = BB_PACK.NewPocket("carry", "Benchmark carry")
+        local bank = BB_PACK.NewPocket("bank", "Benchmark bank")
         carry.live.quest = true
         for i=1,400 do
             ITEMS[i] = {name="Benchmark " .. i, class=7, sub=0, quality=1, stack=1}

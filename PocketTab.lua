@@ -193,14 +193,14 @@ local function Header(parent)
         tip:SetText(p.name)
         if h.mirror then
             tip:AddLine("Edit it on the Carry page.", 1, 1, 1, true)
-        elseif p.kind == "pouch" and not p.fixed then
+        elseif p.kind == "carry" and not p.fixed then
             tip:AddLine("The first list is the first in your bags: drag it up or down.", 1, 1, 1, true)
         end
     end)
 
     -- its menu: rename, move, delete
     h.menu:SetScript("OnClick", function() CardMenu(h) end)
-    ns.UI.Tooltip(h.menu, function(tip) tip:SetText((h.pocket and h.pocket.kind == "pouch") and "Rename, move or delete the group" or "Rename, move or delete the list") end)
+    ns.UI.Tooltip(h.menu, function(tip) tip:SetText((h.pocket and h.pocket.kind == "carry") and "Rename, move or delete the group" or "Rename, move or delete the list") end)
     function h:Rename()
         local p = self.pocket
         if not p or p.fixed then return end
@@ -235,7 +235,7 @@ local function Header(parent)
             -- (owner, 0.1.322: lists for the bags and the bank are usually each other's mirror) a
             -- Carry list says both sides: lit = in your bags, unlit = in the bank
             local on = p.live[l.key]
-            if p.kind == "pouch" then
+            if p.kind == "carry" then
                 tip:AddLine(on and "In your bags in this loadout. Click: in the bank."
                     or "In the bank in this loadout. Click: in your bags.", 1, 1, 1, true)
             else
@@ -570,7 +570,7 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
         local first = true
         local entryKey = c.group and ("g:" .. key:sub(3)) or ("i:" .. tostring(c.itemID))
         for _, k in ipairs(ns.POCKET_KINDS) do
-            if not (filter and filter.node.sendOnly and k.key ~= "hoard") and Move() then
+            if not (filter and filter.node.sendOnly and k.key ~= "send") and Move() then
                 if not first then move:CreateDivider() end
                 first = false
                 move:CreateTitle(ns.PocketKindText(k.key, k.label))
@@ -625,7 +625,7 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
                         end)
                     end
                 else
-                    move:CreateButton(ns.PocketKindText(k.key, k.key == "pouch" and "+  New group" or "+  New list"), function()
+                    move:CreateButton(ns.PocketKindText(k.key, k.key == "carry" and "+  New group" or "+  New list"), function()
                         Do(function()
                             ns.NewPocketFor(k.key, anchor, function(newList)
                                 if newList and ns.PocketExists(p, owner) then ns.PocketMove(p, newList, content, c.group ~= nil) end
@@ -658,7 +658,7 @@ CardMenu = function(h)
     MenuUtil.CreateContextMenu(h.menu, function(_, root)
         root:CreateTitle(p.name)
         root:CreateButton("Rename", Do(function() h:Rename() end))
-        if p.kind == "pouch" then
+        if p.kind == "carry" then
             root:CreateButton("Move up", Do(function() ns.MovePocket(p, -1) end))
             root:CreateButton("Move down", Do(function() ns.MovePocket(p, 1) end))
         end
@@ -692,7 +692,7 @@ function ns.PocketCategoryMenu(anchor, p, valid)
     end
     MenuUtil.CreateContextMenu(anchor, function(_, root)
         root:CreateTitle("Add to this list")
-        if p.kind == "hoard" then
+        if p.kind == "send" then
             Tick(root, "use")
             root:CreateDivider()
         end
@@ -745,7 +745,7 @@ end
 
 ListDragStart = function(h)
     local p = h.pocket
-    if not p or p.fixed or h.mirror or p.kind ~= "pouch" then return end
+    if not p or p.fixed or h.mirror or p.kind ~= "carry" then return end
     StartDrag({ list = p, row = h, panel = h.panel, valid = PanelRequest(h.panel, p, h) }, nil, p.name)
 end
 
@@ -1535,7 +1535,7 @@ function ns.PocketMenu(owner, itemID, key, valid, link, continuedValid)
         end
         root:CreateDivider()
         for _, k in ipairs(ns.POCKET_KINDS) do
-            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. (k.key == "pouch" and " group" or " list"), function()
+            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. (k.key == "carry" and " group" or " list"), function()
                 C_Timer.After(0, function()
                     if valid and not valid() then return end
                     ns.NewPocketFor(k.key, owner, function(p)
@@ -1555,7 +1555,7 @@ function ns.PocketMenu(owner, itemID, key, valid, link, continuedValid)
             root:CreateButton("New dungeon gear list", function()
                 C_Timer.After(0, function()
                     if valid and not valid() then return end
-                    ns.NewPocketFor("pouch", owner, function(p)
+                    ns.NewPocketFor("carry", owner, function(p)
                         ns.PocketAdd(p, itemID)
                         ns.SetPocketLive(p, "raid", true)
                     end, key, valid)
@@ -1933,10 +1933,10 @@ Refresh = function(window)
     local frames = {}
     SetIntro(window, k)
     table.insert(frames, window.intro)
-    if window.sendBar then window.sendBar:SetShown(kind == "hoard") end
-    if kind == "hoard" and window.sendBar then table.insert(frames, window.sendBar) end
+    if window.sendBar then window.sendBar:SetShown(kind == "send") end
+    if kind == "send" and window.sendBar then table.insert(frames, window.sendBar) end
     -- the Sell page: its lists, or the settings of the vendor and of the auction house (not another character's)
-    if kind == "trade" and not window.characterKey or kind == "trade" and window.characterKey == ns.CharKey() then
+    if kind == "sell" and not window.characterKey or kind == "sell" and window.characterKey == ns.CharKey() then
         local bar = SellTabs(window)
         local tab = window.sellTab or "lists"
         bar:Paint(tab)
@@ -1975,7 +1975,7 @@ Refresh = function(window)
             h:SetHeight(h.height)
             return
         end
-        if p.kind == "hoard" then
+        if p.kind == "send" then
             nt = nt + 1
             local r = window.recips:Get(nt)
             r.panel = window
@@ -2060,16 +2060,16 @@ Refresh = function(window)
     for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
     -- a new list under the last one (Send asks for a person on top); Bank and Sell are one list each: a new group in it,
     -- right under it and over "Also banked by" (owner, 2026-12-20)
-    local more = kind ~= "hoard"
-    window.newBar.text:SetText((k.single or kind == "pouch") and "+  New group" or "+  New list")
+    local more = kind ~= "send"
+    window.newBar.text:SetText((k.single or kind == "carry") and "+  New group" or "+  New list")
     window.newBar:SetShown(more)
     if more and k.single then table.insert(frames, window.newBar) end
     -- (owner, 0.1.324) the Carry lists that bank something somewhere: only those with an unlit
     -- loadout and something in them
     local gapped = false
     window.gap:Hide()
-    if kind == "stash" then
-        for _, p in ipairs(ns.PocketsOf("pouch", window.characterKey)) do
+    if kind == "bank" then
+        for _, p in ipairs(ns.PocketsOf("carry", window.characterKey)) do
             local off = false
             for _, l in ipairs(ns.LOADOUTS) do
                 if not p.live[l.key] then off = true end
@@ -2343,7 +2343,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
     bar.button:SetPoint("LEFT", 0, 0)
     bar.button:SetScript("OnClick", function(self)
         local key, kind, epoch, active = f.characterKey, f.kind, f.pocketEpoch, ns.CharKey()
-        ns.NewPocketFor("hoard", self, nil, key, function()
+        ns.NewPocketFor("send", self, nil, key, function()
             return f.characterKey == key and f.kind == kind and f:IsVisible()
                 and f.pocketEpoch == epoch and ns.CharKey() == active
         end)

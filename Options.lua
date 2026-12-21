@@ -6,7 +6,7 @@ per place with the game's Settings rows (icon and label on the left, the control
 reloads by itself: "Reload to apply" in the footer.
 The category order (owner, 0.1.408: back here from Bank Buddy's Packing page, which is gone; what Pack
 Bags carries now comes from the Carry lists): a window of its own, the same for all your characters.
-What you keep is a Coffer now (Pockets.lua).
+What you keep is on a Carry or Bank list now (Pockets.lua).
 ]]
 
 local ADDON, ns = ...

@@ -22,7 +22,7 @@ local TIMEOUT = 4      -- seconds to wait for a locked item
 local BATCH = 12
 
 -- (owner, 0.1.276) what you send waits in the bank; the send run takes it out
-local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" } }
+local PHASES = { pack = { "deposit", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" } }
 -- (0.1.264: a sell run with a full bank banked only a few things, then took the items to sell out
 -- and left bank slots empty) first what can swap places directly (a full side does not matter),
 -- then each way into empty slots; the round again while anything moved
@@ -177,7 +177,7 @@ function ns.PlanPack(phase, items, room)
     local list = {}
     for _, e in ipairs(items) do
         local go
-        if phase == "stash" then
+        if phase == "deposit" then
             -- (owner, 0.1.348: what you send and already carry goes at the next mailbox, not into the bank)
             -- (owner, 2026-12-18: what a vendor takes never goes into the bank by plan, in no loadout; only auction items do)
             go = not e.inBank and (e.place == "bank" or e.sellTo == "ah")
@@ -434,7 +434,7 @@ local function Remaining(entries, action)
         return table.concat(out, ", ") .. (#order > 3 and ", ..." or "")
     end
     local detail = {}
-    if #first > 0 then table.insert(detail, string.format("%d from %s: %s", #first, phases[1] == "stash" and "your bags" or "the first step", Words(first))) end
+    if #first > 0 then table.insert(detail, string.format("%d from %s: %s", #first, phases[1] == "deposit" and "your bags" or "the first step", Words(first))) end
     if #second > 0 then table.insert(detail, string.format("%d from %s: %s", #second, phases[2] == "take" and "the bank" or "the second step", Words(second))) end
     return #first + #second, table.concat(detail, "; ")
 end

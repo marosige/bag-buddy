@@ -680,7 +680,7 @@ local function OpenDungeonReview(expectedRevision, live)
             end
             MenuUtil.CreateContextMenu(self, function(_, root)
                 root:CreateTitle("Add selected item types and enable Dungeons & Raids")
-                for _, p in ipairs(ns.PocketsOf("pouch", owner)) do
+                for _, p in ipairs(ns.PocketsOf("carry", owner)) do
                     local target = p
                     root:CreateButton(target.name, function() Apply(target) end)
                 end
@@ -688,9 +688,9 @@ local function OpenDungeonReview(expectedRevision, live)
                 root:CreateButton("New Carry list...", function()
                     C_Timer.After(0, function()
                         if not Current() then ns.Print("the review changed; nothing was added."); return end
-                        ns.AskPocketName("pouch", function(name)
+                        ns.AskPocketName("carry", function(name)
                             if not Current() then ns.Print("the review changed; nothing was added."); return end
-                            Apply(ns.NewPocket("pouch", name, owner))
+                            Apply(ns.NewPocket("carry", name, owner))
                         end)
                     end)
                 end)

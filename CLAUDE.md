@@ -32,7 +32,7 @@ a fit (`ns.FIT_SETS`: level, recipe, craft, class, bag, quest, waylaid; the numb
 is nil: it matches nothing and protects from Sell (`unsure`). `Pockets.lua`: `ns.PocketHits` (pure: narrower first, then
 lit Carry, Send, Bank, Sell, unlit Carry, then all before an amount, then the lists' order) and `ns.ApplyLists` (amounts:
 `p.amounts[<filter key> | "i:<itemID>"]` = stacks, the larger demand of the lit lists, the rest to the next list, else the
-bank). Kinds: pouch = Carry (several), stash = Bank and trade = Sell (one each), hoard = Send (a list per person); Keep is
+bank). Kinds (owner, 2026-12-21: the code uses the names the player sees; older text here says pouch / stash / hoard / trade for carry / bank / send / sell, and the pack phase "stash" is now "deposit"): carry (several), bank and sell (one each), send (a list per person); Keep is
 gone (`ns.KeepItem` asks bags or bank). Quest items: `ns.QuestState` (Cleanup.lua) active / inactive / old; an active one
 is never sold; on the Sell list with no buyer = `e.discard` (trash-can mark, last in the bags; deleting stays the player's
 click and confirmation). Defaults: `ns.DEFAULT_PACKAGES`, `ns.DEFAULT_SINGLES`; Settings > Other > Lists > Reset.
