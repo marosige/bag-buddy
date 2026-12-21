@@ -6,6 +6,7 @@ local shown = {}
 local selection, blocked = {}, {}
 local ROW_H = 32
 local visit, visitOpen = 0, false
+local dismissed, hiding = false, false   -- you closed it yourself this visit; we hide it ourselves
 
 local function PlayerGUID()
     if not UnitGUID then return nil end
@@ -307,9 +308,24 @@ function ns.AutoVendorVisible(expected)
     return VisitVisible(expected) and true or false
 end
 
+-- (owner, 2026-12-21: "in a town I buy runes, I do not want to close it every time") nothing to sell: no window; one you
+-- closed stays closed for the visit
+local function Hide()
+    if window and window:IsShown() then
+        hiding = true
+        window:Hide()
+        hiding = false
+    end
+end
+
 local function Show(list, expected)
     host = _G.MerchantFrame
     if not (host and host:IsShown()) then return end
+    if #list == 0 then
+        Hide()
+        return false
+    end
+    if dismissed then return false end
     if expected and (not visitOpen or visit ~= expected) then return false end
     if window and windowHost ~= host then
         ns.Print("the vendor window changed; reopen the vendor before selling.")
@@ -324,6 +340,9 @@ local function Show(list, expected)
         end
         window = result
         windowHost = host
+        window:HookScript("OnHide", function()
+            if not hiding and visitOpen then dismissed = true end
+        end)
     end
     Render(list)
     if expected and (not visitOpen or visit ~= expected or host ~= _G.MerchantFrame or not host:IsShown()) then return false end
@@ -400,7 +419,7 @@ events:SetScript("OnEvent", function(_, event)
             selection, blocked = {}, {}
         end
     elseif ns.Full() and not visitOpen then
-        visit, visitOpen = visit + 1, true
+        visit, visitOpen, dismissed = visit + 1, true, false
         local currentVisit = visit
         C_Timer.After(0, function()
             if visitOpen and visit == currentVisit and ns.MerchantOpen() then
@@ -423,7 +442,12 @@ events:SetScript("OnEvent", function(_, event)
 end)
 
 ns.On("itemsChanged", function()
-    if window and window:IsShown() and ns.MerchantOpen() then
-        if ns.Full() then Render(ToSell()) else window:Hide() end
+    if not (window and ns.MerchantOpen()) then return end
+    if not ns.Full() then Hide() return end
+    local list = ToSell()
+    if window:IsShown() then
+        if #list == 0 then Hide() else Render(list) end
+    elseif #list > 0 and not dismissed and visitOpen then
+        Show(list)
     end
 end)
