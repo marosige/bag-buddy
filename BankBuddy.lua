@@ -45,6 +45,7 @@ local active, original
 local hosted, hooked              -- the saved view while we live in it (away from the bank); the bank's hooks
 local LivePieces
 
+local VIEW_TOP = 63              -- where the saved view's bank items begin (BankView.lua TOP)
 local SHADOW_TOP = 22             -- (BankPanelEdgeShadowTemplate: its top corners this far down)
 
 local function SavePoints(object, saveWidth)
@@ -234,6 +235,17 @@ local function BagSlot(i, bag)
     return b
 end
 
+-- the game's sort button (the broom, where the game puts it): hidden while Bag Buddy sorts and packs, shown as it is
+-- when no list holds anything (owner, 2026-12-21: "no filter: the game's sort button")
+function ns.ApplyGameSort()
+    local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
+    if not (sort and active) then return end
+    local plain = ns.HasAnyList and not ns.HasAnyList()
+    sort:SetAlpha(plain and (original and original.sortAlpha or 1) or 0)
+    sort:EnableMouse(plain and true or false)
+end
+
+local PlaceBox
 local keySlot
 local function LayoutBagSlots()
     local list = {}
@@ -245,8 +257,8 @@ local function LayoutBagSlots()
     -- (owner, 0.1.246: no label; in one row with the bank's bag slots, centred under your bags; owner,
     -- 0.1.369: the free slots beside it: the row moves left when they would meet)
     local width = (count - 1) * 40 + SIZE * 0.75
-    local freeW = tonumber((frame.free:GetStringWidth())) or 0
-    local x = math.max(PAD, math.min((BAGS_W - width) / 2, BAGS_W - PAD - freeW - 12 - width))
+    -- (owner, 2026-12-21: the "Free: n / m" text is gone from Bank Buddy; the bag icon keeps the free count)
+    local x = math.max(PAD, (BAGS_W - width) / 2)
     local function Place(b, i)
         b:ClearAllPoints()
         -- (offsets in the slot's own, three quarter, units)
@@ -263,8 +275,6 @@ local function LayoutBagSlots()
     end
     -- (the keys were laid out just before: a light the mouse on the keyring asks for goes on them now)
     if keySlot and keySlot.hover == true then keySlot:Light() end
-    frame.free:ClearAllPoints()
-    frame.free:SetPoint("RIGHT", mid, "BOTTOMRIGHT", -PAD, SLOT_LINE)
 end
 
 ---------------------------------------------------------------------------
@@ -737,9 +747,7 @@ end
 local function FreeText()
     local free, total = ns.FreeSlots()
     local vendor = VendorSlots()
-    frame.free:SetText(string.format("|cffffd100Free:|r %d / %d", free, total))
-    frame.freeHover.empty, frame.freeHover.vendor = free, vendor
-    frame.freeHover:SetAllPoints(frame.free)
+    frame.free:SetText("")
     -- (owner, 0.1.369) the bank's own free slots on the icon, Settings > Free slots
     if frame.bankCount and not active then frame.bankCount:Set(nil) end
     if frame.bankCount and active then
@@ -1167,7 +1175,8 @@ local function Create()
     f.free:SetJustifyH("RIGHT")   -- (placed beside the bag slots, LayoutBagSlots)
     f.freeHover = CreateFrame("Frame", nil, mid)
     f.freeHover:SetAllPoints(f.free)
-    f.freeHover:EnableMouse(true)
+    f.freeHover:EnableMouse(false)
+    f.freeHover:Hide()
     f.freeHover:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Free bag slots")
@@ -1180,6 +1189,12 @@ local function Create()
     box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
     box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
+    PlaceBox = function()
+        -- (owner, 2026-12-21: in the saved view your bags began far above where the bank's items begin: the same top padding)
+        box:ClearAllPoints()
+        box:SetPoint("TOPLEFT", PAD, hosted and -VIEW_TOP or -TOP)
+        box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
+    end
     area = CreateFrame("Frame", nil, box)
     area:SetPoint("TOP", box, "TOP", 0, 0)
     box:SetScript("OnSizeChanged", function() if f:IsVisible() then Layout() end end)
@@ -1299,6 +1314,7 @@ local function Create()
     end)
     -- (owner, 0.1.383) the keyring at the end of the bag slot row shows or hides the keys
     ns.On("keyring", function() if f:IsVisible() then QueueRefresh() end end)
+    ns.On("rulesChanged", function() ns.ApplyGameSort() end)
     return f
 end
 
@@ -1342,6 +1358,7 @@ function ns.HostBankBuddy(host, left)
         frame:SetFrameStrata(bank:GetFrameStrata())
         frame:SetFrameLevel(bank:GetFrameLevel() + 2)
         ns.PocketTabsOn(frame.pockets, bank)
+        if PlaceBox then PlaceBox() end
         return
     end
     if active or ns.BankOpen() or not Ensure() then return end
@@ -1356,6 +1373,7 @@ function ns.HostBankBuddy(host, left)
         ns.PocketTabsOn(frame.pockets, host)
         LivePieces(false)
         HideGameBags(true)
+        if PlaceBox then PlaceBox() end
         frame:Show()
         Refresh()
         frame.pockets:RefreshPockets()
@@ -1426,11 +1444,7 @@ function ns.OpenBankBuddy()
         original.movable = bank:IsMovable()
     end
     -- the game's sort button: Pack Bags is ours now (it stays in place, invisible and not clickable)
-    local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
-    if sort then
-        sort:SetAlpha(0)
-        sort:EnableMouse(false)
-    end
+    ns.ApplyGameSort()
     Widen()
     BankTabsBelow()
     Portrait()

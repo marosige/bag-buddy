@@ -925,19 +925,16 @@ end
 
 function UI.KeyringSlot(parent, light, bag)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(37, 37)
+    -- (owner, 2026-12-21: the game's own key ring picture, the narrow one, about half as wide as a bag slot)
+    b:SetSize(19, 37)
     b.hover = false
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    if not ns.SetAtlas(b.bg, "bank-frame-bag-slot-bg") then
-        b.bg:SetTexture("Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag")
-    end
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
-    b.icon:SetTexture("Interface\\Icons\\INV_Misc_Key_14")
+    b.icon:SetTexture("Interface\\Buttons\\UI-Button-KeyRing")
+    b.icon:SetTexCoord(0, 0.5625, 0, 0.609375)
     b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.frame:SetAllPoints()
-    ns.SetAtlas(b.frame, "bank-frame-bag-slotframe")
+    b.frame:Hide()
     b.lit = b:CreateTexture(nil, "OVERLAY")
     b.lit:SetAllPoints()
     b.lit:SetTexture("Interface\\Buttons\\CheckButtonHilight")

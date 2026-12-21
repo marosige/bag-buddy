@@ -10959,8 +10959,7 @@ def main():
             return {place="sell", sellTo=slot == 1 and "vendor" or slot == 2 and "ah" or nil}
         end
         freeText()
-        assert(frame.free.text:find("1 / 3", 1, true) and frame.freeHover.empty == 1
-            and frame.freeHover.vendor == 1, "unsold or unclassified items are not free slots")
+        assert(frame.free.text == "", "(owner, 2026-12-21) Bank Buddy shows no Free text any more")
         BB_NS.FreeSlots, BB_NS.PlaceOf, C_Container.GetContainerNumSlots = oldFree, oldPlace, oldCount
         debug.setupvalue(freeText, frameIndex, oldFrame)
     """)
