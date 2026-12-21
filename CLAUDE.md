@@ -77,15 +77,19 @@ a mailbox, a run and the library are shown only where that place is (`s.here`). 
 you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
 `db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.
 
-**Starting configurations (owner, 2026-12-21, branch `feat/start-configurations`):** `ns.START_CONFIGS` (Pockets.lua: full / locked / empty), `db.startConfig`
-(`ns.StartConfig()`), used by the character's first lists and by Reset; `ns.SetStartConfig(key)` replaces this character's lists;
-`ns.HasAnyList()`: with none, `ns.StartSort` hands the sort to the game; `ns.ShowStartChoice(first)` (Options.lua, once after the
-first "Yes", and Settings > Other > Starting lists); Bank Buddy's loadout button is grey when `ns.PackNeedsList` says no list is lit.
-`ns.SimpleLists()` (Pockets.lua): true when every sort would be the same (nothing on any list, or only Carry / Bank lists lit in all
-loadouts, nothing to send or sell, e.g. Locked places): then a brush of our own sorts (over your bags in Bank Buddy's strip, and over
-the game's sort button at the live bank, `ns.ApplyGameSort`), the pack options are off with "Add more complex lists and you can pack
-your bags." and Selling and Sending too; Bank Buddy's strip over your bags (search, brush only when simple) has no Clean Up button.
-Locked places: a Carry list "Locked" (Hearthstone, gathering tools) and the Bank list renamed "Locked", empty. Not verified in game.
+**Three levels (owner, 2026-12-21, branch `feat/start-configurations`; replaces the starting configurations of the same branch):** `ns.Level()`
+= `db.level`: "sidekick" (shown as Make Room: the clean-up window and the loot swap), "enchanted" (Enchanted Bag) and "full" (Bag Buddy, the
+default); `ns.Mode()` stays two-valued ("enchanted" runs the bags like "full"), `ns.Enchanted()`. The Settings ribbon has the three; between
+Enchanted and Bag Buddy it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
+the other is made at first, `ns.ReseedLists`), to or from Make Room it waits for the reload as before. Rows marked `detail` in `Options.lua`
+(auction, best supply, Lists reset) show only in Bag Buddy. Enchanted Bag: Carry list "Locked" (`ENCHANTED_PACKAGES`: the Hearthstone, the
+gathering tools, lit in every loadout) and the Bank list with two groups, "Locked" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
+no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the banner "Get more out of
+Bag Buddy" with the button "Try the detailed lists" = `ns.PickLevel("full")`, then Carry Locked, then the Bank list), a brush over your bags in
+Bank Buddy's strip and over the game's sort button at the live bank (`ns.ApplyGameSort`), a "Move to the bank" icon (`f.mover`, only at the
+bank and while `ns.PackMoveCount` > 0, runs `ns.Pack("pack")`), no tooltip comment for an item on no list, a filter nobody sees that sells what the
+game calls junk (`ApplyLists`: quality 0 with a vendor price -> sell, vendor; `ns.AutoSell()` is on in this level and `ns.VendorApproved` takes grey
+items; `ctx.auction` is false: the scan runs, nothing is decided by it). Not verified in game: all of it.
 
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,

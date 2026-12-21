@@ -1262,6 +1262,28 @@ local function Create()
             GameTooltip:Show()
         end)
         sortB:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- (owner, 2026-12-21: Enchanted Bag) the icon that moves what is on the Bank list out of your bags: only at the bank, only
+        -- while something waits to move
+        local mover = CreateFrame("Button", nil, mid)
+        mover:SetSize(26, 26)
+        mover:SetPoint("RIGHT", sortB, "LEFT", -6, 0)
+        mover.tex = mover:CreateTexture(nil, "ARTWORK")
+        mover.tex:SetAllPoints()
+        mover.tex:SetTexture(ns.PocketIcon("bank"))
+        mover:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        mover:RegisterForClicks("LeftButtonUp")
+        mover:SetScript("OnClick", function()
+            if (mover.count or 0) > 0 then ns.Pack("pack") end
+        end)
+        mover:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Move to the bank")
+            GameTooltip:AddLine(string.format("%d items to move between your bags and the bank.", self.count or 0), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        mover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        mover:Hide()
+        f.mover = mover
         -- the game's own bag search (it filters the items of your bags; the events above refill the slots)
         local ok, search = pcall(CreateFrame, "EditBox", "BagBuddyBankBagSearch", mid, "BagSearchBoxTemplate")
         if ok and search then
@@ -1273,6 +1295,9 @@ local function Create()
         function f:PlaceStrip()
             local simple = ns.SimpleLists and ns.SimpleLists()
             sortB:SetShown(simple and true or false)
+            local waiting = simple and ns.BankOpen() and ns.PackMoveCount and ns.PackMoveCount(ns.LoadoutMode()) or 0
+            mover.count = type(waiting) == "number" and waiting or 0
+            mover:SetShown(mover.count > 0)
             if self.bagSearch then
                 self.bagSearch:ClearAllPoints()
                 -- (owner, 2026-12-21: as wide as the bank's own search, in the middle of the same line)

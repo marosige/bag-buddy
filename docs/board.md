@@ -135,14 +135,10 @@ Go through each little helper window with the owner: auction house, vendor, trad
   only; open: a character with no bag, old choices).
 - **Own icons' look:** darker, like the game's, keep the eyes.
 
-### 6b. Starting configurations (owner, 2026-12-21)
-- **Suggested filter configurations at the addon's start** (a first-run choice, also in Settings): the default lists as now, and an
-  empty one, "Use Bag Buddy as a simple WoW bag" (no lists at all).
-- **No filters, the game's order:** with no list at all, "Sort Bags" sorts in the game's own order.
-- **A loadout with no list is grey:** Questing, Dungeons & Raids or Crafting: when no list is lit for it, its button in Bank Buddy
-  is grey (and says why).
-- Built on `feat/start-configurations` (three configurations: Bag Buddy, Locked places, Plain bags; the game's sort with no list; a
-  grey loadout button with no list); waits for the owner's test (`docs/before-release.md` 7).
+### 6b. Three levels (owner, 2026-12-21)
+- Built on `feat/start-configurations`: Make Room, Enchanted Bag and Bag Buddy (Settings ribbon, each level keeps its own lists); Enchanted
+  Bag has Carry "Locked" and the Bank list with "Locked" and "Move to bank", brushes instead of the pack options, a move-to-bank icon,
+  grey items sold by itself. Waits for the owner's test (`docs/before-release.md` 7).
 
 ### 6c. Quest series as a category (owner, 2026-12-21)
 - A famous quest series with many items gets one category above "Quest items", with the finished book's icon: first

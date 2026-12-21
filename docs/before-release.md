@@ -529,14 +529,17 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
 waiting now except:
-- **Starting configurations** (branch `feat/start-configurations`, from `fix/old-logic-and-speed`, built while the owner was away,
-  2026-12-21): `ns.START_CONFIGS`: Bag Buddy (the default lists), Locked places (one Carry list "Stays in my bags" with the
-  Hearthstone and your gathering tools, an empty Bank list and Sell list for you to fill) and Plain bags (no lists). Asked once
-  after the first "Yes, run my bags" and in Settings > Other > Starting lists > Choose (replaces this character's lists after a
-  question). With no list at all Sort Bags is the game's own (`C_Container.SortBags`, `SortBank`); a loadout with no list lit for it
-  is grey in Bank Buddy. Test: pick each, look at the lists; on Plain bags press Sort Bags and compare with the game's order; a
-  Questing option with no Carry list is grey and its click opens the Carry tab. Open: `C_Container.SortBank` on Forever; the
-  window's look. Status: built, smoke test green, not tried in game.
+- **Three levels** (branch `feat/start-configurations`, 2026-12-21; replaces the starting configurations): Make Room, Enchanted Bag, Bag Buddy.
+  Settings ribbon with the three (a thirds layout, new), Enchanted <-> Bag Buddy switches at once and keeps each level's lists
+  (`db.listSets`). Enchanted Bag: Carry "Locked" (Hearthstone, gathering tools) and the Bank list with "Locked" and "Move to bank"; no
+  tabs on the right, a banner with "Try the detailed lists"; a brush over your bags (Bank Buddy strip) and over the bank's sort button;
+  a "Move to the bank" icon at the bank while something waits; no tooltip comment for items on no list; grey items sold to a vendor
+  (auto-sell on in this level, no approvals for grey). Also built: the hidden-groups fix on the Home screen (cae4a1a), the
+  keyring slot as the game's bag bar draws it, no bank free count. Test: pick each level in Settings and look at the Bank Buddy
+  window at the bank and away from it; drag an item and a category (leather) onto each list and check they stay in the order dropped
+  and the sort follows it; put an item on "Move to bank", open the bank, click the icon; sell grey items at a vendor with nothing set;
+  switch to Bag Buddy and back: both sets of lists are as you left them. Open: `C_Container.SortBank` on Forever, the ribbon's
+  look, the intro's button height. Status: built, smoke test green, not tried in game.
 
 ## 8. The last review, just before the release (owner, 2026-12-19)
 Not before: many functions can still change until then.
