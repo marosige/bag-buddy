@@ -154,7 +154,8 @@ function ns.SetupBagWindow(frame)
     if bag.UpdateMiscellaneousFrames then hooksecurefunc(bag, "UpdateMiscellaneousFrames", Portrait) end
     bag:HookScript("OnShow", function() Title() Portrait() Place() Count() end)
     Gear()
-    local portrait = bag.GetPortrait and bag:GetPortrait()
+    -- (owner, 2026-12-21: no count on the bag's icon) the combined bag may have no GetPortrait: its icon button is the place then
+    local portrait = (bag.GetPortrait and bag:GetPortrait()) or bag.PortraitButton
     if portrait then
         counter = ns.UI.FreeCount(bag, portrait)
         local events = CreateFrame("Frame")

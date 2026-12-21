@@ -5001,11 +5001,6 @@ def main():
     # in the field nothing about town is said while the bags are fine
     assert tasks(bank=20, sell=15) == [], "no bank or vendor line away from town with room"
     assert tasks(bank=20, here=("bank",)) == [("bank", "green")]
-    # the open list's extra grey lines (never on the bar)
-    info = [(i.key, i.text) for i in ns.WidgetInfo(lua.table_from({"free": 7, "sell": 2, "bank": 1, "supplies": lua.table(),
-        "allSupplies": lua.table_from([lua.table_from({"key": "g:drink", "label": "Drink", "have": 18, "want": 20, "banked": 30})])})).values()]
-    assert info == [("info:supply:g:drink", "Drink: 18 of 20, 30 in the bank"), ("info:sell", "2 slots for a vendor"),
-        ("info:bank", "1 slot for the bank"), ("info:free", "Free bag slots: 7")], info
     # supplies running short (pure: ns.SupplyStatus)
     lua.execute("""
         local ns = BB_BENCH_NS
@@ -5018,8 +5013,9 @@ def main():
             return out[1]
         end
         assert(Status(20, 40) == nil, "a full stack: nothing to say")
-        assert(Status(6, 40).level == "low" and Status(6, 40).banked == 40, "6 of 20: grey")
-        assert(Status(4, 0).level == "critical", "4 of 20: yellow")
+        assert(Status(8, 40).level == "low" and Status(8, 40).banked == 40, "8 of 20 (40 %): grey")
+        assert(Status(9, 0) == nil, "9 of 20: fine")
+        assert(Status(4, 0).level == "critical", "4 of 20 (20 %): orange")
         assert(Status(0, 20).level == "out")
         assert(#ns.SupplyStatus({ p }, "raid", { E(0, 1) }, { [0] = true }) == 0, "a list not lit in the loadout asks nothing")
     """)
@@ -5027,7 +5023,7 @@ def main():
     assert tasks(supplies=lua.table_from([lua.table_from({"key": "g:drink", "label": "Drink", "have": 6, "banked": 20,
         "level": "low"})])) == [("supply:g:drink", "grey")]
     assert tasks(supplies=lua.table_from([lua.table_from({"key": "g:drink", "label": "Drink", "have": 3, "banked": 0,
-        "level": "critical"})])) == [("supply:g:drink", "yellow")]
+        "level": "critical"})])) == [("supply:g:drink", "orange")]
     assert tasks(free=3, bank=5) == [("bank", "orange")]
     assert tasks(free=3, bank=5, at="bank") == [("room", "orange")]   # (Clean Up opens from it)
     # (owner, 0.1.398: "nothing clickable but Throw away") on the open list only the finished quest items'
@@ -5639,8 +5635,7 @@ def main():
         local ns = BB_BENCH_NS
         ns.db.showWidget = true
         -- (owner, 2026-12-21) with nothing to say the bar is not shown: a task makes it
-        local realTasks, realInfo = ns.WidgetTasks, ns.WidgetInfo
-        ns.WidgetInfo = function() return {} end
+        local realTasks = ns.WidgetTasks
         ns.WidgetTasks = function() return { { key = "sell", colour = "green", place = "vendor", text = "Sell at a vendor: 4 items" } } end
         ns.RefreshWidget()
         local widget
@@ -6295,7 +6290,6 @@ def main():
         ns.RefreshWidget()
         assert(#widget.tasks == 1 and widget.tasks[1].key == "done")
         ns.WidgetTasks = realTasks
-        ns.WidgetInfo = realInfo
     """)
     print("ok widget: amounts on the lines, the open list once over the bar")
     # (owner, 0.1.367) Bag Buddy's own bag bar where the game's stood: the game's bar away (back in

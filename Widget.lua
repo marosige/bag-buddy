@@ -390,7 +390,7 @@ function ns.WidgetTasks(s)
     for _, r in ipairs(s.supplies or {}) do
         local left = r.level == "out" and ("out of " .. r.label:lower()) or (r.label .. ": " .. r.have .. " left")
         local bank = r.banked > 0 and (", " .. r.banked .. " in the bank") or ""
-        Add({ key = "supply:" .. r.key, colour = r.level == "low" and "grey" or "yellow",
+        Add({ key = "supply:" .. r.key, colour = r.level == "low" and "grey" or "orange",
             text = r.level == "out" and ("Out of " .. r.label:lower()) or (r.label .. " running low: " .. r.have .. " left"),
             short = r.level == "out" and ("Out: " .. r.label:lower()) or (r.label .. ": " .. r.have),
             listText = (r.level == "out" and ("Out of " .. r.label:lower()) or (r.label .. " running low: " .. r.have .. " left")) .. bank,
@@ -646,28 +646,6 @@ end
 -- (Settings > Other > Farewell switched on: what was declined is forgotten too)
 function ns.StartFarewell(on)
     if on then wipe(Mine("gameDeclined")) end
-end
-
--- (owner, 2026-12-21: "the expanded list can say more") what the open list adds under the tasks, grey, never on the bar:
--- the free slots, what waits for a vendor, the auction house and the bank, and every supply your lists ask for. The same
--- facts as the tasks, as numbers
-function ns.WidgetInfo(s)
-    local info = {}
-    local function Add(key, text) table.insert(info, { key = "info:" .. key, colour = "grey", text = text }) end
-    local low = {}
-    for _, r in ipairs(s.supplies or {}) do low[r.key] = true end
-    for _, r in ipairs(s.allSupplies or {}) do
-        if not low[r.key] then
-            local text = r.label .. ": " .. r.have .. (r.want and (" of " .. r.want) or "")
-            if r.banked > 0 then text = text .. ", " .. r.banked .. " in the bank" end
-            Add("supply:" .. r.key, text)
-        end
-    end
-    if (s.sell or 0) > 0 then Add("sell", Plural(s.sell, "slot", "slots") .. " for a vendor") end
-    if (s.sellAH or 0) > 0 then Add("auction", Plural(s.sellAH, "slot", "slots") .. " for the auction house") end
-    if (s.bank or 0) > 0 then Add("bank", Plural(s.bank, "slot", "slots") .. " for the bank") end
-    if s.free then Add("free", "Free bag slots: " .. s.free) end
-    return info
 end
 
 local function State()
@@ -1446,9 +1424,7 @@ function ns.RefreshWidget()
     -- (owner, 2026-12-21: "no text unless it is about me right now") nothing to say: no bar, the bag slots show
     -- the bar stays (the mouse on it still opens the list, which then says all is well) but writes nothing on itself
     local quiet = #tasks == 0
-    local all = {}
-    for _, t in ipairs(quiet and { ALL_SET } or tasks) do table.insert(all, t) end
-    for _, t in ipairs(ns.WidgetInfo(state)) do table.insert(all, t) end
+    local all = quiet and { ALL_SET } or tasks
     -- (owner, 0.1.312) the bar keeps its height: the two most urgent; the mouse on it shows them all
     local shown = quiet and 0 or math.min(#tasks, SHOWN)
     Anchor(shown * LINE_H + 12)

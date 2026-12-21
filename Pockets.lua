@@ -384,7 +384,7 @@ end
 -- (pure; owner, 2026-12-21: "the drink runs out: say so, grey, then yellow") what the Carry lists lit in the loadout ask for in
 -- slots, against what you carry: only the ones running short, the lowest first. entries = decided (ApplyLists), carried[bag] = a
 -- bag of yours. { label, have, banked, want (items, nil: not known), ratio, level = "low" | "critical" | "out" }
-local LOW_AT, CRITICAL_AT = 0.30, 0.20
+local LOW_AT, CRITICAL_AT = 0.40, 0.20
 function ns.SupplyStatus(pockets, mode, entries, carried)
     local asks = {}
     for _, p in ipairs(pockets or {}) do

@@ -74,10 +74,8 @@ items" (`s.room` = the count Clean Up lists, `ns.RoomWanted`; a click opens Clea
 in a town with one), the bank only when full, with 8+ things for it, or nothing else is left. Lines about the bank, a vendor,
 a mailbox, a run and the library are shown only where that place is (`s.here`). Supplies running short: pure
 `ns.SupplyStatus(pockets, mode, entries, carried)` (Pockets.lua) compares what the lit Carry lists ask for in slots with what
-you carry: grey at 30 % or less, yellow at 20 % or less and when out (out only for what you have carried before,
-`db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). The open list also has grey info lines under the
-tasks (`ns.WidgetInfo(s)`: every asked supply as have of want and what the bank holds, slots for a vendor / the auction house /
-the bank, free slots), never on the bar. Not verified in game.
+you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
+`db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.
 
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,
