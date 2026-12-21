@@ -1922,6 +1922,20 @@ local function SellPage(window, which)
     return page
 end
 
+-- a gap between the blocks of the Rules page
+local function AddSpacer(window, frames, i)
+    window.spacers = window.spacers or {}
+    local sp = window.spacers[i]
+    if not sp then
+        sp = CreateFrame("Frame", nil, window.content)
+        sp.height = 14
+        sp:SetHeight(14)
+        window.spacers[i] = sp
+    end
+    sp:Show()
+    table.insert(frames, sp)
+end
+
 -- (owner, 2026-12-21) Enchanted Bag's home: no kinds, no tabs; its banner, then the lists
 local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Your rules", own = true,
     about = "Drag items, or a whole category like leather, onto the lists." }
@@ -2108,12 +2122,14 @@ Refresh = function(window)
         -- (one list for your bags, two groups for the bank: a line over each says which)
         local captions = window.captions or {}
         window.captions = captions
+        local function Spacer(i) AddSpacer(window, frames, i) end
         local function Caption(i, kindKey, text, line)
+            if i > 1 then Spacer(i) end
             local c = captions[i]
             if not c then
                 c = CreateFrame("Frame", nil, window.content)
-                c.height = 44
-                c:SetHeight(44)
+                c.height = 58
+                c:SetHeight(58)
                 c.back = c:CreateTexture(nil, "BACKGROUND")
                 c.back:SetAllPoints()
                 c.back:SetColorTexture(0, 0, 0, 0.35)
@@ -2129,12 +2145,14 @@ Refresh = function(window)
                 c.rule:SetPoint("BOTTOMLEFT")
                 c.rule:SetPoint("BOTTOMRIGHT")
                 c.icon = c:CreateTexture(nil, "ARTWORK")
-                c.icon:SetSize(28, 28)
-                c.icon:SetPoint("LEFT", 14, 0)
+                c.icon:SetSize(32, 32)
+                c.icon:SetPoint("LEFT", 16, 0)
                 c.text = ns.UI.Text(c, "GameFontNormalLarge")
-                c.text:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, 0)
+                c.text:SetPoint("TOPLEFT", c, "TOPLEFT", 60, -11)
                 c.line = ns.UI.Text(c, "GameFontDisableSmall")
-                c.line:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 10, 0)
+                c.line:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 60, 11)
+                c.line:SetPoint("RIGHT", c, "RIGHT", -10, 0)
+                c.line:SetJustifyH("LEFT")
                 captions[i] = c
             end
             local kc = ns.POCKET_KIND[kindKey].color
@@ -2190,6 +2208,7 @@ Refresh = function(window)
     end
     if not enchanted then
         for _, c in ipairs(window.captions or {}) do c:Hide() end
+        for _, c in ipairs(window.spacers or {}) do c:Hide() end
     end
     window.headers:HideFrom(nh + 1)
     window.rows:HideFrom(nr + 1)
@@ -2232,14 +2251,16 @@ Refresh = function(window)
                 promo.wash:SetColorTexture(ac[1], ac[2], ac[3], 0.18)
             end
             promo.logo = promo:CreateTexture(nil, "ARTWORK")
-            promo.logo:SetSize(28, 28)
-            promo.logo:SetPoint("TOPLEFT", 14, -10)
+            promo.logo:SetSize(32, 32)
+            promo.logo:SetPoint("TOPLEFT", 14, -14)
             promo.logo:SetTexture(ns.PORTRAIT or "Interface\\AddOns\\BagBuddy\\icon.tga")
             promo.title = ns.UI.Text(promo, "GameFontNormalLarge")
-            promo.title:SetPoint("LEFT", promo.logo, "RIGHT", 10, 0)
+            promo.title:SetPoint("LEFT", promo.logo, "RIGHT", 12, 0)
+            promo.title:SetPoint("RIGHT", promo, "RIGHT", -34, 0)
+            promo.title:SetJustifyH("LEFT")
             promo.title:SetText("Get more out of Bag Buddy")
             promo.about = ns.UI.Text(promo, "GameFontHighlightSmall")
-            promo.about:SetPoint("TOPLEFT", promo.logo, "BOTTOMLEFT", 0, -8)
+            promo.about:SetPoint("TOPLEFT", promo.logo, "BOTTOMLEFT", 0, -12)
             promo.about:SetJustifyH("LEFT")
             promo.about:SetWordWrap(true)
             promo.about:SetText("The detailed lists pack your bags for questing, dungeons and crafting, and sell or send what you do not need. These simple lists are kept for when you come back.")
@@ -2269,13 +2290,14 @@ Refresh = function(window)
             window.promo = promo
         end
         local width = ListWidth(window)
-        promo.about:SetWidth(width - 14 - 20)
+        promo.about:SetWidth(width - 14 - 24)
         promo.try:ClearAllPoints()
-        promo.try:SetPoint("BOTTOMLEFT", 14, 10)
-        local h = 10 + 28 + 8 + (tonumber((promo.about:GetStringHeight())) or 36) + 10 + 22 + 10
+        promo.try:SetPoint("BOTTOMLEFT", 14, 14)
+        local h = 14 + 32 + 12 + (tonumber((promo.about:GetStringHeight())) or 36) + 14 + 22 + 14
         promo.height = h
         promo:SetHeight(h)
         promo:Show()
+        AddSpacer(window, frames, 3)
         table.insert(frames, promo)
     end
     ns.UI.Stack(window.content, frames)
