@@ -11,6 +11,20 @@ What you keep is on a Carry or Bank list now (Pockets.lua).
 
 local ADDON, ns = ...
 
+-- (owner, 2026-12-22) Enchanted Bag has no defaults to go back to: its button empties the lists; the other level's lists stay
+StaticPopupDialogs["BAGBUDDY_CLEAR_LISTS"] = {
+    text = "Empty every list of this character in Enchanted Bag?",
+    button1 = OKAY or "Okay",
+    button2 = CANCEL or "Cancel",
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    OnAccept = function()
+        ns.ResetLists()
+        ns.Print("the lists are empty.")
+    end,
+}
+
 StaticPopupDialogs["BAGBUDDY_RESET_LISTS"] = {
     text = "Delete every list of this character and start from the default lists?",
     button1 = OKAY or "Okay",
@@ -59,6 +73,8 @@ local SETTINGS = {
         about = function() return "Click the open list to keep it and drag it; Reset puts it back" end },
     bestIsMine = { full = true, detail = true, label = "Best supply is mine",
         about = function() return "Use the best you own as \"my level\", even when low; weaker ones fill the slots left" end },
+    clearLists = { full = true, simpleOnly = true, label = "Lists",
+        about = function() return "Empty your lists and start again" end },
     resetLists = { full = true, detail = true, label = "Lists",
         about = function() return "Delete every list and start from the defaults" end },
     showMinimapButton = { label = "Minimap button",
@@ -80,7 +96,7 @@ local SECTIONS = {
         "showWidget" } },
     { title = "Free slots", keys = { "showBagFree", "freeStyle" } },
     { title = "Windows", keys = { "bagPoint", "bankPoint", "widgetPoint" } },
-    { title = "Other", keys = { "auctionOn", "showAHPrice", "bestIsMine", "resetLists", "showMinimapButton", "farewell" } },
+    { title = "Other", keys = { "auctionOn", "showAHPrice", "bestIsMine", "resetLists", "clearLists", "showMinimapButton", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
     { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
         collapse = "devOptionsOpen" },
@@ -128,6 +144,7 @@ local function Shown(key, mode)
     local c = SETTINGS[key]
     if c.full and mode == "sidekick" then return false end
     if c.detail and mode ~= "full" then return false end
+    if c.simpleOnly and mode ~= "enchanted" then return false end
     if c.when and not c.when() then return false end
     return true
 end
@@ -389,6 +406,10 @@ local function Build(f)
                 Add(row, BagStartDropdown(row))
             elseif key == "freeStyle" then
                 Add(row, FreeStyleDropdown(row))
+            elseif key == "clearLists" then
+                local button = ns.UI.Button(row, "Clear lists", 120, 22)
+                button:SetScript("OnClick", function() StaticPopup_Show("BAGBUDDY_CLEAR_LISTS") end)
+                row:Control(button)
             elseif key == "resetLists" then
                 local button = ns.UI.Button(row, "Reset to defaults", 120, 22)
                 button:SetScript("OnClick", function() StaticPopup_Show("BAGBUDDY_RESET_LISTS") end)
