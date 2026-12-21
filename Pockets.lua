@@ -394,7 +394,7 @@ function ns.SupplyStatus(pockets, mode, entries, carried)
                 if what:find("^i:") or (filter and filter.amount ~= "each") then
                     local a = asks[what]
                     if not a then
-                        a = { key = what:find("^i:") and what or ("g:" .. what), stacks = 0, label = filter and filter.label, have = 0, banked = 0, size = 0 }
+                        a = { key = what:find("^i:") and what or ("g:" .. what), stacks = 0, label = filter and ((filter.node and filter.node.label) or filter.label), have = 0, banked = 0, size = 0 }
                         asks[what] = a
                     end
                     a.stacks = math.max(a.stacks, n)
