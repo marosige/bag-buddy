@@ -630,6 +630,9 @@ local function ShowOptions(on)
     if on and row then
         local atBank = ns.BankOpen()
         local simple = ns.SimpleLists and ns.SimpleLists()
+        -- (owner, 2026-12-21: the long title ran into the edge: one size smaller)
+        local huge = _G.GameFontNormalHuge or _G.GameFontNormalLarge
+        if row.name.SetFontObject and huge then row.name:SetFontObject(simple and _G.GameFontNormalLarge or huge) end
         row.name:SetText(simple and "Get more out of Bag Buddy" or atBank and "Pack your bags for" or "Sort your bags for")
         row.name:SetTextColor(ns.PACK_TEXT[1], ns.PACK_TEXT[2], ns.PACK_TEXT[3])
         row.about:SetText(ns.PackAbout(atBank))
