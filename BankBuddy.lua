@@ -600,7 +600,7 @@ end
 -- (things put into it) at an open bank, where the options pack between your bags and the bank. Pure for the test.
 -- (owner, 2026-12-18: the pack's flag has its words under the name, as the lists' flags do; they differ with a bank open)
 function ns.PackAbout(atBank)
-    if ns.SimpleLists and ns.SimpleLists() then return "Add more complex lists and you can pack your bags." end
+    if ns.SimpleLists and ns.SimpleLists() then return "Add more rules to the lists below and make packing lists." end
     if atBank then return "Brings out of the bank what you need, puts the rest in, then sorts." end
     return "Sorts your bags for what you are about to do."
 end
@@ -629,7 +629,8 @@ local function ShowOptions(on)
     local row = PackRow()
     if on and row then
         local atBank = ns.BankOpen()
-        row.name:SetText(atBank and "Pack your bags for" or "Sort your bags for")
+        local simple = ns.SimpleLists and ns.SimpleLists()
+        row.name:SetText(simple and "Get more out of Bag Buddy" or atBank and "Pack your bags for" or "Sort your bags for")
         row.name:SetTextColor(ns.PACK_TEXT[1], ns.PACK_TEXT[2], ns.PACK_TEXT[3])
         row.about:SetText(ns.PackAbout(atBank))
     end
