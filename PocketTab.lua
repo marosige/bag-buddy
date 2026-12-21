@@ -180,12 +180,13 @@ local function Header(parent)
     t:RegisterForDrag("LeftButton")
     t:SetScript("OnClick", function(_, button)
         if TakeCursor(h) or not h.pocket then return end
+        if ns.Enchanted() then return end   -- (Enchanted Bag: nothing folds, nothing has a menu)
         if button == "RightButton" then CardMenu(h) return end
         h.pocket.collapsed = not h.pocket.collapsed or nil
         ns.RefreshPockets()
     end)
     t:SetScript("OnReceiveDrag", function() TakeCursor(h) end)
-    t:SetScript("OnDragStart", function() ListDragStart(h) end)
+    t:SetScript("OnDragStart", function() if not ns.Enchanted() then ListDragStart(h) end end)
     t:SetScript("OnDragStop", function() DragStop() end)
     ns.UI.Tooltip(t, function(tip)
         local p = h.pocket
@@ -254,7 +255,8 @@ local function Header(parent)
         self.glow:Hide()
         self.title:SetShown(not plain)
         if plain then return end
-        self.title:Look(p.kind, p.collapsed, count)
+        self.title:Look(p.kind, p.collapsed and not ns.Enchanted(), count)
+        self.fold:SetShown(not ns.Enchanted())
         local own = not p.fixed and not mirror
         self.menu:SetShown(own and not ns.Enchanted())
         self.name:SetText(p.name)
@@ -1062,7 +1064,7 @@ local function SectionLabel(parent)
     end
     b:SetScript("OnClick", function(self, button)
         local p, g = self.pocket, self.group
-        if not (p and g) then return end
+        if not (p and g) or ns.Enchanted() then return end
         if button == "RightButton" then Menu(self) return end
         p.foldedGroups = p.foldedGroups or {}
         p.foldedGroups[g.id] = not p.foldedGroups[g.id] or nil
@@ -1073,11 +1075,15 @@ local function SectionLabel(parent)
     function b:Fill(card, p, g, count)
         self.card, self.pocket, self.group = card, p, g
         self.name:SetText(g.name)
-        local folded = p.foldedGroups and p.foldedGroups[g.id]
+        local simple = ns.Enchanted()
+        local folded = p.foldedGroups and p.foldedGroups[g.id] and not simple
         self.name:ClearAllPoints()
         self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
         self.name:SetPoint("RIGHT", folded and self.count or self.menu, "LEFT", folded and -6 or -10, 0)
         self:Look(p.kind, folded, count)
+        -- (Enchanted Bag: a group neither folds nor has a menu)
+        self.fold:SetShown(not simple)
+        self.menu:SetShown(not simple and not folded)
     end
     return b
 end
@@ -2006,7 +2012,7 @@ Refresh = function(window)
         local level = (tonumber((h:GetFrameLevel())) or 1) + 2
         h.title:SetFrameLevel(level)
         local y = plain and 0 or (HEAD + TOP)
-        if p.collapsed and not plain then
+        if p.collapsed and not plain and not enchanted then
             h.height = y + 1 + UNDER
             h:SetHeight(h.height)
             return
@@ -2033,7 +2039,7 @@ Refresh = function(window)
                 local mine = {}
                 for _, key in ipairs(g.keys) do if byKey[key] then table.insert(mine, byKey[key]) end end
                 if g.id or #mine > 0 then
-                    local folded = g.id and p.foldedGroups and p.foldedGroups[g.id]
+                    local folded = g.id and p.foldedGroups and p.foldedGroups[g.id] and not enchanted
                     if g.id then
                         nsec = nsec + 1
                         local s = window.sections:Get(nsec)
@@ -2094,9 +2100,32 @@ Refresh = function(window)
         h:SetHeight(h.height)
     end
     if enchanted then
+        -- (one list for your bags, two groups for the bank: a line over each says which)
+        local captions = window.captions or {}
+        window.captions = captions
+        local function Caption(i, kindKey, text)
+            local c = captions[i]
+            if not c then
+                c = CreateFrame("Frame", nil, window.content)
+                c.height = 26
+                c:SetHeight(26)
+                c.icon = c:CreateTexture(nil, "ARTWORK")
+                c.icon:SetSize(16, 16)
+                c.icon:SetPoint("LEFT", PAD, 0)
+                c.text = ns.UI.Text(c, "GameFontNormal")
+                c.text:SetPoint("LEFT", c.icon, "RIGHT", 6, 0)
+                captions[i] = c
+            end
+            c.icon:SetTexture(ns.PocketIcon(kindKey))
+            c.text:SetText(text)
+            c:Show()
+            table.insert(frames, c)
+        end
+        Caption(1, "carry", "In your bags")
         for _, p in ipairs(ns.PocketsOf("carry", window.characterKey)) do
             if not p.fixed or #ns.PocketEntries(p) > 0 then List(p) end
         end
+        Caption(2, "bank", "In the bank")
         for _, p in ipairs(ns.PocketsOf("bank", window.characterKey)) do List(p) end
     else
         for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
@@ -2126,6 +2155,9 @@ Refresh = function(window)
                 List(p, true)
             end
         end
+    end
+    if not enchanted then
+        for _, c in ipairs(window.captions or {}) do c:Hide() end
     end
     window.headers:HideFrom(nh + 1)
     window.rows:HideFrom(nr + 1)

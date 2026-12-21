@@ -623,12 +623,12 @@ local function CharClass(key)
 end
 
 -- (owner, 2026-12-21: three levels) what a character's lists start from follows the level:
---   enchanted = Enchanted Bag: a Carry list "Locked" (the Hearthstone, the gathering tools: what stays in your bags, in the
---               order you add it) and the Bank list with two groups, "Locked" (stays in the bank) and "Move to bank"
+--   enchanted = Enchanted Bag: a Carry list "Bag" (the Hearthstone, the gathering tools: what stays in your bags, in the
+--               order you add it) and the Bank list with two groups, "Bank" (stays in the bank) and "Move to bank"
 --   full      = Bag Buddy: the default lists above
 -- the two sets are kept apart: going from one level to the other and back brings your lists back (db.listSets)
 local ENCHANTED_PACKAGES = {
-    { id = "locked", name = "Locked", live = { "quest", "raid", "craft" },
+    { id = "locked", name = "Bag", live = { "quest", "raid", "craft" },
       contents = function() return { 6948, "gathering@mine" } end },
 }
 
@@ -697,7 +697,7 @@ local function Seed(s, key)
     for _, p in ipairs(s.list) do
         local contents = config == "full" and p.fixed and ns.DEFAULT_SINGLES[p.kind]
         if config == "enchanted" and p.fixed and p.kind == "bank" then
-            contents = function() return { "#Locked", "#Move to bank" } end
+            contents = function() return { "#Bank", "#Move to bank" } end
         end
         if contents then
             p.order, p.amounts = {}, p.amounts or {}

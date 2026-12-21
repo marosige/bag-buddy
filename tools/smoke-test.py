@@ -5026,22 +5026,22 @@ def main():
         assert(Names():find("Always with me", 1, true), Names())
         ns.PickLevel("enchanted")
         assert(ns.Level() == "enchanted" and ns.Mode() == "full" and ns.Enchanted() and ns.SimpleLists(), "Enchanted Bag runs the bags")
-        assert(Names():find("carry:Locked", 1, true) and not Names():find("Always with me", 1, true), Names())
+        assert(Names():find("carry:Bag", 1, true) and not Names():find("Always with me", 1, true), Names())
         local carry, bank
         for _, p in ipairs(ns.Pockets()) do
-            if p.kind == "carry" and p.name == "Locked" then carry = p end
+            if p.kind == "carry" and p.name == "Bag" then carry = p end
             if p.kind == "bank" then bank = p end
         end
         assert(carry.items[6948] and carry.groups["gathering@mine"] and carry.live.quest and carry.live.raid and carry.live.craft)
         local titles = {}
         for _, t in pairs(bank.sections or {}) do titles[t] = true end
-        assert(titles["Locked"] and titles["Move to bank"] and not next(bank.items), "the Bank list: Locked and Move to bank")
+        assert(titles["Bank"] and titles["Move to bank"] and not next(bank.items), "the Bank list: Bank and Move to bank")
         ns.PocketAdd(carry, 2589)
         ns.PickLevel("full")
-        assert(Names():find("Always with me", 1, true) and not Names():find("carry:Locked", 1, true), "Bag Buddy's own lists are back")
+        assert(Names():find("Always with me", 1, true) and not Names():find("carry:Bag", 1, true), "Bag Buddy's own lists are back")
         ns.PickLevel("enchanted")
         local back
-        for _, p in ipairs(ns.Pockets()) do if p.kind == "carry" and p.name == "Locked" then back = p end end
+        for _, p in ipairs(ns.Pockets()) do if p.kind == "carry" and p.name == "Bag" then back = p end end
         assert(back and back.items[2589], "and so are the locked ones")
         assert(ns.PackNeedsList("quest") == nil or true)
         ns.PickLevel("full")
