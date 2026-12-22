@@ -140,7 +140,28 @@ local function HeadLook(f)
     f.menu:SetScript("OnEnter", function(self) self.tex:SetAlpha(1) end)
     f.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
     -- kind: its colour at the left edge and in the tint; collapsed: the plus; count: how many it holds when folded
+    -- (Enchanted Bag: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
+    function f:Fixed(arrow)
+        local ok = false
+        if not rawget(self, "fold2") then
+            self.fold2 = self:CreateTexture(nil, "ARTWORK")
+            self.fold2:SetSize(16, 16)
+            self.fold2:SetPoint("LEFT", self.fold, "RIGHT", 2, 0)
+        end
+        self.fold2:Hide()
+        self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
+        if arrow then
+            -- (what goes to the bank: the bank's own picture)
+            self.fold:SetTexture(ns.PocketIcon("bank"))
+        else
+            ok = ns.SetAtlas(self.fold, "UI-LFG-PadLock") or ns.SetAtlas(self.fold, "VignetteLoot-locked")
+            if not ok then self.fold:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon") end
+        end
+        self.fold:SetTexCoord(0, 1, 0, 1)
+        self.fold:Show()
+    end
     function f:Look(kind, collapsed, count)
+        if rawget(self, "fold2") then self.fold2:Hide() end
         if not ns.SetAtlas(self.fold, collapsed and "QuestLog-icon-expand" or "QuestLog-icon-shrink") then
             self.fold:SetTexture(collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
         end
@@ -180,27 +201,28 @@ local function Header(parent)
     t:RegisterForDrag("LeftButton")
     t:SetScript("OnClick", function(_, button)
         if TakeCursor(h) or not h.pocket then return end
+        if ns.Enchanted() then return end   -- (Enchanted Bag: nothing folds, nothing has a menu)
         if button == "RightButton" then CardMenu(h) return end
         h.pocket.collapsed = not h.pocket.collapsed or nil
         ns.RefreshPockets()
     end)
     t:SetScript("OnReceiveDrag", function() TakeCursor(h) end)
-    t:SetScript("OnDragStart", function() ListDragStart(h) end)
+    t:SetScript("OnDragStart", function() if not ns.Enchanted() then ListDragStart(h) end end)
     t:SetScript("OnDragStop", function() DragStop() end)
     ns.UI.Tooltip(t, function(tip)
         local p = h.pocket
-        if not p then return end
+        if not p or ns.Enchanted() then return false end
         tip:SetText(p.name)
         if h.mirror then
             tip:AddLine("Edit it on the Carry page.", 1, 1, 1, true)
-        elseif p.kind == "pouch" and not p.fixed then
+        elseif p.kind == "carry" and not p.fixed then
             tip:AddLine("The first list is the first in your bags: drag it up or down.", 1, 1, 1, true)
         end
     end)
 
     -- its menu: rename, move, delete
     h.menu:SetScript("OnClick", function() CardMenu(h) end)
-    ns.UI.Tooltip(h.menu, function(tip) tip:SetText((h.pocket and h.pocket.kind == "pouch") and "Rename, move or delete the group" or "Rename, move or delete the list") end)
+    ns.UI.Tooltip(h.menu, function(tip) tip:SetText((h.pocket and h.pocket.kind == "carry") and "Rename, move or delete the group" or "Rename, move or delete the list") end)
     function h:Rename()
         local p = self.pocket
         if not p or p.fixed then return end
@@ -235,7 +257,7 @@ local function Header(parent)
             -- (owner, 0.1.322: lists for the bags and the bank are usually each other's mirror) a
             -- Carry list says both sides: lit = in your bags, unlit = in the bank
             local on = p.live[l.key]
-            if p.kind == "pouch" then
+            if p.kind == "carry" then
                 tip:AddLine(on and "In your bags in this loadout. Click: in the bank."
                     or "In the bank in this loadout. Click: in your bags.", 1, 1, 1, true)
             else
@@ -254,9 +276,10 @@ local function Header(parent)
         self.glow:Hide()
         self.title:SetShown(not plain)
         if plain then return end
-        self.title:Look(p.kind, p.collapsed, count)
+        self.title:Look(p.kind, p.collapsed and not ns.Enchanted(), count)
+        if ns.Enchanted() then self.title:Fixed(false) end
         local own = not p.fixed and not mirror
-        self.menu:SetShown(own)
+        self.menu:SetShown(own and not ns.Enchanted())
         self.name:SetText(p.name)
         local always = ns.PocketAlways(p)
         local right = always and self.menu or self.loadouts[1]
@@ -271,7 +294,7 @@ local function Header(parent)
             self.name:SetPoint("RIGHT", right, "LEFT", -6, 0)
         end
         for _, b in ipairs(self.loadouts) do
-            b:SetShown(not always)
+            b:SetShown(not always and not ns.Enchanted())
             local on = p.live[b.key] == true
             if mirror then on = not on end
             b.tex:SetDesaturated(not on)
@@ -570,7 +593,7 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
         local first = true
         local entryKey = c.group and ("g:" .. key:sub(3)) or ("i:" .. tostring(c.itemID))
         for _, k in ipairs(ns.POCKET_KINDS) do
-            if not (filter and filter.node.sendOnly and k.key ~= "hoard") and Move() then
+            if not (filter and filter.node.sendOnly and k.key ~= "send") and Move() then
                 if not first then move:CreateDivider() end
                 first = false
                 move:CreateTitle(ns.PocketKindText(k.key, k.label))
@@ -625,7 +648,7 @@ function ns.PocketEntryMenu(anchor, p, c, valid)
                         end)
                     end
                 else
-                    move:CreateButton(ns.PocketKindText(k.key, k.key == "pouch" and "+  New group" or "+  New list"), function()
+                    move:CreateButton(ns.PocketKindText(k.key, k.key == "carry" and "+  New group" or "+  New list"), function()
                         Do(function()
                             ns.NewPocketFor(k.key, anchor, function(newList)
                                 if newList and ns.PocketExists(p, owner) then ns.PocketMove(p, newList, content, c.group ~= nil) end
@@ -658,7 +681,7 @@ CardMenu = function(h)
     MenuUtil.CreateContextMenu(h.menu, function(_, root)
         root:CreateTitle(p.name)
         root:CreateButton("Rename", Do(function() h:Rename() end))
-        if p.kind == "pouch" then
+        if p.kind == "carry" then
             root:CreateButton("Move up", Do(function() ns.MovePocket(p, -1) end))
             root:CreateButton("Move down", Do(function() ns.MovePocket(p, 1) end))
         end
@@ -692,7 +715,7 @@ function ns.PocketCategoryMenu(anchor, p, valid)
     end
     MenuUtil.CreateContextMenu(anchor, function(_, root)
         root:CreateTitle("Add to this list")
-        if p.kind == "hoard" then
+        if p.kind == "send" then
             Tick(root, "use")
             root:CreateDivider()
         end
@@ -745,7 +768,7 @@ end
 
 ListDragStart = function(h)
     local p = h.pocket
-    if not p or p.fixed or h.mirror or p.kind ~= "pouch" then return end
+    if not p or p.fixed or h.mirror or p.kind ~= "carry" then return end
     StartDrag({ list = p, row = h, panel = h.panel, valid = PanelRequest(h.panel, p, h) }, nil, p.name)
 end
 
@@ -930,7 +953,8 @@ local function Cell(parent)
     end)
     ns.UI.Tooltip(b.remove, { "Take it off the list" })
     local function Leave() if not b:IsMouseOver() then b.remove:Hide() end end
-    b:HookScript("OnEnter", function() b.remove:Hide() end)   -- (no X on the slot any more: the menu has it)
+    -- (no X on the slot: the menu has it; Enchanted Bag has no menu, so the X comes back there)
+    b:HookScript("OnEnter", function() b.remove:SetShown(ns.Enchanted() and not b.card.mirror) end)
     b:HookScript("OnLeave", Leave)
     b.remove:HookScript("OnLeave", Leave)
     ns.UI.Tooltip(b, function(tip)
@@ -949,9 +973,9 @@ local function Cell(parent)
             tip:AddLine(" ")
             tip:AddLine(c.about, 1, 1, 1, true)
         end
-        if c.amount then QuantityLines(tip, b.pocket, c) end
+        if c.amount and not ns.Enchanted() then QuantityLines(tip, b.pocket, c) end
         if c.group then MatchLines(tip, b.pocket, c.key) end
-        if not b.card.mirror then
+        if not b.card.mirror and not ns.Enchanted() then
             tip:AddLine(" ")
             tip:AddLine("Click to change it.", 0.5, 0.5, 0.5, true)
         end
@@ -959,6 +983,7 @@ local function Cell(parent)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", function()
         if b.card.mirror or TakeCursor(b.card) then return end
+        if ns.Enchanted() then return end   -- (no menu here: the X takes it off the list)
         ns.PocketEntryMenu(b, b.pocket, b.content, PanelRequest(b.panel, b.pocket, b))
     end)
     b:SetScript("OnReceiveDrag", function() TakeCursor(b.card) end)
@@ -1042,7 +1067,11 @@ local function SectionLabel(parent)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b.count:SetPoint("RIGHT", b.menu, "LEFT", -10, 0)
     b.name:SetPoint("RIGHT", b.count, "LEFT", -6, 0)
-    ns.UI.Tooltip(b, { "Group", "Click to fold it. Right click: rename it or take it away. The entries stay on the list." })
+    ns.UI.Tooltip(b, function(tip)
+        if ns.Enchanted() then return false end
+        tip:SetText("Group")
+        tip:AddLine("Click to fold it. Right click: rename it or take it away. The entries stay on the list.", 1, 1, 1, true)
+    end)
 
     local function Menu(self)
         local p, g, card = self.pocket, self.group, self.card
@@ -1062,22 +1091,29 @@ local function SectionLabel(parent)
     end
     b:SetScript("OnClick", function(self, button)
         local p, g = self.pocket, self.group
-        if not (p and g) then return end
+        if not (p and g) or ns.Enchanted() then return end
         if button == "RightButton" then Menu(self) return end
         p.foldedGroups = p.foldedGroups or {}
         p.foldedGroups[g.id] = not p.foldedGroups[g.id] or nil
         ns.RefreshPockets()
     end)
     b.menu:SetScript("OnClick", function() Menu(b) end)
-    ns.UI.Tooltip(b.menu, { "Rename the group or take it away" })
+    ns.UI.Tooltip(b.menu, function(tip)
+        if ns.Enchanted() then return false end
+        tip:SetText("Rename the group or take it away")
+    end)
     function b:Fill(card, p, g, count)
         self.card, self.pocket, self.group = card, p, g
         self.name:SetText(g.name)
-        local folded = p.foldedGroups and p.foldedGroups[g.id]
+        local simple = ns.Enchanted()
+        local folded = p.foldedGroups and p.foldedGroups[g.id] and not simple
         self.name:ClearAllPoints()
         self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
         self.name:SetPoint("RIGHT", folded and self.count or self.menu, "LEFT", folded and -6 or -10, 0)
         self:Look(p.kind, folded, count)
+        -- (Enchanted Bag: a group neither folds nor has a menu)
+        if simple then self:Fixed(g.name == "Move to bank") end
+        self.menu:SetShown(not simple and not folded)
     end
     return b
 end
@@ -1535,7 +1571,7 @@ function ns.PocketMenu(owner, itemID, key, valid, link, continuedValid)
         end
         root:CreateDivider()
         for _, k in ipairs(ns.POCKET_KINDS) do
-            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. (k.key == "pouch" and " group" or " list"), function()
+            root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t New " .. ns.PocketKindText(k.key) .. (k.key == "carry" and " group" or " list"), function()
                 C_Timer.After(0, function()
                     if valid and not valid() then return end
                     ns.NewPocketFor(k.key, owner, function(p)
@@ -1555,7 +1591,7 @@ function ns.PocketMenu(owner, itemID, key, valid, link, continuedValid)
             root:CreateButton("New dungeon gear list", function()
                 C_Timer.After(0, function()
                     if valid and not valid() then return end
-                    ns.NewPocketFor("pouch", owner, function(p)
+                    ns.NewPocketFor("carry", owner, function(p)
                         ns.PocketAdd(p, itemID)
                         ns.SetPocketLive(p, "raid", true)
                     end, key, valid)
@@ -1626,7 +1662,7 @@ local function SetIntro(window, k)
     -- (owner, 0.1.257: the Coffers' line is shorter, the page jumped) as tall as the longest line of
     -- any kind, the same height on every tab
     local aboutH = 0
-    for _, entry in ipairs(ns.POCKET_KINDS) do
+    for _, entry in ipairs(k.own and { k } or ns.POCKET_KINDS) do
         intro.about:SetText(entry.about)
         aboutH = math.max(aboutH, tonumber((intro.about:GetStringHeight())) or 12)
     end
@@ -1894,9 +1930,47 @@ local function SellPage(window, which)
     return page
 end
 
+-- a gap between the blocks of the Rules page
+local function AddSpacer(window, frames, i)
+    window.spacers = window.spacers or {}
+    local sp = window.spacers[i]
+    if not sp then
+        sp = CreateFrame("Frame", nil, window.content)
+        sp.height = 8
+        sp:SetHeight(8)
+        window.spacers[i] = sp
+    end
+    sp:Show()
+    table.insert(frames, sp)
+end
+
+-- (owner, 2026-12-21) Enchanted Bag's home: no kinds, no tabs; its banner, then the lists
+local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Your rules", own = true,
+    about = "Drag items, or a whole category like leather, onto the lists." }
+
 Refresh = function(window)
     if not window:IsVisible() then return end
-    local kind = window.kind
+    local enchanted = ns.Enchanted()
+    local kind = not enchanted and window.kind or nil
+    if not enchanted then
+        -- (what the Rules page left behind when the level changes: its banners and gaps)
+        for _, c in ipairs(window.captions or {}) do c:Hide() end
+        for _, c in ipairs(window.spacers or {}) do c:Hide() end
+        if window.intro.try then window.intro.try:Hide() end
+        -- (and the side tabs it hid)
+        if window.tabsOn then
+            for _, tab in ipairs(window.tabs) do tab:Show() end
+            if window.packTab then window.packTab:Show() end
+        end
+    end
+    if not enchanted and window.promo then
+        -- (the card and its room belong to Enchanted Bag only)
+        window.promo:Hide()
+        if (window.foot or 0) ~= 0 then
+            window.foot = 0
+            if window.scroll and window.scroll.SetPoint then window.scroll:SetPoint("BOTTOMRIGHT", -(window.scrollRight or 8), 6) end
+        end
+    end
     -- (owner, 2026-12-18: Bank Buddy's pack options are the Home screen's lower half; an open kind has the column)
     if window.onKind then window.onKind(kind) end
     if window.pocketLastKind ~= kind or window.pocketLastOwner ~= window.characterKey then
@@ -1920,23 +1994,37 @@ Refresh = function(window)
     end
     for _, tab in ipairs(window.tabs) do tab:Paint() end
     if window.packTab then window.packTab:Paint() end
+    if enchanted then
+        -- (no tabs on the edge: two lists and the bank's two groups, nothing to open)
+        for _, tab in ipairs(window.tabs) do tab:Hide() end
+        if window.packTab then window.packTab:Hide() end
+    end
     if window.sellBar then window.sellBar:Hide() end
     for _, page in pairs(window.sellPages or {}) do page:Hide() end
-    if not kind then return Launcher(window) end
+    if not kind and not enchanted then
+        -- (owner, 2026-12-21: the groups of the page just left stayed over the Home screen after some ways of getting here)
+        for _, pool in ipairs({ window.headers, window.rows, window.empties, window.recips, window.sections }) do
+            if pool and pool.HideFrom then pool:HideFrom(1) end
+        end
+        return Launcher(window)
+    end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.packRow then window.packRow:Hide() end
     if window.reAdd then window.reAdd:Hide() end
-    window.intro.eye:Show()
-    window.intro.eye:Paint()
-    local k = ns.POCKET_KIND[kind]
+    window.intro:Show()
+    window.intro.eye:SetShown(not enchanted)
+    if not enchanted then window.intro.eye:Paint() end
+    local k = enchanted and ENCHANTED_K or ns.POCKET_KIND[kind]
 
     local frames = {}
     SetIntro(window, k)
-    table.insert(frames, window.intro)
-    if window.sendBar then window.sendBar:SetShown(kind == "hoard") end
-    if kind == "hoard" and window.sendBar then table.insert(frames, window.sendBar) end
+    window.intro.name:SetFontObject(enchanted and "GameFontNormalLarge" or (_G.GameFontNormalHuge and "GameFontNormalHuge" or "GameFontNormalLarge"))
+    if window.intro.try then window.intro.try:Hide() end
+    if enchanted then window.intro:Hide() else table.insert(frames, window.intro) end
+    if window.sendBar then window.sendBar:SetShown(kind == "send") end
+    if kind == "send" and window.sendBar then table.insert(frames, window.sendBar) end
     -- the Sell page: its lists, or the settings of the vendor and of the auction house (not another character's)
-    if kind == "trade" and not window.characterKey or kind == "trade" and window.characterKey == ns.CharKey() then
+    if kind == "sell" and not window.characterKey or kind == "sell" and window.characterKey == ns.CharKey() then
         local bar = SellTabs(window)
         local tab = window.sellTab or "lists"
         bar:Paint(tab)
@@ -1961,7 +2049,7 @@ Refresh = function(window)
     -- One list's card with its slots on it. mirror: a Carry list shown on the Bank page (owner, 0.1.324:
     -- its unlit loadouts bank it), lit where it is banked; changed on its own page
     local function List(p, mirror)
-        local plain = k.single and not mirror   -- (owner, 2026-12-19: Bank and Sell are one plain list, no name)
+        local plain = ns.POCKET_KIND[p.kind].single and not mirror   -- (owner, 2026-12-19: Bank and Sell are one plain list, no name)
         local contents = Contents(p)
         nh = nh + 1
         local h = window.headers:Get(nh)
@@ -1970,12 +2058,12 @@ Refresh = function(window)
         local level = (tonumber((h:GetFrameLevel())) or 1) + 2
         h.title:SetFrameLevel(level)
         local y = plain and 0 or (HEAD + TOP)
-        if p.collapsed and not plain then
+        if p.collapsed and not plain and not enchanted then
             h.height = y + 1 + UNDER
             h:SetHeight(h.height)
             return
         end
-        if p.kind == "hoard" then
+        if p.kind == "send" then
             nt = nt + 1
             local r = window.recips:Get(nt)
             r.panel = window
@@ -1997,7 +2085,7 @@ Refresh = function(window)
                 local mine = {}
                 for _, key in ipairs(g.keys) do if byKey[key] then table.insert(mine, byKey[key]) end end
                 if g.id or #mine > 0 then
-                    local folded = g.id and p.foldedGroups and p.foldedGroups[g.id]
+                    local folded = g.id and p.foldedGroups and p.foldedGroups[g.id] and not enchanted
                     if g.id then
                         nsec = nsec + 1
                         local s = window.sections:Get(nsec)
@@ -2057,19 +2145,80 @@ Refresh = function(window)
         h.height = y + rows * (CELL + GAP) - GAP + PAD + UNDER
         h:SetHeight(h.height)
     end
-    for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
+    if enchanted then
+        -- (one list for your bags, two groups for the bank: a line over each says which)
+        local captions = window.captions or {}
+        window.captions = captions
+        local function Spacer(i) AddSpacer(window, frames, i) end
+        local function Caption(i, kindKey, text, line)
+            if i > 1 then Spacer(i) end
+            local c = captions[i]
+            if not c then
+                c = CreateFrame("Frame", nil, window.content)
+                c.height = 42
+                c:SetHeight(42)
+                c.back = c:CreateTexture(nil, "BACKGROUND")
+                c.back:SetAllPoints()
+                c.back:SetColorTexture(0, 0, 0, 0.35)
+                c.bar = c:CreateTexture(nil, "BORDER")
+                c.bar:SetWidth(4)
+                c.bar:SetPoint("TOPLEFT")
+                c.bar:SetPoint("BOTTOMLEFT")
+                c.wash = c:CreateTexture(nil, "BORDER")
+                c.wash:SetPoint("TOPLEFT", 4, 0)
+                c.wash:SetPoint("BOTTOMRIGHT")
+                c.rule = c:CreateTexture(nil, "BORDER")
+                c.rule:SetHeight(1)
+                c.rule:SetPoint("BOTTOMLEFT")
+                c.rule:SetPoint("BOTTOMRIGHT")
+                c.icon = c:CreateTexture(nil, "ARTWORK")
+                c.icon:SetSize(28, 28)
+                c.icon:SetPoint("LEFT", 14, 0)
+                c.text = ns.UI.Text(c, "GameFontNormalLarge")
+                c.text:SetPoint("TOPLEFT", c, "TOPLEFT", 54, -6)
+                c.line = ns.UI.Text(c, "GameFontDisableSmall")
+                c.line:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 54, 6)
+                c.line:SetPoint("RIGHT", c, "RIGHT", -10, 0)
+                c.line:SetJustifyH("LEFT")
+                captions[i] = c
+            end
+            local kc = ns.POCKET_KIND[kindKey].color
+            local ac = ns.FlagAccent(kc)
+            c.bar:SetColorTexture(kc[1] * 0.9, kc[2] * 0.9, kc[3] * 0.9, 1)
+            if c.wash.SetGradient and CreateColor then
+                c.wash:SetColorTexture(1, 1, 1, 1)
+                c.wash:SetGradient("HORIZONTAL", CreateColor(ac[1], ac[2], ac[3], 0.4), CreateColor(ac[1], ac[2], ac[3], 0))
+            else
+                c.wash:SetColorTexture(ac[1], ac[2], ac[3], 0.18)
+            end
+            c.rule:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.5)
+            c.icon:SetTexture(ns.PocketIcon(kindKey))
+            c.text:SetText(text)
+            c.line:SetText(line)
+            c:Show()
+            table.insert(frames, c)
+        end
+        Caption(1, "carry", "Backpack", "Stays with you.")
+        for _, p in ipairs(ns.PocketsOf("carry", window.characterKey)) do
+            if not p.fixed or #ns.PocketEntries(p) > 0 then List(p) end
+        end
+        Caption(2, "bank", "Bank", "Stays in the bank, or moves there.")
+        for _, p in ipairs(ns.PocketsOf("bank", window.characterKey)) do List(p) end
+    else
+        for _, p in ipairs(ns.PocketsOf(kind, window.characterKey)) do List(p) end
+    end
     -- a new list under the last one (Send asks for a person on top); Bank and Sell are one list each: a new group in it,
     -- right under it and over "Also banked by" (owner, 2026-12-20)
-    local more = kind ~= "hoard"
-    window.newBar.text:SetText((k.single or kind == "pouch") and "+  New group" or "+  New list")
+    local more = not enchanted and kind ~= "send"
+    window.newBar.text:SetText((k.single or kind == "carry") and "+  New group" or "+  New list")
     window.newBar:SetShown(more)
     if more and k.single then table.insert(frames, window.newBar) end
     -- (owner, 0.1.324) the Carry lists that bank something somewhere: only those with an unlit
     -- loadout and something in them
     local gapped = false
     window.gap:Hide()
-    if kind == "stash" then
-        for _, p in ipairs(ns.PocketsOf("pouch", window.characterKey)) do
+    if kind == "bank" then
+        for _, p in ipairs(ns.PocketsOf("carry", window.characterKey)) do
             local off = false
             for _, l in ipairs(ns.LOADOUTS) do
                 if not p.live[l.key] then off = true end
@@ -2084,12 +2233,110 @@ Refresh = function(window)
             end
         end
     end
+    if not enchanted then
+        for _, c in ipairs(window.captions or {}) do c:Hide() end
+        for _, c in ipairs(window.spacers or {}) do c:Hide() end
+    end
     window.headers:HideFrom(nh + 1)
     window.rows:HideFrom(nr + 1)
     window.empties:HideFrom(ne + 1)
     window.recips:HideFrom(nt + 1)
     window.sections:HideFrom(nsec + 1)
     if more and not k.single then table.insert(frames, window.newBar) end
+    -- (owner, 2026-12-21) at the foot of Enchanted Bag: the way to the detailed lists; the X says no thanks, for good
+    if window.promo then window.promo:Hide() end
+    local foot = 0
+    -- (it comes back after a while, once the lists have filled up)
+    local function WantsPromo()
+        if not ns.db.getMoreHidden then return true end
+        local n = 0
+        for _, k2 in ipairs({ "carry", "bank" }) do
+            for _, p in ipairs(ns.PocketsOf(k2, window.characterKey)) do n = n + #ns.PocketEntries(p) end
+        end
+        return n >= 6 and (time() - (tonumber(ns.db.getMoreHidden) or 0)) > 3 * 86400
+    end
+    if enchanted and WantsPromo() then
+        local promo = window.promo
+        if not promo then
+            promo = CreateFrame("Frame", nil, window.scroll and window.scroll:GetParent() or window.content)
+            promo.back = promo:CreateTexture(nil, "BACKGROUND")
+            promo.back:SetAllPoints()
+            promo.back:SetColorTexture(0, 0, 0, 0.35)
+            promo.bar = promo:CreateTexture(nil, "BORDER")
+            promo.bar:SetWidth(4)
+            promo.bar:SetPoint("TOPLEFT")
+            promo.bar:SetPoint("BOTTOMLEFT")
+            local kc = ns.PACK_COLOR
+            promo.bar:SetColorTexture(kc[1] * 0.9, kc[2] * 0.9, kc[3] * 0.9, 1)
+            promo.wash = promo:CreateTexture(nil, "BORDER")
+            promo.wash:SetPoint("TOPLEFT", 4, 0)
+            promo.wash:SetPoint("BOTTOMRIGHT")
+            local ac = ns.FlagAccent(kc)
+            if promo.wash.SetGradient and CreateColor then
+                promo.wash:SetColorTexture(1, 1, 1, 1)
+                promo.wash:SetGradient("HORIZONTAL", CreateColor(ac[1], ac[2], ac[3], 0.4), CreateColor(ac[1], ac[2], ac[3], 0))
+            else
+                promo.wash:SetColorTexture(ac[1], ac[2], ac[3], 0.18)
+            end
+            promo.logo = promo:CreateTexture(nil, "ARTWORK")
+            promo.logo:SetSize(32, 32)
+            promo.logo:SetPoint("TOPLEFT", 14, -12)
+            promo.logo:SetTexture(ns.PORTRAIT or "Interface\\AddOns\\BagBuddy\\icon.tga")
+            promo.title = ns.UI.Text(promo, "GameFontNormal")
+            promo.title:SetPoint("LEFT", promo.logo, "RIGHT", 12, 0)
+            promo.title:SetPoint("RIGHT", promo, "RIGHT", -34, 0)
+            promo.title:SetJustifyH("LEFT")
+            promo.title:SetText("Get more from Bag Buddy")
+            promo.about = ns.UI.Text(promo, "GameFontHighlightSmall")
+            promo.about:SetPoint("TOPLEFT", promo.logo, "BOTTOMLEFT", 0, -10)
+            promo.about:SetJustifyH("LEFT")
+            promo.about:SetWordWrap(true)
+            promo.about:SetText("Detailed lists pack your bags for you. Your rules here are kept.")
+            promo.try = ns.UI.Button(promo, "Try the detailed lists", 170, 22)
+            promo.close = CreateFrame("Button", nil, promo)
+            promo.close:SetSize(18, 18)
+            promo.close:SetPoint("TOPRIGHT", -8, -8)
+            promo.close.tex = promo.close:CreateTexture(nil, "ARTWORK")
+            promo.close.tex:SetAllPoints()
+            if not ns.SetAtlas(promo.close.tex, "common-icon-redx") then
+                promo.close.tex:SetTexture("Interface\\Buttons\\UI-StopButton")
+            end
+            promo.close.tex:SetAlpha(0.7)
+            promo.try:SetScript("OnClick", function() ns.PickLevel("full") end)
+            promo.close:SetScript("OnEnter", function(self)
+                self.tex:SetAlpha(1)
+                GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+                GameTooltip:SetText("Not interested")
+                GameTooltip:AddLine("Hide this. It may come back later, once your lists have grown.", 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            promo.close:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.7) GameTooltip:Hide() end)
+            promo.close:SetScript("OnClick", function()
+                ns.db.getMoreHidden = time()
+                ns.RefreshPockets()
+            end)
+            window.promo = promo
+        end
+        local width = ListWidth(window)
+        promo.about:SetWidth(width - 14 - 24)
+        promo.try:ClearAllPoints()
+        promo.try:SetPoint("BOTTOMLEFT", 14, 12)
+        promo:ClearAllPoints()
+        promo:SetPoint("BOTTOMLEFT", 8, 6)
+        promo:SetPoint("BOTTOMRIGHT", -8, 6)
+        local h = 12 + 32 + 10 + (tonumber((promo.about:GetStringHeight())) or 36) + 10 + 22 + 12
+        promo.height = h
+        promo:SetHeight(h)
+        promo:Show()
+        foot = h + 12
+    end
+    -- (the card stays at the foot of the page; the lists scroll above it)
+    if window.foot ~= foot then
+        window.foot = foot
+        if window.scroll and window.scroll.SetPoint then
+            window.scroll:SetPoint("BOTTOMRIGHT", -(window.scrollRight or 8), 6 + foot)
+        end
+    end
     ns.UI.Stack(window.content, frames)
 end
 
@@ -2127,8 +2374,9 @@ do
         local w = math.floor(bodyW - 8 - right)
         if window.fullWidth == fits and math.abs((tonumber((content:GetWidth())) or 0) - w) < 1 then return end
         window.fullWidth = fits
+        window.scrollRight = right
         window.laying = true
-        scroll:SetPoint("BOTTOMRIGHT", -right, 6)
+        scroll:SetPoint("BOTTOMRIGHT", -right, 6 + (window.foot or 0))
         content:SetWidth(w)
         local ok, err = pcall(Layout, window)
         window.laying = nil
@@ -2343,7 +2591,7 @@ function ns.PocketPanel(f, narrow, tabsOn)
     bar.button:SetPoint("LEFT", 0, 0)
     bar.button:SetScript("OnClick", function(self)
         local key, kind, epoch, active = f.characterKey, f.kind, f.pocketEpoch, ns.CharKey()
-        ns.NewPocketFor("hoard", self, nil, key, function()
+        ns.NewPocketFor("send", self, nil, key, function()
             return f.characterKey == key and f.kind == kind and f:IsVisible()
                 and f.pocketEpoch == epoch and ns.CharKey() == active
         end)

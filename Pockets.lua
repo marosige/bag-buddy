@@ -32,20 +32,20 @@ ns.PACK_COLOR = { 0.62, 0.52, 0.34 }   -- (aged bronze, owner 2026-12-18: the fl
 ns.PACK_TEXT = { 0.93, 0.86, 0.68 }   -- (owner, 2026-12-18: the violet words of the pack flag, lighter to read)
 
 ns.POCKET_KINDS = {
-    { key = "pouch", label = "Carry", plural = "Carry", color = { 0.2, 0.85, 0.8 },           -- teal
+    { key = "carry", label = "Carry", plural = "Carry", color = { 0.2, 0.85, 0.8 },           -- teal
       badges = { "Interface\\Buttons\\Button-Backpack-Up" },
       about = "In your bags for the loadouts you light, in the bank for the others: one list for both." },
-    { key = "stash", label = "Bank", plural = "Bank", single = true, color = { 0.85, 0.65, 0.4 },          -- sand
+    { key = "bank", label = "Bank", plural = "Bank", single = true, color = { 0.85, 0.65, 0.4 },          -- sand
       badges = { "Interface\\Minimap\\Tracking\\Banker" },
       about = "Goes into the bank at every bank visit." },
     -- (owner, 0.1.269: was "Collect" in the bank; now sent, to one of your characters or a friend,
     -- picked when the list is made)
     -- (owner, 0.1.276: waits in the bank in every loadout; the Send Run takes it out: no loadout icons)
-    { key = "hoard", label = "Send", plural = "Send", color = { 1, 0.45, 0.7 }, always = true,               -- rose
+    { key = "send", label = "Send", plural = "Send", color = { 1, 0.45, 0.7 }, always = true,               -- rose
       badges = { "Interface\\Icons\\INV_Letter_15", "Interface\\Minimap\\Tracking\\Mailbox" }, picks = true,
       about = "Mailed to a character of yours or a friend, from your bags or the bank." },
     -- (owner, 0.1.274: what you sell is needed in no loadout: always on, no loadout icons)
-    { key = "trade", label = "Sell", plural = "Sell", single = true, color = { 1, 0.82, 0.2 }, always = true,      -- gold
+    { key = "sell", label = "Sell", plural = "Sell", single = true, color = { 1, 0.82, 0.2 }, always = true,      -- gold
       badges = { "Interface\\MoneyFrame\\UI-GoldIcon" },
       about = "Sold at a vendor or at auction. What nobody buys is marked to throw away." },
 }
@@ -129,7 +129,7 @@ end
 -- Which lists an item is on (pure, tested in the smoke test)
 ---------------------------------------------------------------------------
 
-local KIND_RANK = { hoard = 4, stash = 3, trade = 2 }   -- (a lit Carry list 5, one that is not lit 1)
+local KIND_RANK = { send = 4, bank = 3, sell = 2 }   -- (a lit Carry list 5, one that is not lit 1)
 local ITEM_LEVEL = 4
 
 local function Live(p, mode) return p.live[mode] == true or ns.PocketAlways(p) end
@@ -139,7 +139,7 @@ local function Ready(pockets, mode)
     local ready = {}
     for order, p in ipairs(pockets or {}) do
         local live = Live(p, mode)
-        local rank = p.kind == "pouch" and (live and 5 or 1) or (live and KIND_RANK[p.kind]) or nil
+        local rank = p.kind == "carry" and (live and 5 or 1) or (live and KIND_RANK[p.kind]) or nil
         if rank then
             local filters = {}
             local function Add(group, amount)
@@ -170,13 +170,13 @@ function ns.PocketHits(pockets, e, ctx, ready)
     for _, r in ipairs(ready or Ready(pockets, ctx.mode)) do
         local p = r.p
         -- (what is bound to you can't be mailed)
-        if not (p.kind == "hoard" and e.bound) then
+        if not (p.kind == "send" and e.bound) then
             local level, key, amount
             if p.items[e.itemID] then
                 key = "i:" .. e.itemID
                 level, amount = ITEM_LEVEL, p.amounts and p.amounts[key]
             else
-                local keeps = p.kind ~= "trade"
+                local keeps = p.kind ~= "sell"
                 for _, f in ipairs(r.filters) do
                     if not level or (keeps and not unsure) then
                         local match = ns.FilterMatches(f.group, e, ctx)
@@ -227,22 +227,22 @@ local function Apply(e, hit, ctx, names)
 
     end
     e.yours = true
-    if p.kind == "pouch" and hit.live then
+    if p.kind == "carry" and hit.live then
         e.place, e.reason = "bags", on
         -- (the sort: the lit Carry lists in their order, what is on one in its own order; the Other list last)
         local index = 0
         for _, q in ipairs(ctx.pockets) do
-            if q.kind == "pouch" and not q.fixed then
+            if q.kind == "carry" and not q.fixed then
                 index = index + 1
                 if q == p then break end
             end
         end
         e.listRank = (p.fixed and 900 or index) * 1000 + math.min(ns.PocketPlace(p, hit.key), 999) / 1000
-    elseif p.kind == "pouch" then
+    elseif p.kind == "carry" then
         e.place, e.reason = "bank", on .. " Kept in the bank as a reserve."
-    elseif p.kind == "stash" then
+    elseif p.kind == "bank" then
         e.place, e.reason = "bank", on
-    elseif p.kind == "hoard" then
+    elseif p.kind == "send" then
         -- (owner, 0.1.284) one or more: they take turns, so each gets their share
         local list = ns.PocketRecipients(p)
         if hit.to then
@@ -260,7 +260,7 @@ local function Apply(e, hit, ctx, names)
             e.place, e.reason = "bank", on .. " No one picked to send it to."
             e.sendList = true   -- (owner, 0.1.351) still meant for someone: the letter mark
         end
-    elseif p.kind == "trade" then
+    elseif p.kind == "sell" then
         e.place, e.reason = "sell", on
         -- (the sort: the first on the Sell list goes furthest to the back of the bags)
         e.sellRank = ns.PocketPlace(p, hit.key)
@@ -270,7 +270,7 @@ end
 -- a Send list's "What they can use" takes what your Sell list would sell, and lockboxes for a rogue
 local function Wanted(e, ctx)
     for order, p in ipairs(ctx.pockets or {}) do
-        if p.kind == "hoard" and p.groups.use then
+        if p.kind == "send" and p.groups.use then
             local to, name, why = ns.SendTo(e, ctx, ns.PocketRecipients(p))
             if to then return { p = p, key = "g:use", level = 0, live = true, rank = 4, order = order, to = to, toName = name, why = why } end
         end
@@ -297,15 +297,19 @@ function ns.ApplyLists(entries, ctx, names)
         local hits, unsure = ns.PocketHits(ctx.pockets, e, ctx, ready)
         e.hits, e.fillHit, e.listOn, e.listLine = hits, nil, nil, nil
         local top = hits[1]
-        if (top and top.p.kind == "trade" and top.level < ITEM_LEVEL) or (not top and e.group == "lockbox") then
+        if (top and top.p.kind == "sell" and top.level < ITEM_LEVEL) or (not top and e.group == "lockbox") then
             top = Wanted(e, ctx) or top
         end
-        if not top then
+        if not top and ns.Enchanted() and e.quality == 0 and not e.quest and (e.f.price or 0) > 0 then
+            -- (owner, 2026-12-21: Enchanted Bag has a filter nobody sees: what the game calls junk is sold to a vendor)
+            e.place, e.reason = "sell", "Junk: grey items sell to a vendor."
+            e.sellRank = nil
+        elseif not top then
             e.place, e.reason = "stay", unsure and "Its details are not known yet." or "On none of your lists."
-        elseif top.p.kind == "trade" and unsure and top.level < ITEM_LEVEL then
+        elseif top.p.kind == "sell" and unsure and top.level < ITEM_LEVEL then
             -- (never sold on half the facts)
             e.place, e.reason = "stay", "Its details are not known yet: decided once they are."
-        elseif top.p.kind == "pouch" and top.live and top.amount then
+        elseif top.p.kind == "carry" and top.live and top.amount then
             local filter = top.key:find("^g:") and ns.Filter(top.key:sub(3))
             local each = filter and filter.amount == "each"
             local key = top.key .. (each and (":" .. e.itemID) or "")
@@ -342,7 +346,7 @@ function ns.ApplyLists(entries, ctx, names)
                 -- the rest: where another list says, else the bank. A Carry list lit for this loadout has had its share
                 local other
                 for _, hit in ipairs(e.hits) do
-                    if not other and not (hit.p.kind == "pouch" and hit.live) then other = hit end
+                    if not other and not (hit.p.kind == "carry" and hit.live) then other = hit end
                 end
                 if other then
                     Apply(e, other, ctx, names)
@@ -359,7 +363,7 @@ function ns.ApplyLists(entries, ctx, names)
             local more = {}
             for _, e in ipairs(entries) do
                 local top = e.hits and e.hits[1]
-                if e.place ~= "bags" and (not top or (top.p.kind == "trade" and top.level < ITEM_LEVEL))
+                if e.place ~= "bags" and (not top or (top.p.kind == "sell" and top.level < ITEM_LEVEL))
                     and ns.FilterMatches(fk .. "@below", e, ctx) == true then
                     table.insert(more, e)
                 end
@@ -388,7 +392,7 @@ local LOW_AT, CRITICAL_AT = 0.40, 0.20
 function ns.SupplyStatus(pockets, mode, entries, carried)
     local asks = {}
     for _, p in ipairs(pockets or {}) do
-        if p.kind == "pouch" and p.live and Live(p, mode) then
+        if p.kind == "carry" and p.live and Live(p, mode) then
             for what, n in pairs(p.amounts or {}) do
                 local filter = not what:find("^i:") and ns.Filter(what)
                 if what:find("^i:") or (filter and filter.amount ~= "each") then
@@ -409,7 +413,7 @@ function ns.SupplyStatus(pockets, mode, entries, carried)
         for _, a in pairs(asks) do
             local hit = e.fillHit and e.fillHit.key == a.key
             for _, h in ipairs(e.hits or {}) do
-                if h.key == a.key and h.p.kind == "pouch" and h.live then hit = true end
+                if h.key == a.key and h.p.kind == "carry" and h.live then hit = true end
             end
             if hit then
                 if carried[e.bag] then a.have = a.have + count else a.banked = a.banked + count end
@@ -457,12 +461,12 @@ end
 ---------------------------------------------------------------------------
 
 -- every kind has its "Other" pocket (owner, 0.1.242): always there, even empty, never dissolved: a
--- place to drop anything. A Pouch's lives nowhere until you tick a loadout, the others everywhere
+-- place to drop anything. A Carry list lives nowhere until you tick a loadout, the others everywhere
 local OTHER = "Other"
 
 local function LiveAtFirst(kind)
     local live = {}
-    if kind ~= "pouch" then
+    if kind ~= "carry" then
         for _, l in ipairs(ns.LOADOUTS) do live[l.key] = true end
     end
     return live
@@ -597,13 +601,13 @@ ns.DEFAULT_PACKAGES = {
 -- for Sell"; "far below your level must not be a rule I can't change") the Bank and the Sell list. The first one on
 -- the Sell list lies furthest at the back of the bags
 ns.DEFAULT_SINGLES = {
-    stash = function()
+    bank = function()
         -- (owner, 2026-12-20: groups like the Sell list)
         return { "#Supplies for later", "parent:potions@above", "parent:food@above", "parent:aid@above",
             "#Gear for later", "parent:gear@above", "#Recipes for later", "recipe@later",
             "#Books and crates", "book", "waylaid@fill", "#Other" }
     end,
-    trade = function(class)
+    sell = function(class)
         -- (owner, 2026-12-20: "groups by category, easier to see through")
         return { "#Junk and finished quests", "junk", "quest@old", "#Food and drink", "parent:food@below", not ns.UsesMana(class) and "drink" or false,
             "#Potions", "parent:potions@below", "parent:potions@other", "#Bandages and cures", "parent:aid@below",
@@ -618,11 +622,25 @@ local function CharClass(key)
     if key == ns.CharKey() then return (select(2, UnitClass("player"))) end
 end
 
+-- (owner, 2026-12-21: three levels) what a character's lists start from follows the level:
+--   enchanted = Enchanted Bag: a Carry list "Bag" (the Hearthstone, the gathering tools: what stays in your bags, in the
+--               order you add it) and the Bank list with two groups, "Bank" (stays in the bank) and "Move to bank"
+--   full      = Bag Buddy: the default lists above
+-- the two sets are kept apart: going from one level to the other and back brings your lists back (db.listSets)
+local ENCHANTED_PACKAGES = {
+    { id = "locked", name = "Bag", live = { "quest", "raid", "craft" },
+      contents = function() return {} end },   -- (owner, 2026-12-22: no filter at the start)
+}
+
+function ns.StartConfig()
+    return ns.Enchanted and ns.Enchanted() and "enchanted" or "full"
+end
+
 -- a list of this character's is that default when it was made from it, or has its name (never a
 -- second one next to a list of yours)
 local function HasDefault(s, def)
     for _, p in ipairs(s.list) do
-        if p.kind == "pouch" and (p.default == def.id or (p.name or ""):lower() == def.name:lower()) then
+        if p.kind == "carry" and (p.default == def.id or (p.name or ""):lower() == def.name:lower()) then
             return true
         end
     end
@@ -656,7 +674,7 @@ end
 local function MakeDefault(s, key, def)
     local live = {}
     for _, mode in ipairs(def.live) do live[mode] = true end
-    local p = { id = s.next, kind = "pouch", name = def.name, items = {}, groups = {}, live = live, amounts = {},
+    local p = { id = s.next, kind = "carry", name = def.name, items = {}, groups = {}, live = live, amounts = {},
         default = def.id, order = {} }
     FillDefault(p, def.contents(CharClass(key)))
     s.next = s.next + 1
@@ -671,11 +689,16 @@ local function Seed(s, key)
     if s.defaults then return end
     if not (key == ns.CharKey() or (ns.db.chars and ns.db.chars[key])) then return end
     s.defaults = 4
-    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
+    local config = ns.StartConfig()
+    local packages = config == "full" and ns.DEFAULT_PACKAGES or ENCHANTED_PACKAGES
+    for _, def in ipairs(packages) do
         if not HasDefault(s, def) then MakeDefault(s, key, def) end
     end
     for _, p in ipairs(s.list) do
-        local contents = p.fixed and ns.DEFAULT_SINGLES[p.kind]
+        local contents = config == "full" and p.fixed and ns.DEFAULT_SINGLES[p.kind]
+        if config == "enchanted" and p.fixed and p.kind == "bank" then
+            contents = function() return { "#Bank", "#Move to bank" } end
+        end
         if contents then
             p.order, p.amounts = {}, p.amounts or {}
             FillDefault(p, contents(CharClass(key)))
@@ -756,8 +779,8 @@ end
 function ns.PackNeedsList(key)
     local kind, mode
     if key == "sell" then return nil
-    elseif key == "mail" then kind = "hoard"
-    else kind, mode = "pouch", key end
+    elseif key == "mail" then kind = "send"
+    else kind, mode = "carry", key end
     for _, p in ipairs(ns.Pockets()) do
         if p.kind == kind and (not mode or (p.live and p.live[mode]))
             and (next(p.items or {}) or next(p.groups or {}) or next(p.amounts or {})) then
@@ -765,6 +788,12 @@ function ns.PackNeedsList(key)
         end
     end
     return kind
+end
+
+-- (owner, 2026-12-21) Enchanted Bag: every sort is the same, so the loadouts, Selling and Sending have nothing to choose between:
+-- a brush sorts, the packing waits for Bag Buddy's detailed lists
+function ns.SimpleLists()
+    return ns.Enchanted and ns.Enchanted() or false
 end
 
 function ns.OtherPocket(kind)
@@ -843,7 +872,7 @@ function ns.PocketRemoveSection(p, id)
     ns.Fire("rulesChanged")
 end
 
--- a new pocket: a Pouch lives in no loadout until you tick one, the put-away kinds in all
+-- a new pocket: a Carry list lives in no loadout until you tick one, the put-away kinds in all
 function ns.NewPocket(kind, name, key)
     local s = Store(key)
     local live = LiveAtFirst(kind)
@@ -873,6 +902,35 @@ function ns.ResetLists(key)
     ns.db.pockets[key] = nil
     Store(key)
     Changed()
+end
+
+-- (owner, 2026-12-21) the lists of the level you leave are kept, those of the level you come to are brought back (made at
+-- first); a character's store is where ns.Pockets looks
+function ns.SwitchLists(from, to)
+    ns.db.listSets = ns.db.listSets or {}
+    ns.db.pockets = ns.db.pockets or {}
+    for key, store in pairs(ns.db.pockets) do
+        local sets = ns.db.listSets[key] or {}
+        ns.db.listSets[key] = sets
+        sets[from] = store
+        ns.db.pockets[key] = sets[to]
+    end
+    version = version + 1
+end
+
+-- the lists of every character that has none for the level now are made
+function ns.ReseedLists()
+    for _, key in ipairs({ ns.CharKey() }) do Store(key) end
+    for key in pairs(ns.db.chars or {}) do Store(key) end
+    version = version + 1
+end
+
+-- whether any list of the character holds anything: with none, Bag Buddy decides nothing and the game's sort is the sort
+function ns.HasAnyList(key)
+    for _, p in ipairs(ns.Pockets(key)) do
+        if next(p.items or {}) or next(p.groups or {}) or next(p.amounts or {}) then return true end
+    end
+    return false
 end
 
 function ns.RenamePocket(p, name)
@@ -954,7 +1012,7 @@ function ns.PocketAmountOf(p, key)
 end
 
 function ns.PocketCanAsk(p, key)
-    if not (p and p.kind == "pouch" and key) then return false end
+    if not (p and p.kind == "carry" and key) then return false end
     if key:find("^i:") then return p.items[tonumber(key:sub(3))] == true end
     local filter = ns.Filter(key:sub(3))
     return filter ~= nil and filter.amount ~= nil
@@ -1020,9 +1078,9 @@ function ns.PocketAdd(p, itemID, asGroup)
 end
 
 function ns.PocketAddDungeonItems(p, key, items)
-    if not p or p.kind ~= "pouch" or type(items) ~= "table" or #items == 0 then return false end
+    if not p or p.kind ~= "carry" or type(items) ~= "table" or #items == 0 then return false end
     local found = false
-    for _, candidate in ipairs(ns.PocketsOf("pouch", key)) do
+    for _, candidate in ipairs(ns.PocketsOf("carry", key)) do
         if candidate == p then found = true break end
     end
     if not found then return false end
@@ -1061,7 +1119,7 @@ function ns.PocketMove(from, to, c, asGroup, chosenGroup)
         if from == to then return nil end
         -- (a number of stacks stays with it on another Carry list)
         if c.itemID then to.items[c.itemID] = true end
-        if stacks and to.kind == "pouch" then
+        if stacks and to.kind == "carry" then
             to.amounts = to.amounts or {}
             to.amounts[what] = stacks
             if c.group then to.groups[c.group] = nil end
@@ -1171,9 +1229,9 @@ end
 -- can be dragged to another list from there
 function ns.KeepItem(itemID, where)
     if where == "bank" then
-        ns.PocketAdd(ns.OtherPocket("stash"), itemID)
+        ns.PocketAdd(ns.OtherPocket("bank"), itemID)
     elseif where == "bags" then
-        local p = ns.OtherPocket("pouch")
+        local p = ns.OtherPocket("carry")
         for _, l in ipairs(ns.LOADOUTS) do p.live[l.key] = true end
         ns.PocketAdd(p, itemID)
     else

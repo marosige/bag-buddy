@@ -79,7 +79,19 @@ function ns.VendorApprovedCount()
     return n
 end
 
+-- (owner, 2026-12-21) Enchanted Bag sells grey items by itself at a vendor, no approval needed for those; the rest of the
+-- checks of a sale stay as they are
+function ns.AutoSell()
+    return ns.Full() and (ns.db.autoSell or ns.Enchanted()) and true or false
+end
+
+local function IsJunk(itemID)
+    local _, _, quality = C_Item.GetItemInfo(itemID)
+    return quality == 0
+end
+
 function ns.VendorApproved(itemID)
+    if ns.Enchanted() and IsJunk(itemID) then return true end
     local approvals = Approvals()
     return approvals and approvals[itemID] == true or false
 end
@@ -92,7 +104,7 @@ function ns.VendorCanSell(e)
     if not NotKept(e.itemID, e.link, e.bag, e.slot) then return false end
     if not ns.CheckedQuestInUse or ns.CheckedQuestInUse(e.bag, e.slot, e.itemID, e.name) ~= false then return false end
     if selection[e.guid] == false then return false end
-    if e.auto and not (ns.Full() and ns.db.autoSell and ns.AutoVendorVisible(e.visit)) then return false end
+    if e.auto and not (ns.AutoSell() and ns.AutoVendorVisible(e.visit)) then return false end
     return true
 end
 
@@ -139,7 +151,7 @@ end
 -- protects it, no quest using it. Read only; a sale needs the vendor window open and no combat too
 function ns.VendorPlan()
     local plan = { merchantOpen = ns.MerchantOpen() and true or false, inCombat = InCombatLockdown() and true or false,
-        autoSell = ns.Full() and ns.db.autoSell and true or false, items = {} }
+        autoSell = ns.AutoSell(), items = {} }
     for _, c in ipairs(SaleCandidates()) do
         local e = c.entry
         local row = { bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count, link = e.link,
@@ -473,7 +485,7 @@ end
 
 local function AutoSell(currentVisit)
     if not VisitVisible(currentVisit)
-        or not (ns.Full() and ns.db.autoSell and ns.MerchantOpen()) or ns.IsDeleting() then return end
+        or not (ns.AutoSell() and ns.MerchantOpen()) or ns.IsDeleting() then return end
     local approved = {}
     for _, e in ipairs(shown) do
         if e.selected and ns.VendorApproved(e.itemID) then

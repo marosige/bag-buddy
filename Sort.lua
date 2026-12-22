@@ -336,6 +336,20 @@ local function ReadSlot(bag, slot)
     return e
 end
 
+-- where the game's order differs from the plain class order (compared with the game's sort on real bags, 0.1.148): consumables
+-- go by vendor price, not item level; in "miscellaneous" the low subclass comes first; a fishing pole comes after the other
+-- weapons (owner, 2026-12-22: Enchanted Bag sorts what no list names in this order)
+local function AsTheGame(e)
+    local f = e.f
+    if f.classID == 0 then
+        e.ilvl = f.price or 0
+    elseif f.classID == 15 then
+        e.subClassID = -(f.subClassID or 0)
+    elseif f.classID == 2 and f.subClassID == 20 then
+        e.slotRank = 99
+    end
+end
+
 local function AutoSortDisabled(bag)
     if bag == 0 then
         return C_Container.GetBackpackAutosortDisabled and C_Container.GetBackpackAutosortDisabled()
@@ -441,9 +455,17 @@ local function ApplyPlaces(groups, scope)
         end
     end
     ns.Decide(ns.DecisionEntries(overrides), ns.Context())
+    local simple = ns.Enchanted()
     for _, e in ipairs(all) do
+        local game = e.classRank
         local rank, tier = Rank(e)
-        if scope == "bank" then
+        if simple then
+            -- (Enchanted Bag: what a Carry list names first, in the list's order; the rest as the game sorts, junk and
+            -- what goes to the bank at the back)
+            AsTheGame(e)
+            if not e.listRank then rank = 1000000 + game end
+            tier = (e.discard and 5) or (scope ~= "bank" and e.place == "bank" and 1) or (e.quality == 0 and 4) or 0
+        elseif scope == "bank" then
             if tier == 1 then tier = 0 end
             -- top left of the bank: what you come back for
             local first = BANK_FIRST[e.group]
@@ -926,6 +948,17 @@ function ns.StartSort(scope, bankType, onDone, quiet, requiredBank, requiredMode
     end
     if not ns.CursorEmpty() then
         ns.Print("put down the item on your cursor first.")
+        return
+    end
+    -- (owner, 2026-12-21: "with no list at all Sort Bags is the game's own order") nothing on any list: Bag Buddy decides
+    -- nothing, the game sorts
+    if ns.HasAnyList and not ns.HasAnyList() then
+        if scope == "bank" and ns.BankOpen() then
+            local ok = C_Container.SortBank and pcall(C_Container.SortBank, bankType or ns.ActiveBankType())
+            if not ok then ns.Print("the game could not sort the bank.") end
+        elseif scope ~= "bank" and C_Container.SortBags then
+            pcall(C_Container.SortBags)
+        end
         return
     end
     if scope == "bank" then

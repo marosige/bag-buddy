@@ -22,7 +22,7 @@ local TIMEOUT = 4      -- seconds to wait for a locked item
 local BATCH = 12
 
 -- (owner, 0.1.276) what you send waits in the bank; the send run takes it out
-local PHASES = { pack = { "stash", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" } }
+local PHASES = { pack = { "deposit", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" } }
 -- (0.1.264: a sell run with a full bank banked only a few things, then took the items to sell out
 -- and left bank slots empty) first what can swap places directly (a full side does not matter),
 -- then each way into empty slots; the round again while anything moved
@@ -177,7 +177,7 @@ function ns.PlanPack(phase, items, room)
     local list = {}
     for _, e in ipairs(items) do
         local go
-        if phase == "stash" then
+        if phase == "deposit" then
             -- (owner, 0.1.348: what you send and already carry goes at the next mailbox, not into the bank)
             -- (owner, 2026-12-18: what a vendor takes never goes into the bank by plan, in no loadout; only auction items do)
             go = not e.inBank and (e.place == "bank" or e.sellTo == "ah")
@@ -434,7 +434,7 @@ local function Remaining(entries, action)
         return table.concat(out, ", ") .. (#order > 3 and ", ..." or "")
     end
     local detail = {}
-    if #first > 0 then table.insert(detail, string.format("%d from %s: %s", #first, phases[1] == "stash" and "your bags" or "the first step", Words(first))) end
+    if #first > 0 then table.insert(detail, string.format("%d from %s: %s", #first, phases[1] == "deposit" and "your bags" or "the first step", Words(first))) end
     if #second > 0 then table.insert(detail, string.format("%d from %s: %s", #second, phases[2] == "take" and "the bank" or "the second step", Words(second))) end
     return #first + #second, table.concat(detail, "; ")
 end
@@ -1172,12 +1172,10 @@ end
 function ns.PackFor(key)
     if ns.PackBusy() or ns.InventoryBusy() then return end
     -- (owner, 2026-12-18: Sending was not set up, and the click only marked it) with nothing on its lists the
-    -- option has nothing to pack: it opens the tab of that kind of list instead
-    local need = ns.PackNeedsList and ns.PackNeedsList(key)
-    if need then
-        if ns.ShowPocketKind then ns.ShowPocketKind(need) end
-        return
-    end
+    -- option has nothing to pack (owner, 2026-12-21: and its button is grey): a click does nothing at all
+    if ns.PackNeedsList and ns.PackNeedsList(key) then return end
+    -- (owner, 2026-12-21) simple lists: every pack would be the same, the options are off
+    if ns.SimpleLists and ns.SimpleLists() then return end
     if key == "sell" or key == "mail" then
         if not ns.BankOpen() then
             ns.Print("open the bank first.")
@@ -1199,6 +1197,7 @@ function ns.PackTooltip(key)
         ns.LoadoutLabel(key))
 end
 
+ns.BANK_SEARCH_W = SEARCH_W - BORDER   -- (Bank Buddy's search over your bags is as wide)
 local searchY
 -- width: the bank's own part (Bank Buddy makes the window wider)
 function ns.PlaceBankSearch(width)
