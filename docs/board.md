@@ -143,14 +143,6 @@ Go through each little helper window with the owner: auction house, vendor, trad
   is grey (and says why).
 - Not started.
 
-### 6c. Quest series as a category (owner, 2026-12-21)
-- A famous quest series with many items gets one category above "Quest items", with the finished book's icon: first
-  "Green Hills of Stranglethorn" (the pages, and the bound pages in every combination: all of them, ids from Wowhead
-  dataEnv=16 and the client's item tables, nothing guessed). The owner collects them in the bank: the category is a filter for
-  the Bank list. Other series like it: look them up and make the same.
-- Built on `feat/quest-series-category` (Green Hills of Stranglethorn, Shredder Operating Manual); waits for the owner's test
-  (`docs/before-release.md` 7). Other series: none found in the Forever database beyond these two.
-
 ### 7. Auction scan and selling (owner, 2026-12-21; branch `fix/old-logic-and-speed`)
 - **Built, not verified in game:** the auction companion has a sale section: the next item with its tooltip written out, the
   usual and today's auction price, the vendor price, what it would be listed for (smart price, usual, +5%, +10%), the deposit,
