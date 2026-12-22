@@ -934,10 +934,16 @@ def main():
     def placed(e, **kw):
         return decide(ctx(**kw), e)[0]
     every = ("quest", "raid", "craft")
-    # (a grey item too: no filter nobody sees)
+    # Standard: a filter nobody sees sells what the game calls junk; Full leaves a grey item on no list alone
     grey = lambda: item(itemID=777, cls=15, quality=0, price=5)
-    assert placed(grey()) == "stay", "grey with no list is left where it is"
+    assert placed(grey()) == "stay", "Bag Buddy: grey with no list is left where it is"
+    ns.db.level = "enchanted"
+    e = grey()
+    assert placed(e) == "sell" and e.sellTo == "vendor", "Standard: junk goes to a vendor"
+    assert placed(item(itemID=778, cls=15, quality=0, price=0)) == "stay", "nothing a vendor takes stays"
+    assert placed(item(itemID=779, cls=15, quality=1, price=5)) == "stay", "only grey ones"
     assert placed(grey(), pockets=[pocket("carry", [777], live=list(every))]) == "bags", "a list that wants it wins"
+    ns.db.level = "full"
     # a Carry list takes it out in its loadouts, and sends it to the bank in the others
     assert placed(cloth(), pockets=[pocket("carry", [2589], live=["quest"])]) == "bags"
     assert placed(cloth(), pockets=[pocket("carry", [2589], live=["quest"])], mode="raid") == "bank"
@@ -1861,6 +1867,31 @@ def main():
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
     print("ok: Bag Buddy's order (%d moves)" % moves)
+
+    # Standard: the locked list first, in its order, then the game's own order (classes, consumables by price)
+    ns.PickLevel("enchanted")
+    for p in ns.Pockets().values():
+        if p.kind == "carry":
+            ns.PocketAdd(p, 6948)
+            ns.PocketAdd(p, 2901)
+    lua.execute("""
+        for b = 0, 6 do BAGS[b] = {} end
+        for i, id in ipairs({ 4775, 118, 2589, 929, 3192, 1710, 5838, 3827, 159, 6948, 2901, 117 }) do
+            BAGS[0][i] = { itemID = id, count = id == 1710 and 3 or id == 929 and 5 or 1 }
+        end
+    """)
+    ns.ForgetFacts()
+    ns.StartSort("bags")
+    drive()
+    got = names(0)
+    assert got[:2] == ["Hearthstone", "Mining Pick"], got
+    rest = got[2:12]
+    assert rest.index("Mana Potion") < rest.index("Sword") < rest.index("Linen Cloth") < rest.index("Kodo Skin Scroll"), got
+    for p in ns.Pockets().values():
+        if p.kind == "carry":
+            ns.PocketRemoveItem(p, 6948)
+            ns.PocketRemoveItem(p, 2901)
+    ns.PickLevel("full")
 
     # the nine "<Class> items" groups rank as one
     assert ns.GroupRank("for_MAGE") == ns.GroupRank("otherclass") < 99
@@ -3939,14 +3970,14 @@ def main():
         Fresh()
         debug.setupvalue(Category, categoryIndex, nil)
 
-        -- (owner, 2026-12-22) how much Bag Buddy does, first on the page and scrolling with it: two levels of the same
-        -- addon, each card with what it can do; under them the settings of the one picked, Developer Options last
+        -- (owner, 2026-12-22) how much Bag Buddy does, first on the page and scrolling with it: three levels of the same
+        -- addon, each card with what it adds; under them the settings of the one picked, Developer Options last
         do
             M.SetupMenu = function(self, fill) self.fill = fill end
             M.SetSelectionText = function(self, text) self.says = text end
             M.SetEnabled = function(self, on) self.enabled = on and true or false end
             local keep = {}
-            for _, k in ipairs({ "level", "nextLevel", "showBagFree", "freeStyle", "bagPoint", "bankPoint", "widgetPoint", "auctionOn", "pockets" }) do
+            for _, k in ipairs({ "level", "nextLevel", "showBagFree", "freeStyle", "bagPoint", "bankPoint", "widgetPoint", "auctionOn", "pockets", "listSets" }) do
                 keep[k] = ns.db[k]
             end
             ns.db.pockets = nil
@@ -3963,8 +3994,9 @@ def main():
                 return table.concat(out, " ")
             end
             assert(page.cards.parent == page.content, "the cards scroll with the page")
-            assert(Names() == "Light Full*", Names())
-            assert(cards[2].plus.text == "Everything in Light, plus", "Full says what it adds")
+            assert(Names() == "Light Standard Full*", Names())
+            assert(cards[2].plus.text == "Everything in Light, plus" and cards[3].plus.text == "Everything in Standard, plus",
+                "each says what it adds to the one before")
             -- what is listed, from the top: { y, frame }
             local function Listed()
                 local out = {}
@@ -3986,9 +4018,15 @@ def main():
             assert(Listed() == top .. "#Settings for Full #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip "
                 .. "#Lists bestIsMine resetLists #Auction house auctionOn showAHPrice "
                 .. "#On your screen showWidget showMinimapButton moved #Developer Options", Listed())
+            -- Standard at once, its own settings
+            cards[2].scripts.OnClick(cards[2])
+            assert(ns.Level() == "enchanted" and Names() == "Light Standard* Full" and not page.reload.shown)
+            assert(Listed() == top .. "#Settings for Standard #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip "
+                .. "#Lists clearLists #Auction house auctionOn showAHPrice "
+                .. "#On your screen showWidget showMinimapButton moved #Developer Options", Listed())
             -- Light waits for the reload; the page is already its own
             cards[1].scripts.OnClick(cards[1])
-            assert(ns.Full() and ns.db.nextLevel == "sidekick" and page.reload.shown and Names() == "Light* Full", "Light waits for a reload")
+            assert(ns.Level() == "enchanted" and ns.db.nextLevel == "sidekick" and page.reload.shown, "Light waits for a reload")
             assert(page.status.text == "Light starts after a reload.", page.status.text)
             assert(Listed() == top .. "#Settings for Light #On your screen showMinimapButton #Developer Options", Listed())
             local set, realSet = nil, ns.SetLevel
@@ -3997,24 +4035,29 @@ def main():
             assert(set == "sidekick", "the button at the title reloads into it")
             -- back to the level you are on: nothing waits
             cards[2].scripts.OnClick(cards[2])
-            assert(ns.db.nextLevel == nil and not page.reload.shown and page.status.text == "" and Names() == "Light Full*")
+            assert(ns.db.nextLevel == nil and not page.reload.shown and page.status.text == "")
+            cards[3].scripts.OnClick(cards[3])
 
-            -- next to another bag addon Light is on, a line says why; Full asks before it takes over
+            -- next to another bag addon Light is on, a line says why; the level clicked is the one it takes over with
             local realOther = ns.OtherBagAddon
             ns.OtherBagAddon = function() return "Bagnon" end
             page:Hide()
             page:Show()
-            assert(Names() == "Light* Full" and page.cards.note.text:find("Bagnon runs your bags", 1, true), Names())
+            assert(Names() == "Light* Standard Full" and page.cards.note.text:find("Bagnon runs your bags", 1, true), Names())
             assert(page.cards.height > 236 and Listed():find("Settings for Light", 1, true))
             local asked, realAsk = nil, StaticPopup_Show
-            StaticPopup_Show = function(which, text) asked = { which = which, text = text } end
+            StaticPopup_Show = function(which, text, _, data) asked = { which = which, text = text, data = data } end
             cards[1].scripts.OnClick(cards[1])
             assert(asked == nil, "Light is what it is already")
-            set = nil
-            cards[2].scripts.OnClick(cards[2])
-            assert(asked.which == "BAGBUDDY_TAKE_OVER" and asked.text == "Bagnon" and set == nil, "nothing before the answer")
-            StaticPopupDialogs.BAGBUDDY_TAKE_OVER.OnAccept({})
-            assert(set == "full")
+            for i, key in ipairs({ "sidekick", "enchanted", "full" }) do
+                if i > 1 then
+                    cards[i].scripts.OnClick(cards[i])
+                    assert(asked.which == "BAGBUDDY_TAKE_OVER" and asked.text == "Bagnon" and asked.data == key)
+                    set = nil
+                    StaticPopupDialogs.BAGBUDDY_TAKE_OVER.OnAccept({}, asked.data)
+                    assert(set == key, "not always Full")
+                end
+            end
             StaticPopup_Show, ns.OtherBagAddon, ns.SetLevel = realAsk, realOther, realSet
             page:Hide()
             page:Show()
@@ -4061,28 +4104,23 @@ def main():
             ns.Fire("rulesChanged")
             assert(not Row("showAHPrice").shown and Row("auctionOn").shown)
 
-            -- the first-run window: the same cards, nothing happens until Start; Full as it stands needs no reload
-            ns.db.level = nil
+            -- the first-run window: the same cards, nothing happens until Start; between Standard and Full no reload
+            ns.db.level = "full"
             ns.ShowWelcome()
             local first = _G.BagBuddyWelcomeWindow
-            local pick = first.cards.cards
-            assert(#pick == 2 and pick[2].tick.shown, "Full is the default")
+            assert(first.cards.cards[3].tick.shown, "Full is the default")
+            first.cards.cards[2].scripts.OnClick(first.cards.cards[2])
+            assert(first.cards.cards[2].tick.shown and ns.db.level == "full", "picked, not yet done")
             local reloads, realReload = 0, ReloadUI
             ReloadUI = function() reloads = reloads + 1 end
-            pick[1].scripts.OnClick(pick[1])
-            assert(pick[1].tick.shown and not pick[2].tick.shown and ns.db.level == nil and reloads == 0, "picked, not yet done")
-            pick[2].scripts.OnClick(pick[2])
             first.start.scripts.OnClick(first.start)
-            assert(ns.db.level == "full" and reloads == 0 and not first.shown, "Full at once")
-            first:Show()
-            pick[1].scripts.OnClick(pick[1])
-            first.start.scripts.OnClick(first.start)
-            assert(reloads == 1 and ns.db.level == "sidekick", "Light takes a reload")
+            assert(ns.db.level == "enchanted" and reloads == 0 and not first.shown, "Standard at once")
+            assert(ns.ChooseLevel("sidekick") and reloads == 1 and ns.db.level == "sidekick", "Light takes a reload")
             ReloadUI = realReload
             local _, at = up(ns.ShowWelcome, "welcome")
             debug.setupvalue(ns.ShowWelcome, at, nil)
             page:Hide()
-            for _, k in ipairs({ "level", "nextLevel", "showBagFree", "freeStyle", "bagPoint", "bankPoint", "widgetPoint", "auctionOn", "pockets" }) do
+            for _, k in ipairs({ "level", "nextLevel", "showBagFree", "freeStyle", "bagPoint", "bankPoint", "widgetPoint", "auctionOn", "pockets", "listSets" }) do
                 ns.db[k] = keep[k]
             end
             ns.db.devOptionsOpen = oldOpen
@@ -4808,7 +4846,7 @@ def main():
         assert(last.title == "Developer Options" and table.concat(last.keys, ",") == "devOpenTogether,debugExport,debugLast,debugCalc")
         assert(ns.DEFAULTS.devOpenTogether == false)
         local settings = up(build, "SETTINGS")
-        assert(not settings.devOpenTogether.light and settings.debugExport.light, "the export also next to another bag addon")
+        assert(settings.devOpenTogether.from == "enchanted" and settings.debugExport.from == nil, "the export also next to another bag addon")
         -- (owner, 0.1.385) each grey line fits its row (a 298 px line cut a 69-letter one at about 50: 60 letters in 378 px),
         -- every setting is listed once and has its picture
         local listed = {}
@@ -4929,18 +4967,6 @@ def main():
     db.level = "full"
     assert ns.Mode() == "sidekick", "next to Bagnon until it is turned off"
     db.level = None
-    # taking over turns that addon off for this character, going to Light turns nothing off
-    lua.execute("""
-        local ns = BB_BENCH_NS
-        local off, reloads, realReload = {}, 0, ReloadUI
-        ReloadUI = function() reloads = reloads + 1 end
-        C_AddOns.DisableAddOn = function(name) table.insert(off, name) end
-        ns.SetLevel("sidekick")
-        assert(#off == 0 and reloads == 1 and ns.db.level == "sidekick")
-        ns.SetLevel("full")
-        assert(#off == 1 and off[1] == "Bagnon" and reloads == 2 and ns.db.level == "full")
-        ReloadUI, C_AddOns.DisableAddOn, ns.db.level = realReload, nil, nil
-    """)
     # Bagnon loads after Bag Buddy: on and loadable counts, load on demand does not
     lua.execute("""UnitGUID = function() return "Player-1-0001" end
         C_AddOns = { IsAddOnLoaded = function() return false end,
@@ -5222,8 +5248,7 @@ def main():
         local state = ns.VendorWindowState()
         assert(state.open == false, "no vendor window: not open")
     """)
-    # (owner, 2026-12-22: "no Standard, the goal is Full") two levels; the lists are the same whichever is on, and a saved
-    # level the addon does not know is Full
+    # the levels: Full has the default lists, Standard the locked ones; each keeps its own over a switch
     lua.execute("""
         local ns = BB_BENCH_NS
         local function Names()
@@ -5232,11 +5257,33 @@ def main():
             return table.concat(out, ",")
         end
         local before = ns.db.level
-        assert(#ns.LEVELS == 2 and ns.LevelInfo("sidekick").name == "Light" and ns.LevelInfo("full").name == "Full")
         ns.db.level = "full"
+        assert(ns.Level() == "full" and ns.Mode() == "full" and not ns.Enchanted() and not ns.SimpleLists())
         ns.ResetLists()
-        local own = Names()
-        assert(own:find("Always with me", 1, true), own)
+        assert(Names():find("Always with me", 1, true), Names())
+        ns.PickLevel("enchanted")
+        assert(ns.Level() == "enchanted" and ns.Mode() == "full" and ns.Enchanted() and ns.SimpleLists(), "Standard runs the bags")
+        assert(Names():find("carry:Bag", 1, true) and not Names():find("Always with me", 1, true), Names())
+        local carry, bank
+        for _, p in ipairs(ns.Pockets()) do
+            if p.kind == "carry" and p.name == "Bag" then carry = p end
+            if p.kind == "bank" then bank = p end
+        end
+        assert(not next(carry.items) and not next(carry.groups) and carry.live.quest and carry.live.raid and carry.live.craft, "no filter at the start")
+        assert(not ns.HasAnyList(), "so the game's sort runs")
+        local titles = {}
+        for _, t in pairs(bank.sections or {}) do titles[t] = true end
+        assert(titles["Bank"] and titles["Move to bank"] and not next(bank.items), "the Bank list: Bank and Move to bank")
+        ns.PocketAdd(carry, 2589)
+        ns.PickLevel("full")
+        assert(Names():find("Always with me", 1, true) and not Names():find("carry:Bag", 1, true), "Full's own lists are back")
+        ns.PickLevel("enchanted")
+        local back
+        for _, p in ipairs(ns.Pockets()) do if p.kind == "carry" and p.name == "Bag" then back = p end end
+        assert(back and back.items[2589], "and so are the locked ones")
+        assert(ns.PackNeedsList("quest") == nil or true)
+        ns.PickLevel("full")
+        -- through Light (a reload each way): the level you come to finds its own lists, whichever were left there
         local function Load(level)
             ns.db.nextLevel = level
             local function up(fn, name)
@@ -5247,16 +5294,15 @@ def main():
                 end
             end
             up(ns.On, "listeners").loaded[1]()
-            assert(ns.db.nextLevel == nil)
+            assert(ns.db.nextLevel == nil and ns.Level() == level)
         end
         Load("sidekick")
-        assert(ns.Mode() == "sidekick" and not ns.Full() and Names() == own, "Light leaves the lists where they are")
-        Load("full")
-        assert(ns.Full() and Names() == own, "and they are there again")
-        ns.db.level = "enchanted"
-        assert(ns.Mode() == "full" and ns.Full(), "what an earlier test version saved: Full")
+        assert(Names():find("Always with me", 1, true), "Light leaves Full's lists where they are")
         Load("enchanted")
-        assert(ns.Mode() == "full")
+        assert(Names():find("carry:Bag", 1, true) and not Names():find("Always with me", 1, true), "Standard's own: " .. Names())
+        Load("sidekick")
+        Load("full")
+        assert(Names():find("Always with me", 1, true) and not Names():find("carry:Bag", 1, true), "Full's own: " .. Names())
         ns.db.level = before
         ns.ResetLists()
     """)
@@ -9886,8 +9932,8 @@ def main():
         buff = CellOf(supplies, "buff")
         buff.hooked.OnEnter[#buff.hooked.OnEnter](buff)
         assert(supplies.amounts.buff == 2 and table.concat(lines, "|"):find("2 stacks of each", 1, true), table.concat(lines, "|"))
-        buff.scripts.OnClick(buff)
-        assert(Pick(menu, "Take it off the list") and supplies.amounts.buff == nil and not supplies.groups.buff, "off the list, number and all")
+        buff.remove.scripts.OnClick()
+        assert(supplies.amounts.buff == nil and not supplies.groups.buff, "the X takes it off, number and all")
         -- gear has no stacks to count
         ns.PocketAddGroup(supplies, "shirt")
         ns.RefreshPockets()

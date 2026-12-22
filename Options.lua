@@ -2,7 +2,7 @@
 Bag Buddy - the settings page (in the game's own options, Options > AddOns > Bag Buddy; /bab options, the bag window's
 gear or a right-click on the minimap button open it), and the first-run window.
 The page is a canvas of the game's Settings panel, laid out as the game's own settings lists: the title with what waits
-for a reload beside it, and under it one list that scrolls as a whole (owner, 2026-12-22): how much Bag Buddy does (two
+for a reload beside it, and under it one list that scrolls as a whole (owner, 2026-12-22): how much Bag Buddy does (three
 cards, ns.LEVELS), the settings of the level picked, Developer Options last. Nothing reloads by itself.
 ]]
 
@@ -24,15 +24,22 @@ local function Question(name, text, yes, no, accept)
     }
 end
 
+-- (owner, 2026-12-22) Standard has no defaults to go back to: its button empties the lists
+Question("BAGBUDDY_CLEAR_LISTS", "Empty every list of this character? The lists you have in Full stay.", OKAY or "Okay", CANCEL or "Cancel", function()
+    ns.ResetLists()
+    ns.Print("the lists are empty.")
+end)
+
 Question("BAGBUDDY_RESET_LISTS",
-    "Delete every list of this character and start from the default lists?", OKAY or "Okay", CANCEL or "Cancel", function()
+    "Delete every list of this character and start from the default lists? The lists you have in Standard stay.",
+    OKAY or "Okay", CANCEL or "Cancel", function()
         ns.ResetLists()
         ns.Print("the lists are the defaults again.")
     end)
 
--- next to another bag addon: Bag Buddy takes over (that addon is turned off, the game reloads)
+-- next to another bag addon: Bag Buddy takes over at the level picked (that addon is turned off, the game reloads)
 Question("BAGBUDDY_TAKE_OVER", "Turn %s off and let Bag Buddy run your bags? The game reloads.", YES or "Yes", NO or "No",
-    function() ns.SetLevel("full") end)
+    function(_, level) ns.SetLevel(level) end)
 
 ---------------------------------------------------------------------------
 -- The controls: each makes what stands on the right of a row and gives the row its Update (read again from the game)
@@ -121,15 +128,16 @@ end
 
 local OURS = "Interface\\AddOns\\BagBuddy\\"
 
--- a setting is Full's; light: Light has it too; when(): shown only then; about: the grey line, 60 letters at most; icon: the
--- mark or button it turns on (game files, the first the client has; or a function); control: a checkbox unless it says otherwise
+-- from: the first level that has it (none: all three); only: that level alone; when(): shown only then; about: the grey
+-- line, 60 letters at most; icon: the mark or button it turns on (game files, the first the client has; or a function);
+-- control: a checkbox unless it says otherwise
 local SETTINGS = {
-    bagStart = { label = "Your bags start", about = "Where the first slot is",
+    bagStart = { from = "enchanted", label = "Your bags start", about = "Where the first slot is",
         icon = { "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\INV_Misc_Bag_08" },
         control = Pick({ { "topleft", "Top left (Bag Buddy)" }, { "game", "Bottom right (Blizzard)" } },
             function() return ns.db.bagStart or "topleft" end,
             function(value) ns.db.bagStart = value end) },
-    freeSlots = { label = "Free slots", about = "How many are left, on the bag window's icon",
+    freeSlots = { from = "enchanted", label = "Free slots", about = "How many are left, on the bag window's icon",
         icon = { OURS .. "backpack.tga" },
         control = Pick({ { "game", "Blizzard: (27)" }, { "buddy", "Bag Buddy: 27" }, { "hidden", "Not shown" } },
             function() return ns.db.showBagFree == false and "hidden" or ns.db.freeStyle or "game" end,
@@ -137,43 +145,46 @@ local SETTINGS = {
                 ns.db.showBagFree = value ~= "hidden"
                 if value ~= "hidden" then ns.db.freeStyle = value end
             end) },
-    showBagSlots = { label = "Bag slots", about = "Under your bags: to swap a bag, and for the keyring",
+    showBagSlots = { from = "enchanted", label = "Bag slots", about = "Under your bags: to swap a bag, and for the keyring",
         icon = { "Interface\\Icons\\INV_Misc_Bag_10_Blue", "Interface\\Icons\\INV_Misc_Bag_08" } },
-    showCoin = { label = "Marks on items", about = "Where each item goes, in its corner",
+    showCoin = { from = "enchanted", label = "Marks on items", about = "Where each item goes, in its corner",
         icon = function(t)
             if not ns.SetAtlas(t, "bags-junkcoin") then t:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon") end
         end },
-    showTooltip = { label = "Advice in tooltips", about = "What to do with each item, and why",
+    showTooltip = { from = "enchanted", label = "Advice in tooltips", about = "What to do with each item, and why",
         icon = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" } },
-    bestIsMine = { label = "Best supply is mine", about = "The best food or potion you own counts as your level",
+    bestIsMine = { from = "full", label = "Best supply is mine", about = "The best food or potion you own counts as your level",
         icon = { "Interface\\Icons\\INV_Misc_Food_15", "Interface\\Icons\\INV_Misc_Bag_08" } },
-    resetLists = { label = "Your lists", about = "Delete them all and start from the defaults",
+    clearLists = { from = "enchanted", only = true, label = "Your lists", about = "Empty them all and start again",
+        icon = { "Interface\\Icons\\INV_Misc_Note_02", "Interface\\Icons\\INV_Misc_Note_01" },
+        control = Push("Clear lists", function() StaticPopup_Show("BAGBUDDY_CLEAR_LISTS") end) },
+    resetLists = { from = "full", label = "Your lists", about = "Delete them all and start from the defaults",
         icon = { "Interface\\Icons\\INV_Misc_Note_02", "Interface\\Icons\\INV_Misc_Note_01" },
         control = Push("Reset to defaults", function() StaticPopup_Show("BAGBUDDY_RESET_LISTS") end) },
-    auctionOn = { label = "Auction", about = "Scans, prices, what to auction. Off: use another addon",
+    auctionOn = { from = "enchanted", label = "Auction", about = "Scans, prices, what to auction. Off: use another addon",
         icon = { "Interface\\Minimap\\Tracking\\Auctioneer" } },
-    showAHPrice = { label = "Prices in tooltips", about = "A vendor and an auction line on every item",
+    showAHPrice = { from = "enchanted", label = "Prices in tooltips", about = "A vendor and an auction line on every item",
         when = function() return ns.db.auctionOn ~= false end,
         icon = { "Interface\\MoneyFrame\\UI-GoldIcon" } },
-    showWidget = { label = "To-do list", about = "Beside the backpack: what your bags need now",
+    showWidget = { from = "enchanted", label = "To-do list", about = "Beside the backpack: what your bags need now",
         icon = { "Interface\\GossipFrame\\AvailableQuestIcon" } },
-    showMinimapButton = { light = true, label = "Minimap button", about = "Opens Clean Up; a right-click opens these settings",
+    showMinimapButton = { label = "Minimap button", about = "Opens Clean Up; a right-click opens these settings",
         icon = { OURS .. "icon.tga" } },
-    moved = { label = "Moved windows", about = "Drag a window's title; click the to-do list, then drag it",
+    moved = { from = "enchanted", label = "Moved windows", about = "Drag a window's title; click the to-do list, then drag it",
         icon = { OURS .. "bankbuddy.tga" }, control = PutBack },
-    farewell = { label = "Farewell", about = "The to-do list helps you put the game's settings back",
+    farewell = { from = "enchanted", label = "Farewell", about = "The to-do list helps you put the game's settings back",
         when = function() return ns.db.farewell or (ns.GameChanges and next(ns.GameChanges()) ~= nil) end,
         icon = { "Interface\\Icons\\INV_Letter_15" } },
-    devOpenTogether = { label = "Open both windows together",
+    devOpenTogether = { from = "enchanted", label = "Open both windows together",
         about = "For testing: Bag Buddy beside Bank Buddy", icon = { OURS .. "bankbuddy.tga" } },
-    debugExport = { light = true, label = "Debug export", about = "Your data and calculations, to check",
+    debugExport = { label = "Debug export", about = "Your data and calculations, to check",
         icon = { "Interface\\Icons\\INV_Misc_Note_06", "Interface\\Icons\\INV_Misc_Note_01" },
         control = Push("Export", function() ns.DebugExport() end) },
-    debugLast = { light = true, label = "Last export", about = function() return ns.DebugLastText and ns.DebugLastText() or "" end,
+    debugLast = { label = "Last export", about = function() return ns.DebugLastText and ns.DebugLastText() or "" end,
         when = function() return ns.DebugLast and ns.DebugLast() ~= nil end,
         icon = { "Interface\\Icons\\INV_Misc_Note_01" },
         control = Push("Show", function() ns.ShowDebugExport() end) },
-    debugCalc = { light = true, label = "List calculations", about = "What Bag Buddy works out, and why",
+    debugCalc = { label = "List calculations", about = "What Bag Buddy works out, and why",
         icon = { "Interface\\Icons\\INV_Misc_Book_09", "Interface\\Icons\\INV_Misc_Note_01" },
         control = Push("Open", function() ns.OpenCalculations() end) },
 }
@@ -181,7 +192,7 @@ local SETTINGS = {
 local SECTIONS = {
     { title = "Your bags", keys = { "bagStart", "freeSlots", "showBagSlots" } },
     { title = "Your items", keys = { "showCoin", "showTooltip" } },
-    { title = "Lists", keys = { "bestIsMine", "resetLists" } },
+    { title = "Lists", keys = { "bestIsMine", "clearLists", "resetLists" } },
     { title = "Auction house", keys = { "auctionOn", "showAHPrice" } },
     { title = "On your screen", keys = { "showWidget", "showMinimapButton", "moved", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
@@ -202,13 +213,17 @@ end
 -- is the setting there at `level` (the one picked, maybe before a reload)
 local function Shown(key, level)
     local c = SETTINGS[key]
-    if level == "sidekick" and not c.light then return false end
+    if c.from then
+        local _, first = ns.LevelInfo(c.from)
+        local _, now = ns.LevelInfo(level)
+        if now < first or (c.only and now ~= first) then return false end
+    end
     return not c.when or c.when() and true or false
 end
 
 ---------------------------------------------------------------------------
--- How much Bag Buddy does: two cards side by side in the frame of the game's dialogs, each with what it can do; the one
--- that is on has the quest log's gold glow, a tick and a gold name. In the settings and in the
+-- How much Bag Buddy does: three cards side by side in the frame of the game's dialogs, each with what it adds to the one
+-- before it; the one that is on has the quest log's gold glow, a tick and a gold name. In the settings and in the
 -- first-run window
 ---------------------------------------------------------------------------
 
@@ -276,7 +291,7 @@ local function LevelCards(parent, pick)
         end
     end
     holder.cards = cards
-    -- as wide as each other, whatever the box's width
+    -- a third of the box each, whatever its width
     local function Place()
         local each = ((tonumber((box:GetWidth())) or 0) - 12) / #cards
         if each <= 0 then return end
@@ -355,7 +370,7 @@ local function Build(f)
     local line = ns.UI.Divider(f)
     line:SetPoint("TOPLEFT", 7, -HEADER_H)
     line:SetPoint("TOPRIGHT", -22, -HEADER_H)
-    -- where the game's lists have their Defaults button: what waits for a reload (only the other level does)
+    -- where the game's lists have their Defaults button: what waits for a reload (only a level to or from Light does)
     f.reload = ns.UI.Button(f, "Reload to apply", 140, 22)
     f.reload:SetPoint("TOPRIGHT", -22, -16)
     f.reload:SetScript("OnClick", function() ns.SetLevel(ns.db.nextLevel) end)
@@ -374,8 +389,8 @@ local function Build(f)
     question.label:SetText("How much should Bag Buddy do?")
     f.cards = LevelCards(f.content, function(level)
         local other = ns.OtherBagAddon()
-        if other and level == "full" then
-            StaticPopup_Show("BAGBUDDY_TAKE_OVER", other)
+        if other and level ~= "sidekick" then
+            StaticPopup_Show("BAGBUDDY_TAKE_OVER", other, nil, level)
         elseif not other then
             ns.PickLevel(level)
             Refresh()
@@ -407,9 +422,9 @@ local function Build(f)
 
     -- everything as it is now, for the level picked (before a reload too); a closed section is its header alone
     function Refresh()
-        local picked = ns.db.nextLevel or ns.Mode()
+        local picked = ns.db.nextLevel or ns.Level()
         local info, other = ns.LevelInfo(picked), ns.OtherBagAddon()
-        f.cards:Paint(picked, other and (other .. " runs your bags. Full turns it off, after asking you."))
+        f.cards:Paint(picked, other and (other .. " runs your bags. Standard and Full turn it off, after asking you."))
         f.settings.label:SetText("Settings for " .. info.name)
         f.reload:SetShown(ns.db.nextLevel ~= nil)
         f.status:SetText(ns.db.nextLevel and (info.name .. " starts after a reload.") or "")
@@ -518,7 +533,7 @@ local function CreateWelcome()
     title:SetPoint("LEFT", 6, 0)
     title:SetText("How much should Bag Buddy do?")
 
-    local picked = ns.Mode()
+    local picked = ns.Level()
     local cards
     cards = LevelCards(f.body, function(level)
         picked = level

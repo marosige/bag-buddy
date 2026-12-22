@@ -166,7 +166,7 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "level", "packedFor", "packedLast", "gameChanges", "gameDeclined", "supplySeen", "runLog", "lastLootSwap", "parked", "vendorApproved", "ahApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "listSets", "level", "packedFor", "packedLast", "gameChanges", "gameDeclined", "supplySeen", "runLog", "lastLootSwap", "parked", "vendorApproved", "ahApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
 
 -- when something was last read from the game (db.seen[what][key] = time()): the debug export says
 -- how fresh each saved thing is. what: "bags", "bank" (key: a character or "warband"), "professions"
@@ -198,7 +198,7 @@ local function InitDB()
         if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
     end
     -- (what earlier test versions saved and nothing reads any more)
-    for _, key in ipairs({ "gearRole", "packedBank", "loadout", "groupOrder", "confirmSell", "autoSellTips", "getMoreHidden" }) do BagBuddyDB[key] = nil end
+    for _, key in ipairs({ "gearRole", "packedBank", "loadout", "groupOrder", "confirmSell", "autoSellTips" }) do BagBuddyDB[key] = nil end
     ns.db = BagBuddyDB
 end
 

@@ -300,7 +300,11 @@ function ns.ApplyLists(entries, ctx, names)
         if (top and top.p.kind == "sell" and top.level < ITEM_LEVEL) or (not top and e.group == "lockbox") then
             top = Wanted(e, ctx) or top
         end
-        if not top then
+        if not top and ns.Enchanted() and e.quality == 0 and not e.quest and (e.f.price or 0) > 0 then
+            -- (owner, 2026-12-21: Standard has a filter nobody sees: what the game calls junk is sold to a vendor)
+            e.place, e.reason = "sell", "Junk: grey items sell to a vendor."
+            e.sellRank = nil
+        elseif not top then
             e.place, e.reason = "stay", unsure and "Its details are not known yet." or "On none of your lists."
         elseif top.p.kind == "sell" and unsure and top.level < ITEM_LEVEL then
             -- (never sold on half the facts)
@@ -618,6 +622,20 @@ local function CharClass(key)
     if key == ns.CharKey() then return (select(2, UnitClass("player"))) end
 end
 
+-- (owner, 2026-12-21: three levels) what a character's lists start from follows the level:
+--   enchanted = Standard: a Carry list "Bag" (the Hearthstone, the gathering tools: what stays in your bags, in the
+--               order you add it) and the Bank list with two groups, "Bank" (stays in the bank) and "Move to bank"
+--   full      = Full: the default lists above
+-- the two sets are kept apart: going from one level to the other and back brings your lists back (db.listSets)
+local ENCHANTED_PACKAGES = {
+    { id = "locked", name = "Bag", live = { "quest", "raid", "craft" },
+      contents = function() return {} end },   -- (owner, 2026-12-22: no filter at the start)
+}
+
+function ns.StartConfig()
+    return ns.Enchanted and ns.Enchanted() and "enchanted" or "full"
+end
+
 -- a list of this character's is that default when it was made from it, or has its name (never a
 -- second one next to a list of yours)
 local function HasDefault(s, def)
@@ -671,11 +689,16 @@ local function Seed(s, key)
     if s.defaults then return end
     if not (key == ns.CharKey() or (ns.db.chars and ns.db.chars[key])) then return end
     s.defaults = 4
-    for _, def in ipairs(ns.DEFAULT_PACKAGES) do
+    local config = ns.StartConfig()
+    local packages = config == "full" and ns.DEFAULT_PACKAGES or ENCHANTED_PACKAGES
+    for _, def in ipairs(packages) do
         if not HasDefault(s, def) then MakeDefault(s, key, def) end
     end
     for _, p in ipairs(s.list) do
-        local contents = p.fixed and ns.DEFAULT_SINGLES[p.kind]
+        local contents = config == "full" and p.fixed and ns.DEFAULT_SINGLES[p.kind]
+        if config == "enchanted" and p.fixed and p.kind == "bank" then
+            contents = function() return { "#Bank", "#Move to bank" } end
+        end
         if contents then
             p.order, p.amounts = {}, p.amounts or {}
             FillDefault(p, contents(CharClass(key)))
@@ -765,6 +788,12 @@ function ns.PackNeedsList(key)
         end
     end
     return kind
+end
+
+-- (owner, 2026-12-21) Standard: every sort is the same, so the loadouts, Selling and Sending have nothing to choose between:
+-- a brush sorts, the packing waits for Full's detailed lists
+function ns.SimpleLists()
+    return ns.Enchanted and ns.Enchanted() or false
 end
 
 function ns.OtherPocket(kind)
@@ -873,6 +902,38 @@ function ns.ResetLists(key)
     ns.db.pockets[key] = nil
     Store(key)
     Changed()
+end
+
+-- whose lists these are: only Standard's have its "locked" package (Seed)
+local function ListsLevel(store)
+    for _, p in ipairs(store.list or {}) do
+        if p.default == ENCHANTED_PACKAGES[1].id then return "enchanted" end
+    end
+    return "full"
+end
+
+-- (owner, 2026-12-21) every character's lists become those of the level `to` ("enchanted" or "full"): the other level's
+-- are kept, its own are brought back (made at first); a character's store is where ns.Pockets looks
+function ns.SwitchLists(to)
+    ns.db.listSets = ns.db.listSets or {}
+    ns.db.pockets = ns.db.pockets or {}
+    for key, store in pairs(ns.db.pockets) do
+        local from = ListsLevel(store)
+        if from ~= to then
+            local sets = ns.db.listSets[key] or {}
+            ns.db.listSets[key] = sets
+            sets[from] = store
+            ns.db.pockets[key] = sets[to]
+        end
+    end
+    version = version + 1
+end
+
+-- the lists of every character that has none for the level now are made
+function ns.ReseedLists()
+    for _, key in ipairs({ ns.CharKey() }) do Store(key) end
+    for key in pairs(ns.db.chars or {}) do Store(key) end
+    version = version + 1
 end
 
 -- whether any list of the character holds anything: with none, Bag Buddy decides nothing and the game's sort is the sort

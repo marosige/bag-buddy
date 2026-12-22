@@ -26,15 +26,14 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**The settings page and the levels** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game; the tests are
-in `docs/before-release.md` 6e:
-- The page scrolls as a whole: how much Bag Buddy does (two cards with what each can do), the settings of the level picked,
+**The settings page and the three levels' names** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game;
+the tests are in `docs/before-release.md` 6e:
+- The page scrolls as a whole: how much Bag Buddy does (three cards with what each can do), the settings of the level picked,
   Developer Options.
-- The levels are named Light and Full. The names are in one place, `ns.LEVELS`; the owner may still want others.
-- Standard (was Enchanted Bag) is gone with everything only it had: its simple lists, the lock signs, the "Try Full" card, grey
-  items sold by themselves, its sort order, the broom and the "Move to the bank" icon in Bank Buddy (owner: it would be used
-  in place of Full, and Full is the goal). `BagBuddyDB.listSets` (the lists each level had kept) is read by nothing and left in the saved file until
-  the owner has seen that no list is missing; then it goes into the clean-up list in `InitDB`.
+- The levels are named Light, Standard and Full (were Make Room, Enchanted Bag and Bag Buddy): all three are Bag Buddy. The names
+  are in one place, `ns.LEVELS`; the owner may still want others.
+- Standard now shows the auction settings too: its scan and tooltip prices run there and could not be turned off.
+- Repaired on the way: Full > Light > Standard kept Full's lists; next to another bag addon every level took over as Full.
 
 **Slots, bags and the saved bank** (owner, 2026-12-22; on `main`, pushed at once as the owner asked for these). Built, nothing tried
 in the game; the tests are in `docs/before-release.md` 6d:
