@@ -35,7 +35,7 @@ lit Carry, Send, Bank, Sell, unlit Carry, then all before an amount, then the li
 bank). Kinds (owner, 2026-12-21: the code uses the names the player sees; older text here says pouch / stash / hoard / trade for carry / bank / send / sell, and the pack phase "stash" is now "deposit"): carry (several), bank and sell (one each), send (a list per person); Keep is
 gone (`ns.KeepItem` asks bags or bank). Quest items: `ns.QuestState` (Cleanup.lua) active / inactive / old; an active one
 is never sold; on the Sell list with no buyer = `e.discard` (trash-can mark, last in the bags; deleting stays the player's
-click and confirmation). Defaults: `ns.DEFAULT_PACKAGES`, `ns.DEFAULT_SINGLES`; Settings > Other > Lists > Reset.
+click and confirmation). Defaults: `ns.DEFAULT_PACKAGES`, `ns.DEFAULT_SINGLES`; Settings > Lists > Reset to defaults.
 Not verified in game: all of it.
 
 **No old logic, and speed (owner, 2026-12-20, branch `fix/old-logic-and-speed`): this paragraph supersedes what is below.**
@@ -62,7 +62,7 @@ with modes smart / auto / plus5 / plus10 = `db.ahPriceMode`; the queue `ns.Aucti
 needs), `ns.AuctionPost` = one `C_AuctionHouse.PostItem` / `PostCommodity` on the player's click, approved types in `db.ahApproved`; the sale
 section of the auction companion `ns.BuildAuctionSale`), `SellCard.lua` (`ns.SellCard`: an item's icon, name, its tooltip written out and
 price rows, a fixed height (`fixedH`: the tooltip is cut to fit, the prices keep the foot), used by the auction and the vendor window; the list rows there have the item tooltip again, owner 2026-12-21), `SellSettings.lua` (the Vendor and Auction pages of the Sell
-page's tabs in `PocketTab.lua`: `SellTabs`, `window.sellTab`). `db.auctionOn` (Settings > Other > Auction, `ns.AuctionOn()`): off = no
+page's tabs in `PocketTab.lua`: `SellTabs`, `window.sellTab`). `db.auctionOn` (Settings > Auction house, `ns.AuctionOn()`): off = no
 companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and `SellTo` says "vendor" for everything (`ctx.auction == false`);
 `db.showAHPrice` hides only the tooltip lines. The vendor window (card, "Review one by one": Sell it ticks and shows the next, Skip it unticks, Put on a list; the total "N items: money" beside the sell button; every price both each and all of it) is not shown when nothing is to be sold, and one you close stays closed
 for the visit (`dismissed`). Nothing is posted or sold without a click. Not verified in game: all of it.
@@ -77,16 +77,27 @@ a mailbox, a run and the library are shown only where that place is (`s.here`). 
 you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
 `db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.
 
-**Three levels (owner, 2026-12-21, branch `feat/start-configurations`; replaces the starting configurations of the same branch):** `ns.Level()`
-= `db.level`: "sidekick" (shown as Make Room: the clean-up window and the loot swap), "enchanted" (Enchanted Bag) and "full" (Bag Buddy, the
-default); `ns.Mode()` stays two-valued ("enchanted" runs the bags like "full"), `ns.Enchanted()`. The Settings ribbon has the three; between
-Enchanted and Bag Buddy it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
-the other is made at first, `ns.ReseedLists`), to or from Make Room it waits for the reload as before. Rows marked `detail` in `Options.lua`
-(auction, best supply, Lists reset) show only in Bag Buddy. Enchanted Bag: Carry list "Locked" (`ENCHANTED_PACKAGES`: the Hearthstone, the
-gathering tools, lit in every loadout) and the Bank list with two groups, "Locked" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
-no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the header "Enchanted Bag", the Backpack and Bank banners over the lists
+**The settings page and the levels' names (owner, 2026-12-22, on `main`; supersedes every description below of the settings page, the
+mode ribbon, "Sidekick", "Make Room" as a level, "Enchanted Bag", and every "Settings > ..." path):** the three levels are all Bag Buddy and
+are shown as **Light**, **Standard**, **Full**; names, words and icons only in `ns.LEVELS` (Companion.lua; `ns.LevelInfo(key)` = the level, its place),
+the keys stay `sidekick` / `enchanted` / `full` (saved data). `Options.lua` `Build(f)`: no `UI.Page`: the title and "Reload to apply" (`f.reload`, `f.status`)
+over a divider, under it ONE scroll with everything (owner: a list scrolling beneath the picker is bad UX): `UI.Heading`, `LevelCards` (also
+the first-run window, which has a Start button), "Settings for <level>" with the level's rows, Developer Options. `SETTINGS[key]` = `from` (the first
+level that has it), `only`, `when`, `label`, `about` (60 letters at most, tested), `icon`, `control` (`Check`, `Pick`, `Push`, `PutBack`; a row's `Update` reads it
+again); `SECTIONS`: Your bags, Your items, Lists, Auction house, On your screen, Developer Options. One row each for the free slots
+(`freeSlots`: look or not shown; `db.showBankFree` is gone) and the moved windows (`moved`). Next to another bag addon a click on Standard or Full asks and takes over
+with that level. `ns.SwitchLists(to)` reads from the lists themselves whose they are (Standard's have the default "locked") and also runs at load,
+so going through Light never mixes them. Not verified in game: all of it.
+
+**Three levels (owner, 2026-12-21, branch `feat/start-configurations`; the names since 2026-12-22, above):** `ns.Level()`
+= `db.level`: "sidekick" (Light: the clean-up window and the loot swap), "enchanted" (Standard) and "full" (Full, the
+default); `ns.Mode()` stays two-valued ("enchanted" runs the bags like "full"), `ns.Enchanted()`. Between
+Standard and Full it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
+the other is made at first, `ns.ReseedLists`), to or from Light it waits for the reload. Standard: Carry list "Bag" (`ENCHANTED_PACKAGES`, empty at
+first, lit in every loadout) and the Bank list with two groups, "Bank" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
+no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the Backpack and Bank banners over the lists
 (Carry "Bag"; the Bank list's groups "Bank" and "Move to bank"; lock signs, nothing folds), and at the foot the card "Get more out of Bag Buddy"
-with "Try the detailed lists" = `ns.PickLevel("full")` and an X that hides it for good, `db.getMoreHidden`), a brush over your bags in
+with "Try Full" = `ns.PickLevel("full")` and an X that hides it for good, `db.getMoreHidden`), a brush over your bags in
 Bank Buddy's strip and over the game's sort button at the live bank (`ns.ApplyGameSort`), a "Move to the bank" icon (`f.mover`, only at the
 bank and while `ns.PackMoveCount` > 0, runs `ns.Pack("pack")`), no tooltip comment for an item on no list, a filter nobody sees that sells what the
 game calls junk (`ApplyLists`: quality 0 with a vendor price -> sell, vendor; `ns.AutoSell()` is on in this level and `ns.VendorApproved` takes grey
@@ -137,7 +148,7 @@ or a cursor item (`ns.MailDraftFree`); every ticked role and profession goes in 
 identifier after the player switches to a new `send` draft; only the explicit send mode permits that.
 
 The bank free count is empty slots only; the tooltip shows a separate after-selling estimate. Free
-slots on the windows' icons (owner, 0.1.369, Settings > Free slots: `db.showBagFree`, `db.showBankFree`,
+slots on the windows' icons (owner, 0.1.369, Settings > Your bags > Free slots: `db.showBagFree`,
 `db.freeStyle` "game" = the game's "(27)" at the icon's foot as its gamepad combined bag, "buddy" =
 "27" in the icon's corner; `UI.FreeCount`): the bag window your bags (`ns.FreeSlots`), Bank Buddy
 your own character bank's bought tabs only (`ns.BankFree(key)`: live at the bank, grey as last seen

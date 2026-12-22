@@ -502,7 +502,7 @@ end
 ---------------------------------------------------------------------------
 -- The game's settings (owner, 0.1.332; docs/vision.md "The player's UI is theirs"): Bag Buddy never
 -- changes one by itself. It asks in the to-do; a click changes it and keeps the old value; right-click
--- leaves it as it is. Settings > Other > Farewell lists the changes again, to put back one by one.
+-- leaves it as it is. Settings > On your screen > Farewell lists the changes again, to put back one by one.
 -- Only the game's C_Container calls: nothing of the game's UI code runs from here
 ---------------------------------------------------------------------------
 
@@ -564,7 +564,7 @@ end
 
 local function Changed(key, change)
     Mine("gameChanges")[key] = change
-    ns.Print("changed: " .. change.what .. ". Settings > Other > Farewell puts it back.")
+    ns.Print("changed: " .. change.what .. ". Settings > On your screen > Farewell puts it back.")
 end
 
 -- put one change back
@@ -603,7 +603,7 @@ function ns.GameAsks()
     local declined = Mine("gameDeclined")
     local function Decline(key) return function()
         declined[key] = true
-        ns.Print("left as it is. (Settings > Other > Farewell forgets it too.)")
+        ns.Print("left as it is. (Settings > On your screen > Farewell forgets it too.)")
     end end
     for _, bag in ipairs(ns.CarriedBags()) do
         local name = BagName(bag)
@@ -643,7 +643,7 @@ function ns.GameAsks()
     return list
 end
 
--- (Settings > Other > Farewell switched on: what was declined is forgotten too)
+-- (Settings > On your screen > Farewell switched on: what was declined is forgotten too)
 function ns.StartFarewell(on)
     if on then wipe(Mine("gameDeclined")) end
 end
@@ -1467,7 +1467,7 @@ function ns.RefreshWidget()
     if treeOpen then GrowTree() elseif widget.OpenPinned then widget.OpenPinned() end
 end
 
--- Settings > Windows: the kept list back over the bar
+-- Settings > On your screen > Moved windows: the kept list back over the bar
 -- (owner, 2026-12-19: a reset, by the Settings button or by dropping the list on the bar, also lets the list go: it closes
 -- by itself, not kept any more)
 function ns.ResetWidgetPosition()
@@ -1634,7 +1634,7 @@ local function Create()
     -- is not the list's: TaskButton)
     local dragging = false
     -- (owner, 2026-12-19, W5) a kept list dragged onto the shut bar: the bar glows blue, and letting go there puts the list back
-    -- over the bar (as Settings > Windows > To-do list > Reset does); letting go elsewhere keeps the new place
+    -- over the bar (as Settings > On your screen > Moved windows does); letting go elsewhere keeps the new place
     local glow = widget:CreateTexture(nil, "OVERLAY")
     glow:SetPoint("TOPLEFT", widget, "TOPLEFT", -4, 4)
     glow:SetPoint("BOTTOMRIGHT", widget, "BOTTOMRIGHT", 4, -4)

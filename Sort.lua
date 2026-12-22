@@ -338,7 +338,7 @@ end
 
 -- where the game's order differs from the plain class order (compared with the game's sort on real bags, 0.1.148): consumables
 -- go by vendor price, not item level; in "miscellaneous" the low subclass comes first; a fishing pole comes after the other
--- weapons (owner, 2026-12-22: Enchanted Bag sorts what no list names in this order)
+-- weapons (owner, 2026-12-22: Standard sorts what no list names in this order)
 local function AsTheGame(e)
     local f = e.f
     if f.classID == 0 then
@@ -460,7 +460,7 @@ local function ApplyPlaces(groups, scope)
         local game = e.classRank
         local rank, tier = Rank(e)
         if simple then
-            -- (Enchanted Bag: what a Carry list names first, in the list's order; the rest as the game sorts, junk and
+            -- (Standard: what a Carry list names first, in the list's order; the rest as the game sorts, junk and
             -- what goes to the bank at the back)
             AsTheGame(e)
             if not e.listRank then rank = 1000000 + game end

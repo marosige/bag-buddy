@@ -352,7 +352,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   on a click and leave things alone on a right click. A click on any other line keeps the list or
   lets it go. With Dungeons & Raids as the loadout you last packed (Bank Buddy's Pack Bags) the pointer
   alone must open nothing; a click on the bar opens the list, which closes again when you leave it.
-  Settings > Windows > To-do list > Reset puts a moved list back over the bar. Check that Sending is pink and a bank-to-auction task shows its steps
+  Settings > On your screen > Moved windows > To-do list puts a moved list back over the bar. Check that Sending is pink and a bank-to-auction task shows its steps
   without selling or moving anything; its selling steps show the money, the "Pack for Selling" line
   in the open list none; on the shut bar the "Pack for Selling" line shows that amount, small. In a capital with banked auction items, the list must not also say "At the bank: pack your
   bags". With long recipient names, large prices and many tasks, the list grows taller with them: no scroll
@@ -382,7 +382,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
 - Moving Bank Buddy (0.1.371): at the bank drag the title bar (not the icon, not the eye): it moves
   and stays there while other windows open beside it (the character window, a vendor); close and
   reopen the bank: same place. Away from the bank the saved view opens at the same top left; drag
-  it, then open the bank: the live one follows. Settings > Windows > "Bank Buddy window" > Reset:
+  it, then open the bank: the live one follows. Settings > On your screen > Moved windows > "Bank Buddy window":
   the bank opens where the game puts it again, the saved view in the middle. Nothing jumps while
   dragging, also when an item is looted meanwhile.
 - Keys (0.1.374, after a full game restart: Bindings.xml is new): B opens Bag Buddy, Shift-B opens
@@ -390,7 +390,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   "(Shift-B)". One chat line says Shift-B opens Bank Buddy, then not again. Key Bindings > AddOns >
   Bag Buddy has "Bank Buddy". Give Shift-B something else there: Shift-B does that, one line says
   so; give Bank Buddy its own key: that key opens it and Shift-B is the game's again. Turn Bag Buddy
-  off or to Sidekick and reload: Shift-B does what it did before, nothing saved changed. In combat
+  off or to Light and reload: Shift-B does what it did before, nothing saved changed. In combat
   nothing errors; a change made then applies after the fight.
 - The bar's pictures (0.1.381; the chest redrawn in 0.1.396, after a full game restart: the
   texture is new): left of Bag Buddy's brown backpack, Bank Buddy's chest: blue-grey steel with gold
@@ -416,13 +416,13 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
 - Free slots (0.1.369): the bag window's icon shows your bags' free slots, Bank Buddy's your own
   bank's (switch to the warband page: the number stays your bank's). Away from the bank the number
   is grey and its tooltip says "when you last saw it"; on a fresh character before any bank visit it
-  is not shown. Settings > Free slots: each can be turned off; "How free slots look" switches between
-  "(27)" at the icon's foot and "27" in its corner, at once in open windows. Bank Buddy at the bank:
+  is not shown. Settings > Your bags > Free slots: "(27)" at the bag icon's foot, "27" in its corner, or not
+  shown, at once in open windows. Bank Buddy at the bank:
   no "Your bags" title at the top; "Free: n / m" right of your bag slots; the loadout row and Pack
   Bags on the bag slots' line, the loadout's name above them, nothing cut off.
 - The bag window (0.1.368): the name Bag Buddy top centre in the game's gold, like any bag's; no
   icons after it. The gear left of the X opens the settings. Drag the title: the window moves and
-  stays after closing and a `/reload`; Settings > Windows > Reset puts it back. A click on the icon
+  stays after closing and a `/reload`; Settings > On your screen > Moved windows puts it back. A click on the icon
   opens the icon picker; no right-click does anything. Sort Bags looks like the game's own button and
   sorts the bags only, also with the bank open; Clean Up opens the Clean Up window and changes
   nothing. The search box ends left of Clean Up and still filters.
@@ -538,6 +538,23 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   the menu asks as what, as with an item of your bags. Do it again with a drag. Then drop one on your bags, on a bag slot, on
   another slot of the bank and on the ground: a red "You must be at a bank to move that item." and nothing moves. A right click
   or the same slot lets it go without a word; closing the window too. The same in another character's bank, with their lists.
+
+## 6e. The settings page and the three levels (2026-12-22, on `main`)
+- `/bab options`: the title Bag Buddy over a thin gold line, under it one list. Turn the wheel over the cards and over the rows: the
+  whole page moves, the title stays. Nothing is cut off at the right, no text runs out of its card, the scroll bar reaches the end.
+- The three cards Light, Standard, Full: the one you use glows with a tick; each lists what it adds. Read them as a new player: is it
+  clear which one you want?
+- Click Standard, then Full: at once, no reload; the heading under the cards ("Settings for Standard") and its rows change, the bags and
+  Bank Buddy too, and each level has its own lists again when you come back.
+- Click Light: "Light starts after a reload." and "Reload to apply" at the title; click the level you had: both go. Click Light
+  again and reload: the game's bags, the minimap button opens Clean Up. From there Standard and reload: Standard's own lists
+  (Bag, Bank, Move to bank), not Full's; then Full: the detailed lists as you left them.
+- With Bagnon on: Light glows, the line under the cards says Bagnon runs your bags; Standard asks, Yes turns Bagnon off, reloads,
+  and Standard is on (not Full).
+- Free slots: each of the three choices shows at once on the open bag window. Moved windows: grey "Nothing moved" at first; drag
+  Bank Buddy, come back: "Put back..." has Bank Buddy window to click, the other two grey.
+- The first-run window (`/run BagBuddyDB.level = nil BagBuddyDB.welcomed = nil ReloadUI()`): the same three cards, a click only
+  picks, Start does it.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,

@@ -996,7 +996,7 @@ function ns.CloseBankView()
     if window then window:Hide() end
 end
 
--- (Settings > Windows: Reset) back in the middle of the screen
+-- (Settings > On your screen > Moved windows) back in the middle of the screen
 function ns.ResetBankViewPosition()
     if not window then return end
     if ns.SetBankPoint then ns.SetBankPoint(window, true) end

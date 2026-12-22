@@ -140,7 +140,7 @@ local function HeadLook(f)
     f.menu:SetScript("OnEnter", function(self) self.tex:SetAlpha(1) end)
     f.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
     -- kind: its colour at the left edge and in the tint; collapsed: the plus; count: how many it holds when folded
-    -- (Enchanted Bag: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
+    -- (Standard: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
     function f:Fixed(arrow)
         local ok = false
         if not rawget(self, "fold2") then
@@ -202,7 +202,7 @@ local function Header(parent)
     t:RegisterForDrag("LeftButton")
     t:SetScript("OnClick", function(_, button)
         if TakeCursor(h) or not h.pocket then return end
-        if ns.Enchanted() then return end   -- (Enchanted Bag: nothing folds, nothing has a menu)
+        if ns.Enchanted() then return end   -- (Standard: nothing folds, nothing has a menu)
         if button == "RightButton" then CardMenu(h) return end
         h.pocket.collapsed = not h.pocket.collapsed or nil
         ns.RefreshPockets()
@@ -1059,7 +1059,7 @@ local function Cell(parent)
     end)
     ns.UI.Tooltip(b.remove, { "Take it off the list" })
     local function Leave() if not b:IsMouseOver() then b.remove:Hide() end end
-    -- (no X on the slot: the menu has it; Enchanted Bag has no menu, so the X comes back there)
+    -- (no X on the slot: the menu has it; Standard has no menu, so the X comes back there)
     b:HookScript("OnEnter", function() b.remove:SetShown(ns.Enchanted() and not b.card.mirror) end)
     b:HookScript("OnLeave", Leave)
     b.remove:HookScript("OnLeave", Leave)
@@ -1219,7 +1219,7 @@ local function SectionLabel(parent)
         self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
         self.name:SetPoint("RIGHT", folded and self.count or self.menu, "LEFT", folded and -6 or -10, 0)
         self:Look(p.kind, folded, count)
-        -- (Enchanted Bag: a group neither folds nor has a menu)
+        -- (Standard: a group neither folds nor has a menu)
         if simple then self:Fixed(g.name == "Move to bank") end
         self.menu:SetShown(not simple and not folded)
     end
@@ -2052,7 +2052,7 @@ local function AddSpacer(window, frames, i)
     table.insert(frames, sp)
 end
 
--- (owner, 2026-12-21) Enchanted Bag's home: no kinds, no tabs; its banner, then the lists
+-- (owner, 2026-12-21) Standard's home: no kinds, no tabs; its banner, then the lists
 local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Your rules", own = true,
     about = "Drag items, or a whole category like leather, onto the lists." }
 
@@ -2072,7 +2072,7 @@ Refresh = function(window)
         end
     end
     if not enchanted and window.promo then
-        -- (the card and its room belong to Enchanted Bag only)
+        -- (the card and its room belong to Standard only)
         window.promo:Hide()
         if (window.foot or 0) ~= 0 then
             window.foot = 0
@@ -2351,7 +2351,7 @@ Refresh = function(window)
     window.recips:HideFrom(nt + 1)
     window.sections:HideFrom(nsec + 1)
     if more and not k.single then table.insert(frames, window.newBar) end
-    -- (owner, 2026-12-21) at the foot of Enchanted Bag: the way to the detailed lists; the X says no thanks, for good
+    -- (owner, 2026-12-21) at the foot of Standard: the way to the detailed lists; the X says no thanks, for good
     if window.promo then window.promo:Hide() end
     local foot = 0
     -- (it comes back after a while, once the lists have filled up)
@@ -2399,8 +2399,8 @@ Refresh = function(window)
             promo.about:SetPoint("TOPLEFT", promo.logo, "BOTTOMLEFT", 0, -10)
             promo.about:SetJustifyH("LEFT")
             promo.about:SetWordWrap(true)
-            promo.about:SetText("Detailed lists pack your bags for you. Your rules here are kept.")
-            promo.try = ns.UI.Button(promo, "Try the detailed lists", 170, 22)
+            promo.about:SetText("Bag Buddy Full packs your bags for you, with detailed lists. Your rules here are kept.")
+            promo.try = ns.UI.Button(promo, "Try Full", 120, 22)
             promo.close = CreateFrame("Button", nil, promo)
             promo.close:SetSize(18, 18)
             promo.close:SetPoint("TOPRIGHT", -8, -8)

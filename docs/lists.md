@@ -36,7 +36,7 @@ The numbers behind "my level" (`ns.FILTER_RULES`): supplies count as small more 
 10, bandages 75 skill points. Gear that names no level goes by its item level. The best supply of each kind you own (the highest level, for bandages the highest skill) is always "my level",
 even when it is far below you, so a list asking for "my level" always finds something and the Sell list never sells the
 last good one. If a Carry list asks for more slots than "my level" can fill, the best of the same kind below you fills
-the rest (two slots of bandages: one Mageweave, one Heavy Silk). Settings > Other > "Best supply is mine" (on at first) turns both off. "Not for me": your class or professions
+the rest (two slots of bandages: one Mageweave, one Heavy Silk). Settings > Lists > "Best supply is mine" (on at first) turns both off. "Not for me": your class or professions
 cannot use it. A fact that is not loaded yet matches nothing, and nothing is sold on half the facts.
 
 Checked against the client's item tables (build 1.60.1.71542): about 4,400 obtainable items, 94 of them in "Other things"

@@ -79,7 +79,7 @@ function ns.VendorApprovedCount()
     return n
 end
 
--- (owner, 2026-12-21) Enchanted Bag sells grey items by itself at a vendor, no approval needed for those; the rest of the
+-- (owner, 2026-12-21) Standard sells grey items by itself at a vendor, no approval needed for those; the rest of the
 -- checks of a sale stay as they are
 function ns.AutoSell()
     return ns.Full() and (ns.db.autoSell or ns.Enchanted()) and true or false

@@ -25,7 +25,6 @@ ns.DEFAULTS = {
     showWidget = true,
     farewell = false,           -- the to-do lists the game settings Bag Buddy changed, to put back
     showBagFree = true,         -- the bag window's free slots on its icon (owner, 0.1.369)
-    showBankFree = true,        -- Bank Buddy's free bank slots on its icon
     freeStyle = "game",         -- how they look: "game" "(27)" at the icon's foot, "buddy" "27" in its corner
     showKeyring = false,        -- the keys under your bags: the keyring at the end of a bag slot row shows them
     showBagSlots = true,        -- (owner, 0.1.383) your bags' slots and the keyring under the bag window's bags
@@ -167,7 +166,7 @@ end
 -- settings start over
 local SCHEMA = 3
 local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "packedFor", "packedLast", "gameChanges", "gameDeclined", "supplySeen", "runLog", "lastLootSwap", "parked", "vendorApproved", "ahApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
+    "bankTabs", "bags", "bagTabs", "chars", "pockets", "listSets", "level", "packedFor", "packedLast", "gameChanges", "gameDeclined", "supplySeen", "runLog", "lastLootSwap", "parked", "vendorApproved", "ahApproved", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
 
 -- when something was last read from the game (db.seen[what][key] = time()): the debug export says
 -- how fresh each saved thing is. what: "bags", "bank" (key: a character or "warband"), "professions"

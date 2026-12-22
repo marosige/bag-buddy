@@ -490,22 +490,19 @@ function UI.Scroll(parent, width)
 end
 
 -- the three bands of a page (docs/ui.md). opts: columns (column titles over the list), scroll
--- (false: the body holds its own things), footer (false: no footer band), top and left (where the
--- toolbar starts: a window's is under its title bar and beside the portrait; a page in the game's
--- options, with neither, passes its own)
+-- (false: the body holds its own things), footer (false: no footer band)
 -- sets f.toolbar, f.body, f.columns, f.scroll, f.content, f.listWidth, f.empty, f.footer, f.status
 function UI.Page(f, opts)
     opts = opts or {}
     local bottom = opts.footer == false and 10 or 40
-    local top, left = opts.top or 27, opts.left or 64
     f.toolbar = CreateFrame("Frame", nil, f)
-    f.toolbar:SetPoint("TOPLEFT", left, -top)
-    f.toolbar:SetPoint("TOPRIGHT", -14, -top)
+    f.toolbar:SetPoint("TOPLEFT", 64, -27)   -- (under the title bar, beside the portrait)
+    f.toolbar:SetPoint("TOPRIGHT", -14, -27)
     f.toolbar:SetHeight(32)
 
     local ok, body = pcall(CreateFrame, "Frame", nil, f, "InsetFrameTemplate")
     if not ok or not body then body = CreateFrame("Frame", nil, f) end
-    body:SetPoint("TOPLEFT", 8, -(top + 35))
+    body:SetPoint("TOPLEFT", 8, -62)
     body:SetPoint("BOTTOMRIGHT", -6, bottom)
     f.body = body
 
@@ -622,6 +619,16 @@ function UI.SectionHeader(parent)
     return h
 end
 
+-- a part of the settings page: the big white title of the game's own settings lists (SettingsListSectionHeaderTemplate)
+function UI.Heading(parent)
+    local h = CreateFrame("Frame", nil, parent)
+    h.height = 45
+    h:SetHeight(h.height)
+    h.label = UI.Text(h, "GameFontHighlightLarge")
+    h.label:SetPoint("TOPLEFT", 7, -16)
+    return h
+end
+
 -- a row: the game's row highlight while the mouse is over it or anything on it (Track)
 function UI.Row(parent, height)
     local row = CreateFrame("Button", nil, parent)
@@ -719,7 +726,7 @@ end
 -- Settings rows: icon and label on the left, the control in a column on the right
 ---------------------------------------------------------------------------
 
-UI.CONTROL_X = 340
+UI.CONTROL_X = 420   -- (left of it the label and its grey line: about 60 letters)
 
 function UI.SettingRow(parent, label, icon)
     local row = CreateFrame("Frame", nil, parent)
@@ -1070,7 +1077,7 @@ end
 ---------------------------------------------------------------------------
 -- (owner, 0.1.369) a window's free slots on its icon: the game's "(27)" at the icon's foot (as its
 -- combined bag shows them with a gamepad), or Bag Buddy's bare number in the icon's bottom right
--- corner, as an item's count (Settings > Free slots, db.freeStyle). c:Set(free, total, live):
+-- corner, as an item's count (Settings > Your bags > Free slots, db.freeStyle). c:Set(free, total, live):
 -- free nil hides it; live false greys it (as last seen, not now)
 ---------------------------------------------------------------------------
 

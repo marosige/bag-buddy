@@ -769,7 +769,7 @@ local function FreeText()
     local free, total = ns.FreeSlots()
     local vendor = VendorSlots()
     frame.free:SetText("")
-    -- (owner, 0.1.369) the bank's own free slots on the icon, Settings > Free slots
+    -- (owner, 0.1.369) the bank's own free slots on the icon
     if frame.bankCount and not active then frame.bankCount:Set(nil) end
     if frame.bankCount and active then
         local info = ns.BankFree()
@@ -1241,7 +1241,7 @@ local function Create()
             GameTooltip:Show()
         end)
         sortB:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        -- (owner, 2026-12-21: Enchanted Bag) the icon that moves what is on the Bank list out of your bags: only at the bank, only
+        -- (owner, 2026-12-21: Standard) the icon that moves what is on the Bank list out of your bags: only at the bank, only
         -- while something waits to move
         local mover = CreateFrame("Button", nil, mid)
         mover:SetSize(26, 26)

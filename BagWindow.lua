@@ -137,7 +137,7 @@ local function Gear()
     return g
 end
 
--- (owner, 0.1.369) your bags' free slots on the icon (Settings > Free slots)
+-- (owner, 0.1.369) your bags' free slots on the icon (Settings > Your bags > Free slots)
 local counter
 local function Count()
     if not (counter and bag:IsShown()) then return end

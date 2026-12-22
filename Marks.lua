@@ -373,7 +373,7 @@ local function WatchBank()
 end
 
 ns.On("loaded", function()
-    -- (only when Bag Buddy runs the bags: the sidekick mode leaves the game's buttons alone)
+    -- (only when Bag Buddy runs the bags: Light leaves the game's buttons alone)
     if not ns.Full() then return end
     Watch(_G.ContainerFrameCombinedBags)
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do

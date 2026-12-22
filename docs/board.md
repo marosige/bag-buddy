@@ -26,6 +26,15 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
+**The settings page and the three levels' names** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game;
+the tests are in `docs/before-release.md` 6e:
+- The page scrolls as a whole: how much Bag Buddy does (three cards with what each can do), the settings of the level picked,
+  Developer Options.
+- The levels are named Light, Standard and Full (were Make Room, Enchanted Bag and Bag Buddy): all three are Bag Buddy. The names
+  are in one place, `ns.LEVELS`; the owner may still want others.
+- Standard now shows the auction settings too: its scan and tooltip prices run there and could not be turned off.
+- Repaired on the way: Full > Light > Standard kept Full's lists; next to another bag addon every level took over as Full.
+
 **Slots, bags and the saved bank** (owner, 2026-12-22; on `main`, pushed at once as the owner asked for these). Built, nothing tried
 in the game; the tests are in `docs/before-release.md` 6d:
 - Every empty slot has the game's look: the icon of the bag it lies in as a shade (your bags, reagent bag, keys, bank, saved bank).
@@ -58,7 +67,7 @@ build the filter logic from there": nothing built in that the player cannot see 
 - **The filters** (owner, 2026-12-20; `docs/lists.md`): what it is (family, category, type) and which of them (my level /
   below / above, my professions, my class, active / old quest items...), how many stacks of any item or filter, the
   narrower entry decides. No hidden rule: what is on no list is left where it is. The default lists and why they hold
-  what they hold are in `docs/lists.md` too. Settings > Other > Lists > "Reset to defaults" makes them again.
+  what they hold are in `docs/lists.md` too. Settings > Lists > "Reset to defaults" makes them again.
 - Quest items whose quest is done are on the Sell list: marked to throw away, until you move one, or all, to the Bank list.
 - Bank Buddy's home: the Packing tab on top, its header made like an open list's heading, the pictures under it with no
   backing; the kinds' tabs and flags under it after a gap. Not verified in game.

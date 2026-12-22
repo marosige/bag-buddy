@@ -934,12 +934,12 @@ def main():
     def placed(e, **kw):
         return decide(ctx(**kw), e)[0]
     every = ("quest", "raid", "craft")
-    # Enchanted Bag: a filter nobody sees sells what the game calls junk; Bag Buddy leaves a grey item on no list alone
+    # Standard: a filter nobody sees sells what the game calls junk; Full leaves a grey item on no list alone
     grey = lambda: item(itemID=777, cls=15, quality=0, price=5)
     assert placed(grey()) == "stay", "Bag Buddy: grey with no list is left where it is"
     ns.db.level = "enchanted"
     e = grey()
-    assert placed(e) == "sell" and e.sellTo == "vendor", "Enchanted Bag: junk goes to a vendor"
+    assert placed(e) == "sell" and e.sellTo == "vendor", "Standard: junk goes to a vendor"
     assert placed(item(itemID=778, cls=15, quality=0, price=0)) == "stay", "nothing a vendor takes stays"
     assert placed(item(itemID=779, cls=15, quality=1, price=5)) == "stay", "only grey ones"
     assert placed(grey(), pockets=[pocket("carry", [777], live=list(every))]) == "bags", "a list that wants it wins"
@@ -1868,7 +1868,7 @@ def main():
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
     print("ok: Bag Buddy's order (%d moves)" % moves)
 
-    # Enchanted Bag: the locked list first, in its order, then the game's own order (classes, consumables by price)
+    # Standard: the locked list first, in its order, then the game's own order (classes, consumables by price)
     ns.PickLevel("enchanted")
     for p in ns.Pockets().values():
         if p.kind == "carry":
@@ -3955,8 +3955,9 @@ def main():
         ns.OpenSettings()
         assert(#registered == 1 and #added == 1 and #opened == 2, "made known once, opened each time")
         canvas:Show()
-        assert(canvas.content and canvas.footer and canvas.toolbar.text.text == "Who runs your bags? Everything below follows it.",
-            "built when the options show it")
+        assert(canvas.content and canvas.reload and not canvas.reload.shown, "built when the options show it")
+        assert(#canvas.scroll.points == 2 and canvas.scroll.parent == canvas and canvas.scroll.points[1][3] == -54,
+            "(owner, 2026-12-22) under the title one list, the whole page: nothing scrolls beneath a part that stands")
         local frames = #allFrames
         canvas:Hide()
         canvas:Show()
@@ -3969,16 +3970,171 @@ def main():
         Fresh()
         debug.setupvalue(Category, categoryIndex, nil)
 
-        -- a window's page starts under its title bar and beside the portrait; a page of the options, which has
-        -- neither, where it says
-        local windowPage, optionsPage = CreateFrame("Frame", nil, UIParent), CreateFrame("Frame", nil, UIParent)
-        windowPage.width, optionsPage.width = 560, 640
+        -- (owner, 2026-12-22) how much Bag Buddy does, first on the page and scrolling with it: three levels of the same
+        -- addon, each card with what it adds; under them the settings of the one picked, Developer Options last
+        do
+            M.SetupMenu = function(self, fill) self.fill = fill end
+            M.SetSelectionText = function(self, text) self.says = text end
+            M.SetEnabled = function(self, on) self.enabled = on and true or false end
+            local keep = {}
+            for _, k in ipairs({ "level", "nextLevel", "showBagFree", "freeStyle", "bagPoint", "bankPoint", "widgetPoint", "auctionOn", "pockets", "listSets" }) do
+                keep[k] = ns.db[k]
+            end
+            ns.db.pockets = nil
+            ns.db.level, ns.db.nextLevel, ns.db.auctionOn = "full", nil, true
+            ns.db.bagPoint, ns.db.bankPoint, ns.db.widgetPoint = nil, nil, nil
+            ns.db.devOptionsOpen = false
+            Fresh()
+            local page = ns.SettingsPage()
+            page:Show()
+            local cards = page.cards.cards
+            local function Names()
+                local out = {}
+                for i, b in ipairs(cards) do out[i] = b.name.text .. (b.tick.shown and b.glow.shown and "*" or "") end
+                return table.concat(out, " ")
+            end
+            assert(page.cards.parent == page.content, "the cards scroll with the page")
+            assert(Names() == "Light Standard Full*", Names())
+            assert(cards[2].plus.text == "Everything in Light, plus" and cards[3].plus.text == "Everything in Standard, plus",
+                "each says what it adds to the one before")
+            -- what is listed, from the top: { y, frame }
+            local function Listed()
+                local out = {}
+                for _, fr in ipairs(allFrames) do
+                    if fr.parent == page.content and fr.shown and fr.points[1] and fr.height then
+                        table.insert(out, { y = -fr.points[1][5], frame = fr })
+                    end
+                end
+                table.sort(out, function(a, b) return a.y < b.y end)
+                local keys = {}
+                for i, x in ipairs(out) do
+                    if i > 1 then assert(x.y == out[i - 1].y + out[i - 1].frame.height, "one under the other, no gap") end
+                    local fr = x.frame
+                    table.insert(keys, fr.key or (fr == page.cards and "[cards]") or ("#" .. tostring(fr.label.text)))
+                end
+                return table.concat(keys, " ")
+            end
+            local top = "#How much should Bag Buddy do? [cards] "
+            assert(Listed() == top .. "#Settings for Full #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip "
+                .. "#Lists bestIsMine resetLists #Auction house auctionOn showAHPrice "
+                .. "#On your screen showWidget showMinimapButton moved #Developer Options", Listed())
+            -- Standard at once, its own settings
+            cards[2].scripts.OnClick(cards[2])
+            assert(ns.Level() == "enchanted" and Names() == "Light Standard* Full" and not page.reload.shown)
+            assert(Listed() == top .. "#Settings for Standard #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip "
+                .. "#Lists clearLists #Auction house auctionOn showAHPrice "
+                .. "#On your screen showWidget showMinimapButton moved #Developer Options", Listed())
+            -- Light waits for the reload; the page is already its own
+            cards[1].scripts.OnClick(cards[1])
+            assert(ns.Level() == "enchanted" and ns.db.nextLevel == "sidekick" and page.reload.shown, "Light waits for a reload")
+            assert(page.status.text == "Light starts after a reload.", page.status.text)
+            assert(Listed() == top .. "#Settings for Light #On your screen showMinimapButton #Developer Options", Listed())
+            local set, realSet = nil, ns.SetLevel
+            ns.SetLevel = function(level) set = level end
+            page.reload.scripts.OnClick(page.reload)
+            assert(set == "sidekick", "the button at the title reloads into it")
+            -- back to the level you are on: nothing waits
+            cards[2].scripts.OnClick(cards[2])
+            assert(ns.db.nextLevel == nil and not page.reload.shown and page.status.text == "")
+            cards[3].scripts.OnClick(cards[3])
+
+            -- next to another bag addon Light is on, a line says why; the level clicked is the one it takes over with
+            local realOther = ns.OtherBagAddon
+            ns.OtherBagAddon = function() return "Bagnon" end
+            page:Hide()
+            page:Show()
+            assert(Names() == "Light* Standard Full" and page.cards.note.text:find("Bagnon runs your bags", 1, true), Names())
+            assert(page.cards.height > 236 and Listed():find("Settings for Light", 1, true))
+            local asked, realAsk = nil, StaticPopup_Show
+            StaticPopup_Show = function(which, text, _, data) asked = { which = which, text = text, data = data } end
+            cards[1].scripts.OnClick(cards[1])
+            assert(asked == nil, "Light is what it is already")
+            for i, key in ipairs({ "sidekick", "enchanted", "full" }) do
+                if i > 1 then
+                    cards[i].scripts.OnClick(cards[i])
+                    assert(asked.which == "BAGBUDDY_TAKE_OVER" and asked.text == "Bagnon" and asked.data == key)
+                    set = nil
+                    StaticPopupDialogs.BAGBUDDY_TAKE_OVER.OnAccept({}, asked.data)
+                    assert(set == key, "not always Full")
+                end
+            end
+            StaticPopup_Show, ns.OtherBagAddon, ns.SetLevel = realAsk, realOther, realSet
+            page:Hide()
+            page:Show()
+            assert(page.cards.note.text == "" and page.cards.height == 236)
+
+            -- the free slots' look and whether they show: one dropdown
+            local function Row(key)
+                for _, fr in ipairs(allFrames) do if fr.parent == page.content and fr.key == key then return fr end end
+            end
+            local function Choices(dd)
+                local out = {}
+                local root = {}
+                function root:CreateRadio(text, is, press) table.insert(out, { text = text, is = is, press = press }) end
+                function root:CreateButton(text, press)
+                    local b = { text = text, press = press }
+                    function b:SetEnabled(on) self.enabled = on end
+                    table.insert(out, b)
+                    return b
+                end
+                dd.fill(dd, root)
+                return out
+            end
+            local free = Row("freeSlots").control
+            ns.db.showBagFree, ns.db.freeStyle = true, "buddy"
+            assert(free.says() == "Bag Buddy: 27")
+            Choices(free)[3].press()
+            assert(ns.db.showBagFree == false and ns.db.freeStyle == "buddy" and free.says() == "Not shown")
+            Choices(free)[1].press()
+            assert(ns.db.showBagFree == true and ns.db.freeStyle == "game" and free.says() == "Blizzard: (27)")
+
+            -- one row for the windows you moved: each put back by itself, nothing to press while none is
+            local moved = Row("moved")
+            assert(moved.control.says() == "Nothing moved" and moved.control.enabled == false)
+            ns.db.bankPoint = { 10, 20 }
+            page:Hide()
+            page:Show()
+            local back = Choices(moved.control)
+            assert(moved.control.enabled and moved.control.says() == "Put back..." and #back == 3)
+            assert(not back[1].enabled and back[2].text == "Bank Buddy window" and back[2].enabled and not back[3].enabled)
+            back[2].press()
+            assert(ns.db.bankPoint == nil and moved.control.enabled == false, "put back")
+            -- the auction prices' row only with the auction on
+            ns.db.auctionOn = false
+            ns.Fire("rulesChanged")
+            assert(not Row("showAHPrice").shown and Row("auctionOn").shown)
+
+            -- the first-run window: the same cards, nothing happens until Start; between Standard and Full no reload
+            ns.db.level = "full"
+            ns.ShowWelcome()
+            local first = _G.BagBuddyWelcomeWindow
+            assert(first.cards.cards[3].tick.shown, "Full is the default")
+            first.cards.cards[2].scripts.OnClick(first.cards.cards[2])
+            assert(first.cards.cards[2].tick.shown and ns.db.level == "full", "picked, not yet done")
+            local reloads, realReload = 0, ReloadUI
+            ReloadUI = function() reloads = reloads + 1 end
+            first.start.scripts.OnClick(first.start)
+            assert(ns.db.level == "enchanted" and reloads == 0 and not first.shown, "Standard at once")
+            assert(ns.ChooseLevel("sidekick") and reloads == 1 and ns.db.level == "sidekick", "Light takes a reload")
+            ReloadUI = realReload
+            local _, at = up(ns.ShowWelcome, "welcome")
+            debug.setupvalue(ns.ShowWelcome, at, nil)
+            page:Hide()
+            for _, k in ipairs({ "level", "nextLevel", "showBagFree", "freeStyle", "bagPoint", "bankPoint", "widgetPoint", "auctionOn", "pockets", "listSets" }) do
+                ns.db[k] = keep[k]
+            end
+            ns.db.devOptionsOpen = oldOpen
+            M.SetupMenu, M.SetSelectionText, M.SetEnabled = nil, nil, nil
+            Fresh()
+            ns.MarkDirty()
+        end
+
+        -- a window's page starts under its title bar and beside the portrait
+        local windowPage = CreateFrame("Frame", nil, UIParent)
+        windowPage.width = 560
         ns.UI.Page(windowPage, {})
-        ns.UI.Page(optionsPage, { top = 40, left = 8 })
         local function At(frame) return frame.points[1][2] .. "," .. frame.points[1][3] end
         assert(At(windowPage.toolbar) == "64,-27" and At(windowPage.body) == "8,-62", "a window's page")
-        assert(At(optionsPage.toolbar) == "8,-40" and At(optionsPage.body) == "8,-75", "a page in the options")
-        assert(At(canvas.toolbar) == "8,-40", "the settings page starts at the top left")
 
         -- the places that open them: the minimap button's left click Clean Up, its right click the settings;
         -- /bab the list, /bab options the settings; a second Clean Up call closes it
@@ -4690,12 +4846,20 @@ def main():
         assert(last.title == "Developer Options" and table.concat(last.keys, ",") == "devOpenTogether,debugExport,debugLast,debugCalc")
         assert(ns.DEFAULTS.devOpenTogether == false)
         local settings = up(build, "SETTINGS")
-        assert(settings.devOpenTogether.full and not settings.debugExport.full, "the export also next to another bag addon")
-        -- (owner, 0.1.385) each grey line fits its row: the 298 px line cut a 69-letter one at about 50
-        for _, key in ipairs({ "devOpenTogether", "debugExport", "debugCalc" }) do
-            local text = settings[key].about()
-            assert(#text <= 40, key .. ": " .. text)
+        assert(settings.devOpenTogether.from == "enchanted" and settings.debugExport.from == nil, "the export also next to another bag addon")
+        -- (owner, 0.1.385) each grey line fits its row (a 298 px line cut a 69-letter one at about 50: 60 letters in 378 px),
+        -- every setting is listed once and has its picture
+        local listed = {}
+        for _, section in ipairs(sections) do
+            for _, key in ipairs(section.keys) do
+                assert(not listed[key] and settings[key], key)
+                listed[key] = true
+                local c = settings[key]
+                assert(c.icon and c.label, key)
+                if type(c.about) == "string" then assert(#c.about <= 60, key .. ": " .. c.about) end
+            end
         end
+        for key in pairs(settings) do assert(listed[key], key .. " is on no section") end
         -- (owner, 0.1.408) the Packing page and its rows are gone; the category order is back in Settings,
         -- right after where your bags start
         assert(ns.OpenPacking == nil and ns.PackingPage == nil, "no Packing page")
@@ -4704,7 +4868,7 @@ def main():
                 assert(key ~= "packFor" and key ~= "free" and not key:find("^amount:"), "no packing rows in Settings: " .. key)
             end
         end
-        assert(sections[1].title == "Your bags" and sections[1].keys[1] == "bagStart" and sections[1].keys[2] == "showBagSlots",
+        assert(sections[1].title == "Your bags" and table.concat(sections[1].keys, ",") == "bagStart,freeSlots,showBagSlots",
             "no category order under Your bags any more")
         ns.db.showPocketItems = true
         assert(ns.pocketKind == "bank", "the Bank lists mark their items")
@@ -5084,7 +5248,7 @@ def main():
         local state = ns.VendorWindowState()
         assert(state.open == false, "no vendor window: not open")
     """)
-    # the levels: Bag Buddy has the default lists, Enchanted Bag the locked ones; each keeps its own over a switch
+    # the levels: Full has the default lists, Standard the locked ones; each keeps its own over a switch
     lua.execute("""
         local ns = BB_BENCH_NS
         local function Names()
@@ -5098,7 +5262,7 @@ def main():
         ns.ResetLists()
         assert(Names():find("Always with me", 1, true), Names())
         ns.PickLevel("enchanted")
-        assert(ns.Level() == "enchanted" and ns.Mode() == "full" and ns.Enchanted() and ns.SimpleLists(), "Enchanted Bag runs the bags")
+        assert(ns.Level() == "enchanted" and ns.Mode() == "full" and ns.Enchanted() and ns.SimpleLists(), "Standard runs the bags")
         assert(Names():find("carry:Bag", 1, true) and not Names():find("Always with me", 1, true), Names())
         local carry, bank
         for _, p in ipairs(ns.Pockets()) do
@@ -5112,13 +5276,33 @@ def main():
         assert(titles["Bank"] and titles["Move to bank"] and not next(bank.items), "the Bank list: Bank and Move to bank")
         ns.PocketAdd(carry, 2589)
         ns.PickLevel("full")
-        assert(Names():find("Always with me", 1, true) and not Names():find("carry:Bag", 1, true), "Bag Buddy's own lists are back")
+        assert(Names():find("Always with me", 1, true) and not Names():find("carry:Bag", 1, true), "Full's own lists are back")
         ns.PickLevel("enchanted")
         local back
         for _, p in ipairs(ns.Pockets()) do if p.kind == "carry" and p.name == "Bag" then back = p end end
         assert(back and back.items[2589], "and so are the locked ones")
         assert(ns.PackNeedsList("quest") == nil or true)
         ns.PickLevel("full")
+        -- through Light (a reload each way): the level you come to finds its own lists, whichever were left there
+        local function Load(level)
+            ns.db.nextLevel = level
+            local function up(fn, name)
+                for i = 1, 200 do
+                    local n, v = debug.getupvalue(fn, i)
+                    if n == name then return v end
+                    if not n then return end
+                end
+            end
+            up(ns.On, "listeners").loaded[1]()
+            assert(ns.db.nextLevel == nil and ns.Level() == level)
+        end
+        Load("sidekick")
+        assert(Names():find("Always with me", 1, true), "Light leaves Full's lists where they are")
+        Load("enchanted")
+        assert(Names():find("carry:Bag", 1, true) and not Names():find("Always with me", 1, true), "Standard's own: " .. Names())
+        Load("sidekick")
+        Load("full")
+        assert(Names():find("Always with me", 1, true) and not Names():find("carry:Bag", 1, true), "Full's own: " .. Names())
         ns.db.level = before
         ns.ResetLists()
     """)
