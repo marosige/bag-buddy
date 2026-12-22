@@ -31,7 +31,7 @@ Enchanted Bag, Bag Buddy) were tried and approved in the game; the quest series 
 gaps were approved by the owner (he will file a bug ticket for anything wrong). Built and merged but **not yet tried in the game:**
 the selling topic (auction companion's sale section, the Auction switch, the Sell page tabs, the vendor window with the card and
 "Review one by one"), the quiet widget (empty bar opens its list; supplies grey under 40 %, orange at 20 %), the free count on the
-bag's icon, and "no old logic, speed" (fast auction scan, 12 checked moves at once, decisions once a frame:
+bag's icon, the darker icons with Bank Buddy's new chest (a new texture needs a game restart), and "no old logic, speed" (fast auction scan, 12 checked moves at once, decisions once a frame:
 `docs/before-release.md`, section 2). Next: the owner tries those and says what is wrong; nothing is active until then.
 
 **Dumb MVP: the lists are the rules** (owner, 2026-12-19; on `main`). "A dumb MVP, and
@@ -129,7 +129,6 @@ Go through each little helper window with the owner: auction house, vendor, trad
 ### 6. Bag icons
 - **Automatic "Your bags" icon** (best or largest bag, "automatic" and `Reset to best`, facts from the game
   only; open: a character with no bag, old choices).
-- **Own icons' look:** darker, like the game's, keep the eyes.
 
 ### 7. Auction scan and selling (owner, 2026-12-21; on `main`)
 - **Built, not verified in game:** the auction companion has a sale section: the next item with its tooltip written out, the

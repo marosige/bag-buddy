@@ -260,9 +260,8 @@ def main():
             "%s still uses the tab machinery" % f
     print("ok: no tab machinery")
 
-    # (owner, 0.1.381; 0.1.396 the blue-grey steel chest with gold, tools/make-bank-icon.py) Bank Buddy's
-    # chest: a texture the game reads (128x128, 32 bits, rows from the bottom), clear around it, mostly
-    # blue-grey steel with gold in it, and told from the brown backpack (no blue-grey in it at all)
+    # (owner, 2026-12-22, tools/make-bank-chest.py) Bank Buddy's chest: a texture the game reads (128x128, 32 bits,
+    # rows from the bottom), clear around it, wood with steel bands and gold in it like the game's bank picture
     chest = open(os.path.join(ROOT, "bankbuddy.tga"), "rb").read()
     width, height = chest[12] | chest[13] << 8, chest[14] | chest[15] << 8
     assert (chest[2], width, height, chest[16], chest[17], len(chest)) == (2, 128, 128, 32, 0x08, 18 + 128 * 128 * 4)
@@ -272,10 +271,10 @@ def main():
     assert alpha(64, 64) == 255, "the chest itself is solid"
     pixels = [chest[i:i + 4] for i in range(18, len(chest), 4)]    # (stored blue, green, red, alpha)
     solid = [p for p in pixels if p[3] > 200]
-    steel = sum(1 for p in solid if p[0] > p[2] + 15) / len(solid)
     gold = sum(1 for p in solid if p[2] > 180 and p[1] > 110 and p[0] < 110) / len(solid)
-    assert steel > 0.35, "blue-grey steel, not wood: %.2f" % steel
-    assert 0.08 < gold < 0.4, "gold bands and coins: %.2f" % gold
+    grey = sum(1 for p in solid if abs(p[0] - p[2]) < 25 and p[2] > 70) / len(solid)
+    assert 0.05 < gold < 0.4, "gold coins: %.2f" % gold
+    assert grey > 0.04, "steel bands on the wood: %.2f" % grey
     print("ok: Bank Buddy's chest texture")
 
     # item database for the random bags

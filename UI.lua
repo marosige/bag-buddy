@@ -1041,7 +1041,7 @@ end
 -- the close-ups for the bag bar (tools/make-textures.py): each fills the whole slot like a game icon
 UI.BAG_BAR_ICON = "Interface\\AddOns\\BagBuddy\\bagbuddy-bar.tga"
 UI.BANK_BAR_ICON = "Interface\\AddOns\\BagBuddy\\bankbuddy-bar.tga"
--- Bank Buddy's own chest (tools/make-bank-icon.py), clear around it like the backpack in the logo
+-- Bank Buddy's own chest (tools/make-bank-chest.py), clear around it like the backpack in the logo
 UI.BANK_ICON = "Interface\\AddOns\\BagBuddy\\bankbuddy.tga"
 -- the game's own: its backpack, its character bank's tab picture (Camelot's BankFrame.xml,
 -- iconTexture1; the second is the one the game falls back to) and a small pouch for Your bags
