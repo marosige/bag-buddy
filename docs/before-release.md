@@ -528,18 +528,7 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
-waiting now except:
-- **Three levels** (branch `feat/start-configurations`, 2026-12-21; replaces the starting configurations): Make Room, Enchanted Bag, Bag Buddy.
-  Settings ribbon with the three (a thirds layout, new), Enchanted <-> Bag Buddy switches at once and keeps each level's lists
-  (`db.listSets`). Enchanted Bag: Carry "Locked" (Hearthstone, gathering tools) and the Bank list with "Locked" and "Move to bank"; no
-  tabs on the right, a banner with "Try the detailed lists"; a brush over your bags (Bank Buddy strip) and over the bank's sort button;
-  a "Move to the bank" icon at the bank while something waits; no tooltip comment for items on no list; grey items sold to a vendor
-  (auto-sell on in this level, no approvals for grey). Also built: the hidden-groups fix on the Home screen (cae4a1a), the
-  keyring slot as the game's bag bar draws it, no bank free count. Test: pick each level in Settings and look at the Bank Buddy
-  window at the bank and away from it; drag an item and a category (leather) onto each list and check they stay in the order dropped
-  and the sort follows it; put an item on "Move to bank", open the bank, click the icon; sell grey items at a vendor with nothing set;
-  switch to Bag Buddy and back: both sets of lists are as you left them. Open: `C_Container.SortBank` on Forever, the ribbon's
-  look, the intro's button height. Status: built, smoke test green, not tried in game.
+waiting now.
 
 ## 8. The last review, just before the release (owner, 2026-12-19)
 Not before: many functions can still change until then.

@@ -135,11 +135,6 @@ Go through each little helper window with the owner: auction house, vendor, trad
   only; open: a character with no bag, old choices).
 - **Own icons' look:** darker, like the game's, keep the eyes.
 
-### 6b. Three levels (owner, 2026-12-21)
-- Built on `feat/start-configurations`: Make Room, Enchanted Bag and Bag Buddy (Settings ribbon, each level keeps its own lists); Enchanted
-  Bag has Carry "Locked" and the Bank list with "Locked" and "Move to bank", brushes instead of the pack options, a move-to-bank icon,
-  grey items sold by itself. Waits for the owner's test (`docs/before-release.md` 7).
-
 ### 6c. Quest series as a category (owner, 2026-12-21)
 - A famous quest series with many items gets one category above "Quest items", with the finished book's icon: first
   "Green Hills of Stranglethorn" (the pages, and the bound pages in every combination: all of them, ids from Wowhead
