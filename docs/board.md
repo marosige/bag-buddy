@@ -135,21 +135,6 @@ Go through each little helper window with the owner: auction house, vendor, trad
   only; open: a character with no bag, old choices).
 - **Own icons' look:** darker, like the game's, keep the eyes.
 
-### 6b. Starting configurations (owner, 2026-12-21)
-- **Suggested filter configurations at the addon's start** (a first-run choice, also in Settings): the default lists as now, and an
-  empty one, "Use Bag Buddy as a simple WoW bag" (no lists at all).
-- **No filters, the game's order:** with no list at all, "Sort Bags" sorts in the game's own order.
-- **A loadout with no list is grey:** Questing, Dungeons & Raids or Crafting: when no list is lit for it, its button in Bank Buddy
-  is grey (and says why).
-- Not started.
-
-### 6c. Quest series as a category (owner, 2026-12-21)
-- A famous quest series with many items gets one category above "Quest items", with the finished book's icon: first
-  "Green Hills of Stranglethorn" (the pages, and the bound pages in every combination: all of them, ids from Wowhead
-  dataEnv=16 and the client's item tables, nothing guessed). The owner collects them in the bank: the category is a filter for
-  the Bank list. Other series like it: look them up and make the same.
-- Not started.
-
 ### 7. Auction scan and selling (owner, 2026-12-21; branch `fix/old-logic-and-speed`)
 - **Built, not verified in game:** the auction companion has a sale section: the next item with its tooltip written out, the
   usual and today's auction price, the vendor price, what it would be listed for (smart price, usual, +5%, +10%), the deposit,
@@ -164,7 +149,6 @@ Go through each little helper window with the owner: auction house, vendor, trad
   house. On `fix/old-logic-and-speed` it runs after the reading, away from it; closed once the owner has seen it.
 
 ### 8. Safety and tooling
-- **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap.
 - **Debug export:** closed three of its six gaps on `feat/debug-export-gaps` (the runs as they ended, the vendor window's ticks, the
   last loot swap over a reload); left open on purpose: the single auctions, Questie's own data, other characters' decisions.
 - **Wowhead re-check now and then (owner):** `docs/wowhead-check.md` says how; `MaterialSkills.lua` (material skill ranges, Forever) is from 2026-12-20. Not verified in game: the lists' materials fit.

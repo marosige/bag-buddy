@@ -32,7 +32,7 @@ a fit (`ns.FIT_SETS`: level, recipe, craft, class, bag, quest, waylaid; the numb
 is nil: it matches nothing and protects from Sell (`unsure`). `Pockets.lua`: `ns.PocketHits` (pure: narrower first, then
 lit Carry, Send, Bank, Sell, unlit Carry, then all before an amount, then the lists' order) and `ns.ApplyLists` (amounts:
 `p.amounts[<filter key> | "i:<itemID>"]` = stacks, the larger demand of the lit lists, the rest to the next list, else the
-bank). Kinds: pouch = Carry (several), stash = Bank and trade = Sell (one each), hoard = Send (a list per person); Keep is
+bank). Kinds (owner, 2026-12-21: the code uses the names the player sees; older text here says pouch / stash / hoard / trade for carry / bank / send / sell, and the pack phase "stash" is now "deposit"): carry (several), bank and sell (one each), send (a list per person); Keep is
 gone (`ns.KeepItem` asks bags or bank). Quest items: `ns.QuestState` (Cleanup.lua) active / inactive / old; an active one
 is never sold; on the Sell list with no buyer = `e.discard` (trash-can mark, last in the bags; deleting stays the player's
 click and confirmation). Defaults: `ns.DEFAULT_PACKAGES`, `ns.DEFAULT_SINGLES`; Settings > Other > Lists > Reset.
@@ -76,6 +76,30 @@ a mailbox, a run and the library are shown only where that place is (`s.here`). 
 `ns.SupplyStatus(pockets, mode, entries, carried)` (Pockets.lua) compares what the lit Carry lists ask for in slots with what
 you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
 `db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.
+
+**Three levels (owner, 2026-12-21, branch `feat/start-configurations`; replaces the starting configurations of the same branch):** `ns.Level()`
+= `db.level`: "sidekick" (shown as Make Room: the clean-up window and the loot swap), "enchanted" (Enchanted Bag) and "full" (Bag Buddy, the
+default); `ns.Mode()` stays two-valued ("enchanted" runs the bags like "full"), `ns.Enchanted()`. The Settings ribbon has the three; between
+Enchanted and Bag Buddy it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
+the other is made at first, `ns.ReseedLists`), to or from Make Room it waits for the reload as before. Rows marked `detail` in `Options.lua`
+(auction, best supply, Lists reset) show only in Bag Buddy. Enchanted Bag: Carry list "Locked" (`ENCHANTED_PACKAGES`: the Hearthstone, the
+gathering tools, lit in every loadout) and the Bank list with two groups, "Locked" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
+no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the header "Enchanted Bag", the Backpack and Bank banners over the lists
+(Carry "Bag"; the Bank list's groups "Bank" and "Move to bank"; lock signs, nothing folds), and at the foot the card "Get more out of Bag Buddy"
+with "Try the detailed lists" = `ns.PickLevel("full")` and an X that hides it for good, `db.getMoreHidden`), a brush over your bags in
+Bank Buddy's strip and over the game's sort button at the live bank (`ns.ApplyGameSort`), a "Move to the bank" icon (`f.mover`, only at the
+bank and while `ns.PackMoveCount` > 0, runs `ns.Pack("pack")`), no tooltip comment for an item on no list, a filter nobody sees that sells what the
+game calls junk (`ApplyLists`: quality 0 with a vendor price -> sell, vendor; `ns.AutoSell()` is on in this level and `ns.VendorApproved` takes grey
+items; `ctx.auction` is false: the scan runs, nothing is decided by it). Sort order (owner, 2026-12-22): no list holds anything = the game's own
+sort (`C_Container.SortBags` / `SortBank`); else what a lit Carry list names first in its order, the rest in the game's order (`CLASS_ORDER`,
+`Less`, `AsTheGame` in Sort.lua: consumables by vendor price, misc low subclass first, fishing pole after weapons), grey and "Move to bank"
+items at the back. Not verified in game: all of it.
+
+**Quest series (owner, 2026-12-21, branch `feat/quest-series-category`):** `ns.QUEST_SERIES` (Rules.lua) = one entry per series with many
+items (Green Hills of Stranglethorn, Shredder Operating Manual: pages, chapters, the book; ids from Wowhead dataEnv=16): each is a
+category (`ns.GROUPS`, above "Quest items", `sort = "quest"`, `ns.SERIES_OF[itemID]`) in the quest family (`Filters.lua` cats and
+`CATEGORY` icon), judged before any quest rule, so it is never a finished-quest leftover (`Cleanup.lua` skips it) and goes where a
+list sends it. To add a series: one entry. Not verified in game.
 
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,
