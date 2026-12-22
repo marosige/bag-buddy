@@ -832,8 +832,72 @@ function UI.BarSlotArt(b, w, h, atlas)
 end
 
 ---------------------------------------------------------------------------
+-- The item slots of your bags that are ours to make (Bank Buddy's "Your bags", the reagent bag's and
+-- the keys' under the combined bag): the game's own item button, filled as the game fills its own.
+-- Its bag comes from its parent's ID, its slot from its own (never set button.bagID, ReagentBag.lua).
+-- (owner, 2026-12-22: "every slot the same background as the game's bag") an empty slot of the game's
+-- combined bag shows the bag it lies in, its icon as a grey shade (ContainerFrameItemButtonMixin,
+-- Camelot's ContainerFrame.lua); the button asks its window whether to, and ours have no such window
+---------------------------------------------------------------------------
+
+function UI.BagItemButton(name, holder, slot)
+    local b = CreateFrame("ItemButton", name, holder, "ContainerFrameItemButtonTemplate")
+    b:SetID(slot)
+    -- the template shows its blue shop glow until the game's own update or a hover hides it
+    if b.BattlepayItemTexture then b.BattlepayItemTexture:Hide() end
+    if b.NewItemTexture then b.NewItemTexture:Hide() end
+    if b.BagIndicator then b.BagIndicator:Hide() end   -- (the blue of hovering the bag)
+    if b.EmptyBagIcon and b.SyncAppearanceWithHasItem then
+        b.ShouldUseBagIconForEmptySlot = function() return true end
+    else
+        local empty = b:CreateTexture(nil, "BACKGROUND")
+        empty:SetAllPoints()
+        if not ns.SetAtlas(empty, "bags-item-slot64") then empty:SetColorTexture(0, 0, 0, 0.4) end
+    end
+    return b
+end
+
+function UI.FillBagItemButton(b, bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    local icon = info and info.iconFileID
+    if b.SetHasItem then b:SetHasItem(icon) end
+    if SetItemButtonTexture then SetItemButtonTexture(b, icon) end
+    if b.EmptyBagIcon and b.SyncAppearanceWithHasItem then b:SyncAppearanceWithHasItem() end
+    if SetItemButtonQuality then SetItemButtonQuality(b, info and info.quality, info and info.hyperlink) end
+    if SetItemButtonCount then SetItemButtonCount(b, info and info.stackCount or 0) end
+    if SetItemButtonDesaturated then SetItemButtonDesaturated(b, info and info.isLocked) end
+    if ns.UpdateQuestOverlay then ns.UpdateQuestOverlay(b, bag, slot) end
+    if b.UpdateCooldown then b:UpdateCooldown(icon) end
+    if b.SetMatchesSearch then b:SetMatchesSearch(not (info and info.isFiltered)) end
+    if ns.RefreshOneButton then ns.RefreshOneButton(b) end
+end
+
+-- The same empty look on a slot that has no such method (the bank's own buttons, the saved view's
+-- slots). bg: the slot's background, picture: its bag's icon (nil: an item lies in it, or no bag is
+-- known). Returns whether it is drawn: the caller keeps its own background otherwise
+UI.BACKPACK_SLOT = "Interface\\Icons\\ui-hud-actionbar-bag"   -- (the game's picture for the backpack's slots)
+function UI.EmptyBagLook(b, bg, picture)
+    local shade = rawget(b, "bagBuddyShade")
+    local on = picture ~= nil and ns.SetAtlas(bg, "bags-item-slot-blank")
+    if on and not shade then
+        shade = b:CreateTexture(nil, "BORDER")
+        shade:SetAllPoints()
+        b.bagBuddyShade = shade
+    end
+    if on then
+        shade:SetTexture(picture)
+        local c = _G.EMPTY_BAG_SLOT_EFFECT_COLOR
+        if c and c.GetRGBA then shade:SetVertexColor(c:GetRGBA()) else shade:SetVertexColor(0.5, 0.5, 0.5, 0.35) end
+        if shade.SetDesaturation then shade:SetDesaturation(1) end
+    end
+    if shade then shade:SetShown(on) end
+    return on
+end
+
+---------------------------------------------------------------------------
 -- A bag slot, as on the game's bag bar (Bank Buddy's row; with bar = true Bag Buddy's bag bar):
--- the bag's picture, its tooltip; drag it away to take the bag off, drop a bag on it to put it on.
+-- the bag's picture, its tooltip; drag it away, or (owner, 2026-12-22; not on the bar) click it, to take
+-- the bag off as any item of your bags, drop a bag on it to put it on.
 -- light(bag, on): the game's blue light on that bag's item slots while hovering. b:SetBag(bag)
 ---------------------------------------------------------------------------
 
@@ -871,21 +935,29 @@ function UI.BagSlot(parent, light, bar)
         GameTooltip:Hide()
         if light and self.bag then light(self.bag, false) end
     end)
-    b:SetScript("OnDragStart", function(self)
+    local function Lift(self)
         if ns.InventoryBusy and ns.InventoryBusy() then return end
         if self.inv and PickupBagFromSlot then
+            if ns.BagLifted then ns.BagLifted(self.inv) end   -- (BagSwap.lua: taking a full bag off)
             PickupBagFromSlot(self.inv)
         end
-    end)
+    end
+    b:SetScript("OnDragStart", Lift)
+    -- returns whether there was something at the mouse to put here
+    b.answersHeld = true
     local function Put(self)
-        if not (self.inv and CursorHasItem()) then return end
-        if ns.InventoryBusy and ns.InventoryBusy() then return end
+        if ns.RefuseHeld and ns.RefuseHeld() then return true end   -- (an item of the saved bank: only a list takes it)
+        if not CursorHasItem() then return false end
+        if not self.inv or (ns.InventoryBusy and ns.InventoryBusy()) then return true end
         -- (owner, 0.1.335) a bag dropped on a bag that still holds items: Bag Buddy swaps it
-        if ns.SwapBagOnDrop and ns.SwapBagOnDrop(self.bag, self.inv) then return end
+        if ns.SwapBagOnDrop and ns.SwapBagOnDrop(self.bag, self.inv) then return true end
         if PutItemInBag then PutItemInBag(self.inv) end
+        return true
     end
     b:SetScript("OnReceiveDrag", Put)
-    b:SetScript("OnClick", Put)
+    b:SetScript("OnClick", function(self)
+        if not Put(self) and not bar then Lift(self) end
+    end)
     function b:SetBag(bag)
         self.bag = bag
         self.inv = InvSlot(bag)
@@ -949,7 +1021,9 @@ function UI.KeyringSlot(parent, light, bag)
     b.lit:Hide()
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     b:RegisterForClicks("LeftButtonUp")
+    b.answersHeld = true
     local function Put()
+        if ns.RefuseHeld and ns.RefuseHeld() then return true end
         if CursorHasItem() and PutKeyInKeyRing then PutKeyInKeyRing() return true end
     end
     b:SetScript("OnReceiveDrag", Put)

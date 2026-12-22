@@ -457,8 +457,9 @@ function Fill()
 
     -- the slots in the bank's order: bag after bag, slot after slot
     local slots = {}
-    for _, tab in ipairs(layout and layout.tabs or {}) do
-        for slot = 1, (tab.size or 0) do table.insert(slots, { bag = tab.bag, slot = slot }) end
+    for t, tab in ipairs(layout and layout.tabs or {}) do
+        local picture = ns.Full() and ns.SlotPicture(view.which, t, tab) or nil
+        for slot = 1, (tab.size or 0) do table.insert(slots, { bag = tab.bag, slot = slot, picture = picture }) end
     end
     view.page = math.min(math.max(1, view.page), Pages(layout))
     local first = (view.page - 1) * PER_PAGE
@@ -479,6 +480,10 @@ function Fill()
         b.itemID, b.link = e and e.itemID, e and e.link
         b.gearCandidate = nil
         ns.UI.SetItem(b, e and e.icon, e and e.quality, e and e.count)
+        -- (owner, 2026-12-22) an empty slot shows the bag it lies in, as the game's combined bag does
+        if not ns.UI.EmptyBagLook(b, b.bg, not e and s.picture or nil) then
+            local _ = ns.SetAtlas(b.bg, "bags-item-bankslot64") or ns.SetAtlas(b.bg, "bags-item-slot64")
+        end
         -- (0.1.361: the snapshots were joined inside the loop, at the first filtered item, and the
         -- next slot's insert hit a string) every shown slot's state, as ViewMatchesSnapshot builds it
         local matches, gear = true, false

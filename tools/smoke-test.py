@@ -5707,6 +5707,81 @@ def main():
         ns.ForgetFacts()
     """, ns)
     print("ok: verified bag swaps and operation exclusion")
+    # (owner, 2026-12-22) a bag slot in the windows: a click lifts the bag as a drag does, the next puts back what is at
+    # the mouse; the bag bar's slots lift on a drag only. The item slots of ours show the bag they lie in while empty
+    lua.execute("""
+        local ns = ...
+        local old = { has=CursorHasItem, pick=PickupBagFromSlot, put=PutItemInBag, busy=ns.InventoryBusy, swap=ns.SwapBagOnDrop,
+            lifted=ns.BagLifted, inv=C_Container.ContainerIDToInventoryID, refuse=ns.RefuseHeld }
+        local has, log = false, {}
+        CursorHasItem = function() return has end
+        PickupBagFromSlot = function(inv) table.insert(log, "lift " .. inv) end
+        PutItemInBag = function(inv) table.insert(log, "put " .. inv) end
+        ns.InventoryBusy = function() return false end
+        ns.SwapBagOnDrop = function() return false end
+        ns.BagLifted = function(inv) table.insert(log, "note " .. inv) end
+        ns.RefuseHeld = function() return false end
+        C_Container.ContainerIDToInventoryID = function(id) return 20 + id end
+        local function Said() local text = table.concat(log, ", ") log = {} return text end
+        local b = ns.UI.BagSlot(UIParent)
+        b:SetBag(1)
+        b.scripts.OnClick(b, "LeftButton")
+        assert(Said() == "note 21, lift 21", "a click lifts the bag")
+        has = true
+        b.scripts.OnClick(b, "LeftButton")
+        assert(Said() == "put 21", "with something at the mouse it is put here")
+        has = false
+        b.scripts.OnDragStart(b)
+        assert(Said() == "note 21, lift 21", "a drag as before")
+        ns.RefuseHeld = function() return true end
+        b.scripts.OnClick(b, "LeftButton")
+        assert(Said() == "", "an item of the saved bank neither goes in nor lifts the bag")
+        ns.RefuseHeld = function() return false end
+        ns.InventoryBusy = function() return true end
+        b.scripts.OnClick(b, "LeftButton")
+        assert(Said() == "", "not while items move")
+        ns.InventoryBusy = function() return false end
+        local onBar = ns.UI.BagSlot(UIParent, nil, true)
+        onBar:SetBag(1)
+        onBar.scripts.OnClick(onBar, "LeftButton")
+        assert(Said() == "", "the bag bar's slot: a click lifts nothing")
+        CursorHasItem, PickupBagFromSlot, PutItemInBag, ns.InventoryBusy, ns.SwapBagOnDrop, ns.BagLifted, ns.RefuseHeld =
+            old.has, old.pick, old.put, old.busy, old.swap, old.lifted, old.refuse
+        C_Container.ContainerIDToInventoryID = old.inv
+
+        -- the empty slots
+        local oldAtlas, oldCreate = ns.SetAtlas, CreateFrame
+        local quiet = { __index = function() return function() end end }
+        local synced = 0
+        CreateFrame = function() return setmetatable({ EmptyBagIcon = {}, BattlepayItemTexture = false, NewItemTexture = false,
+            BagIndicator = false, SyncAppearanceWithHasItem = function(self)
+            synced = synced + 1
+            assert(self:ShouldUseBagIconForEmptySlot() == true, "the game's own look is asked for")
+        end }, quiet) end
+        local slot = ns.UI.BagItemButton("Test", UIParent, 1)
+        CreateFrame = oldCreate
+        ns.UI.FillBagItemButton(slot, 0, 1)
+        assert(synced == 1, "filled: the game draws the empty slot")
+        local atlas, shown, picture
+        ns.SetAtlas = function(_, name) atlas = name return true end
+        local shade = setmetatable({ SetShown = function(_, v) shown = v end, SetTexture = function(_, t) picture = t end }, quiet)
+        local mine = setmetatable({ CreateTexture = function() return shade end }, quiet)
+        assert(ns.UI.EmptyBagLook(mine, {}, 77) == true and shown and picture == 77 and atlas == "bags-item-slot-blank")
+        assert(ns.UI.EmptyBagLook(mine, {}, nil) == false and shown == false, "with an item in it the shade goes")
+        ns.SetAtlas = function() return false end
+        assert(ns.UI.EmptyBagLook(mine, {}, 77) == false and shown == false, "a client without the art keeps its own")
+        ns.SetAtlas = oldAtlas
+        assert(ns.SlotPicture("bags", 1, {}) == ns.UI.BACKPACK_SLOT and ns.SlotPicture("bags", 2, {icon=5}) == 5)
+        assert(ns.SlotPicture("char", 1, {}) == ns.UI.BlizzardIcon("bank") and ns.SlotPicture("char", 3, {icon=6}) == 6)
+        assert(ns.SlotPicture("warband", 1, {icon=6}) == nil, "the warband bank's slots keep their own look")
+        local tabs = ns.db.bankTabs
+        ns.db.bankTabs = { [ns.CharKey()] = { tabs = { {bag=31}, {bag=32, icon=9} } } }
+        assert(ns.BankSlotPicture(31) == ns.UI.BlizzardIcon("bank") and ns.BankSlotPicture(32) == 9 and ns.BankSlotPicture(40) == nil)
+        ns.db.bankTabs = nil
+        assert(ns.BankSlotPicture(31) == nil)
+        ns.db.bankTabs = tabs
+    """, ns)
+    print("ok: bag slots lift on a click, empty slots show their bag")
     # (owner, 0.1.332) Bag Buddy's own requests come after the rest, yellow
     ask = lua.table_from({"key": "ignore:0", "text": "Let Bag Buddy sort your Backpack", "tip": "x"})
     assert tasks(asks=lua.table_from([ask]), sell=12, scanAge=3600, here=("vendor",)) == [("sell", "green"), ("ignore:0", "yellow")]

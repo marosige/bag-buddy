@@ -122,30 +122,9 @@ local function Button(bag, slot)
     local b = list and list[slot]
     if b then return b end
     local holder = Holder(bag)
-    b = CreateFrame("ItemButton", "BagBuddyBankBuddyBag" .. bag .. "Slot" .. slot, holder, "ContainerFrameItemButtonTemplate")
-    b:SetID(slot)
-    if b.BattlepayItemTexture then b.BattlepayItemTexture:Hide() end
-    if b.NewItemTexture then b.NewItemTexture:Hide() end
-    if b.BagIndicator then b.BagIndicator:Hide() end
-    local empty = b:CreateTexture(nil, "BACKGROUND")
-    empty:SetAllPoints()
-    if not ns.SetAtlas(empty, "bags-item-slot64") then empty:SetColorTexture(0, 0, 0, 0.4) end
+    b = ns.UI.BagItemButton("BagBuddyBankBuddyBag" .. bag .. "Slot" .. slot, holder, slot)
     buttons[bag][slot] = b
     return b
-end
-
-local function Fill(b, bag, slot)
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    local icon = info and info.iconFileID
-    if b.SetHasItem then b:SetHasItem(icon) end
-    if SetItemButtonTexture then SetItemButtonTexture(b, icon) end
-    if SetItemButtonQuality then SetItemButtonQuality(b, info and info.quality, info and info.hyperlink) end
-    if SetItemButtonCount then SetItemButtonCount(b, info and info.stackCount or 0) end
-    if SetItemButtonDesaturated then SetItemButtonDesaturated(b, info and info.isLocked) end
-    if ns.UpdateQuestOverlay then ns.UpdateQuestOverlay(b, bag, slot) end
-    if b.UpdateCooldown then b:UpdateCooldown(icon) end
-    if b.SetMatchesSearch then b:SetMatchesSearch(not (info and info.isFiltered)) end
-    if ns.RefreshOneButton then ns.RefreshOneButton(b) end
 end
 
 local function Reagent()
@@ -187,7 +166,7 @@ local function Layout()
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", area, "TOPLEFT", col * (SIZE + SPACING), -(row * (SIZE + SPACING) + y))
             b:Show()
-            Fill(b, bag, slot)
+            ns.UI.FillBagItemButton(b, bag, slot)
             col = col + 1
             if col == COLUMNS then row, col = row + 1, 0 end
         end
@@ -207,7 +186,7 @@ end
 local function Update()
     for bag, list in pairs(buttons) do
         for slot, b in ipairs(list) do
-            if b:IsShown() then Fill(b, bag, slot) end
+            if b:IsShown() then ns.UI.FillBagItemButton(b, bag, slot) end
         end
     end
 end

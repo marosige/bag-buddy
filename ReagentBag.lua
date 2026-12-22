@@ -122,31 +122,9 @@ local function Button(h, slot)
     local b = h.buttons[slot]
     if b then return b end
     local name = h.frame:GetID() == ReagentBag() and "BagBuddyReagentSlot" or "BagBuddyKeySlot"
-    b = CreateFrame("ItemButton", name .. slot, h.frame, "ContainerFrameItemButtonTemplate")
-    b:SetID(slot)
-    -- the template shows its blue shop glow until the game's own update or a hover hides it
-    if b.BattlepayItemTexture then b.BattlepayItemTexture:Hide() end
-    if b.NewItemTexture then b.NewItemTexture:Hide() end
-    if b.BagIndicator then b.BagIndicator:Hide() end   -- (the blue of hovering the bag)
-    local empty = b:CreateTexture(nil, "BACKGROUND")
-    empty:SetAllPoints()
-    if not ns.SetAtlas(empty, "bags-item-slot64") then empty:SetColorTexture(0, 0, 0, 0.4) end
+    b = ns.UI.BagItemButton(name .. slot, h.frame, slot)
     h.buttons[slot] = b
     return b
-end
-
-local function Fill(b, bag, slot)
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    local icon = info and info.iconFileID
-    if b.SetHasItem then b:SetHasItem(icon) end
-    if SetItemButtonTexture then SetItemButtonTexture(b, icon) end
-    if SetItemButtonQuality then SetItemButtonQuality(b, info and info.quality, info and info.hyperlink) end
-    if SetItemButtonCount then SetItemButtonCount(b, info and info.stackCount or 0) end
-    if SetItemButtonDesaturated then SetItemButtonDesaturated(b, info and info.isLocked) end
-    if ns.UpdateQuestOverlay then ns.UpdateQuestOverlay(b, bag, slot) end
-    if b.UpdateCooldown then b:UpdateCooldown(icon) end
-    if b.SetMatchesSearch then b:SetMatchesSearch(not (info and info.isFiltered)) end
-    if ns.RefreshOneButton then ns.RefreshOneButton(b) end
 end
 
 -- the game's blue light on a bag's slots: the combined bag's, and ours
@@ -193,7 +171,7 @@ local function FillPart(bag, part)
                 (i % cols) * (SIZE + SPACING), -math.floor(i / cols) * (SIZE + SPACING))
         end
         b:Show()
-        Fill(b, bag, slot)
+        ns.UI.FillBagItemButton(b, bag, slot)
     end
     for slot = size + 1, #h.buttons do h.buttons[slot]:Hide() end
 end

@@ -280,6 +280,11 @@ local function RefreshButton(button)
     local bag, slot = BagSlot(button)
     if not bag then return end
     if ns.Full() then ns.ShowMoveGlow(button, bag, slot) end
+    -- (owner, 2026-12-22) the bank's empty slots look like the game's combined bag's: the bag they lie in
+    if ns.Full() and button.GetBankTabID and button.Background then
+        local empty = not C_Container.GetContainerItemInfo(bag, slot)
+        ns.UI.EmptyBagLook(button, button.Background, empty and ns.BankSlotPicture(bag) or nil)
+    end
     -- the bank's buttons are recycled by the game: redo our marks whenever one is refreshed
     if button.GetBankTabID and not button.bagBuddyHooked and button.Refresh then
         button.bagBuddyHooked = true
