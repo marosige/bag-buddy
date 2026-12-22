@@ -26,7 +26,7 @@ local PAD = 14                   -- the middle's side margins
 local BAGS_W = PAD * 2 + COLUMNS * SIZE + (COLUMNS - 1) * SPACING
 local POCKETS_W = 300
 local EXTRA = BAGS_W + POCKETS_W
-local TOP, BOTTOM = 32, 116      -- the bags' area: under the character, above the bag slots
+local TOP, BOTTOM = 63, 116      -- the bags' area: under the search strip, as far down as the bank's items begin (BankView.lua), above the bag slots
 -- (owner, 0.1.369: "the Questing text and everything slides down, it must be higher") the picker's box,
 -- bottom right, under the pockets (0.1.421: five options with their names, two columns)
 local SLOT_LINE = 87             -- the bag slots' line from the bottom (the bank's own: 115 x 0.75)
@@ -234,6 +234,49 @@ local function BagSlot(i, bag)
     return b
 end
 
+-- the game's sort button stays hidden (Pack Bags is ours). When every sort is the same (owner, 2026-12-21: nothing on any list,
+-- or only lists that apply to every loadout alike) a brush of our own lies over it at the live bank: it sorts the bank
+local bankBrush
+function ns.ApplyGameSort()
+    local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
+    if not (sort and active) then return end
+    sort:SetAlpha(0)
+    sort:EnableMouse(false)
+    if not bankBrush then
+        local b = CreateFrame("Button", nil, sort)
+        b:SetIgnoreParentAlpha(true)
+        b:SetSize(28, 26)
+        b:SetPoint("CENTER", sort, "CENTER")
+        b:SetFrameLevel((tonumber((sort:GetFrameLevel())) or 1) + 2)
+        local up, down = b:CreateTexture(nil, "ARTWORK"), b:CreateTexture(nil, "ARTWORK")
+        up:SetAllPoints()
+        down:SetAllPoints()
+        if ns.SetAtlas(up, "bags-button-autosort-up") and ns.SetAtlas(down, "bags-button-autosort-down") then
+            b:SetNormalTexture(up)
+            b:SetPushedTexture(down)
+        else
+            up:SetTexture("Interface\\Icons\\INV_Pet_Broom")
+            up:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            down:Hide()
+        end
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        b:RegisterForClicks("LeftButtonUp")
+        b:SetScript("OnClick", function()
+            if SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 then PlaySound(SOUNDKIT.UI_BAG_SORTING_01) end
+            ns.StartSort("bank")
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Sort Bank")
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        bankBrush = b
+    end
+    bankBrush:SetShown(ns.SimpleLists and ns.SimpleLists() and true or false)
+end
+
+local PlaceBox
 local keySlot
 local function LayoutBagSlots()
     local list = {}
@@ -245,8 +288,8 @@ local function LayoutBagSlots()
     -- (owner, 0.1.246: no label; in one row with the bank's bag slots, centred under your bags; owner,
     -- 0.1.369: the free slots beside it: the row moves left when they would meet)
     local width = (count - 1) * 40 + SIZE * 0.75
-    local freeW = tonumber((frame.free:GetStringWidth())) or 0
-    local x = math.max(PAD, math.min((BAGS_W - width) / 2, BAGS_W - PAD - freeW - 12 - width))
+    -- (owner, 2026-12-21: the "Free: n / m" text is gone from Bank Buddy; the bag icon keeps the free count)
+    local x = math.max(PAD, (BAGS_W - width) / 2)
     local function Place(b, i)
         b:ClearAllPoints()
         -- (offsets in the slot's own, three quarter, units)
@@ -263,17 +306,14 @@ local function LayoutBagSlots()
     end
     -- (the keys were laid out just before: a light the mouse on the keyring asks for goes on them now)
     if keySlot and keySlot.hover == true then keySlot:Light() end
-    frame.free:ClearAllPoints()
-    frame.free:SetPoint("RIGHT", mid, "BOTTOMRIGHT", -PAD, SLOT_LINE)
 end
 
 ---------------------------------------------------------------------------
 -- The picker (owner, 0.1.245: a nicer look; 0.1.259: bottom right, under the pockets; 0.1.261: like the
 -- stance bar; 0.1.421: "an unnecessary double click"): the loadouts and the runs as five options, each the
 -- stance bar's picture with its name beside it, and a click on one is the pack itself (ns.PackFor; away
--- from the bank a loadout sorts your bags). What is marked is not what was picked but what your bags were
--- last packed for, while that still holds (ns.PackedNow): none after something was moved by hand between
--- your bags and the bank. There is no Pack Bags button any more.
+-- from the bank a loadout sorts your bags). What is marked is what your bags were last packed for
+-- (ns.PackedLast). There is no Pack Bags button any more.
 ---------------------------------------------------------------------------
 
 local SELL = { key = "sell", label = "Selling", icon = "Interface\\Icons\\INV_Misc_Coin_01", color = { 1, 0.82, 0.2 } }
@@ -289,14 +329,12 @@ local RUNS = { sell = SELL, mail = MAIL }
 -- cannot here is dark and grey. The loadouts in a row, "At the bank" between two lines, then Selling and Sending.
 local BOX_PAD = 12                     -- (inside the panel's edge)
 local TITLE_H = 2                     -- (the air above the options: the pack flag is a row of the panel, above the box)
-local CAPTION_H = 0                    -- ("At the bank" over the right column was taken off, owner 2026-12-18: the tooltips say it)
 local ICON = 30                        -- (the picture: smaller than the game's own, whose node frame stays its size)
 local FRAME_PAD = 9                    -- (the node frame's reach round the picture, as the game draws it)
 local NAME_GAP, LABEL_H = 6, 16        -- (air between frame and name; the name: one line)
 -- (owner, 2026-12-18: "Dungeons & Raids does not fit") the words under a node, where the full name is too long
 local SHORT_NAME = { raid = "Dungeons" }
-local LINK_MIN, LINK_MAX = 18, 26      -- (the line between two nodes of a column)
-local BANNER_H = 42   -- (the ribbon; owner, 2026-12-18: bigger, the title alone in it)
+local GAP_MIN, GAP_MAX = 18, 26        -- (the air between the two rows)
 local BANNER_COLOR = ns.PACK_COLOR     -- (violet: none of the kinds' colours, teal, sand, silver, rose and gold, is)
 local GOLD, WHITE, GREY = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 -- the talent window's own node art (Blizzard_TalentButtonArt: the Square set): the frame by state and the shadow (owner:
@@ -385,6 +423,11 @@ local function Option(l)
         GameTooltip:SetText(l.label)
         local atBank = ns.BankOpen()
         local need = ns.PackNeedsList and ns.PackNeedsList(l.key)
+        if ns.SimpleLists and ns.SimpleLists() then
+            GameTooltip:AddLine("Add more complex lists and you can pack your bags for this.", 1, 1, 1, true)
+            GameTooltip:Show()
+            return
+        end
         if need then
             GameTooltip:AddLine("Nothing set up for this yet: a click opens the "
                 .. ns.POCKET_KIND[need].label .. " tab.", 1, 1, 1, true)
@@ -430,11 +473,16 @@ local function Option(l)
     -- marked: your bags were last packed for this; usable: it can be done here; busy: a packing or a sort runs
     -- (the mark shows in full also where the option cannot be clicked: Selling is the mark you most want to
     -- see away from the bank, with its items in your bags)
+    -- (owner, 2026-12-21: with nothing but simple lists every pack would be the same: the options wait for more complex lists)
     function b:Look(marked, usable, busy)
-        self.marked = marked
         self.lookArgs = { marked, usable, busy }
+        -- (owner, 2026-12-21: "no list for Questing, Dungeons or Crafting: the button is grey") nothing lit for it: not marked
+        -- either, however it was packed before
+        local empty = (ns.SimpleLists and ns.SimpleLists()) or (ns.PackNeedsList and ns.PackNeedsList(l.key) and true or false)
+        if empty then marked = false end
+        self.marked = marked
         self:SetChecked(marked)
-        local off = not usable and not marked
+        local off = (not usable and not marked) or empty
         -- the picture is in colour for every option that can be done here; grey where it cannot
         self.icon:SetDesaturated(off)
         self.icon:SetAlpha(off and 0.55 or 1)
@@ -493,17 +541,7 @@ local STEP_COLOR = { done = { 0.5, 0.5, 0.5 }, active = { 1, 0.82, 0 }, pending 
 local MAX_STEPS = 4
 local STEP_ROW, STEP_ICON_SIZE = 24, 16
 
--- a colour that grows towards the top, as the kinds' banners (PocketTab's Card): clear at the foot, `top` at the head
-local function FadeUp(tex, r, g, b, top)
-    if tex.SetGradient and CreateColor then
-        tex:SetColorTexture(1, 1, 1, 1)
-        tex:SetGradient("VERTICAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, top))
-    else
-        tex:SetColorTexture(r, g, b, top / 2)
-    end
-end
-
--- (owner, 2026-12-18: no bar, the n/total on the first step is enough; "the status filled the whole tall box: the title on
+-- (owner, 2026-12-18: no bar, no count either; "the status filled the whole tall box: the title on
 -- top, under it what it is, then the full-width list") the title as the box's own, a thin gold line under it, the words
 -- under that, then the steps one under another across the box, each done (green check, grey), in progress (arrow, yellow)
 -- or to do (empty box)
@@ -562,6 +600,7 @@ end
 -- (things put into it) at an open bank, where the options pack between your bags and the bank. Pure for the test.
 -- (owner, 2026-12-18: the pack's flag has its words under the name, as the lists' flags do; they differ with a bank open)
 function ns.PackAbout(atBank)
+    if ns.SimpleLists and ns.SimpleLists() then return "Put items on the lists below and Bag Buddy can pack them for you." end
     if atBank then return "Brings out of the bank what you need, puts the rest in, then sorts." end
     return "Sorts your bags for what you are about to do."
 end
@@ -590,16 +629,16 @@ local function ShowOptions(on)
     local row = PackRow()
     if on and row then
         local atBank = ns.BankOpen()
-        row.name:SetText(atBank and "Pack your bags for" or "Sort your bags for")
+        local simple = ns.SimpleLists and ns.SimpleLists()
+        -- (owner, 2026-12-21: the long title ran into the edge: one size smaller)
+        local huge = _G.GameFontNormalHuge or _G.GameFontNormalLarge
+        if row.name.SetFontObject and huge then row.name:SetFontObject(simple and _G.GameFontNormalLarge or huge) end
+        row.name:SetText(simple and "Get more out of Bag Buddy" or atBank and "Pack your bags for" or "Sort your bags for")
         row.name:SetTextColor(ns.PACK_TEXT[1], ns.PACK_TEXT[2], ns.PACK_TEXT[3])
         row.about:SetText(ns.PackAbout(atBank))
     end
     if on then SetPackLook(ns.BankOpen()) end
-    for _, k in ipairs({ "caption" }) do
-        if packArea[k] then packArea[k]:Hide() end
-    end
     for _, b in ipairs(loadouts) do b:SetShown(on) end
-    for _, link in ipairs(packArea.links or {}) do link.line:SetShown(false) end
 end
 
 -- called on every refresh and every tenth of a second while the picker shows
@@ -636,7 +675,7 @@ local function UpdateStatus(elapsed)
         if ok then status.title:SetTextColor(0.3, 0.9, 0.3) else status.title:SetTextColor(1, 0.3, 0.3) end
         status.sub:SetText(sub or "")
         local o = flash.o
-        ShowSteps(ok and ns.PackSteps(o.sort and "sort" or "pack", "done", o.moved, o.moved, o.scope) or nil)
+        ShowSteps(ok and ns.PackSteps(o.sort and "sort" or "pack", "done", o.scope) or nil)
         status:EnableMouse(true)
         status:Show()
         ShowOptions(false)
@@ -646,9 +685,7 @@ local function UpdateStatus(elapsed)
     status:Hide()
     ShowOptions(true)
 end
-ns.UpdatePackStatus = UpdateStatus
 
-local PaintLinks   -- (below, where the arrows are laid out)
 function ns.RefreshBankBuddyTop()
     if not frame then return end
     -- (owner, 0.1.370) away from the bank only your bags can be sorted: the runs take items out of the bank
@@ -657,54 +694,33 @@ function ns.RefreshBankBuddyTop()
     local packed = ns.PackedLast and ns.PackedLast()
     SetPackLook(atBank)
     for _, b in ipairs(loadouts) do
-        local usable = atBank or not RUNS[b.key]
+        local usable = (atBank or not RUNS[b.key]) and not (ns.SimpleLists and ns.SimpleLists())
         b:SetEnabled(usable and not busy)
         b:Look(b.key == packed, usable, busy)
     end
-    PaintLinks()
     UpdateStatus(0)
 end
 
 -- the mini talent tree (owner, 2026-12-18: "top left Questing, an arrow down to raiding; in the middle Crafting, nothing
--- under it; the right column Sending, an arrow down to Selling"): where each option stands, { column, row }, and the
--- arrows between two of them
+-- under it; the right column Sending, an arrow down to Selling"; the arrows went): where each option stands, { column, row }
 local PACK_GRID = { quest = { 1, 1 }, raid = { 1, 2 }, craft = { 2, 1 }, mail = { 3, 1 }, sell = { 3, 2 } }
-local PACK_LINKS = { { "quest", "raid" }, { "mail", "sell" } }
 
 -- pure: the nodes in a panel w x h for the options `keys` (in PACK_GRID's places): three columns, two rows, the
 -- picture of each at the top of its cell (the node frame reaching FRAME_PAD round it) with its name under it; the
--- right column's caption "At the bank" over it; the arrow's room between the rows is what the height leaves, LINK_MIN
--- to LINK_MAX; the block in the middle of what is left under the banner.
--- cells[i] = { x, y, width, height } with y from the panel's top; also links = { { x, y, y2, from, to } } (the
--- line's x, its top and bottom), caption = { x, y } (nil when the bank's column is not there),
--- height.
+-- air between the rows is what the height leaves, GAP_MIN to GAP_MAX.
+-- cells[i] = { x, y, width, height } with y from the panel's top; also height, gap
 function ns.PackRows(w, h, keys)
     local inner = math.max(60, w - 2 * BOX_PAD)
     local cw = math.floor(inner / 3)
     local nodeH = FRAME_PAD * 2 + ICON + NAME_GAP + LABEL_H
-    local avail = h - TITLE_H - BOX_PAD - CAPTION_H
-    local link = math.max(LINK_MIN, math.min(LINK_MAX, avail - 2 * nodeH))
-    local block = 2 * nodeH + link
-    local top = TITLE_H + CAPTION_H + 0   -- (owner, 2026-12-18: the pictures as high as they go; the air is left under them, over the foot line)
-    local cells, at, caption = {}, {}, nil
+    local gap = math.max(GAP_MIN, math.min(GAP_MAX, h - TITLE_H - BOX_PAD - 2 * nodeH))
+    -- (owner, 2026-12-18: the pictures as high as they go; the air is left under them, over the foot line)
+    local cells = {}
     for i, key in ipairs(keys) do
         local g = PACK_GRID[key] or { 1, 1 }
-        cells[i] = { x = BOX_PAD + (g[1] - 1) * cw, y = top + (g[2] - 1) * (nodeH + link), width = cw, height = nodeH }
-        at[key] = cells[i]
-        if key == "mail" or key == "sell" then
-            caption = { x = BOX_PAD + 2 * cw + math.floor(cw / 2), y = top - CAPTION_H }
-        end
+        cells[i] = { x = BOX_PAD + (g[1] - 1) * cw, y = TITLE_H + (g[2] - 1) * (nodeH + gap), width = cw, height = nodeH }
     end
-    local links = {}
-    for _, l in ipairs(PACK_LINKS) do
-        local from, to = at[l[1]], at[l[2]]
-        if from and to then
-            -- from under the upper node's name to the lower node's frame
-            table.insert(links, { x = from.x + math.floor(from.width / 2), y = from.y + from.height - 4,
-                y2 = to.y + 2, from = l[1], to = l[2] })
-        end
-    end
-    return { cells = cells, links = links, caption = caption, height = block, link = link }
+    return { cells = cells, height = 2 * nodeH + gap, gap = gap }
 end
 
 local function LayoutPack()
@@ -720,73 +736,10 @@ local function LayoutPack()
         b:SetSize(cell.width, cell.height)
         b:Size()
     end
-    -- the lines between the nodes of a column, on a frame above the nodes' cells
-    for i, link in ipairs(packArea.links) do
-        local l = plan.links[i]
-        link.plan = l
-        if l then
-            link.line:ClearAllPoints()
-            link.line:SetPoint("TOP", packArea.arrows, "TOPLEFT", l.x, -l.y)
-            link.line:SetSize(2, math.max(2, l.y2 - l.y))
-        end
-    end
-    local caption = packArea.caption
-    packArea.captionWanted = plan.caption ~= nil
-    if caption and plan.caption then
-        caption:ClearAllPoints()
-        caption:SetPoint("CENTER", packArea, "TOPLEFT", plan.caption.x, -(plan.caption.y + CAPTION_H / 2))
-    end
     if packArea.optionsShown ~= false then ShowOptions(true) end
 end
 
--- (owner, 2026-12-18: "the arrow does not fit, a plain line only") a plain line between two nodes of a column: yellow when
--- either end is the chosen one, grey else
-PaintLinks = function()
-    local packed = ns.PackedLast and ns.PackedLast()
-    for _, link in ipairs(packArea.links or {}) do
-        local l = link.plan
-        local lit = l and (l.from == packed or l.to == packed)
-        local c = lit and { 1, 0.82, 0.2, 0.95 } or { 0.5, 0.5, 0.53, 0.9 }
-        link.line:SetColorTexture(c[1], c[2], c[3], c[4])
-        link.line:SetShown(false)   -- (owner, 2026-12-18: no lines between the nodes, only the pictures)
-    end
-end
-
--- a one pixel line that is `a` strong at its top and `b` at its foot (a plain line where the client has no gradient)
-local function FadeSide(tex, c, top, bottom)
-    if tex.SetGradient and CreateColor then
-        tex:SetColorTexture(1, 1, 1, 1)
-        tex:SetGradient("VERTICAL", CreateColor(c[1], c[2], c[3], bottom), CreateColor(c[1], c[2], c[3], top))
-    else
-        tex:SetColorTexture(c[1], c[2], c[3], (top + bottom) / 2)
-    end
-end
-
--- the panel (owner, 2026-12-18: "the flag of the kinds turned a quarter, fading downwards; a frame along its top and
--- sides, running together with the tab's own rim as the kinds' flags do; the whole lower part has a frame too"): dark,
--- a muted violet (owner: not neon, as the kinds' soft tones) fading
--- from its top down to nothing, the words in the middle of it. The frame lines that meet the tab are laid by
--- `AttachPackFrame` once the tab exists.
-local function Box()
-    -- (owner, 2026-12-18: the pack flag is a launcher row of the pockets' panel, PocketTab.lua, beside the Packing tab; under it
-    -- the options lie on the window's own black marble: nothing of ours behind them)
-    packArea.banner = {}
-    packArea.caption = packArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    packArea.caption:SetText("")
-    packArea.caption:Hide()
-    -- the lines between the nodes of a column, on a frame of their own above the cells
-    packArea.arrows = CreateFrame("Frame", nil, packArea)
-    packArea.arrows:SetAllPoints(packArea)
-    packArea.arrows:SetFrameLevel(packArea:GetFrameLevel() + 1)
-    packArea.links = {}
-    for i = 1, #PACK_LINKS do
-        packArea.links[i] = { line = packArea.arrows:CreateTexture(nil, "ARTWORK") }
-        packArea.links[i].line:SetColorTexture(0.5, 0.5, 0.53, 0.9)
-    end
-end
-
 local function Picker()
-    Box()
     for i, l in ipairs(ns.LOADOUTS) do loadouts[i] = Option(l) end
     table.insert(loadouts, Option(SELL))
     table.insert(loadouts, Option(MAIL))
@@ -795,24 +748,23 @@ local function Picker()
     status = BuildStatus()
     -- (owner, 2026-12-18) the slot moves each pack needs, on the nodes: planned again a second after the bags, the bank or
     -- the places changed, never while something runs, and only at the bank
-    local dirty, last = true, 0
+    local dirty, last, nextOne = true, 0, nil
     local function Dirty() dirty = true end
     for _, event in ipairs({ "placesChanged", "inventoryAction", "rulesChanged" }) do ns.On(event, Dirty) end
     packArea:HookScript("OnShow", Dirty)
     packArea:SetScript("OnUpdate", function(_, elapsed)
         UpdateStatus(elapsed)
-        if dirty and GetTime() - last > 1 and packArea:IsShown() then
-            dirty, last = false, GetTime()
-            -- (owner, 2026-12-18: the numbers flickered and changed during a run) nothing is counted, nor cleared, while something runs
-            if ns.InventoryBusy and ns.InventoryBusy() then
-                dirty = true
-            else
-                local counts = ns.PackMoveCounts and ns.PackMoveCounts()
-                if counts then
-                    for _, b in ipairs(loadouts) do b:SetCount(counts[b.key], counts.away, counts.split and counts.split[b.key]) end
-                end
-            end
+        -- (owner, 2026-12-18: the numbers flickered and changed during a run) nothing is counted, nor cleared, while something runs
+        if not (dirty or nextOne) or ns.InventoryBusy() or not packArea:IsShown() then return end
+        if dirty then
+            if GetTime() - last <= 1 then return end
+            dirty, last, nextOne = false, GetTime(), 1
         end
+        -- (one option a frame: each number is a whole plan)
+        local b = loadouts[nextOne]
+        nextOne = loadouts[nextOne + 1] and nextOne + 1 or nil
+        local n, split, away = ns.PackMoveCount(b.key)
+        if n then b:SetCount(n, away, split) end
     end)
     frame.LayoutPack = LayoutPack
     packArea:SetScript("OnSizeChanged", LayoutPack)
@@ -837,14 +789,12 @@ end
 local function FreeText()
     local free, total = ns.FreeSlots()
     local vendor = VendorSlots()
-    frame.free:SetText(string.format("|cffffd100Free:|r %d / %d", free, total))
-    frame.freeHover.empty, frame.freeHover.vendor = free, vendor
-    frame.freeHover:SetAllPoints(frame.free)
+    frame.free:SetText("")
     -- (owner, 0.1.369) the bank's own free slots on the icon, Settings > Free slots
     if frame.bankCount and not active then frame.bankCount:Set(nil) end
     if frame.bankCount and active then
         local info = ns.BankFree()
-        frame.bankCount:Set(ns.db.showBankFree ~= false and info and info.free or nil, info and info.total, info and info.live)
+        frame.bankCount:Set(nil)   -- (owner, 2026-12-21: no free count on the bank's icon)
     end
 end
 
@@ -858,6 +808,7 @@ local function Refresh()
     if not (frame and frame:IsVisible()) then return end
     if ns.UpdatePackPreview then ns.UpdatePackPreview() end
     if ns.RefreshMarks then ns.RefreshMarks() end
+    if frame.PlaceStrip then frame:PlaceStrip() end
     Layout()
     FreeText()
     LayoutBagSlots()   -- (after the free slots' text: the row keeps clear of it)
@@ -1126,6 +1077,7 @@ local function RestoreBank()
         for _, point in ipairs(saved.points) do object:SetPoint((unpack or table.unpack)(point, 1, 5)) end
         if saved.width then object:SetWidth(saved.width) end
     end
+    if bankBrush then bankBrush:Hide() end
     if original.sort then
         original.sort:SetAlpha(original.sortAlpha)
         original.sort:EnableMouse(original.sortMouse)
@@ -1267,7 +1219,8 @@ local function Create()
     f.free:SetJustifyH("RIGHT")   -- (placed beside the bag slots, LayoutBagSlots)
     f.freeHover = CreateFrame("Frame", nil, mid)
     f.freeHover:SetAllPoints(f.free)
-    f.freeHover:EnableMouse(true)
+    f.freeHover:EnableMouse(false)
+    f.freeHover:Hide()
     f.freeHover:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Free bag slots")
@@ -1280,6 +1233,86 @@ local function Create()
     box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
     box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
+    -- (owner, 2026-12-21: the bag window has a strip at its top: search, Clean Up and the sort; the same here, over your bags)
+    do
+        local sortB = CreateFrame("Button", nil, mid)
+        sortB:SetSize(28, 26)
+        sortB:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -PAD, -30)
+        local up, down = sortB:CreateTexture(nil, "ARTWORK"), sortB:CreateTexture(nil, "ARTWORK")
+        up:SetAllPoints()
+        down:SetAllPoints()
+        if ns.SetAtlas(up, "bags-button-autosort-up") and ns.SetAtlas(down, "bags-button-autosort-down") then
+            sortB:SetNormalTexture(up)
+            sortB:SetPushedTexture(down)
+        else
+            up:SetTexture("Interface\\Icons\\INV_Pet_Broom")
+            up:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            down:Hide()
+        end
+        sortB:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        sortB:RegisterForClicks("LeftButtonUp")
+        sortB:SetScript("OnClick", function()
+            if SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 then PlaySound(SOUNDKIT.UI_BAG_SORTING_01) end
+            ns.StartSort("bags")
+        end)
+        sortB:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Sort Bags")
+            GameTooltip:AddLine("Sorts your bags only, not the bank.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        sortB:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- (owner, 2026-12-21: Enchanted Bag) the icon that moves what is on the Bank list out of your bags: only at the bank, only
+        -- while something waits to move
+        local mover = CreateFrame("Button", nil, mid)
+        mover:SetSize(26, 26)
+        mover:SetPoint("RIGHT", sortB, "LEFT", -6, 0)
+        mover.tex = mover:CreateTexture(nil, "ARTWORK")
+        mover.tex:SetAllPoints()
+        mover.tex:SetTexture(ns.PocketIcon("bank"))
+        mover:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        mover:RegisterForClicks("LeftButtonUp")
+        mover:SetScript("OnClick", function()
+            if (mover.count or 0) > 0 then ns.Pack("pack") end
+        end)
+        mover:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Move to the bank")
+            GameTooltip:AddLine(string.format("%d items to move between your bags and the bank.", self.count or 0), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        mover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        mover:Hide()
+        f.mover = mover
+        -- the game's own bag search (it filters the items of your bags; the events above refill the slots)
+        local ok, search = pcall(CreateFrame, "EditBox", "BagBuddyBankBagSearch", mid, "BagSearchBoxTemplate")
+        if ok and search then
+            search:SetHeight(20)
+            f.bagSearch = search
+        end
+        -- (owner, 2026-12-21: the brush only when every sort is the same: nothing on any list, or only lists that apply to
+        -- every loadout alike; the search takes the room it leaves)
+        function f:PlaceStrip()
+            local simple = ns.SimpleLists and ns.SimpleLists()
+            sortB:SetShown(simple and true or false)
+            local waiting = simple and ns.BankOpen() and ns.PackMoveCount and ns.PackMoveCount(ns.LoadoutMode()) or 0
+            mover.count = type(waiting) == "number" and waiting or 0
+            mover:SetShown(mover.count > 0)
+            if self.bagSearch then
+                self.bagSearch:ClearAllPoints()
+                -- (owner, 2026-12-21: as wide as the bank's own search, in the middle of the same line)
+                self.bagSearch:SetWidth(ns.BANK_SEARCH_W or 320)
+                self.bagSearch:SetPoint("CENTER", mid, "TOPLEFT", BAGS_W / 2, -43)
+            end
+        end
+        f:PlaceStrip()
+    end
+    PlaceBox = function()
+        -- (owner, 2026-12-21: in the saved view your bags began far above where the bank's items begin: the same top padding)
+        box:ClearAllPoints()
+        box:SetPoint("TOPLEFT", PAD, -TOP)
+        box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
+    end
     area = CreateFrame("Frame", nil, box)
     area:SetPoint("TOP", box, "TOP", 0, 0)
     box:SetScript("OnSizeChanged", function() if f:IsVisible() then Layout() end end)
@@ -1310,7 +1343,7 @@ local function Create()
     Picker()
     -- (owner, 2026-12-18: "the Home screen: the kinds on top, the pack list right under them; a kind open (edit) has the
     -- whole column, the pack list gone; the tab again and it is Home again") the pockets tell which is showing
-    p.onKind = function(kind) packArea:SetShown(kind == nil and p.packTab ~= nil) end
+    p.onKind = function(kind) packArea:SetShown(kind == nil and p.packTab ~= nil and not ns.Enchanted()) end
     -- (the launcher has laid its rows, the pack flag among them: the options lie under it)
     p.onRows = function()
         local row = p.packRow
@@ -1362,12 +1395,13 @@ local function Create()
         "INVENTORY_SEARCH_UPDATE", "BAG_CONTAINER_UPDATE", "PLAYERBANKSLOTS_CHANGED", "PLAYER_MONEY" }) do
         pcall(f.RegisterEvent, f, event)
     end
+    local UpdateSoon = ns.Once(function() if f:IsVisible() then Update() end end)
     f:SetScript("OnEvent", function(_, event)
         if active and (event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE" or event == "PLAYERBANKSLOTS_CHANGED") then
             ChangeLiveContext()
         end
         if event == "ITEM_LOCK_CHANGED" or event == "BAG_UPDATE_COOLDOWN" or event == "INVENTORY_SEARCH_UPDATE" then
-            Update()
+            UpdateSoon()
         elseif event == "PLAYER_MONEY" then
             f.sell:Update()
         else
@@ -1398,6 +1432,7 @@ local function Create()
     end)
     -- (owner, 0.1.383) the keyring at the end of the bag slot row shows or hides the keys
     ns.On("keyring", function() if f:IsVisible() then QueueRefresh() end end)
+    ns.On("rulesChanged", function() ns.ApplyGameSort() end)
     return f
 end
 
@@ -1441,6 +1476,7 @@ function ns.HostBankBuddy(host, left)
         frame:SetFrameStrata(bank:GetFrameStrata())
         frame:SetFrameLevel(bank:GetFrameLevel() + 2)
         ns.PocketTabsOn(frame.pockets, bank)
+        if PlaceBox then PlaceBox() end
         return
     end
     if active or ns.BankOpen() or not Ensure() then return end
@@ -1455,6 +1491,7 @@ function ns.HostBankBuddy(host, left)
         ns.PocketTabsOn(frame.pockets, host)
         LivePieces(false)
         HideGameBags(true)
+        if PlaceBox then PlaceBox() end
         frame:Show()
         Refresh()
         frame.pockets:RefreshPockets()
@@ -1525,11 +1562,7 @@ function ns.OpenBankBuddy()
         original.movable = bank:IsMovable()
     end
     -- the game's sort button: Pack Bags is ours now (it stays in place, invisible and not clickable)
-    local sort = _G.BankPanel and _G.BankPanel.AutoSortButton
-    if sort then
-        sort:SetAlpha(0)
-        sort:EnableMouse(false)
-    end
+    ns.ApplyGameSort()
     Widen()
     BankTabsBelow()
     Portrait()

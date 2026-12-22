@@ -46,9 +46,21 @@ function ns.OtherBagAddon()
     if #list > 0 then return table.concat(list, ", ") end
 end
 
-function ns.Mode()
+-- (owner, 2026-12-21: three levels) "sidekick" (the clean-up window, no more), "enchanted" (Enchanted Bag: Bag Buddy's windows,
+-- sorting and bank view with two locked lists and a move-to-bank list, grey items sold) and "full" (Bag Buddy: the lists and
+-- the packing for every loadout). ns.Mode() stays two-valued: "enchanted" runs the bags like "full" does
+function ns.Level()
     if ns.OtherBagAddon() or ns.db.level == "sidekick" then return "sidekick" end
+    if ns.db.level == "enchanted" then return "enchanted" end
     return "full"
+end
+
+function ns.Mode()
+    return ns.Level() == "sidekick" and "sidekick" or "full"
+end
+
+function ns.Enchanted()
+    return ns.Level() == "enchanted"
 end
 
 -- does Bag Buddy run the bags (its buttons, sorting, marks, advice)?
@@ -58,7 +70,13 @@ end
 
 -- our "Vendor" / "Auction" tooltip lines: only when Bag Buddy runs the bags, and your setting
 function ns.ShowAHPrice()
-    return ns.Full() and ns.db.showAHPrice ~= false
+    return ns.AuctionOn() and ns.db.showAHPrice ~= false
+end
+
+-- (owner, 2026-12-21: "whoever has another auction addon") Bag Buddy's auction logic, off: no auction window, no scan, no
+-- auction price on a tooltip, and what is for sale is for sale: a vendor window or the auction house decides what happens
+function ns.AuctionOn()
+    return ns.Full() and ns.db ~= nil and ns.db.auctionOn ~= false
 end
 
 -- takes a reload: the buttons are put on the game's windows when they load. "full" next to another
@@ -66,23 +84,33 @@ end
 function ns.SetLevel(level)
     ns.db.level, ns.db.nextLevel = level, nil
     local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
-    if level == "full" and disable then
+    if level ~= "sidekick" and disable then
         local player = UnitGUID and UnitGUID("player") or UnitName("player")
         for _, name in ipairs(Others()) do disable(name, player) end
     end
     ReloadUI()
 end
 
--- picked in the settings ("full" or "sidekick"): it waits for a reload (the button there, or any later one)
+-- picked in the settings: between Enchanted Bag and Bag Buddy at once (both run the bags, each with its own lists, kept apart
+-- when you go back and forth); to or from Sidekick it waits for a reload (the button there, or any later one)
 function ns.PickLevel(level)
-    if level == ns.Mode() then
+    local now = ns.Level()
+    if level == now then
         ns.db.level, ns.db.nextLevel = level, nil
+    elseif level ~= "sidekick" and now ~= "sidekick" then
+        ns.db.nextLevel = nil
+        if ns.SwitchLists then ns.SwitchLists(now, level) end
+        ns.db.level = level
+        if ns.ReseedLists then ns.ReseedLists() end
+        ns.Fire("rulesChanged")
+        ns.Fire("settings")
+        ns.Fire("placesChanged")
     else
         ns.db.nextLevel = level
     end
 end
 
-local CHOICES = { full = true, sidekick = true }
+local CHOICES = { full = true, sidekick = true, enchanted = true }
 
 -- before the buttons go on the game's windows (this file's listener is the first)
 ns.On("loaded", function()
@@ -92,7 +120,7 @@ end)
 
 -- a click in the welcome window: false when nothing changes, so no reload is needed
 function ns.ChooseLevel(level)
-    if level == ns.Mode() then
+    if level == ns.Level() then
         ns.db.level = level
         return false
     end

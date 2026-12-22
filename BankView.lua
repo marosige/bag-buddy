@@ -577,7 +577,7 @@ function Fill()
     window.empty:SetShown(layout == nil)
     if window.bankCount then
         local info = ns.BankFree(view.key)
-        window.bankCount:Set(ns.db.showBankFree ~= false and info and info.free or nil, info and info.total, info and info.live)
+        window.bankCount:Set(nil)   -- (owner, 2026-12-21: no free count on the bank's icon)
     end
     -- the bottom: what selling would leave you (left), the money (right), of the one you look at
     local money = ns.Purse and ns.Purse(key)
@@ -680,7 +680,7 @@ local function OpenDungeonReview(expectedRevision, live)
             end
             MenuUtil.CreateContextMenu(self, function(_, root)
                 root:CreateTitle("Add selected item types and enable Dungeons & Raids")
-                for _, p in ipairs(ns.PocketsOf("pouch", owner)) do
+                for _, p in ipairs(ns.PocketsOf("carry", owner)) do
                     local target = p
                     root:CreateButton(target.name, function() Apply(target) end)
                 end
@@ -688,9 +688,9 @@ local function OpenDungeonReview(expectedRevision, live)
                 root:CreateButton("New Carry list...", function()
                     C_Timer.After(0, function()
                         if not Current() then ns.Print("the review changed; nothing was added."); return end
-                        ns.AskPocketName("pouch", function(name)
+                        ns.AskPocketName("carry", function(name)
                             if not Current() then ns.Print("the review changed; nothing was added."); return end
-                            Apply(ns.NewPocket("pouch", name, owner))
+                            Apply(ns.NewPocket("carry", name, owner))
                         end)
                     end)
                 end)

@@ -13,8 +13,10 @@ local KEEP_DAYS = 14
 local HALF_LIFE = 3       -- days: a day this old counts half
 local MIN_LISTINGS = 3    -- fewer auctions seen in all: no price
 local EVIDENCE_VERSION = 2
-local READ_BATCH = 1000   -- auctions read per frame
-local WORK_BATCH = 1000   -- pricing and saving operations per frame
+-- (owner, 2026-12-20: "scan fast, then process: you have to stand there for it") reading takes most of a frame, working
+-- out the prices afterwards only a sliver of it, so the game stays smooth while you walk away
+local READ_MS, WORK_MS = 25, 6           -- milliseconds of a frame for each
+local READ_STEP, WORK_STEP = 200, 500    -- auctions read, and operations done, between two looks at the clock
 local TIMEOUT = 180       -- seconds to wait for the auction house's answer
 local WAIT = 15 * 60      -- the server answers a full scan only this often
 
@@ -39,7 +41,7 @@ end
 -- 1.5 standard deviations off.
 local function ScanPrice(list, tick)
     if #list == 0 then return nil end
-    if #list <= 128 then
+    if #list <= 1000 then
         table.sort(list, function(a, b) return a[1] < b[1] end)
         if tick then tick(#list) end
     else
@@ -192,7 +194,7 @@ function ns.EstimatePrice(days, today, accept, verifiedCounts)
 end
 
 ---------------------------------------------------------------------------
--- What is kept: BagBuddyDB.auction[faction] = { last = time, items = { [itemID] = days } }
+-- What is kept: BagBuddyDB.auction[faction and ruleset] = { last = time, items = { [itemID] = days } }
 ---------------------------------------------------------------------------
 
 -- (owner, 0.1.313: Bag Buddy does not use the goblins' auction houses) a scan at a neutral one is
@@ -242,9 +244,7 @@ local function Store(which)
     local key = ns.AuctionKey(which)
     if not key then return nil end
     if not db.auction[key] then
-        -- (the scans kept per faction alone before 0.1.338 belong to this ruleset: taken over once)
-        db.auction[key] = db.auction[faction] or { items = {} }
-        db.auction[faction] = nil
+        db.auction[key] = { items = {} }
     end
     return db.auction[key]
 end
@@ -268,8 +268,16 @@ local function Joke(itemID, price)
     return sells == 0 and class == QUEST_CLASS
 end
 
+-- the days kept of an item here, with what makes a day count (a joke price does not): for the price advice
+function ns.AuctionDays(itemID)
+    local store = itemID and Store()
+    local days = store and store.items[itemID]
+    if not days then return nil end
+    return days, function(price) return Joke(itemID, price) == false end
+end
+
 function ns.AHPrice(itemID)
-    if not itemID then return nil end
+    if not itemID or not ns.AuctionOn() then return nil end
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if faction ~= "Alliance" and faction ~= "Horde" then return nil end
     local market, day = ns.AuctionKey(), Today()
@@ -420,31 +428,37 @@ local function ScanContextValid()
     return scan == s and valid
 end
 
--- (owner, 0.1.417) how the last scan ended is kept with the prices (stage, how far it had read, what
--- it said, the version that ran it): the chat line alone is gone after a reload, and a scan can be
--- asked for only every 15 minutes
--- (owner, 2026-12-19) a running scan makes the game send item data for every auction it reads; each of those
--- redrew the bags' marks and the "After selling" sum, which flickered. Rules.lua leaves them alone while a scan
--- runs (ns.ScanRunning) and they are applied once, here, when it ends, finished or stopped.
+-- the part of a scan that needs the auction house: waiting for its answer and the two reads
+local function AtAuctionHouse(s)
+    return s.state == "wait" or s.state == "read" or s.state == "verify"
+end
+
+-- (owner, 2026-12-19) a scan makes the game send item data for every auction it reads; each of those redrew the
+-- bags' marks and the "After selling" sum, which flickered. Rules.lua leaves them alone while a scan runs, and
+-- they are redrawn once when it ends, finished or stopped.
 function ns.ScanRunning() return scan ~= nil end
 
-local function Finish(message)
+-- saved: the new prices are in, every decision is made again with them
+-- (owner, 0.1.417) how the last scan ended is kept with the prices (stage, how far it had read, what it said, the
+-- version that ran it, how long each part took): the chat line alone is gone after a reload
+local function Finish(message, saved)
     local s = scan
     driver:SetScript("OnUpdate", nil)
     events:UnregisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     scan = nil
-    if s and not s.check then
-        ns.ForgetFacts()
-        ns.MarkDirty()
-        ns.Fire("placesChanged")
-    end
     if s and s.check and message then message = (message:gsub("^auction house scan stopped", "auction house check stopped")) end
     if s and ns.db then
         ns.db.auctionScan = { at = time(), text = message or "", stage = s.state, read = s.index, total = s.total,
-            waited = math.floor(s.waited or 0), check = s.check or nil, version = Version() }
+            waited = math.floor(s.waited or 0), reading = s.reading, working = s.working, check = s.check or nil, version = Version() }
     end
     if message then ns.Print(message) end
     if UpdateButton then UpdateButton() end
+    if saved then
+        ns.Fire("rulesChanged")
+    elseif s then
+        ns.MarkDirty()
+        ns.Fire("placesChanged")
+    end
 end
 
 -- one auction as read, for the lines that say why a scan stopped
@@ -457,24 +471,61 @@ local function Failed(err)
     return "auction house scan stopped: processing failed (" .. tostring(err):gsub("%s+", " "):sub(1, 160) .. ")."
 end
 
--- Build a replacement without touching the visible history until verification succeeds.
+-- true while there is time left in this frame (without the game's clock: five steps)
+local function Budget(ms)
+    local clock = debugprofilestop
+    if clock then
+        local stop = clock() + ms
+        return function() return clock() < stop end
+    end
+    local left = 5
+    return function()
+        left = left - 1
+        return left > 0
+    end
+end
+
+-- The auctions as read -> the day's prices -> the new history, beside the one in use until the end (Commit). A
+-- coroutine: it gives way when its part of the frame is used up (s.more)
 local function Prepare(s)
     local work = 0
     local function Tick(n)
         work = work + n
-        if work >= WORK_BATCH then work = 0; coroutine.yield() end
+        if work >= WORK_STEP then
+            work = 0
+            if not s.more() then coroutine.yield() end
+        end
     end
-    for itemID, list in pairs(s.byItem) do
+    local ids, counts, buyouts, byItem = s.ids, s.counts, s.buyouts, {}
+    for i = 1, s.total do
+        local buyout = buyouts[i]
+        if buyout > 0 then
+            local itemID, count = ids[i], counts[i]
+            local list = byItem[itemID]
+            if not list then
+                list = {}
+                byItem[itemID] = list
+                s.items = s.items + 1
+            end
+            list[#list + 1] = { buyout / count, count }
+            s.auctions = s.auctions + 1
+        end
+        s.grouped = i
+        Tick(1)
+    end
+    s.ids, s.counts, s.buyouts = nil, nil, nil
+    local prices, seen = {}, {}
+    for itemID, list in pairs(byItem) do
         local price, count = ScanPrice(list, Tick)
-        if price then s.prices[itemID], s.counts[itemID] = price, count end
+        if price then prices[itemID], seen[itemID] = price, count end
+        byItem[itemID] = nil
         s.done = s.done + 1
         Tick(1)
     end
-    s.byItem = nil
     s.state = "save"
     local store = Store(s.which)
     if not store or not store.items then error("market history is unavailable") end
-    s.store, s.oldItems, s.oldLast = store, store.items, store.last
+    s.store, s.oldItems = store, store.items
     local staged = {}
     for itemID, days in pairs(store.items) do
         local copy = {}
@@ -485,114 +536,115 @@ local function Prepare(s)
         if next(copy) then staged[itemID] = copy end
         Tick(1)
     end
-    for itemID, price in pairs(s.prices) do
+    for itemID, price in pairs(prices) do
         local days = staged[itemID] or {}
         local old = days[s.day]
         local reliableOld = old and old[3] == EVIDENCE_VERSION and (old[2] or 0) >= MIN_LISTINGS
-        if not reliableOld or s.counts[itemID] >= MIN_LISTINGS then
-            days[s.day] = { price, s.counts[itemID], EVIDENCE_VERSION }
+        if not reliableOld or seen[itemID] >= MIN_LISTINGS then
+            days[s.day] = { price, seen[itemID], EVIDENCE_VERSION }
         end
         staged[itemID] = days
         Tick(1)
     end
     s.staged = staged
-    s.state, s.index = "verify", 0
 end
 
-local function Read(verify)
+-- the new history takes the old one's place, at once
+local function Commit(s)
+    s.working = math.floor((GetTime() - s.since) * 10 + 0.5) / 10
+    if Store(s.which) ~= s.store or s.store.items ~= s.oldItems then
+        return Finish("auction house scan stopped: the market changed.")
+    end
+    if s.check then
+        return Finish(string.format("auction house check: the %d auctions the game holds (%d items) read the same twice and could be saved; nothing was changed.",
+            s.auctions, s.done))
+    end
+    s.store.items, s.store.last = s.staged, s.readAt
+    cache = {}
+    Finish(string.format("auction house scanned: %d auctions, %d items.", s.auctions, s.done), true)
+end
+
+-- a few auctions read into flat lists, or (the second read) compared with them. Returns why to stop, nil: go on
+local function ReadStep(s)
+    local get, verify = C_AuctionHouse.GetReplicateItemInfo, s.state == "verify"
+    local ids, counts, buyouts = s.ids, s.counts, s.buyouts
+    local last = math.min(s.index + READ_STEP, s.total) - 1
+    for i = s.index, last do
+        s.at = i
+        local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = get(i)
+        if type(itemID) ~= "number" or itemID <= 0 or itemID % 1 ~= 0
+            or type(count) ~= "number" or count <= 0 or count % 1 ~= 0
+            or type(buyout) ~= "number" or buyout < 0 or buyout == math.huge or buyout % 1 ~= 0 then
+            return "an auction was incomplete (" .. Row(i, itemID, count, buyout) .. ")."
+        end
+        local n = i + 1
+        if not verify then
+            ids[n], counts[n], buyouts[n] = itemID, count, buyout
+        elseif ids[n] ~= itemID or counts[n] ~= count or buyouts[n] ~= buyout then
+            return "the auctions changed while they were read (" .. Row(i, ids[n], counts[n], buyouts[n])
+                .. "; now " .. Row(i, itemID, count, buyout):gsub("^auction %d+: ", "") .. ")."
+        end
+    end
+    s.index = last + 1
+end
+
+-- as many auctions as fit in the frame. Read twice, right after each other: only what reads the same twice is
+-- used. Then the auction house is not needed any more
+local function Read()
     local s = scan
-    local api = C_AuctionHouse
-    local ok, total = pcall(api.GetNumReplicateItems)
+    local ok, total = pcall(C_AuctionHouse.GetNumReplicateItems)
     if scan ~= s then return end
     if not ok or total ~= s.total then
         return Finish("auction house scan stopped: the number of auctions changed (" .. tostring(s.total) .. " to " .. tostring(total) .. ").")
     end
-    local last = math.min(s.index + READ_BATCH - 1, s.total - 1)
-    for i = s.index, last do
-        local ok, first, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(api.GetReplicateItemInfo, i)
+    local more = Budget(READ_MS)
+    repeat
+        local done, why = pcall(ReadStep, s)
         if scan ~= s then return end
-        if not ok then
-            return Finish("auction house scan stopped: reading auction " .. (i + 1) .. " failed (" .. tostring(first):sub(1, 120) .. ").")
+        if not done then
+            return Finish("auction house scan stopped: reading auction " .. ((s.at or 0) + 1) .. " failed (" .. tostring(why):sub(1, 120) .. ").")
         end
-        if type(itemID) ~= "number" or itemID <= 0 or itemID % 1 ~= 0
-            or type(count) ~= "number" or count <= 0 or count % 1 ~= 0
-            or type(buyout) ~= "number" or buyout < 0 or buyout == math.huge or buyout % 1 ~= 0 then
-            return Finish("auction house scan stopped: an auction was incomplete (" .. Row(i, itemID, count, buyout) .. ").")
-        end
-        if verify then
-            local old = s.rows[i + 1]
-            if not old or old[1] ~= itemID or old[2] ~= count or old[3] ~= buyout then
-                return Finish("auction house scan stopped: the auctions changed while they were read ("
-                    .. Row(i, old and old[1], old and old[2], old and old[3]) .. "; now " .. Row(i, itemID, count, buyout):gsub("^auction %d+: ", "") .. ").")
-            end
-        else
-            s.rows[i + 1] = { itemID, count, buyout }
-        end
-        if not verify and buyout > 0 then
-            local list = s.byItem[itemID]
-            if not list then
-                list = {}
-                s.byItem[itemID] = list
-                s.items = s.items + 1
-            end
-            table.insert(list, { buyout / count, count })
-            s.auctions = s.auctions + 1
-        end
+        if why then return Finish("auction house scan stopped: " .. why) end
+    until s.index >= s.total or not more()
+    if s.index < s.total then return end
+    if s.state == "read" then
+        s.state, s.index = "verify", 0
+        return
     end
-    s.index = last + 1
-    if s.index >= s.total then
-        if verify then
-            local valid = ScanContextValid()
-            local store = valid and Store(s.which)
-            if scan ~= s then return end
-            if not valid or store ~= s.store or store.items ~= s.oldItems or store.last ~= s.oldLast then
-                return Finish("auction house scan stopped: the market changed.")
-            end
-            if s.check then
-                return Finish(string.format("auction house check: the %d auctions the game holds (%d items) read the same twice and could be saved; nothing was changed.",
-                    s.auctions, s.done))
-            end
-            local savedAt = time()
-            if scan ~= s then return end
-            s.store.items, s.store.last = s.staged, savedAt
-            cache = {}
-            local auctions, items = s.auctions, s.done
-            Finish(string.format("auction house scanned: %d auctions, %d items.", auctions, items))
-            ns.Fire("rulesChanged")
-        else
-            s.state = "sum"
-            s.worker = coroutine.create(function() Prepare(s) end)
-        end
-    end
+    s.reading, s.since = math.floor((GetTime() - s.since) * 10 + 0.5) / 10, GetTime()
+    s.readAt = time()
+    s.state = "sum"
+    s.worker = coroutine.create(function() Prepare(s) end)
+    if not s.check then ns.Print(string.format("%d auctions read: you can leave the auction house, the prices follow.", s.total)) end
 end
 
--- Never show 100 until the staged results have been verified and committed.
+-- percent of the part a scan is in, and whether it still needs the auction house; nil while it waits for the answer
 function ns.ScanProgress()
     if not scan or scan.state == "wait" then return nil end
-    if scan.state == "read" then return math.floor(45 * scan.index / scan.total) end
-    if scan.state == "sum" then return 45 + math.floor(30 * scan.done / math.max(1, scan.items)) end
-    if scan.state == "save" then return 75 end
-    return 85 + math.floor(14 * scan.index / scan.total)
+    if scan.state == "read" then return math.floor(50 * scan.index / scan.total), true end
+    if scan.state == "verify" then return 50 + math.floor(49 * scan.index / scan.total), true end
+    if scan.state == "save" then return 90, false end
+    return math.floor(30 * scan.grouped / scan.total) + math.floor(60 * scan.done / math.max(1, scan.items)), false
 end
 
 local function OnUpdate(_, elapsed)
     local s = scan
     if not s then return end
-    local previousSecond = math.floor(s.waited)
-    if s.state ~= "wait" or math.floor(s.waited + elapsed) ~= previousSecond then
+    if AtAuctionHouse(s) then
+        local previousSecond = math.floor(s.waited)
+        if s.state == "wait" then s.waited = s.waited + elapsed end
+        if s.state == "wait" and math.floor(s.waited) == previousSecond then return end
         local valid = ScanContextValid()
         if scan ~= s then return end
         if not valid then return Finish("auction house scan stopped: the market changed or closed.") end
-    end
-    if s.state == "wait" then
-        s.waited = s.waited + elapsed
-        if s.waited > TIMEOUT then
+        if s.state ~= "wait" then
+            Read()
+        elseif s.waited > TIMEOUT then
             ns.db.auctionAsked = s.askedBefore   -- no answer: that request did not count
             Finish("the auction house did not answer. A full scan works only every 15 minutes or so; try again later.")
         end
-    elseif s.state == "read" or s.state == "verify" then
-        Read(s.state == "verify")
-    elseif s.worker then
+    elseif not s.staged then
+        s.more = Budget(WORK_MS)
         local ok, err = coroutine.resume(s.worker)
         if scan ~= s then return end
         if not ok then
@@ -600,8 +652,10 @@ local function OnUpdate(_, elapsed)
             if geterrorhandler then pcall(geterrorhandler(), err) end
             return
         end
+    elseif not ns.InventoryBusy() then   -- (new prices change what is sold: never in the middle of a pack or a sort)
+        Commit(s)
     end
-    if scan == s and UpdateButton and (s.state ~= "wait" or math.floor(s.waited) ~= previousSecond) then UpdateButton() end
+    if scan == s and UpdateButton then UpdateButton() end
 end
 
 local function SafeUpdate(frame, elapsed)
@@ -632,9 +686,9 @@ local function OnEvent(_, event)
         if not ok or type(total) ~= "number" or total <= 0 or total == math.huge or total % 1 ~= 0 then
             return Finish("auction house scan stopped: the results were empty or unavailable.")
         end
-        s.state, s.index = "read", 0
+        s.state, s.index, s.since = "read", 0, GetTime()
         s.total = total
-    elseif event == "AUCTION_HOUSE_CLOSED" and scan then
+    elseif event == "AUCTION_HOUSE_CLOSED" and scan and AtAuctionHouse(scan) then
         Finish("auction house scan stopped: the auction house was closed.")
     end
 end
@@ -671,15 +725,14 @@ function ns.ScanAuctions(check)
         ns.Print("the auction house's market could not be identified.")
         return
     end
-    scan = { state = "wait", waited = 0, auctions = 0, items = 0, done = 0, rows = {},
-        byItem = {}, prices = {}, counts = {},
+    scan = { state = "wait", waited = 0, auctions = 0, items = 0, done = 0, grouped = 0, ids = {}, counts = {}, buyouts = {},
         which = which, market = market, day = Today(), check = check and true or nil }
     if check then
         local ok, total = pcall(C_AuctionHouse.GetNumReplicateItems)
         if not ok or type(total) ~= "number" or total <= 0 or total == math.huge or total % 1 ~= 0 then
             return Finish("auction house check: the game holds no auctions right now; a scan gets them.")
         end
-        scan.state, scan.index, scan.total = "read", 0, total
+        scan.state, scan.index, scan.total, scan.since = "read", 0, total, GetTime()
         driver:SetScript("OnUpdate", SafeUpdate)
         if UpdateButton then UpdateButton() end
         return
@@ -700,8 +753,6 @@ function ns.ScanAuctions(check)
     if UpdateButton then UpdateButton() end
 end
 
-function ns.IsScanningAuctions() return scan ~= nil end
-
 -- seconds until the server answers a full scan again, 0 when it would now
 function ns.ScanWait()
     local asked = ns.db and ns.db.auctionAsked
@@ -716,7 +767,7 @@ local button, window, countdown = nil, nil, 0
 local buttonText, buttonEnabled, noteText, FitWindow
 
 -- (owner, 0.1.365) room for every line in full: no cut-off choice, a plain name and a grey why
-local W, H, LEFT = 340, 340, 24
+local W, H, LEFT = 420, 340, 24
 local TEXT_W, SHARE_W = W - 2 * LEFT, 210
 ns.AUCTION_TEXT = {
     prices = "Show auction estimates on items",
@@ -734,29 +785,33 @@ local function Ago(t)
     return math.floor(s / 86400) .. " days ago"
 end
 
--- what the button says: the auction house gives no progress while it sends the auctions (the long
--- part), so that says "Waiting for data" with the seconds; reading them counts percent (quickly)
+-- what the button says (the progress is in the status line under it, ns.ScanStatus)
 function ns.ScanText()
     if not scan then
         local left = ns.ScanWait()
         return left > 0 and ("Server limit: " .. math.ceil(left / 60) .. " min") or "Scan Prices"
     end
-    return "Scanning..."   -- (the progress is in the status line under it, ns.ScanStatus)
+    return "Scanning..."
 end
 
 -- the Scan Prices button: only when Bag Buddy runs the bags (its own scan only, no other AH addon's:
 -- docs/vision.md); selling needs the prices
 function ns.ScanWanted()
-    return ns.Full()
+    return ns.AuctionOn()
 end
 
 -- (owner, 0.1.365: the window has room, so it says what matters in it, not only in tooltips)
--- the line under Scan Prices: what is going on with the scan
+-- the line under Scan Prices: what is going on with the scan, and whether you still have to stand there. (The auction
+-- house gives no progress while it sends the auctions, the long part: only the seconds)
 function ns.ScanStatus()
     if scan then
-        local pct = ns.ScanProgress()
-        local where = pct and ("Scanning: " .. pct .. "%") or ("Waiting for the auction house: " .. math.floor(scan.waited) .. " s")
-        return where .. ". Keep the auction house open until the scan ends."
+        local pct, here = ns.ScanProgress()
+        if not pct then
+            return "Waiting for the auction house: " .. math.floor(scan.waited) .. " s. Keep it open until the auctions are read."
+        elseif here then
+            return "Reading the auctions: " .. pct .. "%. Keep the auction house open until they are read."
+        end
+        return "Auctions read: you can leave. Working out the prices: " .. pct .. "%."
     end
     local last = ns.LastAuctionScan()
     local text = last and ("Last scan: " .. Ago(last) .. ".")
@@ -782,7 +837,6 @@ UpdateButton = function()
         noteText = note
         if FitWindow then FitWindow() end
     end
-    if window.now then window.now:SetText(ns.AHShareNow(GetMoney and GetMoney() or 0, ns.AHShare())) end
 end
 
 local function ScheduleCountdown()
@@ -791,18 +845,6 @@ local function ScheduleCountdown()
     local function Tick()
         if generation ~= countdown or not window or not window:IsShown() then return end
         UpdateButton()
-    -- as tall as its lines once the game has laid them out (the status line may wrap)
-    FitWindow = function()
-        C_Timer.After(0, function()
-            if not window:IsShown() then return end
-            local top, bottom = tonumber((window:GetTop())), tonumber((window.now:GetBottom()))
-            if top and bottom and top > bottom then
-                window:SetHeight(math.ceil(top - bottom) + 20)
-                window:Place()
-            end
-        end)
-    end
-    window:HookScript("OnShow", FitWindow)
         local left = ns.ScanWait()
         if left > 0 then C_Timer.After(math.min(left, 60), Tick) end
     end
@@ -818,8 +860,8 @@ local function Setup()
     end
     window = ns.UI.Companion("BagBuddyAuctionWindow", "Auction prices", W, H, ah, function(aside)
         countdown = countdown + 1
-        -- (a scan you started goes on while the window makes room for one of the game's)
-        if scan and not aside then Finish("auction house scan stopped.") end
+        -- (a scan you started goes on while the window makes room for one of the game's, and once the auctions are read)
+        if scan and not aside and AtAuctionHouse(scan) then Finish("auction house scan stopped.") end
     end)
     window.onRoom = Setup
     -- rows from the top: the scan and its state; the tooltip setting; the profit an auction must bring
@@ -840,41 +882,14 @@ local function Setup()
     local line = ns.UI.Divider(window)
     line:SetPoint("TOPLEFT", window.note, "BOTTOMLEFT", 0, -12)
     line:SetWidth(TEXT_W)
-    local prices = ns.UI.Checkbox(window)
-    prices:SetPoint("TOPLEFT", line, "BOTTOMLEFT", -4, -10)
-    local priceLabel = ns.UI.Text(window, "GameFontHighlight")
-    priceLabel:SetPoint("LEFT", prices, "RIGHT", 4, 0)
-    priceLabel:SetText(ns.AUCTION_TEXT.prices)
-    local priceNote = Note(priceLabel, 2)
-    priceNote:SetText(ns.AUCTION_TEXT.pricesNote)
-    prices:SetChecked(ns.db.showAHPrice)
-    prices:SetScript("OnClick", function(self) ns.db.showAHPrice = self:GetChecked() and true or false end)
-    local box = tonumber((prices:GetWidth())) or 26
-    priceNote:SetWidth(TEXT_W - box)
-    local shareLabel = ns.UI.Text(window, "GameFontHighlight")
-    shareLabel:SetPoint("TOPLEFT", priceNote, "BOTTOMLEFT", -box, -16)
-    shareLabel:SetText(ns.AUCTION_TEXT.share)
-    local share = ns.UI.Dropdown(window, SHARE_W, function(_, root)
-        for _, n in ipairs(ns.AH_SHARES) do
-            root:CreateRadio(n .. "% of your money", function() return ns.AHShare() == n end,
-                function() ns.SetAHShare(n); UpdateButton() end)
-        end
-    end, function() return ns.AHShare() .. "% of your money" end)
-    local below = shareLabel
-    if share then
-        share:SetPoint("TOPLEFT", shareLabel, "BOTTOMLEFT", 0, -6)
-        below = share
-    end
-    local shareNote = Note(below, 8)
-    shareNote:SetText(ns.AUCTION_TEXT.shareNote)
-    window.now = Note(shareNote, 6)
-    window.now:SetFontObject("GameFontHighlightSmall")
-    window.texts = { prices = priceLabel, pricesNote = priceNote, share = shareLabel, shareNote = shareNote }
-    window.share = share
+    -- the sale: the next item to post, its prices, and the ones after it (AuctionSell.lua)
+    window.sale = ns.BuildAuctionSale(window, line, TEXT_W)
+    window.sale.onSize = function() if FitWindow then FitWindow() end end
+    window.bottom = window.sale
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Scan Prices")
-        GameTooltip:AddLine("Reads every auction, so Bag Buddy knows what your items sell for here.", 1, 1, 1, true)
+        GameTooltip:AddLine("Reads every auction, so Bag Buddy knows what your items sell for here. You can leave once they are read.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -883,7 +898,7 @@ local function Setup()
     FitWindow = function()
         C_Timer.After(0, function()
             if not window:IsShown() then return end
-            local top, bottom = tonumber((window:GetTop())), tonumber((window.now:GetBottom()))
+            local top, bottom = tonumber((window:GetTop())), tonumber((window.sale:GetBottom()))
             if top and bottom and top > bottom then
                 window:SetHeight(math.ceil(top - bottom) + 20)
                 window:Place()
@@ -896,7 +911,12 @@ local function Setup()
     ScheduleCountdown()
 end
 
-ns.On("settings", function() if UpdateButton then UpdateButton() end end)
+ns.On("settings", function()
+    if UpdateButton then UpdateButton() end
+    -- (switched off: the window goes at once; switched on at the auction house: it comes)
+    if window and window:IsShown() and not ns.ScanWanted() then window:Hide() end
+    if ns.ScanWanted() and _G.AuctionHouseFrame and _G.AuctionHouseFrame:IsShown() and not (window and window:IsShown()) then Setup() end
+end)
 
 local setup = CreateFrame("Frame")
 setup:RegisterEvent("ADDON_LOADED")

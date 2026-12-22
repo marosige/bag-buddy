@@ -105,18 +105,28 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   attachment; those drafts must remain unchanged. Check that ambiguous short names are refused and
   a distinct explicit friend remains usable. Do not send a letter during this check.
 - Start a scan at the auction house, check waiting and progress, and close the host while it is
-  running. The scan must stop and the original auction controls must continue to work. Reopen and
+  waiting or reading. The scan must stop and the original auction controls must continue to work.
+  Scan again and leave when the chat says "N auctions read: you can leave the auction house": the
+  prices must come ("auction house scanned: N auctions, M items.") while you walk away, and the game
+  must stay smooth. Note how long the reading took (`/bab debug`, Auction scans: "read in", "worked
+  out in"); if the game stutters while it reads, say so (`READ_MS` in Auction.lua). Reopen and
   check the server-limit display and local settings: no text cut off ("0.05% of your money" whole),
   the window as tall as its lines, the grey notes wrapped inside it, and "With your money now"
   changing when you pick another share. In a separate scan, confirm that prices appear
-  only after a complete response; change market or close the window mid-scan and verify previous
+  only after a complete response; close the window while it reads and verify previous
   prices remain. Check faction and neutral-market separation, the ruleset and the next day. Verify
   the client provides count, buyout and item ID even when other listing information is missing, and
   that a second pass behaves as expected on Forever, and that the result event the game fires again for each item it
   fetches while the auctions are read (0.1.416) does not stop the scan: it must end with "auction house scanned: N
   auctions, M items." With many listings,
-  watch responsiveness during reading, pricing, verification and saving. The mock measurements are
+  watch responsiveness during reading, pricing and saving. The mock measurements are
   not client measurements.
+- Speed of packing (2026-12-20: up to 12 checked moves go out together, the next ones when all of them are
+  confirmed): pack with many items to move both ways, with full bags, and at the warband bank. Nothing may
+  stop with "a move could not be confirmed", "check your cursor" or "Internal bag error". Move or loot
+  something in the middle: the pack stops, nothing is lost. Walk away from the bank in the middle: the same.
+  Selling with full bags: each parked stack comes back with the next pack (`/bab parked`). Marks on the slots may
+  lag a quarter of a second while items move and must be right when it ends.
 - With a willing partner, put separate disposable items on Send lists for that partner and another
   person. Open trade without accepting: only the current partner's unlocked items should appear.
   Check the optional price against vendor and filtered auction values; without an auction price it
@@ -179,17 +189,14 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   and away, the tabs on the right edge run Carry, Bank, Keep, Send, Sell from the top: no Home tab, no
   Packing tab, and the bank's own page tabs hang under Sell, inside the screen. With no tab open the
   launcher shows the five kinds as ribbons level with their tabs (each with its line and "empty" or
-  "N in M") and the "Re-add default packages" button under the last one. Click a tab: its page opens;
+  "N in M"). Click a tab: its page opens;
   click it again: back to the launcher; click another tab: it switches. Carry holds two lists you did
   not make, "Supplies" and "Dungeon supplies"; their category rows show the slot count small in the
   picture's corner and "N slots" in the line (a warrior or rogue has no Drink row). Click a row: All
   of it, 1, 2, 3, 4, 6; the number follows; the red X takes the row away; the row does not drag. Pack
   Bags with Questing lit keeps 2 healing potions in the bags, with Dungeons & Raids 4 (the larger of
   the two lists, never the sum), the rest in the bank; a category that is on a Bank, Keep, Send or
-  Sell list is decided by that list. Delete "Dungeon supplies", open the launcher: "Re-add default
-  packages" lists the defaults, ticked where you have them; the unticked one makes the list again
-  with its numbers; nothing you made is deleted or changed, and a Carry list of yours called
-  "Supplies" counts as the default.
+  Sell list is decided by that list.
 - Away from a bank, click the eyed bank icon beside the backpack. The saved bank opens with the
   right-hand lists, no Pack Bags button and no way to pick up a saved item. Edit a list, close and
   reopen the view and check that the edit persists. Right-click a remembered item to put it on a
@@ -494,6 +501,29 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 - List calculations: the tree, a click opens a tab, "Reads" opens a data source in a new tab, Locate
   reveals the open tab's entry without closing other folders, "Compact folders" off shows the full
   tree, Refresh works it out again, item rows show the item's tooltip. Nothing runs while it is shut.
+
+## 6b. Selling (2026-12-21, `fix/old-logic-and-speed`)
+- At the auction house after a scan: the companion shows the next item with its tooltip written out (nothing on the mouse), the
+  usual and today's price, the vendor price, what it would be listed for and the deposit, and "Wait about N days" or "Sell now".
+  Post posts one auction per click and moves on; Skip passes it; Put on a list opens the lists menu. A new type says "Approve & post".
+  Check a stack, a gear piece (one auction, a buyout) and a commodity; the durations are the game's own words; nothing posts when
+  the item changed meanwhile.
+- Bank Buddy > Sell: the tabs Sell list / Vendor / Auction; the price rule, the time, the minimum profit, the approved items and
+  the Auction switch work and persist. With Auction off: no companion window, no scan, no auction price in tooltips, every item for
+  sale has the plain coin mark, and the vendor window still lists what a vendor buys.
+- At a vendor with nothing to sell no Bag Buddy window; with something, the window with the card and the list; close it and it stays
+  closed until you leave.
+
+## 6c. The quiet widget (2026-12-21)
+- Questing far from town with roomy bags: no bar text at all, only the bag slots. Nothing about the bank or a vendor.
+- Bags nearly full in the field: Throw away (yellow) and "Make room: throw away N useless items" (click opens Clean Up with the
+  same N); a vendor line only when full or when it is the way out.
+- A slot-asked supply (drink, food, bandages, potions) under 30 % of its slots: grey "running low"; under 20 %: yellow; the open
+  list says how many wait in the bank. Check the numbers against a real stack of 20.
+- In a capital: bank, vendor, auction and mailbox lines come back.
+
+- Vendor and auction windows: the card keeps its height with any item, the list under it does not jump; the item tooltip on a row;
+  the total by the button; vendor: Sell it / Skip it step through and tick the list.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,

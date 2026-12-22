@@ -423,7 +423,8 @@ function ns.SetupReagentBag(frame)
         "INVENTORY_SEARCH_UPDATE", "BAG_CONTAINER_UPDATE", "UNIT_INVENTORY_CHANGED" }) do
         pcall(grid.RegisterEvent, grid, event)
     end
-    grid:SetScript("OnEvent", function() Refresh() end)
+    local RefreshSoon = ns.Once(Refresh)
+    grid:SetScript("OnEvent", function() RefreshSoon() end)
     ns.On("placesChanged", Refresh)
     ns.On("settings", function() Restart() Refresh() end)
 end

@@ -324,19 +324,10 @@ end
 
 local function Loaded(f) return f ~= nil and f.name ~= nil and f.name ~= "" and f.classID ~= 99 end
 
-local function ClassOf(ctx)
-    if ctx.gearFacts then return ctx.gearClass end
-    return ctx.class
-end
-local function LevelOf(ctx)
-    if ctx.gearFacts then return ctx.gearLevel end
-    return ctx.level
-end
-
 -- does the tooltip rule your class out?
 local function NotMyClass(e, ctx)
     if not ns.CompleteClassRestriction(e.f) then return false end
-    local class = ClassOf(ctx)
+    local class = ctx.class
     if not class then return nil end
     return not ForClass(e, class)
 end
@@ -363,7 +354,7 @@ local ARMOR = {
 }
 
 local function GearFit(e, ctx)
-    local f, class, level = e.f, ClassOf(ctx), LevelOf(ctx)
+    local f, class, level = e.f, ctx.class, ctx.level
     if f.equipLoc == "INVTYPE_BODY" or f.equipLoc == "INVTYPE_TABARD" then return false end
     if not (class and level) then return nil end
     if NotMyClass(e, ctx) or (f.red and f.red.restricted) then return "other" end
@@ -390,7 +381,7 @@ end
 
 local FIRST_AID = 129
 local function RawSupplyFit(e, ctx)
-    local f, class, level = e.f, ClassOf(ctx), LevelOf(ctx)
+    local f, class, level = e.f, ctx.class, ctx.level
     if not (class and level) then return nil end
     if NotMyClass(e, ctx) or (f.red and f.red.restricted) then return "other" end
     local kind = f.kind
@@ -448,7 +439,7 @@ function RULE.recipe(e, ctx)
     if NotMyClass(e, ctx) or (f.red and f.red.restricted) then return "other" end
     local skill = Skill(e, ctx)
     if skill == "missing" then return "other" end
-    if skill == "low" or (f.red and (f.red.level or f.red.other)) or (f.reqLevel or 0) > (LevelOf(ctx) or 0) then return "later" end
+    if skill == "low" or (f.red and (f.red.level or f.red.other)) or (f.reqLevel or 0) > (ctx.level or 0) then return "later" end
     return "can"
 end
 
@@ -465,7 +456,7 @@ function RULE.craft(e, ctx)
 end
 
 function RULE.class(e, ctx)
-    local class = ClassOf(ctx)
+    local class = ctx.class
     if not class then return nil end
     if ns.CompleteClassRestriction(e.f) or ns.CLASS_ITEMS[e.itemID] then return ForClass(e, class) and "mine" or "other" end
     return false
@@ -476,7 +467,7 @@ function RULE.bag(e, ctx)
     local against
     -- (owner, 2026-12-20: a big quiver is nothing for a druid) quivers and ammo pouches are a hunter's
     if f.classID == 11 then
-        local class = ClassOf(ctx)
+        local class = ctx.class
         if not class then return nil end
         return class ~= "HUNTER" and "other" or false
     end
@@ -563,7 +554,7 @@ function ns.FitContext(owner)
         local line = ns.ProfessionLine(name)
         if line then profs[line], byName[name] = { name = name, rank = rank }, line end
     end
-    return { class = c.class, level = c.level, gearFacts = true, gearClass = c.class, gearLevel = c.level, profs = profs,
+    return { class = c.class, level = c.level, profs = profs,
         profByName = byName, mode = ns.LoadoutMode(), gearTags = ns.db.gearRoles and ns.db.gearRoles[owner],
         mats = ns.db.profMats and ns.db.profMats[owner], other = true }
 end

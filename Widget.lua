@@ -15,7 +15,7 @@ What it says (pure ns.WidgetTasks, from the state of your bags, the remembered b
 local ADDON, ns = ...
 
 local LOW = 4                     -- free slots at or under this: the bags are nearly full
-local MANY_TO_SELL = 10           -- this many vendor slots: worth a trip even with room
+local MANY_TO_BANK = 8            -- this many things for the bank, bags nearly full: worth saying
 local SCAN_OLD = 3 * 24 * 3600    -- an auction scan older than this is stale
 
 -- the quest log's colours, by how urgent
@@ -167,6 +167,7 @@ end
 -- fits in the room beside its amount, else the line without its price note (task.plain). A line with
 -- nothing shorter is as it is, and the game cuts it. measure(text) is the width the text takes
 function ns.WidgetListText(task, room, measure)
+    if task.listText and measure(task.listText) <= room then return task.listText end
     if task.plain and measure(task.text) > room then return task.plain end
     return task.text
 end
@@ -200,41 +201,52 @@ function ns.WidgetTasks(s)
     end
     local items = function(n) return Plural(n, "slot holds", "slots hold") end
     if s.free <= LOW then
-        -- one way out: the first you can take here, else sell, the auction house, the bank, throw away
+        -- (owner, 2026-12-21: "in a quest area: throw the useless away, or visit a vendor soon") the ways out, what can be done
+        -- here first. The bank only when much waits for it, or nothing else is left
         local ways = {}
-        if vendor > 0 and s.at ~= "vendor" then
-            table.insert(ways, { key = "sell", place = "vendor",
-                text = full and "Bags full: go and sell" or "Go and sell: few free slots",
-                short = full and "Bags full: sell" or "Sell: bags nearly full",
-                tip = items(vendor) .. " things for a vendor. Any vendor will do." })
-        end
-        if ah > 0 and s.at ~= "auction" then
-            table.insert(ways, { key = "auction", place = "auction",
-                text = full and "Bags full: sell at the auction house" or "Sell at the auction house: few free slots",
-                short = full and "Bags full: auction" or "Auction: bags nearly full",
-                tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
-        end
-        if s.bank > 0 and s.at ~= "bank" then
-            table.insert(ways, { key = "bank", place = "bank",
-                text = full and "Bags full: go to a bank" or "Go to a bank and pack: few free slots",
-                short = full and "Bags full: bank" or "Bank: bags nearly full",
-                tip = items(s.bank) .. " things for the bank. A click on your loadout in Bank Buddy puts them away." })
-        end
         if s.discard > 0 then
             table.insert(ways, { key = "discard", open = "cleanup",
                 text = "Throw away " .. Plural(s.discard, "finished quest item", "finished quest items"),
                 short = "Review quest items: " .. s.discard,
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
-        local pick
-        for _, w in ipairs(ways) do
-            if w.place and here[w.place] then pick = w break end
+        if (s.room or 0) > 0 then
+            table.insert(ways, { key = "room", open = "cleanup",
+                text = "Make room: throw away " .. Plural(s.room, "useless item", "useless items"),
+                short = "Make room: " .. s.room,
+                tip = "Bag Buddy counted " .. s.room .. " things you can do without, the cheapest first. Click to review them in Clean Up: nothing is deleted until you say so." })
         end
-        pick = pick or ways[1] or { key = "room",
-            text = full and "Bags full: make room" or "Make room: few free slots",
-            tip = "Nothing is clearly spare. Clean Up shows what it would let go." }
-        pick.colour = full and "red" or "orange"
-        Add(pick)
+        if vendor > 0 and s.at ~= "vendor" then
+            table.insert(ways, { key = "sell", place = "vendor",
+                text = full and "Bags full: go and sell" or "Visit a vendor soon: few free slots",
+                short = full and "Bags full: sell" or "Vendor: bags nearly full",
+                tip = items(vendor) .. " things for a vendor. Any vendor will do." })
+        end
+        if ah > 0 and s.at ~= "auction" and here.auction then
+            table.insert(ways, { key = "auction", place = "auction",
+                text = full and "Bags full: sell at the auction house" or "Sell at the auction house: few free slots",
+                short = full and "Bags full: auction" or "Auction: bags nearly full",
+                tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
+        end
+        if s.bank > 0 and s.at ~= "bank" and (full or s.bank >= MANY_TO_BANK or #ways == 0) then
+            table.insert(ways, { key = "bank", place = "bank",
+                text = full and "Bags full: go to a bank" or "Go to a bank and pack: few free slots",
+                short = full and "Bags full: bank" or "Bank: bags nearly full",
+                tip = items(s.bank) .. " things for the bank. A click on your loadout in Bank Buddy puts them away." })
+        end
+        -- what can be done here first, then the rest, two lines at most
+        table.sort(ways, function(a, b)
+            local ah_, bh = (a.place and here[a.place]) and 0 or 1, (b.place and here[b.place]) and 0 or 1
+            return ah_ < bh
+        end)
+        if #ways == 0 then
+            ways[1] = { key = "room", text = full and "Bags full: make room" or "Make room: few free slots",
+                tip = "Nothing is clearly spare. Clean Up shows what it would let go.", open = "cleanup" }
+        end
+        for i = 1, math.min(#ways, 2) do
+            ways[i].colour = (ways[i].key == "discard") and "yellow" or (full and "red" or "orange")
+            Add(ways[i])
+        end
     else
         if s.discard > 0 then
             Add({ key = "discard", colour = "yellow", open = "cleanup",
@@ -254,7 +266,7 @@ function ns.WidgetTasks(s)
         local waiting = bankAH + (wantVendor and bankVendor or 0)
         local sellRun
         local atRunPlace = (s.at == "auction" and not wantVendor) or (s.at == "vendor" and not wantAH)
-        if waiting > 0 and not atRunPlace and (here.auction or here.bank or waiting >= MANY_TO_SELL) then
+        if waiting > 0 and not atRunPlace and (here.auction or here.bank) then
             local carried = (wantVendor and vendor or 0) + ah
             local all = waiting + carried
             local atBank = here.bank or s.at == "bank"
@@ -303,9 +315,9 @@ function ns.WidgetTasks(s)
                 tip = items(s.bank) .. " things for the bank. A click on your loadout in Bank Buddy puts them away and takes out what you carry." })
         end
         -- (a run that includes the vendor has taken the carried vendor items into its steps)
-        if vendor > 0 and s.at ~= "vendor" and not (hasRun and wantVendor) and (here.vendor or vendor >= MANY_TO_SELL) then
+        if vendor > 0 and s.at ~= "vendor" and not (hasRun and wantVendor) and here.vendor then
             Add({ key = "sell", colour = "green", place = "vendor",
-                text = here.vendor and "Sell at a vendor: " .. Plural(vendor, "item", "items") or "Sell at the next vendor",
+                text = "Sell at a vendor: " .. Plural(vendor, "item", "items"),
                 short = "Sell: " .. Plural(vendor, "item", "items"), money = s.sellMoney,
                 tip = items(vendor) .. " things for a vendor." })
         end
@@ -331,13 +343,13 @@ function ns.WidgetTasks(s)
         -- (owner, 0.1.348) what you carry goes at any mailbox; what is in the bank first comes out
         for _, p in ipairs(s.send or {}) do
             local carried, banked = p.carried or p.count, (p.count or 0) - (p.carried or p.count)
-            if carried > 0 then
+            if carried > 0 and here.mail then
                 Add({ key = "send:" .. p.name, colour = "green", place = "mail",
                     text = "At a mailbox: " .. Plural(carried, "item", "items") .. " for " .. p.name,
                     short = "Send: " .. Plural(carried, "item", "items"),
                     tip = "At a mailbox, use Fill letter, then review and send it yourself."
                         .. (banked > 0 and ("\n" .. Plural(banked, "more waits", "more wait") .. " in the bank: pack for Sending to send them together.") or "") })
-            else
+            elseif carried == 0 and here.bank then
                 Add({ key = "send:" .. p.name, colour = "green", place = "bank",
                     text = "Bank, then mailbox: " .. Plural(banked, "item", "items") .. " for " .. p.name,
                     short = "Bank, then send: " .. banked,
@@ -372,6 +384,17 @@ function ns.WidgetTasks(s)
             short = "Bank, then library: " .. lib.bank,
             tip = "1. At the bank: \"Take them out\" when Bag Buddy asks, then pack your bags.\n2. Hand them in to "
                 .. lib.name .. " here in " .. lib.city .. "." })
+    end
+    -- (owner, 2026-12-21) what you carry runs short: grey as it begins to, yellow when it is nearly gone. The bank's share only in the
+    -- open list
+    for _, r in ipairs(s.supplies or {}) do
+        local left = r.level == "out" and ("out of " .. r.label:lower()) or (r.label .. ": " .. r.have .. " left")
+        local bank = r.banked > 0 and (", " .. r.banked .. " in the bank") or ""
+        Add({ key = "supply:" .. r.key, colour = r.level == "low" and "grey" or "orange",
+            text = r.level == "out" and ("Out of " .. r.label:lower()) or (r.label .. " running low: " .. r.have .. " left"),
+            short = r.level == "out" and ("Out: " .. r.label:lower()) or (r.label .. ": " .. r.have),
+            listText = (r.level == "out" and ("Out of " .. r.label:lower()) or (r.label .. " running low: " .. r.have .. " left")) .. bank,
+            tip = "Your Carry lists ask for more " .. r.label:lower() .. " than you have. Buy some" .. (r.banked > 0 and ", or take the " .. r.banked .. " from the bank." or ".") })
     end
     -- (owner, 0.1.332; docs/vision.md "The player's UI is theirs") Bag Buddy's own requests: a game
     -- setting in its way, or in farewell one to put back
@@ -627,11 +650,11 @@ end
 
 local function State()
     local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bankSell = 0, bank = 0, sendCarried = 0,
-        sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, bankSellMoney = 0, discard = 0, send = {}, at = at,
+        sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, bankSellMoney = 0, discard = 0, room = 0, send = {}, at = at,
         scanWanted = ns.ScanWanted and ns.ScanWanted(), here = Here(), packedFor = ns.PackedFor and ns.PackedFor(),
         asks = ns.GameAsks(), library = ns.LibraryHere and ns.LibraryHere() }
-    s.autoSell = ns.Full() and ns.db.autoSell and true or false
-    s.scanBusy = (ns.IsScanningAuctions and ns.IsScanningAuctions()) or (ns.ScanWait and ns.ScanWait() > 0) or false
+    s.autoSell = ns.AutoSell()
+    s.scanBusy = ns.ScanRunning() or (ns.ScanWait and ns.ScanWait() > 0) or false
     local last = ns.LastAuctionScan and ns.LastAuctionScan()
     s.scanAge = last and math.max(0, time() - last) or nil
     local carried = ns.CarriedBags()
@@ -665,6 +688,20 @@ local function State()
                 if e.place == "send" then s.sendCarried = s.sendCarried + 1 end
             end
         end
+    end
+    -- (owner, 2026-12-21) what you carry runs short: the supplies your Carry lists ask for in slots. One you never carried is no
+    -- news when it is out
+    local short, have, every = ns.SupplyStatus(ns.Pockets(ns.CharKey()), ns.LoadoutMode(), entries, mine)
+    local seen = Mine("supplySeen")
+    for key, n in pairs(have or {}) do if n > 0 then seen[key] = true end end
+    s.supplies, s.allSupplies = {}, every or {}
+    for _, r in ipairs(short or {}) do
+        if r.level ~= "out" or seen[r.key] then table.insert(s.supplies, r) end
+    end
+    -- how many the Clean Up window would let go of to make room (the same count it shows): what it frees
+    if s.free <= LOW and ns.FindRoom then
+        local ok, room = pcall(ns.FindRoom)
+        s.room = math.min(ok and #room or 0, ns.RoomWanted(ns.db.wantFree or 10, s.free, s.discard))
     end
     if (s.sellAH + s.bankAH) > 0 and ns.AuctionMood then s.ahMood, s.ahSource = ns.AuctionMood(ahItems) end
     for _, p in ipairs(ns.MailPlan(entries, ns.db.chars or {})) do
@@ -1382,10 +1419,14 @@ function ns.RefreshWidget()
     RefreshBar()
     widget:SetShown(on and not editing)
     if not on then return end
-    local tasks = ns.WidgetTasks(State())
-    if #tasks == 0 then tasks = { ALL_SET } end
+    local state = State()
+    local tasks = ns.WidgetTasks(state)
+    -- (owner, 2026-12-21: "no text unless it is about me right now") nothing to say: no bar, the bag slots show
+    -- the bar stays (the mouse on it still opens the list, which then says all is well) but writes nothing on itself
+    local quiet = #tasks == 0
+    local all = quiet and { ALL_SET } or tasks
     -- (owner, 0.1.312) the bar keeps its height: the two most urgent; the mouse on it shows them all
-    local shown = math.min(#tasks, SHOWN)
+    local shown = quiet and 0 or math.min(#tasks, SHOWN)
     Anchor(shown * LINE_H + 12)
     Tiles()
     local top = math.floor(((tonumber((widget:GetHeight())) or 0) - shown * LINE_H) / 2)
@@ -1422,7 +1463,7 @@ function ns.RefreshWidget()
         b:Show()
     end
     for i = shown + 1, #lines do lines[i]:Hide() end
-    widget.tasks = tasks
+    widget.tasks = all
     if treeOpen then GrowTree() elseif widget.OpenPinned then widget.OpenPinned() end
 end
 

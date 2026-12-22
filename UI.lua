@@ -90,7 +90,8 @@ function UI.Tooltip(frame, lines, anchor)
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, anchor or "ANCHOR_RIGHT")
         if type(lines) == "function" then
-            lines(GameTooltip, self)
+            -- (a function that answers false has nothing to say here)
+            if lines(GameTooltip, self) == false then GameTooltip:Hide() return end
         else
             GameTooltip:SetText(lines[1])
             for i = 2, #lines do GameTooltip:AddLine(lines[i], 1, 1, 1, true) end
@@ -925,19 +926,22 @@ end
 
 function UI.KeyringSlot(parent, light, bag)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(37, 37)
+    -- (owner, 2026-12-21: the game's own key ring, as its bag bar draws it, wiki forever branch Camelot/MainMenuBarBagButtons:
+    -- a 33 x 45 slot, the picture ui-hud-actionbar-keyring on the small slot and the small icon frame; so 27 wide at our 37 high)
+    b:SetSize(27, 37)
     b.hover = false
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
-    if not ns.SetAtlas(b.bg, "bank-frame-bag-slot-bg") then
-        b.bg:SetTexture("Interface\\Paperdoll\\UI-PaperDoll-Slot-Bag")
+    if not ns.SetAtlas(b.bg, "UI-HUD-ActionBar-IconFrame-Slot-Small") then
+        b.bg:SetColorTexture(0.05, 0.05, 0.05, 0.8)
     end
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    b.icon:SetTexture("Interface\\Icons\\INV_Misc_Key_14")
+    b.icon:SetPoint("TOPLEFT", 2, -2)
+    b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.icon:SetTexture("Interface\\Icons\\ui-hud-actionbar-keyring")
     b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.frame:SetAllPoints()
-    ns.SetAtlas(b.frame, "bank-frame-bag-slotframe")
+    if not ns.SetAtlas(b.frame, "UI-HUD-ActionBar-IconFrame-Small") then b.frame:Hide() end
     b.lit = b:CreateTexture(nil, "OVERLAY")
     b.lit:SetAllPoints()
     b.lit:SetTexture("Interface\\Buttons\\CheckButtonHilight")

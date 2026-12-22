@@ -285,7 +285,7 @@ local function RefreshButton(button)
         button.bagBuddyHooked = true
         hooksecurefunc(button, "Refresh", function(self) ns.RefreshOneButton(self) end)
     end
-    local e = ns.Full() and (ns.db.showCoin or ns.pocketKind) and ns.PlaceOf(bag, slot)
+    local e = ns.Full() and (ns.db.showCoin or ns.pocketKind) and ns.ShownPlace(bag, slot)
     ns.ShowMarks(button, ns.db.showCoin and e or nil, button.GetBankTabID ~= nil)
     if ns.Full() then ns.ShowPocketBorder(button, e or nil) end
     -- (owner, 0.1.336) a bag that holds items dropped on an empty slot: Bag Buddy takes it off
@@ -371,6 +371,8 @@ ns.On("loaded", function()
     WatchBank()
     ns.On("settings", ns.RefreshMarks)
     ns.On("placesChanged", ns.RefreshMarks)
+    -- (a pack or a sort has ended: what its last moves left to redraw)
+    ns.On("inventoryAction", function() if not ns.InventoryBusy() then ns.RefreshMarks() end end)
     -- the bank window may be made later than we load
     local events = CreateFrame("Frame")
     events:RegisterEvent("BANKFRAME_OPENED")

@@ -67,9 +67,9 @@ need in front, carry the best of each supply and no more, bank what you grow int
 
 | List | Holds | Why |
 |---|---|---|
-| Carry: Always with me (every loadout) | Hearthstone, sleeping bag, class reagents of your class, ammunition (hunter), gathering tools of your professions | Never worth leaving behind. A mining pick without Mining is no use, so only your own tools |
+| Carry: Always with me (every loadout) | Hearthstone, sleeping bag, class reagents of your class (1 stack of each), ammunition (hunter), gathering tools of your professions | Never worth leaving behind. A mining pick without Mining is no use, so only your own tools |
 | Carry: Supplies (Questing, Dungeons) | Food 1 stack, drink 1 (mana users), bandages 2, healing potions 2, healthstones, mana or rage / energy potions 2; all "my level" | One stack lasts a trip; small ones are sold, big ones wait |
-| Carry: Dungeon supplies (Dungeons) | Healing 4, mana / rage 4, drink 2, 1 stack of each elixir and of each stone or oil; "my level" | More of it where you use it up; elixirs are wasted on questing |
+| Carry: Dungeon supplies (Dungeons) | Healing 4, mana / rage 4, drink 2, 1 stack of each elixir and of each stone or oil, 2 stacks of each class reagent; "my level" | More of it where you use it up; elixirs are wasted on questing |
 | Carry: Quest items (every loadout) | Active ones | Only what the quests in your log use |
 | Carry: Camping (every loadout) | Campfires and camp things | The fire and what stands around it |
 | Carry: Crafting (Crafting) | Crafting tools and materials of your professions | In the bank while you do not craft |

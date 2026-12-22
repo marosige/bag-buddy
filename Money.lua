@@ -56,21 +56,6 @@ function ns.WorthParts()
     return cache.parts
 end
 
--- every way to sell (owner, 0.1.245: Bank Buddy's bottom bar has the room): the money you would
--- have after selling everything, after only the bags, only the bank, only at a vendor, only at auction
-function ns.SellOptions()
-    local money = GetMoney and GetMoney() or 0
-    local p = ns.WorthParts()
-    local bv, ba, kv, ka = p.bags.vendor, p.bags.ah, p.bank.vendor, p.bank.ah
-    return {
-        { key = "all", label = "After selling", money = money + bv + ba + kv + ka, all = true },
-        { key = "bags", label = "Only the bags", money = money + bv + ba },
-        { key = "bank", label = "Only the bank", money = money + kv + ka },
-        { key = "vendor", label = "Only at a vendor", money = money + bv + kv },
-        { key = "ah", label = "Only at auction", money = money + ba + ka },
-    }
-end
-
 -- your money and sales as they are now, saved for your other characters to see
 local function Save()
     if not (ns.db and ns.Full()) then return end

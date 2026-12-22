@@ -56,7 +56,7 @@ bench_pack = lua.eval("""function()
     local start = os.clock()
     for _ = 1, 20 do
         local pairs = ns.PlanSwaps("pack", entries, "raid")
-        local stash = ns.PlanPack("stash", entries, {bags=100, bank=100, keepFree=10}, "raid")
+        local stash = ns.PlanPack("deposit", entries, {bags=100, bank=100, keepFree=10}, "raid")
         local take = ns.PlanPack("take", entries, {bags=100, bank=100, keepFree=10}, "raid")
         assert(#pairs > 0 and #stash > 0 and #take > 0)
     end

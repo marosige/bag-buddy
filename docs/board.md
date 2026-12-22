@@ -26,7 +26,19 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Dumb MVP: the lists are the rules** (owner, 2026-12-19; branch `feat/bag-groups`, from `main`). "A dumb MVP, and
+**Where the selling topic stands (owner went away, 2026-12-21; branch `fix/old-logic-and-speed`):** built and committed, nothing
+tried in the game: the auction companion's sale section, the Auction switch, the Sell page tabs (Sell list / Vendor / Auction),
+the vendor window with the card, "Review one by one", row tooltips and the total beside the button; the quiet widget (empty bar
+opens its list; supplies grey under 40 %, orange at 20 %); the free count on the bag's icon. Next: the owner tries them and
+says what is wrong. While the owner is away, the quest-series category (backlog 6c) is built on its own branch and waits for
+review (`docs/before-release.md` 7).
+
+**Before the beta: no old logic, speed** (owner, 2026-12-20; branch `fix/old-logic-and-speed`, from `main`). The lists and
+filters are approved ("everything is good"). Everything the old rules left behind is out, also from the debug export. The
+auction scan reads fast and works the prices out afterwards; a pack sends up to 12 checked moves at once; the bags'
+decisions are made once a frame instead of after every event. Not verified in game (`docs/before-release.md`, section 2).
+
+**Dumb MVP: the lists are the rules** (owner, 2026-12-19; on `main`). "A dumb MVP, and
 build the filter logic from there": nothing built in that the player cannot see on a list.
 - **Carry** lists (several, in an order; Questing / Dungeons & Raids / Crafting lit): the order of the lists and of what
   is on them is the order of the bags.
@@ -64,7 +76,7 @@ category, overridden by filters). Make the filters the single source of truth.
   behaves as without Bag Buddy: icons and the bank are there, nothing is moved or fixed automatically.
 - **The order of the filters is the sort order**, changed in the filter view (e.g. Hearthstone always at the
   top: put it in the top filter). Items can be moved inside a filter too (health potions, then mana
-  potions), and filters among themselves. The separate category order (`db.groupOrder`) folds into this.
+  potions), and filters among themselves.
 - **Item facts first.** What the addon knows of an item must be reworked: stop guessing, use only what the
   game gives. Think through every kind of item, its categories and how they are filtered, including
   level and gear relative to the player: a chest vs a leather chest; low-gear, low-level, high-level and
@@ -123,9 +135,25 @@ Go through each little helper window with the owner: auction house, vendor, trad
   only; open: a character with no bag, old choices).
 - **Own icons' look:** darker, like the game's, keep the eyes.
 
-### 7. Auction scan
-- **A scan stands long at single percents between 50% and 80%** (over 2 minutes; reading or pricing stage
-  not looked into).
+### 6c. Quest series as a category (owner, 2026-12-21)
+- A famous quest series with many items gets one category above "Quest items", with the finished book's icon: first
+  "Green Hills of Stranglethorn" (the pages, and the bound pages in every combination: all of them, ids from Wowhead
+  dataEnv=16 and the client's item tables, nothing guessed). The owner collects them in the bank: the category is a filter for
+  the Bank list. Other series like it: look them up and make the same.
+- Not started.
+
+### 7. Auction scan and selling (owner, 2026-12-21; branch `fix/old-logic-and-speed`)
+- **Built, not verified in game:** the auction companion has a sale section: the next item with its tooltip written out, the
+  usual and today's auction price, the vendor price, what it would be listed for (smart price, usual, +5%, +10%), the deposit,
+  and how long to wait; Post (one click, one auction: the game asks it), Skip, Put on a list. The Auction switch in Settings.
+  The vendor window stays away when there is nothing to sell.
+- **Also built:** the Sell page's tabs (Sell list / Vendor / Auction), the last two with a gear: the auto-sell and approved
+  items of the vendor; the Auction switch, price rule, time, minimum profit, tooltip prices and approved items. The vendor window
+  has the same card (click a row) over its list.
+- **Open:** the deposit, `PostItem` / `PostCommodity` and the durations are the game's calls, unseen on Forever; the card's height
+  with a long tooltip; whether one Post click per auction is smooth enough (bulk selling, if the game has it, is not used).
+- **A scan stood long at single percents between 50% and 80%** (over 2 minutes): that was the pricing, at the auction
+  house. On `fix/old-logic-and-speed` it runs after the reading, away from it; closed once the owner has seen it.
 
 ### 8. Safety and tooling
 - **Safety review of the in-game actions:** loot swap, trade, vendor, bag swap.
@@ -142,3 +170,5 @@ Go through each little helper window with the owner: auction house, vendor, trad
 - The owner's approval in the game: remove the entry here (and its notes in `docs/before-release.md`).
   Closed topics are not kept.
 - Update the active topic when it changes hands (end of session included).
+
+- **Widget quiet (owner, 2026-12-21):** built, see before-release 6c; the thresholds (30 % / 20 %) and the 8 items for the bank are guesses to tune after trying.

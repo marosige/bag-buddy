@@ -3,7 +3,7 @@ Which skill levels a crafting material is needed for, in WoW Forever (owner, 202
 
 Source: Wowhead's Forever database (https://www.wowhead.com/forever/, game data environment 16), the recipe lists of
 Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Cooking, First Aid and Mining, read on
-2026-12-20 (ns.MATERIAL_SKILLS_DATE). Every recipe there that names the material as a reagent counts, whoever teaches it
+2026-12-20. Every recipe there that names the material as a reagent counts, whoever teaches it
 (a trainer, a recipe item, a drop). Recipes the Forever database does not carry (the Classic list has them, Forever does not:
 the healing potions that are not made in Forever) were left out.
 
@@ -18,7 +18,6 @@ A patch can change it: docs/wowhead-check.md says how to read it again.
 
 local ADDON, ns = ...
 
-ns.MATERIAL_SKILLS_DATE = "2026-12-20"
 
 ns.MATERIAL_SKILLS = {
 [118]={[197]={35,55}},

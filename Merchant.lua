@@ -6,6 +6,9 @@ local shown = {}
 local selection, blocked = {}, {}
 local ROW_H = 32
 local visit, visitOpen = 0, false
+local focus   -- the guid of the stack whose card is shown
+local CARD_W = 340
+local dismissed, hiding = false, false   -- you closed it yourself this visit; we hide it ourselves
 
 local function PlayerGUID()
     if not UnitGUID then return nil end
@@ -68,7 +71,27 @@ function ns.VendorMatches(e)
     return true
 end
 
+-- the settings page of the vendor
+function ns.VendorApprovalKey() return PlayerGUID() end
+function ns.VendorApprovedCount()
+    local n = 0
+    for _ in pairs(Approvals() or {}) do n = n + 1 end
+    return n
+end
+
+-- (owner, 2026-12-21) Enchanted Bag sells grey items by itself at a vendor, no approval needed for those; the rest of the
+-- checks of a sale stay as they are
+function ns.AutoSell()
+    return ns.Full() and (ns.db.autoSell or ns.Enchanted()) and true or false
+end
+
+local function IsJunk(itemID)
+    local _, _, quality = C_Item.GetItemInfo(itemID)
+    return quality == 0
+end
+
 function ns.VendorApproved(itemID)
+    if ns.Enchanted() and IsJunk(itemID) then return true end
     local approvals = Approvals()
     return approvals and approvals[itemID] == true or false
 end
@@ -81,7 +104,7 @@ function ns.VendorCanSell(e)
     if not NotKept(e.itemID, e.link, e.bag, e.slot) then return false end
     if not ns.CheckedQuestInUse or ns.CheckedQuestInUse(e.bag, e.slot, e.itemID, e.name) ~= false then return false end
     if selection[e.guid] == false then return false end
-    if e.auto and not (ns.Full() and ns.db.autoSell and ns.AutoVendorVisible(e.visit)) then return false end
+    if e.auto and not (ns.AutoSell() and ns.AutoVendorVisible(e.visit)) then return false end
     return true
 end
 
@@ -128,7 +151,7 @@ end
 -- protects it, no quest using it. Read only; a sale needs the vendor window open and no combat too
 function ns.VendorPlan()
     local plan = { merchantOpen = ns.MerchantOpen() and true or false, inCombat = InCombatLockdown() and true or false,
-        autoSell = ns.Full() and ns.db.autoSell and true or false, items = {} }
+        autoSell = ns.AutoSell(), items = {} }
     for _, c in ipairs(SaleCandidates()) do
         local e = c.entry
         local row = { bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count, link = e.link,
@@ -185,6 +208,13 @@ local function Row()
             Render(shown)
         end
     end)
+    -- (owner, 2026-12-21) a click on a row shows it in the card
+    row:SetScript("OnClick", function(self)
+        if self.entry then
+            focus = self.entry.guid
+            Render(shown)
+        end
+    end)
     ns.UI.Tooltip(row, function(tip, self)
         if self.link then tip:SetHyperlink(self.link) end
     end)
@@ -216,11 +246,43 @@ Render = function(list)
         table.insert(frames, row)
     end
     window.rows:HideFrom(#list + 1)
+    -- the card of the one you look at: the first, until you click another
+    local current = list[1]
+    for _, e in ipairs(list) do if e.guid == focus then current = e end end
+    local height = 0
+    if window.card then
+        for _, row in ipairs(frames) do
+            if type(row.selected) == "table" then row.selected:SetShown(row.entry == current) end
+        end
+        if current then
+            local ah = ns.AuctionOn() and ns.AHPrice(current.itemID)
+            -- (owner, 2026-12-21: "two values you cannot compare") both prices the same way: each and all of it
+            local function Both(each)
+                if current.count > 1 then
+                    return ns.Money(each) .. " each, " .. ns.Money(each * current.count) .. " all"
+                end
+                return ns.Money(each)
+            end
+            local rows = { { "Vendor pays", Both(math.floor(current.value / math.max(current.count, 1))) } }
+            if ah then table.insert(rows, { "Auction, usual", Both(ah) }) end
+            table.insert(rows, { "Approved", ns.VendorApproved(current.itemID) and "yes, sold without asking" or "new: your click approves it" })
+            height = window.card:Set(current, rows, nil)
+        else
+            height = window.card:Set(nil, nil, nil, "Nothing to sell.")
+        end
+        window.card:SetShown(#list > 0)
+        for _, w in ipairs({ window.review, window.sellOne, window.skipOne, window.keepOne }) do w:SetShown(#list > 0) end
+        window.current = current
+        local top = 25 + height + 6 + 24 + 6 + 14 + 6
+        window.scroll:ClearAllPoints()
+        window.scroll:SetPoint("TOPLEFT", window.body, "TOPLEFT", 8, -top)
+        window.scroll:SetPoint("BOTTOMRIGHT", window.body, "BOTTOMRIGHT", -22, 6)
+    end
     ns.UI.Stack(window.content, frames)
     window.empty:SetText("Nothing to sell.")
     window.empty:SetShown(#list == 0)
-    window.totalText = selected .. " items, " .. ns.Money(worth)
-    window.total:SetText(window.totalText)
+    window.totalText = selected .. " items: " .. ns.Money(worth)
+    window.status:SetText(window.totalText)
     window.warning:SetShown(selected > 12)
     window.sell:SetText(new > 0 and "Approve & sell" or "Sell shown")
     window.sell:SetEnabled(selected > 0 and not ns.IsDeleting())
@@ -247,28 +309,66 @@ function ns.SellShown()
 end
 
 local function Create()
-    local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 460, host, function()
+    local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 700, host, function()
         if ns.StopSelling then ns.StopSelling() end
     end)
     window = f
     ns.UI.Page(f)
     f.rows = ns.UI.Pool(Row)
-    f.total = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
-    f.total:SetPoint("LEFT", 6, 0)
-    f.total:SetJustifyH("LEFT")
-    f.total:SetWordWrap(false)
-    f.warning = ns.UI.Text(f.body, "GameFontHighlightSmall")
-    f.warning:SetPoint("TOPLEFT", 8, -5)
+    -- the card of the item being looked at, at a fixed height, with the review buttons under it; the list follows
+    local CARD_H = 250
+    f.review = ns.UI.Text(f.body, "GameFontNormal")
+    f.review:SetPoint("TOPLEFT", 8, -6)
+    f.review:SetText("Review one by one")
+    f.card = ns.SellCard(f.body, f.listWidth, CARD_H)
+    f.card:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
+    f.sellOne = ns.UI.Button(f.body, "Sell it", 100, 24)
+    f.skipOne = ns.UI.Button(f.body, "Skip it", 100, 24)
+    f.keepOne = ns.UI.Button(f.body, "Put on a list", 106, 24)
+    f.sellOne:SetPoint("TOPLEFT", f.card, "BOTTOMLEFT", 0, -6)
+    f.skipOne:SetPoint("LEFT", f.sellOne, "RIGHT", 4, 0)
+    f.keepOne:SetPoint("LEFT", f.skipOne, "RIGHT", 4, 0)
+    f.warning = ns.UI.Text(f.body, "GameFontDisableSmall")
+    f.warning:SetPoint("TOPLEFT", f.sellOne, "BOTTOMLEFT", 2, -4)
     f.warning:SetText("Only the last 12 sales can be bought back.")
+    -- (a choice is made on the ticks of the list: Sell it ticks the item and shows the next, Skip it unticks it)
+    local function Next()
+        local at
+        for i, e in ipairs(shown) do if e == window.current then at = i end end
+        local nextOne = at and shown[at + 1]
+        if nextOne then focus = nextOne.guid end
+    end
+    f.sellOne:SetScript("OnClick", function()
+        local e = window.current
+        if not e then return end
+        selection[e.guid] = true
+        blocked[e.itemID] = nil
+        Next()
+        Render(shown)
+    end)
+    f.skipOne:SetScript("OnClick", function()
+        local e = window.current
+        if not e then return end
+        selection[e.guid] = false
+        Next()
+        Render(shown)
+    end)
+    f.keepOne:SetScript("OnClick", function(self)
+        local e = window.current
+        if e and ns.PocketMenu then ns.PocketMenu(self, e.itemID, ns.CharKey(), function() return true end, e.link) end
+    end)
     f.scroll:ClearAllPoints()
     f.scroll:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
     f.scroll:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -22, 6)
-    f.auto = ns.UI.Checkbox(f.footer)
+    f.auto = ns.UI.Checkbox(f.toolbar)
     f.auto:SetPoint("LEFT", 0, 0)
+    f.autoText = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
+    f.autoText:SetPoint("LEFT", f.auto, "RIGHT", 0, 0)
+    f.autoText:SetText("Auto-sell approved")
     f.auto:SetScript("OnClick", function(self) ns.db.autoSell = self:GetChecked() and true or false end)
     ns.UI.Tooltip(f.auto, { "Sell approved items on vendor open", "Only items currently marked for a vendor are sold." })
-    f.status:SetPoint("LEFT", f.auto, "RIGHT", 0, 0)
-    f.status:SetText("Auto-sell approved")
+    f.status:SetPoint("LEFT", 6, 0)
+    f.status:SetJustifyH("LEFT")
     f.sell = ns.UI.Button(f.footer, "Approve & sell", 120, 22)
     f.sell:SetPoint("RIGHT", 0, 0)
     f.status:SetPoint("RIGHT", f.sell, "LEFT", -5, 0)
@@ -278,11 +378,6 @@ local function Create()
     f.sell:SetScript("OnClick", function() ns.SellShown() end)
     f.forget = ns.UI.Button(f.toolbar, "Forget approvals", 125, 22)
     f.forget:SetPoint("RIGHT", 0, 0)
-    f.total:SetPoint("RIGHT", f.forget, "LEFT", -8, 0)
-    f.totalHit = CreateFrame("Frame", nil, f.toolbar)
-    f.totalHit:SetAllPoints(f.total)
-    f.totalHit:EnableMouse(true)
-    ns.UI.Tooltip(f.totalHit, function(tip) tip:SetText(f.totalText or "") end)
     f.forget:SetScript("OnClick", function()
         local approvals, player = Approvals(), PlayerGUID()
         if not (approvals and player) then
@@ -307,9 +402,24 @@ function ns.AutoVendorVisible(expected)
     return VisitVisible(expected) and true or false
 end
 
+-- (owner, 2026-12-21: "in a town I buy runes, I do not want to close it every time") nothing to sell: no window; one you
+-- closed stays closed for the visit
+local function Hide()
+    if window and window:IsShown() then
+        hiding = true
+        window:Hide()
+        hiding = false
+    end
+end
+
 local function Show(list, expected)
     host = _G.MerchantFrame
     if not (host and host:IsShown()) then return end
+    if #list == 0 then
+        Hide()
+        return false
+    end
+    if dismissed then return false end
     if expected and (not visitOpen or visit ~= expected) then return false end
     if window and windowHost ~= host then
         ns.Print("the vendor window changed; reopen the vendor before selling.")
@@ -324,6 +434,9 @@ local function Show(list, expected)
         end
         window = result
         windowHost = host
+        window:HookScript("OnHide", function()
+            if not hiding and visitOpen then dismissed = true end
+        end)
     end
     Render(list)
     if expected and (not visitOpen or visit ~= expected or host ~= _G.MerchantFrame or not host:IsShown()) then return false end
@@ -372,7 +485,7 @@ end
 
 local function AutoSell(currentVisit)
     if not VisitVisible(currentVisit)
-        or not (ns.Full() and ns.db.autoSell and ns.MerchantOpen()) or ns.IsDeleting() then return end
+        or not (ns.AutoSell() and ns.MerchantOpen()) or ns.IsDeleting() then return end
     local approved = {}
     for _, e in ipairs(shown) do
         if e.selected and ns.VendorApproved(e.itemID) then
@@ -400,7 +513,7 @@ events:SetScript("OnEvent", function(_, event)
             selection, blocked = {}, {}
         end
     elseif ns.Full() and not visitOpen then
-        visit, visitOpen = visit + 1, true
+        visit, visitOpen, dismissed = visit + 1, true, false
         local currentVisit = visit
         C_Timer.After(0, function()
             if visitOpen and visit == currentVisit and ns.MerchantOpen() then
@@ -423,7 +536,12 @@ events:SetScript("OnEvent", function(_, event)
 end)
 
 ns.On("itemsChanged", function()
-    if window and window:IsShown() and ns.MerchantOpen() then
-        if ns.Full() then Render(ToSell()) else window:Hide() end
+    if not (window and ns.MerchantOpen()) then return end
+    if not ns.Full() then Hide() return end
+    local list = ToSell()
+    if window:IsShown() then
+        if #list == 0 then Hide() else Render(list) end
+    elseif #list > 0 and not dismissed and visitOpen then
+        Show(list)
     end
 end)
