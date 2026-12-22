@@ -80,7 +80,11 @@ def brown_background(img):
     r, g, b = rgba[..., 0], rgba[..., 1], rgba[..., 2]
     mask = np.clip((b - r - 8.0) / 24.0, 0, 1)[..., None]
     luma = (rgba[..., :3] * np.array([0.299, 0.587, 0.114], dtype=np.float32)).sum(axis=2, keepdims=True)
-    brown = luma * np.array([1.0, 0.62, 0.34], dtype=np.float32) * 0.85
+    # the mottling is kept and made stronger round a mid brown: a brown ground with a pattern in it, under the brown bag
+    inside = mask > 0.5
+    mean = float(luma[inside].mean()) if inside.any() else 100.0
+    mottle = np.clip((luma - mean) * 2.4 + 92.0, 24, 170)
+    brown = mottle * np.array([1.0, 0.46, 0.16], dtype=np.float32)
     rgba[..., :3] = rgba[..., :3] * (1 - mask) + brown * mask
     return Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8))
 
