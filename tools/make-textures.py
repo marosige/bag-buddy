@@ -40,6 +40,7 @@ TEXTURES = (
 # (owner, 2026-12-22: "too zoomed in, I want the game's feel") the game's bag icons show the whole bag with a little air round
 # it: the bar's picture is the whole backpack out of the portrait, cropped to it with a margin, not the close-up of the flap
 CROPS = {"bagbuddy-bar.tga": (80, 70, 440, 430)}
+BROWN_GROUND = ("bagbuddy-bar.tga",)
 
 
 def chrome_path():
@@ -69,6 +70,18 @@ def with_rim(img):
     light = (edge == 2)[..., None]
     rgba[..., :3] = np.where(dark, rgba[..., :3] * 0.15, rgba[..., :3])
     rgba[..., :3] = np.where(light, rgba[..., :3] * 0.86 + 255 * 0.14, rgba[..., :3])
+    return Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8))
+
+
+def brown_background(img):
+    """(owner, 2026-12-22: the game's bag icons have a dark brown background) the portrait's blue mottled ground becomes a
+    dark brown one of the same lightness (the texture stays); the leather, the eyes and the outline are not blue, so they stay"""
+    rgba = np.asarray(img.convert("RGBA")).astype(np.float32)
+    r, g, b = rgba[..., 0], rgba[..., 1], rgba[..., 2]
+    mask = np.clip((b - r - 8.0) / 24.0, 0, 1)[..., None]
+    luma = (rgba[..., :3] * np.array([0.299, 0.587, 0.114], dtype=np.float32)).sum(axis=2, keepdims=True)
+    brown = luma * np.array([1.0, 0.62, 0.34], dtype=np.float32) * 0.85
+    rgba[..., :3] = rgba[..., :3] * (1 - mask) + brown * mask
     return Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8))
 
 
@@ -106,11 +119,13 @@ def write_tga(img, path):
         f.write(bgra.tobytes())
 
 
-def texture(picture, rim, crop=None):
+def texture(picture, rim, crop=None, brown=False):
     """the 512 picture at 128x128 (Pillow blends the colour with its alpha first, so no dark fringes)"""
     img = Image.open(picture).convert("RGBA")
     if crop:
         img = img.crop(crop)
+    if brown:
+        img = brown_background(img)
     small = game_grade(img.resize((SIZE, SIZE), Image.LANCZOS))
     return with_rim(small) if rim else small
 
@@ -122,7 +137,7 @@ def main():
             render(os.path.join(icons, svg), os.path.join(icons, png))
             print("rendered", png)
     for picture, tga, rim in TEXTURES:
-        write_tga(texture(os.path.join(icons, picture), rim, CROPS.get(tga)), os.path.join(ROOT, tga))
+        write_tga(texture(os.path.join(icons, picture), rim, CROPS.get(tga), tga in BROWN_GROUND), os.path.join(ROOT, tga))
         print("wrote", tga)
 
 
