@@ -5206,10 +5206,21 @@ def main():
     assert tasks(free=0, bank=5, sendCarried=3, at="mail", here=("mail", "bank")) == [("bank", "red"), ("send:here", "red")]
     assert tasks(free=0, at="vendor", here=("vendor",)) == [("room", "red")], "nothing to sell there: make room"
     # nearly full while questing: the useless to throw away, a vendor soon; the bank only when much waits (or nothing else)
-    assert tasks(free=3, sell=3, bank=5) == [("sell", "orange")], tasks(free=3, sell=3, bank=5)
-    assert tasks(free=3, sell=3, bank=9) == [("sell", "orange"), ("bank", "orange")]
-    assert tasks(free=3, room=4) == [("room", "orange")]
-    assert tasks(free=3, room=4, discard=2) == [("discard", "yellow"), ("room", "orange")]
+    assert tasks(free=3, sell=3, bank=5) == [("sell", "lemon")], tasks(free=3, sell=3, bank=5)
+    assert tasks(free=3, sell=3, bank=9) == [("sell", "lemon"), ("bank", "lemon")]
+    assert tasks(free=3, room=4) == [("room", "amber")]
+    assert tasks(free=3, room=4, discard=2) == [("discard", "yellow"), ("room", "amber")]
+    assert tasks(free=3, sell=3, here=("vendor",)) == [("sell", "amber")], "a vendor near: orange-yellow, else lemon"
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local a, b = { key = "x", text = "One" }, { key = "y", text = "Two" }
+        assert(ns.WidgetShowsAll({ a }, { "One" }) and ns.WidgetShowsAll({ a, b }, { "One", "Two" }), "the bar says it all")
+        assert(not ns.WidgetShowsAll({}, {}), "an empty bar still opens its list")
+        assert(not ns.WidgetShowsAll({ a, b }, { "One" }), "a task that is not on the bar")
+        assert(not ns.WidgetShowsAll({ a }, { "On" }), "a shorter line on the bar")
+        assert(not ns.WidgetShowsAll({ { key = "x", text = "One", listText = "One, 2 in the bank" } }, { "One" }))
+        assert(not ns.WidgetShowsAll({ { key = "sellrun", text = "One", steps = { "a" } } }, { "One" }), "steps only the list shows")
+    """)
     # in the field nothing about town is said while the bags are fine
     assert tasks(bank=20, sell=15) == [], "no bank or vendor line away from town with room"
     assert tasks(bank=20, here=("bank",)) == [("bank", "green")]
@@ -5306,9 +5317,9 @@ def main():
         "level": "low"})])) == [("supply:g:drink", "grey")]
     assert tasks(supplies=lua.table_from([lua.table_from({"key": "g:drink", "label": "Drink", "have": 3, "banked": 0,
         "level": "critical"})])) == [("supply:g:drink", "orange")]
-    assert tasks(free=3, bank=5) == [("bank", "orange")]
-    assert tasks(free=3, bank=5, at="bank") == [("bank", "orange")], "the bank is open: pack, not make room"
-    assert tasks(free=3) == [("room", "orange")]   # (nothing else to do: Clean Up opens from it)
+    assert tasks(free=3, bank=5) == [("bank", "lemon")]
+    assert tasks(free=3, bank=5, at="bank") == [("bank", "amber")], "the bank is open: pack, not make room"
+    assert tasks(free=3) == [("room", "amber")]   # (nothing else to do: Clean Up opens from it)
     # (owner, 0.1.398: "nothing clickable but Throw away") on the open list only the finished quest items'
     # Throw away (it opens Clean Up) and Bag Buddy's requests for a game setting take the mouse
     def clickable(**kw):
@@ -5324,7 +5335,7 @@ def main():
     assert clickable(asks=lua.table_from([ask]), sell=12, scanAge=3600, here=lua.table_from({"vendor": True})) == {"sell": False, "ignore:0": True}, \
         "a request for a game setting is answered by its click"
     assert tasks(free=2, discard=2) == [("discard", "yellow")]
-    assert tasks(free=2, sellAH=4, here=("auction",), scanAge=3600) == [("auction", "orange")]
+    assert tasks(free=2, sellAH=4, here=("auction",), scanAge=3600) == [("auction", "amber")]
     assert tasks(sellAH=4, here=("auction",), scanAge=3600, ahMood="low") == [("auction", "grey")]
     # today's price against the usual one (the days before, weighted median)
     days = lua.table_from({100: lua.table(10, 5), 99: lua.table(8, 5), 98: lua.table(8, 5), 97: lua.table(9, 5)})
@@ -6081,6 +6092,10 @@ def main():
         -- (owner, 2026-12-21) with nothing to say the bar is not shown: a task makes it
         local realTasks = ns.WidgetTasks
         ns.WidgetTasks = function() return { { key = "sell", colour = "green", place = "vendor", text = "Sell at a vendor: 4 items" } } end
+        -- (2026-12-22) a bar that says it all opens nothing by the pointer (tested at the end): the list's own
+        -- movement is tested with the rule off
+        local realShowsAll = ns.WidgetShowsAll
+        ns.WidgetShowsAll = function() return false end
         ns.RefreshWidget()
         local widget
         for _, f in ipairs(ALL_FRAMES) do if rawget(f, "tree") and rawget(f, "tasks") then widget = f end end
@@ -6733,7 +6748,26 @@ def main():
         ns.WidgetTasks = function() return {} end
         ns.RefreshWidget()
         assert(#widget.tasks == 1 and widget.tasks[1].key == "done")
+        -- (2026-12-22) one short line, all of it on the bar: the pointer opens nothing, a click still opens the list
+        ns.WidgetShowsAll = realShowsAll
+        ns.WidgetTasks = function() return { { key = "sell", colour = "green", text = "Sell" } } end
+        ns.db.widgetPinned, ns.db.widgetPoint = false, nil
+        widget.scripts.OnLeave(widget)
+        RunTimers(2)
+        local opened = false
+        tree.IsShown, tree.Show = function() return opened end, function() opened = true end
+        ns.RefreshWidget()
+        assert(widget.showsAll == true, "the bar says it all")
+        widget.scripts.OnEnter(widget)
+        RunTimers(2)
+        assert(not opened, "so the pointer opens nothing")
+        widget.scripts.OnMouseUp(widget, "LeftButton")
+        assert(opened, "a click does")
+        widget.scripts.OnLeave(widget)
+        RunTimers(2)
+        tree.IsShown, tree.Show = nil, nil
         ns.WidgetTasks = realTasks
+        ns.RefreshWidget()
     """)
     print("ok widget: amounts on the lines, the open list once over the bar")
     # (owner, 0.1.367) Bag Buddy's own bag bar where the game's stood: the game's bar away (back in
@@ -6926,6 +6960,8 @@ def main():
         tree.SetSize, tree.GetWidth, tree.GetHeight = function(_, a, b) st.w, st.h = a, b end, function() return st.w end, function() return st.h end
         tree.IsMouseOver = function() return false end
         local function Finish() if tree.scripts.OnUpdate then tree.scripts.OnUpdate(tree, 1) end end
+        local realShowsAll2 = ns.WidgetShowsAll   -- (the movement is tested with the fits-already rule off)
+        ns.WidgetShowsAll = function() return false end
         ns.RefreshWidget()
         Finish()
         w.scripts.OnLeave(w)
@@ -7117,6 +7153,7 @@ def main():
         ns.db.showKeyring, ns.db.iconStyle, ns.db.iconBag, ns.db.iconBank = old.keyring, old.iconStyle, old.iconBag, old.iconBank
         BagsBar, MainMenuBarBackpackButton, ContainerFrameCombinedBags = nil, nil, nil
         ContainerFrame_SetFullScreenFrame, ContainerFrame_ClearFullScreenFrame = nil, nil
+        ns.WidgetShowsAll = realShowsAll2
     """)
     print("ok bag bar: our own, the game's away, each light from its own window")
     # (owner, 0.1.374) B opens Bag Buddy, Shift-B Bank Buddy: overrides only on free keys or the game's

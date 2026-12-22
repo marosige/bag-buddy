@@ -574,6 +574,10 @@ main button at the bottom right.
   says what to do there, never "Bags full: make room".
 - [ ] Few free slots away from town reads "Vendor sell: few free slots" (auction: "Auction sell: few free slots").
 - [ ] In the librarian's city "Hand in ... library books" stands above the lines that need another place.
+- [ ] Colours by urgency: full bags red and easy to read on the bar; few free slots orange-yellow near a vendor, lemon
+  away from one; town lines green; auction prices down grey.
+- [ ] A single line stands at the top of the bar. With everything already on the bar, hovering opens nothing and a
+  click opens the list; with three tasks, steps or a cut line, hovering still opens it.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,

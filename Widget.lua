@@ -18,17 +18,20 @@ local LOW = 4                     -- free slots at or under this: the bags are n
 local MANY_TO_BANK = 8            -- this many things for the bank, bags nearly full: worth saying
 local SCAN_OLD = 3 * 24 * 3600    -- an auction scan older than this is stale
 
--- the quest log's colours, by how urgent
+-- (owner, 2026-12-22) the colour says how urgent, not what kind: red now; soon: orange-yellow (amber) when
+-- the way out is near, lemon yellow when it is not; green can be done in this town; grey can wait; yellow is
+-- a click or a request; sending stays pink. The quest log's colours where it has them
 local COLOURS = {
-    red = { 1, 0.1, 0.1 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 0.82, 0 },
+    red = { 1, 0.42, 0.38 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 0.82, 0 },
     green = { 0.25, 0.75, 0.25 }, grey = { 0.6, 0.6, 0.6 },
-    pink = { 1, 0.55, 0.75 }, blue = { 0.45, 0.75, 1 },
+    pink = { 1, 0.55, 0.75 }, amber = { 1, 0.67, 0 }, lemon = { 1, 0.98, 0.43 },
 }
-local GAME_COLOUR = { red = "impossible", orange = "verydifficult", yellow = "difficult",
+-- (owner, 2026-12-22: "a dark red is hard to read") red is our own lighter one, not the quest log's
+local GAME_COLOUR = { orange = "verydifficult", yellow = "difficult",
     green = "standard", grey = "trivial" }
 
 local function Colour(key)
-    local game = _G.QuestDifficultyColors and _G.QuestDifficultyColors[GAME_COLOUR[key]]
+    local game = GAME_COLOUR[key] and _G.QuestDifficultyColors and _G.QuestDifficultyColors[GAME_COLOUR[key]]
     if game and game.r then return game.r, game.g, game.b end
     local c = COLOURS[key] or COLOURS.yellow
     return c[1], c[2], c[3]
@@ -37,8 +40,6 @@ end
 local function TaskColour(task)
     if task.doing then return "yellow" end   -- (a line that can be done here and now, by a click)
     if task.key:match("^send:") then return "pink" end
-    if task.key == "bank" or task.key == "packed" or task.key == "repack" then return "blue" end
-    if task.key == "sell" or task.key == "auction" or task.key == "sellrun" then return "orange" end
     return task.colour
 end
 
@@ -173,6 +174,16 @@ function ns.WidgetListText(task, room, measure)
     return task.text
 end
 
+-- (pure; owner, 2026-12-22: "no growing when everything already fits") whether the bar already says all the open
+-- list would: every task is one of its lines (drawn: their texts), in full, and none has steps
+function ns.WidgetShowsAll(tasks, drawn)
+    if #tasks == 0 or #tasks > #drawn then return false end
+    for i, t in ipairs(tasks) do
+        if #ns.WidgetSteps(t) > 0 or drawn[i] ~= (t.listText or t.text) then return false end
+    end
+    return true
+end
+
 local PACKED_FOR_TOWN = { craft = "Crafting", sell = "Selling", mail = "Sending" }
 
 
@@ -261,8 +272,10 @@ function ns.WidgetTasks(s)
                 tip = "Nothing is clearly spare. Clean Up shows what it would let go.", open = "cleanup" }
         end
         for i = 1, math.min(#ways, 2) do
-            ways[i].colour = (ways[i].key == "discard") and "yellow" or (full and "red" or "orange")
-            Add(ways[i])
+            local w = ways[i]
+            local near = not w.place or here[w.place] or s.at == w.place   -- (Clean Up is always at hand)
+            w.colour = w.key == "discard" and "yellow" or full and "red" or near and "amber" or "lemon"
+            Add(w)
         end
     else
         if s.discard > 0 then
@@ -1446,8 +1459,9 @@ function ns.RefreshWidget()
     local shown = quiet and 0 or math.min(#tasks, SHOWN)
     Anchor(shown * LINE_H + 12)
     Tiles()
-    local top = math.floor(((tonumber((widget:GetHeight())) or 0) - shown * LINE_H) / 2)
-    local inBar = {}
+    -- (owner, 2026-12-22) from the top: one line stands where the first of two does, not in the middle
+    local top = math.max(4, math.floor(((tonumber((widget:GetHeight())) or 0) - SHOWN * LINE_H) / 2))
+    local inBar, drawn = {}, {}
     for i = 1, shown do inBar[i] = tasks[i] end
     for i = 1, shown do
         local t = tasks[i]
@@ -1476,11 +1490,13 @@ function ns.RefreshWidget()
                 return text == short and Measure(text) <= Room()
             end))
         end
-        b.text:SetText(ns.WidgetFit(t, Room(), Measure))
+        drawn[i] = ns.WidgetFit(t, Room(), Measure)
+        b.text:SetText(drawn[i])
         b:Show()
     end
     for i = shown + 1, #lines do lines[i]:Hide() end
     widget.tasks = all
+    widget.showsAll = ns.WidgetShowsAll(tasks, drawn)
     if treeOpen then GrowTree() elseif widget.OpenPinned then widget.OpenPinned() end
 end
 
@@ -1738,6 +1754,8 @@ local function Create()
         -- (owner, 2026-12-19: also when the bags were only sorted for Dungeons & Raids away from the bank: it is the last one picked)
         if widget.QuietPick() then return end
         CancelOpen()
+        -- (owner, 2026-12-22) the bar says it all: the pointer opens nothing (a click still does)
+        if widget.showsAll then return end
         local acts = false
         for i, t in ipairs(widget.tasks or {}) do
             if i > SHOWN then break end

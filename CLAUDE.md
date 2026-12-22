@@ -86,7 +86,10 @@ items" (`s.room` = the count Clean Up lists, `ns.RoomWanted`; a click opens Clea
 in a town with one), the bank only when full, with 8+ things for it, or nothing else is left. Lines about the bank, a vendor,
 a mailbox, a run and the library are shown only where that place is (`s.here`). At an open window that can free
 the room (vendor with something to sell, bank, auction house, mailbox) there is no "make room" and no "go to": the line says what
-to do there (`solved` in `ns.WidgetTasks`; 2026-12-22). Supplies running short: pure
+to do there (`solved` in `ns.WidgetTasks`; 2026-12-22). Colours are by urgency, set in `ns.WidgetTasks` (`TaskColour` only
+adds yellow for a click and pink for sending; `amber` / `lemon` = few free slots with the way out near / not; our own lighter
+red), lines start at the bar's top, and a bar that says it all (`ns.WidgetShowsAll`) is not opened by the pointer: this
+supersedes "colours by task type" below. Supplies running short: pure
 `ns.SupplyStatus(pockets, mode, entries, carried)` (Pockets.lua) compares what the lit Carry lists ask for in slots with what
 you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
 `db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.

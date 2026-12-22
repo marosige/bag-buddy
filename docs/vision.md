@@ -284,7 +284,11 @@ house: it has been a while" (in a city). Bag Buddy's own requests live here too 
 At an open window that can free the room itself (a vendor with things to sell, the bank, the auction house,
 a mailbox) it says what to do there: never where else to go, and never "make room".
 
-The widget uses colours by task type (pink for sending). The mouse resting on the bar for a moment
+The widget's colours say how urgent a line is (owner, 2026-12-22), not what kind: red now (full bags, or out of town
+packed for town work), a light red that reads on the dark bar; few free slots: orange-yellow when the way out is near,
+lemon yellow when it is not; green can be done in this town; grey can wait; yellow is a click or a request; sending
+stays pink. The bar's lines start at its top. When the bar already says everything (at most two tasks, in full, no
+steps) the pointer on it opens nothing; a click still does. The mouse resting on the bar for a moment
 (about a fifth of a second: a pointer only passing over it opens nothing) grows the
 whole list upward over it in a slow animation (about 0.6 s, eased at both ends; no handle: it took the amounts' room), every task
 once with its steps, for example bank → Selling → auction → pack again; it shrinks back when the
