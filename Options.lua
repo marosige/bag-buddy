@@ -159,12 +159,12 @@ end
 -- the quest log's gold glow, a full colour icon and a gold name, the other is grey. Under the box,
 -- what the one that is on means. Next to another bag addon Sidekick is on by itself, and Bag Buddy's
 -- side offers to turn that addon off
-local BOX_H, RIBBON_H = 140, 150
+local BOX_H, RIBBON_H = 196, 206
 
 local STEPS = {
-    { key = "sidekick", label = "Make Room", about = "- Clean Up window\n- Loot swap\n- Game's own bags", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-    { key = "enchanted", label = "Enchanted Bag", about = "- Locked places\n- Move to bank\n- Grey items sold", icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
-    { key = "full", label = "Bag Buddy", about = "- Packing lists\n- Sort, sell, send\n- Auction prices", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
+    { key = "sidekick", label = "Make Room", plus = "Includes", about = "Clean Up window\nLoot swap\nYour bags stay the game's", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+    { key = "enchanted", label = "Enchanted Bag", plus = "Everything in Make Room, plus", about = "Bag Buddy runs your bags\nLocked places\nMove to bank\nGrey items sold", icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
+    { key = "full", label = "Bag Buddy", plus = "Everything in Enchanted Bag, plus", about = "Packing lists for every loadout\nSell and send runs\nAuction prices\nDetailed filters", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
 }
 
 local function ModeText(mode)
@@ -234,13 +234,22 @@ local function Ribbon(holder, pick)
         local name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         name:SetPoint("TOP", icon, "BOTTOM", 0, -4)
         name:SetText(l.label)
+        -- a plan card: what it adds to the one before, then the list of what it does
+        local plus = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        plus:SetPoint("TOP", name, "BOTTOM", 0, -4)
+        plus:SetWidth(150)
+        plus:SetText(l.plus)
         local about = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        about:ClearAllPoints()
-        about:SetPoint("TOP", name, "BOTTOM", 0, -6)
-        about:SetWidth(110)
+        about:SetPoint("TOPLEFT", plus, "BOTTOMLEFT", 0, -10)
+        about:SetWidth(150)
         about:SetJustifyH("LEFT")
         about:SetWordWrap(true)
-        about:SetText(l.about)
+        about:SetSpacing(4)
+        local lines = {}
+        for line in string.gmatch(l.about, "[^\n]+") do
+            lines[#lines + 1] = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t " .. line
+        end
+        about:SetText(table.concat(lines, "\n"))
         local tick = b:CreateTexture(nil, "OVERLAY")
         tick:SetSize(16, 16)
         tick:SetPoint("LEFT", name, "RIGHT", 4, 0)
