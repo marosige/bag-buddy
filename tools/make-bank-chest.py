@@ -1,6 +1,6 @@
 """Bank Buddy's chest, a small 3D model rendered from the angle of the game's own bank picture (owner, 2026-12-22):
 seen from the front left and from above, a wooden chest with steel bands, its vaulted lid closing over a heap of gold,
-the buddy's eyes and eyebrows floating in front of the lid, turned to whoever looks.
+the buddy's eyes and eyebrows painted on the lid's boards, as quiet as the backpack's on its flap.
 
     python3 tools/make-bank-chest.py [--quick]
     python3 tools/make-textures.py --no-render      (then the bar's texture out of the bar's picture)
@@ -36,14 +36,15 @@ BANDS = (-0.80, 0.0, 0.80)              # the lid's three bands
 TURN, RISE, FAR, ZOOM = np.radians(-29), np.radians(33), 5.0, 1.50
 LOOK = np.array([-0.02, 0.775, -0.06])
 
-# the face (owner: "the eyes float in front of the chest, not go up its round like a sticker"): flat to the viewer, in its
-# own measures: across, up and towards the viewer from the middle between the eyes
-FACE_UP, FACE_OUT = 0.27, 0.22          # the place on the vault it floats over, and how far in front of it
-EYES = (-0.265, 0.265)
-EYE_W, EYE_H, EYE_DEEP = 0.190, 0.232, 0.075
-BROW_UP, BROW_W, BROW_R = 0.330, 0.200, 0.050
+# the face (owner: like the backpack's, there but not standing out; not floating, and not going up the lid's round like
+# a sticker): painted on the boards between the steel bands, in the lid's own light and grain, but drawn flat to the
+# viewer. Each eye has its place on the vault, the rest is measured from there: across and up
+EYES, EYE_UP = (-0.36, 0.36), 0.315     # along the lid, up the vault
+EYE_W, EYE_H = 0.150, 0.182
+BROW_UP, BROW_W, BROW_R = 0.240, 0.125, 0.030
+BROW_ASIDE = -0.045                     # the bands lean to the left as they go up: the brows keep between them
 
-WOOD, STEEL, GOLD, DARK, COIN, EYEBALL, BROW = 1, 2, 3, 4, 5, 6, 7
+WOOD, STEEL, GOLD, DARK, COIN = 1, 2, 3, 4, 5
 
 
 def unit(v):
@@ -56,12 +57,7 @@ EYE = (LOOK + BACK * FAR).astype(np.float32)
 SIDE = unit(np.cross([0, 1, 0], BACK))
 UP = np.cross(BACK, SIDE).astype(np.float32)
 
-# the face hangs over the front of the vault, level with the lid's own slant in the picture
-_a, _r = FACE_UP / DEEP, DEEP
-_y, _z = SKIRT + _r * np.sin(_a), _r * np.cos(_a) + DEEP
-FACE = np.array([0.0, HIGH + np.cos(OPEN) * _y + np.sin(OPEN) * _z, -DEEP - np.sin(OPEN) * _y + np.cos(OPEN) * _z]) + BACK * FACE_OUT
-FACE = FACE.astype(np.float32)
-FACE_SIDE = unit(np.array([1.0, 0, 0]) - BACK * BACK[0]).astype(np.float32)
+FACE_SIDE = unit(np.array([1.0, 0, 0]) - BACK * BACK[0]).astype(np.float32)      # the lid's own slant in the picture
 FACE_TOP = np.cross(BACK, FACE_SIDE).astype(np.float32)
 
 
@@ -175,37 +171,9 @@ def parts(p):
     straps = np.minimum.reduce([np.abs(lx - b) - 0.115 for b in BANDS])
     strap = np.maximum(meet(fat_lid, straps, -ly - 0.01, r=0.015), -empty)
     lip = np.maximum(meet(fat_lid, alx - LONG - BAND, np.abs(ly - 0.075) - 0.095, r=0.02), -empty)
-    ball, brow = face_parts(p)
     return [(body, WOOD, 0), (rim, STEEL, 0), (foot, STEEL, 0), (corner, STEEL, 0), (middle, STEEL, 0), (lock, STEEL, 0),
             (balls(x, y, z, BODY_RIVETS, 0.034), STEEL, 0), (hole, DARK, 0), (mound, GOLD, 0),
-            (shell, WOOD, 1), (strap, STEEL, 1), (lip, STEEL, 1), (balls(lx, ly, lz, LID_RIVETS, 0.042), STEEL, 1),
-            (ball, EYEBALL, 0), (brow, BROW, 0)]
-
-
-def to_face(p):
-    """a point in the face's own place: across, up, towards the viewer"""
-    d = p - FACE
-    return d @ FACE_SIDE, d @ FACE_TOP, d @ BACK
-
-
-def brow_line(u):
-    """how high a brow runs: a raised, friendly arch"""
-    w = u / BROW_W
-    return BROW_UP - 0.075 * w * w
-
-
-def face_parts(p):
-    x, up, out = to_face(p)
-    ball = brow = np.full(x.shape, 9.0, dtype=np.float32)
-    for cx in EYES:
-        u = x - cx
-        k = np.sqrt((u / EYE_W) ** 2 + (up / EYE_H) ** 2 + (out / EYE_DEEP) ** 2)
-        g = np.sqrt((u / EYE_W ** 2) ** 2 + (up / EYE_H ** 2) ** 2 + (out / EYE_DEEP ** 2) ** 2)
-        ball = np.minimum(ball, k * (k - 1) / np.maximum(g, 1e-4))
-        near = np.clip(u, -BROW_W, BROW_W)
-        thick = BROW_R * (1.10 - 0.45 * (near / BROW_W) ** 2)
-        brow = np.minimum(brow, np.sqrt((u - near) ** 2 + (up - brow_line(near)) ** 2 + out ** 2) - thick)
-    return ball * 0.8, brow * 0.8
+            (shell, WOOD, 1), (strap, STEEL, 1), (lip, STEEL, 1), (balls(lx, ly, lz, LID_RIVETS, 0.042), STEEL, 1)]
 
 
 def field(p):
@@ -338,23 +306,43 @@ def over(rgb, colour, amount):
     return rgb * (1 - amount[:, None]) + np.asarray(colour, dtype=np.float32) * amount[:, None]
 
 
-def eye_colour(p, light):
-    """the backpack's eyes: cream, a dark line round them, brown pupils with a light in them"""
-    x, up, _ = to_face(p)
-    soft = 0.006
-    line = np.array([0.045, 0.028, 0.022])
+def eye_place(x):
+    """an eye's middle: on the vault of the open lid"""
+    a = EYE_UP / DEEP
+    y, z = SKIRT + DEEP * np.sin(a), DEEP * np.cos(a) + DEEP
+    c, s = np.cos(OPEN), np.sin(OPEN)
+    return np.array([x, HIGH + c * y + s * z, -DEEP - s * y + c * z], dtype=np.float32)
 
-    def fill(dist):
+
+def paint_face(rgb, p, light, grain):
+    """the backpack's face on the lid: cream eyes with a dark line round them, brown pupils with a light in them, brows
+    a little lighter than the boards; the boards' light and grain go through all of it"""
+    line = np.array([0.050, 0.028, 0.018])
+    tone = (0.52 + 0.40 * light) * (0.86 + 0.28 * grain)
+
+    def fill(dist, soft=0.007):
         return np.clip(0.5 - dist / soft, 0, 1)
-    u = x - np.where(x < 0, EYES[0], EYES[1])
-    white = np.array([0.98, 0.93, 0.80]) * np.clip(0.60 + 0.42 * light + 0.10 * (up / EYE_H), 0, 1.02)[:, None]
-    white = over(white, line, fill(-(ellipse(u, up, EYE_W, EYE_H) + 0.020)))
-    pu, pv = u - 0.036, up + 0.050                          # both look down at the gold and a little to the right
-    white = over(white, line, fill(ellipse(pu, pv, 0.116, 0.136)))
-    ring = fill(ellipse(pu, pv, 0.095, 0.114))[:, None]
-    white = white * (1 - ring) + np.array([0.42, 0.22, 0.09]) * np.clip(0.60 - pv / 0.2, 0.2, 1)[:, None] * ring
-    white = over(white, line, fill(ellipse(pu, pv, 0.060, 0.073)))
-    return over(white, (1, 1, 0.97), fill(ellipse(pu + 0.040, pv - 0.054, 0.038, 0.045)))
+    for cx in EYES:
+        away = EYE - p                                      # seen from the eye: every point brought to the eye's own depth
+        middle = eye_place(cx)
+        at = EYE - away * (((EYE - middle) @ BACK) / (away @ BACK))[:, None] - middle
+        u, v = at @ FACE_SIDE, at @ FACE_TOP
+        rgb = over(rgb, line, fill(ellipse(u, v, EYE_W, EYE_H)))
+        white = np.array([0.80, 0.72, 0.54]) * (tone * (1 + 0.14 * v / EYE_H))[:, None]
+        rgb = over(rgb, white, fill(ellipse(u, v, EYE_W - 0.020, EYE_H - 0.020)))
+        pu, pv = u - 0.032, v + 0.044                       # both look down at the gold and a little to the right
+        rgb = over(rgb, line, fill(ellipse(pu, pv, 0.080, 0.092)))
+        rgb = over(rgb, np.array([0.20, 0.095, 0.035]) * tone[:, None], fill(ellipse(pu, pv, 0.066, 0.078)))
+        rgb = over(rgb, line, fill(ellipse(pu, pv, 0.040, 0.048)))
+        rgb = over(rgb, np.array([0.92, 0.90, 0.82]) * tone[:, None], fill(ellipse(pu + 0.026, pv - 0.036, 0.024, 0.028)))
+        b = u - BROW_ASIDE
+        near = np.clip(b, -BROW_W, BROW_W)
+        w = near / BROW_W
+        brow = np.hypot(b - near, v - (BROW_UP - 0.042 * w * w)) - BROW_R * (1.08 - 0.35 * w * w)
+        rgb = over(rgb, line, fill(brow - 0.012))
+        hair = noise(np.stack([u * 70, v * 18, u * 0], axis=1))
+        rgb = over(rgb, np.array([0.40, 0.235, 0.115]) * (tone * (0.55 + 0.75 * hair))[:, None], fill(brow))
+    return rgb
 
 
 # ---- the picture ----
@@ -418,10 +406,8 @@ def render():
     base[cm] = gold * tone[h][cm, None]
     base[cm] *= (1 - 0.30 * ring[h][cm])[:, None]
 
-    hair = m == BROW
-    base[hair] = np.array([0.115, 0.052, 0.022]) * (0.45 + 1.10 * noise(np.stack([(p @ FACE_SIDE) * 70, (p @ FACE_TOP) * 16, z * 0], axis=1)))[hair, None]
     bump = np.stack([fbm(q * 16 + 3, 3), fbm(q * 16 + 31, 3), fbm(q * 16 + 67, 3)], axis=1) - 0.44
-    nn = unit(nn + bump * np.where(m == STEEL, 0.35, np.where(m == WOOD, 0.22, np.where(m == EYEBALL, 0, 0.05)))[:, None])
+    nn = unit(nn + bump * np.where(m == STEEL, 0.35, np.where(m == WOOD, 0.22, 0.05))[:, None])
 
     shade = corners(p, nn)
     light = shadow(p + nn * 0.01, KEY)
@@ -454,8 +440,8 @@ def render():
     rgb += (back * 0.85)[:, None] * np.array([1.0, 0.62, 0.14])
 
     rgb = rgb / (1 + 0.18 * rgb)
-    eye = m == EYEBALL
-    rgb[eye] = eye_colour(p[eye], np.clip(nn[eye] @ unit([-0.3, 0.75, 0.8]), 0, 1))
+    boards = lid & (m == WOOD) & ~end
+    rgb[boards] = paint_face(rgb[boards], p[boards], diffuse[boards], grain[boards])
 
     full = np.zeros((N * N, 3), dtype=np.float32)
     full[h] = np.clip(rgb, 0, 1) ** (1 / 1.25)

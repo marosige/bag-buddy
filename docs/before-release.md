@@ -533,7 +533,7 @@ waiting now except:
   `bagbuddy-bar`, `bankbuddy-bar`) the way the game's icons look: deeper middle tones, a little less colour, light from the top,
   shaded corners; the highlights and the eyes stay. The bag bar's Bag Buddy picture is the whole backpack (cropped from the portrait, not the flap close-up) so it reads like the game's bag icons. Bank Buddy's chest is a 3D model
   rendered from the angle of the game's bank picture (`tools/make-bank-chest.py`): wood with steel bands, the vaulted lid closing
-  over a heap of gold, the eyes and eyebrows floating in front of the lid, turned to the viewer; the bar's picture has a dark ground with the gold's glow. Test: restart the game (a changed texture needs it) and look at the bag window's
+  over a heap of gold, the eyes and eyebrows painted on the lid's boards between the steel bands, as quiet as the backpack's; the bar's picture has a dark ground with the gold's glow. Test: restart the game (a changed texture needs it) and look at the bag window's
   and Bank Buddy's icon, the bag bar's two slots, the Settings page and the icon picker next to the game's own icons. Status: built,
   not tried in game.
 
