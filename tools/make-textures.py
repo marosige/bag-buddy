@@ -1,6 +1,6 @@
 """Turns the logo renders into the game's textures (0.1.399): icon.tga, portrait.tga and the two pictures
-for the bag bar, bagbuddy-bar.tga and bankbuddy-bar.tga (the flap with its eyes and the buckle, the chest's
-face and coins, each a close-up that fills the whole slot like a game icon).
+for the bag bar, bagbuddy-bar.tga and bankbuddy-bar.tga (the whole backpack and the
+whole chest, each on a ground of its own that fills the slot like a game icon).
 
     python3 tools/make-textures.py [--no-render]
 
@@ -8,7 +8,7 @@ Needs Pillow and numpy (pip install pillow numpy). First the SVGs that tools/mak
 rendered at 512x512 with a headless Chromium (set CHROME to its path; Playwright's chrome-headless-shell
 is found by itself) into icon/BagBuddy_icon_512.png, icon/BagBuddy_portrait_512.png and
 icon/BagBuddy_bar_512.png; --no-render keeps the PNGs that are there. Bank Buddy's close-up comes from
-tools/make-bank-icon.py (icon/BankBuddy_bar_512.png). Every texture is 128x128, 32 bit, rows bottom-up,
+tools/make-bank-chest.py (icon/BankBuddy_bar_512.png). Every texture is 128x128, 32 bit, rows bottom-up,
 descriptor 0x08 like the others (the game restarts to load a new or changed texture). The two bar
 pictures get a thin dark rim and a faint light line inside it, like the game's own icons.
 """

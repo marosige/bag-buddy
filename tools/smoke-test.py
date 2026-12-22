@@ -260,9 +260,8 @@ def main():
             "%s still uses the tab machinery" % f
     print("ok: no tab machinery")
 
-    # (owner, 0.1.381; 0.1.396 the blue-grey steel chest with gold; 2026-12-22 in three quarters and graded darker, tools/make-bank-chest.py) Bank Buddy's
-    # chest: a texture the game reads (128x128, 32 bits, rows from the bottom), clear around it, mostly
-    # a wooden chest with steel bands and gold in it, like the game's bank picture
+    # (owner, 2026-12-22, tools/make-bank-chest.py) Bank Buddy's chest: a texture the game reads (128x128, 32 bits,
+    # rows from the bottom), clear around it, wood with steel bands and gold in it like the game's bank picture
     chest = open(os.path.join(ROOT, "bankbuddy.tga"), "rb").read()
     width, height = chest[12] | chest[13] << 8, chest[14] | chest[15] << 8
     assert (chest[2], width, height, chest[16], chest[17], len(chest)) == (2, 128, 128, 32, 0x08, 18 + 128 * 128 * 4)

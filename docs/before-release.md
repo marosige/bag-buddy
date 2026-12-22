@@ -531,7 +531,9 @@ added in the same commit as the change; it goes when the owner approves the topi
 waiting now except:
 - **Darker icons** (branch `feat/icon-look`, 2026-12-22): `tools/make-textures.py` grades all four textures (`icon`, `portrait`,
   `bagbuddy-bar`, `bankbuddy-bar`) the way the game's icons look: deeper middle tones, a little less colour, light from the top,
-  shaded corners; the highlights and the eyes stay. The bag bar's Bag Buddy picture is the whole backpack (cropped from the portrait, not the flap close-up) so it reads like the game's bag icons. Bank Buddy's chest is redrawn in three quarters like the game's chest (`tools/make-bank-chest.py`): a wooden chest with steel bands like the game's bank picture, seen from above, the round lid closing from the back with the eyes and eyebrows on its outside, the opening full of gold coins; the bar's picture is the chest on a dark ground. Test: restart the game (a changed texture needs it) and look at the bag window's
+  shaded corners; the highlights and the eyes stay. The bag bar's Bag Buddy picture is the whole backpack (cropped from the portrait, not the flap close-up) so it reads like the game's bag icons. Bank Buddy's chest is a 3D model
+  rendered from the angle of the game's bank picture (`tools/make-bank-chest.py`): wood with steel bands, the vaulted lid closing
+  over a heap of gold, the eyes and eyebrows on the outside of the lid; the bar's picture has a dark ground with the gold's glow. Test: restart the game (a changed texture needs it) and look at the bag window's
   and Bank Buddy's icon, the bag bar's two slots, the Settings page and the icon picker next to the game's own icons. Status: built,
   not tried in game.
 

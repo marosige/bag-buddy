@@ -1,160 +1,543 @@
-"""Draws Bank Buddy's chest in three quarters (owner, 2026-12-22: "from an angle like the game's chest, 2.5D, the lid
-closing a little, the eyes and eyebrows peeking out"): a blue-grey steel chest with gold bands seen from the front right
-and above, the lid closing from the back with the buddy's eyes and eyebrows on its outside, the opening full of gold coins.
+"""Bank Buddy's chest, a small 3D model rendered from the angle of the game's own bank picture (owner, 2026-12-22):
+seen from the front left and from above, a wooden chest with steel bands, its vaulted lid closing over a heap of gold,
+the buddy's eyes and eyebrows on the outside of the lid.
 
-    python3 tools/make-bank-chest.py
+    python3 tools/make-bank-chest.py [--quick]
+    python3 tools/make-textures.py --no-render      (then the bar's texture out of the bar's picture)
 
-Writes icon/BankBuddy_chest.svg, renders it with a headless Chromium (as tools/make-textures.py does) into
-icon/BankBuddy_chest_512.png (transparent round it) and icon/BankBuddy_bar_512.png (the chest on a dark ground of its own,
-the bag bar's picture), and writes bankbuddy.tga (128x128, transparent). tools/make-textures.py then makes bankbuddy-bar.tga.
-Needs Pillow and numpy.
+Needs Pillow and numpy. Writes icon/BankBuddy_chest_512.png (clear around the chest), bankbuddy.tga (the same at
+128x128, graded like the other textures) and icon/BankBuddy_bar_512.png (the chest on a dark ground with the gold's
+glow behind it, for the bag bar). --quick renders at a quarter of the pixels, to try a change.
+
+The model, in its own units: x along the chest, y up, z towards the front. The body and the lid are distance fields
+(boxes and a vault, bands, rivets) walked ray by ray; the coins are discs, each cut by the rays it covers. The lid is
+the closed lid turned round its hinge at the back by OPEN degrees.
 """
 import importlib.util
 import os
-import struct
-import subprocess
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICON = os.path.join(ROOT, "icon")
-EDGE = "#0e1620"
+QUICK = "--quick" in sys.argv
+np.seterr(all="ignore")                 # (macOS' Accelerate warns about every matrix product)
+N = 512 if QUICK else 1536              # rendered size, brought down to 512
+
+# the chest
+LONG, DEEP, HIGH = 1.0, 0.66, 0.80      # half length, half depth, the body's height
+WALL, SKIRT = 0.08, 0.13                # the boards' thickness, the straight part under the vault
+OPEN = np.radians(25)                   # how far the lid still stands open
+BAND = 0.035                            # how far the steel stands out of the wood
+BANDS = (-0.80, 0.0, 0.80)              # the lid's three bands
+# the camera
+TURN, RISE, FAR, ZOOM = np.radians(-29), np.radians(33), 5.0, 1.50
+LOOK = np.array([-0.02, 0.76, -0.06])
+
+# the face, in the lid's own measures: along the lid, and up the vault from where it starts to bend
+FACE_S = 0.345                          # the middle of the eyes
+EYES = (-0.31, 0.31)
+EYE_W, EYE_H, EYE_OUT = 0.195, 0.235, 0.085
+BROW_W, BROW_R = 0.225, 0.062
+
+WOOD, STEEL, GOLD, DARK, COIN, EYEBALL, BROW = 1, 2, 3, 4, 5, 6, 7
 
 
-def chest(extra=""):
-    coins = ""
-    # a heap of coins in the opening, drawn back to front
-    heap = [(150, 252, 30), (215, 246, 30), (285, 248, 30), (350, 244, 30),
-            (125, 282, 34), (190, 278, 34), (258, 280, 34), (326, 276, 34), (385, 262, 28),
-            (100, 312, 36), (172, 308, 36), (244, 310, 36), (316, 306, 36), (372, 296, 30),
-            (125, 344, 38), (200, 340, 38), (278, 340, 38), (336, 334, 32), (78, 346, 30)]
-    for x, y, r in heap:
-        ry = r * 0.42
-        coins += (f'<ellipse cx="{x}" cy="{y + 7}" rx="{r}" ry="{ry:.1f}" fill="#9a6a14" stroke="{EDGE}" stroke-width="4"/>'
-                  f'<ellipse cx="{x}" cy="{y}" rx="{r}" ry="{ry:.1f}" fill="url(#coin)" stroke="{EDGE}" stroke-width="4"/>'
-                  f'<ellipse cx="{x}" cy="{y - 2}" rx="{r * 0.62:.1f}" ry="{r * 0.2:.1f}" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/>')
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-<defs>
- <linearGradient id="steelF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8aa3bc"/><stop offset=".45" stop-color="#5d7690"/><stop offset="1" stop-color="#33465b"/></linearGradient>
- <linearGradient id="steelR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a4f66"/><stop offset="1" stop-color="#24364a"/></linearGradient>
- <linearGradient id="steelT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8cbdd"/><stop offset="1" stop-color="#6f88a2"/></linearGradient>
- <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a6"/><stop offset=".4" stop-color="#f0bd36"/><stop offset=".8" stop-color="#b97f13"/><stop offset="1" stop-color="#80520c"/></linearGradient>
- <linearGradient id="goldR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b8801a"/><stop offset="1" stop-color="#7a4f0c"/></linearGradient>
- <radialGradient id="coin" cx=".4" cy=".3" r=".9"><stop offset="0" stop-color="#fff2b0"/><stop offset=".5" stop-color="#f3c43e"/><stop offset="1" stop-color="#b9811a"/></radialGradient>
- <linearGradient id="inside" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1119"/><stop offset="1" stop-color="#1d2b3b"/></linearGradient>
- <radialGradient id="glow" cx=".5" cy=".75" r=".7"><stop offset="0" stop-color="#ffd870" stop-opacity=".55"/><stop offset="1" stop-color="#ffd870" stop-opacity="0"/></radialGradient>
- <radialGradient id="eye" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#e9e2cf"/><stop offset="1" stop-color="#b7ac91"/></radialGradient>
- <linearGradient id="lidIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1119"/><stop offset="1" stop-color="#22344a"/></linearGradient>
- <radialGradient id="glow2" cx=".5" cy="1" r=".8"><stop offset="0" stop-color="#ffd870" stop-opacity=".45"/><stop offset="1" stop-color="#ffd870" stop-opacity="0"/></radialGradient>
- <linearGradient id="lidTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46607a"/><stop offset=".4" stop-color="#b8cbdd"/><stop offset="1" stop-color="#5b738d"/></linearGradient>
- <linearGradient id="woodF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a98354"/><stop offset=".5" stop-color="#7d6039"/><stop offset="1" stop-color="#4d3a22"/></linearGradient>
- <linearGradient id="woodR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5d4528"/><stop offset="1" stop-color="#3b2c1a"/></linearGradient>
- <linearGradient id="woodTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5232"/><stop offset=".4" stop-color="#b8935d"/><stop offset="1" stop-color="#7a5e3a"/></linearGradient>
- <linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3ccd4"/><stop offset=".5" stop-color="#7d8995"/><stop offset="1" stop-color="#434d57"/></linearGradient>
- <linearGradient id="bandR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#55606b"/><stop offset="1" stop-color="#2f3841"/></linearGradient>
- <filter id="blur" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="14"/></filter>
- <clipPath id="opening"><polygon points="50,350 350,350 425,222 125,222"/></clipPath>
- <clipPath id="gap"><polygon points="66,282 318,282 318,216 66,216"/></clipPath>
-</defs>
-<g transform="translate(512,0) scale(-1,1)"><g transform="translate(256,262) scale(1.14) translate(-238,-300)">
-<g stroke-linejoin="round" stroke-linecap="round" stroke="{EDGE}" stroke-width="6">
- <!-- the body, wide and low, seen from above: right side, front, and the opening -->
- <polygon points="350,350 425,222 425,294 350,422" fill="url(#woodR)"/>
- <polygon points="50,350 350,350 350,422 50,414" fill="url(#woodF)"/>
- <polygon points="50,350 350,350 425,222 125,222" fill="url(#inside)"/>
- <g stroke="none" clip-path="url(#opening)"><rect x="40" y="215" width="400" height="140" fill="url(#glow)"/></g>
- <g stroke="#1c2a3a" stroke-opacity=".55" stroke-width="3"><line x1="50" y1="386" x2="350" y2="390"/><line x1="350" y1="390" x2="425" y2="258"/></g>
- <polygon points="78,352 128,352 128,418 78,413" fill="url(#band)"/>
- <polygon points="272,352 322,352 322,421 272,419" fill="url(#band)"/>
- <polygon points="350,350 372,312 372,396 350,422" fill="url(#bandR)"/>
- <g fill="#2b333b" stroke="none"><circle cx="103" cy="368" r="5"/><circle cx="103" cy="398" r="5"/><circle cx="297" cy="368" r="5"/><circle cx="297" cy="400" r="5"/></g>
- <rect x="176" y="360" width="48" height="46" rx="8" fill="url(#gold)"/>
- <g stroke="none" fill="#2a1b05"><circle cx="200" cy="378" r="7"/><polygon points="196,382 204,382 207,396 193,396"/></g>
-</g>
-<g clip-path="url(#opening)"><ellipse cx="215" cy="300" rx="190" ry="60" fill="#ffc83a" opacity=".4" filter="url(#blur)"/></g>
-<!-- the gold in the opening, behind the front rim -->
-<g clip-path="url(#opening)">{coins}</g>
-<g stroke-linejoin="round" stroke-linecap="round" stroke="{EDGE}" stroke-width="6">
- <polygon points="50,350 350,350 350,362 50,362" fill="url(#band)"/>
- <polygon points="350,350 425,222 425,234 350,362" fill="url(#bandR)"/>
- <!-- the lid: a half round, closing from the back. Its right end is a half disc, its top is round (light along the crest) -->
- <path d="M425,222 C455,226 452,266 393,278 L393,306 L425,252 Z" fill="url(#woodR)"/>
- <path d="M125,222 C200,190 350,190 425,222 L393,276 L93,276 Z" fill="url(#woodTop)"/>
- <path d="M93,276 L393,276 L393,306 L93,306 Z" fill="url(#woodF)"/>
-<g fill="#2b333b" stroke="none"><circle cx="150" cy="262" r="5"/><circle cx="127" cy="295" r="5"/><circle cx="320" cy="262" r="5"/><circle cx="318" cy="295" r="5"/></g>
- <path d="M152,214 C165,208 180,206 196,206 L156,276 L110,276 Z" fill="url(#band)"/>
- <polygon points="110,276 156,276 156,306 110,306" fill="url(#band)"/>
- <path d="M330,206 C346,206 362,208 376,214 L342,276 L296,276 Z" fill="url(#band)"/>
- <polygon points="296,276 342,276 342,306 296,306" fill="url(#band)"/>
-</g>
-<!-- the buddy, on the lid, seen from outside -->
-<g stroke-linejoin="round">
- <ellipse cx="196" cy="244" rx="24" ry="26" fill="url(#eye)" stroke="{EDGE}" stroke-width="5"/>
- <ellipse cx="262" cy="244" rx="24" ry="26" fill="url(#eye)" stroke="{EDGE}" stroke-width="5"/>
- <circle cx="202" cy="249" r="11.5" fill="#3b2412" stroke="{EDGE}" stroke-width="3"/><circle cx="199" cy="244" r="4" fill="#fff"/>
- <circle cx="268" cy="249" r="11.5" fill="#3b2412" stroke="{EDGE}" stroke-width="3"/><circle cx="265" cy="244" r="4" fill="#fff"/>
- <g fill="none" stroke-linecap="round">
-  <path d="M168 222 Q195 208 222 220" stroke="{EDGE}" stroke-width="9"/><path d="M170 221 Q195 211 220 220" stroke="#c98a45" stroke-width="4"/>
-  <path d="M234 220 Q261 208 288 222" stroke="{EDGE}" stroke-width="9"/><path d="M236 220 Q261 211 286 221" stroke="#c98a45" stroke-width="4"/>
- </g>
-</g>
-</g>
-</g>
-{extra}
-</svg>'''
+def unit(v):
+    v = np.asarray(v, dtype=np.float32)
+    return v / np.linalg.norm(v, axis=-1, keepdims=True)
+
+
+# ---- noise (value noise on a hashed grid) ----
+
+def _hash(ix, iy, iz):
+    h = (ix.astype(np.int64) * 374761393 + iy.astype(np.int64) * 668265263 + iz.astype(np.int64) * 2147483647) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((h ^ (h >> 16)) & 0xFFFF).astype(np.float32) / 65535.0
+
+
+def noise(p):
+    i = np.floor(p).astype(np.int64)
+    f = (p - i).astype(np.float32)
+    f = f * f * (3 - 2 * f)
+    out = 0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (f[:, 0] if dx else 1 - f[:, 0]) * (f[:, 1] if dy else 1 - f[:, 1]) * (f[:, 2] if dz else 1 - f[:, 2])
+                out = out + w * _hash(i[:, 0] + dx, i[:, 1] + dy, i[:, 2] + dz)
+    return out
+
+
+def fbm(p, octaves=4):
+    out, size = 0, 0.5
+    for _ in range(octaves):
+        out = out + size * noise(p)
+        p, size = p * 2.03 + 17.1, size * 0.5
+    return out
+
+
+# ---- distance fields ----
+
+def meet(*ds, r=0.0):
+    """the common part of several shapes, its edges rounded by r"""
+    d = np.stack(ds) + r
+    return np.linalg.norm(np.maximum(d, 0), axis=0) + np.minimum(d.max(axis=0), 0) - r
+
+
+def box(x, y, z, c, h, r=0.0):
+    return meet(np.abs(x - c[0]) - h[0], np.abs(y - c[1]) - h[1], np.abs(z - c[2]) - h[2], r=r)
+
+
+def to_lid(p):
+    """a point in the closed lid's own place (y 0 = the lid's lower edge)"""
+    c, s = np.cos(OPEN), np.sin(OPEN)
+    y, z = p[:, 1] - HIGH, p[:, 2] + DEEP
+    return np.stack([p[:, 0], c * y - s * z, s * y + c * z - DEEP], axis=1)
+
+
+def vault(y, z, grow=0.0):
+    """the lid's section: a half round on a straight skirt, open below"""
+    up = y - SKIRT
+    return np.where(up > 0, np.hypot(z, np.maximum(up, 0)), np.abs(z)) - DEEP - grow
+
+
+def rivets():
+    out = []
+    for x in BANDS:                                         # (angle on the vault from the front, in degrees)
+        for a in (14, 64, 112):
+            a = np.radians(a)
+            out.append((x, SKIRT + (DEEP + BAND) * np.sin(a), (DEEP + BAND) * np.cos(a)))
+    return out
+
+
+LID_RIVETS = rivets()
+BODY_RIVETS = [(x, y, DEEP + BAND) for x in (-0.90, 0.90) for y in (0.10, 0.42)] + \
+              [(-LONG - BAND, y, z) for z in (-0.55, 0.55) for y in (0.10, 0.42)] + \
+              [(x, HIGH - 0.075, DEEP + BAND) for x in (-0.90, -0.45, 0.45, 0.90)] + \
+              [(-LONG - BAND, HIGH - 0.075, z) for z in (-0.55, 0.0, 0.55)]
+
+
+def balls(x, y, z, places, r):
+    d = np.full(x.shape, 9.0, dtype=np.float32)
+    for cx, cy, cz in places:
+        d = np.minimum(d, np.sqrt((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) - r)
+    return d
+
+
+def heap_height(x, z):
+    """the gold's surface: a mound, higher in the middle and towards the back, up to the rim in front"""
+    return HIGH - 0.03 + 0.20 * np.exp(-((x - 0.15) / 0.62) ** 2 - ((z + 0.05) / 0.42) ** 2)
+
+
+def parts(p):
+    """every part's distance: (distance, material, belongs to the lid)"""
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    ax, az = np.abs(x), np.abs(z)
+    inside = np.maximum(np.maximum(ax - LONG + WALL, az - DEEP + WALL), WALL - y)
+    body = np.maximum(box(x, y, z, (0, HIGH / 2, 0), (LONG, HIGH / 2, DEEP), 0.02), -inside)
+    fat = meet(ax - LONG - BAND, az - DEEP - BAND, np.abs(y - HIGH / 2) - HIGH / 2 - 0.02, r=0.02)
+    hollow = -np.maximum(ax - LONG + WALL + 0.02, az - DEEP + WALL + 0.02)
+    rim = np.maximum(meet(fat, np.abs(y - HIGH + 0.06) - 0.085, r=0.015), hollow)
+    foot = meet(fat, y - 0.09, r=0.015)
+    corner = meet(fat, 0.80 - ax, 0.44 - az, r=0.015)
+    middle = meet(fat, ax - 0.13, -z, r=0.015)
+    lock = box(x, y, z, (0, HIGH - 0.13, DEEP + 0.05), (0.19, 0.21, 0.05), 0.03)
+    hole = np.minimum(np.hypot(x, y - HIGH + 0.10) - 0.055, np.maximum(ax - 0.028, np.abs(y - HIGH + 0.18) - 0.09))
+    hole = np.maximum(hole, np.abs(z - DEEP - 0.10) - 0.012)
+    mound = np.maximum.reduce([(y - heap_height(x, z)) * 0.8, ax - LONG + WALL, az - DEEP + WALL, WALL - y])
+
+    q = to_lid(p)
+    lx, ly, lz = q[:, 0], q[:, 1], q[:, 2]
+    alx = np.abs(lx)
+    out = vault(ly, lz)
+    shell = meet(out, alx - LONG, -ly, r=0.02)
+    empty = np.maximum(np.maximum(vault(ly, lz, -WALL), alx - LONG + WALL), -ly - 1)
+    shell = np.maximum(shell, -empty)
+    fat_lid = vault(ly, lz, BAND)
+    straps = np.minimum.reduce([np.abs(lx - b) - 0.115 for b in BANDS])
+    strap = np.maximum(meet(fat_lid, straps, -ly - 0.01, r=0.015), -empty)
+    lip = np.maximum(meet(fat_lid, alx - LONG - BAND, np.abs(ly - 0.075) - 0.095, r=0.02), -empty)
+    ball, brow = face_parts(q)
+    return [(body, WOOD, 0), (rim, STEEL, 0), (foot, STEEL, 0), (corner, STEEL, 0), (middle, STEEL, 0), (lock, STEEL, 0),
+            (balls(x, y, z, BODY_RIVETS, 0.034), STEEL, 0), (hole, DARK, 0), (mound, GOLD, 0),
+            (shell, WOOD, 1), (strap, STEEL, 1), (lip, STEEL, 1), (balls(lx, ly, lz, LID_RIVETS, 0.042), STEEL, 1),
+            (ball, EYEBALL, 1), (brow, BROW, 1)]
+
+
+def on_vault(q):
+    """a point in the lid's place as (along the lid, up the vault, out of the vault)"""
+    up = q[:, 1] - SKIRT
+    return q[:, 0], np.where(up > 0, np.arctan2(np.maximum(up, 0), q[:, 2]) * DEEP, up), \
+        np.where(up > 0, np.hypot(up, q[:, 2]), q[:, 2]) - DEEP
+
+
+def brow_line(u):
+    """how high a brow runs: a raised, friendly arch"""
+    w = u / BROW_W
+    return FACE_S + EYE_H + 0.170 - 0.105 * w * w
+
+
+def face_parts(q):
+    x, s, lift = on_vault(q)
+    ball = brow = np.full(x.shape, 9.0, dtype=np.float32)
+    for cx in EYES:
+        u = x - cx
+        k = np.sqrt((u / EYE_W) ** 2 + ((s - FACE_S) / EYE_H) ** 2 + (lift / EYE_OUT) ** 2)
+        g = np.sqrt((u / EYE_W ** 2) ** 2 + ((s - FACE_S) / EYE_H ** 2) ** 2 + (lift / EYE_OUT ** 2) ** 2)
+        ball = np.minimum(ball, k * (k - 1) / np.maximum(g, 1e-4))
+        near = np.clip(u, -BROW_W, BROW_W)
+        thick = BROW_R * (1.10 - 0.45 * (near / BROW_W) ** 2)
+        brow = np.minimum(brow, np.sqrt((u - near) ** 2 + (s - brow_line(near)) ** 2 + (lift - 0.03) ** 2) - thick)
+    return ball * 0.8, brow * 0.8
+
+
+def field(p):
+    return np.minimum.reduce([d for d, _, _ in parts(p)]).astype(np.float32)
+
+
+def normal(p, e=0.0015):
+    n = np.zeros_like(p)
+    for k in np.array([[1, -1, -1], [-1, -1, 1], [-1, 1, -1], [1, 1, 1]], dtype=np.float32):
+        n += k * field(p + k * e)[:, None]
+    return unit(n)
+
+
+# ---- the camera ----
+
+BACK = unit([np.sin(TURN) * np.cos(RISE), np.sin(RISE), np.cos(TURN) * np.cos(RISE)])      # from the chest to the eye
+EYE = (LOOK + BACK * FAR).astype(np.float32)
+SIDE = unit(np.cross([0, 1, 0], BACK))
+UP = np.cross(BACK, SIDE).astype(np.float32)
+
+
+def rays():
+    s = (np.arange(N, dtype=np.float32) + 0.5) / N * 2 - 1
+    u, v = np.meshgrid(s, -s)
+    return unit(SIDE * (u * ZOOM)[..., None] + UP * (v * ZOOM)[..., None] - BACK * FAR).reshape(-1, 3)
+
+
+def screen(p):
+    """a point's place in the picture, in pixels"""
+    d = np.asarray(p, dtype=np.float32) - EYE
+    w = -(d @ BACK)
+    return ((d @ SIDE) / w * FAR / ZOOM + 1) * N / 2, (1 - (d @ UP) / w * FAR / ZOOM) * N / 2
+
+
+def march(o, d, far=9.0, steps=110):
+    t = np.full(len(d), 2.6 if o.ndim == 1 else 0.02, dtype=np.float32)
+    live = np.arange(len(d))
+    hit = np.zeros(len(d), dtype=bool)
+    for _ in range(steps):
+        p = (o if o.ndim == 1 else o[live]) + d[live] * t[live, None]
+        dist = field(p)
+        near = dist < 0.0008
+        hit[live[near]] = True
+        t[live] += np.where(near, 0, dist * 0.9)
+        live = live[~near & (t[live] < far)]
+        if not len(live):
+            break
+    return t, hit
+
+
+def shadow(p, light, reach=2.4):
+    """how much of the light arrives, soft at the edge"""
+    out = np.ones(len(p), dtype=np.float32)
+    t = np.full(len(p), 0.03, dtype=np.float32)
+    live = np.arange(len(p))
+    for _ in range(36):
+        dist = field(p[live] + light * t[live, None])
+        out[live] = np.minimum(out[live], np.clip(9 * dist / t[live], 0, 1))
+        t[live] += np.clip(dist, 0.02, 0.2)
+        live = live[(out[live] > 0.01) & (t[live] < reach)]
+        if not len(live):
+            break
+    return out
+
+
+def corners(p, n):
+    """the shade in the corners (0 dark .. 1 open)"""
+    shade = np.zeros(len(p), dtype=np.float32)
+    for i, h in enumerate((0.03, 0.08, 0.16, 0.30)):
+        shade += (h - field(p + n * h)) / h * (0.38, 0.28, 0.2, 0.14)[i]
+    return np.clip(1 - shade, 0, 1)
+
+
+# ---- the coins ----
+
+def coins(d, t, ident):
+    """discs lying on the heap, each only looked at in the pixels it can cover"""
+    rng = np.random.default_rng(7)
+    n = np.zeros((N * N, 3), dtype=np.float32)
+    tone = np.zeros(N * N, dtype=np.float32)
+    ring = np.zeros(N * N, dtype=np.float32)
+    count = 0
+    for i in range(260):
+        x, z = rng.uniform(-LONG + 0.17, LONG - 0.17), rng.uniform(-DEEP + 0.16, DEEP - 0.13)
+        e = 0.02
+        slope = np.array([heap_height(x + e, z) - heap_height(x - e, z), heap_height(x, z + e) - heap_height(x, z - e)]) / (2 * e)
+        axis = unit(np.array([-slope[0] + rng.normal(0, 0.20), 1.0, -slope[1] + rng.normal(0.14, 0.20)]))
+        c = np.array([x, heap_height(x, z) + rng.uniform(-0.005, 0.045), z], dtype=np.float32)
+        r, h = rng.uniform(0.125, 0.150), 0.020
+        sx, sy = screen(c)
+        reach = int(r * N / ZOOM / 2 * 1.35) + 2
+        x0, x1 = max(int(sx) - reach, 0), min(int(sx) + reach, N)
+        y0, y1 = max(int(sy) - reach, 0), min(int(sy) + reach, N)
+        idx = (np.arange(y0, y1)[:, None] * N + np.arange(x0, x1)).ravel()
+        dd = d[idx]
+        oc = EYE - c
+        da, oa = dd @ axis, oc @ axis
+        # the face towards the eye
+        side = np.sign(oa)
+        tf = (side * h - oa) / da
+        pf = oc + dd * tf[:, None]
+        rad = np.sqrt(np.maximum((pf * pf).sum(1) - h * h, 0))
+        face = rad < r
+        # the milled edge
+        dp, op = dd - da[:, None] * axis, oc - oa * axis
+        a, b, cc = (dp * dp).sum(1), (dp @ op), op @ op - r * r
+        disc = b * b - a * cc
+        te = (-b - np.sqrt(np.maximum(disc, 0))) / a
+        edge = (disc > 0) & (np.abs(oa + da * te) < h)
+        tt = np.where(face, tf, np.where(edge, te, 99.0))
+        win = tt < t[idx]
+        w = idx[win]
+        t[w] = tt[win]
+        ident[w] = 100 + i
+        nn = np.where(face[:, None], axis * side, unit(op + dp * te[:, None] + 1e-6))
+        # a raised border and a worn middle
+        groove = np.exp(-((rad / r - 0.80) / 0.07) ** 2) * face
+        nn = unit(nn - (pf / np.maximum(rad, 1e-4)[:, None]) * (groove * 0.7)[:, None])
+        n[w] = nn[win]
+        tone[w] = rng.uniform(0.80, 1.12)
+        ring[w] = groove[win]
+        count += 1
+    return n, tone, ring
+
+
+# ---- the face's colours ----
+
+def ellipse(u, v, a, b):
+    """a signed distance to an ellipse, near enough at its edge"""
+    k = np.hypot(u / a, v / b)
+    g = np.hypot(u / (a * a), v / (b * b)) / np.maximum(k, 1e-5)
+    return (k - 1) / np.maximum(g, 1e-5)
+
+
+def over(rgb, colour, amount):
+    return rgb * (1 - amount[:, None]) + np.asarray(colour, dtype=np.float32) * amount[:, None]
+
+
+def paint_eyes(rgb, q, m, nn, light):
+    """the backpack's eyes: cream, a dark line round them, brown pupils with a light in them"""
+    x, s, _ = on_vault(q)
+    soft = 0.006
+    line = np.array([0.045, 0.028, 0.022])
+
+    def fill(dist):
+        return np.clip(0.5 - dist / soft, 0, 1)
+    eye = m == EYEBALL
+    for cx in EYES:
+        u, v = x - cx, s - FACE_S
+        d = ellipse(u, v, EYE_W, EYE_H)
+        mine = eye & (np.abs(u) < EYE_W * 1.2)
+        under = ~eye & (m != BROW)
+        rgb = np.where(under[:, None], rgb * (1 - 0.5 * np.clip(1 - np.maximum(d - 0.02, 0) / 0.09, 0, 1))[:, None], rgb)
+        rgb = np.where(under[:, None], over(rgb, line, fill(d - 0.024)), rgb)
+        lit = np.clip(0.60 + 0.42 * light + 0.10 * (v / EYE_H), 0, 1.02)
+        white = np.array([0.98, 0.93, 0.80]) * lit[:, None]
+        white = over(white, line, fill(-(d + 0.016)))
+        pu, pv = u - 0.040, v + 0.055                       # both look down at the gold and a little to the right
+        white = over(white, line, fill(ellipse(pu, pv, 0.122, 0.146)))
+        ring = fill(ellipse(pu, pv, 0.100, 0.122))[:, None]
+        white = white * (1 - ring) + np.array([0.42, 0.22, 0.09]) * np.clip(0.60 - pv / 0.2, 0.2, 1)[:, None] * ring
+        white = over(white, line, fill(ellipse(pu, pv, 0.062, 0.078)))
+        white = over(white, (1, 1, 0.97), fill(ellipse(pu + 0.042, pv - 0.058, 0.040, 0.048)))
+        rgb = np.where(mine[:, None], white, rgb)
+    return rgb
+
+
+# ---- the picture ----
+
+KEY = unit([-0.42, 0.95, 0.72])                             # the light, from above on the left
+RIM = unit([0.85, 0.35, -0.62])                             # the gold's glow behind
+
+
+def render():
+    d = rays()
+    t, hit = march(EYE, d)
+    t[~hit] = 99.0
+    ident = np.zeros(N * N, dtype=np.int32)
+    material = np.zeros(N * N, dtype=np.int8)
+    is_lid = np.zeros(N * N, dtype=bool)
+    h = np.flatnonzero(hit)
+    p = EYE + d[h] * t[h, None]
+    every = parts(p)
+    first = np.argmin(np.stack([q[0] for q in every]), axis=0)
+    material[h] = np.array([q[1] for q in every])[first]
+    is_lid[h] = np.array([q[2] for q in every])[first] == 1
+    ident[h] = first + 1
+    n = np.zeros((N * N, 3), dtype=np.float32)
+    n[h] = normal(p)
+    coin_n, tone, ring = coins(d, t, ident)
+    c = ident >= 100
+    material[c], is_lid[c], n[c] = COIN, False, coin_n[c]
+
+    h = np.flatnonzero(ident > 0)
+    p, nn, m, view = EYE + d[h] * t[h, None], n[h], material[h], -d[h]
+    lid = is_lid[h]
+    q = np.where(lid[:, None], to_lid(p), p)
+    x, y, z = q[:, 0], q[:, 1], q[:, 2]
+    along = np.arctan2(np.maximum(y - SKIRT, 0), z) * DEEP + np.minimum(y - SKIRT, 0)       # up the vault
+
+    # the wood: boards along the chest, grain, dark gaps between them
+    end = np.abs(nn[:, 0]) > 0.7
+    row = np.where(lid & ~end, along, y)
+    long = np.where(end, z, x)
+    board = row / 0.215 + 0.12
+    gap = np.abs(board - np.round(board)) * 0.215
+    which = np.floor(board + 0.5)
+    grain = fbm(np.stack([long * 3.2 + which * 7.7, row * 30, which * 3.1 + end * 9], axis=1), 4)
+    blotch = fbm(np.stack([x * 3, y * 3 + which, z * 3], axis=1), 3)
+    wood = np.array([0.36, 0.225, 0.115]) * (0.45 + 0.80 * grain + 0.45 * blotch)[:, None] * \
+        (0.88 + 0.24 * _hash(which, which * 0 + 3, end * 1))[:, None]
+    crack = np.clip(1 - gap / 0.017, 0, 1)
+    wood = wood * (1 - 0.88 * crack)[:, None]
+    wood = wood * (1 + 0.45 * np.clip(1 - np.abs(gap - 0.028) / 0.013, 0, 1))[:, None]      # the light on a board's edge
+    # the steel: blue-grey, worn, scratched
+    worn = fbm(q * 7.0, 4)
+    fine = fbm(q * np.array([42, 42, 42]), 2)
+    steel = np.array([0.235, 0.265, 0.32]) * (0.52 + 0.75 * worn + 0.35 * fine)[:, None]
+    gold = np.array([1.0, 0.66, 0.13])
+    base = np.zeros((len(h), 3), dtype=np.float32)
+    base[m == WOOD] = wood[m == WOOD]
+    base[m == STEEL] = steel[m == STEEL]
+    base[m == GOLD] = gold * 0.30
+    base[m == DARK] = (0.012, 0.010, 0.012)
+    cm = m == COIN
+    base[cm] = gold * tone[h][cm, None]
+    base[cm] *= (1 - 0.30 * ring[h][cm])[:, None]
+
+    hair = m == BROW
+    base[hair] = np.array([0.115, 0.052, 0.022]) * (0.45 + 1.10 * noise(np.stack([x * 70, along * 16, z * 0], axis=1)))[hair, None]
+    bump = np.stack([fbm(q * 16 + 3, 3), fbm(q * 16 + 31, 3), fbm(q * 16 + 67, 3)], axis=1) - 0.44
+    nn = unit(nn + bump * np.where(m == STEEL, 0.35, np.where(m == WOOD, 0.22, np.where(m == EYEBALL, 0, 0.05)))[:, None])
+
+    shade = corners(p, nn)
+    light = shadow(p + nn * 0.01, KEY)
+    light = np.where(cm, 0.34 + 0.66 * light, light)        # the gold keeps its own light under the lid
+    diffuse = np.clip(nn @ KEY, 0, 1) * light
+    half = unit(KEY + view)
+    shine = np.clip((nn * half).sum(1), 0, 1)
+    rgb = base * (diffuse[:, None] * np.array([1.75, 1.62, 1.42]))
+    sky = 0.5 + 0.5 * nn[:, 1]
+    rgb += base * (shade * (0.20 + 0.30 * sky))[:, None] * np.array([0.86, 0.95, 1.18])
+    rgb += np.where(m == STEEL, 0.40, 0)[:, None] * (shine ** 18 * light)[:, None] * np.array([1.0, 0.98, 0.95])
+    rgb += np.where(cm, 1.0, 0)[:, None] * (shine ** 26 * light)[:, None] * np.array([1.0, 0.92, 0.62])
+    # worn, light edges, as the game paints its steel and wood
+    e = 0.028
+    edge = np.clip((field(p - nn * e) + e) / e - 0.10, 0, 1)
+    rgb += np.where(m == STEEL, 0.34, np.where(m == WOOD, 0.10, 0))[:, None] * (edge * (0.25 + 0.75 * sky) * (0.4 + 0.9 * worn))[:, None] * \
+        np.array([0.90, 0.96, 1.08])
+    # the gold's glow: on what looks at the opening, strongest near it
+    source = np.array([0.1, HIGH + 0.10, 0.12])
+    to = source - p
+    dist = np.linalg.norm(to, axis=1)
+    glow = np.clip((nn * (to / dist[:, None])).sum(1) * 0.8 + 0.2, 0, 1) / (0.25 + dist * dist * 2.2)
+    rgb += np.where(cm, 0.10, np.where(m == DARK, 0, 0.42))[:, None] * glow[:, None] * np.array([1.0, 0.60, 0.12]) * (0.35 + base)
+    rgb[cm] += base[cm] * 0.13 * shade[cm, None]
+    # deep in the heap and under the lid the gold goes to a dark orange
+    deep = np.clip(1.15 - rgb[cm, 0], 0, 1)[:, None]
+    rgb[cm] *= 1 - deep * np.array([0.10, 0.34, 0.60])
+    # and behind the chest, along its far edges
+    back = np.clip(1 - (nn * view).sum(1), 0, 1) ** 2.2 * np.clip(nn @ RIM + 0.15, 0, 1)
+    rgb += (back * 0.85)[:, None] * np.array([1.0, 0.62, 0.14])
+
+    rgb = rgb / (1 + 0.18 * rgb)
+    face = lid & (vault(y, z) > -0.02) & ~end
+    rgb[face] = paint_eyes(rgb[face], q[face], m[face], nn[face], np.clip(nn[face] @ unit([-0.3, 0.75, 0.8]), 0, 1))
+
+    full = np.zeros((N * N, 3), dtype=np.float32)
+    full[h] = np.clip(rgb, 0, 1) ** (1 / 1.25)
+    return full.reshape(N, N, 3), (ident > 0).reshape(N, N), ident.reshape(N, N), t.reshape(N, N)
+
+
+def spread(mask, r):
+    img = Image.fromarray((mask * 255).astype(np.uint8))
+    return np.asarray(img.filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255
+
+
+def lines(rgb, solid, ident, t):
+    """thin dark lines where one part ends in front of another, a heavier one round the chest"""
+    part = np.zeros((N, N), dtype=bool)
+    for axis in (0, 1):
+        a, b = ident, np.roll(ident, 1, axis)
+        jump = np.abs(t - np.roll(t, 1, axis)) > 0.05
+        coin = (a >= 100) & (b >= 100)
+        part |= (a != b) & (coin | jump | ((a < 100) & (b < 100) & (a > 0) & (b > 0)))
+    k = N / 512
+    ink = np.clip(spread(part & solid, 0.55 * k) * 1.9, 0, 0.80)[..., None]
+    ink = np.where((ident >= 100)[..., None], ink * 0.62, ink)
+    rgb = rgb * (1 - ink) + np.array([0.05, 0.032, 0.025]) * ink
+    ring = np.clip(spread(solid, 1.6 * k) * 6.0, 0, 1)        # the line outside the shape
+    alpha = np.maximum(ring, solid)
+    rgb = np.where(solid[..., None], rgb, np.array([0.04, 0.026, 0.02]))
+    inner = np.clip((1 - spread(solid, 1.2 * k)) * 1.6, 0, 0.85)[..., None] * solid[..., None]
+    rgb = rgb * (1 - inner) + np.array([0.04, 0.026, 0.02]) * inner
+    return rgb, alpha
+
+
+def picture():
+    rgb, solid, ident, t = render()
+    rgb, alpha = lines(rgb, solid, ident, t)
+    rgba = np.concatenate([rgb, alpha[..., None]], axis=2)
+    img = Image.fromarray((np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8))
+    return img.resize((512, 512), Image.LANCZOS)
+
+
+def on_ground(img):
+    """the bar's picture: the chest on a dark brown ground, the gold's glow round it, as the game's bank picture"""
+    s = np.arange(512, dtype=np.float32)
+    x, y = np.meshgrid(s, s)
+    flat = np.stack([x.ravel() / 60, y.ravel() / 60, x.ravel() * 0], axis=1)
+    mottle = fbm(flat, 5).reshape(512, 512)
+    away = np.hypot(x - 270, y - 250) / 256
+    warm = np.clip(1.15 - away, 0, 1)[..., None] ** 1.4
+    ground = np.array([46, 29, 15]) * (0.35 + 1.35 * mottle)[..., None] + np.array([120, 66, 12]) * warm * (0.35 + 0.8 * mottle)[..., None]
+    halo = np.asarray(img.getchannel("A").filter(ImageFilter.GaussianBlur(11))).astype(np.float32)[..., None] / 255
+    ground = ground + np.array([210, 128, 26]) * halo * 0.55
+    out = Image.fromarray(np.clip(ground, 0, 255).astype(np.uint8)).convert("RGBA")
+    out.alpha_composite(img)
+    return out
+
+
+def in_ring(img):
+    """the window's picture sits in a round frame that cuts the corners: the chest made to fit into the circle"""
+    a = np.asarray(img.getchannel("A")) > 40
+    ys, xs = np.nonzero(a)
+    cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+    for _ in range(200):                                    # the middle of the smallest circle round it
+        far = np.argmax(np.hypot(xs - cx, ys - cy))
+        cx, cy = cx + (xs[far] - cx) * 0.01, cy + (ys[far] - cy) * 0.01
+    r = np.hypot(xs - cx, ys - cy).max() * 0.985
+    return img.crop((int(cx - r), int(cy - r), int(cx + r), int(cy + r)))
 
 
 def textures():
-    spec = importlib.util.spec_from_file_location("mt", os.path.join(ROOT, "tools", "make-textures.py"))
-    mt = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mt)
-    return mt
-
-
-def chrome_path():
-    return textures().chrome_path()
-
-
-def render(svg, png, transparent=True):
-    bg = "00000000" if transparent else "ffffffff"
-    subprocess.run([chrome_path(), "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
-                    f"--default-background-color={bg}", "--window-size=512,512",
-                    "--screenshot=" + png, "file://" + os.path.abspath(svg)], check=True, capture_output=True)
-
-
-def write_tga(img, path):
-    rgba = np.asarray(img.convert("RGBA")).astype(np.uint8)
-    header = bytearray(18)
-    header[2] = 2
-    header[12:14] = struct.pack("<H", rgba.shape[1])
-    header[14:16] = struct.pack("<H", rgba.shape[0])
-    header[16] = 32
-    header[17] = 0x08
-    with open(path, "wb") as f:
-        f.write(bytes(header))
-        f.write(rgba[..., [2, 1, 0, 3]][::-1].tobytes())
+    spec = importlib.util.spec_from_file_location("textures", os.path.join(ROOT, "tools", "make-textures.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def main():
-    svg = os.path.join(ICON, "BankBuddy_chest.svg")
-    open(svg, "w").write(chest())
-    png = os.path.join(ICON, "BankBuddy_chest_512.png")
-    render(svg, png)
-    img = Image.open(png).convert("RGBA")
-    write_tga(textures().game_grade(img.resize((128, 128), Image.LANCZOS)), os.path.join(ROOT, "bankbuddy.tga"))
-    # the bar's picture: the chest filling most of a dark ground, mottled like the bag's
-    ground = Image.new("RGBA", (512, 512), (22, 30, 40, 255))
-    rng = np.random.default_rng(7)
-    noise = Image.fromarray(rng.integers(0, 40, (64, 64), dtype=np.uint8)).resize((512, 512), Image.BICUBIC)
-    n = np.asarray(noise).astype(np.float32)[..., None] / 40.0
-    g = np.asarray(ground).astype(np.float32)
-    g[..., :3] = g[..., :3] + n * np.array([22, 30, 40], dtype=np.float32) * 0.8
-    ground = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8))
-    box = img.crop((38, 50, 492, 470)).resize((476, 440), Image.LANCZOS)
-    ground.paste(box, (18, 58), box)
-    ground.save(os.path.join(ICON, "BankBuddy_bar_512.png"))
+    img = picture()
+    img.save(os.path.join(ICON, "BankBuddy_chest_512.png"))
+    on_ground(img).save(os.path.join(ICON, "BankBuddy_bar_512.png"))
+    t = textures()
+    t.write_tga(t.game_grade(in_ring(img).resize((128, 128), Image.LANCZOS)), os.path.join(ROOT, "bankbuddy.tga"))
     print("wrote the chest")
 
 
