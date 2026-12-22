@@ -10,8 +10,8 @@ Needs Pillow and numpy. Writes icon/BankBuddy_chest_512.png (clear around the ch
 glow behind it, for the bag bar). --quick renders at a quarter of the pixels, to try a change.
 
 The model, in its own units: x along the chest, y up, z towards the front. The body and the lid are distance fields
-(boxes and a vault, bands, rivets) walked ray by ray; the coins are discs, each cut by the rays it covers. The lid is
-the closed lid turned round its hinge at the back by OPEN degrees.
+(boxes and a vault, bands, rivets) walked ray by ray; the coins are discs dropped one on the other, so every coin is
+whole and none cuts into another. The lid is the closed lid turned round its hinge at the back by OPEN degrees.
 """
 import importlib.util
 import os
@@ -140,7 +140,7 @@ def balls(x, y, z, places, r):
 
 def heap_height(x, z):
     """the gold's surface: a mound, higher in the middle and towards the back, up to the rim in front"""
-    return HIGH - 0.03 + 0.20 * np.exp(-((x - 0.15) / 0.62) ** 2 - ((z + 0.05) / 0.42) ** 2)
+    return HIGH - 0.09 + 0.13 * np.exp(-((x - 0.15) / 0.62) ** 2 - ((z + 0.05) / 0.42) ** 2)
 
 
 def parts(p):
@@ -154,7 +154,7 @@ def parts(p):
     rim = np.maximum(meet(fat, np.abs(y - HIGH + 0.06) - 0.085, r=0.015), hollow)
     foot = meet(fat, y - 0.09, r=0.015)
     corner = meet(fat, 0.80 - ax, 0.44 - az, r=0.015)
-    middle = meet(fat, ax - 0.13, -z, r=0.015)
+    middle = np.maximum(meet(fat, ax - 0.13, -z, r=0.015), hollow)
     lock = box(x, y, z, (0, HIGH - 0.13, DEEP + 0.05), (0.19, 0.21, 0.05), 0.03)
     hole = np.minimum(np.hypot(x, y - HIGH + 0.10) - 0.055, np.maximum(ax - 0.028, np.abs(y - HIGH + 0.18) - 0.09))
     hole = np.maximum(hole, np.abs(z - DEEP - 0.10) - 0.012)
@@ -243,20 +243,72 @@ def corners(p, n):
 
 # ---- the coins ----
 
+COIN_R, COIN_H = 0.145, 0.015           # a coin's radius and half its thickness
+COINS, COIN_SEED = 95, 11
+CELL = 0.01                             # the heap's height is kept on a grid of this
+
+
+def pile():
+    """the coins, dropped one by one: each leans as what lies under it does, rests on its highest point, and falls where
+    the heap is lowest, so it fills up evenly"""
+    rng = np.random.default_rng(COIN_SEED)
+    gx, gz = np.meshgrid(np.arange(-LONG, LONG, CELL), np.arange(-DEEP, DEEP, CELL), indexing="ij")
+    top = heap_height(gx, gz)
+    walls = (np.abs(gx) > LONG - WALL - 0.02) | (np.abs(gz) > DEEP - WALL - 0.02) | ((np.abs(gx) > 0.80) & (np.abs(gz) > 0.44))
+    top[walls] = HIGH + 0.03                                # (a coin at the edge lies on the rim)
+    lid = np.where(walls, HIGH + np.tan(OPEN) * (gz + DEEP) - 0.05, 9)          # the lid's lower edge
+    out = []
+    for _ in range(COINS):
+        best = None
+        for _ in range(70):
+            x, z = rng.uniform(-LONG + 0.20, LONG - 0.20), rng.uniform(-DEEP + 0.20, DEEP - 0.20)
+            a, b = int((x - COIN_R + LONG) / CELL), int((z - COIN_R + DEEP) / CELL)
+            cut = (slice(max(a, 0), a + int(2 * COIN_R / CELL) + 3), slice(max(b, 0), b + int(2 * COIN_R / CELL) + 3))
+            u, w = gx[cut] - x, gz[cut] - z
+            on = np.hypot(u, w) < COIN_R
+            u, w, high = u[on], w[on], top[cut][on]
+            lean = np.array([(u * high).sum() / (u * u).sum(), (w * high).sum() / (w * w).sum()])
+            lean = np.clip(lean * rng.uniform(0.6, 1.1), -0.30, 0.30) + rng.normal(0, 0.03, 2) - [0, 0.03]
+            rise = u * lean[0] + w * lean[1]
+            half = COIN_H * np.sqrt(1 + lean @ lean)
+            y = (high - rise).max() + half
+            if (y + rise + half > lid[cut][on]).any():
+                continue                                    # (it would stick in the lid)
+            score = y - heap_height(x, z)
+            if best is None or score < best[0]:
+                best = (score, x, y, z, lean, cut, on, y + rise + half)
+        if best:
+            _, x, y, z, lean, cut, on, now = best
+            top[cut][on] = now                              # (cut is a slice: this writes into the heap)
+            out.append((np.array([x, y, z], dtype=np.float32), unit([-lean[0], 1.0, -lean[1]]), rng.uniform(0.86, 1.10)))
+    return out, top
+
+
+def coin_shade(p, top):
+    """what the coins around take of the light: a shadow on the side away from it, the dark between two coins"""
+    def high(x, z):
+        i, j = np.clip((x + LONG) / CELL, 0, top.shape[0] - 1.01), np.clip((z + DEEP) / CELL, 0, top.shape[1] - 1.01)
+        a, b = i.astype(int), j.astype(int)
+        i, j = i - a, j - b
+        return (top[a, b] * (1 - i) + top[a + 1, b] * i) * (1 - j) + (top[a, b + 1] * (1 - i) + top[a + 1, b + 1] * i) * j
+    lit = np.ones(len(p), dtype=np.float32)
+    for s in (0.03, 0.05, 0.08, 0.12):
+        q = p + KEY * s
+        lit = np.minimum(lit, 1 - np.clip((high(q[:, 0], q[:, 2]) - q[:, 1] - 0.004) / 0.035, 0, 1))
+    walls = np.zeros(len(p), dtype=np.float32)
+    for a in np.arange(8) * np.pi / 4:
+        walls += np.clip((high(p[:, 0] + 0.045 * np.cos(a), p[:, 2] + 0.045 * np.sin(a)) - p[:, 1] - 0.012) / 0.05, 0, 1) / 8
+    return lit, 1 - walls
+
+
 def coins(d, t, ident):
-    """discs lying on the heap, each only looked at in the pixels it can cover"""
-    rng = np.random.default_rng(7)
+    """each coin is only looked at in the pixels it can cover"""
     n = np.zeros((N * N, 3), dtype=np.float32)
     tone = np.zeros(N * N, dtype=np.float32)
     ring = np.zeros(N * N, dtype=np.float32)
-    count = 0
-    for i in range(260):
-        x, z = rng.uniform(-LONG + 0.17, LONG - 0.17), rng.uniform(-DEEP + 0.16, DEEP - 0.13)
-        e = 0.02
-        slope = np.array([heap_height(x + e, z) - heap_height(x - e, z), heap_height(x, z + e) - heap_height(x, z - e)]) / (2 * e)
-        axis = unit(np.array([-slope[0] + rng.normal(0, 0.20), 1.0, -slope[1] + rng.normal(0.14, 0.20)]))
-        c = np.array([x, heap_height(x, z) + rng.uniform(-0.005, 0.045), z], dtype=np.float32)
-        r, h = rng.uniform(0.125, 0.150), 0.020
+    heap, top = pile()
+    r, h = COIN_R, COIN_H
+    for i, (c, axis, shade) in enumerate(heap):
         sx, sy = screen(c)
         reach = int(r * N / ZOOM / 2 * 1.35) + 2
         x0, x1 = max(int(sx) - reach, 0), min(int(sx) + reach, N)
@@ -283,14 +335,19 @@ def coins(d, t, ident):
         t[w] = tt[win]
         ident[w] = 100 + i
         nn = np.where(face[:, None], axis * side, unit(op + dp * te[:, None] + 1e-6))
-        # a raised border and a worn middle
-        groove = np.exp(-((rad / r - 0.80) / 0.07) ** 2) * face
-        nn = unit(nn - (pf / np.maximum(rad, 1e-4)[:, None]) * (groove * 0.7)[:, None])
+        # a raised border round a flat middle
+        step = np.exp(-((rad / r - 0.78) / 0.05) ** 2) * face
+        nn = unit(nn - (pf / np.maximum(rad, 1e-4)[:, None]) * (step * 0.8)[:, None])
+        # and a star struck into it, turned as the coin fell
+        right = unit(np.cross(axis, [0, 0, 1]))
+        turn = np.arctan2(pf @ np.cross(axis, right), pf @ right) + i * 2.4
+        point = np.abs(((turn / (2 * np.pi / 5)) % 1) - 0.5) * 2                # 0 between two points, 1 at a point
+        star = np.clip(0.5 - (rad / r - (0.24 + 0.30 * point ** 1.6)) / 0.05, 0, 1) * face
+        star_edge = star * (1 - star) * 4
         n[w] = nn[win]
-        tone[w] = rng.uniform(0.80, 1.12)
-        ring[w] = groove[win]
-        count += 1
-    return n, tone, ring
+        tone[w] = shade
+        ring[w] = np.maximum(step, np.maximum(star_edge, star * 0.45))[win]
+    return n, tone, ring, top
 
 
 # ---- the face's colours ----
@@ -367,7 +424,7 @@ def render():
     ident[h] = first + 1
     n = np.zeros((N * N, 3), dtype=np.float32)
     n[h] = normal(p)
-    coin_n, tone, ring = coins(d, t, ident)
+    coin_n, tone, ring, top = coins(d, t, ident)
     c = ident >= 100
     material[c], is_lid[c], n[c] = COIN, False, coin_n[c]
 
@@ -403,15 +460,18 @@ def render():
     base[m == GOLD] = gold * 0.30
     base[m == DARK] = (0.012, 0.010, 0.012)
     cm = m == COIN
-    base[cm] = gold * tone[h][cm, None]
-    base[cm] *= (1 - 0.30 * ring[h][cm])[:, None]
+    base[cm] = np.array([0.86, 0.555, 0.11]) * tone[h][cm, None]
+    base[cm] *= 1 - ring[h][cm, None] * np.array([0.34, 0.46, 0.60])
 
     bump = np.stack([fbm(q * 16 + 3, 3), fbm(q * 16 + 31, 3), fbm(q * 16 + 67, 3)], axis=1) - 0.44
     nn = unit(nn + bump * np.where(m == STEEL, 0.35, np.where(m == WOOD, 0.22, 0.05))[:, None])
 
     shade = corners(p, nn)
     light = shadow(p + nn * 0.01, KEY)
-    light = np.where(cm, 0.34 + 0.66 * light, light)        # the gold keeps its own light under the lid
+    light = np.where(cm, 0.72 + 0.28 * light, light)        # the gold keeps its own light under the lid
+    lit, open_ = coin_shade(p[cm], top)
+    light[cm] *= 0.45 + 0.55 * lit
+    shade[cm] *= open_
     diffuse = np.clip(nn @ KEY, 0, 1) * light
     half = unit(KEY + view)
     shine = np.clip((nn * half).sum(1), 0, 1)
