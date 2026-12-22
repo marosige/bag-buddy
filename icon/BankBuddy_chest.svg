@@ -11,50 +11,50 @@
  <radialGradient id="eye" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#e9e2cf"/><stop offset="1" stop-color="#b7ac91"/></radialGradient>
  <linearGradient id="lidIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1119"/><stop offset="1" stop-color="#22344a"/></linearGradient>
  <radialGradient id="glow2" cx=".5" cy="1" r=".8"><stop offset="0" stop-color="#ffd870" stop-opacity=".45"/><stop offset="1" stop-color="#ffd870" stop-opacity="0"/></radialGradient>
- <clipPath id="opening"><polygon points="66,282 318,282 438,238 186,238"/></clipPath>
+ <clipPath id="opening"><polygon points="70,350 330,350 410,190 150,190"/></clipPath>
  <clipPath id="gap"><polygon points="66,282 318,282 318,216 66,216"/></clipPath>
 </defs>
-<g transform="translate(256,268) scale(1.12) translate(-252,-282)">
+<g transform="translate(256,262) scale(1.15) translate(-250,-300)">
 <g stroke-linejoin="round" stroke-linecap="round" stroke="#0e1620" stroke-width="6">
- <!-- the lid, standing open behind and leaning a little forward as it closes: its inner face, thickness and right end -->
- <polygon points="438,238 408,102 424,98 454,234" fill="url(#steelR)"/>
- <polygon points="186,238 438,238 408,102 156,102" fill="url(#lidIn)"/>
- <polygon points="156,102 408,102 424,98 172,98" fill="url(#steelT)"/>
- <polygon points="156,102 186,238 172,238 142,102" fill="url(#steelF)" stroke-width="5"/>
- <!-- the gold trim round the inner face -->
- <polygon points="196,226 428,226 400,114 168,114" fill="none" stroke="#e7b238" stroke-width="7"/>
- <g stroke="none"><polygon points="186,238 438,238 408,102 156,102" fill="url(#glow2)"/></g>
+ <!-- the body seen from above: right side, front, and the opening -->
+ <polygon points="330,350 410,190 410,284 330,442" fill="url(#steelR)"/>
+ <polygon points="70,350 330,350 330,442 70,432" fill="url(#steelF)"/>
+ <polygon points="70,350 330,350 410,190 150,190" fill="url(#inside)"/>
+ <g stroke="none" clip-path="url(#opening)"><rect x="60" y="180" width="360" height="180" fill="url(#glow)"/></g>
+ <g stroke="#1c2a3a" stroke-opacity=".55" stroke-width="3"><line x1="70" y1="392" x2="330" y2="398"/><line x1="330" y1="398" x2="410" y2="238"/></g>
+ <polygon points="96,352 146,352 146,436 96,431" fill="url(#gold)"/>
+ <polygon points="252,352 302,352 302,441 252,438" fill="url(#gold)"/>
+ <polygon points="330,350 352,306 352,398 330,442" fill="url(#goldR)"/>
+ <g fill="#5a3a06" stroke="none"><circle cx="121" cy="372" r="6"/><circle cx="121" cy="416" r="6"/><circle cx="277" cy="372" r="6"/><circle cx="277" cy="418" r="6"/></g>
+ <rect x="176" y="362" width="46" height="52" rx="8" fill="url(#gold)"/>
+ <g stroke="none" fill="#2a1b05"><circle cx="199" cy="382" r="7"/><polygon points="195,386 203,386 206,402 192,402"/></g>
 </g>
-<!-- the buddy, on the lid -->
-<g stroke-linejoin="round">
- <ellipse cx="236" cy="172" rx="32" ry="38" fill="url(#eye)" stroke="#0e1620" stroke-width="5"/>
- <ellipse cx="334" cy="172" rx="32" ry="38" fill="url(#eye)" stroke="#0e1620" stroke-width="5"/>
- <circle cx="246" cy="178" r="16" fill="#3b2412" stroke="#0e1620" stroke-width="3"/><circle cx="242" cy="172" r="5.5" fill="#fff"/>
- <circle cx="344" cy="178" r="16" fill="#3b2412" stroke="#0e1620" stroke-width="3"/><circle cx="340" cy="172" r="5.5" fill="#fff"/>
- <g fill="none" stroke-linecap="round">
-  <path d="M200 128 Q232 108 268 124" stroke="#0e1620" stroke-width="10"/><path d="M202 127 Q232 111 266 124" stroke="#c98a45" stroke-width="4.5"/>
-  <path d="M302 124 Q336 108 368 128" stroke="#0e1620" stroke-width="10"/><path d="M304 124 Q336 111 366 127" stroke="#c98a45" stroke-width="4.5"/>
+<!-- the gold in the opening, behind the front rim -->
+<g clip-path="url(#opening)"><ellipse cx="150" cy="239" rx="30" ry="12.6" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="150" cy="232" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="150" cy="230" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="215" cy="233" rx="30" ry="12.6" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="215" cy="226" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="215" cy="224" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="285" cy="235" rx="30" ry="12.6" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="285" cy="228" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="285" cy="226" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="350" cy="231" rx="30" ry="12.6" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="350" cy="224" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="350" cy="222" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="125" cy="273" rx="34" ry="14.3" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="125" cy="266" rx="34" ry="14.3" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="125" cy="264" rx="21.1" ry="6.8" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="190" cy="267" rx="34" ry="14.3" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="190" cy="260" rx="34" ry="14.3" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="190" cy="258" rx="21.1" ry="6.8" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="258" cy="269" rx="34" ry="14.3" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="258" cy="262" rx="34" ry="14.3" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="258" cy="260" rx="21.1" ry="6.8" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="326" cy="265" rx="34" ry="14.3" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="326" cy="258" rx="34" ry="14.3" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="326" cy="256" rx="21.1" ry="6.8" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="378" cy="253" rx="28" ry="11.8" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="378" cy="246" rx="28" ry="11.8" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="378" cy="244" rx="17.4" ry="5.6" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="105" cy="307" rx="36" ry="15.1" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="105" cy="300" rx="36" ry="15.1" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="105" cy="298" rx="22.3" ry="7.2" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="175" cy="301" rx="36" ry="15.1" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="175" cy="294" rx="36" ry="15.1" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="175" cy="292" rx="22.3" ry="7.2" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="246" cy="303" rx="36" ry="15.1" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="246" cy="296" rx="36" ry="15.1" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="246" cy="294" rx="22.3" ry="7.2" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="318" cy="299" rx="36" ry="15.1" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="318" cy="292" rx="36" ry="15.1" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="318" cy="290" rx="22.3" ry="7.2" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="370" cy="287" rx="30" ry="12.6" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="370" cy="280" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="370" cy="278" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="130" cy="343" rx="38" ry="16.0" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="130" cy="336" rx="38" ry="16.0" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="130" cy="334" rx="23.6" ry="7.6" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="205" cy="337" rx="38" ry="16.0" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="205" cy="330" rx="38" ry="16.0" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="205" cy="328" rx="23.6" ry="7.6" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="282" cy="337" rx="38" ry="16.0" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="282" cy="330" rx="38" ry="16.0" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="282" cy="328" rx="23.6" ry="7.6" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="350" cy="329" rx="32" ry="13.4" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="350" cy="322" rx="32" ry="13.4" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="350" cy="320" rx="19.8" ry="6.4" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="88" cy="345" rx="30" ry="12.6" fill="#9a6a14" stroke="#0e1620" stroke-width="4"/><ellipse cx="88" cy="338" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="88" cy="336" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/></g>
+<g stroke-linejoin="round" stroke-linecap="round" stroke="#0e1620" stroke-width="6">
+ <polygon points="70,350 330,350 330,362 70,362" fill="url(#gold)"/>
+ <polygon points="330,350 410,190 410,202 330,362" fill="url(#goldR)"/>
+ <!-- the lid, closing: hinged at the back, its right end, its top seen from outside, the lip -->
+ <polygon points="410,190 350,250 350,280 410,220" fill="url(#steelR)"/>
+ <polygon points="150,190 410,190 350,250 90,250" fill="url(#steelT)"/>
+ <polygon points="90,250 350,250 350,280 90,280" fill="url(#steelF)"/>
+ <polygon points="150,190 410,190 424,184 164,184" fill="url(#steelF)" stroke-width="4"/>
+ <!-- gold straps over the lid -->
+ <polygon points="176,190 214,190 154,250 116,250" fill="url(#gold)"/>
+ <polygon points="116,250 154,250 154,280 116,280" fill="url(#gold)"/>
+  <polygon points="346,190 384,190 324,250 286,250" fill="url(#gold)"/>
+ <polygon points="286,250 324,250 324,280 286,280" fill="url(#gold)"/>
  </g>
-</g>
-<g stroke-linejoin="round" stroke-linecap="round" stroke="#0e1620" stroke-width="6">
- <!-- the body: right side, front, then the dark opening -->
- <polygon points="318,282 438,238 438,404 318,452" fill="url(#steelR)"/>
- <polygon points="66,282 318,282 318,452 66,418" fill="url(#steelF)"/>
- <polygon points="66,282 318,282 438,238 186,238" fill="url(#inside)"/>
- <g stroke="none" clip-path="url(#opening)"><rect x="60" y="230" width="390" height="60" fill="url(#glow)"/></g>
- <g stroke="#1c2a3a" stroke-opacity=".55" stroke-width="3"><line x1="66" y1="346" x2="318" y2="354"/><line x1="318" y1="354" x2="438" y2="322"/></g>
- <polygon points="92,284 142,284 142,424 92,419" fill="url(#gold)"/>
- <polygon points="244,284 294,284 294,445 244,440" fill="url(#gold)"/>
- <polygon points="318,282 340,274 340,444 318,452" fill="url(#goldR)"/>
- <g fill="#5a3a06" stroke="none"><circle cx="117" cy="318" r="6"/><circle cx="117" cy="388" r="6"/><circle cx="269" cy="318" r="6"/><circle cx="269" cy="394" r="6"/></g>
- <rect x="172" y="324" width="46" height="56" rx="8" fill="url(#gold)"/>
- <g stroke="none" fill="#2a1b05"><circle cx="195" cy="346" r="7"/><polygon points="191,350 199,350 202,368 188,368"/></g>
-</g>
-<!-- the coins in the opening, behind the front rim -->
-<g clip-path="url(#opening)"><ellipse cx="150" cy="262" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="150" cy="259" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="205" cy="254" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="205" cy="251" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="262" cy="258" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="262" cy="255" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="320" cy="252" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="320" cy="249" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="365" cy="248" rx="28" ry="11.8" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="365" cy="245" rx="17.4" ry="5.6" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="178" cy="272" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="178" cy="269" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="236" cy="270" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="236" cy="267" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="296" cy="270" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="296" cy="267" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/><ellipse cx="350" cy="262" rx="30" ry="12.6" fill="url(#coin)" stroke="#0e1620" stroke-width="4"/><ellipse cx="350" cy="259" rx="18.6" ry="6.0" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/></g>
-<g stroke-linejoin="round" stroke-linecap="round" stroke="#0e1620" stroke-width="6">
- <polygon points="66,282 318,282 318,294 66,294" fill="url(#gold)"/>
- <polygon points="318,282 438,238 438,250 318,294" fill="url(#goldR)"/>
+<!-- the buddy, on the lid, seen from outside -->
+<g stroke-linejoin="round">
+ <ellipse cx="205" cy="220" rx="25" ry="28" fill="url(#eye)" stroke="#0e1620" stroke-width="5"/>
+ <ellipse cx="270" cy="220" rx="25" ry="28" fill="url(#eye)" stroke="#0e1620" stroke-width="5"/>
+ <circle cx="211" cy="225" r="12" fill="#3b2412" stroke="#0e1620" stroke-width="3"/><circle cx="208" cy="220" r="4.2" fill="#fff"/>
+ <circle cx="276" cy="225" r="12" fill="#3b2412" stroke="#0e1620" stroke-width="3"/><circle cx="273" cy="220" r="4.2" fill="#fff"/>
+ <g fill="none" stroke-linecap="round">
+  <path d="M178 196 Q205 182 232 194" stroke="#0e1620" stroke-width="9"/><path d="M180 195 Q205 185 230 194" stroke="#c98a45" stroke-width="4"/>
+  <path d="M243 194 Q270 182 297 196" stroke="#0e1620" stroke-width="9"/><path d="M245 194 Q270 185 295 195" stroke="#c98a45" stroke-width="4"/>
+ </g>
 </g>
 </g>
 

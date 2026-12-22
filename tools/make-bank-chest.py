@@ -1,6 +1,6 @@
 """Draws Bank Buddy's chest in three quarters (owner, 2026-12-22: "from an angle like the game's chest, 2.5D, the lid
 closing a little, the eyes and eyebrows peeking out"): a blue-grey steel chest with gold bands seen from the front right
-and a little above, the lid half closed over a heap of gold, the buddy's eyes in the gap and its eyebrows on the lid's lip.
+and above, the lid closing from the back with the buddy's eyes and eyebrows on its outside, the opening full of gold coins.
 
     python3 tools/make-bank-chest.py
 
@@ -26,11 +26,15 @@ EDGE = "#0e1620"
 def chest(extra=""):
     coins = ""
     # a heap of coins in the opening, drawn back to front
-    heap = [(150, 262, 30), (205, 254, 30), (262, 258, 30), (320, 252, 30), (365, 248, 28),
-            (178, 272, 30), (236, 270, 30), (296, 270, 30), (350, 262, 30)]
+    heap = [(150, 232, 30), (215, 226, 30), (285, 228, 30), (350, 224, 30),
+            (125, 266, 34), (190, 260, 34), (258, 262, 34), (326, 258, 34), (378, 246, 28),
+            (105, 300, 36), (175, 294, 36), (246, 296, 36), (318, 292, 36), (370, 280, 30),
+            (130, 336, 38), (205, 330, 38), (282, 330, 38), (350, 322, 32), (88, 338, 30)]
     for x, y, r in heap:
-        coins += (f'<ellipse cx="{x}" cy="{y}" rx="{r}" ry="{r * 0.42:.1f}" fill="url(#coin)" stroke="{EDGE}" stroke-width="4"/>'
-                  f'<ellipse cx="{x}" cy="{y - 3}" rx="{r * 0.62:.1f}" ry="{r * 0.2:.1f}" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/>')
+        ry = r * 0.42
+        coins += (f'<ellipse cx="{x}" cy="{y + 7}" rx="{r}" ry="{ry:.1f}" fill="#9a6a14" stroke="{EDGE}" stroke-width="4"/>'
+                  f'<ellipse cx="{x}" cy="{y}" rx="{r}" ry="{ry:.1f}" fill="url(#coin)" stroke="{EDGE}" stroke-width="4"/>'
+                  f'<ellipse cx="{x}" cy="{y - 2}" rx="{r * 0.62:.1f}" ry="{r * 0.2:.1f}" fill="none" stroke="#fff3b8" stroke-opacity=".55" stroke-width="2.5"/>')
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
 <defs>
  <linearGradient id="steelF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8aa3bc"/><stop offset=".45" stop-color="#5d7690"/><stop offset="1" stop-color="#33465b"/></linearGradient>
@@ -44,50 +48,50 @@ def chest(extra=""):
  <radialGradient id="eye" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#e9e2cf"/><stop offset="1" stop-color="#b7ac91"/></radialGradient>
  <linearGradient id="lidIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1119"/><stop offset="1" stop-color="#22344a"/></linearGradient>
  <radialGradient id="glow2" cx=".5" cy="1" r=".8"><stop offset="0" stop-color="#ffd870" stop-opacity=".45"/><stop offset="1" stop-color="#ffd870" stop-opacity="0"/></radialGradient>
- <clipPath id="opening"><polygon points="66,282 318,282 438,238 186,238"/></clipPath>
+ <clipPath id="opening"><polygon points="70,350 330,350 410,190 150,190"/></clipPath>
  <clipPath id="gap"><polygon points="66,282 318,282 318,216 66,216"/></clipPath>
 </defs>
-<g transform="translate(256,268) scale(1.12) translate(-252,-282)">
+<g transform="translate(256,262) scale(1.15) translate(-250,-300)">
 <g stroke-linejoin="round" stroke-linecap="round" stroke="{EDGE}" stroke-width="6">
- <!-- the lid, standing open behind and leaning a little forward as it closes: its inner face, thickness and right end -->
- <polygon points="438,238 408,102 424,98 454,234" fill="url(#steelR)"/>
- <polygon points="186,238 438,238 408,102 156,102" fill="url(#lidIn)"/>
- <polygon points="156,102 408,102 424,98 172,98" fill="url(#steelT)"/>
- <polygon points="156,102 186,238 172,238 142,102" fill="url(#steelF)" stroke-width="5"/>
- <!-- the gold trim round the inner face -->
- <polygon points="196,226 428,226 400,114 168,114" fill="none" stroke="#e7b238" stroke-width="7"/>
- <g stroke="none"><polygon points="186,238 438,238 408,102 156,102" fill="url(#glow2)"/></g>
+ <!-- the body seen from above: right side, front, and the opening -->
+ <polygon points="330,350 410,190 410,284 330,442" fill="url(#steelR)"/>
+ <polygon points="70,350 330,350 330,442 70,432" fill="url(#steelF)"/>
+ <polygon points="70,350 330,350 410,190 150,190" fill="url(#inside)"/>
+ <g stroke="none" clip-path="url(#opening)"><rect x="60" y="180" width="360" height="180" fill="url(#glow)"/></g>
+ <g stroke="#1c2a3a" stroke-opacity=".55" stroke-width="3"><line x1="70" y1="392" x2="330" y2="398"/><line x1="330" y1="398" x2="410" y2="238"/></g>
+ <polygon points="96,352 146,352 146,436 96,431" fill="url(#gold)"/>
+ <polygon points="252,352 302,352 302,441 252,438" fill="url(#gold)"/>
+ <polygon points="330,350 352,306 352,398 330,442" fill="url(#goldR)"/>
+ <g fill="#5a3a06" stroke="none"><circle cx="121" cy="372" r="6"/><circle cx="121" cy="416" r="6"/><circle cx="277" cy="372" r="6"/><circle cx="277" cy="418" r="6"/></g>
+ <rect x="176" y="362" width="46" height="52" rx="8" fill="url(#gold)"/>
+ <g stroke="none" fill="#2a1b05"><circle cx="199" cy="382" r="7"/><polygon points="195,386 203,386 206,402 192,402"/></g>
 </g>
-<!-- the buddy, on the lid -->
-<g stroke-linejoin="round">
- <ellipse cx="236" cy="172" rx="32" ry="38" fill="url(#eye)" stroke="{EDGE}" stroke-width="5"/>
- <ellipse cx="334" cy="172" rx="32" ry="38" fill="url(#eye)" stroke="{EDGE}" stroke-width="5"/>
- <circle cx="246" cy="178" r="16" fill="#3b2412" stroke="{EDGE}" stroke-width="3"/><circle cx="242" cy="172" r="5.5" fill="#fff"/>
- <circle cx="344" cy="178" r="16" fill="#3b2412" stroke="{EDGE}" stroke-width="3"/><circle cx="340" cy="172" r="5.5" fill="#fff"/>
- <g fill="none" stroke-linecap="round">
-  <path d="M200 128 Q232 108 268 124" stroke="{EDGE}" stroke-width="10"/><path d="M202 127 Q232 111 266 124" stroke="#c98a45" stroke-width="4.5"/>
-  <path d="M302 124 Q336 108 368 128" stroke="{EDGE}" stroke-width="10"/><path d="M304 124 Q336 111 366 127" stroke="#c98a45" stroke-width="4.5"/>
- </g>
-</g>
-<g stroke-linejoin="round" stroke-linecap="round" stroke="{EDGE}" stroke-width="6">
- <!-- the body: right side, front, then the dark opening -->
- <polygon points="318,282 438,238 438,404 318,452" fill="url(#steelR)"/>
- <polygon points="66,282 318,282 318,452 66,418" fill="url(#steelF)"/>
- <polygon points="66,282 318,282 438,238 186,238" fill="url(#inside)"/>
- <g stroke="none" clip-path="url(#opening)"><rect x="60" y="230" width="390" height="60" fill="url(#glow)"/></g>
- <g stroke="#1c2a3a" stroke-opacity=".55" stroke-width="3"><line x1="66" y1="346" x2="318" y2="354"/><line x1="318" y1="354" x2="438" y2="322"/></g>
- <polygon points="92,284 142,284 142,424 92,419" fill="url(#gold)"/>
- <polygon points="244,284 294,284 294,445 244,440" fill="url(#gold)"/>
- <polygon points="318,282 340,274 340,444 318,452" fill="url(#goldR)"/>
- <g fill="#5a3a06" stroke="none"><circle cx="117" cy="318" r="6"/><circle cx="117" cy="388" r="6"/><circle cx="269" cy="318" r="6"/><circle cx="269" cy="394" r="6"/></g>
- <rect x="172" y="324" width="46" height="56" rx="8" fill="url(#gold)"/>
- <g stroke="none" fill="#2a1b05"><circle cx="195" cy="346" r="7"/><polygon points="191,350 199,350 202,368 188,368"/></g>
-</g>
-<!-- the coins in the opening, behind the front rim -->
+<!-- the gold in the opening, behind the front rim -->
 <g clip-path="url(#opening)">{coins}</g>
 <g stroke-linejoin="round" stroke-linecap="round" stroke="{EDGE}" stroke-width="6">
- <polygon points="66,282 318,282 318,294 66,294" fill="url(#gold)"/>
- <polygon points="318,282 438,238 438,250 318,294" fill="url(#goldR)"/>
+ <polygon points="70,350 330,350 330,362 70,362" fill="url(#gold)"/>
+ <polygon points="330,350 410,190 410,202 330,362" fill="url(#goldR)"/>
+ <!-- the lid, closing: hinged at the back, its right end, its top seen from outside, the lip -->
+ <polygon points="410,190 350,250 350,280 410,220" fill="url(#steelR)"/>
+ <polygon points="150,190 410,190 350,250 90,250" fill="url(#steelT)"/>
+ <polygon points="90,250 350,250 350,280 90,280" fill="url(#steelF)"/>
+ <polygon points="150,190 410,190 424,184 164,184" fill="url(#steelF)" stroke-width="4"/>
+ <!-- gold straps over the lid -->
+ <polygon points="176,190 214,190 154,250 116,250" fill="url(#gold)"/>
+ <polygon points="116,250 154,250 154,280 116,280" fill="url(#gold)"/>
+  <polygon points="346,190 384,190 324,250 286,250" fill="url(#gold)"/>
+ <polygon points="286,250 324,250 324,280 286,280" fill="url(#gold)"/>
+ </g>
+<!-- the buddy, on the lid, seen from outside -->
+<g stroke-linejoin="round">
+ <ellipse cx="205" cy="220" rx="25" ry="28" fill="url(#eye)" stroke="{EDGE}" stroke-width="5"/>
+ <ellipse cx="270" cy="220" rx="25" ry="28" fill="url(#eye)" stroke="{EDGE}" stroke-width="5"/>
+ <circle cx="211" cy="225" r="12" fill="#3b2412" stroke="{EDGE}" stroke-width="3"/><circle cx="208" cy="220" r="4.2" fill="#fff"/>
+ <circle cx="276" cy="225" r="12" fill="#3b2412" stroke="{EDGE}" stroke-width="3"/><circle cx="273" cy="220" r="4.2" fill="#fff"/>
+ <g fill="none" stroke-linecap="round">
+  <path d="M178 196 Q205 182 232 194" stroke="{EDGE}" stroke-width="9"/><path d="M180 195 Q205 185 230 194" stroke="#c98a45" stroke-width="4"/>
+  <path d="M243 194 Q270 182 297 196" stroke="{EDGE}" stroke-width="9"/><path d="M245 194 Q270 185 295 195" stroke="#c98a45" stroke-width="4"/>
+ </g>
 </g>
 </g>
 {extra}
