@@ -1,4 +1,6 @@
-"""Draws Bank Buddy's chest (bankbuddy.tga, 0.1.396): a blue-grey steel chest with gold bands and an
+"""(Superseded 2026-12-22 by tools/make-bank-chest.py, the three-quarter chest; kept as history.)
+
+Draws Bank Buddy's chest (bankbuddy.tga, 0.1.396): a blue-grey steel chest with gold bands and an
 open lid over a heap of gold coins, after the game's own bank icon (the Camelot bank tab's
 INV_SideTab_Bank_c60), in Bag Buddy's cartoon style: a dark outline round every part, soft light from
 the top left, and the buddy's eyes looking out of the lid. Replaces 0.1.381's wooden chest
