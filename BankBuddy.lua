@@ -1241,7 +1241,7 @@ local function Create()
             GameTooltip:Show()
         end)
         sortB:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        -- (owner, 2026-12-21: Starter Pack) the icon that moves what is on the Bank list out of your bags: only at the bank, only
+        -- (owner, 2026-12-21: Light) the icon that moves what is on the Bank list out of your bags: only at the bank, only
         -- while something waits to move
         local mover = CreateFrame("Button", nil, mid)
         mover:SetSize(26, 26)

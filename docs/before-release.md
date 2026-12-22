@@ -390,7 +390,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   "(Shift-B)". One chat line says Shift-B opens Bank Buddy, then not again. Key Bindings > AddOns >
   Bag Buddy has "Bank Buddy". Give Shift-B something else there: Shift-B does that, one line says
   so; give Bank Buddy its own key: that key opens it and Shift-B is the game's again. Turn Bag Buddy
-  off or to Light and reload: Shift-B does what it did before, nothing saved changed. In combat
+  off or to Make Room and reload: Shift-B does what it did before, nothing saved changed. In combat
   nothing errors; a change made then applies after the fight.
 - The bar's pictures (0.1.381; the chest redrawn in 0.1.396, after a full game restart: the
   texture is new): left of Bag Buddy's brown backpack, Bank Buddy's chest: blue-grey steel with gold
@@ -542,15 +542,15 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 ## 6e. The settings page and the three levels (2026-12-22, on `main`)
 - `/bab options`: the title Bag Buddy over a thin gold line, under it one list. Turn the wheel over the cards and over the rows: the
   whole page moves, the title stays. Nothing is cut off at the right, no text runs out of its card, the scroll bar reaches the end.
-- The three cards Light, Starter Pack, Full: the one you use glows with a tick; each lists what it adds. Read them as a new player: is it
+- The three cards Make Room, Light, Full: the one you use glows with a tick; each lists what it adds. Read them as a new player: is it
   clear which one you want?
-- Click Starter Pack, then Full: at once, no reload; the heading under the cards ("Settings for Starter Pack") and its rows change, the bags and
+- Click Light, then Full: at once, no reload; the heading under the cards ("Settings for Light") and its rows change, the bags and
   Bank Buddy too, and each level has its own lists again when you come back.
-- Click Light: "Light starts after a reload." and "Reload to apply" at the title; click the level you had: both go. Click Light
-  again and reload: the game's bags, the minimap button opens Clean Up. From there Starter Pack and reload: Starter Pack's own lists
+- Click Make Room: "Make Room starts after a reload." and "Reload to apply" at the title; click the level you had: both go. Click Make Room
+  again and reload: the game's bags, the minimap button opens Clean Up. From there Light and reload: Light's own lists
   (Bag, Bank, Move to bank), not Full's; then Full: the detailed lists as you left them.
-- With Bagnon on: Light glows, the line under the cards says Bagnon runs your bags; Starter Pack asks, Yes turns Bagnon off, reloads,
-  and Starter Pack is on (not Full).
+- With Bagnon on: Make Room glows, the line under the cards says Bagnon runs your bags; Light asks, Yes turns Bagnon off, reloads,
+  and Light is on (not Full).
 - Free slots: each of the three choices shows at once on the open bag window. Moved windows: grey "Nothing moved" at first; drag
   Bank Buddy, come back: "Put back..." has Bank Buddy window to click, the other two grey.
 - The first-run window (`/run BagBuddyDB.level = nil BagBuddyDB.welcomed = nil ReloadUI()`): the same three cards, a click only

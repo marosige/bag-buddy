@@ -18,11 +18,11 @@ copies the game's. Who wants that uses Bagnon.
 
 ## Three levels of one addon (owner, 2026-12-21, named again 2026-12-22)
 How much Bag Buddy does is the player's choice. All three are Bag Buddy; each adds to the one before it. The player sees the
-names **Light**, **Starter Pack** and **Full** (`ns.LEVELS`); the code's keys are older (`sidekick`, `enchanted`, `full`).
+names **Make Room**, **Light** and **Full** (`ns.LEVELS`); the code's keys are older (`sidekick`, `enchanted`, `full`).
 Full is the goal (owner, 2026-12-22): the middle level's name must not sound like the one to use, as "Standard" did.
-- **Light** (with the game's bags or any bag addon; next to another bag addon it is on by itself): only the Clean Up window
+- **Make Room** (with the game's bags or any bag addon; next to another bag addon it is on by itself): only the Clean Up window
   (minimap button) and the loot swap. No automatic selling, sorting or locks; you set your bags up yourself.
-- **Starter Pack**: Bag Buddy runs the bags and the bank with simple lists: sorting, locked slots, a move to the bank, grey items sold
+- **Light**: Bag Buddy runs the bags and the bank with simple lists: sorting, locked slots, a move to the bank, grey items sold
   at a vendor by themselves, the to-do list, auction prices.
 - **Full** (the default): the detailed lists: packing for every adventure, selling and sending, auction or vendor by price.
   Packing, sorting, sending and deleting happen on your press, never automatically. Only vendor auto-sell is an exception,
@@ -32,7 +32,7 @@ Full is the goal (owner, 2026-12-22): the middle level's name must not sound lik
   stacks, uncertain protection or an unconfirmed outcome stop the queue. Clean Up uses the same
   approval path. Never send or accept a trade automatically.
 
-Between Starter Pack and Full the change is at once, and each keeps its own lists; to or from Light it takes a reload, which the player
+Between Light and Full the change is at once, and each keeps its own lists; to or from Make Room it takes a reload, which the player
 presses. Another bag addon is only turned off after a question.
 
 ## Windows and local controls
@@ -96,7 +96,7 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   Questing and Crafting take eligible vendor items along if space permits. Bag Buddy lives mostly in
   the bank: the usual run starts at a bank (pack), then a vendor (sell), then out.
 
-## The bag window (Starter Pack and Full)
+## The bag window (Light and Full)
 - Only the combined backpack. It opens bottom right above the bag icon, as in vanilla on a 4:3
   screen. Movable by its title, no lock (owner, 0.1.368); Settings > On your screen > Moved windows puts it back.
 - Header as the game draws a bag's (owner, 0.1.368): the icon top left, the name **Bag Buddy** top
@@ -137,7 +137,7 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   warband bank. For another character it also has pages for their remembered bags, when available.
   The header selects the character. Guild-bank viewing is not implemented.
 
-## Bank Buddy (Starter Pack and Full)
+## Bank Buddy (Light and Full)
 - Opening the bank opens one big **Bank Buddy** window where the game's bank is, as part of the UI.
   Left: the bank's slots, middle: your bags (the reagent bag, and the keys while the keyring at the
   end of the bag slot row shows them), right: the pockets. The bank's
@@ -273,7 +273,7 @@ overlap. These operations stop on uncertain identities or outcomes; they never c
 player has picked up during a run. Their intentionally chained sorts start after the previous run
 releases control.
 
-## The widget (Starter Pack and Full)
+## The widget (Light and Full)
 Like a small quest tracker, not a phone widget: a terse to-do, coloured by task type, often empty.
 "Go to a bank and pack: few free slots", "Go and sell" (selling
 first: more places to do it; the bank when the bags are full of useful things), "Scan the auction
@@ -444,4 +444,4 @@ One look, built on the game's own UI. What we invent must look as if Blizzard ha
 Not for the first release. The owner uses the addon first, then decides whether these are wanted:
 - **Your own loadouts** (PvP, Fishing) beside the three built in. Maybe not wanted at all.
 - **One click for a whole list**: all of it into the bank, into the bags, or dissolve it. Not MVP.
-- **"Try the full experience"** in Light: a setup wizard. Not MVP.
+- **"Try the full experience"** in Make Room: a setup wizard. Not MVP.

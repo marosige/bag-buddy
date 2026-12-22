@@ -593,7 +593,7 @@ function ns.Context(mode)
     return {
         money = moneySeen,
         ahShare = ns.AHShare(),
-        auction = ns.AuctionOn() and not ns.Enchanted(),   -- (Starter Pack keeps the scan, but decides nothing by auction prices)
+        auction = ns.AuctionOn() and not ns.Enchanted(),   -- (Light keeps the scan, but decides nothing by auction prices)
         class = class,
         level = level,
         profs = profs,

@@ -27,7 +27,7 @@ local function Question(name, text, yes, no, accept)
     }
 end
 
--- (owner, 2026-12-22) Starter Pack has no defaults to go back to: its button empties the lists
+-- (owner, 2026-12-22) Light has no defaults to go back to: its button empties the lists
 Question("BAGBUDDY_CLEAR_LISTS", "Empty every list of this character? The lists you have in " .. NAME.full .. " stay.", OKAY or "Okay", CANCEL or "Cancel", function()
     ns.ResetLists()
     ns.Print("the lists are empty.")
@@ -373,7 +373,7 @@ local function Build(f)
     local line = ns.UI.Divider(f)
     line:SetPoint("TOPLEFT", 7, -HEADER_H)
     line:SetPoint("TOPRIGHT", -22, -HEADER_H)
-    -- where the game's lists have their Defaults button: what waits for a reload (only a level to or from Light does)
+    -- where the game's lists have their Defaults button: what waits for a reload (only a level to or from Make Room does)
     f.reload = ns.UI.Button(f, "Reload to apply", 140, 22)
     f.reload:SetPoint("TOPRIGHT", -22, -16)
     f.reload:SetScript("OnClick", function() ns.SetLevel(ns.db.nextLevel) end)

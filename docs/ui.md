@@ -85,8 +85,8 @@ line up between pages: the icon column, the name column, the value column.
 
 # Settings audit
 
-The page, from the top (`Options.lua`): **How much should Bag Buddy do?**, three cards side by side (`ns.LEVELS`: Light,
-Starter Pack, Full), each with what it is and what it adds to the one before, the one that is on glowing with a tick; a line under
+The page, from the top (`Options.lua`): **How much should Bag Buddy do?**, three cards side by side (`ns.LEVELS`: Make Room,
+Light, Full), each with what it is and what it adds to the one before, the one that is on glowing with a tick; a line under
 them only next to another bag addon. Then **Settings for <level>**, only the rows that level has, in five sections: Your bags
 (where they start, free slots, bag slots), Your items (marks, tooltip advice), Lists (best supply, clear or reset), Auction house
 (on or off, prices in tooltips), On your screen (to-do list, minimap button, moved windows, Farewell). Then **Developer Options**.
