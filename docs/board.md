@@ -29,8 +29,10 @@ Rules that bind every session (from the earlier sessions, owner):
 **The widget's texts and colours** (owner, 2026-12-22, started from the phone; on `main`). Its real lines were drawn for every
 situation. Fixed: at the window that frees the room it says what to do there (was "Bags full: make room"), "Vendor sell: few free
 slots" (W1), the bar keeps "Sell at auction: N items" without the price note, the library books you carry come first. Chosen and
-built: colours by urgency with a light red (W2), lines at the top (W3), no growing when the bar says it all (W4). Tests:
-`docs/before-release.md` 6g.
+built: colours by urgency with a light red (W2), lines at the top (W3), no growing when the bar says it all (W4). Then when it says
+what, in Full and in Light (owner, 2026-12-22): the order of urgency, Light's own lines, the pack as a click at the bank, nothing about
+a full bank or what a pack left behind, no vendor or bank in a dungeon, no blinking at the edge, no "..." (`docs/vision.md` "The
+widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
@@ -140,8 +142,8 @@ category, overridden by filters). Make the filters the single source of truth.
 
 ### 4. The widget (after 1)
 - **State logic.** Bank step ticked only after a full pack for selling; a started run keeps its state; loot
-  is not a mess; no forced selling run without a real shortage; in a dungeon or raid no vendor suggestion
-  (the throw-away list instead); thresholds by research.
+  is not a mess; no forced selling run without a real shortage. (Done 2026-12-22: no vendor in a dungeon; the thresholds stay
+  4 free slots, back at 7: to tune after trying.)
 - **One city run (design).** A shared city run, one unpack, the player picks tasks, state like a quest log;
   fresh scan before auctioning; "later is better" hint only from real price history; Sending may wait.
   Auction sell has no action yet (undecided).

@@ -79,6 +79,16 @@ needs), `ns.AuctionPost` = one `C_AuctionHouse.PostItem` / `PostCommodity` on th
 shown when nothing is to be sold, and one you close stays closed for the visit (`dismissed`). Nothing is posted or sold without a click.
 Not verified in game: all of it.
 
+**When the widget says what (owner, 2026-12-22, on `main`; goes before every paragraph on the widget below; `docs/vision.md` "The widget"):**
+`ns.WidgetTasks` sorts by `Rank` (a click or the open window, red; amber / lemon / orange; green; yellow; grey; the requests), then what is
+here. State: `low` (`ns.WidgetLow(free, was)`: from `LOW` 4 until `ROOMY` 7), `light`, `loadout`, `packReady`, `missing` (your own bank's items
+your lists want in your bags), `bankFull`, `packSettled` (what a finished pack left behind, `Settled`, until there is more), `sellAsk` (Auto-sell
+on: what is not approved yet), `instance` (party or raid: no vendor, bank or request). `bank` no longer counts what you send. At the open bank
+the `bank` line is a click (`doing = "pack"`: Full `ns.PackFor(loadout)`, Light `ns.Pack("pack")`; `"packmail"`); `send:here` is gone ("Fill a
+letter"). The scan waits for the server's limit. Light: no sellrun, packed / repack, scan only at the auction house. No "...": `ns.WidgetFit`
+returns the text and whether only its one word is left (then the amount goes), `ns.WidgetWrap` breaks a long line of the open list. Not
+verified in game: all of it.
+
 **The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar writes nothing (the mouse on it still opens the list: "All set")
 shown at all (no "All set"). Away from town it says only what concerns you now: bags nearly full (`LOW` free slots) -> the ways
 out, two lines at most, what can be done here first: finished quest items (Throw away), "Make room: throw away N useless

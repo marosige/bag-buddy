@@ -5201,9 +5201,10 @@ def main():
     assert tasks(free=0, sell=12, at="vendor", here=("vendor",)) == [("vendorsell", "yellow")]
     assert tasks(free=0, sell=12, at="vendor", autoSell=True, here=("vendor",), room=6) == []
     assert tasks(free=0, sellAH=12, at="auction", here=("auction",), room=6, scanWanted=False) == [("auction", "red")]
-    assert tasks(free=0, bank=12, at="bank", here=("bank",), room=6) == [("bank", "red")]
-    assert tasks(free=0, bank=3, sendCarried=3, at="mail", here=("mail", "bank"), room=6) == [("send:here", "red")]
-    assert tasks(free=0, bank=5, sendCarried=3, at="mail", here=("mail", "bank")) == [("bank", "red"), ("send:here", "red")]
+    assert tasks(free=0, bank=12, at="bank", here=("bank",), room=6) == [("bank", "yellow")], "the open bank: the pack is the click"
+    ann = lua.table_from([lua.table(name="Ann", count=3)])
+    assert tasks(free=0, bank=3, sendCarried=3, send=ann, at="mail", here=("mail", "bank"), room=6) == [("send:Ann", "green")]
+    assert tasks(free=0, sell=5, sendCarried=3, send=ann, at="mail", here=("mail", "bank", "vendor")) == [("send:Ann", "green")]
     assert tasks(free=0, at="vendor", here=("vendor",)) == [("room", "red")], "nothing to sell there: make room"
     # nearly full while questing: the useless to throw away, a vendor soon; the bank only when much waits (or nothing else)
     assert tasks(free=3, sell=3, bank=5) == [("sell", "lemon")], tasks(free=3, sell=3, bank=5)
@@ -5221,6 +5222,42 @@ def main():
         assert(not ns.WidgetShowsAll({ { key = "x", text = "One", listText = "One, 2 in the bank" } }, { "One" }))
         assert(not ns.WidgetShowsAll({ { key = "sellrun", text = "One", steps = { "a" } } }, { "One" }), "steps only the list shows")
     """)
+    # (owner, 2026-12-22: "go through when it says what, in Full and in Light")
+    def say(here=(), **kw):
+        st = dict(free=20, sell=0, sellAH=0, bank=0, discard=0, send=lua.table(), scanWanted=True, scanAge=3600,
+                  here=lua.table_from({p: True for p in here}))
+        st.update(kw)
+        return [(t.text, t.doing) for t in ns.WidgetTasks(lua.table_from(st)).values()]
+    city = ("bank", "auction", "mail", "vendor")
+    atbank = dict(at="bank", here=city)
+    assert say(bank=5, missing=2, loadout="Questing", **atbank) == [("Pack for Questing: 7 items", "pack")]
+    assert say(bank=5, light=True, **atbank) == [("Move to the bank: 5 items", "pack")]
+    assert say(missing=2, light=True, **atbank) == [("Take out of the bank: 2 items", "pack")]
+    assert say(bank=5, light=True, here=city) == [("At the bank: move your items", None)]
+    assert say(bank=5, loadout="Questing", packReady=False, **atbank) == [("Pack your bags: 5 items", None)]
+    # what a finished pack could not move, and what a full bank cannot take, is no task
+    assert say(bank=5, packSettled=True, **atbank) == [] and say(bank=5, bankFull=True, here=city) == []
+    assert say(bank=5, missing=1, bankFull=True, here=city) == [("At the bank: pack your bags", None)], "a swap still goes"
+    assert say(free=0, bank=5, bankFull=True) == [("Bags full: make room", None)], "never sent to a full bank"
+    assert say(free=0, missing=4, **atbank) == [("Bags full: make room", None)], "taking things out frees nothing"
+    # Light has no Selling pack, no loadouts to come back from, and decides nothing by the auction prices
+    assert say(bankSell=9, light=True, here=city) == [] and say(bankSell=9, here=city) != []
+    assert say(packedFor="craft", light=True) == [] and say(light=True, scanAge=5 * 86400, here=city) == []
+    # Auto-sell: silent about what goes by itself, not about what waits for your yes
+    assert say(sell=5, sellAsk=2, autoSell=True, at="vendor", here=("vendor",)) == [("Vendor sell: 2 items", "vendorsell")]
+    # in a dungeon only what can be done there
+    assert say(free=0, sell=5, bank=9, room=3, instance=True) == [("Make room: throw away 3 useless items", None)]
+    assert say(packedFor="craft", instance=True) == []
+    # Selling left everything you quest with in your bags: no way back to a bank
+    assert say(packedFor="sell", missing=0) == [] and say(packedFor="sell", missing=2) != []
+    # nearly full is taken back only with room to spare: no flicker at the edge
+    assert ns.WidgetLow(4) and not ns.WidgetLow(5) and ns.WidgetLow(6, True) and not ns.WidgetLow(7, True)
+    # what is urgent is never behind a chore of the town
+    dry = lua.table_from([lua.table_from({"key": "g:drink", "label": "Drink", "have": 0, "banked": 20, "level": "out"})])
+    assert say(sell=3, supplies=dry, here=("vendor",))[0] == ("Out of drink", None)
+    # the open list: a line too long goes on in the next, whole words, nothing lost
+    text, count, wide = ns.WidgetWrap("Scan the auction house: 12 days old", 14, lua.eval("function(t) return #t end"))
+    assert text.replace("\n", " ") == "Scan the auction house: 12 days old" and count == 3 and wide <= 14, (text, count, wide)
     # in the field nothing about town is said while the bags are fine
     assert tasks(bank=20, sell=15) == [], "no bank or vendor line away from town with room"
     assert tasks(bank=20, here=("bank",)) == [("bank", "green")]
@@ -5318,7 +5355,7 @@ def main():
     assert tasks(supplies=lua.table_from([lua.table_from({"key": "g:drink", "label": "Drink", "have": 3, "banked": 0,
         "level": "critical"})])) == [("supply:g:drink", "orange")]
     assert tasks(free=3, bank=5) == [("bank", "lemon")]
-    assert tasks(free=3, bank=5, at="bank") == [("bank", "amber")], "the bank is open: pack, not make room"
+    assert tasks(free=3, bank=5, at="bank") == [("bank", "yellow")], "the bank is open: pack, not make room"
     assert tasks(free=3) == [("room", "amber")]   # (nothing else to do: Clean Up opens from it)
     # (owner, 0.1.398: "nothing clickable but Throw away") on the open list only the finished quest items'
     # Throw away (it opens Clean Up) and Bag Buddy's requests for a game setting take the mouse
@@ -5373,7 +5410,7 @@ def main():
     assert doing(scanAge=3600, **ah) == [] and doing(scanBusy=True, **ah) == []
     assert doing(here=lua.table_from({"auction": True})) == [("scan", None, "grey", False)], "in town only: grey, no click"
     # Auction sell is not an action: no automation of auctions
-    assert doing(sellAH=4, scanAge=3600, **ah) == [("auction", None, "green", False)] or doing(sellAH=4, scanAge=3600, **ah) == []
+    assert doing(sellAH=4, scanAge=3600, **ah) == [("auction", None, "green", False)], "a line goes when it is done, not when the window opens"
     # what a click does
     lua.execute("""
         local ns = ...
@@ -5403,7 +5440,7 @@ def main():
         "at the auction house, the vendor part is still to do"
     assert tasks(bankAH=3, scanAge=3600) == [], "far from town, a few: not yet"
     assert tasks(discard=1, bank=3, sell=2, sellAH=2, here=town) == \
-        [("bank", "green"), ("sell", "green"), ("auction", "green"), ("scan", "grey"), ("discard", "yellow")], \
+        [("bank", "green"), ("sell", "green"), ("auction", "green"), ("discard", "yellow"), ("scan", "grey")], \
         tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [], "a letter is said at a mailbox only"
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)]), here=("mail",)) == [("send:Ann", "green")]
@@ -6056,6 +6093,39 @@ def main():
     assert tasks(packedFor="quest", scanAge=3600) == []
     assert tasks(here=town, scanAge=5 * 86400) == [("scan", "grey")]
     st = ns.WidgetState()   # (from the mock's bags: it runs)
+    # what the state counts for the new lines: the missing, the mailbox's, Auto-sell's leftovers, a settled pack
+    lua.execute("""
+        local ns = ...
+        local old = { ns.DecisionSnapshot, ns.AutoSell, ns.VendorApproved, ns.db.runLog, ns.db.warband, ns.db.level }
+        local f = { price = 5, maxStack = 1 }
+        local rows = {
+            { bag = 0, slot = 1, itemID = 1, count = 1, place = "bank", f = f }, { bag = 0, slot = 2, itemID = 2, count = 1, place = "send", f = f },
+            { bag = 0, slot = 3, itemID = 3, count = 1, place = "sell", sellTo = "vendor", f = f },
+            { bag = 0, slot = 4, itemID = 4, count = 1, place = "sell", sellTo = "vendor", f = f },
+            { bag = 91, slot = 1, itemID = 5, count = 1, place = "bags", f = f }, { bag = 92, slot = 1, itemID = 6, count = 1, place = "bags", f = f },
+        }
+        ns.DecisionSnapshot = function() return rows, {} end
+        ns.AutoSell = function() return true end
+        ns.VendorApproved = function(id) return id == 3 end
+        ns.db.warband = { { bag = 92, slot = 1, itemID = 6 } }
+        ns.db.runLog = {}
+        local s = ns.WidgetState()
+        assert(s.bank == 1 and s.sendCarried == 1, "what you send is no work for the bank")
+        assert(s.sell == 2 and s.sellAsk == 1, "one type is not approved yet")
+        assert(s.missing == 1, "the warband bank is not what a pack takes from")
+        assert(not s.packSettled and s.light == false)
+        ns.db.runLog = { { ok = true, sort = true, key = "quest" } }
+        assert(not ns.WidgetState().packSettled, "a sort settles nothing")
+        ns.db.runLog = { { ok = true, sort = true, key = "quest" }, { ok = true, key = "quest" } }
+        assert(ns.WidgetState().packSettled, "a finished pack: what it left behind stays")
+        rows[2].place = "bank"
+        assert(not ns.WidgetState().packSettled, "more to put away: said again")
+        ns.db.level = "enchanted"
+        s = ns.WidgetState()
+        assert(s.light and s.packReady, "Light: the simple move")
+        ns.DecisionSnapshot, ns.AutoSell, ns.VendorApproved, ns.db.runLog, ns.db.warband, ns.db.level = old[1], old[2], old[3], old[4], old[5], old[6]
+        ns.WidgetState()
+    """, ns)
     # the game's settings in Bag Buddy's way: asked, changed on a click, put back in farewell
     lua.execute("""
         BB_FLAGS = { [2] = { [6] = true } }   -- bag 2 assigned to consumables
@@ -6396,6 +6466,10 @@ def main():
         ns.RefreshWidget()
         assert(barLines[1].value.written == ns.WidgetSmallCoins(14071) and barLines[1].text.written == barTask.text,
             "no copper where it would cost the line its text")
+        -- (2026-12-22) no room for words and amount: the words, and the pointer opens the list that has both
+        widget.GetWidth = function() return 110 end
+        ns.RefreshWidget()
+        assert(barLines[1].text.written == barTask.short and barLines[1].value.written == "", barLines[1].text.written)
         widget.GetWidth = sixty
         -- (0.1.419) every line that takes a click takes the mouse on the bar too (Throw away, a request for a game
         -- setting, a yellow action); the others leave it to the bar. A click on Throw away on the bar opens

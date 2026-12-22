@@ -578,6 +578,14 @@ main button at the bottom right.
   away from one; town lines green; auction prices down grey.
 - [ ] A single line stands at the top of the bar. With everything already on the bar, hovering opens nothing and a
   click opens the list; with three tasks, steps or a cut line, hovering still opens it.
+- [ ] Full, at the open bank: "Pack for Questing: N items" (your loadout), a click packs, and then the line is gone, also when
+  something had to stay behind.
+- [ ] Light, at the open bank: "Move to the bank: N items", a click moves them. Nowhere in Light: loadouts, "Pack for Selling",
+  "Packed for ...", or "Scan the auction house" away from the auction house.
+- [ ] The bank full: no line sends you there. In a dungeon with full bags: only what to throw away.
+- [ ] Few free slots appears at 4 free and goes at 7, with no blinking between.
+- [ ] Auto-sell on, at a vendor with a type you never approved: "Vendor sell: N items" with only those.
+- [ ] No line ends in "...", on the bar or in the open list, also at a large UI scale; a long line goes on in the next.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,

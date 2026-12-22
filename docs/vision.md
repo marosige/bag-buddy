@@ -284,6 +284,19 @@ house: it has been a while" (in a city). Bag Buddy's own requests live here too 
 At an open window that can free the room itself (a vendor with things to sell, the bank, the auction house,
 a mailbox) it says what to do there: never where else to go, and never "make room".
 
+When it speaks, and about what (owner, 2026-12-22: Full and Light gone through):
+- The most urgent first: full bags and what you can do at the open window, then few free slots and supplies nearly gone, then what
+  this town offers, then what can wait, then Bag Buddy's own requests. A line goes when its work is done, not when the window opens.
+- Few free slots starts at 4 and ends only at 7, so loot and use at the edge do not make it blink.
+- Only what helps: nobody is sent to a full bank, what a finished pack could not move is not asked again until there is more, and
+  in a dungeon or a raid it names no vendor and no bank, and asks for no game setting.
+- At the open bank the line is the pack itself, a click: "Pack for Questing: N items" in Full (the loadout in use), "Move to the
+  bank: N items" or "Take out of the bank: N items" in Light.
+- With Auto-sell on it is silent about what sells by itself and names only what waits for your approval.
+- Light has no loadouts, no Selling and no Sending, so it never speaks of them; the scan is offered at the auction house only.
+- No text is cut with "...": the bar says it shorter, in whole words (the amount goes before the words do), and the open list has
+  all of it, with the counts and the money; a line too long for the screen goes on in the next.
+
 The widget's colours say how urgent a line is (owner, 2026-12-22), not what kind: red now (full bags, or out of town
 packed for town work), a light red that reads on the dark bar; few free slots: orange-yellow when the way out is near,
 lemon yellow when it is not; green can be done in this town; grey can wait; yellow is a click or a request; sending
