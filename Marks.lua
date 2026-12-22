@@ -280,6 +280,11 @@ local function RefreshButton(button)
     local bag, slot = BagSlot(button)
     if not bag then return end
     if ns.Full() then ns.ShowMoveGlow(button, bag, slot) end
+    -- (owner, 2026-12-22) the bank's empty slots look like the game's combined bag's: the bag they lie in
+    if ns.Full() and button.GetBankTabID and button.Background then
+        local empty = not C_Container.GetContainerItemInfo(bag, slot)
+        ns.UI.EmptyBagLook(button, button.Background, empty and ns.BankSlotPicture(bag) or nil)
+    end
     -- the bank's buttons are recycled by the game: redo our marks whenever one is refreshed
     if button.GetBankTabID and not button.bagBuddyHooked and button.Refresh then
         button.bagBuddyHooked = true
@@ -292,7 +297,13 @@ local function RefreshButton(button)
     -- (after the game's own handler, which refuses it and leaves it on the cursor)
     if not button.bagBuddyDropHooked and button.HookScript and not button.GetBankTabID then
         button.bagBuddyDropHooked = true
-        local function Dropped(self)
+        local function Dropped(self, mouse)
+            if mouse == "RightButton" then return end
+            -- (an item of the saved bank was at the mouse: the click picked up what lies here, back with it)
+            if ns.RefuseHeld and ns.RefuseHeld() then
+                if CursorHasItem() then ClearCursor() end
+                return
+            end
             if not CursorHasItem() or not ns.TakeOffBagOnDrop then return end
             local b, s = BagSlot(self)
             if b then ns.TakeOffBagOnDrop(b, s) end
@@ -362,7 +373,7 @@ local function WatchBank()
 end
 
 ns.On("loaded", function()
-    -- (only when Bag Buddy runs the bags: the sidekick mode leaves the game's buttons alone)
+    -- (only when Bag Buddy runs the bags: Make Room leaves the game's buttons alone)
     if not ns.Full() then return end
     Watch(_G.ContainerFrameCombinedBags)
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do

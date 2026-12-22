@@ -102,22 +102,7 @@ end
 ---------------------------------------------------------------------------
 
 local function Gear()
-    local g = CreateFrame("Button", "BagBuddyBagSettingsButton", bag)
-    local tex, hover = g:CreateTexture(nil, "ARTWORK"), g:CreateTexture(nil, "HIGHLIGHT")
-    if ns.SetAtlas(tex, "questlog-icon-setting", true) and ns.SetAtlas(hover, "questlog-icon-setting", true) then
-        g:SetSize(15, 16)
-        hover:SetBlendMode("ADD")
-        hover:SetAlpha(0.4)
-    else
-        g:SetSize(16, 16)
-        tex:SetTexture("Interface\\Buttons\\UI-OptionsButton")
-        tex:SetAllPoints()
-        hover:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
-        hover:SetBlendMode("ADD")
-        hover:SetAllPoints()
-    end
-    tex:SetPoint("CENTER")
-    hover:SetPoint("CENTER")
+    local g = ns.UI.Gear(bag, "BagBuddyBagSettingsButton")
     local close = bag.CloseButton
     if close then
         g:SetPoint("RIGHT", close, "LEFT", -2, 0)
@@ -137,7 +122,7 @@ local function Gear()
     return g
 end
 
--- (owner, 0.1.369) your bags' free slots on the icon (Settings > Free slots)
+-- (owner, 0.1.369) your bags' free slots on the icon (Settings > Your bags > Free slots)
 local counter
 local function Count()
     if not (counter and bag:IsShown()) then return end

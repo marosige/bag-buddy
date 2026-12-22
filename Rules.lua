@@ -593,7 +593,7 @@ function ns.Context(mode)
     return {
         money = moneySeen,
         ahShare = ns.AHShare(),
-        auction = ns.AuctionOn() and not ns.Enchanted(),   -- (Enchanted Bag keeps the scan, but decides nothing by auction prices)
+        auction = ns.AuctionOn() and not ns.Enchanted(),   -- (Light keeps the scan, but decides nothing by auction prices)
         class = class,
         level = level,
         profs = profs,
@@ -1362,6 +1362,23 @@ function ns.BankLayout(which, key)
         table.sort(tabs, function(a, b) return a.bag < b.bag end)
     end
     return { tabs = tabs, max = shape and shape.max, items = items, cost = shape and shape.cost }
+end
+
+-- The picture an empty slot shows of the bag it lies in, as the game's combined bag does (UI.EmptyBagLook).
+-- which: "bags" / "char"; i: the bag's place in the layout (the first is the backpack or the bank itself);
+-- tab: it. nil: the bag is not known, or the warband bank, whose slots have a look of their own
+function ns.SlotPicture(which, i, tab)
+    if which == "warband" or not tab then return nil end
+    if i > 1 then return tab.icon end
+    return which == "bags" and ns.UI.BACKPACK_SLOT or ns.UI.BlizzardIcon("bank")
+end
+
+-- the same for a slot of your open bank, by its bag id
+function ns.BankSlotPicture(bag)
+    local shape = ns.db.bankTabs and ns.db.bankTabs[ns.CharKey()]
+    for i, tab in ipairs(shape and shape.tabs or {}) do
+        if tab.bag == bag then return ns.SlotPicture("char", i, tab) end
+    end
 end
 
 -- the remembered bank as entries, or nil when it was never seen

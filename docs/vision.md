@@ -16,19 +16,24 @@ up) are better than a deep settings tree.
 Not a second Bagnon: no lockable slots (in no mode: they are not part of this logic), no sort that
 copies the game's. Who wants that uses Bagnon.
 
-## Two modes
-- **Sidekick mode** (owner, 0.1.222; with the game's bags or any bag addon): only the clean-up window (minimap
-  button) and the loot swap. No automatic selling, sorting or locks; you set your bags up yourself.
-  The mode selector in Settings can switch to Bag Buddy mode, with confirmation if another bag addon
-  must be disabled. A setup wizard is a later idea, not implemented.
-- **Full mode** (Bag Buddy runs the bags and the bank). Packing, sorting, sending and deleting
-  happen on your press, never automatically. Only vendor auto-sell is an exception, explicitly
-  enabled and limited to items approved by this character that are still marked for the vendor.
+## Three levels of one addon (owner, 2026-12-21, named again 2026-12-22)
+How much Bag Buddy does is the player's choice. All three are Bag Buddy; each adds to the one before it. The player sees the
+names **Make Room**, **Light** and **Full** (`ns.LEVELS`); the code's keys are older (`sidekick`, `enchanted`, `full`).
+Full is the goal (owner, 2026-12-22): the middle level's name must not sound like the one to use, as "Standard" did.
+- **Make Room** (with the game's bags or any bag addon; next to another bag addon it is on by itself): only the Clean Up window
+  (minimap button) and the loot swap. No automatic selling, sorting or locks; you set your bags up yourself.
+- **Light**: Bag Buddy runs the bags and the bank with simple lists: sorting, locked slots, a move to the bank, grey items sold
+  at a vendor by themselves, the to-do list, auction prices.
+- **Full** (the default): the detailed lists: packing for every adventure, selling and sending, auction or vendor by price.
+  Packing, sorting, sending and deleting happen on your press, never automatically. Only vendor auto-sell is an exception,
+  explicitly enabled and limited to items approved by this character that are still marked for the vendor.
   Unknown items are never pre-approved. A manual vendor sale first shows the exact stacks; only a
   confirmed first sale adds an item type to a revocable character-specific list. Changes, locked
   stacks, uncertain protection or an unconfirmed outcome stop the queue. Clean Up uses the same
-  approval path. Never send or accept a trade
-  automatically.
+  approval path. Never send or accept a trade automatically.
+
+Between Light and Full the change is at once, and each keeps its own lists; to or from Make Room it takes a reload, which the player
+presses. Another bag addon is only turned off after a question.
 
 ## Windows and local controls
 The bags and the bank are Bag Buddy's own experiences; Bank Buddy is the main hub. The widget is
@@ -41,14 +46,16 @@ with K at the mailbox went under ours): the companion goes past them; with no ro
 (its work stops, it was not closed) and comes back when that window closes.
 The companion closes and stops its work when the host closes (including Escape and leaving the NPC);
 reopening the host opens it again. Settings for that place
-belong in its companion, not duplicated in global settings. Use events and bounded work, not
+belong in its companion, behind the gear at its top right, not duplicated in global settings. Use events and bounded work, not
 continuous polling.
+Vendor, auction house, mailbox and trade are built on one page (owner, 2026-12-22, `docs/ui.md` "One page for all of them"): one
+line about the place, a list with ticks, a card about the item you look at, what the ticks come to and one main button.
 
-## Where the settings are (owner, 0.1.406)
-Bag Buddy's settings are one page in the game's own options, Options > AddOns > Bag Buddy: a page of
-the game's Settings panel with the same rows as before (the mode, your bags, free slots, windows,
-other, Developer Options). Clean Up is a window of its own and has no tabs, so there is no passage
-between the two. The minimap button's left click opens Clean Up (a second click closes it) and its right
+## Where the settings are (owner, 0.1.406; the page made again 2026-12-22)
+Bag Buddy's settings are one page in the game's own options, Options > AddOns > Bag Buddy. It scrolls as a whole (owner: a part
+that scrolls beneath the level picker is bad UX), in this order: how much Bag Buddy does (three cards, each with what it can do),
+the settings of the level picked and nothing else, Developer Options. Clean Up is a window of its own and has no tabs, so there is
+no passage between the two. The minimap button's left click opens Clean Up (a second click closes it) and its right
 click opens the settings; `/bab` opens Clean Up and `/bab options` the settings.
 
 ## One brain for all your characters
@@ -76,24 +83,24 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   Questing and Dungeons & Raids: 1 food, 1 drink for a class that uses mana, 2 bandages, 2 healing
   potions, 2 mana, rage or energy potions) and *Dungeon supplies* (lit for Dungeons & Raids: 4 healing
   and 4 power potions), so Questing carries 2 healing and Dungeons & Raids 4. They are made once; a list
-  the player deletes does not return by itself, and nothing the player made is touched. Settings > Other >
-  Lists > *Reset to defaults* makes all the default lists again. Not made yet, waiting for the owner: the Camp package, the profession and
+  the player deletes does not return by itself, and nothing the player made is touched. Settings > Lists >
+  *Reset to defaults* makes all the default lists again. Not made yet, waiting for the owner: the Camp package, the profession and
   gathering packages, quantities for a single item, and the free bag space.
 - Loadouts (Questing, Dungeons & Raids, Crafting): Questing and Dungeons & Raids have a free-space
   target, a percentage of ordinary bag slots (20 % and 10 %, no setting in 0.1.408), for Pack Bags;
   Crafting has no such target. The target
   limits items taken from the bank, but cannot guarantee space when carried items already fill it.
   The bank's free count is actually empty slots; its tooltip separately estimates space after selling.
-  Free slots on the windows' icons (owner, 0.1.369; Settings > Free slots, each on or off): the bag
+  Free slots on the windows' icons (owner, 0.1.369; the bag window's: Settings > Your bags > Free slots, its look or none): the bag
   window's icon your bags only, Bank Buddy's icon your own bank only (its bought tabs, never the
   warband bank), live at the bank, grey as last seen away from it, none when never seen. Two looks:
   the game's "(27)" at the icon's foot, or Bag Buddy's bare "27" in its bottom right corner.
   Questing and Crafting take eligible vendor items along if space permits. Bag Buddy lives mostly in
   the bank: the usual run starts at a bank (pack), then a vendor (sell), then out.
 
-## The bag window (full mode)
+## The bag window (Light and Full)
 - Only the combined backpack. It opens bottom right above the bag icon, as in vanilla on a 4:3
-  screen. Movable by its title, no lock (owner, 0.1.368); Settings > Windows puts it back.
+  screen. Movable by its title, no lock (owner, 0.1.368); Settings > On your screen > Moved windows puts it back.
 - Header as the game draws a bag's (owner, 0.1.368): the icon top left, the name **Bag Buddy** top
   centre in the game's own font and colour (not changeable: it is the addon's small advert), a gear
   for the settings left of the X. No strip of icons and no menus: the loadout, Clean Up and your bank
@@ -132,7 +139,7 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   warband bank. For another character it also has pages for their remembered bags, when available.
   The header selects the character. Guild-bank viewing is not implemented.
 
-## Bank Buddy (full mode)
+## Bank Buddy (Light and Full)
 - Opening the bank opens one big **Bank Buddy** window where the game's bank is, as part of the UI.
   Left: the bank's slots, middle: your bags (the reagent bag, and the keys while the keyring at the
   end of the bag slot row shows them), right: the pockets. The bank's
@@ -157,7 +164,7 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   and its small pouch). No list of the game's icons, no bags you do not wear, no "largest bag".
   Nothing changes until Okay; Cancel or Escape keep both.
 - It moves (owner, 0.1.371: both windows movable): drag its title, at the bank or away; it opens
-  where you left it, both views in the same place. Settings > Windows > "Bank Buddy window": Reset.
+  where you left it, both views in the same place. Settings > On your screen > Moved windows puts it back.
 
 Keys (owner, 0.1.374): B opens Bag Buddy, Shift-B Bank Buddy. The player's saved key bindings are
 never changed: B opens Bag Buddy through the game's own bag command, and a free B, or a Shift-B that
@@ -167,7 +174,9 @@ has its own line in the game's Key Bindings (AddOns > Bag Buddy).
 
 Open Bank Buddy from anywhere with the separate, eyed bank Buddy icon beside the backpack. At a bank
 it is the live hub; leaving closes that live view. Away from the bank it shows remembered items and
-editable lists: no moves. For your own bank it looks as at the bank (owner, 0.1.370): your bags in
+editable lists: no moves. A click or a drag brings a remembered item to the mouse as at the bank, but
+only a list takes it (owner, 2026-12-22): on your bags, a bag slot, another slot of the bank or the
+ground it is let go with "You must be at a bank to move that item." in the game's red line. For your own bank it looks as at the bank (owner, 0.1.370): your bags in
 the middle (usable; the bag window closes while they are here), the lists and the pack options on
 the right (Selling and Sending need the bank; away from it a loadout's click sorts your bags), and
 "View only: visit a banker to move items" with a lock where the bank's search box sits. The pack
@@ -224,7 +233,7 @@ copies of each chosen type follow the list. Further recipient filters are planne
 Without a list Bag Buddy decides by itself. The consumable slot
 counts and your category order stay settings: they tune Bag Buddy's own choice, they are not rules.
 
-## Clean-up (the hook for every player, both modes)
+## Clean-up (the hook for every player, every level)
 One window, a short list (not a long one):
 1. quest items whose quest you finished: sure, always at the top;
 2. quest items whose quest is not in your log (useful if you took it again);
@@ -237,7 +246,7 @@ label is read and the sealed crates for the trade representative stay where they
 crates to fill wait in the bank. A sealed crate is never a quest leftover, even where the game calls
 it a quest item.
 
-## Loot swap (both modes)
+## Loot swap (every level)
 When the bags are full, a companion beside the game's loot window shows the loot and what the player
 could throw away for it; the game's inventory-full warning stays. The worthwhile choices are
 preselected and can be unticked. **Delete and loot** warns that deletion is permanent and the loot
@@ -249,21 +258,50 @@ Drop a new bag on one of Bag Buddy's carried-bag slots to replace a non-empty ba
 space for every stack in the other bags, using the open character bank if needed. If all do not fit,
 nothing moves. It then verifies each exact item and the equipped bags, swaps the bag, brings back
 what it can from the bank and sorts the bags. It reports items left in the bank. Taking a non-empty
-bag off also requires a verified drag onto an empty bag slot; if the game clears the cursor before
-the addon's drop hook, Bag Buddy cannot safely take over that drop. The client behavior needs testing.
+bag off (drag or click it off its slot, drop it on an empty item slot) works the same way. The game refuses
+such a drop and takes the bag back before the addon sees it, so Bag Buddy goes by the game's own red
+line: the same bag, back in its place, and the empty slot under the mouse (owner, 2026-12-22; it had been
+lost in 0.1.360). A slot of the very bag that comes off counts too: the bag goes into another bag then.
+
+On the bag slots in Bag Buddy's windows a click lifts the bag, as it does any item of your bags (owner,
+2026-12-22); on the bag bar only a drag does.
+
+An empty item slot shows the bag it lies in, its icon as a grey shade, as the game's combined bag does
+(owner, 2026-12-22): also the reagent bag's and the keys' slots, Bank Buddy's "Your bags", the bank's slots
+(the bank's own with the bank's picture) and the saved view's. The warband bank keeps the game's look.
 
 Pack, sort, bag swapping, vendor sales, deletion, loot swapping and mail or trade filling cannot
 overlap. These operations stop on uncertain identities or outcomes; they never clear a cursor the
 player has picked up during a run. Their intentionally chained sorts start after the previous run
 releases control.
 
-## The widget (full mode)
+## The widget (Light and Full)
 Like a small quest tracker, not a phone widget: a terse to-do, coloured by task type, often empty.
 "Go to a bank and pack: few free slots", "Go and sell" (selling
 first: more places to do it; the bank when the bags are full of useful things), "Scan the auction
 house: it has been a while" (in a city). Bag Buddy's own requests live here too (below).
 
-The widget uses colours by task type (pink for sending). The mouse resting on the bar for a moment
+At an open window that can free the room itself (a vendor with things to sell, the bank, the auction house,
+a mailbox) it says what to do there: never where else to go, and never "make room".
+
+When it speaks, and about what (owner, 2026-12-22: Full and Light gone through):
+- The most urgent first: full bags and what you can do at the open window, then few free slots and supplies nearly gone, then what
+  this town offers, then what can wait, then Bag Buddy's own requests. A line goes when its work is done, not when the window opens.
+- Few free slots starts at 4 and ends only at 7, so loot and use at the edge do not make it blink.
+- Only what helps: nobody is sent to a full bank, what a finished pack could not move is not asked again until there is more, and
+  in a dungeon or a raid it names no vendor and no bank, and asks for no game setting.
+- At the open bank the line is the pack itself, a click: "Pack for Questing: N items" in Full (the loadout in use), "Move to the
+  bank: N items" or "Take out of the bank: N items" in Light.
+- With Auto-sell on it is silent about what sells by itself and names only what waits for your approval.
+- Light has no loadouts, no Selling and no Sending, so it never speaks of them; the scan is offered at the auction house only.
+- No text is cut with "...": the bar says it shorter, in whole words (the amount goes before the words do), and the open list has
+  all of it, with the counts and the money; a line too long for the screen goes on in the next.
+
+The widget's colours say how urgent a line is (owner, 2026-12-22), not what kind: red now (full bags, or out of town
+packed for town work), a light red that reads on the dark bar; few free slots: orange-yellow when the way out is near,
+lemon yellow when it is not; green can be done in this town; grey can wait; yellow is a click or a request; sending
+stays pink. The bar's lines start at its top. When the bar already says everything (at most two tasks, in full, no
+steps) the pointer on it opens nothing; a click still does. The mouse resting on the bar for a moment
 (about a fifth of a second: a pointer only passing over it opens nothing) grows the
 whole list upward over it in a slow animation (about 0.6 s, eased at both ends; no handle: it took the amounts' room), every task
 once with its steps, for example bank → Selling → auction → pack again; it shrinks back when the
@@ -275,7 +313,7 @@ tracker's (owner, 0.1.395), a click on the open list keeps it open (owner, 0.1.3
 task line or step too): it stays when the pointer leaves, shows no mark of it (owner, 0.1.399: a pin icon sat on the
 money) and can
 be dragged where you want it (by any line too); a click on it again lets it go. Whether it is kept and where
-it stands are saved (Settings > Windows > To-do list has Reset, which puts it back over the bar). Once
+it stands are saved (Settings > On your screen > Moved windows puts it back over the bar). Once
 moved, it stands at its place and comes and goes by fading (a quarter of a second in, an eighth out), not by
 growing out of the bar; a click on the bar lets a kept list go and the next one brings it up there again.
 A list with no place of its own, or one that was only peeked at, grows over the bar and closes when the
@@ -304,10 +342,12 @@ while Bank Buddy is open.
 ## Auction house
 Bag Buddy's own scan only; no code for other auction addons. The widget says when a scan is due.
 A button in the auction companion starts the scan and shows waiting, progress and the server limit.
-The companion says what matters on the window itself (owner, 0.1.365): under the button the scan's
-state, then "Show auction estimates on items" with a grey line, then "Minimum extra auction profit"
-with its whole choice ("0.05% of your money"), what it means (net of the 5% cut, at least 1 silver,
-an auction must also pay 20% more than a vendor) and what it is with your money now.
+The companion says what matters on the window itself: beside the button how old the prices are or how far the scan is and whether
+you must stay (the rest is the button's tooltip). The gear has the prices in tooltips and the least an auction must bring over
+a vendor, each choice with what it is with your money now ("0.05% of your money: 5s"; net of the 5% cut, at least 1 silver, and an
+auction must also pay 20% more than a vendor).
+What is worth waiting for is listed apart and not ticked by itself; the player's tick decides. One click posts one auction (the
+game's rule); one the game refuses or never answers is in the list again.
 Scan fast, process afterwards (owner, 2026-12-20: "you have to stand there for it"): the auctions are read
 twice in a row, then the window and a chat line say you can leave, and the prices are worked out in the
 background. Closing either window before that stops it. Incomplete or changed results, an unidentified
@@ -339,19 +379,7 @@ alone never make it sale or deletion material. Known level and learnable-skill r
 it in the bank; a complete explicit class restriction can identify gear for another class. The
 optional ten-item-level proximity rule remains a filter, not an appraisal. Lists and role tags name
 an item type and apply to all its variants; item facts and comparisons use the exact item link.
-Bag and saved-bank tooltips end with "Item stats" (owner, 0.1.366): the item's stats against what it
-would replace (its slots; a two-hander against both hands, an off-hand item against a worn
-two-hander, an empty slot as empty). A stat the game's character sheet turns into something is shown
-as that, worked out with the game's own formulas at your stats now: Stamina as Health
-(`UnitHPPerStamina`, the 20-point break), Intellect as Mana and spell crit chance, Strength and
-Agility as Attack Power, Agility also as crit chance and Armor; the stat itself in grey after it.
-Effects the game does not list as item stats (Equip effects, procs, set bonuses, buffs and forms that
-change a stat by a percentage) are not counted, and the tooltip says so. What the sheet counts but gives no value per point for, Spirit's regeneration and the
-Dodge chance Agility adds, is named at the end of the tooltip as not worked out (the game's calls
-for them, `GetHealthRegenFromSpirit()` and `GetDodgeChanceFromAttribute()`, take no stat or amount);
-Strength's Block value is left out (which classes it applies to is in the game's strings, not its code).
-No value is estimated. The comparison has a switch of its own (owner, 0.1.409: Settings > Your bags >
-Gear comparison, apart from the advice), for example when another gear addon is used. No talent
+No stat comparison in the tooltips (owner, 2026-12-19: removed; that is a big job, left to the player or another addon). No talent
 reading, score, build advice or personal story. Collection may consider an alt's or
 friend's class, level, multiple roles and professions. For an alt with explicitly selected roles,
 otherwise sale-eligible role-tagged gear naming their class and within their remembered level can be
@@ -440,4 +468,4 @@ One look, built on the game's own UI. What we invent must look as if Blizzard ha
 Not for the first release. The owner uses the addon first, then decides whether these are wanted:
 - **Your own loadouts** (PvP, Fishing) beside the three built in. Maybe not wanted at all.
 - **One click for a whole list**: all of it into the bank, into the bags, or dissolve it. Not MVP.
-- **"Try the full experience"** in Sidekick mode: the setup wizard. Not MVP.
+- **"Try the full experience"** in Make Room: a setup wizard. Not MVP.

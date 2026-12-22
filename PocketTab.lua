@@ -140,7 +140,7 @@ local function HeadLook(f)
     f.menu:SetScript("OnEnter", function(self) self.tex:SetAlpha(1) end)
     f.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
     -- kind: its colour at the left edge and in the tint; collapsed: the plus; count: how many it holds when folded
-    -- (Enchanted Bag: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
+    -- (Light: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
     function f:Fixed(arrow)
         local ok = false
         if not rawget(self, "fold2") then
@@ -186,6 +186,7 @@ local function Header(parent)
     h.glow:SetAllPoints(h.card)
     h.glow:SetColorTexture(trim[1], trim[2], trim[3], 0.22)
     h.glow:Hide()
+    h.answersHeld = true
     h:SetScript("OnReceiveDrag", function() TakeCursor(h) end)
     h:SetScript("OnClick", function() TakeCursor(h) end)
 
@@ -201,11 +202,12 @@ local function Header(parent)
     t:RegisterForDrag("LeftButton")
     t:SetScript("OnClick", function(_, button)
         if TakeCursor(h) or not h.pocket then return end
-        if ns.Enchanted() then return end   -- (Enchanted Bag: nothing folds, nothing has a menu)
+        if ns.Enchanted() then return end   -- (Light: nothing folds, nothing has a menu)
         if button == "RightButton" then CardMenu(h) return end
         h.pocket.collapsed = not h.pocket.collapsed or nil
         ns.RefreshPockets()
     end)
+    t.answersHeld = true
     t:SetScript("OnReceiveDrag", function() TakeCursor(h) end)
     t:SetScript("OnDragStart", function() if not ns.Enchanted() then ListDragStart(h) end end)
     t:SetScript("OnDragStop", function() DragStop() end)
@@ -355,6 +357,7 @@ end
 -- there; a list's title onto another list takes its place. The picture follows the mouse and the list
 -- under it warms.
 local ghost, aimed
+local held   -- an item of a saved bank at the mouse (ns.HoldItem, below)
 
 -- the card under the mouse that may take what is dragged
 local function Target(panel)
@@ -436,6 +439,10 @@ local function Ghost()
         elseif dragging then
             Aim(Target(dragging.panel))
             Mark(dragging)
+        elseif held then
+            local card
+            for _, panel in ipairs(panels) do card = card or (panel:IsVisible() and Target(panel)) or nil end
+            Aim(card)
         end
     end)
     ghost:Hide()
@@ -738,19 +745,118 @@ function ns.PocketCategoryMenu(anchor, p, valid)
     end)
 end
 
--- the item on the cursor goes on this card's list (as itself or a category of it: asked). Returns
--- whether there was one
+---------------------------------------------------------------------------
+-- An item of a saved bank at the mouse (owner, 2026-12-22: "a click on a bank item brings it to the
+-- mouse as at an open bank, to make filters of it away from a banker"). There is no such item to pick
+-- up away from the bank, so it is ours: a picture at the mouse (Ghost), taken by the lists only. Put
+-- anywhere else (your bags, a bag slot, the world) it is let go with the reason in the game's red
+-- line; nothing of yours moves.
+-- item: { itemID, link, icon, home = the window it came from (a click on nothing in it lets nothing
+-- go), refuse = the red line instead of the usual one, done = called when it is let go }
+---------------------------------------------------------------------------
+
+local AT_A_BANK = "You must be at a bank to move that item."
+
+function ns.NeedsBank(text)
+    text = text or AT_A_BANK
+    if UIErrorsFrame and UIErrorsFrame.AddMessage then
+        UIErrorsFrame:AddMessage(text, 1, 0.1, 0.1)
+    else
+        ns.Print(text)
+    end
+end
+
+function ns.HeldItem() return held end
+
+local watch   -- sees the clicks that land on something that knows nothing of the held item
+function ns.LetGo()
+    if not held then return end
+    local item = held
+    held = nil
+    if watch then watch:UnregisterEvent("GLOBAL_MOUSE_DOWN") end
+    Aim(nil)
+    if ghost and not dragging then ghost:Hide() end
+    if item.done then item.done() end
+end
+
+-- it was put somewhere only a real item goes. Returns whether one was held
+function ns.RefuseHeld()
+    if not held then return false end
+    local text = held.refuse
+    ns.LetGo()
+    ns.NeedsBank(text)
+    return true
+end
+
+-- what is under the mouse: "answers" (a list, a bag slot, an item of the saved bank: it takes or refuses
+-- the held item itself), "bag" (an item slot of your bags: Marks.lua refuses it there), "home" (the window
+-- it came from), nil (anything else)
+local function UnderMouse()
+    local foci = GetMouseFoci and GetMouseFoci() or {}
+    local f = foci[1]
+    while f do
+        if f.IsForbidden and f:IsForbidden() then return nil end
+        if rawget(f, "answersHeld") then return "answers", f end
+        if rawget(f, "GetBagID") and not rawget(f, "GetBankTabID") then return "bag", f end
+        if held and f == held.home then return "home", f end
+        f = f.GetParent and f:GetParent()
+    end
+end
+
+function ns.HoldItem(item)
+    ns.LetGo()
+    if dragging then CancelDrag() end
+    held = item
+    GameTooltip:Hide()
+    local g = Ghost()
+    g.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    g.icon:Show()
+    g.text:SetText("")
+    g:Show()
+    if not watch then
+        watch = CreateFrame("Frame")
+        watch:SetScript("OnEvent", function(_, _, button)
+            if button == "RightButton" then return ns.LetGo() end   -- (as the game: a right click drops it)
+            if button == "LeftButton" and not UnderMouse() then ns.RefuseHeld() end
+        end)
+    end
+    watch:RegisterEvent("GLOBAL_MOUSE_DOWN")
+end
+
+-- the mouse button let go after a drag: the game sends no drop for an item of ours, so it is sent from here
+-- (a frame later, when the mouse is over what it was dropped on)
+function ns.DropHeld()
+    local item = held
+    if not item then return end
+    C_Timer.After(0, function()
+        if held ~= item then return end
+        local where, f = UnderMouse()
+        if where == "home" then return end   -- (stays at the mouse, as an item dropped beside a slot does)
+        local drop = where == "answers" and f.GetScript and f:GetScript("OnReceiveDrag")
+        if drop then drop(f) else ns.RefuseHeld() end
+    end)
+end
+
+-- the item at the mouse (the game's, or one of a saved bank) goes on this card's list (as itself or a
+-- category of it: asked). Returns whether there was one
 TakeCursor = function(h)
-    local p = h.pocket
-    if not p or h.mirror or GetCursorInfo() ~= "item" then return false end
+    local p, item = h.pocket, held
+    if not p or h.mirror or not (item or GetCursorInfo() == "item") then return false end
     local valid = PanelRequest(h.panel, p, h)
     if not valid() then return false end
-    local itemID, link = CursorItem()
+    local itemID, link
+    if item then
+        itemID, link = item.itemID, item.link
+        ns.LetGo()
+    else
+        itemID, link = CursorItem()
+    end
     if itemID then ns.ChoosePocketContent(h, p, itemID, nil, valid, link) end
     return true
 end
 
 local function StartDrag(drag, icon, text)
+    ns.LetGo()
     dragging = drag
     GameTooltip:Hide()
     local g = Ghost()
@@ -953,7 +1059,7 @@ local function Cell(parent)
     end)
     ns.UI.Tooltip(b.remove, { "Take it off the list" })
     local function Leave() if not b:IsMouseOver() then b.remove:Hide() end end
-    -- (no X on the slot: the menu has it; Enchanted Bag has no menu, so the X comes back there)
+    -- (no X on the slot: the menu has it; Light has no menu, so the X comes back there)
     b:HookScript("OnEnter", function() b.remove:SetShown(ns.Enchanted() and not b.card.mirror) end)
     b:HookScript("OnLeave", Leave)
     b.remove:HookScript("OnLeave", Leave)
@@ -986,6 +1092,7 @@ local function Cell(parent)
         if ns.Enchanted() then return end   -- (no menu here: the X takes it off the list)
         ns.PocketEntryMenu(b, b.pocket, b.content, PanelRequest(b.panel, b.pocket, b))
     end)
+    b.answersHeld = true
     b:SetScript("OnReceiveDrag", function() TakeCursor(b.card) end)
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnDragStart", DragStart)
@@ -1030,6 +1137,7 @@ local function Empty(parent)
         t:SetColorTexture(ns.FLAG_TRIM[1], ns.FLAG_TRIM[2], ns.FLAG_TRIM[3], 0.8)
     end
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b.answersHeld = true
     b:SetScript("OnReceiveDrag", function() b.card.pocket.addTo = b.section or false TakeCursor(b.card) end)
     b:SetScript("OnClick", function()
         b.card.pocket.addTo = b.section or false
@@ -1041,7 +1149,7 @@ local function Empty(parent)
         if not self.first then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Add to this list")
-        GameTooltip:AddLine("Drag an item here from your bags, or click to pick what kind of items.", 1, 1, 1, true)
+        GameTooltip:AddLine("Drag an item here from your bags or your bank, or click to pick what kind of items.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     b:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1111,7 +1219,7 @@ local function SectionLabel(parent)
         self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
         self.name:SetPoint("RIGHT", folded and self.count or self.menu, "LEFT", folded and -6 or -10, 0)
         self:Look(p.kind, folded, count)
-        -- (Enchanted Bag: a group neither folds nor has a menu)
+        -- (Light: a group neither folds nor has a menu)
         if simple then self:Fixed(g.name == "Move to bank") end
         self.menu:SetShown(not simple and not folded)
     end
@@ -1944,7 +2052,7 @@ local function AddSpacer(window, frames, i)
     table.insert(frames, sp)
 end
 
--- (owner, 2026-12-21) Enchanted Bag's home: no kinds, no tabs; its banner, then the lists
+-- (owner, 2026-12-21) Light's home: no kinds, no tabs; its banner, then the lists
 local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Your rules", own = true,
     about = "Drag items, or a whole category like leather, onto the lists." }
 
@@ -1964,7 +2072,7 @@ Refresh = function(window)
         end
     end
     if not enchanted and window.promo then
-        -- (the card and its room belong to Enchanted Bag only)
+        -- (the card and its room belong to Light only)
         window.promo:Hide()
         if (window.foot or 0) ~= 0 then
             window.foot = 0
@@ -2243,7 +2351,7 @@ Refresh = function(window)
     window.recips:HideFrom(nt + 1)
     window.sections:HideFrom(nsec + 1)
     if more and not k.single then table.insert(frames, window.newBar) end
-    -- (owner, 2026-12-21) at the foot of Enchanted Bag: the way to the detailed lists; the X says no thanks, for good
+    -- (owner, 2026-12-21) at the foot of Light: the way to the detailed lists; the X says no thanks, for good
     if window.promo then window.promo:Hide() end
     local foot = 0
     -- (it comes back after a while, once the lists have filled up)
@@ -2291,8 +2399,8 @@ Refresh = function(window)
             promo.about:SetPoint("TOPLEFT", promo.logo, "BOTTOMLEFT", 0, -10)
             promo.about:SetJustifyH("LEFT")
             promo.about:SetWordWrap(true)
-            promo.about:SetText("Detailed lists pack your bags for you. Your rules here are kept.")
-            promo.try = ns.UI.Button(promo, "Try the detailed lists", 170, 22)
+            promo.about:SetText("Bag Buddy Full packs your bags for you, with detailed lists. Your rules here are kept.")
+            promo.try = ns.UI.Button(promo, "Try Full", 120, 22)
             promo.close = CreateFrame("Button", nil, promo)
             promo.close:SetSize(18, 18)
             promo.close:SetPoint("TOPRIGHT", -8, -8)

@@ -5,7 +5,8 @@ local window, ticker, queue, partner, partnerGUID, actionToken, pendingItem
 local suppressed, generation, added = false, 0, {}
 local visitName, visitGUID
 local hooked, issuing
-local ROW_H, STEP, TIMEOUT = 30, 0.1, 6
+local choice = {}   -- [guid] = false: a stack you left out, for this trade
+local STEP, TIMEOUT = 0.1, 6
 
 local function SameName(a, b)
     return type(a) == "string" and type(b) == "string" and a ~= "" and b ~= ""
@@ -75,7 +76,7 @@ local function Stop()
         ns.Print("the trade timer could not be cancelled; check the trade.")
         if geterrorhandler then pcall(geterrorhandler(), err) end
     end
-    if not actionToken and window and window.fill then window.fill:SetEnabled(window.batch and #window.batch > 0) end
+    if not actionToken and window and window.batch then window.main:SetEnabled(#window.batch > 0) end
 end
 
 local function Offer(slot, snapshot)
@@ -237,7 +238,7 @@ local function Fill(entries)
     local token = actionToken
     local ok, result = pcall(function()
         partner, partnerGUID, queue = name, guid, snapshots
-        window.fill:SetEnabled(false)
+        window.main:SetEnabled(false)
         if token ~= actionToken then return nil end
         return C_Timer.NewTicker(STEP, function()
         local ran, err = pcall(Next, token)
@@ -255,17 +256,6 @@ local function Fill(entries)
     end
     if token ~= actionToken then result:Cancel(); return end
     ticker = result
-end
-
-local function Row()
-    local row = ns.UI.Row(window.content, ROW_H)
-    row.item = ns.UI.ItemIcon(row, 24)
-    row.item:SetPoint("LEFT", 2, 0)
-    row.name = ns.UI.Text(row, "GameFontHighlightSmall")
-    row.name:SetPoint("LEFT", row.item, "RIGHT", 6, 0)
-    row.name:SetPoint("RIGHT", -4, 0)
-    row.name:SetWordWrap(false)
-    return row
 end
 
 local function UpdatePrice()
@@ -287,35 +277,34 @@ local function UpdatePrice()
 end
 
 local function Create(host)
-    window = ns.UI.Companion("BagBuddyTrade", "Trade", 320, 340, host, function(aside)
+    window = ns.UI.Companion("BagBuddyTrade", "Bag Buddy - Trade", ns.UI.SIDE_W, ns.UI.SIDE_H, host, function(aside)
         if not aside then suppressed = true end
         Stop()
     end)
     window.onRoom = function() ns.RefreshTrade() end
-    ns.UI.Page(window)
-    window.rows = ns.UI.Pool(Row)
-    window.person = ns.UI.Text(window.toolbar, "GameFontHighlightSmall")
-    window.person:SetPoint("LEFT", 4, 0)
-    window.person:SetPoint("RIGHT", -4, 0)
-    window.person:SetWordWrap(false)
-    window.scroll:ClearAllPoints()
-    window.scroll:SetPoint("TOPLEFT", 8, -6)
-    window.scroll:SetPoint("BOTTOMRIGHT", -22, 56)
-    window.priceCheck = ns.UI.Checkbox(window.body)
-    window.priceCheck:SetPoint("BOTTOMLEFT", 6, 28)
-    window.priceText = ns.UI.Text(window.body, "GameFontHighlightSmall")
+    ns.UI.SidePage(window, {
+        foot = 52,   -- the price you may ask
+        tick = function(item, on) choice[item.key] = on end,
+        refresh = function() ns.RefreshTrade() end,
+        view = function(item)
+            local e = item.entry
+            return { sub = item.note, rows = ns.UI.WorthRows(e.itemID, e.count or 1, e.f and e.f.price),
+                notes = { ns.ReasonLines(e.reason)[1] } }
+        end,
+        main = function() Fill(window.batch or {}) end,
+    })
+    window.priceCheck = ns.UI.Checkbox(window.foot)
+    window.priceCheck:SetPoint("TOPLEFT", 0, 0)
+    window.priceText = ns.UI.Text(window.foot, "GameFontHighlightSmall")
     window.priceText:SetPoint("LEFT", window.priceCheck, "RIGHT", 2, 0)
-    window.priceText:SetPoint("RIGHT", -8, 0)
-    window.slider = ns.UI.Slider(window.body, 240)
-    window.slider:SetPoint("BOTTOMLEFT", 32, 7)
+    window.priceText:SetWidth(ns.UI.SIDE_W - 70)
+    window.slider = ns.UI.Slider(window.foot, 240)
+    window.slider:SetPoint("BOTTOMLEFT", 30, 3)
     window.slider:SetValue(0)
     window.slider:SetScript("OnValueChanged", UpdatePrice)
     window.priceCheck:SetScript("OnClick", UpdatePrice)
     ns.UI.Tooltip(window.priceCheck, { "Request price", "Adjust the next batch or confirmed added items between vendor and filtered auction values. Tell your partner; nothing is sent automatically." })
-    window.fill = ns.UI.Button(window.footer, "Fill trade", 110, 22)
-    window.fill:SetPoint("RIGHT", 0, 0)
-    window.fill:SetScript("OnClick", function() Fill(window.batch or {}) end)
-    ns.UI.Tooltip(window.fill, { "Fill trade", "Add the items marked Now to free slots. You review and accept the trade." })
+    ns.UI.Tooltip(window.main, { "Fill trade", "Puts what is ticked in the free slots. You review and accept the trade." })
 end
 
 function ns.RefreshTrade()
@@ -356,27 +345,27 @@ function ns.RefreshTrade()
             pending = true
         end
     end
-    local rows, batch = {}, {}
+    local batch, items = {}, {}
     local slots = FreeSlots()
     local room = slots and #slots or 0
     for _, e in ipairs(entries) do
         e.tradeSnapshot = ns.VendorSnapshot(e)
-        if e.tradeSnapshot and #batch < room then table.insert(batch, e) end
+        local guid = e.tradeSnapshot and e.tradeSnapshot.guid
+        local item = { key = guid or (e.bag .. ":" .. e.slot), entry = e, link = e.link, itemID = e.itemID, icon = e.icon,
+            quality = e.quality, count = e.count, name = e.f and e.f.name }
+        if not guid then
+            item.note = "Cannot be checked: trade it yourself"
+        elseif choice[guid] == false then
+            item.ticked = false
+        elseif #batch < room then
+            table.insert(batch, e)
+            item.ticked, item.note = true, "This trade"
+        else
+            item.ticked, item.note = true, "Next trade"
+        end
+        table.insert(items, item)
     end
-    local inBatch = {}
-    for _, e in ipairs(batch) do inBatch[e] = true end
-    for i, e in ipairs(entries) do
-        local row = window.rows:Get(i)
-        ns.UI.SetItem(row.item, e.icon, e.quality, e.count)
-        local prefix = not e.tradeSnapshot and "Unavailable: " or inBatch[e] and "Now: " or "Later: "
-        row.name:SetText(prefix .. (e.link or (e.f and e.f.name) or tostring(e.itemID)))
-        table.insert(rows, row)
-    end
-    window.rows:HideFrom(#entries + 1)
-    ns.UI.Stack(window.content, rows)
-    window.empty:SetText("Nothing marked for this person.")
-    window.empty:SetShown(#entries == 0)
-    window.person:SetText("For " .. name)
+    window.head:SetText("What " .. name .. " takes. You accept the trade yourself.")
     window.entries, window.batch, window.partner, window.partnerGUID = entries, batch, name, guid
     window.batchLow, window.batchHigh = ns.TradePriceRange(batch, ns.AHPrice)
     window.pricePending = pending
@@ -387,8 +376,10 @@ function ns.RefreshTrade()
         window.priceScope = "Next " .. #batch .. " item" .. (#batch == 1 and "" or "s")
         window.priceLow, window.priceHigh = window.batchLow, window.batchHigh
     end
+    window:SetList({ { title = "For " .. name, items = items } }, "Nothing marked for this person.")
+    window.status:SetText(#batch .. (#batch == 1 and " item now" or " items now"))
     UpdatePrice()
-    window.fill:SetEnabled(#batch > 0 and not ticker)
+    window:SetMain(ticker and "Filling..." or "Fill trade", #batch > 0 and not ticker)
     if window:Place() then window:Show() end
 end
 
@@ -411,6 +402,7 @@ ns.On("loaded", function()
     events:SetScript("OnEvent", function(_, event, slot)
         if event == "TRADE_SHOW" then
             generation, pending, suppressed, added, visitName, visitGUID = generation + 1, nil, false, {}, nil, nil
+            choice = {}
             Stop()
             Soon()
         elseif event == "TRADE_CLOSED" then

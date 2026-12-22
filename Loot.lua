@@ -203,7 +203,8 @@ end
 -- The window beside the loot window: a row per loot without room, Swap / Cancel
 ---------------------------------------------------------------------------
 
-local ROW_H, WIDTH, MAX_ROWS = 44, 460, 6
+local ROW_H, WIDTH, MAX_ROWS = 44, 480, 6
+local THROW_X = 236   -- the right half: what goes for it
 local window, rows, cands, unavailable = nil, {}, {}, 0
 local dismissed = false   -- Cancel: not again until the next loot window
 local reviewed = false
@@ -248,16 +249,16 @@ local function PreserveSelection(previous, fresh, candidates)
     for _, row in ipairs(fresh) do row.prior = nil end
 end
 
-local function Half(row, x)
+local function Half(row, x, width)
     local icon = ns.UI.ItemIcon(row, 32)
     icon:SetPoint("LEFT", x, 0)
     row:Track(icon)
     local name = ns.UI.Text(row, "GameFontHighlightSmall")
     name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 6, -1)
-    name:SetWidth(x > 200 and 126 or 150)
+    name:SetWidth(width)
     local line = ns.UI.Text(row, "GameFontDisableSmall")
     line:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
-    line:SetWidth(x > 200 and 126 or 150)
+    line:SetWidth(width)
     return icon, name, line
 end
 
@@ -268,12 +269,12 @@ local function BuildRow(i)
     row.check = ns.UI.Checkbox(row)
     row.check:SetPoint("LEFT", 0, 0)
     row:Track(row.check)
-    row.lootIcon, row.lootName, row.lootLine = Half(row, 28)
+    row.lootIcon, row.lootName, row.lootLine = Half(row, 30, 138)
     row.arrow = row:CreateTexture(nil, "ARTWORK")
     row.arrow:SetSize(20, 20)
-    row.arrow:SetPoint("LEFT", 224, 0)
+    row.arrow:SetPoint("LEFT", THROW_X - 24, 0)
     row.arrow:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
-    row.throwIcon, row.throwName, row.throwLine = Half(row, 250)
+    row.throwIcon, row.throwName, row.throwLine = Half(row, THROW_X, 156)
     row.check:SetScript("OnClick", function(self)
         if window.busy then self:SetChecked(row.data and row.data.ticked); return end
         if row.data then row.data.ticked = self:GetChecked() and true or false end
@@ -296,13 +297,13 @@ local function Fill(row, data)
     local l, t = data.loot, data.throw
     row.check:SetChecked(data.ticked)
     ns.UI.SetItem(row.lootIcon, l.icon, l.quality, l.count)
-    row.lootName:SetText(l.link or l.name or "")
+    row.lootName:SetText(ns.UI.NameOf(l))
     row.lootLine:SetText(l.quest and "Quest item" or (l.value > 0 and ns.Money(l.value) or ""))
     row.arrow:SetShown(t ~= nil)
     row.throwIcon:SetShown(t ~= nil)
     if t then
         ns.UI.SetItem(row.throwIcon, t.icon, t.quality, t.count)
-        row.throwName:SetText(t.link or "")
+        row.throwName:SetText(ns.UI.NameOf(t))
         row.throwLine:SetText(t.reason or (t.value > 0 and ns.Money(t.value)) or "")
     else
         row.throwName:SetText(data.ticked and "" or "|cff808080Leave it|r")
@@ -321,38 +322,30 @@ local function Close()
 end
 
 local function CreateWindow()
-    local f = ns.UI.Companion("BagBuddyLootSwap", "Bags Full", WIDTH, 200, LootFrame, function(aside)
+    local f = ns.UI.Companion("BagBuddyLootSwap", "Bag Buddy - Bags Full", WIDTH, 200, LootFrame, function(aside)
         if window and not window.auto and not aside then dismissed = true end
         if Stop then Stop() end
     end)
     f.onRoom = function() ns.RefreshLootSwap() end
     window = f
-    f.question = ns.UI.Text(f, "GameFontHighlight")
-    f.question:SetPoint("TOPLEFT", 64, -34)
-    f.question:SetPoint("RIGHT", -16, 0)
-    f.question:SetJustifyH("LEFT")
-    f.left = ns.UI.Text(f, "GameFontNormalSmall")
-    f.left:SetPoint("TOPLEFT", 46, -64)
-    f.left:SetText("Loot")
-    f.right = ns.UI.Text(f, "GameFontNormalSmall")
-    f.right:SetPoint("TOPLEFT", 268, -64)
-    f.right:SetText("Throw away")
-    f.scroll = ns.UI.Scroll(f, WIDTH - 38)
-    f.scroll:SetPoint("TOPLEFT", 12, -80)
-    f.scroll:SetPoint("BOTTOMRIGHT", -22, 42)
+    ns.UI.Page(f, { columns = true })
+    f.question = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
+    f.question:SetAllPoints()
+    f.question:SetWordWrap(true)
+    ns.UI.ColumnTitle(f, "Loot", 30, "LEFT")
+    ns.UI.ColumnTitle(f, "Throw away for it", THROW_X, "LEFT")
     f.scroll:EnableMouseWheel(true)
     f.scroll:SetScript("OnMouseWheel", function(self, delta)
         local offset = (tonumber((self:GetVerticalScroll())) or 0) - delta * ROW_H
         local range = tonumber((self:GetVerticalScrollRange())) or 0
         self:SetVerticalScroll(math.max(0, math.min(range, offset)))
     end)
-    f.content = f.scroll.content
     f.rowFrames = {}
-    f.swap = ns.UI.Button(f, "Delete and loot", 150, 22)
-    f.swap:SetPoint("BOTTOMRIGHT", -130, 12)
+    f.swap = ns.UI.Button(f.footer, "Delete and loot", 150, 22)
+    f.swap:SetPoint("RIGHT", 0, 0)
     f.swap:SetScript("OnClick", function() Swap() end)
-    f.cancel = ns.UI.Button(f, CANCEL or "Cancel", 110, 22)
-    f.cancel:SetPoint("BOTTOMRIGHT", -14, 12)
+    f.cancel = ns.UI.Button(f.footer, CANCEL or "Cancel", 80, 22)
+    f.cancel:SetPoint("LEFT", 0, 0)
     f.cancel:SetScript("OnClick", function() dismissed = true; f:Hide() end)
     return f
 end
@@ -363,7 +356,7 @@ local function WindowHeight(frame, count)
     local scale = (tonumber((frame:GetEffectiveScale())) or 1) / parentScale
     if scale <= 0 then scale = 1 end
     local available = math.max(0, (tonumber((UIParent:GetHeight())) or 600) - 16) / scale
-    return math.min(available, 124 + math.min(count, MAX_ROWS) * ROW_H)
+    return math.min(available, 138 + math.min(count, MAX_ROWS) * ROW_H)   -- (the bands and the column names)
 end
 
 -- keep = only redraw (a tick changed), else read the loot and the bags again

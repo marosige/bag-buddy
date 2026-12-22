@@ -26,13 +26,46 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Where things stand (2026-12-22): everything built so far is on `main`, no topic branch is open.** The three levels (Make Room,
-Enchanted Bag, Bag Buddy) were tried and approved in the game; the quest series categories, the safety review and the debug export
-gaps were approved by the owner (he will file a bug ticket for anything wrong). Built and merged but **not yet tried in the game:**
-the selling topic (auction companion's sale section, the Auction switch, the Sell page tabs, the vendor window with the card and
-"Review one by one"), the quiet widget (empty bar opens its list; supplies grey under 40 %, orange at 20 %), the free count on the
-bag's icon, the darker icons with Bank Buddy's new chest (a new texture needs a game restart), and "no old logic, speed" (fast auction scan, 12 checked moves at once, decisions once a frame:
-`docs/before-release.md`, section 2). Next: the owner tries those and says what is wrong; nothing is active until then.
+**The widget's texts and colours** (owner, 2026-12-22, started from the phone; on `main`). Its real lines were drawn for every
+situation. Fixed: at the window that frees the room it says what to do there (was "Bags full: make room"), "Vendor sell: few free
+slots" (W1), the bar keeps "Sell at auction: N items" without the price note, the library books you carry come first. Chosen and
+built: colours by urgency with a light red (W2), lines at the top (W3), no growing when the bar says it all (W4). Then when it says
+what, in Full and in Light (owner, 2026-12-22): the order of urgency, Light's own lines, the pack as a click at the bank, nothing about
+a full bank or what a pack left behind, no vendor or bank in a dungeon, no blinking at the edge, no "..." (`docs/vision.md` "The
+widget"). Tests: `docs/before-release.md` 6g.
+
+Waiting for the owner's test:
+
+**The companion windows, one design** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game; the tests are
+in `docs/before-release.md` 6f, the design in `docs/ui.md` ("One page for all of them"):
+- Vendor, auction house, mailbox and trade are one page (`SidePage.lua`): a line and a gear on top, a list with ticks, a card about the
+  item you look at, one main button. The request review and the loot swap have the same bands and rows.
+- New: "Sell this" sells the one in the card; auctions worth waiting for start unticked; mail and trade items can be left out one by
+  one; the mail window offers "Review request" when the open letter is one; an empty window is small.
+- Repaired on the way: an auction the game never answered blocked every later post, and each post brought the skipped items back.
+
+**The settings page and the three levels' names** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game;
+the tests are in `docs/before-release.md` 6e:
+- The page scrolls as a whole: how much Bag Buddy does (three cards with what each can do), the settings of the level picked,
+  Developer Options.
+- The levels are named Make Room (only the Clean Up window and the loot swap), Light and Full (owner, 2026-12-22); Light was Enchanted
+  Bag, then "Standard" for a day (owner: people would use that, the goal is Full). The names are in one place, `ns.LEVELS`.
+- Light now shows the auction settings too: its scan and tooltip prices run there and could not be turned off.
+- Repaired on the way: Full > Make Room > Light kept Full's lists; next to another bag addon every level took over as Full.
+
+**Slots, bags and the saved bank** (owner, 2026-12-22; on `main`, pushed at once as the owner asked for these). Built, nothing tried
+in the game; the tests are in `docs/before-release.md` 6d:
+- Every empty slot has the game's look: the icon of the bag it lies in as a shade (your bags, reagent bag, keys, bank, saved bank).
+- A click on a bag slot in the windows lifts the bag, as a drag does; the bag bar still wants a drag.
+- A full bag can be taken off or replaced again (broken since 0.1.360: the game takes the bag back before Bag Buddy saw the drop).
+- An item of the saved bank comes to the mouse away from a banker, for the lists only; anywhere else a red line says a bank is needed.
+
+**Where the rest stands (2026-12-22): all of it is on `main`, no topic branch is open.** Approved by the owner: the three levels, the
+quest series categories, the safety review and the debug export gaps (a bug ticket comes for anything wrong). Built and **not yet
+tried in the game:** the price advice and posting, the Auction switch, the Sell page tabs (Sell list / Vendor / Auction), the quiet
+widget (empty bar opens its list; supplies grey under 40 %, orange at 20 %), the free count on the bag's icon, the darker icons with
+Bank Buddy's new chest (a new texture needs a game restart), and "no old logic, speed" (fast auction scan, 12 checked moves at once,
+decisions once a frame: `docs/before-release.md`, section 2). Next: the owner tries them and says what is wrong.
 
 **Dumb MVP: the lists are the rules** (owner, 2026-12-19; on `main`). "A dumb MVP, and
 build the filter logic from there": nothing built in that the player cannot see on a list.
@@ -47,7 +80,7 @@ build the filter logic from there": nothing built in that the player cannot see 
 - **The filters** (owner, 2026-12-20; `docs/lists.md`): what it is (family, category, type) and which of them (my level /
   below / above, my professions, my class, active / old quest items...), how many stacks of any item or filter, the
   narrower entry decides. No hidden rule: what is on no list is left where it is. The default lists and why they hold
-  what they hold are in `docs/lists.md` too. Settings > Other > Lists > "Reset to defaults" makes them again.
+  what they hold are in `docs/lists.md` too. Settings > Lists > "Reset to defaults" makes them again.
 - Quest items whose quest is done are on the Sell list: marked to throw away, until you move one, or all, to the Bank list.
 - Bank Buddy's home: the Packing tab on top, its header made like an open list's heading, the pictures under it with no
   backing; the kinds' tabs and flags under it after a gap. Not verified in game.
@@ -86,14 +119,10 @@ category, overridden by filters). Make the filters the single source of truth.
 - **Next step:** the owner tries the active topic's lists and filters in the game; what is left of this topic is decided
   then. (`docs/filters.md` is the rejected rule builder's design.)
 
-### 2. Companion windows, one by one (after 1)
-Go through each little helper window with the owner: auction house, vendor, trade, mail.
+### 2. Companion windows (built, see the active topic)
 - **Rule (owner, 2026-12-19):** the game's own windows at vendor, auction house, trade and mailbox are not
   changed. Only the bag and the bank (our own look, the addon is built on them) are the exception;
   everything else is a separate window beside the game's.
-- **Known to fix:** our `BagBuddySellButton` overrides the game's Sell All Junk at the vendor
-  (`Merchant.lua`; the game's button gets alpha 0 and no mouse). It must go to the companion. Check the
-  same for the other three windows (auction "Scan Prices" button, mail, trade).
 
 ### 3. Packing engine (bugs stay valid, the rest waits for 1)
 - **Selling parks an item although bag room was left (open question).** Needs a `/bab debug` right before
@@ -108,14 +137,11 @@ Go through each little helper window with the owner: auction house, vendor, trad
 
 ### 4. The widget (after 1)
 - **State logic.** Bank step ticked only after a full pack for selling; a started run keeps its state; loot
-  is not a mess; no forced selling run without a real shortage; in a dungeon or raid no vendor suggestion
-  (the throw-away list instead); thresholds by research.
+  is not a mess; no forced selling run without a real shortage. (Done 2026-12-22: no vendor in a dungeon; the thresholds stay
+  4 free slots, back at 7: to tune after trying.)
 - **One city run (design).** A shared city run, one unpack, the player picks tasks, state like a quest log;
   fresh scan before auctioning; "later is better" hint only from real price history; Sending may wait.
   Auction sell has no action yet (undecided).
-- **W1** wording "Vendor sell: few free slots". **W2** colours by urgency (lemon yellow without a vendor
-  near, orange-yellow with one; go through all to-do colours). **W3** line at the top of the bar, not
-  centred (confirm wording). **W4** no growing on mouseover when everything already fits.
 
 ### 5. Bank Buddy window (after 1)
 - **Decision: free row and junk threshold** (`Free: n / m`, smaller framed numbers: best pack, after
@@ -131,13 +157,11 @@ Go through each little helper window with the owner: auction house, vendor, trad
   only; open: a character with no bag, old choices).
 
 ### 7. Auction scan and selling (owner, 2026-12-21; on `main`)
-- **Built, not verified in game:** the auction companion has a sale section: the next item with its tooltip written out, the
-  usual and today's auction price, the vendor price, what it would be listed for (smart price, usual, +5%, +10%), the deposit,
-  and how long to wait; Post (one click, one auction: the game asks it), Skip, Put on a list. The Auction switch in Settings.
+- **Built, not verified in game:** the auction window shows the usual and today's auction price, the vendor price, what it would be
+  listed for (smart price, usual, +5%, +10%), the deposit and how long to wait. The Auction switch in Settings.
   The vendor window stays away when there is nothing to sell.
 - **Also built:** the Sell page's tabs (Sell list / Vendor / Auction), the last two with a gear: the auto-sell and approved
-  items of the vendor; the Auction switch, price rule, time, minimum profit, tooltip prices and approved items. The vendor window
-  has the same card (click a row) over its list.
+  items of the vendor; the Auction switch, price rule, time, minimum profit, tooltip prices and approved items.
 - **Open:** the deposit, `PostItem` / `PostCommodity` and the durations are the game's calls, unseen on Forever; the card's height
   with a long tooltip; whether one Post click per auction is smooth enough (bulk selling, if the game has it, is not used).
 - **A scan stood long at single percents between 50% and 80%** (over 2 minutes): that was the pricing, at the auction

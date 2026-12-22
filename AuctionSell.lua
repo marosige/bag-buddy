@@ -138,7 +138,9 @@ end
 -- What there is to post, and the post
 ---------------------------------------------------------------------------
 
-local skipped, posting = {}, nil     -- skipped: this visit; posting: the one sent, waiting for the game's answer
+-- for this visit: choice[guid] = your own tick (nil: the advice decides), sent[guid] = posted already;
+-- posting = the one sent, waiting for the game's answer
+local choice, sent, posting = {}, {}, nil
 
 local function PlayerGUID()
     local ok, guid = pcall(UnitGUID, "player")
@@ -174,22 +176,24 @@ function ns.AuctionForgetAll()
     if key and ns.db.ahApproved then ns.db.ahApproved[key] = {} end
 end
 
-function ns.AuctionSkip(guid) skipped[guid] = true end
-function ns.AuctionUnskipAll() skipped = {} end
+function ns.AuctionTick(guid, on) choice[guid] = on and true or false end
 
--- the stacks of your bags decided for the auction house that have a price, the most valuable first
+-- the stacks of your bags decided for the auction house, the most valuable first; the ones no scan has a price for apart.
+-- ticked = it goes: your tick, else what is not worth waiting for
 function ns.AuctionQueue()
-    local list = {}
+    local list, unpriced = {}, {}
     for _, e in ipairs(ns.EvaluateCarried()) do
         if e.place == "sell" and e.sellTo == "ah" then
             local advice = ns.AdviceFor(e.itemID, e.f.price)
             local unit = ns.ListingPrice(advice, ns.db.ahPriceMode, e.f.price)
-            local identity = unit and ns.SlotIdentity(e.bag, e.slot)
-            if unit and identity and identity.itemID == e.itemID then
-                table.insert(list, { bag = e.bag, slot = e.slot, itemID = e.itemID, count = identity.count, link = identity.link,
+            local identity = ns.SlotIdentity(e.bag, e.slot)
+            if identity and identity.itemID == e.itemID and not sent[identity.guid] then
+                local ticked = choice[identity.guid]
+                if ticked == nil then ticked = unit ~= nil and (advice.wait or 0) == 0 end
+                table.insert(unit and list or unpriced, { bag = e.bag, slot = e.slot, itemID = e.itemID, count = identity.count, link = identity.link,
                     guid = identity.guid, icon = e.icon, quality = e.quality, name = e.f.name, vendor = e.f.price or 0,
-                    unit = unit, total = unit * identity.count, advice = advice, identity = identity,
-                    character = ns.CharKey(), skipped = skipped[identity.guid] or nil })
+                    unit = unit, total = unit and unit * identity.count, advice = advice, identity = identity,
+                    character = ns.CharKey(), ticked = ticked and unit ~= nil })
             end
         end
     end
@@ -197,7 +201,7 @@ function ns.AuctionQueue()
         if a.total ~= b.total then return a.total > b.total end
         return a.guid < b.guid
     end)
-    return list
+    return list, unpriced
 end
 
 -- may this one be posted right now, and if not, why not (nil: yes)
@@ -221,6 +225,19 @@ function ns.AuctionCanPost(e, unit)
     end
     if not unit or unit < 1 or unit * e.count > 1e9 * 10000 then return "No price." end
     return nil
+end
+
+-- the game's answer to a post: made (its kind is approved from now on) or not (it is in the list again)
+local function Answered(created)
+    local p = posting
+    if not p then return end
+    posting = nil
+    if created and p.approve then
+        local a = Approvals()
+        if a then a[p.itemID] = true end
+    end
+    if not created then sent[p.guid] = nil end
+    if ns.Fire then ns.Fire("auctionPosted", created) end
 end
 
 -- the click: posts the stack at the price, the game answers with an event (or not)
@@ -247,44 +264,30 @@ function ns.AuctionPost(e, unit, duration)
         return false
     end
     posting = { guid = e.guid, itemID = e.itemID, at = GetTime(), approve = not ns.AuctionApproved(e.itemID) }
-    ns.AuctionUnskipAll()
-    skipped[e.guid] = true
+    sent[e.guid] = true
     -- (a post the game never answers: free again after a few seconds)
-    local sent = posting
-    C_Timer.After(6, function() if posting == sent then Answered(false) end end)
+    local mine = posting
+    C_Timer.After(6, function() if posting == mine then Answered(false) end end)
     if ns.Fire then ns.Fire("auctionPosting") end
     return true
 end
 
 function ns.AuctionPosting() return posting ~= nil end
 
-local function Answered(created)
-    local p = posting
-    if not p then return end
-    posting = nil
-    if created and p.approve then
-        local a = Approvals()
-        if a then a[p.itemID] = true end
-    end
-    if ns.Fire then ns.Fire("auctionPosted", created) end
-end
-
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_CLOSED", "UI_ERROR_MESSAGE" }) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event)
+    if event == "AUCTION_HOUSE_CLOSED" then choice, sent, posting = {}, {}, nil return end
     if not posting then return end
     if event == "AUCTION_HOUSE_AUCTION_CREATED" then Answered(true)
-    elseif event == "AUCTION_HOUSE_CLOSED" then posting = nil skipped = {}
     elseif event == "UI_ERROR_MESSAGE" and GetTime() - posting.at < 2 then Answered(false) end
 end)
 
 ---------------------------------------------------------------------------
--- The sale section of the auction house's companion
+-- The auction house's companion: its list, card and settings (the window and the scan: Auction.lua)
 ---------------------------------------------------------------------------
-
-local ROW_H, SHOWN = 30, 6
 
 -- the deposit the game asks, when it says (nil: not known)
 local function Deposit(e, duration)
@@ -295,146 +298,117 @@ local function Deposit(e, duration)
     return nil
 end
 
-function ns.BuildAuctionSale(window, anchor, width)
-    local s = CreateFrame("Frame", nil, window)
-    s:SetWidth(width)
-    s:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-    s.title = ns.UI.Text(s, "GameFontNormal")
-    s.title:SetPoint("TOPLEFT", 0, 0)
-    s.sum = ns.UI.Text(s, "GameFontHighlightSmall")
-    s.sum:SetJustifyH("LEFT")
-    s.card = ns.SellCard(s, width, 330)
-    s.card:SetPoint("TOPLEFT", s.title, "BOTTOMLEFT", 0, -6)
-    s.post = ns.UI.Button(s, "Post", 210, 24)
-    s.skip = ns.UI.Button(s, "Skip", 60, 24)
-    s.keep = ns.UI.Button(s, "Put on a list", 106, 24)
-    s.skip:SetPoint("LEFT", s.post, "RIGHT", 4, 0)
-    s.keep:SetPoint("LEFT", s.skip, "RIGHT", 4, 0)
-    s.sum:SetPoint("TOPLEFT", s.post, "BOTTOMLEFT", 2, -6)
-    s.queue = CreateFrame("Frame", nil, s)
-    s.queue:SetWidth(width)
-    s.rows = ns.UI.Pool(function()
-        local row = ns.UI.Row(s.queue, ROW_H)
-        row.item = ns.UI.ItemIcon(row, 22)
-        row.item:SetPoint("LEFT", 4, 0)
-        row.item:EnableMouse(false)
-        row.value = ns.UI.Text(row, "GameFontHighlightSmall")
-        row.value:SetPoint("RIGHT", -6, 0)
-        row.value:SetJustifyH("RIGHT")
-        row.name = ns.UI.Text(row, "GameFontHighlightSmall")
-        row.name:SetPoint("LEFT", row.item, "RIGHT", 6, 0)
-        row.name:SetPoint("RIGHT", row.value, "LEFT", -6, 0)
-        row:SetScript("OnClick", function(self)
-            if self.entry then s.pick = self.entry.guid s:Refresh() end
-        end)
-        -- (owner, 2026-12-21: the items have a tooltip here)
-        ns.UI.Tooltip(row, function(tip, self)
-            local link = self.entry and self.entry.link
-            if link then tip:SetHyperlink(link) end
-        end)
-        return row
-    end)
-    s.more = ns.UI.Text(s.queue, "GameFontDisableSmall")
+local function DurationText(key)
+    return _G["AUCTION_DURATION_" .. ({ "ONE", "TWO", "THREE" })[key]] or ("Time " .. key)
+end
 
-    function s:Current(queue)
-        for _, e in ipairs(queue) do if e.guid == self.pick and not e.skipped then return e end end
-        for _, e in ipairs(queue) do if not e.skipped then return e end end
+local function View(item)
+    local e, rows = item.entry, {}
+    local function Price(label, each) table.insert(rows, ns.UI.PriceRow(label, each, e.count)) end
+    if e.vendor > 0 then Price("A vendor pays", e.vendor) end
+    if not e.unit then
+        return { sub = "No price for it yet", rows = rows, notes = { "No scan has seen enough auctions of it. Scan prices, or list it yourself." } }
     end
+    Price("Usual price", e.advice.usual)
+    if e.advice.now then Price("Today", e.advice.now) end
+    Price("Listed for", e.unit)
+    local duration = ns.db.ahDuration or 1
+    local deposit = Deposit(e, duration)
+    if deposit then table.insert(rows, { "Deposit, " .. DurationText(duration), ns.Money(deposit) }) end
+    return { sub = ns.WaitText(e.advice), rows = rows, notes = { e.advice.why[1], e.advice.why[2] } }
+end
 
-    function s:Refresh()
-        if not self:IsVisible() and not self.measure then return end
-        local queue = ns.AuctionQueue()
-        local total, left = 0, 0
+local function Menu(f, root)
+    root:CreateTitle("Selling at the auction house")
+    local price = root:CreateButton("List for")
+    for _, mode in ipairs(ns.AH_PRICE_MODES) do
+        price:CreateRadio(mode.label, function() return ns.db.ahPriceMode == mode.key end, function()
+            ns.db.ahPriceMode = mode.key
+            ns.Fire("settings")
+        end)
+    end
+    local time = root:CreateButton("How long")
+    for key = 1, 3 do
+        time:CreateRadio(DurationText(key), function() return (ns.db.ahDuration or 1) == key end, function()
+            ns.db.ahDuration = key
+            ns.Fire("settings")
+        end)
+    end
+    local share = root:CreateButton("Least it must bring over a vendor")
+    for _, n in ipairs(ns.AH_SHARES) do
+        -- (what that is with the money you have now: owner, 0.1.365)
+        local least = ns.AHMinGain(tonumber((GetMoney and GetMoney())) or 0, n)
+        share:CreateRadio(n .. "% of your money: " .. ns.Money(least), function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
+    end
+    root:CreateCheckbox("Auction prices in tooltips", function() return ns.db.showAHPrice ~= false end, function()
+        ns.db.showAHPrice = ns.db.showAHPrice == false
+        ns.Fire("settings")
+    end)
+    root:CreateDivider()
+    local item = f:Current()
+    if item and ns.AuctionApproved(item.itemID) then
+        root:CreateButton("Forget your approval of " .. (item.name or "this kind"), function()
+            ns.AuctionForget(item.itemID)
+            f:Refresh()
+        end)
+    end
+    local n = ns.AuctionApprovedCount()
+    local all = root:CreateButton("Forget all approved items (" .. n .. ")", function()
+        ns.AuctionForgetAll()
+        f:Refresh()
+    end)
+    all:SetEnabled(n > 0)
+end
+
+-- f = the companion, scan = the click on its scan button
+function ns.AuctionPage(f, scan)
+    ns.UI.SidePage(f, {
+        menuText = "Selling at the auction house",
+        menu = function(root) Menu(f, root) end,
+        tool = { text = "Scan Prices", width = 118, click = scan },
+        tick = function(item, on) ns.AuctionTick(item.key, on) end,
+        refresh = function() f:Refresh() end,
+        view = View,
+        main = function()
+            local item = f:Current()
+            if item and item.ticked then ns.AuctionPost(item.entry, item.entry.unit) end
+        end,
+    })
+    ns.UI.Tooltip(f.main, { "Post the one shown",
+        "One click makes one auction (the game wants a click for each) and shows the next. A new kind is approved for this character once its auction is made." })
+
+    function f:Refresh()
+        local queue, unpriced = ns.AuctionQueue()
+        local now, later, unknown, count, total = {}, {}, {}, 0, 0
+        local function Item(e)
+            return { key = e.guid, entry = e, link = e.link, itemID = e.itemID, icon = e.icon, quality = e.quality,
+                count = e.count, name = e.name }
+        end
         for _, e in ipairs(queue) do
-            if not e.skipped then total, left = total + e.total, left + 1 end
+            local item = Item(e)
+            item.ticked, item.value = e.ticked, ns.Money(e.total)
+            local wait = e.advice.wait or 0
+            item.note = wait > 0 and ("Wait about " .. wait .. (wait == 1 and " day" or " days"))
+                or e.count > 1 and (ns.Money(e.unit) .. " each") or nil
+            table.insert(wait > 0 and later or now, item)
+            if e.ticked then count, total = count + 1, total + e.total end
         end
-        self.title:SetText("Sell")
-        self.sum:SetText(#queue == 0 and "" or (left .. " to post: about " .. ns.Money(total)))
-        local cur = self:Current(queue)
-        self.cur = cur
-        local y = 0
-        if cur then
-            local a = cur.advice
-            local duration = ns.db.ahDuration or 1
-            local deposit = Deposit(cur, duration)
-            local durationText = _G["AUCTION_DURATION_" .. ({ "ONE", "TWO", "THREE" })[duration]]
-            local mode = ns.AH_PRICE_MODES[1]
-            for _, m in ipairs(ns.AH_PRICE_MODES) do if m.key == ns.db.ahPriceMode then mode = m end end
-            local rows = {
-                { "Auction price, usual", ns.Money(a.usual) .. (cur.count > 1 and " each" or "") },
-                { "Auction price, now", a.now and (ns.Money(a.now) .. (cur.count > 1 and " each" or "")) or "not in today's scan" },
-                { "Vendor", cur.vendor > 0 and (ns.Money(cur.vendor) .. (cur.count > 1 and " each" or "")) or "does not buy it" },
-                { mode.label .. " lists it for", ns.Money(cur.unit) .. (cur.count > 1 and " each" or "") },
-                { "All of it", ns.Money(cur.total) },
-            }
-            if deposit then table.insert(rows, { "Deposit", ns.Money(deposit) }) end
-            table.insert(rows, { "Waiting", ns.WaitText(a) })
-            local notes = {}
-            for _, line in ipairs(a.why) do table.insert(notes, line) end
-            table.insert(notes, "Listed for " .. (durationText or "the shortest time") .. ". Change the price rule and the time in Bank Buddy, Sell, Auction.")
-            y = self.card:Set(cur, rows, notes)
-            local new = not ns.AuctionApproved(cur.itemID)
-            self.post:SetText((new and "Approve & post for " or "Post for ") .. ns.Money(cur.total):gsub("|T.-|t", ""))
-            self.post:SetEnabled(ns.AuctionCanPost(cur, cur.unit) == nil)
-        else
-            y = self.card:Set(nil, nil, nil, #queue == 0 and "Nothing in your bags to sell here yet." or "All skipped for now.")
-            self.post:SetText("Post")
-            self.post:SetEnabled(false)
+        for _, e in ipairs(unpriced) do
+            local item = Item(e)
+            item.note = "Not enough auctions seen yet"
+            table.insert(unknown, item)
         end
-        self.skip:SetEnabled(cur ~= nil)
-        self.keep:SetEnabled(cur ~= nil)
-        self.card:ClearAllPoints()
-        self.card:SetPoint("TOPLEFT", self.title, "BOTTOMLEFT", 0, -6)
-        y = y + 22
-        self.post:ClearAllPoints()
-        self.post:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -(y + 6))
-        y = y + 6 + 24 + 6 + 14 + 8
-        self.queue:ClearAllPoints()
-        self.queue:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
-        local frames = {}
-        for i = 1, math.min(#queue, SHOWN) do
-            local e, row = queue[i], self.rows:Get(i)
-            row.entry = e
-            row.selected:SetShown(cur == e)
-            ns.UI.SetItem(row.item, e.icon, e.quality, e.count)
-            row.name:SetText((e.skipped and "|cff888888" or "") .. (e.link or e.name or "?") .. (e.skipped and "|r" or ""))
-            row.value:SetText(e.skipped and "skipped" or ns.Money(e.total))
-            table.insert(frames, row)
-        end
-        self.rows:HideFrom(#frames + 1)
-        local h = ns.UI.Stack(self.queue, frames)
-        if #queue > SHOWN then
-            self.more:ClearAllPoints()
-            self.more:SetPoint("TOPLEFT", self.queue, "TOPLEFT", 6, -(h + 4))
-            self.more:SetText("and " .. (#queue - SHOWN) .. " more")
-            self.more:Show()
-            h = h + 20
-        else
-            self.more:Hide()
-        end
-        self.queue:SetHeight(math.max(1, h))
-        self.height = y + h + 22 + 4
-        self:SetHeight(self.height)
-        if self.onSize then self.onSize(self.height) end
+        self:SetList({ { title = "Sell now", items = now }, { title = "Worth waiting for", items = later },
+            { title = "No price yet", items = unknown } }, "Nothing in your bags to sell here.")
+        local item = self:Current()
+        self.status:SetText(item and item.ticked == false and "Tick it to post it."
+            or count > 0 and (count .. " to post: " .. ns.Money(total)) or "")
+        local e = item and item.entry
+        local busy = ns.AuctionPosting()
+        self:SetMain(busy and "Posting..." or e and not ns.AuctionApproved(e.itemID) and "Approve & post" or "Post",
+            e and item.ticked and ns.AuctionCanPost(e, e.unit) == nil)
     end
 
-    s.post:SetScript("OnClick", function()
-        local cur = s.cur
-        if not cur then return end
-        if ns.AuctionPost(cur, cur.unit) then s.post:SetEnabled(false) end
-    end)
-    s.skip:SetScript("OnClick", function()
-        if s.cur then ns.AuctionSkip(s.cur.guid) s:Refresh() end
-    end)
-    s.keep:SetScript("OnClick", function(self)
-        local cur = s.cur
-        if cur and ns.PocketMenu then ns.PocketMenu(self, cur.itemID, ns.CharKey(), function() return true end, cur.link) end
-    end)
-    local Soon = ns.Once(function() if s:IsVisible() then s:Refresh() end end)
-    ns.On("auctionPosted", Soon)
-    ns.On("auctionPosting", Soon)
-    ns.On("placesChanged", Soon)
-    ns.On("settings", Soon)
-    s:SetScript("OnShow", function() s:Refresh() end)
-    return s
+    local Soon = ns.Once(function() if f:IsVisible() then f:Refresh() end end)
+    for _, event in ipairs({ "auctionPosted", "auctionPosting", "placesChanged", "settings" }) do ns.On(event, Soon) end
 end

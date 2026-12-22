@@ -301,7 +301,7 @@ function ns.ApplyLists(entries, ctx, names)
             top = Wanted(e, ctx) or top
         end
         if not top and ns.Enchanted() and e.quality == 0 and not e.quest and (e.f.price or 0) > 0 then
-            -- (owner, 2026-12-21: Enchanted Bag has a filter nobody sees: what the game calls junk is sold to a vendor)
+            -- (owner, 2026-12-21: Light has a filter nobody sees: what the game calls junk is sold to a vendor)
             e.place, e.reason = "sell", "Junk: grey items sell to a vendor."
             e.sellRank = nil
         elseif not top then
@@ -623,9 +623,9 @@ local function CharClass(key)
 end
 
 -- (owner, 2026-12-21: three levels) what a character's lists start from follows the level:
---   enchanted = Enchanted Bag: a Carry list "Bag" (the Hearthstone, the gathering tools: what stays in your bags, in the
+--   enchanted = Light: a Carry list "Bag" (the Hearthstone, the gathering tools: what stays in your bags, in the
 --               order you add it) and the Bank list with two groups, "Bank" (stays in the bank) and "Move to bank"
---   full      = Bag Buddy: the default lists above
+--   full      = Full: the default lists above
 -- the two sets are kept apart: going from one level to the other and back brings your lists back (db.listSets)
 local ENCHANTED_PACKAGES = {
     { id = "locked", name = "Bag", live = { "quest", "raid", "craft" },
@@ -790,8 +790,8 @@ function ns.PackNeedsList(key)
     return kind
 end
 
--- (owner, 2026-12-21) Enchanted Bag: every sort is the same, so the loadouts, Selling and Sending have nothing to choose between:
--- a brush sorts, the packing waits for Bag Buddy's detailed lists
+-- (owner, 2026-12-21) Light: every sort is the same, so the loadouts, Selling and Sending have nothing to choose between:
+-- a brush sorts, the packing waits for Full's detailed lists
 function ns.SimpleLists()
     return ns.Enchanted and ns.Enchanted() or false
 end
@@ -904,16 +904,27 @@ function ns.ResetLists(key)
     Changed()
 end
 
--- (owner, 2026-12-21) the lists of the level you leave are kept, those of the level you come to are brought back (made at
--- first); a character's store is where ns.Pockets looks
-function ns.SwitchLists(from, to)
+-- whose lists these are: only Light's have its "locked" package (Seed)
+local function ListsLevel(store)
+    for _, p in ipairs(store.list or {}) do
+        if p.default == ENCHANTED_PACKAGES[1].id then return "enchanted" end
+    end
+    return "full"
+end
+
+-- (owner, 2026-12-21) every character's lists become those of the level `to` ("enchanted" or "full"): the other level's
+-- are kept, its own are brought back (made at first); a character's store is where ns.Pockets looks
+function ns.SwitchLists(to)
     ns.db.listSets = ns.db.listSets or {}
     ns.db.pockets = ns.db.pockets or {}
     for key, store in pairs(ns.db.pockets) do
-        local sets = ns.db.listSets[key] or {}
-        ns.db.listSets[key] = sets
-        sets[from] = store
-        ns.db.pockets[key] = sets[to]
+        local from = ListsLevel(store)
+        if from ~= to then
+            local sets = ns.db.listSets[key] or {}
+            ns.db.listSets[key] = sets
+            sets[from] = store
+            ns.db.pockets[key] = sets[to]
+        end
     end
     version = version + 1
 end

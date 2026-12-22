@@ -35,7 +35,7 @@ lit Carry, Send, Bank, Sell, unlit Carry, then all before an amount, then the li
 bank). Kinds (owner, 2026-12-21: the code uses the names the player sees; older text here says pouch / stash / hoard / trade for carry / bank / send / sell, and the pack phase "stash" is now "deposit"): carry (several), bank and sell (one each), send (a list per person); Keep is
 gone (`ns.KeepItem` asks bags or bank). Quest items: `ns.QuestState` (Cleanup.lua) active / inactive / old; an active one
 is never sold; on the Sell list with no buyer = `e.discard` (trash-can mark, last in the bags; deleting stays the player's
-click and confirmation). Defaults: `ns.DEFAULT_PACKAGES`, `ns.DEFAULT_SINGLES`; Settings > Other > Lists > Reset.
+click and confirmation). Defaults: `ns.DEFAULT_PACKAGES`, `ns.DEFAULT_SINGLES`; Settings > Lists > Reset to defaults.
 Not verified in game: all of it.
 
 **No old logic, and speed (owner, 2026-12-20, branch `fix/old-logic-and-speed`): this paragraph supersedes what is below.**
@@ -56,37 +56,75 @@ it uses (`ns.BagHeaderButtons`, `ns.BagSwapBusy`, `ns.SettingsPage`, `ns.DebugBy
 - The auction scan: see "Auction house prices".
 Not verified in game: all of it.
 
+**The companions are one page (owner, 2026-12-22, on `main`; supersedes every description below of the vendor, auction, mail, trade and
+loot windows' look):** `SidePage.lua`, `UI.SidePage(f, opts)` on a `UI.Companion` of `UI.SIDE_W` x `UI.SIDE_H` (380 x 660, `SIDE_SMALL` 150
+with nothing to list): head line, tool button, gear (`opts.menu`: the place's settings), `f:SetList(sections, empty)` with ticks
+(`item.ticked` nil = cannot go), the card (`opts.view(item)` -> sub, price rows, notes; a fixed height, the tooltip written out is cut to
+fit), Put on a list, Skip (unticks, shows the next), `f:SetMain(text, on)`, `f:Cover(view, clicks)` for another view in its place. A new
+companion is built from it; `docs/ui.md` "One page for all of them" says what is where. What it lists and does stays in the
+place's file: `Merchant.lua` ("Sell this" = `Sell` with one stack; sells the cheapest first, so the dearest can be bought back;
+`ns.VendorForget`, `ns.VendorForgetAll`), `AuctionSell.lua` (`ns.AuctionPage`; sections sell now / worth waiting for (not ticked by itself) /
+no price yet; `ns.AuctionTick`, the visit's `choice` / `sent` / `posting`; `Answered(false)` = the item is in the list again),
+`Auction.lua` (the scan, `ns.ScanHead`), `Mail.lua` (a section per person, `choice[guid] = false` leaves one out; the ask view is a Cover;
+`ns.RequestOpen()` turns the tool into Review request), `Trade.lua` (`foot`: the price). `Cooperation.lua`'s review and `Loot.lua` (two
+columns, 480 wide) are on `UI.Page`. Not verified in game: all of it.
+
 **Selling (owner, 2026-12-21, branch `fix/old-logic-and-speed`):** `AuctionSell.lua` (the price advice, pure: `ns.PriceAdvice(days, today,
 accept, vendor)` = usual, now, smart price, supply against the usual, whether to wait and for how many days; `ns.ListingPrice(advice, mode)`
 with modes smart / auto / plus5 / plus10 = `db.ahPriceMode`; the queue `ns.AuctionQueue()`, `ns.AuctionCanPost` (every check a sale
-needs), `ns.AuctionPost` = one `C_AuctionHouse.PostItem` / `PostCommodity` on the player's click, approved types in `db.ahApproved`; the sale
-section of the auction companion `ns.BuildAuctionSale`), `SellCard.lua` (`ns.SellCard`: an item's icon, name, its tooltip written out and
-price rows, a fixed height (`fixedH`: the tooltip is cut to fit, the prices keep the foot), used by the auction and the vendor window; the list rows there have the item tooltip again, owner 2026-12-21), `SellSettings.lua` (the Vendor and Auction pages of the Sell
-page's tabs in `PocketTab.lua`: `SellTabs`, `window.sellTab`). `db.auctionOn` (Settings > Other > Auction, `ns.AuctionOn()`): off = no
-companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and `SellTo` says "vendor" for everything (`ctx.auction == false`);
-`db.showAHPrice` hides only the tooltip lines. The vendor window (card, "Review one by one": Sell it ticks and shows the next, Skip it unticks, Put on a list; the total "N items: money" beside the sell button; every price both each and all of it) is not shown when nothing is to be sold, and one you close stays closed
-for the visit (`dismissed`). Nothing is posted or sold without a click. Not verified in game: all of it.
+needs), `ns.AuctionPost` = one `C_AuctionHouse.PostItem` / `PostCommodity` on the player's click, approved types in `db.ahApproved`),
+`SellSettings.lua` (the Vendor and Auction pages of the Sell page's tabs in `PocketTab.lua`: `SellTabs`, `window.sellTab`). `db.auctionOn`
+(Settings > Auction house, `ns.AuctionOn()`): off = no companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and
+`SellTo` says "vendor" for everything (`ctx.auction == false`); `db.showAHPrice` hides only the tooltip lines. The vendor window is not
+shown when nothing is to be sold, and one you close stays closed for the visit (`dismissed`). Nothing is posted or sold without a click.
+Not verified in game: all of it.
+
+**When the widget says what (owner, 2026-12-22, on `main`; goes before every paragraph on the widget below; `docs/vision.md` "The widget"):**
+`ns.WidgetTasks` sorts by `Rank` (a click or the open window, red; amber / lemon / orange; green; yellow; grey; the requests), then what is
+here. State: `low` (`ns.WidgetLow(free, was)`: from `LOW` 4 until `ROOMY` 7), `light`, `loadout`, `packReady`, `missing` (your own bank's items
+your lists want in your bags), `bankFull`, `packSettled` (what a finished pack left behind, `Settled`, until there is more), `sellAsk` (Auto-sell
+on: what is not approved yet), `instance` (party or raid: no vendor, bank or request). `bank` no longer counts what you send. At the open bank
+the `bank` line is a click (`doing = "pack"`: Full `ns.PackFor(loadout)`, Light `ns.Pack("pack")`; `"packmail"`); `send:here` is gone ("Fill a
+letter"). The scan waits for the server's limit. Light: no sellrun, packed / repack, scan only at the auction house. No "...": `ns.WidgetFit`
+returns the text and whether only its one word is left (then the amount goes), `ns.WidgetWrap` breaks a long line of the open list. Not
+verified in game: all of it.
 
 **The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar writes nothing (the mouse on it still opens the list: "All set")
 shown at all (no "All set"). Away from town it says only what concerns you now: bags nearly full (`LOW` free slots) -> the ways
 out, two lines at most, what can be done here first: finished quest items (Throw away), "Make room: throw away N useless
 items" (`s.room` = the count Clean Up lists, `ns.RoomWanted`; a click opens Clean Up), a vendor soon, the auction house (only
 in a town with one), the bank only when full, with 8+ things for it, or nothing else is left. Lines about the bank, a vendor,
-a mailbox, a run and the library are shown only where that place is (`s.here`). Supplies running short: pure
+a mailbox, a run and the library are shown only where that place is (`s.here`). At an open window that can free
+the room (vendor with something to sell, bank, auction house, mailbox) there is no "make room" and no "go to": the line says what
+to do there (`solved` in `ns.WidgetTasks`; 2026-12-22). Colours are by urgency, set in `ns.WidgetTasks` (`TaskColour` only
+adds yellow for a click and pink for sending; `amber` / `lemon` = few free slots with the way out near / not; our own lighter
+red), lines start at the bar's top, and a bar that says it all (`ns.WidgetShowsAll`) is not opened by the pointer: this
+supersedes "colours by task type" below. Supplies running short: pure
 `ns.SupplyStatus(pockets, mode, entries, carried)` (Pockets.lua) compares what the lit Carry lists ask for in slots with what
 you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
 `db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.
 
-**Three levels (owner, 2026-12-21, branch `feat/start-configurations`; replaces the starting configurations of the same branch):** `ns.Level()`
-= `db.level`: "sidekick" (shown as Make Room: the clean-up window and the loot swap), "enchanted" (Enchanted Bag) and "full" (Bag Buddy, the
-default); `ns.Mode()` stays two-valued ("enchanted" runs the bags like "full"), `ns.Enchanted()`. The Settings ribbon has the three; between
-Enchanted and Bag Buddy it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
-the other is made at first, `ns.ReseedLists`), to or from Make Room it waits for the reload as before. Rows marked `detail` in `Options.lua`
-(auction, best supply, Lists reset) show only in Bag Buddy. Enchanted Bag: Carry list "Locked" (`ENCHANTED_PACKAGES`: the Hearthstone, the
-gathering tools, lit in every loadout) and the Bank list with two groups, "Locked" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
-no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the header "Enchanted Bag", the Backpack and Bank banners over the lists
+**The settings page and the levels' names (owner, 2026-12-22, on `main`; supersedes every description below of the settings page, the
+mode ribbon, "Sidekick", "Enchanted Bag", and every "Settings > ..." path):** the three levels are all Bag Buddy and
+are shown as **Make Room**, **Light** (not "Standard": that read like the one to use, and Full is the goal), **Full**; names, words and icons only in `ns.LEVELS` (Companion.lua; `ns.LevelInfo(key)` = the level, its place),
+the keys stay `sidekick` / `enchanted` / `full` (saved data). `Options.lua` `Build(f)`: no `UI.Page`: the title and "Reload to apply" (`f.reload`, `f.status`)
+over a divider, under it ONE scroll with everything (owner: a list scrolling beneath the picker is bad UX): `UI.Heading`, `LevelCards` (also
+the first-run window, which has a Start button), "Settings for <level>" with the level's rows, Developer Options. `SETTINGS[key]` = `from` (the first
+level that has it), `only`, `when`, `label`, `about` (60 letters at most, tested), `icon`, `control` (`Check`, `Pick`, `Push`, `PutBack`; a row's `Update` reads it
+again); `SECTIONS`: Your bags, Your items, Lists, Auction house, On your screen, Developer Options. One row each for the free slots
+(`freeSlots`: look or not shown; `db.showBankFree` is gone) and the moved windows (`moved`). Next to another bag addon a click on Light or Full asks and takes over
+with that level. `ns.SwitchLists(to)` reads from the lists themselves whose they are (Light's have the default "locked") and also runs at load,
+so going through Make Room never mixes them. Not verified in game: all of it.
+
+**Three levels (owner, 2026-12-21, branch `feat/start-configurations`; the names since 2026-12-22, above):** `ns.Level()`
+= `db.level`: "sidekick" (Make Room: the clean-up window and the loot swap), "enchanted" (Light) and "full" (Full, the
+default); `ns.Mode()` stays two-valued ("enchanted" runs the bags like "full"), `ns.Enchanted()`. Between
+Light and Full it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
+the other is made at first, `ns.ReseedLists`), to or from Make Room it waits for the reload. Light: Carry list "Bag" (`ENCHANTED_PACKAGES`, empty at
+first, lit in every loadout) and the Bank list with two groups, "Bank" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
+no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the Backpack and Bank banners over the lists
 (Carry "Bag"; the Bank list's groups "Bank" and "Move to bank"; lock signs, nothing folds), and at the foot the card "Get more out of Bag Buddy"
-with "Try the detailed lists" = `ns.PickLevel("full")` and an X that hides it for good, `db.getMoreHidden`), a brush over your bags in
+with "Try Full" = `ns.PickLevel("full")` and an X that hides it for good, `db.getMoreHidden`), a brush over your bags in
 Bank Buddy's strip and over the game's sort button at the live bank (`ns.ApplyGameSort`), a "Move to the bank" icon (`f.mover`, only at the
 bank and while `ns.PackMoveCount` > 0, runs `ns.Pack("pack")`), no tooltip comment for an item on no list, a filter nobody sees that sells what the
 game calls junk (`ApplyLists`: quality 0 with a vendor price -> sell, vendor; `ns.AutoSell()` is on in this level and `ns.VendorApproved` takes grey
@@ -94,6 +132,19 @@ items; `ctx.auction` is false: the scan runs, nothing is decided by it). Sort or
 sort (`C_Container.SortBags` / `SortBank`); else what a lit Carry list names first in its order, the rest in the game's order (`CLASS_ORDER`,
 `Less`, `AsTheGame` in Sort.lua: consumables by vendor price, misc low subclass first, fishing pole after weapons), grey and "Move to bank"
 items at the back. Not verified in game: all of it.
+
+**Slots, bags and the saved bank (owner, 2026-12-22, on `main`; supersedes "nothing to click" of the saved view and the notes on
+taking a bag off below):** `UI.BagItemButton` / `UI.FillBagItemButton` (UI.lua) make and fill every item slot of ours (Bank Buddy's
+"Your bags", reagent bag, keys); while empty they show their bag's icon as the game's combined bag does (the template's own
+`EmptyBagIcon` / `SyncAppearanceWithHasItem`, asked for by our `ShouldUseBagIconForEmptySlot`); `UI.EmptyBagLook` draws the same on
+the bank's buttons (Marks.lua) and the saved view's slots, the picture from `ns.SlotPicture` / `ns.BankSlotPicture` (Rules.lua; nil for
+the warband bank: the game's look). `UI.BagSlot`: a click lifts the bag as a drag does, not on the bag bar. Taking off a full bag
+(BagSwap.lua): the game refuses it and takes it back from the cursor before our hooks, so `ns.BagLifted(inv)` remembers the bag lifted
+last and the game's `UI_ERROR_MESSAGE` (`ERR_BAG_IN_BAG`) with the empty slot under the mouse starts `ns.TakeOffBagOnDrop(bag, slot,
+back)`; never remove that again; a bag slot with no bag has a nil family (it made every swap fail). An item of the saved bank at the
+mouse is ours, not the game's cursor (PocketTab.lua: `ns.HoldItem`, `ns.HeldItem`, `ns.LetGo`, `ns.RefuseHeld`, `ns.DropHeld`): only the
+lists take it (`TakeCursor`), all else lets it go with the game's red line; a frame that answers for itself has `answersHeld`.
+Not verified in game: all of it.
 
 **Quest series (owner, 2026-12-21, branch `feat/quest-series-category`):** `ns.QUEST_SERIES` (Rules.lua) = one entry per series with many
 items (Green Hills of Stranglethorn, Shredder Operating Manual: pages, chapters, the book; ids from Wowhead dataEnv=16): each is a
@@ -124,7 +175,7 @@ or a cursor item (`ns.MailDraftFree`); every ticked role and profession goes in 
 identifier after the player switches to a new `send` draft; only the explicit send mode permits that.
 
 The bank free count is empty slots only; the tooltip shows a separate after-selling estimate. Free
-slots on the windows' icons (owner, 0.1.369, Settings > Free slots: `db.showBagFree`, `db.showBankFree`,
+slots on the windows' icons (owner, 0.1.369, Settings > Your bags > Free slots: `db.showBagFree`,
 `db.freeStyle` "game" = the game's "(27)" at the icon's foot as its gamepad combined bag, "buddy" =
 "27" in the icon's corner; `UI.FreeCount`): the bag window your bags (`ns.FreeSlots`), Bank Buddy
 your own character bank's bought tabs only (`ns.BankFree(key)`: live at the bank, grey as last seen

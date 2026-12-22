@@ -124,15 +124,26 @@ local function SameEquipped(expected, inv)
         and actual.itemID == expected.itemID and actual.link == expected.link
 end
 
+local CONTAINER = (Enum and Enum.ItemClass and Enum.ItemClass.Container) or 1
+local QUIVER = (Enum and Enum.ItemClass and Enum.ItemClass.Quiver) or 11
+
+-- which special bags an item goes into, and whether the reagent bag takes it. A fact the game does not
+-- give (an item it has not loaded) only keeps it out of those: an ordinary slot takes anything. A bag's own
+-- family is what it holds, not where it goes
+local function Kind(link)
+    local family, reagent = C_Item.GetItemFamily(link), select(17, C_Item.GetItemInfo(link))
+    local classID = C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(link))
+    if classID == CONTAINER or classID == QUIVER then family = 0 end
+    return tonumber(family) or 0, reagent == true
+end
+
 local function Item(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if not info then return false end
     local identity = ns.SlotIdentity(bag, slot)
     if not identity or not C_Item.GetItemFamily or not C_Item.GetItemInfo then return nil end
-    local ok, family, reagent = pcall(function()
-        return C_Item.GetItemFamily(identity.link), select(17, C_Item.GetItemInfo(identity.link))
-    end)
-    if not ok or type(family) ~= "number" or type(reagent) ~= "boolean" then return nil end
+    local ok, family, reagent = pcall(Kind, identity.link)
+    if not ok then return nil end
     identity.bag, identity.slot, identity.family, identity.reagent = bag, slot, family, reagent
     return identity
 end
@@ -167,6 +178,7 @@ local function FreeSlots(skip, withBank, reserved)
     local free = {}
     local function Add(bag, bank)
         local count = Slots(bag)
+        if count == 0 then return true end   -- (a bag slot with no bag in it: the game gives it no family)
         local _, family = C_Container.GetContainerNumFreeSlots(bag)
         if not count or type(family) ~= "number" then return false end
         for slot = 1, count do
@@ -439,7 +451,8 @@ local function EmptyPlan(bag, target)
     return { items = items, free = free, moves = moves, left = left }
 end
 
-local function Start(bag, inv, new, target)
+-- back: the game has taken the dragged bag back from the cursor already (ns.BagLifted)
+local function Start(bag, inv, new, target, back)
     if InCombatLockdown() or ns.InventoryBusy() then return true end
     if not (UnitGUID and ns.CharKey and ClearCursor and (target and PickupBagFromSlot or not target and PutItemInBag)) then
         ns.Print("bag swap is unavailable: identity verification is missing.")
@@ -459,12 +472,9 @@ local function Start(bag, inv, new, target)
         local carried = SourceBank(target.bag) == false
         local count = Slots(target.bag)
         local _, family = C_Container.GetContainerNumFreeSlots(target.bag)
-        local ok, itemFamily, reagent = pcall(function()
-            return C_Item.GetItemFamily(old.link), select(17, C_Item.GetItemInfo(old.link))
-        end)
+        local ok, itemFamily, reagent = pcall(Kind, old.link)
         if not carried or not count or target.slot < 1 or target.slot > count or type(family) ~= "number"
-            or not ok or type(itemFamily) ~= "number" or type(reagent) ~= "boolean"
-            or not ns.SwapFits({family=itemFamily, reagent=reagent},
+            or not ok or not ns.SwapFits({family=itemFamily, reagent=reagent},
                 {family=family, reagent=target.bag == REAGENT_BAG}) then
             ns.Print("bag swap: the destination cannot hold the old bag.")
             return true
@@ -484,15 +494,16 @@ local function Start(bag, inv, new, target)
     local token = ns.AcquireInventoryAction("swapping a bag")
     if not token then return true end
     local ok, err = pcall(function()
-        local dragged = new and CursorIs(new) and CursorBagSlot(new.bag, new.slot)
-            or target and CursorIs(old) and CursorEquipment(inv)
+        local dragged = back and Cursor() == false
+            or new and CursorIs(new) and CursorBagSlot(new.bag, new.slot)
+            or target and not back and CursorIs(old) and CursorEquipment(inv)
         if not ns.OwnsInventoryAction(token) then return end
         if not dragged then
             ns.ReleaseInventoryAction(token)
             ns.Print("bag swap: the dragged bag changed; check your cursor.")
             return
         end
-        ClearCursor()
+        if not back then ClearCursor() end
         if not ns.OwnsInventoryAction(token) then return end
         if Cursor() ~= false or not SameEquipped(old, inv) or (new and not ns.SameSlot(new, new.bag, new.slot)) then
             ns.ReleaseInventoryAction(token)
@@ -526,6 +537,8 @@ function ns.SwapBagOnDrop(bag, inv)
         ns.Print("bag swap: the dragged bag's location is unavailable.")
         return true
     end
+    -- (one of your bags dragged onto another's slot, or put back on its own: the game's business)
+    if loc.IsEquipmentSlot and loc:IsEquipmentSlot() then return false end
     local ok, fromBag, fromSlot = pcall(function()
         if not loc:IsBagAndSlot() then return nil end
         return loc:GetBagAndSlot()
@@ -544,7 +557,7 @@ function ns.SwapBagOnDrop(bag, inv)
         ns.Print("bag swap: the dragged item's type is unavailable.")
         return true
     end
-    if classID ~= (Enum.ItemClass and Enum.ItemClass.Container or 1) then return false end
+    if classID ~= CONTAINER and classID ~= QUIVER then return false end
     local item = Item(fromBag, fromSlot)
     if not item then
         ns.Print("bag swap: the dragged bag's identity or data is unavailable.")
@@ -557,24 +570,92 @@ function ns.SwapBagOnDrop(bag, inv)
     return Start(bag, inv, item)
 end
 
-function ns.TakeOffBagOnDrop(toBag, toSlot, inv)
+-- Where a bag that comes off goes: the empty slot it was dropped on. Your bags are one window, so that
+-- slot may lie in the very bag that comes off: then the first free slot of another ordinary bag
+local function Landing(bag, toBag, toSlot)
+    if C_Container.GetContainerItemInfo(toBag, toSlot) then return nil end
+    if toBag ~= bag then return { bag = toBag, slot = toSlot } end
+    for _, d in ipairs(FreeSlots(bag, false) or {}) do
+        if d.family == 0 and not d.reagent then return { bag = d.bag, slot = d.slot } end
+    end
+    ns.Print("bag swap: your other bags have no free slot for the bag.")
+    return nil
+end
+
+-- An equipped bag that holds items dropped on an empty slot of your bags: its items go into your other
+-- bags (the open bank too), the bag into that slot, then the bags are sorted. back: the bag as it was
+-- lifted (ns.BagLifted) when the game has taken it back from the cursor; else it is still there
+function ns.TakeOffBagOnDrop(toBag, toSlot, back)
     if not (ns.Full and ns.Full()) or not toBag or not toSlot then return false end
-    local loc = CursorLocation()
-    if not (loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot()) then return false end
-    local cursorInv = loc:GetEquipmentSlot()
-    if inv and inv ~= cursorInv then return false end
-    inv = cursorInv
+    local inv = back and back.inv
+    if not inv then
+        local loc = CursorLocation()
+        if not (loc and loc.IsEquipmentSlot and loc:IsEquipmentSlot()) then return false end
+        inv = loc:GetEquipmentSlot()
+    end
     local bag
     for _, b in ipairs(ns.CarriedBags()) do
         if b ~= 0 and C_Container.ContainerIDToInventoryID
             and C_Container.ContainerIDToInventoryID(b) == inv then bag = b end
     end
-    if not bag or bag == toBag or not Slots(bag) or Slots(bag) == 0
-        or C_Container.GetContainerItemInfo(toBag, toSlot) then return false end
+    if not bag or not Slots(bag) or Slots(bag) == 0 then return false end
     local old = Equipped(inv)
-    if type(old) ~= "table" or not CursorIs(old) or not CursorEquipment(inv) then return false end
-    return Start(bag, inv, nil, {bag=toBag, slot=toSlot})
+    if type(old) ~= "table" then return false end
+    if back then
+        if Cursor() ~= false or not SameEquipped(back.old, inv) then return false end
+    elseif not CursorIs(old) or not CursorEquipment(inv) then
+        return false
+    end
+    local target = Landing(bag, toBag, toSlot)
+    if not target then return false end
+    return Start(bag, inv, nil, target, back ~= nil)
 end
+
+-- (owner, 0.1.337; lost in 0.1.360, back 2026-12-22) The game says "Can't put non-empty bags in other bags"
+-- and takes the bag back from the cursor before the item button's hooks run, so the drop is seen through
+-- that message: the bag lifted last from one of our bag slots (UI.BagSlot), if it is the very same one and
+-- in its place again, and the empty item slot under the mouse
+local lifted
+function ns.BagLifted(inv)
+    local old = Equipped(inv)
+    lifted = type(old) == "table" and { inv = inv, old = old, at = GetTime() } or nil
+end
+
+local function SlotUnderMouse()
+    local focus = GetMouseFoci and GetMouseFoci()
+    focus = focus and focus[1]
+    for _ = 1, 3 do
+        if not focus or (focus.IsForbidden and focus:IsForbidden()) then return nil end
+        if focus.GetBagID and focus.GetID and not focus.GetBankTabID then
+            local ok, bag = pcall(focus.GetBagID, focus)
+            if ok and bag then return bag, focus:GetID() end
+        end
+        focus = focus.GetParent and focus:GetParent()
+    end
+end
+
+local function FullBagRefused(message)
+    if type(message) ~= "string" then return false end
+    if message == _G.ERR_BAG_IN_BAG or message == _G.ERR_DESTROY_NONEMPTY_BAG then return true end
+    return message:lower():find("empty bag", 1, true) ~= nil
+end
+
+local refused = CreateFrame("Frame")
+refused:RegisterEvent("UI_ERROR_MESSAGE")
+refused:SetScript("OnEvent", function(_, _, _, message)
+    if not lifted or run or not FullBagRefused(message) then return end
+    local bag, slot = SlotUnderMouse()
+    if not bag or GetTime() - lifted.at > 60 then return end
+    local back = lifted
+    local function Try()
+        if lifted ~= back or run or not ns.TakeOffBagOnDrop(bag, slot, back) then return end
+        lifted = nil
+        -- (the game's red line is not true any more)
+        if run and UIErrorsFrame and UIErrorsFrame.Clear then UIErrorsFrame:Clear() end
+    end
+    -- (still at the mouse while the game says so: once more when it has let go)
+    if Cursor() == false then Try() else C_Timer.After(0, Try) end
+end)
 
 driver:RegisterEvent("BANKFRAME_CLOSED")
 driver:RegisterEvent("PLAYER_REGEN_DISABLED")

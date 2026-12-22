@@ -26,16 +26,16 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   close button and Escape, and by walking away; the companion must close. Reopen each host and check
   it returns. Also close the companion alone: no operation may continue. Repeat at small screen sizes,
   different UI scales and after moving or resizing the host; controls and long values must remain
-  accessible. A full vendor total is available by hovering the shortened total.
+  accessible.
 - (0.1.380, `/reload`) At the mailbox press K: the professions window opens right of the mail, the
-  "Send" window moves past it (smaller if it must), never over it; close the professions window: the
-  "Send" window is back beside the mail. On a narrow screen it may step aside while the professions
+  Mail window moves past it (smaller if it must), never over it; close the professions window: the
+  Mail window is back beside the mail. On a narrow screen it may step aside while the professions
   window is open, with no chat line, and return after. Do the same with "Ask for items" open, with a
   letter open (Review request), at a vendor and at the auction house. Close the mailbox while the
   professions window is open: nothing of ours stays or comes back.
 - With sale candidates in the bags, open the vendor and inspect the item names, counts, new/approved
-  status and value without pressing a sell button. Use Forget on an approved item and Forget approvals
-  on the whole list; reopening must preserve the removal for this character. Uncheck an item, change
+  status and value without pressing a sell button. In the gear's menu forget the approval of one item, then
+  all of them; reopening must preserve the removal for this character. Uncheck an item, change
   the bags, and verify it remains unchecked. Forget approvals must clear the visible selections and
   they must stay cleared after a refresh. With auto-sell off, no vendor sale happens on opening. If
   the list omits items, check the chat warning and GUID support.
@@ -58,8 +58,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
 - At a mailbox, inspect the recipients without pressing Fill letter. In a separate explicit test,
   fill but do not send a letter, change or close the host while filling, and check that filling
   stops. Locked attachments must not occupy a planned slot or redirect the letter. With many
-  recipients or long names, scroll to the end and open a recipient: the current letter and later
-  items remain identifiable and the Back and Fill letter buttons stay visible on a short screen.
+  recipients or long names, scroll to the end: "This letter" and "Next letter" are on every row
+  and the Fill letter button stays visible on a short screen.
   Open an inbox letter: neither the recipient panel nor request review should cover the mail frame or
   the open letter. Open request review, use Back, then close it with Escape in a separate attempt;
   no other companion should reopen after Escape, and the game's letter must remain untouched.
@@ -110,9 +110,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   prices must come ("auction house scanned: N auctions, M items.") while you walk away, and the game
   must stay smooth. Note how long the reading took (`/bab debug`, Auction scans: "read in", "worked
   out in"); if the game stutters while it reads, say so (`READ_MS` in Auction.lua). Reopen and
-  check the server-limit display and local settings: no text cut off ("0.05% of your money" whole),
-  the window as tall as its lines, the grey notes wrapped inside it, and "With your money now"
-  changing when you pick another share. In a separate scan, confirm that prices appear
+  check the server limit on the button and the gear's menu. In a separate scan, confirm that prices appear
   only after a complete response; close the window while it reads and verify previous
   prices remain. Check faction and neutral-market separation, the ruleset and the next day. Verify
   the client provides count, buyout and item ID even when other listing information is missing, and
@@ -139,8 +137,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   an offered stack, switch partners, close the window or hold a different cursor item: filling must
   stop, the cursor must remain untouched, and the old confirmed-offer price must disappear. If the
   client does not confirm a slot, it must time out without attempting the next item.
-- With more matching stacks than free trade slots, check Now and Later and verify the price covers
-  only Now. Include two differently priced items, and verify an unknown or inverted range makes the
+- With more matching stacks than free trade slots, check "This trade" and "Next trade" and verify the price covers
+  only this trade. Include two differently priced items, and verify an unknown or inverted range makes the
   total unavailable. Fill without accepting: while the game confirms the slots the price must not switch to
   the remaining stacks; once confirmed it must describe only items Bag Buddy added. Change a stack
   or a price before clicking Fill and verify the old display cannot authorize the replacement. Close the
@@ -151,9 +149,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   room: nothing must move. With the character bank open and room only there, close it while moving:
   the run must stop and report what may remain in the bank. Hold a different item on the cursor,
   enter combat or change an item mid-run: the next move must not run or clear the cursor.
-  Try dragging a non-empty equipped bag onto an empty bag slot. If the game clears the cursor before
-  Bag Buddy's drop hook, the addon cannot verify or perform the removal; report that behavior rather
-  than retrying through an unrelated error. Check same-type bags with different item instances,
+  Take a non-empty equipped bag off onto an empty item slot (6d): only the bag lifted last, back in its
+  own slot, may move, and only on the game's own refusal of it. Check same-type bags with different item instances,
   special and reagent slots, and a replacement stored inside the old bag. With the other bags full,
   repeat with two empty character-bank slots: the replacement is equipped and both the old bag and
   the displaced item return when they fit. Try a replacement taken directly from the bank, and
@@ -198,7 +195,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   the two lists, never the sum), the rest in the bank; a category that is on a Bank, Keep, Send or
   Sell list is decided by that list.
 - Away from a bank, click the eyed bank icon beside the backpack. The saved bank opens with the
-  right-hand lists, no Pack Bags button and no way to pick up a saved item. Edit a list, close and
+  right-hand lists and no Pack Bags button. Edit a list, close and
   reopen the view and check that the edit persists. Right-click a remembered item to put it on a
   list without picking it up. Select another character if available; check their class icon,
   coloured name and level, and the absence of an arrow when there are no alts. Add and delete an
@@ -353,7 +350,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   on a click and leave things alone on a right click. A click on any other line keeps the list or
   lets it go. With Dungeons & Raids as the loadout you last packed (Bank Buddy's Pack Bags) the pointer
   alone must open nothing; a click on the bar opens the list, which closes again when you leave it.
-  Settings > Windows > To-do list > Reset puts a moved list back over the bar. Check that Sending is pink and a bank-to-auction task shows its steps
+  Settings > On your screen > Moved windows > To-do list puts a moved list back over the bar. Check that Sending is pink and a bank-to-auction task shows its steps
   without selling or moving anything; its selling steps show the money, the "Pack for Selling" line
   in the open list none; on the shut bar the "Pack for Selling" line shows that amount, small. In a capital with banked auction items, the list must not also say "At the bank: pack your
   bags". With long recipient names, large prices and many tasks, the list grows taller with them: no scroll
@@ -383,7 +380,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
 - Moving Bank Buddy (0.1.371): at the bank drag the title bar (not the icon, not the eye): it moves
   and stays there while other windows open beside it (the character window, a vendor); close and
   reopen the bank: same place. Away from the bank the saved view opens at the same top left; drag
-  it, then open the bank: the live one follows. Settings > Windows > "Bank Buddy window" > Reset:
+  it, then open the bank: the live one follows. Settings > On your screen > Moved windows > "Bank Buddy window":
   the bank opens where the game puts it again, the saved view in the middle. Nothing jumps while
   dragging, also when an item is looted meanwhile.
 - Keys (0.1.374, after a full game restart: Bindings.xml is new): B opens Bag Buddy, Shift-B opens
@@ -391,7 +388,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   "(Shift-B)". One chat line says Shift-B opens Bank Buddy, then not again. Key Bindings > AddOns >
   Bag Buddy has "Bank Buddy". Give Shift-B something else there: Shift-B does that, one line says
   so; give Bank Buddy its own key: that key opens it and Shift-B is the game's again. Turn Bag Buddy
-  off or to Sidekick and reload: Shift-B does what it did before, nothing saved changed. In combat
+  off or to Make Room and reload: Shift-B does what it did before, nothing saved changed. In combat
   nothing errors; a change made then applies after the fight.
 - The bar's pictures (0.1.381; the chest redrawn in 0.1.396, after a full game restart: the
   texture is new): left of Bag Buddy's brown backpack, Bank Buddy's chest: blue-grey steel with gold
@@ -417,13 +414,13 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
 - Free slots (0.1.369): the bag window's icon shows your bags' free slots, Bank Buddy's your own
   bank's (switch to the warband page: the number stays your bank's). Away from the bank the number
   is grey and its tooltip says "when you last saw it"; on a fresh character before any bank visit it
-  is not shown. Settings > Free slots: each can be turned off; "How free slots look" switches between
-  "(27)" at the icon's foot and "27" in its corner, at once in open windows. Bank Buddy at the bank:
+  is not shown. Settings > Your bags > Free slots: "(27)" at the bag icon's foot, "27" in its corner, or not
+  shown, at once in open windows. Bank Buddy at the bank:
   no "Your bags" title at the top; "Free: n / m" right of your bag slots; the loadout row and Pack
   Bags on the bag slots' line, the loadout's name above them, nothing cut off.
 - The bag window (0.1.368): the name Bag Buddy top centre in the game's gold, like any bag's; no
   icons after it. The gear left of the X opens the settings. Drag the title: the window moves and
-  stays after closing and a `/reload`; Settings > Windows > Reset puts it back. A click on the icon
+  stays after closing and a `/reload`; Settings > On your screen > Moved windows puts it back. A click on the icon
   opens the icon picker; no right-click does anything. Sort Bags looks like the game's own button and
   sorts the bags only, also with the bank open; Clean Up opens the Clean Up window and changes
   nothing. The search box ends left of Clean Up and still filters.
@@ -503,11 +500,8 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   tree, Refresh works it out again, item rows show the item's tooltip. Nothing runs while it is shut.
 
 ## 6b. Selling (2026-12-21, `fix/old-logic-and-speed`)
-- At the auction house after a scan: the companion shows the next item with its tooltip written out (nothing on the mouse), the
-  usual and today's price, the vendor price, what it would be listed for and the deposit, and "Wait about N days" or "Sell now".
-  Post posts one auction per click and moves on; Skip passes it; Put on a list opens the lists menu. A new type says "Approve & post".
-  Check a stack, a gear piece (one auction, a buyout) and a commodity; the durations are the game's own words; nothing posts when
-  the item changed meanwhile.
+- The auction house's window: 6f. Check a stack, a gear piece (one auction, a buyout) and a commodity; the durations are the game's
+  own words; nothing posts when the item changed meanwhile.
 - Bank Buddy > Sell: the tabs Sell list / Vendor / Auction; the price rule, the time, the minimum profit, the approved items and
   the Auction switch work and persist. With Auction off: no companion window, no scan, no auction price in tooltips, every item for
   sale has the plain coin mark, and the vendor window still lists what a vendor buys.
@@ -522,8 +516,76 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   list says how many wait in the bank. Check the numbers against a real stack of 20.
 - In a capital: bank, vendor, auction and mailbox lines come back.
 
-- Vendor and auction windows: the card keeps its height with any item, the list under it does not jump; the item tooltip on a row;
-  the total by the button; vendor: Sell it / Skip it step through and tick the list.
+## 6d. Slots, bags and the saved bank (2026-12-22, on `main`)
+- Empty slots: open the bags and compare a slot of the backpack with one of the reagent bag and the key bag, then Bank Buddy's
+  "Your bags", the bank's own slots at a banker and the saved bank: each shows its bag's icon as a grey shade, none a plain
+  square. Put an item in and take it out again: the shade goes and comes back. The warband bank looks as the game made it.
+- In the bag window and in Bank Buddy click a bag in the row of bag slots: it is at the mouse; click its slot again: it is back.
+  Click another bag slot with it: the two bags change places. On the bag bar a click lifts nothing, a drag does.
+- Take off a bag with a few items in it (enough free slots elsewhere): click or drag it off its slot, drop it on an empty slot of
+  your bags. The items go into the other bags, the bag into that slot (dropped on a slot of its own: into another bag), the bags
+  are sorted, the game's red line does not stay. Then replace a full bag: drop a new one on its slot. With too few free slots
+  nothing moves and a chat line says how many stacks do not fit.
+- Away from a banker open Bank Buddy and click an item of the bank: it is at the mouse, its slot grey. Click a list's empty slot:
+  the menu asks as what, as with an item of your bags. Do it again with a drag. Then drop one on your bags, on a bag slot, on
+  another slot of the bank and on the ground: a red "You must be at a bank to move that item." and nothing moves. A right click
+  or the same slot lets it go without a word; closing the window too. The same in another character's bank, with their lists.
+
+## 6e. The settings page and the three levels (2026-12-22, on `main`)
+- `/bab options`: the title Bag Buddy over a thin gold line, under it one list. Turn the wheel over the cards and over the rows: the
+  whole page moves, the title stays. Nothing is cut off at the right, no text runs out of its card, the scroll bar reaches the end.
+- The three cards Make Room, Light, Full: the one you use glows with a tick; each lists what it adds. Read them as a new player: is it
+  clear which one you want?
+- Click Light, then Full: at once, no reload; the heading under the cards ("Settings for Light") and its rows change, the bags and
+  Bank Buddy too, and each level has its own lists again when you come back.
+- Click Make Room: "Make Room starts after a reload." and "Reload to apply" at the title; click the level you had: both go. Click Make Room
+  again and reload: the game's bags, the minimap button opens Clean Up. From there Light and reload: Light's own lists
+  (Bag, Bank, Move to bank), not Full's; then Full: the detailed lists as you left them.
+- With Bagnon on: Make Room glows, the line under the cards says Bagnon runs your bags; Light asks, Yes turns Bagnon off, reloads,
+  and Light is on (not Full).
+- Free slots: each of the three choices shows at once on the open bag window. Moved windows: grey "Nothing moved" at first; drag
+  Bank Buddy, come back: "Put back..." has Bank Buddy window to click, the other two grey.
+- The first-run window (`/run BagBuddyDB.level = nil BagBuddyDB.welcomed = nil ReloadUI()`): the same three cards, a click only
+  picks, Start does it.
+
+## 6f. The companion windows, one design (2026-12-22, on `main`)
+Vendor, auction house, mailbox and trade are the same page: a line at the top, a gear, a list with ticks, a card about one item, one
+main button at the bottom right.
+- Each one: the first row that goes is lit and in the card. Click another row: the card shows it, nothing else changes. Take a tick
+  off: the row pales, the sum at the bottom follows. The tick at a section's name takes all of it. Skip: the tick goes, the next one is
+  shown. Right-click a row: the lists menu. The mouse on a row: the item's tooltip. Nothing jumps, no text runs into another, the
+  tooltip in the card ends above the prices, the scroll bar reaches the last row.
+- Vendor: "New: your click approves them" over "Approved before"; Approve & sell takes all that is ticked, **Sell this** only the
+  one in the card. With more than 12 things the dearest go last: they are the ones the vendor's buyback still has. The gear: auto-sell (not in
+  Light), forget one kind, forget all.
+- Auction house: with no scan "No prices yet: scan once."; Scan Prices: the seconds, then the percent, then "you can leave" (the tooltip on the
+  button has the whole text). What is worth waiting for is under its own name with no tick; tick it and Post works. Post three things in a
+  row: each leaves the list, the next is shown, one you skipped stays skipped. Provoke a refusal (too little money for the deposit):
+  the item is in the list again. The gear: price rule, time, least profit over a vendor (with the money it is), tooltip prices, approvals.
+- Mailbox: a section for each person; Fill letter fills the letter for the person whose item is in the card. Leave one out with its
+  tick: the next one takes its place in "This letter". Open an ordinary letter: the button says "Ask for items"; open a request letter: "Review request".
+  Ask for items takes the window over, Back brings the list back. The gear: Accepted requests.
+- Trade: the partner's items, "This trade" and "Next trade"; the price tick and slider under the list as before.
+- With nothing to list (auction house, mailbox, trade): a small window with one line, no empty card; it grows when something comes.
+- Bags full while looting: two columns, "Loot" and "Throw away for it"; Cancel at the left, Delete and loot at the right.
+
+## 6g. The widget's lines (2026-12-22)
+- [ ] With full bags open a vendor, the bank, the auction house and a mailbox, each with something for it: the widget
+  says what to do there, never "Bags full: make room".
+- [ ] Few free slots away from town reads "Vendor sell: few free slots" (auction: "Auction sell: few free slots").
+- [ ] In the librarian's city "Hand in ... library books" stands above the lines that need another place.
+- [ ] Colours by urgency: full bags red and easy to read on the bar; few free slots orange-yellow near a vendor, lemon
+  away from one; town lines green; auction prices down grey.
+- [ ] A single line stands at the top of the bar. With everything already on the bar, hovering opens nothing and a
+  click opens the list; with three tasks, steps or a cut line, hovering still opens it.
+- [ ] Full, at the open bank: "Pack for Questing: N items" (your loadout), a click packs, and then the line is gone, also when
+  something had to stay behind.
+- [ ] Light, at the open bank: "Move to the bank: N items", a click moves them. Nowhere in Light: loadouts, "Pack for Selling",
+  "Packed for ...", or "Scan the auction house" away from the auction house.
+- [ ] The bank full: no line sends you there. In a dungeon with full bags: only what to throw away.
+- [ ] Few free slots appears at 4 free and goes at 7, with no blinking between.
+- [ ] Auto-sell on, at a vendor with a type you never approved: "Vendor sell: N items" with only those.
+- [ ] No line ends in "...", on the bar or in the open list, also at a large UI scale; a long line goes on in the next.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
