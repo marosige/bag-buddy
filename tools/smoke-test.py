@@ -5400,7 +5400,8 @@ def main():
             if not x then return nil end
             return {itemID=x.itemID, stackCount=x.count, hyperlink=x.link, quality=1, isLocked=x.locked}
         end
-        C_Container.GetContainerNumFreeSlots = function(b) return 0, 0 end
+        -- (a bag slot with no bag in it has no family: the game gives nil)
+        C_Container.GetContainerNumFreeSlots = function(b) if (SIZES[b] or 0) > 0 then return 0, 0 end return 0 end
         GetInventoryItemID = function(_, inv) return inv == 21 and equipment and equipment.itemID end
         GetInventoryItemLink = function(_, inv) return inv == 21 and equipment and equipment.link end
         ItemLocation.CreateFromEquipmentSlot = function(_, inv) return {equipment=inv} end
@@ -5573,6 +5574,88 @@ def main():
         cursor = {item=equipment, inv=21}
         assert(ns.TakeOffBagOnDrop(0, 4) and not ns.BagSwapBusy() and not BAGS[0][4] and BAGS[1][1].guid == "old-item",
             "the slot the old bag is dropped on is never a place for its items")
+        -- (owner, 2026-12-22: "it worked once") what the game really does with a full bag dropped on an item slot: it
+        -- refuses it and takes it back from the cursor, all before a hook of ours, and says so in its red line
+        do
+            local oldFoci, oldErrors, oldAfter, oldFamily, oldPrint =
+                GetMouseFoci, UIErrorsFrame, C_Timer.After, C_Item.GetItemFamily, ns.Print
+            local wiped, later, said = 0, nil, {}
+            UIErrorsFrame = { Clear = function() wiped = wiped + 1 end }
+            C_Timer.After = function(_, fn) later = fn end
+            ns.Print = function(text) table.insert(said, text) end
+            ERR_BAG_IN_BAG = "Can't put non-empty bags in other bags."
+            local function Slot(b, s)
+                return { GetBagID = function() return b end, GetID = function() return s end }
+            end
+            local function Says(message)
+                for _, f in ipairs(ALL_FRAMES) do
+                    if f.events.UI_ERROR_MESSAGE and f.scripts.OnEvent then f.scripts.OnEvent(f, "UI_ERROR_MESSAGE", 1, message) end
+                end
+            end
+            local function Lifted()
+                Reset(false)
+                ns.BagLifted(21)
+                cursor = nil
+                GetMouseFoci = function() return { Slot(0, 4) } end
+            end
+            Lifted()
+            Says("Inventory is full.")
+            assert(not ns.BagSwapBusy(), "another red line starts nothing")
+            Says(ERR_BAG_IN_BAG)
+            assert(ns.BagSwapBusy() and wiped == 1, "the game's refusal starts it, and its red line goes")
+            Drive()
+            assert(not equipment and BAGS[0][4].guid == "old-bag" and sorts == 1, "the full bag comes off, then the bags are sorted")
+            local kept
+            for _, item in pairs(BAGS[0]) do kept = kept or item.guid == "old-item" end
+            assert(kept, "what it held is in the other bags")
+            -- the game says it with the bag still at the mouse: when it has let go
+            Lifted()
+            cursor = {item=equipment, inv=21}
+            Says(ERR_BAG_IN_BAG)
+            assert(not ns.BagSwapBusy() and later)
+            cursor = nil
+            later()
+            assert(ns.BagSwapBusy())
+            Drive()
+            assert(not equipment and BAGS[0][4].guid == "old-bag")
+            -- your bags are one window: a slot of the very bag that comes off is as good, it goes into another
+            Lifted()
+            GetMouseFoci = function() return { Slot(1, 3) } end
+            Says(ERR_BAG_IN_BAG)
+            assert(ns.BagSwapBusy())
+            Drive()
+            assert(not equipment and BAGS[0][2].guid == "old-bag", "the first free slot of the others")
+            -- not over a slot of your bags, over an item, another bag there now, or nothing lifted: nothing moves
+            Lifted()
+            GetMouseFoci = function() return { {} } end
+            Says(ERR_BAG_IN_BAG)
+            assert(not ns.BagSwapBusy(), "not over a slot")
+            GetMouseFoci = function() return { Slot(0, 1) } end
+            Says(ERR_BAG_IN_BAG)
+            assert(not ns.BagSwapBusy(), "a slot with an item in it")
+            GetMouseFoci = function() return { Slot(0, 4) } end
+            equipment = Stack(998550, "changed-bag")
+            Says(ERR_BAG_IN_BAG)
+            assert(not ns.BagSwapBusy(), "another bag than the one lifted")
+            -- no room in the other bags: nothing moves, a line says how much is over
+            Lifted()
+            BAGS[0][2], BAGS[0][3], said = Stack(998552, "filler-2"), Stack(998552, "filler-3"), {}
+            Says(ERR_BAG_IN_BAG)
+            assert(not ns.BagSwapBusy() and BAGS[1][1].guid == "old-item" and said[1]:find("do not fit", 1, true))
+            -- an item the game gives no family for goes into an ordinary slot all the same
+            Reset(false)
+            C_Item.GetItemFamily = function() return nil end
+            assert(ns.SwapBagOnDrop(1, 21) and ns.BagSwapBusy())
+            Drive()
+            assert(equipment.guid == "new-bag")
+            -- a bag of yours on another's slot, or back on its own: the game's own business
+            Reset(false)
+            cursor = {item=equipment, inv=22}
+            assert(ns.SwapBagOnDrop(1, 21) == false and not ns.BagSwapBusy() and clears == 0)
+            GetMouseFoci, UIErrorsFrame, C_Timer.After, C_Item.GetItemFamily, ns.Print =
+                oldFoci, oldErrors, oldAfter, oldFamily, oldPrint
+            ERR_BAG_IN_BAG = nil
+        end
         Reset(false)
         BAGS[0][2], BAGS[0][3], BAGS[0][4] =
             Stack(998552, "filler-2"), Stack(998552, "filler-3"), Stack(998552, "filler-4")
