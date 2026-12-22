@@ -281,6 +281,9 @@ Like a small quest tracker, not a phone widget: a terse to-do, coloured by task 
 first: more places to do it; the bank when the bags are full of useful things), "Scan the auction
 house: it has been a while" (in a city). Bag Buddy's own requests live here too (below).
 
+At an open window that can free the room itself (a vendor with things to sell, the bank, the auction house,
+a mailbox) it says what to do there: never where else to go, and never "make room".
+
 The widget uses colours by task type (pink for sending). The mouse resting on the bar for a moment
 (about a fifth of a second: a pointer only passing over it opens nothing) grows the
 whole list upward over it in a slow animation (about 0.6 s, eased at both ends; no handle: it took the amounts' room), every task

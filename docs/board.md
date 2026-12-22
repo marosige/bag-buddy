@@ -26,6 +26,14 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
+**The widget's texts and colours** (owner, 2026-12-22, started from the phone; on `main`). Its real lines were drawn for every
+situation. Fixed: at the window that frees the room it says what to do there (was "Bags full: make room"), "Vendor sell: few free
+slots" (W1), the bar keeps "Sell at auction: N items" without the price note, the library books you carry come first. Waits for
+the owner's choice: W2 colours (today the kind of task colours a line and hides the urgency the code works out: full bags are
+orange or blue, not red), W3 the line at the top, W4 no growing when everything fits. Tests: `docs/before-release.md` 6g.
+
+Waiting for the owner's test:
+
 **The companion windows, one design** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game; the tests are
 in `docs/before-release.md` 6f, the design in `docs/ui.md` ("One page for all of them"):
 - Vendor, auction house, mailbox and trade are one page (`SidePage.lua`): a line and a gear on top, a list with ticks, a card about the
@@ -137,7 +145,7 @@ category, overridden by filters). Make the filters the single source of truth.
 - **One city run (design).** A shared city run, one unpack, the player picks tasks, state like a quest log;
   fresh scan before auctioning; "later is better" hint only from real price history; Sending may wait.
   Auction sell has no action yet (undecided).
-- **W1** wording "Vendor sell: few free slots". **W2** colours by urgency (lemon yellow without a vendor
+- **W1** done (in the active topic). **W2** colours by urgency (lemon yellow without a vendor
   near, orange-yellow with one; go through all to-do colours). **W3** line at the top of the bar, not
   centred (confirm wording). **W4** no growing on mouseover when everything already fits.
 

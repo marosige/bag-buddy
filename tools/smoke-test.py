@@ -5197,6 +5197,14 @@ def main():
     # (owner, 2026-12-21) full: the two best ways, what can be done here first
     assert tasks(free=0, sell=3, bank=5) == [("sell", "red"), ("bank", "red")], tasks(free=0, sell=3, bank=5)
     assert tasks(free=0, sell=3, bank=5, here=("bank",)) == [("bank", "red"), ("sell", "red")]
+    # at the window that frees the room nothing sends you elsewhere, and nothing says to make room
+    assert tasks(free=0, sell=12, at="vendor", here=("vendor",)) == [("vendorsell", "yellow")]
+    assert tasks(free=0, sell=12, at="vendor", autoSell=True, here=("vendor",), room=6) == []
+    assert tasks(free=0, sellAH=12, at="auction", here=("auction",), room=6, scanWanted=False) == [("auction", "red")]
+    assert tasks(free=0, bank=12, at="bank", here=("bank",), room=6) == [("bank", "red")]
+    assert tasks(free=0, bank=3, sendCarried=3, at="mail", here=("mail", "bank"), room=6) == [("send:here", "red")]
+    assert tasks(free=0, bank=5, sendCarried=3, at="mail", here=("mail", "bank")) == [("bank", "red"), ("send:here", "red")]
+    assert tasks(free=0, at="vendor", here=("vendor",)) == [("room", "red")], "nothing to sell there: make room"
     # nearly full while questing: the useless to throw away, a vendor soon; the bank only when much waits (or nothing else)
     assert tasks(free=3, sell=3, bank=5) == [("sell", "orange")], tasks(free=3, sell=3, bank=5)
     assert tasks(free=3, sell=3, bank=9) == [("sell", "orange"), ("bank", "orange")]
@@ -5299,7 +5307,8 @@ def main():
     assert tasks(supplies=lua.table_from([lua.table_from({"key": "g:drink", "label": "Drink", "have": 3, "banked": 0,
         "level": "critical"})])) == [("supply:g:drink", "orange")]
     assert tasks(free=3, bank=5) == [("bank", "orange")]
-    assert tasks(free=3, bank=5, at="bank") == [("room", "orange")]   # (Clean Up opens from it)
+    assert tasks(free=3, bank=5, at="bank") == [("bank", "orange")], "the bank is open: pack, not make room"
+    assert tasks(free=3) == [("room", "orange")]   # (nothing else to do: Clean Up opens from it)
     # (owner, 0.1.398: "nothing clickable but Throw away") on the open list only the finished quest items'
     # Throw away (it opens Clean Up) and Bag Buddy's requests for a game setting take the mouse
     def clickable(**kw):
@@ -5307,7 +5316,7 @@ def main():
         st.update(kw)
         return {t.key: bool(ns.WidgetClickable(t)) for t in ns.WidgetTasks(lua.table_from(st)).values()}
     assert clickable(free=2, discard=2) == {"discard": True}, "Throw away opens Clean Up"
-    assert clickable(free=3, bank=5, at="bank") == {"room": True}, "Make room opens Clean Up"
+    assert clickable(free=3) == {"room": True}, "Make room opens Clean Up"
     assert clickable(free=3, bank=5) == {"bank": False}
     assert clickable(sell=12, discard=1, here=lua.table_from({"vendor": True})) == {"discard": True, "sell": False}
     ask = lua.table_from({"key": "ignore:0", "text": "Let Bag Buddy sort your Backpack", "tip": "x",
@@ -5419,6 +5428,9 @@ def main():
         assert(BB_BENCH_NS.WidgetFit(task, 52, width) == "Send")
         assert(BB_BENCH_NS.WidgetFit(task, 130, width) == "Send: 5 items")
         assert(BB_BENCH_NS.WidgetFit(task, 400, width) == task.text)
+        local noted = { key = "auction", text = "Sell at auction: 5 items (prices up)", plain = "Sell at auction: 5 items",
+            short = "Auction: 5 items" }
+        assert(BB_BENCH_NS.WidgetFit(noted, width(noted.plain), width) == noted.plain, "the price note goes before the words")
         -- (owner, 0.1.401) the open list: the whole line while it fits, else without its price note
         local noted = { text = "Sell at auction: 22 items (prices up)", plain = "Sell at auction: 22 items" }
         local chars = function(text) return #text end

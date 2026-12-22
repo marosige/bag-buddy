@@ -84,7 +84,9 @@ shown at all (no "All set"). Away from town it says only what concerns you now: 
 out, two lines at most, what can be done here first: finished quest items (Throw away), "Make room: throw away N useless
 items" (`s.room` = the count Clean Up lists, `ns.RoomWanted`; a click opens Clean Up), a vendor soon, the auction house (only
 in a town with one), the bank only when full, with 8+ things for it, or nothing else is left. Lines about the bank, a vendor,
-a mailbox, a run and the library are shown only where that place is (`s.here`). Supplies running short: pure
+a mailbox, a run and the library are shown only where that place is (`s.here`). At an open window that can free
+the room (vendor with something to sell, bank, auction house, mailbox) there is no "make room" and no "go to": the line says what
+to do there (`solved` in `ns.WidgetTasks`; 2026-12-22). Supplies running short: pure
 `ns.SupplyStatus(pockets, mode, entries, carried)` (Pockets.lua) compares what the lit Carry lists ask for in slots with what
 you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
 `db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.

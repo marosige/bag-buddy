@@ -157,7 +157,8 @@ function ns.WidgetFit(task, width, measure)
     if task.key:match("^send:") then action = task.place == "bank" and "Bank" or "Send" end
     if task.key == "sellrun" and task.short and task.short:match("^Pack") then action = "Pack" end
     action = action or "Setup"
-    for _, text in ipairs({ task.text, task.short or task.text, action }) do
+    -- (owner, 0.1.401: the whole line with its item count; the price note is what goes first)
+    for _, text in ipairs({ task.text, task.plain or task.text, task.short or task.text, action }) do
         if measure(text) <= width then return text end
     end
     return action
@@ -204,13 +205,17 @@ function ns.WidgetTasks(s)
         -- (owner, 2026-12-21: "in a quest area: throw the useless away, or visit a vendor soon") the ways out, what can be done
         -- here first. The bank only when much waits for it, or nothing else is left
         local ways = {}
+        -- (at the window that frees the room there is nothing to send you elsewhere for: no "make room", which
+        -- at a vendor would even say to throw away what you can sell there)
+        local solved = (s.at == "vendor" and vendor > 0) or (s.at == "auction" and ah > 0)
+            or (s.at == "bank" and s.bank > 0) or (s.at == "mail" and (s.sendCarried or 0) > 0)
         if s.discard > 0 then
             table.insert(ways, { key = "discard", open = "cleanup",
                 text = "Throw away " .. Plural(s.discard, "finished quest item", "finished quest items"),
                 short = "Review quest items: " .. s.discard,
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
-        if (s.room or 0) > 0 then
+        if (s.room or 0) > 0 and not solved then
             table.insert(ways, { key = "room", open = "cleanup",
                 text = "Make room: throw away " .. Plural(s.room, "useless item", "useless items"),
                 short = "Make room: " .. s.room,
@@ -218,28 +223,40 @@ function ns.WidgetTasks(s)
         end
         if vendor > 0 and s.at ~= "vendor" then
             table.insert(ways, { key = "sell", place = "vendor",
-                text = full and "Bags full: go and sell" or "Visit a vendor soon: few free slots",
+                text = full and "Bags full: go and sell" or "Vendor sell: few free slots",
                 short = full and "Bags full: sell" or "Vendor: bags nearly full",
                 tip = items(vendor) .. " things for a vendor. Any vendor will do." })
         end
-        if ah > 0 and s.at ~= "auction" and here.auction then
+        if ah > 0 and (here.auction or s.at == "auction") then
             table.insert(ways, { key = "auction", place = "auction",
-                text = full and "Bags full: sell at the auction house" or "Sell at the auction house: few free slots",
+                text = full and "Bags full: sell at the auction house" or "Auction sell: few free slots",
                 short = full and "Bags full: auction" or "Auction: bags nearly full",
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
-        if s.bank > 0 and s.at ~= "bank" and (full or s.bank >= MANY_TO_BANK or #ways == 0) then
+        -- (at a mailbox what waits to be sent is no reason to go to a bank)
+        local banking = s.bank - (s.at == "mail" and (s.sendCarried or 0) or 0)
+        -- (at the open bank, auction house or mailbox the line says what to do there, not where to go)
+        local atBank = s.at == "bank"
+        if banking > 0 and (atBank or full or banking >= MANY_TO_BANK or #ways == 0) then
             table.insert(ways, { key = "bank", place = "bank",
-                text = full and "Bags full: go to a bank" or "Go to a bank and pack: few free slots",
-                short = full and "Bags full: bank" or "Bank: bags nearly full",
-                tip = items(s.bank) .. " things for the bank. A click on your loadout in Bank Buddy puts them away." })
+                text = atBank and (full and "Bags full: pack your bags" or "Pack your bags: few free slots")
+                    or full and "Bags full: go to a bank" or "Go to a bank and pack: few free slots",
+                short = atBank and (full and "Bags full: pack" or "Pack: bags nearly full")
+                    or full and "Bags full: bank" or "Bank: bags nearly full",
+                tip = items(banking) .. " things for the bank. A click on your loadout in Bank Buddy puts them away." })
+        end
+        if s.at == "mail" and (s.sendCarried or 0) > 0 then
+            table.insert(ways, { key = "send:here", place = "mail",
+                text = full and "Bags full: send your items" or "Send your items: few free slots",
+                short = full and "Bags full: send" or "Send: bags nearly full",
+                tip = "Fill a letter in the window beside the mailbox, then review and send it yourself." })
         end
         -- what can be done here first, then the rest, two lines at most
         table.sort(ways, function(a, b)
             local ah_, bh = (a.place and here[a.place]) and 0 or 1, (b.place and here[b.place]) and 0 or 1
             return ah_ < bh
         end)
-        if #ways == 0 then
+        if #ways == 0 and not solved then
             ways[1] = { key = "room", text = full and "Bags full: make room" or "Make room: few free slots",
                 tip = "Nothing is clearly spare. Clean Up shows what it would let go.", open = "cleanup" }
         end
@@ -373,7 +390,7 @@ function ns.WidgetTasks(s)
     -- (owner, 0.1.350) in the librarian's city: hand in the books you carry, take out the banked ones
     local lib = s.library
     if lib and (lib.bags or 0) > 0 then
-        Add({ key = "library", colour = "green",
+        Add({ key = "library", colour = "green", near = true,
             text = "Hand in " .. Plural(lib.bags, "library book", "library books") .. " to " .. lib.name,
             short = "Library books: " .. lib.bags,
             tip = lib.name .. " is here in " .. lib.city .. ": hand them in there." })
@@ -404,7 +421,7 @@ function ns.WidgetTasks(s)
     -- what you can do here first, else as they came (the most urgent first)
     local now, later = {}, {}
     for _, t in ipairs(list) do
-        table.insert((t.place and here[t.place]) and now or later, t)
+        table.insert((t.near or (t.place and here[t.place])) and now or later, t)
     end
     for _, t in ipairs(later) do table.insert(now, t) end
     return now

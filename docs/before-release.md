@@ -569,6 +569,12 @@ main button at the bottom right.
 - With nothing to list (auction house, mailbox, trade): a small window with one line, no empty card; it grows when something comes.
 - Bags full while looting: two columns, "Loot" and "Throw away for it"; Cancel at the left, Delete and loot at the right.
 
+## 6g. The widget's lines (2026-12-22)
+- [ ] With full bags open a vendor, the bank, the auction house and a mailbox, each with something for it: the widget
+  says what to do there, never "Bags full: make room".
+- [ ] Few free slots away from town reads "Vendor sell: few free slots" (auction: "Auction sell: few free slots").
+- [ ] In the librarian's city "Hand in ... library books" stands above the lines that need another place.
+
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
