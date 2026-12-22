@@ -5072,6 +5072,18 @@ def main():
     # in the field nothing about town is said while the bags are fine
     assert tasks(bank=20, sell=15) == [], "no bank or vendor line away from town with room"
     assert tasks(bank=20, here=("bank",)) == [("bank", "green")]
+    # the debug export keeps how the last runs ended
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        ns.db.runLog = nil
+        for i = 1, 14 do ns.NotePackOutcome({ ok = i % 2 == 0, key = "quest", moved = i, why = i % 2 == 1 and "stopped" or nil }) end
+        assert(#ns.db.runLog == 12 and ns.db.runLog[12].moved == 14 and ns.db.runLog[1].moved == 3, "twelve runs kept, the newest last")
+        local out = ns.DebugRun("source.runs")
+        assert(out and out.count == 12, "the runs are a data source")
+        ns.db.runLog = nil
+        local state = ns.VendorWindowState()
+        assert(state.open == false, "no vendor window: not open")
+    """)
     # the levels: Bag Buddy has the default lists, Enchanted Bag the locked ones; each keeps its own over a switch
     lua.execute("""
         local ns = BB_BENCH_NS

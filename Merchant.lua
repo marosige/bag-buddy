@@ -149,6 +149,17 @@ end
 -- (the debug export) what the vendor window would list from your bags now, and what each stack passes
 -- before it can be sold: still the stack that was decided on, a type you approved, on no list that
 -- protects it, no quest using it. Read only; a sale needs the vendor window open and no combat too
+-- (the debug export, "windows you have open") what the vendor window shows now and what is ticked: read only
+function ns.VendorWindowState()
+    if not (window and window:IsShown()) then return { open = false } end
+    local rows = {}
+    for _, e in ipairs(shown or {}) do
+        table.insert(rows, { itemID = e.itemID, count = e.count, value = e.value, ticked = e.selected and true or false,
+            approved = ns.VendorApproved(e.itemID) and true or false })
+    end
+    return { open = true, rows = rows, looking = window.current and window.current.itemID or nil }
+end
+
 function ns.VendorPlan()
     local plan = { merchantOpen = ns.MerchantOpen() and true or false, inCombat = InCombatLockdown() and true or false,
         autoSell = ns.AutoSell(), items = {} }

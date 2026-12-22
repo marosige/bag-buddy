@@ -701,7 +701,7 @@ Add({ id = "calc.vendor", kind = "calc", path = MONEY, title = "Selling at a ven
     uses = { "calc.places", "source.vendor", "source.lists", "source.settings" },
     about = "What the vendor window would list from your bags: your items decided for a vendor that pays for them. Each stack must be identified, still marked for a vendor, "
         .. "of a type you approved (a new type is approved when you confirm its sale), on no list that protects it and in no quest's use. A sale also needs the vendor window open and no combat; "
-        .. "Auto-sell, off unless you turned it on, only sells approved types. Ticks in the window are not kept here.",
+        .. "Auto-sell, off unless you turned it on, only sells approved types. The ticks of the window open now are in `window` (read only).",
     run = function()
         local plan = ns.VendorPlan()
         local rows = {}
@@ -718,7 +718,7 @@ Add({ id = "calc.vendor", kind = "calc", path = MONEY, title = "Selling at a ven
         return { inputs = { mode = ns.Mode(), merchantOpen = plan.merchantOpen, inCombat = plan.inCombat, autoSell = plan.autoSell,
                 decisions = "the \"Shown on your items\" calculation (carried items with place sell and a vendor)",
                 approvals = "debug.sources[\"source.vendor\"].data.vendorApproved (by character), debug.sources[\"source.lists\"]" },
-            results = Copy(plan), rows = rows, columns = VENDOR_COLUMNS, notes = notes,
+            results = Copy(plan), window = Copy(ns.VendorWindowState()), rows = rows, columns = VENDOR_COLUMNS, notes = notes,
             summary = { { "Vendor window", plan.merchantOpen and "open" or "closed" }, { "Stacks", #rows }, { "Approved types", approved },
                 { "Can be sold now", sellable }, { "Auto-sell", plan.autoSell and "on" or "off" } } }
     end })
@@ -1083,7 +1083,7 @@ Add({ id = "calc.loot", kind = "calc", path = MOVING, title = "Swapping loot for
         .. "session is kept here, with the loot, the room and the pairs as they were planned.",
     run = function()
         local space, candidates, unavailable, failed = ns.LootRoom()
-        local last = ns.LastLootSwap()
+        local last = ns.LastLootSwap() or ns.db.lastLootSwap
         local results = { room = Copy(space), candidates = Copy(candidates), unverified = unavailable, failed = failed and true or false,
             lastWindow = Copy(last) }
         local notes = {}
@@ -1091,7 +1091,7 @@ Add({ id = "calc.loot", kind = "calc", path = MOVING, title = "Swapping loot for
             results.notWorkedOut = "The bags could not be read completely."
             table.insert(notes, results.notWorkedOut)
         end
-        if not last then table.insert(notes, "No loot window needed a swap this session, so there are no loot rows.") end
+        if not last then table.insert(notes, "No loot window needed a swap this session or before the last logout, so there are no loot rows.") end
         local rows = {}
         for _, c in ipairs(candidates) do
             table.insert(rows, { itemID = c.itemID, count = c.count, value = c.value, sure = c.sure and "yes" or "", reason = c.reason or "" })
@@ -1104,23 +1104,40 @@ Add({ id = "calc.loot", kind = "calc", path = MOVING, title = "Swapping loot for
                 { "Could be thrown away", #candidates }, { "Last loot window", last and (#last.rows .. " row(s)") or "none this session" } } }
     end })
 
+Add({ id = "source.runs", kind = "source", path = SAVED, title = "Packs and sorts as they ended",
+    icon = "Interface\\Icons\\INV_Misc_Bag_08", code = "Bank.lua: ns.NotePackOutcome (BagBuddyDB.runLog)",
+    about = "The last twelve packs and sorts as they ended: whether they finished, why they stopped, the first round's moves, and when. It is what the "
+        .. "game really did, next to what the Packing and Sorting calculations plan.",
+    keys = function() return { "runLog" } end,
+    run = function()
+        local rows = {}
+        for _, r in ipairs(ns.db.runLog or {}) do
+            table.insert(rows, { when = r.when and ((date and date("%Y-%m-%d %H:%M:%S", r.when)) or tostring(r.when)) or "", run = r.sort and ("sort " .. tostring(r.scope or "bags")) or tostring(r.key or "pack"),
+                result = r.ok and (r.nochange and "nothing to move" or "finished") or "stopped", moved = r.moved or "", why = r.why or "" })
+        end
+        return { rows = rows, count = #rows,
+            columns = { { key = "when", label = "When", width = 3 }, { key = "run", label = "Run", width = 2 }, { key = "result", label = "Result", width = 2 },
+                { key = "moved", label = "First round", width = 1 }, { key = "why", label = "Why it stopped", width = 5 } },
+            summary = { { "Runs kept", #rows } } }
+    end })
+
 -- what the export does not hold, and why (the list says it rather than claiming everything)
 local NOT_EXPORTED = {
-    { what = "Moves after the first round, and what the game really did",
-        why = "Pack Bags, sorting, a bag swap and the loot swap export the first round each plans (what moves and from where, for the bank that is open). The run "
-            .. "itself reads the bags again after every step, picks the empty slot each item lands in, checks your cursor and each stack's identity, and plans the "
-            .. "next rounds then (Bank.lua, Sort.lua, BagSwap.lua, Loot.lua)." },
+    { what = "Every move after the first round",
+        why = "The calculations export the first round each plan makes (what moves and from where). The run itself reads the bags again after every step, picks "
+            .. "the empty slot each item lands in and plans the next rounds then (Bank.lua, Sort.lua, BagSwap.lua, Loot.lua). How each of the last runs ended is "
+            .. "in \"Packs and sorts as they ended\": finished or stopped, why, and the first round's moves." },
     { what = "The single auctions of a scan",
         why = "Not kept: a scan keeps one price a day per item, with how many auctions it saw and the evidence it was worked out from, not the listings (Auction.lua)." },
-    { what = "Windows you have open and what you typed",
-        why = "The ticks in the vendor window, a letter or trade you started, your cursor and the Shift key exist only while you use them (Merchant.lua, Mail.lua, Trade.lua). "
-            .. "The vendor, letter and trade calculations say what Bag Buddy would offer, not what you picked." },
+    { what = "A letter or trade you started, your cursor and the Shift key",
+        why = "They exist only while you use them (Mail.lua, Trade.lua). The vendor window's rows and ticks are in the vendor calculation (`window`); the letter and "
+            .. "trade calculations say what Bag Buddy would offer, not what you picked." },
     { what = "Questie's own data",
         why = "Only its answers for the items Clean Up looked at are exported (Clean Up: quest evidence), not its quest and item database; its item to quest index is built in the background." },
     { what = "Your other characters' item decisions",
         why = "Not worked out: they need that character's level, class and professions as they are now. Their saved bags, banks and settings are in the data sources." },
-    { what = "The loot window before one was seen",
-        why = "The loot window exists only while you loot: the last swap it offered this session is kept, and none is after a reload (Loot.lua)." },
+    { what = "The loot window itself",
+        why = "It exists only while you loot: the last swap it offered is kept (this session, and at logout for the next one), with its loot, room and pairs as planned (Loot.lua)." },
 }
 
 ---------------------------------------------------------------------------

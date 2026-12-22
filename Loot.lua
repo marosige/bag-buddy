@@ -439,6 +439,7 @@ end
 
 -- (the debug export) the last loot window that needed a swap this session, as it was planned (the ticks
 -- follow what the player clicked since): the loot, the room, what was offered and the pairs. nil: none yet
+-- (a reload or logout keeps it: ns.db.lastLootSwap, written by PLAYER_LOGOUT below; this session's wins over it)
 function ns.LastLootSwap()
     local s = lastSwap
     if not s then return nil end
@@ -671,6 +672,18 @@ end
 ---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
+
+local saver = CreateFrame("Frame")
+saver:RegisterEvent("PLAYER_LOGOUT")
+saver:SetScript("OnEvent", function()
+    if ns.db and lastSwap then
+        local ok, last = pcall(ns.LastLootSwap)
+        if ok and last then
+            last.shown = nil
+            ns.db.lastLootSwap = last
+        end
+    end
+end)
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("LOOT_OPENED")
