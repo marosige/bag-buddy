@@ -206,6 +206,29 @@ def main():
         err = compile_file(os.path.join(ROOT, f))
         assert err is None, err
     print("ok: %d files compile" % len(TOC_FILES))
+    # (owner, 2026-12-21: the safety review of the in-game actions) the calls that delete, sell, send, auction or accept stay
+    # where they were reviewed: a new call site in any other file fails here until it is reviewed too and listed
+    GUARDED = {
+        "DeleteCursorItem": {"Cleanup.lua", "Loot.lua"},
+        "UseContainerItem": {"Cleanup.lua"},
+        "C_AuctionHouse.PostItem": {"AuctionSell.lua"}, "C_AuctionHouse.PostCommodity": {"AuctionSell.lua"},
+        "SendMail": set(), "AcceptTrade": set(), "ConfirmTrade": set(), "BuyMerchantItem": set(),
+        "SellCursorItem": set(), "DeleteInboxItem": set(), "TakeInboxItem": set(), "AutoLootMailItem": set(),
+        "C_Container.PickupContainerItem": {"Bank.lua", "BagSwap.lua", "Cleanup.lua", "Loot.lua", "Mail.lua", "Sort.lua",
+            "Cooperation.lua", "Trade.lua", "UI.lua"},
+        "ClickSendMailItemButton": {"Mail.lua", "Cooperation.lua"}, "ClickTradeButton": {"Trade.lua"},
+    }
+    for call, allowed in GUARDED.items():
+        found = set()
+        for f in TOC_FILES:
+            if not f.endswith(".lua"): continue
+            for line in open(os.path.join(ROOT, f), encoding="utf-8"):
+                code = line.split("--")[0]
+                if re.search(r"(?<![\w.])" + re.escape(call) + r"\b", code) or (
+                        "." in call and re.search(re.escape(call) + r"\b", code)):
+                    found.add(f)
+        assert found <= allowed, "%s is called in %s: a new place that acts on your items needs its review" % (call, sorted(found - allowed))
+    print("ok: the guarded calls are where they were reviewed")
 
     # one name, one function: a second "function ns.X" in a later file silently replaces the first
     defined = {}
