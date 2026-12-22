@@ -26,17 +26,13 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**Where the selling topic stands (owner went away, 2026-12-21; branch `fix/old-logic-and-speed`):** built and committed, nothing
-tried in the game: the auction companion's sale section, the Auction switch, the Sell page tabs (Sell list / Vendor / Auction),
-the vendor window with the card, "Review one by one", row tooltips and the total beside the button; the quiet widget (empty bar
-opens its list; supplies grey under 40 %, orange at 20 %); the free count on the bag's icon. Next: the owner tries them and
-says what is wrong. While the owner is away, the quest-series category (backlog 6c) is built on its own branch and waits for
-review (`docs/before-release.md` 7).
-
-**Before the beta: no old logic, speed** (owner, 2026-12-20; branch `fix/old-logic-and-speed`, from `main`). The lists and
-filters are approved ("everything is good"). Everything the old rules left behind is out, also from the debug export. The
-auction scan reads fast and works the prices out afterwards; a pack sends up to 12 checked moves at once; the bags'
-decisions are made once a frame instead of after every event. Not verified in game (`docs/before-release.md`, section 2).
+**Where things stand (2026-12-22): everything built so far is on `main`, no topic branch is open.** The three levels (Make Room,
+Enchanted Bag, Bag Buddy) were tried and approved in the game; the quest series categories, the safety review and the debug export
+gaps were approved by the owner (he will file a bug ticket for anything wrong). Built and merged but **not yet tried in the game:**
+the selling topic (auction companion's sale section, the Auction switch, the Sell page tabs, the vendor window with the card and
+"Review one by one"), the quiet widget (empty bar opens its list; supplies grey under 40 %, orange at 20 %), the free count on the
+bag's icon, and "no old logic, speed" (fast auction scan, 12 checked moves at once, decisions once a frame:
+`docs/before-release.md`, section 2). Next: the owner tries those and says what is wrong; nothing is active until then.
 
 **Dumb MVP: the lists are the rules** (owner, 2026-12-19; on `main`). "A dumb MVP, and
 build the filter logic from there": nothing built in that the player cannot see on a list.
@@ -63,7 +59,7 @@ build the filter logic from there": nothing built in that the player cannot see 
 - Open: whether gear below your level belongs on the default Sell list (now: left alone, the player drops it there).
 Not verified in game: all of it, above all the menus (submenus with ticks and radio buttons, their tooltips), the small
 pictures in the slots' corner, "Requires <profession>" read from tooltips, `GetItemSubClassInfo` for the weapon types.
-The old single filter list is parked on `feat/filters`, not used.
+The old single filter list (`feat/filters`, never accepted) is deleted.
 After the MVP (backlog, one at a time): the game's own sort for the unlisted.
 
 ## Backlog
@@ -135,7 +131,7 @@ Go through each little helper window with the owner: auction house, vendor, trad
   only; open: a character with no bag, old choices).
 - **Own icons' look:** darker, like the game's, keep the eyes.
 
-### 7. Auction scan and selling (owner, 2026-12-21; branch `fix/old-logic-and-speed`)
+### 7. Auction scan and selling (owner, 2026-12-21; on `main`)
 - **Built, not verified in game:** the auction companion has a sale section: the next item with its tooltip written out, the
   usual and today's auction price, the vendor price, what it would be listed for (smart price, usual, +5%, +10%), the deposit,
   and how long to wait; Post (one click, one auction: the game asks it), Skip, Put on a list. The Auction switch in Settings.
@@ -146,10 +142,10 @@ Go through each little helper window with the owner: auction house, vendor, trad
 - **Open:** the deposit, `PostItem` / `PostCommodity` and the durations are the game's calls, unseen on Forever; the card's height
   with a long tooltip; whether one Post click per auction is smooth enough (bulk selling, if the game has it, is not used).
 - **A scan stood long at single percents between 50% and 80%** (over 2 minutes): that was the pricing, at the auction
-  house. On `fix/old-logic-and-speed` it runs after the reading, away from it; closed once the owner has seen it.
+  house. It runs after the reading, away from it; closed once the owner has seen it.
 
 ### 8. Safety and tooling
-- **Debug export:** closed three of its six gaps on `feat/debug-export-gaps` (the runs as they ended, the vendor window's ticks, the
+- **Debug export:** closed three of its six gaps (the runs as they ended, the vendor window's ticks, the
   last loot swap over a reload); left open on purpose: the single auctions, Questie's own data, other characters' decisions.
 - **Wowhead re-check now and then (owner):** `docs/wowhead-check.md` says how; `MaterialSkills.lua` (material skill ranges, Forever) is from 2026-12-20. Not verified in game: the lists' materials fit.
 - **`ai-project-seed`:** push failed with a 403; waits for the debug feature to settle; not touched here.
