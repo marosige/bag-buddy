@@ -16,14 +16,13 @@ up) are better than a deep settings tree.
 Not a second Bagnon: no lockable slots (in no mode: they are not part of this logic), no sort that
 copies the game's. Who wants that uses Bagnon.
 
-## Three levels of one addon (owner, 2026-12-21, named again 2026-12-22)
-How much Bag Buddy does is the player's choice. All three are Bag Buddy; each adds to the one before it. The player sees the
-names **Light**, **Standard** and **Full** (`ns.LEVELS`); the code's keys are older (`sidekick`, `enchanted`, `full`).
+## Full, and Light beside another bag addon (owner, 2026-12-22)
+Full is the goal. The player sees the names **Full** and **Light** (`ns.LEVELS`; the code's keys are older: `full`, `sidekick`).
+There is no level between the two (owner, 2026-12-22): a simpler one that runs the bags would be used in place of Full.
 - **Light** (with the game's bags or any bag addon; next to another bag addon it is on by itself): only the Clean Up window
   (minimap button) and the loot swap. No automatic selling, sorting or locks; you set your bags up yourself.
-- **Standard**: Bag Buddy runs the bags and the bank with simple lists: sorting, locked slots, a move to the bank, grey items sold
-  at a vendor by themselves, the to-do list, auction prices.
-- **Full** (the default): the detailed lists: packing for every adventure, selling and sending, auction or vendor by price.
+- **Full** (the default): Bag Buddy runs the bags and the bank: sorting, the lists, packing for every adventure, selling and
+  sending, auction or vendor by price, the to-do list.
   Packing, sorting, sending and deleting happen on your press, never automatically. Only vendor auto-sell is an exception,
   explicitly enabled and limited to items approved by this character that are still marked for the vendor.
   Unknown items are never pre-approved. A manual vendor sale first shows the exact stacks; only a
@@ -31,8 +30,8 @@ names **Light**, **Standard** and **Full** (`ns.LEVELS`); the code's keys are ol
   stacks, uncertain protection or an unconfirmed outcome stop the queue. Clean Up uses the same
   approval path. Never send or accept a trade automatically.
 
-Between Standard and Full the change is at once, and each keeps its own lists; to or from Light it takes a reload, which the player
-presses. Another bag addon is only turned off after a question.
+The change takes a reload, which the player presses. The lists stay as they are. Another bag addon is only turned off after a
+question.
 
 ## Windows and local controls
 The bags and the bank are Bag Buddy's own experiences; Bank Buddy is the main hub. The widget is
@@ -50,7 +49,7 @@ continuous polling.
 
 ## Where the settings are (owner, 0.1.406; the page made again 2026-12-22)
 Bag Buddy's settings are one page in the game's own options, Options > AddOns > Bag Buddy. It scrolls as a whole (owner: a part
-that scrolls beneath the level picker is bad UX), in this order: how much Bag Buddy does (three cards, each with what it can do),
+that scrolls beneath the level picker is bad UX), in this order: how much Bag Buddy does (two cards, each with what it can do),
 the settings of the level picked and nothing else, Developer Options. Clean Up is a window of its own and has no tabs, so there is
 no passage between the two. The minimap button's left click opens Clean Up (a second click closes it) and its right
 click opens the settings; `/bab` opens Clean Up and `/bab options` the settings.
@@ -95,7 +94,7 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   Questing and Crafting take eligible vendor items along if space permits. Bag Buddy lives mostly in
   the bank: the usual run starts at a bank (pack), then a vendor (sell), then out.
 
-## The bag window (Standard and Full)
+## The bag window (Full)
 - Only the combined backpack. It opens bottom right above the bag icon, as in vanilla on a 4:3
   screen. Movable by its title, no lock (owner, 0.1.368); Settings > On your screen > Moved windows puts it back.
 - Header as the game draws a bag's (owner, 0.1.368): the icon top left, the name **Bag Buddy** top
@@ -136,7 +135,7 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   warband bank. For another character it also has pages for their remembered bags, when available.
   The header selects the character. Guild-bank viewing is not implemented.
 
-## Bank Buddy (Standard and Full)
+## Bank Buddy (Full)
 - Opening the bank opens one big **Bank Buddy** window where the game's bank is, as part of the UI.
   Left: the bank's slots, middle: your bags (the reagent bag, and the keys while the keyring at the
   end of the bag slot row shows them), right: the pockets. The bank's
@@ -230,7 +229,7 @@ copies of each chosen type follow the list. Further recipient filters are planne
 Without a list Bag Buddy decides by itself. The consumable slot
 counts and your category order stay settings: they tune Bag Buddy's own choice, they are not rules.
 
-## Clean-up (the hook for every player, every level)
+## Clean-up (the hook for every player, both levels)
 One window, a short list (not a long one):
 1. quest items whose quest you finished: sure, always at the top;
 2. quest items whose quest is not in your log (useful if you took it again);
@@ -243,7 +242,7 @@ label is read and the sealed crates for the trade representative stay where they
 crates to fill wait in the bank. A sealed crate is never a quest leftover, even where the game calls
 it a quest item.
 
-## Loot swap (every level)
+## Loot swap (both levels)
 When the bags are full, a companion beside the game's loot window shows the loot and what the player
 could throw away for it; the game's inventory-full warning stays. The worthwhile choices are
 preselected and can be unticked. **Delete and loot** warns that deletion is permanent and the loot
@@ -272,7 +271,7 @@ overlap. These operations stop on uncertain identities or outcomes; they never c
 player has picked up during a run. Their intentionally chained sorts start after the previous run
 releases control.
 
-## The widget (Standard and Full)
+## The widget (Full)
 Like a small quest tracker, not a phone widget: a terse to-do, coloured by task type, often empty.
 "Go to a bank and pack: few free slots", "Go and sell" (selling
 first: more places to do it; the bank when the bags are full of useful things), "Scan the auction

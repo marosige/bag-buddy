@@ -79,19 +79,12 @@ function ns.VendorApprovedCount()
     return n
 end
 
--- (owner, 2026-12-21) Standard sells grey items by itself at a vendor, no approval needed for those; the rest of the
--- checks of a sale stay as they are
+-- does Bag Buddy sell what you approved when a vendor's window opens?
 function ns.AutoSell()
-    return ns.Full() and (ns.db.autoSell or ns.Enchanted()) and true or false
-end
-
-local function IsJunk(itemID)
-    local _, _, quality = C_Item.GetItemInfo(itemID)
-    return quality == 0
+    return ns.Full() and ns.db.autoSell and true or false
 end
 
 function ns.VendorApproved(itemID)
-    if ns.Enchanted() and IsJunk(itemID) then return true end
     local approvals = Approvals()
     return approvals and approvals[itemID] == true or false
 end

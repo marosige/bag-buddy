@@ -77,34 +77,20 @@ a mailbox, a run and the library are shown only where that place is (`s.here`). 
 you carry: grey under 40 % of the items (not slots), orange at 20 % or less and when out (out only for what you have carried before,
 `db.supplySeen`); the open list adds how many wait in the bank (`task.listText`). No info lines or free counts on the widget (owner: an empty widget is the goal). Not verified in game.
 
-**The settings page and the levels' names (owner, 2026-12-22, on `main`; supersedes every description below of the settings page, the
-mode ribbon, "Sidekick", "Make Room" as a level, "Enchanted Bag", and every "Settings > ..." path):** the three levels are all Bag Buddy and
-are shown as **Light**, **Standard**, **Full**; names, words and icons only in `ns.LEVELS` (Companion.lua; `ns.LevelInfo(key)` = the level, its place),
-the keys stay `sidekick` / `enchanted` / `full` (saved data). `Options.lua` `Build(f)`: no `UI.Page`: the title and "Reload to apply" (`f.reload`, `f.status`)
+**The settings page and the two levels (owner, 2026-12-22, on `main`; supersedes every description below of the settings page, the
+mode ribbon, "Sidekick", "Make Room" as a level, "Enchanted Bag" / "Standard", and every "Settings > ..." path):** Full is the goal,
+with no level between it and Light (owner: a Standard one would be used in its place). `ns.Mode()` = "full" (shown as **Full**, the default) or "sidekick" (**Light**: the clean-up window and the loot
+swap; by `db.level`, or by itself next to another bag addon); `ns.Full()`. Names, words and icons only in `ns.LEVELS` (Companion.lua,
+`ns.LevelInfo(key)`); the keys are saved data. A level waits for a reload (`ns.PickLevel`, `db.nextLevel`); the lists are the same at
+both. Gone: `ns.Level`, `ns.Enchanted`, `ns.SimpleLists`, `ns.StartConfig`, `ns.SwitchLists`, `ns.ReseedLists`, `ns.ApplyGameSort`,
+`db.listSets`, `db.getMoreHidden`. A character with nothing on any list still gets the game's own sort (`ns.HasAnyList`).
+`Options.lua` `Build(f)`: no `UI.Page`: the title and "Reload to apply" (`f.reload`, `f.status`)
 over a divider, under it ONE scroll with everything (owner: a list scrolling beneath the picker is bad UX): `UI.Heading`, `LevelCards` (also
-the first-run window, which has a Start button), "Settings for <level>" with the level's rows, Developer Options. `SETTINGS[key]` = `from` (the first
-level that has it), `only`, `when`, `label`, `about` (60 letters at most, tested), `icon`, `control` (`Check`, `Pick`, `Push`, `PutBack`; a row's `Update` reads it
-again); `SECTIONS`: Your bags, Your items, Lists, Auction house, On your screen, Developer Options. One row each for the free slots
-(`freeSlots`: look or not shown; `db.showBankFree` is gone) and the moved windows (`moved`). Next to another bag addon a click on Standard or Full asks and takes over
-with that level. `ns.SwitchLists(to)` reads from the lists themselves whose they are (Standard's have the default "locked") and also runs at load,
-so going through Light never mixes them. Not verified in game: all of it.
-
-**Three levels (owner, 2026-12-21, branch `feat/start-configurations`; the names since 2026-12-22, above):** `ns.Level()`
-= `db.level`: "sidekick" (Light: the clean-up window and the loot swap), "enchanted" (Standard) and "full" (Full, the
-default); `ns.Mode()` stays two-valued ("enchanted" runs the bags like "full"), `ns.Enchanted()`. Between
-Standard and Full it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
-the other is made at first, `ns.ReseedLists`), to or from Light it waits for the reload. Standard: Carry list "Bag" (`ENCHANTED_PACKAGES`, empty at
-first, lit in every loadout) and the Bank list with two groups, "Bank" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
-no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the Backpack and Bank banners over the lists
-(Carry "Bag"; the Bank list's groups "Bank" and "Move to bank"; lock signs, nothing folds), and at the foot the card "Get more out of Bag Buddy"
-with "Try Full" = `ns.PickLevel("full")` and an X that hides it for good, `db.getMoreHidden`), a brush over your bags in
-Bank Buddy's strip and over the game's sort button at the live bank (`ns.ApplyGameSort`), a "Move to the bank" icon (`f.mover`, only at the
-bank and while `ns.PackMoveCount` > 0, runs `ns.Pack("pack")`), no tooltip comment for an item on no list, a filter nobody sees that sells what the
-game calls junk (`ApplyLists`: quality 0 with a vendor price -> sell, vendor; `ns.AutoSell()` is on in this level and `ns.VendorApproved` takes grey
-items; `ctx.auction` is false: the scan runs, nothing is decided by it). Sort order (owner, 2026-12-22): no list holds anything = the game's own
-sort (`C_Container.SortBags` / `SortBank`); else what a lit Carry list names first in its order, the rest in the game's order (`CLASS_ORDER`,
-`Less`, `AsTheGame` in Sort.lua: consumables by vendor price, misc low subclass first, fishing pole after weapons), grey and "Move to bank"
-items at the back. Not verified in game: all of it.
+the first-run window, which has a Start button), "Settings for <level>" with the level's rows, Developer Options. `SETTINGS[key]` = `light`
+(Light has it too; else Full alone), `when`, `label`, `about` (60 letters at most, tested), `icon`, `control` (`Check`, `Pick`, `Push`,
+`PutBack`; a row's `Update` reads it again); `SECTIONS`: Your bags, Your items, Lists, Auction house, On your screen, Developer Options.
+One row each for the free slots (`freeSlots`: look or not shown; `db.showBankFree` is gone) and the moved windows (`moved`). Next to
+another bag addon a click on Full asks and takes over. Not verified in game: all of it.
 
 **Slots, bags and the saved bank (owner, 2026-12-22, on `main`; supersedes "nothing to click" of the saved view and the notes on
 taking a bag off below):** `UI.BagItemButton` / `UI.FillBagItemButton` (UI.lua) make and fill every item slot of ours (Bank Buddy's

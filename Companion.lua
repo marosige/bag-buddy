@@ -1,32 +1,27 @@
 --[[
-Bag Buddy - how much Bag Buddy does: three levels of the same addon, ns.Level() = db.level (docs/vision.md)
-  "sidekick"   Light: your bags stay the game's, or another bag addon's (Bagnon and the like, found by itself);
-               only the Clean Up window (the minimap button) and the loot swap
-  "enchanted"  Standard: Bag Buddy runs your bags and bank, with simple lists
-  "full"       Full: the detailed lists, packing, selling and sending, auction prices (the default)
-The names the player sees are in ns.LEVELS alone; the keys are what is saved.
+Bag Buddy - how much Bag Buddy does: two levels of the same addon, ns.Mode() (docs/vision.md)
+  "full"      Full, the default and what the addon is for: Bag Buddy runs your bags and bank
+  "sidekick"  Light: your bags stay the game's, or another bag addon's (Bagnon and the like, found by itself);
+              only the Clean Up window (the minimap button) and the loot swap
+The names the player sees are in ns.LEVELS alone; the keys are what is saved (db.level).
 ]]
 
 local ADDON, ns = ...
 
--- each level adds to the one before it. short: what it is in a few words; plus: what its list starts from; does: what it adds
+-- short: what it is in a few words; plus: what its list starts from; does: what it can do
 ns.LEVELS = {
     { key = "sidekick", name = "Light", short = "Helps you make room", plus = "It has",
         does = { "Clean Up window", "Loot swap", "Your bags stay the game's" },
         icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-    { key = "enchanted", name = "Standard", short = "Runs your bags and bank", plus = "Everything in Light, plus",
-        does = { "One-click sorting", "Locked slots", "Move to bank", "Grey items sold", "To-do list", "Auction prices" },
-        icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
-    { key = "full", name = "Full", short = "Packs for what you do next", plus = "Everything in Standard, plus",
-        does = { "Packing lists for every adventure", "Sell and send runs", "Auction or vendor, by price",
-            "Detailed filters" },
+    { key = "full", name = "Full", short = "Runs your bags and bank", plus = "Everything in Light, plus",
+        does = { "One-click sorting", "Packing lists for every adventure", "Detailed filters", "Sell and send runs",
+            "Auction or vendor, by price", "To-do list" },
         icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
 }
 
--- a level by its key, and its place: 1 does the least
 function ns.LevelInfo(key)
-    for i, level in ipairs(ns.LEVELS) do
-        if level.key == key then return level, i end
+    for _, level in ipairs(ns.LEVELS) do
+        if level.key == key then return level end
     end
 end
 
@@ -68,20 +63,10 @@ function ns.OtherBagAddon()
     if #list > 0 then return table.concat(list, ", ") end
 end
 
--- (owner, 2026-12-21: three levels) next to another bag addon always Light. ns.Mode() stays two-valued: Standard runs the
--- bags like Full does
-function ns.Level()
-    if ns.OtherBagAddon() or ns.db.level == "sidekick" then return "sidekick" end
-    if ns.db.level == "enchanted" then return "enchanted" end
-    return "full"
-end
-
+-- next to another bag addon always Light
 function ns.Mode()
-    return ns.Level() == "sidekick" and "sidekick" or "full"
-end
-
-function ns.Enchanted()
-    return ns.Level() == "enchanted"
+    if ns.OtherBagAddon() or ns.db.level == "sidekick" then return "sidekick" end
+    return "full"
 end
 
 -- does Bag Buddy run the bags (its buttons, sorting, marks, advice)?
@@ -100,32 +85,21 @@ function ns.AuctionOn()
     return ns.Full() and ns.db ~= nil and ns.db.auctionOn ~= false
 end
 
--- takes a reload: the buttons are put on the game's windows when they load. Standard or Full next to another bag addon
--- turns that one off
+-- takes a reload: the buttons are put on the game's windows when they load. Full next to another bag addon turns that one off
 function ns.SetLevel(level)
     ns.db.level, ns.db.nextLevel = level, nil
     local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
-    if level ~= "sidekick" and disable then
+    if level == "full" and disable then
         local player = UnitGUID and UnitGUID("player") or UnitName("player")
         for _, name in ipairs(Others()) do disable(name, player) end
     end
     ReloadUI()
 end
 
--- picked in the settings: between Standard and Full at once (both run the bags); to or from Light it waits for a reload
--- (the button there, or any later one)
+-- picked in the settings: it waits for a reload (the button there, or any later one)
 function ns.PickLevel(level)
-    local now = ns.Level()
-    if level == now then
+    if level == ns.Mode() then
         ns.db.level, ns.db.nextLevel = level, nil
-    elseif level ~= "sidekick" and now ~= "sidekick" then
-        ns.db.nextLevel = nil
-        ns.db.level = level
-        if ns.SwitchLists then ns.SwitchLists(level) end
-        if ns.ReseedLists then ns.ReseedLists() end
-        ns.Fire("rulesChanged")
-        ns.Fire("settings")
-        ns.Fire("placesChanged")
     else
         ns.db.nextLevel = level
     end
@@ -135,13 +109,11 @@ end
 ns.On("loaded", function()
     if ns.LevelInfo(ns.db.nextLevel) then ns.db.level = ns.db.nextLevel end
     ns.db.nextLevel = nil
-    -- (Light has no lists of its own: what it came from, or goes to, may be the other level's)
-    if ns.Full() and ns.SwitchLists then ns.SwitchLists(ns.Level()) end
 end)
 
 -- picked in the welcome window: false when it needs no reload
 function ns.ChooseLevel(level)
-    if level == ns.Level() or (level ~= "sidekick" and ns.Full()) then
+    if level == ns.Mode() then
         ns.PickLevel(level)
         return false
     end
