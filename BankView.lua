@@ -4,8 +4,9 @@ opens a copy of the game's bank window
 (Blizzard_UIPanels_Game/Camelot/BankFrame.xml and the BankPanel it uses) with what the bank held when
 you last saw it (or holds now, when it is open). Every item sits in its own slot as in the bank: eight
 to a row, 88 to a page, the pages as side tabs (another character's bags, then the bank, then the
-warband bank), the bags along the bottom, Bag Buddy's marks on your own items. Look only: no search,
-no sort button, nothing can be moved.
+warband bank), the bags along the bottom, Bag Buddy's marks on your own items. Nothing moves from
+here: no search, no sort button. (owner, 2026-12-22) A click or a drag brings an item to the mouse as at
+the bank, for your lists only (PocketTab.lua, ns.HoldItem); anywhere else it is refused.
 Your own bank (owner, 0.1.370: "it should look the same as at the bank"): Bank Buddy's middle and
 right beside it (BankBuddy.lua, ns.HostBankBuddy), your bags usable there, and "View only" where the
 bank's search box sits.
@@ -199,10 +200,41 @@ end
 
 local function ChangeView()
     viewEpoch = viewEpoch + 1
+    if ns.LetGo then ns.LetGo() end   -- (the item at the mouse was of the view before)
     InvalidateReview()
 end
 
 local function HideTooltip() GameTooltip:Hide() end
+
+-- the slot whose item is at the mouse is grey, as one the game holds
+local function ShowHeld()
+    local item = ns.HeldItem and ns.HeldItem()
+    for _, b in ipairs(window.slots) do
+        local on = item ~= nil and item.home == window and b.itemID ~= nil and item.bag == b.bag and item.slot == b.slot
+        b.icon:SetDesaturated(on)
+        b.icon:SetAlpha(on and 0.5 or 1)
+    end
+end
+
+-- why an item of this view goes nowhere but on a list: another character's is not yours to move at all
+local function Refusal()
+    if view.key and view.which ~= "warband" then return "That item is another character's: here it can only go on a list." end
+end
+
+-- a click or a drag on a slot. The game's own item at the mouse is refused: this bank is a memory
+local function Lift(b)
+    if CursorHasItem() then ns.NeedsBank(Refusal()) return end
+    local item = ns.HeldItem()
+    if item then
+        -- (put back where it lay: nothing to say; on another slot: that is a move)
+        if item.bag == b.bag and item.slot == b.slot then ns.LetGo() else ns.RefuseHeld() end
+        return
+    end
+    if not b.itemID then return end
+    ns.HoldItem({ itemID = b.itemID, link = b.link, icon = b.icon:GetTexture(), home = window,
+        bag = b.bag, slot = b.slot, refuse = Refusal(), done = ShowHeld })
+    ShowHeld()
+end
 
 -- one slot of the bank: the bank's empty slot, or the item with the bank's slot frame around it
 local function Slot(i)
@@ -235,13 +267,25 @@ local function Slot(i)
         if not self.itemID then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
-        if ns.Full() then GameTooltip:AddLine("Right-click to put on a list.", 0.1, 1, 0.1, true) end
+        if ns.Full() then GameTooltip:AddLine("Drag it onto a list, or right-click to pick one.", 0.1, 1, 0.1, true) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", HideTooltip)
-    b:RegisterForClicks("RightButtonUp")
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    if ns.Full() then
+        b.answersHeld = true
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnDragStart", function(self) if not ns.HeldItem() then Lift(self) end end)
+        b:SetScript("OnDragStop", function() ns.DropHeld() end)
+        b:SetScript("OnReceiveDrag", Lift)
+    end
     b:SetScript("OnClick", function(self, button)
-        if button == "RightButton" and self.itemID and ns.Full() then
+        if button == "LeftButton" then
+            -- (a link into the chat, as from any item slot)
+            if self.link and IsModifiedClick and IsModifiedClick() and HandleModifiedItemClick
+                and HandleModifiedItemClick(self.link) then return end
+            if ns.Full() then Lift(self) end
+        elseif button == "RightButton" and self.itemID and ns.Full() then
             local epoch, itemID, link, key = viewEpoch, self.itemID, self.link, view.key
             ns.PocketMenu(self, itemID, key, function()
                 return window:IsShown() and not ns.BankOpen() and viewEpoch == epoch and view.key == key
@@ -476,7 +520,7 @@ function Fill()
             table.insert(snapshot, string.format("%q", tostring(value)))
         end
         local b = Slot(i)
-        b.bag = s.bag
+        b.bag, b.slot = s.bag, s.slot
         b.itemID, b.link = e and e.itemID, e and e.link
         b.gearCandidate = nil
         ns.UI.SetItem(b, e and e.icon, e and e.quality, e and e.count)
@@ -510,6 +554,7 @@ function Fill()
     LightSlots()
     snapshot = table.concat(snapshot, "\001")
     if window.snapshot and window.snapshot ~= snapshot then ChangeView() end
+    ShowHeld()
     window.snapshot = snapshot
     matchesSnapshot = table.concat(matchesSnapshot, "\001")
     if window.matchesSnapshot and window.matchesSnapshot ~= matchesSnapshot then InvalidateReview() end
@@ -875,7 +920,7 @@ local function Create()
     lock:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Your bank as you last saw it")
-        GameTooltip:AddLine("Items in the bank move only at a banker. Your bags in the middle and your lists work as usual.", 1, 1, 1, true)
+        GameTooltip:AddLine("Items in the bank move only at a banker. Your bags in the middle and your lists work as usual, and you can drag what is in the bank onto a list.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     lock:SetScript("OnLeave", HideTooltip)

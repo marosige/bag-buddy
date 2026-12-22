@@ -167,7 +167,9 @@ has its own line in the game's Key Bindings (AddOns > Bag Buddy).
 
 Open Bank Buddy from anywhere with the separate, eyed bank Buddy icon beside the backpack. At a bank
 it is the live hub; leaving closes that live view. Away from the bank it shows remembered items and
-editable lists: no moves. For your own bank it looks as at the bank (owner, 0.1.370): your bags in
+editable lists: no moves. A click or a drag brings a remembered item to the mouse as at the bank, but
+only a list takes it (owner, 2026-12-22): on your bags, a bag slot, another slot of the bank or the
+ground it is let go with "You must be at a bank to move that item." in the game's red line. For your own bank it looks as at the bank (owner, 0.1.370): your bags in
 the middle (usable; the bag window closes while they are here), the lists and the pack options on
 the right (Selling and Sending need the bank; away from it a loadout's click sorts your bags), and
 "View only: visit a banker to move items" with a lock where the bank's search box sits. The pack
@@ -249,8 +251,17 @@ Drop a new bag on one of Bag Buddy's carried-bag slots to replace a non-empty ba
 space for every stack in the other bags, using the open character bank if needed. If all do not fit,
 nothing moves. It then verifies each exact item and the equipped bags, swaps the bag, brings back
 what it can from the bank and sorts the bags. It reports items left in the bank. Taking a non-empty
-bag off also requires a verified drag onto an empty bag slot; if the game clears the cursor before
-the addon's drop hook, Bag Buddy cannot safely take over that drop. The client behavior needs testing.
+bag off (drag or click it off its slot, drop it on an empty item slot) works the same way. The game refuses
+such a drop and takes the bag back before the addon sees it, so Bag Buddy goes by the game's own red
+line: the same bag, back in its place, and the empty slot under the mouse (owner, 2026-12-22; it had been
+lost in 0.1.360). A slot of the very bag that comes off counts too: the bag goes into another bag then.
+
+On the bag slots in Bag Buddy's windows a click lifts the bag, as it does any item of your bags (owner,
+2026-12-22); on the bag bar only a drag does.
+
+An empty item slot shows the bag it lies in, its icon as a grey shade, as the game's combined bag does
+(owner, 2026-12-22): also the reagent bag's and the keys' slots, Bank Buddy's "Your bags", the bank's slots
+(the bank's own with the bank's picture) and the saved view's. The warband bank keeps the game's look.
 
 Pack, sort, bag swapping, vendor sales, deletion, loot swapping and mail or trade filling cannot
 overlap. These operations stop on uncertain identities or outcomes; they never clear a cursor the

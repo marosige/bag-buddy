@@ -95,6 +95,19 @@ sort (`C_Container.SortBags` / `SortBank`); else what a lit Carry list names fir
 `Less`, `AsTheGame` in Sort.lua: consumables by vendor price, misc low subclass first, fishing pole after weapons), grey and "Move to bank"
 items at the back. Not verified in game: all of it.
 
+**Slots, bags and the saved bank (owner, 2026-12-22, on `main`; supersedes "nothing to click" of the saved view and the notes on
+taking a bag off below):** `UI.BagItemButton` / `UI.FillBagItemButton` (UI.lua) make and fill every item slot of ours (Bank Buddy's
+"Your bags", reagent bag, keys); while empty they show their bag's icon as the game's combined bag does (the template's own
+`EmptyBagIcon` / `SyncAppearanceWithHasItem`, asked for by our `ShouldUseBagIconForEmptySlot`); `UI.EmptyBagLook` draws the same on
+the bank's buttons (Marks.lua) and the saved view's slots, the picture from `ns.SlotPicture` / `ns.BankSlotPicture` (Rules.lua; nil for
+the warband bank: the game's look). `UI.BagSlot`: a click lifts the bag as a drag does, not on the bag bar. Taking off a full bag
+(BagSwap.lua): the game refuses it and takes it back from the cursor before our hooks, so `ns.BagLifted(inv)` remembers the bag lifted
+last and the game's `UI_ERROR_MESSAGE` (`ERR_BAG_IN_BAG`) with the empty slot under the mouse starts `ns.TakeOffBagOnDrop(bag, slot,
+back)`; never remove that again; a bag slot with no bag has a nil family (it made every swap fail). An item of the saved bank at the
+mouse is ours, not the game's cursor (PocketTab.lua: `ns.HoldItem`, `ns.HeldItem`, `ns.LetGo`, `ns.RefuseHeld`, `ns.DropHeld`): only the
+lists take it (`TakeCursor`), all else lets it go with the game's red line; a frame that answers for itself has `answersHeld`.
+Not verified in game: all of it.
+
 **Quest series (owner, 2026-12-21, branch `feat/quest-series-category`):** `ns.QUEST_SERIES` (Rules.lua) = one entry per series with many
 items (Green Hills of Stranglethorn, Shredder Operating Manual: pages, chapters, the book; ids from Wowhead dataEnv=16): each is a
 category (`ns.GROUPS`, above "Quest items", `sort = "quest"`, `ns.SERIES_OF[itemID]`) in the quest family (`Filters.lua` cats and

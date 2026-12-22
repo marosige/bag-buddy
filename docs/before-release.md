@@ -151,9 +151,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   room: nothing must move. With the character bank open and room only there, close it while moving:
   the run must stop and report what may remain in the bank. Hold a different item on the cursor,
   enter combat or change an item mid-run: the next move must not run or clear the cursor.
-  Try dragging a non-empty equipped bag onto an empty bag slot. If the game clears the cursor before
-  Bag Buddy's drop hook, the addon cannot verify or perform the removal; report that behavior rather
-  than retrying through an unrelated error. Check same-type bags with different item instances,
+  Take a non-empty equipped bag off onto an empty item slot (6d): only the bag lifted last, back in its
+  own slot, may move, and only on the game's own refusal of it. Check same-type bags with different item instances,
   special and reagent slots, and a replacement stored inside the old bag. With the other bags full,
   repeat with two empty character-bank slots: the replacement is equipped and both the old bag and
   the displaced item return when they fit. Try a replacement taken directly from the bank, and
@@ -198,7 +197,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   the two lists, never the sum), the rest in the bank; a category that is on a Bank, Keep, Send or
   Sell list is decided by that list.
 - Away from a bank, click the eyed bank icon beside the backpack. The saved bank opens with the
-  right-hand lists, no Pack Bags button and no way to pick up a saved item. Edit a list, close and
+  right-hand lists and no Pack Bags button. Edit a list, close and
   reopen the view and check that the edit persists. Right-click a remembered item to put it on a
   list without picking it up. Select another character if available; check their class icon,
   coloured name and level, and the absence of an arrow when there are no alts. Add and delete an
@@ -524,6 +523,21 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 
 - Vendor and auction windows: the card keeps its height with any item, the list under it does not jump; the item tooltip on a row;
   the total by the button; vendor: Sell it / Skip it step through and tick the list.
+
+## 6d. Slots, bags and the saved bank (2026-12-22, on `main`)
+- Empty slots: open the bags and compare a slot of the backpack with one of the reagent bag and the key bag, then Bank Buddy's
+  "Your bags", the bank's own slots at a banker and the saved bank: each shows its bag's icon as a grey shade, none a plain
+  square. Put an item in and take it out again: the shade goes and comes back. The warband bank looks as the game made it.
+- In the bag window and in Bank Buddy click a bag in the row of bag slots: it is at the mouse; click its slot again: it is back.
+  Click another bag slot with it: the two bags change places. On the bag bar a click lifts nothing, a drag does.
+- Take off a bag with a few items in it (enough free slots elsewhere): click or drag it off its slot, drop it on an empty slot of
+  your bags. The items go into the other bags, the bag into that slot (dropped on a slot of its own: into another bag), the bags
+  are sorted, the game's red line does not stay. Then replace a full bag: drop a new one on its slot. With too few free slots
+  nothing moves and a chat line says how many stacks do not fit.
+- Away from a banker open Bank Buddy and click an item of the bank: it is at the mouse, its slot grey. Click a list's empty slot:
+  the menu asks as what, as with an item of your bags. Do it again with a drag. Then drop one on your bags, on a bag slot, on
+  another slot of the bank and on the ground: a red "You must be at a bank to move that item." and nothing moves. A right click
+  or the same slot lets it go without a word; closing the window too. The same in another character's bank, with their lists.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,

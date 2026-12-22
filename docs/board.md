@@ -26,6 +26,13 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
+**Slots, bags and the saved bank** (owner, 2026-12-22; on `main`, pushed at once as the owner asked for these). Built, nothing tried
+in the game; the tests are in `docs/before-release.md` 6d:
+- Every empty slot has the game's look: the icon of the bag it lies in as a shade (your bags, reagent bag, keys, bank, saved bank).
+- A click on a bag slot in the windows lifts the bag, as a drag does; the bag bar still wants a drag.
+- A full bag can be taken off or replaced again (broken since 0.1.360: the game takes the bag back before Bag Buddy saw the drop).
+- An item of the saved bank comes to the mouse away from a banker, for the lists only; anywhere else a red line says a bank is needed.
+
 **Where the selling topic stands (owner went away, 2026-12-21; branch `fix/old-logic-and-speed`):** built and committed, nothing
 tried in the game: the auction companion's sale section, the Auction switch, the Sell page tabs (Sell list / Vendor / Auction),
 the vendor window with the card, "Review one by one", row tooltips and the total beside the button; the quiet widget (empty bar

@@ -297,7 +297,13 @@ local function RefreshButton(button)
     -- (after the game's own handler, which refuses it and leaves it on the cursor)
     if not button.bagBuddyDropHooked and button.HookScript and not button.GetBankTabID then
         button.bagBuddyDropHooked = true
-        local function Dropped(self)
+        local function Dropped(self, mouse)
+            if mouse == "RightButton" then return end
+            -- (an item of the saved bank was at the mouse: the click picked up what lies here, back with it)
+            if ns.RefuseHeld and ns.RefuseHeld() then
+                if CursorHasItem() then ClearCursor() end
+                return
+            end
             if not CursorHasItem() or not ns.TakeOffBagOnDrop then return end
             local b, s = BagSlot(self)
             if b then ns.TakeOffBagOnDrop(b, s) end

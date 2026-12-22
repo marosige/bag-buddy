@@ -9310,6 +9310,71 @@ def main():
         dropped = nil
         header.scripts.OnReceiveDrag()
         assert(dropped and dropped.id == 2589, "the whole card takes a drop")
+        -- (owner, 2026-12-22) an item of the saved bank at the mouse: a list takes it as the game's own, nothing else does
+        do
+            local oldErrors, oldFoci, oldAfter, cursorInfo = UIErrorsFrame, GetMouseFoci, C_Timer.After, GetCursorInfo
+            local red, over, freed = {}, nil, 0
+            UIErrorsFrame = { AddMessage = function(_, text) table.insert(red, text) end }
+            GetMouseFoci = function() return { over } end
+            C_Timer.After = function(_, fn) fn() end
+            GetCursorInfo = function() end
+            cleared, dropped = nil, nil
+            local home = { }
+            local function Hold(refuse)
+                ns.HoldItem({ itemID = 4306, link = "item:4306:bank", icon = 1, home = home, refuse = refuse,
+                    done = function() freed = freed + 1 end })
+                assert(ns.HeldItem())
+            end
+            local function Down(button)
+                local watch = up(ns.LetGo, "watch")
+                watch.scripts.OnEvent(watch, "GLOBAL_MOUSE_DOWN", button)
+            end
+            Hold()
+            header.scripts.OnClick()
+            assert(dropped.id == 4306 and dropped.link == "item:4306:bank" and not ns.HeldItem() and freed == 1
+                and not cleared and #red == 0, "a click on the list takes it; the game's cursor is not touched")
+            Hold()
+            header.mirror = true
+            header.scripts.OnClick()
+            assert(ns.HeldItem(), "a mirrored list takes nothing")
+            header.mirror = false
+            -- the clicks: a list, your bag slots and the bank's window answer themselves; the world, another window do not
+            over = header
+            Down("LeftButton")
+            assert(ns.HeldItem() and #red == 0)
+            over = { GetParent = function() return home end }
+            Down("LeftButton")
+            assert(ns.HeldItem() and #red == 0, "a click beside the slots in its window keeps it")
+            over = { GetBagID = function() return 0 end }
+            Down("LeftButton")
+            assert(ns.HeldItem(), "an item slot of your bags: its own click refuses it (Marks.lua)")
+            over = { GetParent = function() end }
+            Down("LeftButton")
+            assert(not ns.HeldItem() and red[1] == "You must be at a bank to move that item.", "thrown at the world: refused")
+            Hold()
+            Down("RightButton")
+            assert(not ns.HeldItem() and #red == 1, "a right click lets it go without a word")
+            -- the drops: the game sends none for an item of ours
+            dropped = nil
+            Hold()
+            over = setmetatable({ answersHeld = true, GetScript = function() return header.scripts.OnReceiveDrag end },
+                { __index = function() return function() end end })
+            ns.DropHeld()
+            assert(dropped and dropped.id == 4306 and not ns.HeldItem(), "dropped on a list")
+            Hold()
+            over = home
+            ns.DropHeld()
+            assert(ns.HeldItem() and #red == 1, "dropped beside the slots: still at the mouse")
+            over = { GetBagID = function() return 0 end }
+            ns.DropHeld()
+            assert(not ns.HeldItem() and #red == 2, "dropped on your bags: refused")
+            Hold("Not yours.")
+            over = nil
+            ns.DropHeld()
+            assert(red[3] == "Not yours." and ns.RefuseHeld() == false, "dropped on the ground, another character's item")
+            UIErrorsFrame, GetMouseFoci, C_Timer.After, GetCursorInfo = oldErrors, oldFoci, oldAfter, cursorInfo
+            dropped = nil
+        end
         -- one list's slot dragged onto another list's card: it moves there as it is, nothing asked
         local card = up(ns.PocketPanel, "Header")(widget())
         card.panel, card.pocket, card.mirror = panel, other, false
@@ -9941,6 +10006,48 @@ def main():
             "saved-item actions target the selected character and preserve the item link")
         view.key = nil
         assert(not valid(), "an old saved-item menu cannot act after switching character")
+        -- (owner, 2026-12-22) a left click brings it to the mouse, for the lists: the same slot again puts it back, another
+        -- slot of the bank or the game's own item at the mouse is a move, and that needs a banker
+        do
+            local ns = BB_NS
+            local oldHold, oldHeld, oldGo, oldRefuse, oldNeeds, oldHas =
+                ns.HoldItem, ns.HeldItem, ns.LetGo, ns.RefuseHeld, ns.NeedsBank, CursorHasItem
+            local held, refused, has = nil, 0, false
+            ns.HoldItem = function(item) held = item end
+            ns.HeldItem = function() return held end
+            ns.LetGo = function() local h = held held = nil if h then h.done() end end
+            ns.RefuseHeld = function() refused = refused + 1 ns.LetGo() return true end
+            ns.NeedsBank = function() refused = refused + 1 end
+            CursorHasItem = function() return has end
+            local function Grey(b)
+                b.icon = setmetatable({ GetTexture = function() return 55 end, SetDesaturated = function(_, v) b.grey = v end },
+                    { __index = function() return function() end end })
+            end
+            local second = slot(2)
+            Grey(button) Grey(second)
+            button.bag, button.slot, second.bag, second.slot, second.itemID = 7, 1, 7, 2, 99
+            button.scripts.OnClick(button, "LeftButton")
+            assert(held and held.itemID == 1234 and held.link == "item:1234" and held.icon == 55 and held.home == main
+                and held.refuse == nil, "a click lifts the exact item")
+            assert(button.grey == true and second.grey == false, "its slot is grey, as a held one is")
+            button.scripts.OnClick(button, "LeftButton")
+            assert(not held and refused == 0 and button.grey == false, "back in its own slot: nothing to say")
+            button.scripts.OnDragStart(button)
+            assert(held)
+            second.scripts.OnClick(second, "LeftButton")
+            assert(not held and refused == 1, "on another slot of the bank: needs a banker")
+            has = true
+            button.scripts.OnClick(button, "LeftButton")
+            button.scripts.OnReceiveDrag(button)
+            assert(not held and refused == 3, "an item of your bags does not go into a remembered bank")
+            has = false
+            view.key, view.which = "Alt-Realm", "bags"
+            button.scripts.OnClick(button, "LeftButton")
+            assert(held and held.refuse:find("another character", 1, true))
+            view.key, view.which = nil, "char"
+            ns.HoldItem, ns.HeldItem, ns.LetGo, ns.RefuseHeld, ns.NeedsBank, CursorHasItem =
+                oldHold, oldHeld, oldGo, oldRefuse, oldNeeds, oldHas
+        end
         view.key = oldKey
         debug.setupvalue(slot, windowIndex, oldWindow)
         BB_NS.UI.ItemIcon, BB_NS.SetAtlas =
