@@ -164,7 +164,7 @@ local BOX_H, RIBBON_H = 236, 246
 local STEPS = {
     { key = "sidekick", label = "Make Room", plus = "Includes", about = "Clean Up window\nLoot swap\nYour bags stay the game's", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
     { key = "enchanted", label = "Enchanted Bag", plus = "Everything in Make Room, plus", about = "Bag Buddy runs your bags\nLocked places\nMove to bank\nGrey items sold", icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
-    { key = "full", label = "Bag Buddy", plus = "Everything in Enchanted Bag, plus", about = "Packing lists for every loadout\nSell and send runs\nAuction prices\nDetailed filters", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
+    { key = "full", label = "Bag Buddy", plus = "Everything in Enchanted Bag, plus", about = "Packing lists for every adventure\nSell and send runs\nAuction prices\nDetailed filters", icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
 }
 
 local function ModeText(mode)
