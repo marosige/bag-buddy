@@ -49,38 +49,45 @@ def chest(extra=""):
  <linearGradient id="lidIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1119"/><stop offset="1" stop-color="#22344a"/></linearGradient>
  <radialGradient id="glow2" cx=".5" cy="1" r=".8"><stop offset="0" stop-color="#ffd870" stop-opacity=".45"/><stop offset="1" stop-color="#ffd870" stop-opacity="0"/></radialGradient>
  <linearGradient id="lidTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46607a"/><stop offset=".4" stop-color="#b8cbdd"/><stop offset="1" stop-color="#5b738d"/></linearGradient>
+ <linearGradient id="woodF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a98354"/><stop offset=".5" stop-color="#7d6039"/><stop offset="1" stop-color="#4d3a22"/></linearGradient>
+ <linearGradient id="woodR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5d4528"/><stop offset="1" stop-color="#3b2c1a"/></linearGradient>
+ <linearGradient id="woodTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5232"/><stop offset=".4" stop-color="#b8935d"/><stop offset="1" stop-color="#7a5e3a"/></linearGradient>
+ <linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3ccd4"/><stop offset=".5" stop-color="#7d8995"/><stop offset="1" stop-color="#434d57"/></linearGradient>
+ <linearGradient id="bandR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#55606b"/><stop offset="1" stop-color="#2f3841"/></linearGradient>
+ <filter id="blur" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="14"/></filter>
  <clipPath id="opening"><polygon points="50,350 350,350 425,222 125,222"/></clipPath>
  <clipPath id="gap"><polygon points="66,282 318,282 318,216 66,216"/></clipPath>
 </defs>
-<g transform="translate(256,262) scale(1.14) translate(-238,-300)">
+<g transform="translate(512,0) scale(-1,1)"><g transform="translate(256,262) scale(1.14) translate(-238,-300)">
 <g stroke-linejoin="round" stroke-linecap="round" stroke="{EDGE}" stroke-width="6">
  <!-- the body, wide and low, seen from above: right side, front, and the opening -->
- <polygon points="350,350 425,222 425,294 350,422" fill="url(#steelR)"/>
- <polygon points="50,350 350,350 350,422 50,414" fill="url(#steelF)"/>
+ <polygon points="350,350 425,222 425,294 350,422" fill="url(#woodR)"/>
+ <polygon points="50,350 350,350 350,422 50,414" fill="url(#woodF)"/>
  <polygon points="50,350 350,350 425,222 125,222" fill="url(#inside)"/>
  <g stroke="none" clip-path="url(#opening)"><rect x="40" y="215" width="400" height="140" fill="url(#glow)"/></g>
  <g stroke="#1c2a3a" stroke-opacity=".55" stroke-width="3"><line x1="50" y1="386" x2="350" y2="390"/><line x1="350" y1="390" x2="425" y2="258"/></g>
- <polygon points="78,352 128,352 128,418 78,413" fill="url(#gold)"/>
- <polygon points="272,352 322,352 322,421 272,419" fill="url(#gold)"/>
- <polygon points="350,350 372,312 372,396 350,422" fill="url(#goldR)"/>
- <g fill="#5a3a06" stroke="none"><circle cx="103" cy="368" r="6"/><circle cx="103" cy="398" r="6"/><circle cx="297" cy="368" r="6"/><circle cx="297" cy="400" r="6"/></g>
+ <polygon points="78,352 128,352 128,418 78,413" fill="url(#band)"/>
+ <polygon points="272,352 322,352 322,421 272,419" fill="url(#band)"/>
+ <polygon points="350,350 372,312 372,396 350,422" fill="url(#bandR)"/>
+ <g fill="#2b333b" stroke="none"><circle cx="103" cy="368" r="5"/><circle cx="103" cy="398" r="5"/><circle cx="297" cy="368" r="5"/><circle cx="297" cy="400" r="5"/></g>
  <rect x="176" y="360" width="48" height="46" rx="8" fill="url(#gold)"/>
  <g stroke="none" fill="#2a1b05"><circle cx="200" cy="378" r="7"/><polygon points="196,382 204,382 207,396 193,396"/></g>
 </g>
+<g clip-path="url(#opening)"><ellipse cx="215" cy="300" rx="190" ry="60" fill="#ffc83a" opacity=".4" filter="url(#blur)"/></g>
 <!-- the gold in the opening, behind the front rim -->
 <g clip-path="url(#opening)">{coins}</g>
 <g stroke-linejoin="round" stroke-linecap="round" stroke="{EDGE}" stroke-width="6">
- <polygon points="50,350 350,350 350,362 50,362" fill="url(#gold)"/>
- <polygon points="350,350 425,222 425,234 350,362" fill="url(#goldR)"/>
+ <polygon points="50,350 350,350 350,362 50,362" fill="url(#band)"/>
+ <polygon points="350,350 425,222 425,234 350,362" fill="url(#bandR)"/>
  <!-- the lid: a half round, closing from the back. Its right end is a half disc, its top is round (light along the crest) -->
- <path d="M425,222 C455,226 452,266 393,278 L393,306 L425,252 Z" fill="url(#steelR)"/>
- <path d="M125,222 C200,190 350,190 425,222 L393,276 L93,276 Z" fill="url(#lidTop)"/>
- <path d="M93,276 L393,276 L393,306 L93,306 Z" fill="url(#steelF)"/>
- <!-- gold straps round the lid -->
- <path d="M152,214 C165,208 180,206 196,206 L156,276 L110,276 Z" fill="url(#gold)"/>
- <polygon points="110,276 156,276 156,306 110,306" fill="url(#gold)"/>
- <path d="M330,206 C346,206 362,208 376,214 L342,276 L296,276 Z" fill="url(#gold)"/>
- <polygon points="296,276 342,276 342,306 296,306" fill="url(#gold)"/>
+ <path d="M425,222 C455,226 452,266 393,278 L393,306 L425,252 Z" fill="url(#woodR)"/>
+ <path d="M125,222 C200,190 350,190 425,222 L393,276 L93,276 Z" fill="url(#woodTop)"/>
+ <path d="M93,276 L393,276 L393,306 L93,306 Z" fill="url(#woodF)"/>
+<g fill="#2b333b" stroke="none"><circle cx="150" cy="262" r="5"/><circle cx="127" cy="295" r="5"/><circle cx="320" cy="262" r="5"/><circle cx="318" cy="295" r="5"/></g>
+ <path d="M152,214 C165,208 180,206 196,206 L156,276 L110,276 Z" fill="url(#band)"/>
+ <polygon points="110,276 156,276 156,306 110,306" fill="url(#band)"/>
+ <path d="M330,206 C346,206 362,208 376,214 L342,276 L296,276 Z" fill="url(#band)"/>
+ <polygon points="296,276 342,276 342,306 296,306" fill="url(#band)"/>
 </g>
 <!-- the buddy, on the lid, seen from outside -->
 <g stroke-linejoin="round">
@@ -92,6 +99,7 @@ def chest(extra=""):
   <path d="M168 222 Q195 208 222 220" stroke="{EDGE}" stroke-width="9"/><path d="M170 221 Q195 211 220 220" stroke="#c98a45" stroke-width="4"/>
   <path d="M234 220 Q261 208 288 222" stroke="{EDGE}" stroke-width="9"/><path d="M236 220 Q261 211 286 221" stroke="#c98a45" stroke-width="4"/>
  </g>
+</g>
 </g>
 </g>
 {extra}
