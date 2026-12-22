@@ -528,7 +528,12 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
-waiting now.
+waiting now except:
+- **Darker icons** (branch `feat/icon-look`, 2026-12-22): `tools/make-textures.py` grades all four textures (`icon`, `portrait`,
+  `bagbuddy-bar`, `bankbuddy-bar`) the way the game's icons look: deeper middle tones, a little less colour, light from the top,
+  shaded corners; the highlights and the eyes stay. Test: restart the game (a changed texture needs it) and look at the bag window's
+  and Bank Buddy's icon, the bag bar's two slots, the Settings page and the icon picker next to the game's own icons. Status: built,
+  not tried in game.
 
 ## 8. The last review, just before the release (owner, 2026-12-19)
 Not before: many functions can still change until then.

@@ -69,6 +69,26 @@ def with_rim(img):
     return Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8))
 
 
+def game_grade(img):
+    """(owner, 2026-12-22: "darker, like the game's, keep the eyes") the game's icons are painted dark: deep shadows, muted
+    colour, a little light from the top and a dark edge. A gamma keeps the highlights (the eyes) and sinks the middle tones,
+    the colour is eased back, the top gets a little light and the corners a little shade."""
+    rgba = np.asarray(img.convert("RGBA")).astype(np.float32) / 255.0
+    rgb, alpha = rgba[..., :3], rgba[..., 3:]
+    luma = (rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32)).sum(axis=2, keepdims=True)
+    rgb = luma + (rgb - luma) * 0.82                       # a little less colour
+    rgb = np.clip(rgb, 0, 1) ** 1.35                       # deeper middle tones, the highlights stay
+    h, w = rgb.shape[:2]
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    top = 1.06 - 0.16 * (ys / (h - 1))                     # light from above
+    dx, dy = (xs - (w - 1) / 2) / (w / 2), (ys - (h - 1) / 2) / (h / 2)
+    shade = 1.0 - 0.30 * np.clip(dx * dx + dy * dy - 0.35, 0, 1)   # dark corners
+    rgb = rgb * (top * shade)[..., None]
+    rgb = rgb * np.array([1.0, 0.98, 0.95], dtype=np.float32) # a warm shadow
+    out = np.concatenate([np.clip(rgb, 0, 1), alpha], axis=2)
+    return Image.fromarray((out * 255 + 0.5).astype(np.uint8))
+
+
 def write_tga(img, path):
     rgba = np.asarray(img.convert("RGBA")).astype(np.uint8)
     header = bytearray(18)
@@ -85,7 +105,7 @@ def write_tga(img, path):
 
 def texture(picture, rim):
     """the 512 picture at 128x128 (Pillow blends the colour with its alpha first, so no dark fringes)"""
-    small = Image.open(picture).convert("RGBA").resize((SIZE, SIZE), Image.LANCZOS)
+    small = game_grade(Image.open(picture).convert("RGBA").resize((SIZE, SIZE), Image.LANCZOS))
     return with_rim(small) if rim else small
 
 
