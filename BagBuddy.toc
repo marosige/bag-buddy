@@ -10,6 +10,7 @@
 
 BagBuddy.lua
 UI.lua
+SidePage.lua
 Companion.lua
 MaterialSkills.lua
 Rules.lua
@@ -28,7 +29,6 @@ Loot.lua
 Bank.lua
 BagSwap.lua
 BankBuddy.lua
-SellCard.lua
 Merchant.lua
 SellSettings.lua
 Cooperation.lua

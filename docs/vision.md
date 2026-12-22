@@ -46,8 +46,10 @@ with K at the mailbox went under ours): the companion goes past them; with no ro
 (its work stops, it was not closed) and comes back when that window closes.
 The companion closes and stops its work when the host closes (including Escape and leaving the NPC);
 reopening the host opens it again. Settings for that place
-belong in its companion, not duplicated in global settings. Use events and bounded work, not
+belong in its companion, behind the gear at its top right, not duplicated in global settings. Use events and bounded work, not
 continuous polling.
+Vendor, auction house, mailbox and trade are built on one page (owner, 2026-12-22, `docs/ui.md` "One page for all of them"): one
+line about the place, a list with ticks, a card about the item you look at, what the ticks come to and one main button.
 
 ## Where the settings are (owner, 0.1.406; the page made again 2026-12-22)
 Bag Buddy's settings are one page in the game's own options, Options > AddOns > Bag Buddy. It scrolls as a whole (owner: a part
@@ -320,10 +322,12 @@ while Bank Buddy is open.
 ## Auction house
 Bag Buddy's own scan only; no code for other auction addons. The widget says when a scan is due.
 A button in the auction companion starts the scan and shows waiting, progress and the server limit.
-The companion says what matters on the window itself (owner, 0.1.365): under the button the scan's
-state, then "Show auction estimates on items" with a grey line, then "Minimum extra auction profit"
-with its whole choice ("0.05% of your money"), what it means (net of the 5% cut, at least 1 silver,
-an auction must also pay 20% more than a vendor) and what it is with your money now.
+The companion says what matters on the window itself: beside the button how old the prices are or how far the scan is and whether
+you must stay (the rest is the button's tooltip). The gear has the prices in tooltips and the least an auction must bring over
+a vendor, each choice with what it is with your money now ("0.05% of your money: 5s"; net of the 5% cut, at least 1 silver, and an
+auction must also pay 20% more than a vendor).
+What is worth waiting for is listed apart and not ticked by itself; the player's tick decides. One click posts one auction (the
+game's rule); one the game refuses or never answers is in the list again.
 Scan fast, process afterwards (owner, 2026-12-20: "you have to stand there for it"): the auctions are read
 twice in a row, then the window and a chat line say you can leave, and the prices are worked out in the
 background. Closing either window before that stops it. Incomplete or changed results, an unidentified

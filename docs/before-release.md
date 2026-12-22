@@ -26,16 +26,16 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   close button and Escape, and by walking away; the companion must close. Reopen each host and check
   it returns. Also close the companion alone: no operation may continue. Repeat at small screen sizes,
   different UI scales and after moving or resizing the host; controls and long values must remain
-  accessible. A full vendor total is available by hovering the shortened total.
+  accessible.
 - (0.1.380, `/reload`) At the mailbox press K: the professions window opens right of the mail, the
-  "Send" window moves past it (smaller if it must), never over it; close the professions window: the
-  "Send" window is back beside the mail. On a narrow screen it may step aside while the professions
+  Mail window moves past it (smaller if it must), never over it; close the professions window: the
+  Mail window is back beside the mail. On a narrow screen it may step aside while the professions
   window is open, with no chat line, and return after. Do the same with "Ask for items" open, with a
   letter open (Review request), at a vendor and at the auction house. Close the mailbox while the
   professions window is open: nothing of ours stays or comes back.
 - With sale candidates in the bags, open the vendor and inspect the item names, counts, new/approved
-  status and value without pressing a sell button. Use Forget on an approved item and Forget approvals
-  on the whole list; reopening must preserve the removal for this character. Uncheck an item, change
+  status and value without pressing a sell button. In the gear's menu forget the approval of one item, then
+  all of them; reopening must preserve the removal for this character. Uncheck an item, change
   the bags, and verify it remains unchecked. Forget approvals must clear the visible selections and
   they must stay cleared after a refresh. With auto-sell off, no vendor sale happens on opening. If
   the list omits items, check the chat warning and GUID support.
@@ -58,8 +58,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
 - At a mailbox, inspect the recipients without pressing Fill letter. In a separate explicit test,
   fill but do not send a letter, change or close the host while filling, and check that filling
   stops. Locked attachments must not occupy a planned slot or redirect the letter. With many
-  recipients or long names, scroll to the end and open a recipient: the current letter and later
-  items remain identifiable and the Back and Fill letter buttons stay visible on a short screen.
+  recipients or long names, scroll to the end: "This letter" and "Next letter" are on every row
+  and the Fill letter button stays visible on a short screen.
   Open an inbox letter: neither the recipient panel nor request review should cover the mail frame or
   the open letter. Open request review, use Back, then close it with Escape in a separate attempt;
   no other companion should reopen after Escape, and the game's letter must remain untouched.
@@ -110,9 +110,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   prices must come ("auction house scanned: N auctions, M items.") while you walk away, and the game
   must stay smooth. Note how long the reading took (`/bab debug`, Auction scans: "read in", "worked
   out in"); if the game stutters while it reads, say so (`READ_MS` in Auction.lua). Reopen and
-  check the server-limit display and local settings: no text cut off ("0.05% of your money" whole),
-  the window as tall as its lines, the grey notes wrapped inside it, and "With your money now"
-  changing when you pick another share. In a separate scan, confirm that prices appear
+  check the server limit on the button and the gear's menu. In a separate scan, confirm that prices appear
   only after a complete response; close the window while it reads and verify previous
   prices remain. Check faction and neutral-market separation, the ruleset and the next day. Verify
   the client provides count, buyout and item ID even when other listing information is missing, and
@@ -139,8 +137,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   an offered stack, switch partners, close the window or hold a different cursor item: filling must
   stop, the cursor must remain untouched, and the old confirmed-offer price must disappear. If the
   client does not confirm a slot, it must time out without attempting the next item.
-- With more matching stacks than free trade slots, check Now and Later and verify the price covers
-  only Now. Include two differently priced items, and verify an unknown or inverted range makes the
+- With more matching stacks than free trade slots, check "This trade" and "Next trade" and verify the price covers
+  only this trade. Include two differently priced items, and verify an unknown or inverted range makes the
   total unavailable. Fill without accepting: while the game confirms the slots the price must not switch to
   the remaining stacks; once confirmed it must describe only items Bag Buddy added. Change a stack
   or a price before clicking Fill and verify the old display cannot authorize the replacement. Close the
@@ -502,11 +500,8 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   tree, Refresh works it out again, item rows show the item's tooltip. Nothing runs while it is shut.
 
 ## 6b. Selling (2026-12-21, `fix/old-logic-and-speed`)
-- At the auction house after a scan: the companion shows the next item with its tooltip written out (nothing on the mouse), the
-  usual and today's price, the vendor price, what it would be listed for and the deposit, and "Wait about N days" or "Sell now".
-  Post posts one auction per click and moves on; Skip passes it; Put on a list opens the lists menu. A new type says "Approve & post".
-  Check a stack, a gear piece (one auction, a buyout) and a commodity; the durations are the game's own words; nothing posts when
-  the item changed meanwhile.
+- The auction house's window: 6f. Check a stack, a gear piece (one auction, a buyout) and a commodity; the durations are the game's
+  own words; nothing posts when the item changed meanwhile.
 - Bank Buddy > Sell: the tabs Sell list / Vendor / Auction; the price rule, the time, the minimum profit, the approved items and
   the Auction switch work and persist. With Auction off: no companion window, no scan, no auction price in tooltips, every item for
   sale has the plain coin mark, and the vendor window still lists what a vendor buys.
@@ -520,9 +515,6 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 - A slot-asked supply (drink, food, bandages, potions) under 30 % of its slots: grey "running low"; under 20 %: yellow; the open
   list says how many wait in the bank. Check the numbers against a real stack of 20.
 - In a capital: bank, vendor, auction and mailbox lines come back.
-
-- Vendor and auction windows: the card keeps its height with any item, the list under it does not jump; the item tooltip on a row;
-  the total by the button; vendor: Sell it / Skip it step through and tick the list.
 
 ## 6d. Slots, bags and the saved bank (2026-12-22, on `main`)
 - Empty slots: open the bags and compare a slot of the backpack with one of the reagent bag and the key bag, then Bank Buddy's
@@ -555,6 +547,27 @@ open bank's verdicts match the remembered bank's after a `/reload`.
   Bank Buddy, come back: "Put back..." has Bank Buddy window to click, the other two grey.
 - The first-run window (`/run BagBuddyDB.level = nil BagBuddyDB.welcomed = nil ReloadUI()`): the same three cards, a click only
   picks, Start does it.
+
+## 6f. The companion windows, one design (2026-12-22, on `main`)
+Vendor, auction house, mailbox and trade are the same page: a line at the top, a gear, a list with ticks, a card about one item, one
+main button at the bottom right.
+- Each one: the first row that goes is lit and in the card. Click another row: the card shows it, nothing else changes. Take a tick
+  off: the row pales, the sum at the bottom follows. The tick at a section's name takes all of it. Skip: the tick goes, the next one is
+  shown. Right-click a row: the lists menu. The mouse on a row: the item's tooltip. Nothing jumps, no text runs into another, the
+  tooltip in the card ends above the prices, the scroll bar reaches the last row.
+- Vendor: "New: your click approves them" over "Approved before"; Approve & sell takes all that is ticked, **Sell this** only the
+  one in the card. With more than 12 things the dearest go last: they are the ones the vendor's buyback still has. The gear: auto-sell (not in
+  Light), forget one kind, forget all.
+- Auction house: with no scan "No prices yet: scan once."; Scan Prices: the seconds, then the percent, then "you can leave" (the tooltip on the
+  button has the whole text). What is worth waiting for is under its own name with no tick; tick it and Post works. Post three things in a
+  row: each leaves the list, the next is shown, one you skipped stays skipped. Provoke a refusal (too little money for the deposit):
+  the item is in the list again. The gear: price rule, time, least profit over a vendor (with the money it is), tooltip prices, approvals.
+- Mailbox: a section for each person; Fill letter fills the letter for the person whose item is in the card. Leave one out with its
+  tick: the next one takes its place in "This letter". Open an ordinary letter: the button says "Ask for items"; open a request letter: "Review request".
+  Ask for items takes the window over, Back brings the list back. The gear: Accepted requests.
+- Trade: the partner's items, "This trade" and "Next trade"; the price tick and slider under the list as before.
+- With nothing to list (auction house, mailbox, trade): a small window with one line, no empty card; it grows when something comes.
+- Bags full while looting: two columns, "Loot" and "Throw away for it"; Cancel at the left, Delete and loot at the right.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,

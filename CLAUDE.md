@@ -56,16 +56,28 @@ it uses (`ns.BagHeaderButtons`, `ns.BagSwapBusy`, `ns.SettingsPage`, `ns.DebugBy
 - The auction scan: see "Auction house prices".
 Not verified in game: all of it.
 
+**The companions are one page (owner, 2026-12-22, on `main`; supersedes every description below of the vendor, auction, mail, trade and
+loot windows' look):** `SidePage.lua`, `UI.SidePage(f, opts)` on a `UI.Companion` of `UI.SIDE_W` x `UI.SIDE_H` (380 x 660, `SIDE_SMALL` 150
+with nothing to list): head line, tool button, gear (`opts.menu`: the place's settings), `f:SetList(sections, empty)` with ticks
+(`item.ticked` nil = cannot go), the card (`opts.view(item)` -> sub, price rows, notes; a fixed height, the tooltip written out is cut to
+fit), Put on a list, Skip (unticks, shows the next), `f:SetMain(text, on)`, `f:Cover(view, clicks)` for another view in its place. A new
+companion is built from it; `docs/ui.md` "One page for all of them" says what is where. What it lists and does stays in the
+place's file: `Merchant.lua` ("Sell this" = `Sell` with one stack; sells the cheapest first, so the dearest can be bought back;
+`ns.VendorForget`, `ns.VendorForgetAll`), `AuctionSell.lua` (`ns.AuctionPage`; sections sell now / worth waiting for (not ticked by itself) /
+no price yet; `ns.AuctionTick`, the visit's `choice` / `sent` / `posting`; `Answered(false)` = the item is in the list again),
+`Auction.lua` (the scan, `ns.ScanHead`), `Mail.lua` (a section per person, `choice[guid] = false` leaves one out; the ask view is a Cover;
+`ns.RequestOpen()` turns the tool into Review request), `Trade.lua` (`foot`: the price). `Cooperation.lua`'s review and `Loot.lua` (two
+columns, 480 wide) are on `UI.Page`. Not verified in game: all of it.
+
 **Selling (owner, 2026-12-21, branch `fix/old-logic-and-speed`):** `AuctionSell.lua` (the price advice, pure: `ns.PriceAdvice(days, today,
 accept, vendor)` = usual, now, smart price, supply against the usual, whether to wait and for how many days; `ns.ListingPrice(advice, mode)`
 with modes smart / auto / plus5 / plus10 = `db.ahPriceMode`; the queue `ns.AuctionQueue()`, `ns.AuctionCanPost` (every check a sale
-needs), `ns.AuctionPost` = one `C_AuctionHouse.PostItem` / `PostCommodity` on the player's click, approved types in `db.ahApproved`; the sale
-section of the auction companion `ns.BuildAuctionSale`), `SellCard.lua` (`ns.SellCard`: an item's icon, name, its tooltip written out and
-price rows, a fixed height (`fixedH`: the tooltip is cut to fit, the prices keep the foot), used by the auction and the vendor window; the list rows there have the item tooltip again, owner 2026-12-21), `SellSettings.lua` (the Vendor and Auction pages of the Sell
-page's tabs in `PocketTab.lua`: `SellTabs`, `window.sellTab`). `db.auctionOn` (Settings > Auction house, `ns.AuctionOn()`): off = no
-companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and `SellTo` says "vendor" for everything (`ctx.auction == false`);
-`db.showAHPrice` hides only the tooltip lines. The vendor window (card, "Review one by one": Sell it ticks and shows the next, Skip it unticks, Put on a list; the total "N items: money" beside the sell button; every price both each and all of it) is not shown when nothing is to be sold, and one you close stays closed
-for the visit (`dismissed`). Nothing is posted or sold without a click. Not verified in game: all of it.
+needs), `ns.AuctionPost` = one `C_AuctionHouse.PostItem` / `PostCommodity` on the player's click, approved types in `db.ahApproved`),
+`SellSettings.lua` (the Vendor and Auction pages of the Sell page's tabs in `PocketTab.lua`: `SellTabs`, `window.sellTab`). `db.auctionOn`
+(Settings > Auction house, `ns.AuctionOn()`): off = no companion, scan or auction price (`ns.AHPrice` nil), no tooltip prices, and
+`SellTo` says "vendor" for everything (`ctx.auction == false`); `db.showAHPrice` hides only the tooltip lines. The vendor window is not
+shown when nothing is to be sold, and one you close stays closed for the visit (`dismissed`). Nothing is posted or sold without a click.
+Not verified in game: all of it.
 
 **The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar writes nothing (the mouse on it still opens the list: "All set")
 shown at all (no "All set"). Away from town it says only what concerns you now: bags nearly full (`LOW` free slots) -> the ways

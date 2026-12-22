@@ -219,6 +219,9 @@ local function CurrentRequest()
     return { sender = sender, text = text, records = records, id = id, character = ns.CharKey(), player = player }
 end
 
+-- the open letter is a request you could review
+function ns.RequestOpen() return CurrentRequest() ~= nil end
+
 local function Store()
     local key = PlayerGUID()
     if not key then return nil end
@@ -337,7 +340,7 @@ end
 
 local function CreateReview()
     local ui = ns.UI
-    local f = ui.Companion("BagBuddyRequestReview", "Review request", 420, 400, MailFrame)
+    local f = ui.Companion("BagBuddyRequestReview", "Bag Buddy - Request", ui.SIDE_W, 400, MailFrame)
     f:SetAvoidProvider(function() return _G.OpenMailFrame end)
     f:SetClampedToScreen(true)
     f:Hide()
@@ -349,10 +352,9 @@ local function CreateReview()
         f.returnToMail = nil
         if ns.FinishMailRequest then ns.FinishMailRequest(returnToMail) end
     end)
-    f.intro = ui.Text(f, "GameFontNormal")
-    f.intro:SetPoint("TOPLEFT", 18, -40)
-    f.intro:SetPoint("RIGHT", -18, 0)
-    f.intro:SetHeight(32)
+    ui.Page(f)
+    f.intro = ui.Text(f.toolbar, "GameFontNormal")
+    f.intro:SetAllPoints()
     f.intro:SetWordWrap(true)
     f.introHit = CreateFrame("Frame", nil, f)
     f.introHit:SetAllPoints(f.intro)
@@ -366,9 +368,9 @@ local function CreateReview()
         GameTooltip:Show()
     end)
     f.introHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f.scroll = ui.Scroll(f, 378)
-    f.scroll:SetPoint("TOPLEFT", 14, -78)
-    f.scroll:SetPoint("BOTTOMRIGHT", -28, 94)
+    f.scroll:ClearAllPoints()
+    f.scroll:SetPoint("TOPLEFT", 8, -6)
+    f.scroll:SetPoint("BOTTOMRIGHT", -22, 38)
     f.scroll:EnableMouseWheel(true)
     f.scroll:SetScript("OnMouseWheel", function(self, delta)
         local offset = (tonumber((self:GetVerticalScroll())) or 0) - delta * 36
@@ -376,18 +378,18 @@ local function CreateReview()
         self:SetVerticalScroll(math.max(0, math.min(range, offset)))
     end)
     f.lines = {}
-    f.updates = ui.Checkbox(f)
-    f.updates:SetPoint("BOTTOMLEFT", 16, 43)
-    f.updateLabel = ui.Text(f, "GameFontHighlightSmall")
+    f.updates = ui.Checkbox(f.body)
+    f.updates:SetPoint("BOTTOMLEFT", 6, 4)
+    f.updateLabel = ui.Text(f.body, "GameFontHighlightSmall")
     f.updateLabel:SetPoint("LEFT", f.updates, "RIGHT", 3, 0)
-    f.updateLabel:SetPoint("RIGHT", -16, 0)
+    f.updateLabel:SetWidth(ui.SIDE_W - 62)
     f.updateLabel:SetWordWrap(true)
-    f.apply = ui.Button(f, "Accept", 120, 22)
-    f.apply:SetPoint("BOTTOMLEFT", 14, 12)
-    f.forget = ui.Button(f, "Forget", 120, 22)
-    f.forget:SetPoint("BOTTOM", 0, 12)
-    f.close = ui.Button(f, "Back", 120, 22)
-    f.close:SetPoint("BOTTOMRIGHT", -14, 12)
+    f.close = ui.Button(f.footer, _G.BACK or "Back", 80, 22)
+    f.close:SetPoint("LEFT", 0, 0)
+    f.apply = ui.Button(f.footer, "Accept", 120, 22)
+    f.apply:SetPoint("RIGHT", 0, 0)
+    f.forget = ui.Button(f.footer, "Forget", 90, 22)
+    f.forget:SetPoint("RIGHT", f.apply, "LEFT", -4, 0)
     f.close:SetScript("OnClick", function() f.returnToMail = true; f:Hide() end)
     return f
 end
@@ -469,7 +471,7 @@ local function ShowReview(view)
         review.lines[i] = line
         line:ClearAllPoints()
         line:SetPoint("TOPLEFT", review.scroll.content, "TOPLEFT", 4, -y)
-        line:SetWidth(370)
+        line:SetWidth(ns.UI.SIDE_W - 52)
         line:SetHeight(0)
         line:SetWordWrap(true)
         line:SetNonSpaceWrap(true)

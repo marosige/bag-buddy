@@ -1690,19 +1690,16 @@ def main():
         rawset(events, "UnregisterEvent", nil)
         local update = up(ns.ScanAuctions, "UpdateButton")
 
-        local oldButton, oldWindow = up(update, "button"), up(update, "window")
-        local oldText, oldEnabled, oldNote = up(update, "buttonText"), up(update, "buttonEnabled"), up(update, "noteText")
+        local oldWindow, oldDrawn = up(update, "window"), up(update, "drawn")
         local writes = 0
-        setUp(update, "button", {SetText=function() writes=writes+1 end, SetEnabled=function() end})
-        setUp(update, "window", {note={SetText=function() end}})
-        setUp(update, "buttonText", nil); setUp(update, "buttonEnabled", nil); setUp(update, "noteText", nil)
+        setUp(update, "window", {tool={SetText=function() writes=writes+1 end, SetEnabled=function() end}, head={SetText=function() end}})
+        setUp(update, "drawn", nil)
         ns.db.auctionAsked = nil
         ns.ScanAuctions()
         for i = 1, 100 do driver.scripts.OnUpdate(driver, 0.001) end
         assert(writes == 1, "an unchanged waiting display is not rewritten every frame")
         events.scripts.OnEvent(events, "AUCTION_HOUSE_CLOSED")
-        setUp(update, "button", oldButton); setUp(update, "window", oldWindow)
-        setUp(update, "buttonText", oldText); setUp(update, "buttonEnabled", oldEnabled); setUp(update, "noteText", oldNote)
+        setUp(update, "window", oldWindow); setUp(update, "drawn", oldDrawn)
         ns.db.auction, ns.db.auctionAsked, C_AuctionHouse, C_Item.GetItemInfo = old.auction, old.asked, old.api, old.info
         UnitFactionGroup, GetRealmName, C_Map, AuctionHouseFrame = old.faction, old.realm, old.map, old.host
         GetServerTime, time, C_GameRules = old.server, old.clock, old.rules
@@ -4608,51 +4605,9 @@ def main():
         ns.db.auctionAsked, ns.LastAuctionScan = nil, function() return nil end
         assert(ns.ScanStatus() == "Not scanned yet: scan once so Bag Buddy knows what your items sell for here.")
         ns.db.auctionAsked, ns.LastAuctionScan = asked, last
-        assert(ns.AHShareNow(1000000, 0.05) == "With your money now: at least " .. ns.Money(500) .. ".")
-        assert(ns.AHShareNow(0, 0.05) == "With your money now: at least " .. ns.Money(100) .. ".", "never under 1 silver")
-        local UI, saved = ns.UI, {}
-        for _, k in ipairs({"Companion", "Text", "Button", "Checkbox", "Dropdown", "Divider"}) do saved[k] = UI[k] end
-        local made = {}
-        local function rec(kind)
-            local r = {kind = kind, points = {}}
-            setmetatable(r, {__index = function(_, k)
-                if k == "SetText" then return function(self, v) rawset(self, "text", v) end end
-                if k == "SetWidth" then return function(self, v) rawset(self, "width", v) end end
-                if k == "SetWordWrap" then return function(self, v) rawset(self, "wrap", v) end end
-                if k == "SetPoint" then return function(self, ...) table.insert(self.points, {...}) end end
-                if k == "GetWidth" then return function() return 24 end end
-                if k == "Place" then return function() return true end end
-                if k == "IsShown" then return function() return false end end
-                return function() return r end
-            end})
-            table.insert(made, r)
-            return r
-        end
-        UI.Companion = function(_, title, w, h) local r = rec("window"); r.title, r.w, r.h = title, w, h; return r end
-        UI.Text = function() return rec("text") end
-        UI.Button = function() return rec("button") end
-        UI.Checkbox = function() return rec("check") end
-        UI.Divider = function() return rec("divider") end
-        UI.Dropdown = function(_, width, fill, text)
-            local r = rec("dropdown"); r.width, r.selection = width, text(); return r
-        end
-        local share = ns.db.ahShare
-        ns.db.ahShare = 0.05
-        AuctionHouseFrame = { IsShown = function() return true end }
-        local fired
-        for _, f in ipairs(EVENT_FRAMES) do
-            if f.events.AUCTION_HOUSE_SHOW and f.events.ADDON_LOADED and not f.events.MERCHANT_SHOW and f.scripts.OnEvent then
-                f.scripts.OnEvent(f, "AUCTION_HOUSE_SHOW"); fired = true; break
-            end
-        end
-        assert(fired, "the auction window's setup listens for the auction house")
-        local window
-        for _, r in ipairs(made) do if r.kind == "window" then window = r end end
-        assert(window and window.title == "Auction prices" and window.w >= 340, "one window beside the auction house")
-        assert(window.sale and window.note.wrap == true and window.note.width > 200, "the scan note wraps inside the window")
-        assert(window.note.text == ns.ScanStatus(), "the scan state is shown")
-        ns.db.ahShare = share
-        for k, v in pairs(saved) do UI[k] = v end
+        -- the head of the window says it in a few words (two short lines at most)
+        assert(#ns.ScanHead() <= 50 and ns.ScanHead():find("^Prices from "), ns.ScanHead())
+        assert(ns.AUCTION_TEXT.shareNote:find("5% auction cut", 1, true), "the settings page says what the profit means")
     """, ns)
     lua.execute("C_Map, UnitFactionGroup = BB_AH_OLD_MAP, BB_AH_OLD_FACTION")
     g.AuctionHouseFrame, g.C_AuctionHouse = None, None
@@ -7943,7 +7898,7 @@ def main():
             function pool:HideFrom() end
             return pool
         end
-        ui.Row = function() return widget() end
+        ui.Row = function() local w = widget(); w.selected = widget(); return w end
         ui.Checkbox = function() return widget() end
         ui.ItemIcon = function() return widget() end
         ui.Text = function() return widget() end
@@ -7983,11 +7938,11 @@ def main():
             BB_MONEY = BB_MONEY + 10
             table.insert(BB_BUYBACK, {link="item:" .. (slot == 1 and 4775 or 7001), value=10, count=1})
         end
-        BB_TESTWIN.sell.scripts.OnClick()
+        BB_TESTWIN.main.scripts.OnClick()
         BB_TESTWIN:Hide()
         assert(not BB_NS.IsDeleting() and BB_SALES == 0, "closing the vendor companion stops queued sales")
         BB_NS.RequestVendorSale(entries)
-        BB_TESTWIN.sell.scripts.OnClick()
+        BB_TESTWIN.main.scripts.OnClick()
         rows[2].check:SetChecked(false)
         rows[2].check.scripts.OnClick(rows[2].check)
         for i = 1, 4 do
@@ -7998,10 +7953,29 @@ def main():
         assert(BB_SALES == 1, "an item unchecked after queuing is not sold")
         assert(BB_NS.VendorApproved(4775) and not BB_NS.VendorApproved(7001),
             "only the confirmed sale grants approval, not the skipped row")
-        BB_TESTWIN.forget.scripts.OnClick()
+        BB_NS.VendorForgetAll()
         assert(not rows[1].check.checked and not rows[2].check.checked, "forget clears all selections")
         BB_NS.Fire("itemsChanged")
         assert(not rows[1].check.checked and not rows[2].check.checked, "forget survives a refresh")
+        -- "Sell this" sells the one shown and nothing else, also when others are ticked
+        BB_UI_SOLD, BB_SALES, BB_BUYBACK, BB_MONEY = {}, 0, {}, 1000
+        BB_NS.RequestVendorSale(entries)
+        rows[1].check:SetChecked(true)
+        rows[1].check.scripts.OnClick(rows[1].check)
+        rows[2].scripts.OnClick(rows[2], "LeftButton")
+        assert(BB_NS.VendorWindowState().looking == 7001)
+        BB_TESTWIN.one.scripts.OnClick()
+        for i = 1, 4 do
+            for _, f in ipairs(ALL_FRAMES) do if f.scripts.OnUpdate then f.scripts.OnUpdate(f, 1) end end
+        end
+        assert(BB_SALES == 1 and BB_UI_SOLD[2] and not BB_UI_SOLD[1], "only the one shown is sold")
+        assert(BB_NS.VendorApproved(7001) and not BB_NS.VendorApproved(4775), "and only its kind is approved")
+        -- one kind forgotten: its tick goes too, the other approval stays
+        BB_NS.db.vendorApproved[UnitGUID("player")][4775] = true
+        assert(rows[1].entry.itemID == 4775 and rows[1].check.checked)
+        BB_NS.VendorForget(4775)
+        assert(not BB_NS.VendorApproved(4775) and BB_NS.VendorApproved(7001) and not rows[1].check.checked, "one approval taken back")
+        BB_NS.VendorForgetAll()
         local oldAfter, callbacks = C_Timer.After, {}
         C_Timer.After = function(_, fn) table.insert(callbacks, fn) end
         local merchantEvents
@@ -8106,7 +8080,11 @@ def main():
             host.onHide = function() BB_TRADE_WIN:Hide() end
             return BB_TRADE_WIN
         end
-        ui.Page = function(f) f.content, f.toolbar, f.footer, f.empty, f.body, f.scroll = widget(), widget(), widget(), widget(), widget(), widget() end
+        ui.Page = function(f)
+            f.content, f.toolbar, f.footer, f.empty, f.body, f.scroll, f.status =
+                widget(), widget(), widget(), widget(), widget(), widget(), widget()
+            f.listWidth = 300
+        end
         ui.Pool = function(make)
             local p = { rows = {} }
             function p:Get(i) self.rows[i] = self.rows[i] or make(); return self.rows[i] end
@@ -8114,6 +8092,7 @@ def main():
             return p
         end
         ui.Row, ui.ItemIcon, ui.Text, ui.Button, ui.Checkbox, ui.Slider = widget, widget, widget, widget, widget, widget
+        ui.Row = function() local w = widget(); w.selected = widget(); return w end
         ui.Tooltip, ui.SetItem, ui.Stack = function() end, function() end, function() end
         BB_TRADE_NAME, BB_TRADE_GUID, BB_STACK_GUID, BB_TRADE_OPEN = "Bob", "bob-guid", "stack-a", true
         BB_TRADE_LOCKED, BB_TRADE_RECIPIENT, BB_TRADE_CURSOR, BB_TRADED = false, "Bob", false, 0
@@ -8249,7 +8228,7 @@ def main():
         BB_NS.MailLetters = oldLetters
         BB_NS.RefreshTrade()
         assert(BB_TRADED == 0, "opening the trade never fills it")
-        local function fill() BB_TRADE_WIN.fill.scripts.OnClick() end
+        local function fill() BB_TRADE_WIN.main.scripts.OnClick() end
         local held = BB_NS.AcquireInventoryAction("another operation")
         fill()
         assert(not BB_TRADE_TICKER and BB_NS.InventoryBusy(), "trade cannot start during another operation")
@@ -8521,7 +8500,7 @@ def main():
         local oldSuspend, oldFinish = BB_NS.SuspendMailForRequest, BB_NS.FinishMailRequest
         BB_NS.SuspendMailForRequest, BB_NS.FinishMailRequest = function() return true end, function() end
         local ui, oldUI = BB_NS.UI, {}
-        for _, name in ipairs({"Companion", "Scroll", "Text", "Checkbox", "Button"}) do oldUI[name] = ui[name] end
+        for _, name in ipairs({"Companion", "Page", "Text", "Checkbox", "Button"}) do oldUI[name] = ui[name] end
         local function widget()
             local w = {scripts={}, visible=true}
             function w:Place() return true end
@@ -8540,7 +8519,7 @@ def main():
             return setmetatable(w, {__index=function() return function() end end})
         end
         ui.Companion = function() BB_COOP_WIN=widget(); return BB_COOP_WIN end
-        ui.Scroll = function() local s=widget(); s.content=widget(); return s end
+        ui.Page = function(f) f.toolbar, f.body, f.footer, f.scroll = widget(), widget(), widget(), widget(); f.scroll.content = widget() end
         ui.Text, ui.Checkbox, ui.Button = widget, widget, widget
         UIParent = {GetEffectiveScale=function() return 1 end, GetHeight=function() return 600 end}
         local function box(text)
@@ -8972,7 +8951,7 @@ def main():
     lua.execute("""
         local ui = BB_NS.UI
         local oldUI, oldBags, oldPlace = {}, BB_NS.CarriedBags, BB_NS.PlaceOf
-        for _, name in ipairs({ "Companion", "Row", "Text", "Button", "Tooltip", "Scroll" }) do oldUI[name] = ui[name] end
+        for _, name in ipairs({ "Companion", "Page", "Pool", "Row", "Text", "Button", "Tooltip", "Checkbox", "ItemIcon", "SetItem", "Stack" }) do oldUI[name] = ui[name] end
         local oldInfo, oldCount, oldPickup, oldGUID = C_Container.GetContainerItemInfo,
             C_Container.GetContainerNumSlots, C_Container.PickupContainerItem, C_Item.GetItemGUID
         local oldTimer, oldAfter, oldCursor, oldAttach, oldClear = C_Timer.NewTicker, C_Timer.After, CursorHasItem, ClickSendMailItemButton, ClearCursor
@@ -9001,8 +8980,20 @@ def main():
             return setmetatable(w, { __index=function() return function() end end })
         end
         ui.Companion = function(_, _, _, _, _, stop) BB_MAILWIN = widget(); BB_MAILWIN.onHide = stop; return BB_MAILWIN end
-        ui.Row, ui.Text, ui.Button, ui.Tooltip = widget, widget, widget, function() end
-        ui.Scroll = function() local s=widget(); s.content=widget(); return s end
+        ui.Row, ui.Text, ui.Button, ui.Checkbox, ui.ItemIcon = widget, widget, widget, widget, widget
+        ui.Row = function() local w = widget(); w.selected = widget(); return w end
+        ui.Tooltip, ui.SetItem, ui.Stack = function() end, function() end, function() end
+        ui.Page = function(f)
+            f.content, f.toolbar, f.footer, f.empty, f.body, f.scroll, f.status =
+                widget(), widget(), widget(), widget(), widget(), widget(), widget()
+            f.listWidth = 300
+        end
+        ui.Pool = function(make)
+            local p = { rows = {} }
+            function p:Get(i) self.rows[i] = self.rows[i] or make(); return self.rows[i] end
+            function p:HideFrom() end
+            return p
+        end
         UIParent = {GetEffectiveScale=function() return 1 end, GetHeight=function() return 600 end}
         local function box(text)
             return { text=text, GetText=function(self) return self.text end, SetText=function(self, v) self.text=v end }
@@ -9047,6 +9038,8 @@ def main():
             local original = _G[name]
             _G[name] = function(...) local result=original(...); hook(...); return result end
         end
+        local queued   -- (the refresh a stopped filling asks for)
+        C_Timer.After = function(_, fn) queued = fn end
         C_Timer.NewTicker = function(_, fn)
             BB_MAIL_TICKER = {fn=fn}
             function BB_MAIL_TICKER:Cancel() self.cancelled=true end
@@ -9076,12 +9069,18 @@ def main():
         BB_MAIL_CURSOR = true
         assert(#BB_NS.MailLetters().people == 0, "a locked stack is not planned: only stacks that can be identified")
         BB_MAIL_CURSOR = false
-        BB_MAILWIN.rows[1].scripts.OnClick(BB_MAILWIN.rows[1])
-        assert(BB_MAILWIN.itemRows[1].section.text == "This letter" and
-            BB_MAILWIN.itemRows[2].section.text == "Later letter", "review separates current and later batches")
-        BB_MAILWIN.back.scripts.OnClick()
+        local rows = BB_MAILWIN.rows.rows
+        assert(rows[1].note.text == "This letter" and rows[2].note.text == "Next letter", "each row says which letter it goes in")
+        -- a tick taken off leaves the item out: the next one goes in its place
+        rows[1].check.GetChecked = function() return false end
+        rows[1].check.scripts.OnClick(rows[1].check)
+        assert(rows[1].note.text == "" and rows[2].note.text == "This letter" and BB_MAILWIN.status.text == "To Bob: 1 item",
+            BB_MAILWIN.status.text)
+        rows[1].check.GetChecked = function() return true end
+        rows[1].check.scripts.OnClick(rows[1].check)
+        assert(rows[2].note.text == "Next letter", "ticked again: as before")
         ATTACHMENTS_MAX_SEND = oldMax
-        local function fill() BB_MAILWIN.rows[1].fill.scripts.OnClick() end
+        local function fill() BB_MAILWIN.main.scripts.OnClick() end
         local held = BB_NS.AcquireInventoryAction("another operation")
         fill()
         assert(not BB_MAIL_TICKER and BB_NS.InventoryBusy(), "mail cannot start during another operation")
@@ -9220,6 +9219,8 @@ def main():
         local events
         for _, frame in ipairs(ALL_FRAMES) do if frame.events.MAIL_SHOW then events = frame; break end end
         assert(events and events.scripts.OnEvent)
+        assert(queued, "a filling that stops shows what is left")
+        queued()
         local jobs = {}
         C_Timer.After = function(_, fn) table.insert(jobs, fn) end
         for i = 1, 100 do events.scripts.OnEvent(events, "BAG_UPDATE_DELAYED") end
@@ -11798,6 +11799,246 @@ def main():
     """)
     print("ok: sell settings pages")
 
+    # (owner, 2026-12-22) the companions share one page (SidePage.lua): the real one, with the auction house on it
+    lua.execute("""
+        local ns = BB_NS
+        local UI = ns.UI
+        local M = {}
+        local function Rich(kind, parent)
+            return setmetatable({ kind = kind, parent = parent, shown = true, scripts = {}, hooked = {}, enabled = true }, { __index = function(_, k)
+                if M[k] then return M[k] end
+                -- (a method the test does not care for; a named part of a template is not there)
+                if type(k) == "string" and (k:match("^Set") or k:match("^Enable") or k:match("^Register") or k:match("^Clear") or k:match("^Get")
+                    or k == "Track" or k == "Raise") then return function() end end
+            end })
+        end
+        function M:CreateTexture() return Rich("Texture", self) end
+        function M:CreateFontString() return Rich("FontString", self) end
+        function M:SetText(t) self.text = t end
+        function M:GetText() return self.text end
+        function M:GetStringHeight() return 12 end
+        function M:GetStringWidth() return 50 end
+        function M:SetSize(w, h) self.w, self.h = w, h end
+        function M:SetWidth(w) self.w = w end
+        function M:SetHeight(h) self.h = h end
+        function M:GetWidth() return self.w or 100 end
+        function M:GetHeight() return self.h or 100 end
+        function M:SetScript(n, fn) self.scripts[n] = fn end
+        function M:HookScript(n, fn) self.hooked[n] = self.hooked[n] or {} table.insert(self.hooked[n], fn) end
+        function M:SetShown(v) self.shown = v and true or false end
+        function M:Show() self.shown = true end
+        function M:Hide()
+            self.shown = false
+            for _, fn in ipairs(self.hooked.OnHide or {}) do fn(self) end
+        end
+        function M:IsShown() return self.shown end
+        function M:IsVisible() return self.shown end
+        function M:SetChecked(v) self.checked = v and true or false end
+        function M:GetChecked() return self.checked end
+        function M:SetEnabled(v) self.enabled = v and true or false end
+        function M:SetVerticalScroll(v) self.offset = v end
+        function M:GetVerticalScroll() return self.offset or 0 end
+        -- (a click as the game does it: a disabled button none, a tick box turned first)
+        local function Click(b, mouse)
+            if not b.enabled then return false end
+            if b.kind == "CheckButton" then b.checked = not b.checked end
+            b.scripts.OnClick(b, mouse or "LeftButton")
+            return true
+        end
+        local old = { create = CreateFrame, menu = MenuUtil, tip = GameTooltip, info = C_TooltipInfo, pocket = ns.PocketMenu, price = ns.AHPrice }
+        CreateFrame = function(kind, _, parent) return Rich(kind, parent) end
+        GameTooltip = Rich("GameTooltip")
+        C_TooltipInfo = nil
+        local listed
+        ns.PocketMenu = function(_, itemID) listed = itemID end
+        local function Window()
+            local f = Rich("Frame")
+            f.width, f.placed = UI.SIDE_W, 0
+            f.Place = function(self) self.placed = self.placed + 1 return true end
+            return f
+        end
+
+        -- a page of its own: three things that go, one that cannot
+        local ticks, went, mains, items = {}, {}, 0, nil
+        local f = Window()
+        local function Fill()
+            local a, b = {}, {}
+            for _, i in ipairs(items) do
+                local ticked
+                if not i.stuck then ticked = ticks[i.key] ~= false end
+                table.insert(i.late and b or a, { key = i.key, itemID = i.id, link = "item:" .. i.id, name = i.key, quality = 1, count = 1,
+                    note = "why " .. i.key, ticked = ticked })
+            end
+            f:SetList({ { title = "First", items = a }, { title = "Second", items = b } }, "Nothing here.")
+        end
+        UI.SidePage(f, { tick = function(item, on) ticks[item.key] = on end, refresh = Fill, view = function(item) return { sub = item.note } end,
+            main = function() mains = mains + 1 end, menu = function() end, one = { text = "This", click = function(item) table.insert(went, item.key) end } })
+        local function Row(i) return f.rows.frames[i] end
+        items = {}
+        Fill()
+        assert(f.h == UI.SIDE_SMALL and not f.card.shown and not f.footer.shown and f.empty.shown and f.empty.text == "Nothing here.",
+            "with nothing to list the window is small and says so")
+        items = { { key = "a", id = 1 }, { key = "b", id = 2 }, { key = "c", id = 3, late = true }, { key = "x", id = 4, late = true, stuck = true } }
+        Fill()
+        assert(f.h == UI.SIDE_H and f.card.shown and f.footer.shown and not f.empty.shown and f.placed == 2, "with something it is full size, placed again")
+        assert(f:Current().key == "a" and Row(1).selected.shown and not Row(2).selected.shown, "the first that goes is looked at")
+        assert(f.sections.frames[1].check.checked and not Row(4).check.shown and f.sections.frames[2].check.checked,
+            "a section is ticked with all of it that can go; what cannot go has no tick")
+        -- Skip: the tick off, the next that goes shown; the main button is another thing
+        assert(Click(f.skip) and ticks.a == false and f:Current().key == "b" and not Row(1).check.checked and mains == 0, "Skip shows the next")
+        -- a click on a row only looks, a right-click offers the lists
+        Click(Row(1))
+        assert(f:Current().key == "a" and ticks.a == false and not f.skip.enabled, "a row clicked is looked at, its tick stays off; nothing to skip")
+        Click(Row(4), "RightButton")
+        assert(f:Current().key == "x" and listed == 4 and not f.one.enabled, "what cannot go can still be put on a list")
+        listed = nil
+        Click(f.keep)
+        assert(listed == 4, "Put on a list")
+        -- a tick stays where you look
+        Click(Row(1).check)
+        assert(ticks.a == true and f:Current().key == "x", "a tick does not move the card")
+        Click(Row(3))
+        Click(f.one)
+        assert(#went == 1 and went[1] == "c", "the card's own button takes the one shown")
+        -- a section's tick: all of it that can go
+        Click(f.sections.frames[1].check)
+        assert(ticks.a == false and ticks.b == false and ticks.c ~= false, "a section's tick takes all of it off")
+        Click(f.sections.frames[1].check)
+        Click(f.sections.frames[2].check)
+        assert(ticks.a and ticks.b and ticks.c == false and ticks.x == nil, "and what cannot go is never ticked")
+        -- the one looked at goes: the next one from its place
+        ticks = {}
+        Click(Row(2))
+        table.remove(items, 2)
+        Fill()
+        assert(f:Current().key == "c", "the next one from there")
+        -- another view over the page: its own buttons, and back
+        local view, main, back = Rich("Frame"), 0, 0
+        f:Cover(view, { main = function() main = main + 1 end, back = function() back = back + 1 end, height = 300 })
+        Fill()
+        assert(view.shown and f.back.shown and not f.card.shown and not f.scroll.shown and not f.status.shown, "the view has the page")
+        Click(f.main) Click(f.back)
+        assert(main == 1 and back == 1 and mains == 0, "the buttons are the view's")
+        f:Cover(nil)
+        Fill()
+        assert(not view.shown and not f.back.shown and f.card.shown and f.scroll.shown, "and back")
+        Click(f.main)
+        assert(mains == 1)
+        -- closed: the next visit starts at the top; stepping aside keeps the place
+        f.steppingAside = true
+        f:Hide() Fill()
+        assert(f:Current().key == "c")
+        f.steppingAside = nil
+        f:Hide() Fill()
+        assert(f:Current().key == "a", "a new visit starts at the top")
+
+        -- the auction house on it
+        local keep = { carried = ns.EvaluateCarried, identity = ns.SlotIdentity, same = ns.SameSlot, place = ns.PlaceOf, advice = ns.AdviceFor,
+            protect = ns.OnProtectingList, quest = ns.CheckedQuestInUse, char = ns.CharKey, after = C_Timer.After, api = C_AuctionHouse,
+            loc = ItemLocation, host = AuctionHouseFrame, guid = UnitGUID, approved = ns.db.ahApproved, print = ns.Print, deleting = ns.IsDeleting }
+        local stacks = { { slot = 1, itemID = 11, count = 2, unit = 500 }, { slot = 2, itemID = 12, count = 1, unit = 900, wait = 3 },
+            { slot = 3, itemID = 13, count = 1, unit = 100 }, { slot = 4, itemID = 14, count = 1 } }
+        local function At(slot) for _, e in ipairs(stacks) do if e.slot == slot then return e end end end
+        UnitGUID = function() return "player" end
+        ns.db.ahApproved = nil
+        ns.EvaluateCarried = function()
+            local out = {}
+            for _, e in ipairs(stacks) do
+                table.insert(out, { bag = 0, slot = e.slot, itemID = e.itemID, count = e.count, link = "item:" .. e.itemID, quality = 1,
+                    place = "sell", sellTo = "ah", f = { name = "Item " .. e.itemID, price = 10 } })
+            end
+            return out
+        end
+        ns.SlotIdentity = function(_, slot)
+            local e = At(slot)
+            return e and { itemID = e.itemID, count = e.count, link = "item:" .. e.itemID, guid = "g" .. e.itemID }
+        end
+        ns.SameSlot = function(identity, _, slot) return At(slot) and At(slot).itemID == identity.itemID end
+        ns.PlaceOf = function(_, slot) return { itemID = At(slot).itemID, place = "sell", sellTo = "ah" } end
+        ns.OnProtectingList, ns.CheckedQuestInUse = function() return false end, function() return false end
+        ns.IsDeleting = function() return false end
+        ns.AdviceFor = function(itemID)
+            for _, e in ipairs(stacks) do
+                if e.itemID == itemID and e.unit then
+                    return { usual = e.unit, estimate = e.unit, smart = e.unit, now = e.unit, wait = e.wait or 0, waitPrice = e.wait and e.unit, why = {} }
+                end
+            end
+        end
+        AuctionHouseFrame = { IsShown = function() return true end }
+        ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+        local posted, timers = {}, {}
+        C_AuctionHouse = { PostItem = function(location, duration, count, bid, buyout) table.insert(posted, { location.slot, count, buyout }) end }
+        C_Timer.After = function(delay, fn) table.insert(timers, { delay, fn }) end
+        local said = {}
+        ns.Print = function(text) table.insert(said, text) end
+        local events
+        for _, frame in ipairs(ALL_FRAMES) do if frame.events.AUCTION_HOUSE_AUCTION_CREATED then events = frame end end
+        local function Event(name) events.scripts.OnEvent(events, name) end
+        Event("AUCTION_HOUSE_CLOSED")
+        local w = Window()
+        ns.AuctionPage(w, function() end)
+        w:Refresh()
+        local function R(i) return w.rows.frames[i] end
+        assert(R(1).entry.itemID == 11 and R(1).check.checked and R(2).entry.itemID == 13 and R(3).entry.itemID == 12 and not R(3).check.checked
+            and R(4).entry.itemID == 14 and not R(4).check.shown, "sell now, worth waiting for (not ticked by itself), no price yet (cannot go)")
+        assert(w.status.text:find("^2 to post: ") and w.main.text == "Approve & post" and w.main.enabled, w.status.text)
+        -- looking at one that is not ticked: the button does nothing until it is
+        Click(R(3))
+        assert(not w.main.enabled and w.status.text == "Tick it to post it.", w.status.text)
+        Click(R(4))
+        assert(not w.main.enabled, "no price: not posted")
+        -- one click, one auction; the one posted leaves the list, the next is shown
+        Click(R(1))
+        Click(w.main)
+        assert(#posted == 1 and posted[1][1] == 1 and posted[1][2] == 2 and posted[1][3] == 1000, "the whole stack at its price")
+        w:Refresh()
+        assert(w:Current().itemID == 13 and w.main.text == "Posting..." and not w.main.enabled, "the next one waits for the game's answer")
+        assert(not ns.AuctionApproved(11), "a kind is approved once its auction is made")
+        Event("AUCTION_HOUSE_AUCTION_CREATED")
+        w:Refresh()
+        assert(ns.AuctionApproved(11) and w.main.enabled and w.main.text == "Approve & post")
+        -- a skip lasts over a post
+        ns.AuctionTick("g12", true)
+        Click(w.skip)
+        assert(w:Current().itemID == 12, "the next ticked one")
+        table.remove(stacks, 1)
+        Click(w.main)
+        assert(#posted == 2 and posted[2][1] == 2)
+        Event("AUCTION_HOUSE_AUCTION_CREATED")
+        w:Refresh()
+        assert(not R(1).check.checked and R(1).entry.itemID == 13, "what you skipped stays skipped after a post")
+        -- the game says no: the item is in the list again, not approved
+        Click(R(1).check)
+        Click(R(1))
+        Click(w.main)
+        w:Refresh()
+        assert(#posted == 3 and R(1).entry.itemID ~= 13, "sent: out of the list")
+        Event("UI_ERROR_MESSAGE")
+        w:Refresh()
+        assert(R(1).entry.itemID == 13 and not ns.AuctionApproved(13) and not ns.AuctionPosting(), "a refused post brings it back")
+        -- the game never answers: free again after a few seconds, once
+        Click(R(1))
+        timers = {}
+        Click(w.main)
+        assert(#posted == 4 and ns.AuctionPosting())
+        for _, t in ipairs(timers) do if t[1] == 6 then t[2]() end end
+        assert(not ns.AuctionPosting(), "an answer that never came does not block the next post")
+        w:Refresh()
+        assert(R(1).entry.itemID == 13 and w.main.enabled)
+        -- the next visit starts fresh
+        ns.AuctionTick("g13", false)
+        Event("AUCTION_HOUSE_CLOSED")
+        w:Refresh()
+        assert(R(1).entry.itemID == 13 and R(1).check.checked, "a new visit: the advice decides again")
+
+        ns.EvaluateCarried, ns.SlotIdentity, ns.SameSlot, ns.PlaceOf, ns.AdviceFor = keep.carried, keep.identity, keep.same, keep.place, keep.advice
+        ns.OnProtectingList, ns.CheckedQuestInUse, ns.CharKey, C_Timer.After, C_AuctionHouse = keep.protect, keep.quest, keep.char, keep.after, keep.api
+        ItemLocation, AuctionHouseFrame, UnitGUID, ns.db.ahApproved, ns.Print, ns.IsDeleting = keep.loc, keep.host, keep.guid, keep.approved, keep.print, keep.deleting
+        w:Hide()
+        CreateFrame, MenuUtil, GameTooltip, C_TooltipInfo, ns.PocketMenu, ns.AHPrice = old.create, old.menu, old.tip, old.info, old.pocket, old.price
+    """)
+    print("ok: the companions' page, auctions on it")
+
     # Loot swaps are explicit, sequential, and wait for both server outcomes.
     lua.execute("""
         local function up(fn, wanted)
@@ -11833,7 +12074,7 @@ def main():
             "loot window height respects effective scale")
         UIParent = oldParent
         local oldCompanion, oldScroll = BB_NS.UI.Companion, BB_NS.UI.Scroll
-        BB_NS.UI.Companion = function() return CreateFrame("Frame") end
+        BB_NS.UI.Companion = function(_, _, w) local f = CreateFrame("Frame"); f.width = w; return f end
         BB_NS.UI.Scroll = function()
             local f = CreateFrame("Frame")
             f.content = CreateFrame("Frame")

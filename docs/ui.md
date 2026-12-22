@@ -41,9 +41,29 @@ window is part of the occupied area, as is every window the game has laid out (i
 `GetUIPanel`, again after each `UpdateUIPanelPositions`); without room it steps aside and comes back; request review replaces the recipient view, with Back to return.
 Closing a companion stops its work. Controls relevant to that place live there, not again in
 global settings.
-The mailbox recipient and request reviews scroll within the available screen height. A letter review
-distinguishes the current batch from later items; request permissions identify the sender and purpose
-and expose every requested material.
+
+**One page for all of them** (owner, 2026-12-22; `UI.SidePage`, `SidePage.lua`): vendor, auction house, mailbox and trade are the
+same 380 x 660 window, so what you learn at one works at the next. A new companion is built from it, never drawn by itself.
+
+| Part | What it is | Vendor | Auction house | Mailbox | Trade |
+|---|---|---|---|---|---|
+| **Head** | one live line about the place | bag slots it frees | how old the prices are, a scan's progress | how many items for how many people | whom, and that you accept yourself |
+| **Tool** | the place's one extra action, if any | | Scan Prices | Ask for items / Review request | |
+| **Gear** | the settings of the place, a menu | auto-sell, approvals | price rule, time, least profit, tooltip prices, approvals | requests | |
+| **List** | what goes from here, in sections by what you decide about; a tick = it goes | new kinds / approved before | sell now / worth waiting for / no price yet | a section for each person | the partner's items |
+| **Card** | the one you look at: tooltip written out, prices each and all, why; Put on a list, Skip | and Sell this | what it would be listed for, deposit, whether to wait | | |
+| **Footer** | what the ticks come to; the one main button, always at the same place | Sell / Approve & sell | Post / Approve & post (one auction a click: the game's rule) | Fill letter | Fill trade |
+
+- A click on a row looks at it, a right-click opens the lists menu, the tick decides. Skip takes the tick off and shows the next one.
+  Ticks and skips last for the visit.
+- The window and the card keep their height, so nothing moves under the mouse; the main button grows to the left only.
+- With nothing to list the window is small (150 px): the head and one line (the vendor's is not shown at all).
+- Another view (asking for items) takes the place of the list and the card, with Back at the left of the footer.
+- Two companions have another shape but the same bands and rows: the request review (`UI.Page`, 380 wide) and the loot swap
+  (pairs in two columns, 480 wide).
+
+The lists scroll within the available screen height. A letter and a trade say which items go now and which in the next one;
+request permissions identify the sender and purpose and expose every requested material.
 
 ## 3. Say it once, briefly
 

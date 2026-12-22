@@ -10,8 +10,6 @@ local ADDON, ns = ...
 
 local STEP = 0.1          -- seconds between checks while filling a letter
 local CONFIRM_TIMEOUT = 3
-local ROW_H = 40
-local WIDTH = 300
 
 ---------------------------------------------------------------------------
 -- The plan (pure, tested in the smoke test)
@@ -71,7 +69,9 @@ end
 -- Filling in the letter
 ---------------------------------------------------------------------------
 
-local window, plan, run, reviewKey
+local window, run
+local choice = {}   -- [guid] = false: a stack you left out, for this visit
+local Soon
 -- (owner, 0.1.375) the request view: whom, and what is ticked (for this visit)
 local asking, askOpen = { roles = {}, professions = {} }, false
 local askView
@@ -188,7 +188,7 @@ local function StopFilling(expected)
     run = nil
     local ok, err = true, nil
     if old and old.ticker then ok, err = pcall(old.ticker.Cancel, old.ticker) end
-    if old then ns.ReleaseInventoryAction(old.actionToken) end
+    if old then ns.ReleaseInventoryAction(old.actionToken) Soon() end
     if not ok then
         ns.Print("the mail timer could not be cancelled; check the letter.")
         if geterrorhandler then pcall(geterrorhandler(), err) end
@@ -344,119 +344,60 @@ end
 -- The window beside the mail frame
 ---------------------------------------------------------------------------
 
-local function Row(i)
-    local row = ns.UI.Row(window.body, ROW_H)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:SetPoint("RIGHT")
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(28, 28)
-    row.icon:SetPoint("LEFT", 4, 0)
-    row.icon:SetTexture("Interface\\Icons\\INV_Letter_15")
-    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    row.name = ns.UI.Text(row, "GameFontNormal")
-    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, -1)
-    row.count = ns.UI.Text(row, "GameFontHighlightSmall")
-    row.count:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-    row.fill = ns.UI.Button(row, "Fill letter", 96, 22)
-    row.fill:SetPoint("RIGHT", -4, 0)
-    row.name:SetPoint("RIGHT", row.fill, "LEFT", -8, 0)
-    row.name:SetWordWrap(false)
-    row.fill:SetScript("OnClick", function() if row.group then Fill(row.group) end end)
-    ns.UI.Tooltip(row.fill, { "Fill letter", "Their name and their items on a new letter. You press Send." })
-    -- the items, in the tooltip of the row
-    row:SetScript("OnEnter", function(self)
-        if not self.group then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Send to " .. self.group.display)
-        GameTooltip:AddLine("Click to review this letter and later letters.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row:SetScript("OnClick", function(self)
-        if self.group then reviewKey = self.group.to; ns.RefreshMail() end
-    end)
-    return row
-end
-
-local function ItemRow(i)
-    local row = ns.UI.Row(window.body, ROW_H)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:SetPoint("RIGHT")
-    row.name = ns.UI.Text(row, "GameFontHighlightSmall")
-    row.name:SetPoint("TOPLEFT", 6, -4)
-    row.name:SetPoint("RIGHT", -4, 0)
-    row.name:SetWordWrap(false)
-    row.section = ns.UI.Text(row, "GameFontDisableSmall")
-    row.section:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-    row:SetScript("OnEnter", function(self)
-        if not (self.item and self.item.link) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink(self.item.link)
-        GameTooltip:Show()
-    end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return row
+-- the page is the one every companion has (SidePage.lua): a section for each person, a tick on what goes
+local function Menu(root)
+    root:CreateTitle("Requests")
+    root:CreateButton("Ask for items", function() askOpen = true ns.RefreshMail() end)
+    root:CreateButton("Review the open request", function() ns.ReviewCooperationRequest() end):SetEnabled(ns.RequestOpen())
+    root:CreateButton("Accepted requests", function() C_Timer.After(0, function() ns.CooperationPermissions(window.gear) end) end)
 end
 
 local function Create()
-    window = ns.UI.Companion("BagBuddyMail", "Send", WIDTH, 120, MailFrame, function(aside)
+    window = ns.UI.Companion("BagBuddyMail", "Bag Buddy - Mail", ns.UI.SIDE_W, ns.UI.SIDE_H, MailFrame, function(aside)
         StopFilling()
         if not aside and not reviewActive and MailFrame and MailFrame:IsShown() then suppressed = true end
     end)
     window:SetAvoidProvider(function() return _G.OpenMailFrame end)
     -- (owner, 0.1.380) back beside the mail when the window it made room for closes
     window.onRoom = function() ns.RefreshMail() end
-    window.scroll = ns.UI.Scroll(window, WIDTH - 44)
-    window.scroll:SetPoint("TOPLEFT", 12, -64)
-    window.scroll:SetPoint("BOTTOMRIGHT", -28, 72)
-    window.scroll:EnableMouseWheel(true)
-    window.scroll:SetScript("OnMouseWheel", function(self, delta)
-        local offset = (tonumber((self:GetVerticalScroll())) or 0) - delta * ROW_H
-        local range = tonumber((self:GetVerticalScrollRange())) or 0
-        self:SetVerticalScroll(math.max(0, math.min(range, offset)))
+    ns.UI.SidePage(window, {
+        menuText = "Requests",
+        menu = Menu,
+        -- a request letter is open: that is what there is to do here
+        tool = { text = "Ask for items", width = 118, click = function()
+            if window.request then return ns.ReviewCooperationRequest() end
+            askOpen = true
+            ns.RefreshMail()
+        end },
+        tick = function(item, on) choice[item.key] = on end,
+        refresh = function() ns.RefreshMail() end,
+        view = function(item)
+            local e = item.entry
+            return { sub = "To " .. item.group.display, rows = ns.UI.WorthRows(e.itemID, e.count or 1, e.f and e.f.price),
+                notes = { ns.ReasonLines(e.reason)[1] } }
+        end,
+        main = function()
+            local item = window:Current()
+            if item and not run then Fill(item.group) Soon() end
+        end,
+    })
+    ns.UI.Tooltip(window.tool, function(tip)
+        tip:SetText(window.request and "Review request" or "Ask for items")
+        tip:AddLine(window.request and "Shows what they ask for. Nothing is accepted until you confirm."
+            or "Ask one of your characters or a friend for gear for your roles and materials for your professions, all in one letter. You press Send.", 1, 1, 1, true)
     end)
-    window.body = window.scroll.content
-    window.intro = ns.UI.Text(window, "GameFontHighlightSmall")
-    window.intro:SetPoint("TOPLEFT", 64, -34)
-    window.intro:SetPoint("RIGHT", -16, 0)
-    window.intro:SetWordWrap(false)
-    window.intro:SetText("Fill a letter for your characters and friends; you press Send.")
-    window.introHit = CreateFrame("Frame", nil, window)
-    window.introHit:SetAllPoints(window.intro)
-    window.introHit:EnableMouse(true)
-    ns.UI.Tooltip(window.introHit, function(tip)
-        tip:SetText(window.reviewGroup and ("Review for " .. window.reviewGroup.display)
-            or "Fill a letter for your characters and friends; you press Send.")
+    ns.UI.Tooltip(window.main, function(tip)
+        tip:SetText(askOpen and "Fill request" or "Fill letter")
+        tip:AddLine(askOpen and "Opens a new letter with whom you chose and everything ticked; what the letter said before is replaced. You press Send."
+            or "A new letter with their name and what is ticked, as much as one letter takes. You press Send.", 1, 1, 1, true)
     end)
-    local ask = ns.UI.Button(window, "Ask for items", WIDTH - 24, 22)
-    ask:SetPoint("BOTTOMLEFT", 12, 38)
-    ask:SetScript("OnClick", function()
-        askOpen = true
-        reviewKey = nil
-        ns.RefreshMail()
-    end)
-    ns.UI.Tooltip(ask, { "Ask for items", "Ask one of your characters or a friend for gear for your roles and materials for your professions, all in one letter. You press Send." })
-    local review = ns.UI.Button(window, "Review request", 128, 22)
-    review:SetPoint("BOTTOMLEFT", 12, 10)
-    review:SetScript("OnClick", ns.ReviewCooperationRequest)
-    ns.UI.Tooltip(review, { "Review request", "Open a request letter first. Nothing is accepted until you confirm." })
-    local permissions = ns.UI.Button(window, "Accepted requests", 128, 22)
-    permissions:SetPoint("BOTTOMRIGHT", -12, 10)
-    permissions:SetScript("OnClick", function(self) ns.CooperationPermissions(self) end)
-    ns.UI.Tooltip(permissions, { "Accepted requests", "View and forget requests by sender and purpose." })
-    window.controls = {ask, review, permissions}
-    window.back = ns.UI.Button(window, "Back", 128, 22)
-    window.back:SetPoint("BOTTOMLEFT", 12, 10)
-    window.back:SetScript("OnClick", function() reviewKey = nil; askOpen = false; ns.RefreshMail() end)
-    window.fill = ns.UI.Button(window, "Fill letter", 128, 22)
-    window.fill:SetPoint("BOTTOMRIGHT", -12, 10)
-    window.fill:SetScript("OnClick", function() if window.reviewGroup then Fill(window.reviewGroup) end end)
-    ns.UI.Tooltip(window.fill, { "Fill letter", "Fill only this letter's items. Review it and press Send yourself." })
-    window.askFill = ns.UI.Button(window, "Fill request", 128, 22)
-    window.askFill:SetPoint("BOTTOMRIGHT", -12, 10)
-    window.askFill:SetScript("OnClick", function() ns.FillMailRequest() end)
-    ns.UI.Tooltip(window.askFill, { "Fill request", "Opens a new letter with whom you chose and everything ticked; what the letter said before is replaced. Review it and press Send yourself." })
-    window.rows, window.itemRows = {}, {}
+    -- (a letter opened, closed or changed: is it a request?)
+    local open = _G.OpenMailFrame
+    if open and open.HookScript then
+        open:HookScript("OnShow", function() Soon() end)
+        open:HookScript("OnHide", function() Soon() end)
+    end
+    if hooksecurefunc and type(_G.OpenMail_Update) == "function" then hooksecurefunc("OpenMail_Update", function() Soon() end) end
 end
 
 ---------------------------------------------------------------------------
@@ -493,8 +434,8 @@ end
 
 local function BuildAsk()
     local f = CreateFrame("Frame", nil, window.body)
-    f:SetPoint("TOPLEFT")
-    f:SetPoint("RIGHT")
+    f:SetPoint("TOPLEFT", 8, -6)
+    f:SetPoint("RIGHT", -8, 0)
     f.toLabel = ns.UI.Text(f, "GameFontNormal")
     f.toLabel:SetPoint("TOPLEFT", 6, -8)
     f.toLabel:SetText("To:")
@@ -516,6 +457,11 @@ local function BuildAsk()
     f.none:SetText("No professions on this character.")
     f.roleRows, f.profRows = {}, {}
     return f
+end
+
+local function CloseAsk()
+    askOpen = false
+    ns.RefreshMail()
 end
 
 local function RefreshAsk()
@@ -563,10 +509,9 @@ local function RefreshAsk()
         y = y + ASK_ROW
     end
     f:SetHeight(y)
-    f:Show()
     local any = next(asking.roles) ~= nil or next(asking.professions) ~= nil
-    window.askFill:SetEnabled(any and AskAddress() ~= nil)
-    return y
+    window:Cover(f, { main = ns.FillMailRequest, back = CloseAsk, height = y + 116 })
+    window:SetMain("Fill request", any and AskAddress() ~= nil)
 end
 
 -- the "Fill request" click: the letter with everything ticked, to whom you chose
@@ -593,7 +538,6 @@ function ns.RefreshMail()
         return
     end
     if suppressed or reviewActive then return end
-    plan = ns.MailPlan(BagEntries(), ns.db.chars)
     if not window then
         local ok, err = pcall(Create)
         if not ok then
@@ -602,54 +546,41 @@ function ns.RefreshMail()
             return
         end
     end
-    local group
-    for _, g in ipairs(plan) do if g.to == reviewKey then group = g; break end end
-    if reviewKey and not group then reviewKey = nil end
-    if askOpen then group = nil end
-    window.reviewGroup = group
-    window.intro:SetText(askOpen and "Ask for items, all in one letter; you press Send."
-        or group and ("Review for " .. group.display)
-        or "Fill a letter for your characters and friends; you press Send.")
-    for _, control in ipairs(window.controls) do control:SetShown(not group and not askOpen) end
-    window.back:SetShown(group ~= nil or askOpen)
-    window.fill:SetShown(group ~= nil)
-    window.askFill:SetShown(askOpen)
-    if askView then askView:SetShown(askOpen) end
-    local askHeight
-    if askOpen then
-        for _, row in ipairs(window.rows) do row:Hide() end
-        for _, row in ipairs(window.itemRows) do row:Hide() end
-        askHeight = RefreshAsk()
-    elseif group then
-        for _, row in ipairs(window.rows) do row:Hide() end
-        for i, e in ipairs(group.items) do
-            local row = window.itemRows[i] or ItemRow(i)
-            window.itemRows[i], row.item = row, e
-            row.name:SetText((e.link or e.f.name or "?") .. ((e.count or 1) > 1 and (" x" .. e.count) or ""))
-            row.section:SetText(i <= (ATTACHMENTS_MAX_SEND or 12) and "This letter" or "Later letter")
-            row:Show()
+    local cap, sections, count = ATTACHMENTS_MAX_SEND or 12, {}, 0
+    local plan = ns.MailPlan(BagEntries(), ns.db.chars)
+    for _, g in ipairs(plan) do
+        local letter = { to = g.to, name = g.name, display = g.display, items = {} }   -- (what is ticked)
+        local items = {}
+        for _, e in ipairs(g.items) do
+            local item = { key = e.snapshot.guid, entry = e, group = letter, link = e.link, itemID = e.itemID, icon = e.icon,
+                quality = e.quality, count = e.count, name = e.f and e.f.name }
+            if not g.name then
+                item.note = "Two characters share this name: fill it yourself"
+            elseif choice[item.key] == false then
+                item.ticked = false
+            else
+                table.insert(letter.items, e)
+                item.ticked, item.note = true, #letter.items <= cap and "This letter" or "Next letter"
+            end
+            table.insert(items, item)
         end
-        for i = #group.items + 1, #window.itemRows do window.itemRows[i]:Hide() end
-    else
-        for _, row in ipairs(window.itemRows) do row:Hide() end
-        for i, g in ipairs(plan) do
-            local row = window.rows[i] or Row(i)
-            window.rows[i] = row
-            row.group = g
-            row.name:SetText(g.display)
-            local now = math.min(#g.items, ATTACHMENTS_MAX_SEND or 12)
-            local later = #g.items - now
-            row.count:SetText(now .. " now" .. (later > 0 and (", " .. later .. " later") or ""))
-            row:Show()
-        end
-        for i = #plan + 1, #window.rows do window.rows[i]:Hide() end
+        count = count + #letter.items
+        table.insert(sections, { title = "To " .. g.display, items = items })
     end
-    local count = group and #group.items or #plan
-    local height = askHeight or count * ROW_H
-    window.body:SetHeight(math.max(1, height))
-    local scale = (tonumber((window:GetEffectiveScale())) or 1) / (tonumber((UIParent:GetEffectiveScale())) or 1)
-    local available = ((tonumber((UIParent:GetHeight())) or 600) - 16) / scale
-    window:SetHeight(math.min(available, math.max(174, 64 + height + 70)))
+    window.request = ns.RequestOpen()
+    window.tool:SetText(window.request and "Review request" or "Ask for items")
+    window.tool:SetShown(not askOpen)
+    window.head:SetText(askOpen and "One letter for everything you tick." or window.request and "This letter asks for items."
+        or #plan > 0 and (count .. (count == 1 and " item for " or " items for ") .. #plan .. (#plan == 1 and " person." or " people.")) or "For your characters and friends.")
+    if askOpen then RefreshAsk() else window:Cover(nil) end
+    window:SetList(sections, "Nothing to send. What a Send list or another character of yours takes shows up here.")
+    if not askOpen then
+        local item = window:Current()
+        local letter = item and item.group
+        local now = letter and math.min(#letter.items, cap) or 0
+        window.status:SetText(letter and ("To " .. letter.display .. ": " .. now .. (now == 1 and " item" or " items")) or "")
+        window:SetMain(run and "Filling..." or "Fill letter", now > 0 and not run)
+    end
     if window:Place() then window:Show() end
 end
 
@@ -671,7 +602,7 @@ function ns.FinishMailRequest(returnToMail)
     end
 end
 
-local function Soon()
+Soon = function()
     if refreshPending then return end
     local pending = {}
     refreshPending = pending
@@ -699,7 +630,7 @@ ns.On("loaded", function()
             refreshPending = nil
             reviewActive = false
             StopFilling()
-            reviewKey = nil
+            choice = {}
             askOpen, asking = false, { roles = {}, professions = {} }
             if window then window:Hide() end
         elseif event == "MAIL_SEND_SUCCESS" then

@@ -4,10 +4,7 @@ local ADDON, ns = ...
 local window, host, windowHost
 local shown = {}
 local selection, blocked = {}, {}
-local ROW_H = 32
 local visit, visitOpen = 0, false
-local focus   -- the guid of the stack whose card is shown
-local CARD_W = 340
 local dismissed, hiding = false, false   -- you closed it yourself this visit; we hide it ourselves
 
 local function PlayerGUID()
@@ -71,8 +68,6 @@ function ns.VendorMatches(e)
     return true
 end
 
--- the settings page of the vendor
-function ns.VendorApprovalKey() return PlayerGUID() end
 function ns.VendorApprovedCount()
     local n = 0
     for _ in pairs(Approvals() or {}) do n = n + 1 end
@@ -126,7 +121,7 @@ local function SaleCandidates()
         if e.place == "sell" and e.sellTo == "vendor" and (e.f.price or 0) > 0 then
             table.insert(list, { entry = e, input = { bag = e.bag, slot = e.slot, itemID = e.itemID,
                 count = e.count, link = e.link, icon = e.icon, quality = e.quality,
-                name = e.f.name, value = e.f.price * e.count } })
+                name = e.f.name, value = e.f.price * e.count, reason = e.reason } })
         end
     end
     return list
@@ -137,7 +132,7 @@ local function ToSell()
     for _, c in ipairs(SaleCandidates()) do
         local snap = ns.VendorSnapshot(c.input)
         if snap then
-            snap.requireVendor = true
+            snap.requireVendor, snap.reason = true, c.input.reason
             table.insert(list, snap)
         else
             unavailable = unavailable + 1
@@ -157,7 +152,7 @@ function ns.VendorWindowState()
         table.insert(rows, { itemID = e.itemID, count = e.count, value = e.value, ticked = e.selected and true or false,
             approved = ns.VendorApproved(e.itemID) and true or false })
     end
-    return { open = true, rows = rows, looking = window.current and window.current.itemID or nil }
+    return { open = true, rows = rows, looking = window:Current() and window:Current().itemID or nil }
 end
 
 function ns.VendorPlan()
@@ -187,220 +182,145 @@ function ns.VendorPlan()
     return plan
 end
 
+-- a kind no longer approved is not ticked either
+local function Unapprove(itemID)
+    blocked[itemID] = true
+    for _, e in ipairs(shown) do if e.itemID == itemID then selection[e.guid] = false end end
+end
+
 local Render
-local function Row()
-    local row = ns.UI.Row(window.content, ROW_H)
-    row.check = ns.UI.Checkbox(row)
-    row.check:SetPoint("LEFT", 0, 0)
-    row.check:SetScript("OnClick", function(self)
-        if row.entry then
-            selection[row.entry.guid] = self:GetChecked() and true or false
-            if selection[row.entry.guid] then blocked[row.entry.itemID] = nil end
-            Render(shown)
-        end
-    end)
-    row.item = ns.UI.ItemIcon(row, 24)
-    row.item:SetPoint("LEFT", row.check, "RIGHT", 2, 0)
-    row.item:EnableMouse(false)
-    row.name = ns.UI.Text(row, "GameFontHighlightSmall")
-    row.name:SetPoint("LEFT", row.item, "RIGHT", 6, 0)
-    row.status = ns.UI.Button(row, "Forget", 60, 20)
-    row.status:SetPoint("RIGHT", -4, 0)
-    row.name:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
-    row.name:SetWordWrap(false)
-    row.status:SetScript("OnClick", function()
-        if row.itemID and ns.VendorApproved(row.itemID) then
-            local approvals = Approvals()
-            approvals[row.itemID] = nil
-            blocked[row.itemID] = true
-            for _, e in ipairs(shown) do
-                if e.itemID == row.itemID then selection[e.guid] = false end
-            end
-            Render(shown)
-        end
-    end)
-    -- (owner, 2026-12-21) a click on a row shows it in the card
-    row:SetScript("OnClick", function(self)
-        if self.entry then
-            focus = self.entry.guid
-            Render(shown)
-        end
-    end)
-    ns.UI.Tooltip(row, function(tip, self)
-        if self.link then tip:SetHyperlink(self.link) end
-    end)
-    return row
+
+function ns.VendorForget(itemID)
+    local approvals = Approvals()
+    if not (approvals and approvals[itemID]) then return end
+    approvals[itemID] = nil
+    Unapprove(itemID)
+    if window then Render(shown) end
 end
 
+function ns.VendorForgetAll()
+    local approvals, player = Approvals(), PlayerGUID()
+    if not (approvals and player) then
+        ns.Print("the current character could not be identified; approvals were not changed.")
+        return
+    end
+    for itemID in pairs(approvals) do blocked[itemID] = true end
+    for _, e in ipairs(shown) do Unapprove(e.itemID) end
+    ns.db.vendorApproved[player] = {}
+    if window then Render(shown) end
+end
+
+-- the list, by what you still have to decide: kinds you never sold first, then those you approved; the dearest on top
 Render = function(list)
-    shown = list
-    local frames, worth, new, selected = {}, 0, 0, 0
-    for i, e in ipairs(list) do
-        local row = window.rows:Get(i)
-        if selection[e.guid] == nil then
-            e.selected = not blocked[e.itemID]
-        else
-            e.selected = selection[e.guid]
-        end
-        row.link, row.itemID, row.entry = e.link, e.itemID, e
-        row.check:SetChecked(e.selected)
-        ns.UI.SetItem(row.item, e.icon, e.quality, e.count)
-        row.name:SetText(e.link or e.name or tostring(e.itemID))
+    local new, known = {}, {}
+    local worth, unknown, selected = 0, 0, 0
+    for _, e in ipairs(list) do
+        if selection[e.guid] == nil then e.selected = not blocked[e.itemID] else e.selected = selection[e.guid] end
         local approved = ns.VendorApproved(e.itemID)
-        row.status:SetText(approved and "Forget" or "New")
-        row.status:SetEnabled(approved)
+        table.insert(approved and known or new, { key = e.guid, entry = e, link = e.link, itemID = e.itemID, icon = e.icon,
+            quality = e.quality, count = e.count, name = e.name, value = ns.Money(e.value), ticked = e.selected and true or false,
+            note = ns.ReasonLines(e.reason)[1] })
         if e.selected then
-            selected = selected + 1
-            if not approved then new = new + 1 end
-            worth = worth + e.value
+            selected, worth = selected + 1, worth + e.value
+            if not approved then unknown = unknown + 1 end
         end
-        table.insert(frames, row)
     end
-    window.rows:HideFrom(#list + 1)
-    -- the card of the one you look at: the first, until you click another
-    local current = list[1]
-    for _, e in ipairs(list) do if e.guid == focus then current = e end end
-    local height = 0
-    if window.card then
-        for _, row in ipairs(frames) do
-            if type(row.selected) == "table" then row.selected:SetShown(row.entry == current) end
-        end
-        if current then
-            local ah = ns.AuctionOn() and ns.AHPrice(current.itemID)
-            -- (owner, 2026-12-21: "two values you cannot compare") both prices the same way: each and all of it
-            local function Both(each)
-                if current.count > 1 then
-                    return ns.Money(each) .. " each, " .. ns.Money(each * current.count) .. " all"
-                end
-                return ns.Money(each)
-            end
-            local rows = { { "Vendor pays", Both(math.floor(current.value / math.max(current.count, 1))) } }
-            if ah then table.insert(rows, { "Auction, usual", Both(ah) }) end
-            table.insert(rows, { "Approved", ns.VendorApproved(current.itemID) and "yes, sold without asking" or "new: your click approves it" })
-            height = window.card:Set(current, rows, nil)
-        else
-            height = window.card:Set(nil, nil, nil, "Nothing to sell.")
-        end
-        window.card:SetShown(#list > 0)
-        for _, w in ipairs({ window.review, window.sellOne, window.skipOne, window.keepOne }) do w:SetShown(#list > 0) end
-        window.current = current
-        local top = 25 + height + 6 + 24 + 6 + 14 + 6
-        window.scroll:ClearAllPoints()
-        window.scroll:SetPoint("TOPLEFT", window.body, "TOPLEFT", 8, -top)
-        window.scroll:SetPoint("BOTTOMRIGHT", window.body, "BOTTOMRIGHT", -22, 6)
+    local function Dearest(a, b)
+        if a.entry.value ~= b.entry.value then return a.entry.value > b.entry.value end
+        if a.entry.bag ~= b.entry.bag then return a.entry.bag < b.entry.bag end
+        return a.entry.slot < b.entry.slot
     end
-    ns.UI.Stack(window.content, frames)
-    window.empty:SetText("Nothing to sell.")
-    window.empty:SetShown(#list == 0)
-    window.totalText = selected .. " items: " .. ns.Money(worth)
+    table.sort(new, Dearest)
+    table.sort(known, Dearest)
+    shown = {}
+    for _, part in ipairs({ new, known }) do for _, item in ipairs(part) do table.insert(shown, item.entry) end end
+    window:SetList({ { title = "New: your click approves them", items = new }, { title = "Approved before", items = known } }, "Nothing to sell.")
+    window.head:SetText("Frees " .. selected .. " bag slot" .. (selected == 1 and "." or "s.")
+        .. (selected > 12 and " Only the last 12 sales can be bought back." or ""))
+    window.totalText = selected .. (selected == 1 and " item: " or " items: ") .. ns.Money(worth)
     window.status:SetText(window.totalText)
-    window.warning:SetShown(selected > 12)
-    window.sell:SetText(new > 0 and "Approve & sell" or "Sell shown")
-    window.sell:SetEnabled(selected > 0 and not ns.IsDeleting())
-    window.auto:SetChecked(ns.db.autoSell)
+    local busy = ns.IsDeleting()
+    window:SetMain(busy and "Selling..." or unknown > 0 and "Approve & sell" or "Sell", selected > 0 and not busy)
+    if busy then window.one:SetEnabled(false) end
 end
 
--- the window's Approve & sell: the ticked stacks of the list shown, each checked again before it goes
-function ns.SellShown()
+-- what the card says of a stack
+local function View(item)
+    local e = item.entry
+    return { sub = ns.VendorApproved(e.itemID) and "You approved this kind before" or "New: selling it approves this kind",
+        rows = ns.UI.WorthRows(e.itemID, e.count, math.floor(e.value / math.max(e.count, 1))), notes = { ns.ReasonLines(e.reason)[1] } }
+end
+
+-- each stack is checked again before it goes; the dearest go last, so they are among the 12 a vendor sells back
+local function Sell(list)
     if not ns.MerchantOpen() or ns.IsDeleting() then return end
     if InCombatLockdown() then
         ns.Print("you can't sell in combat.")
         return
     end
-    local selected = {}
-    for _, e in ipairs(shown) do
-        if e.selected and not ns.VendorMatches(e) then
+    for _, e in ipairs(list) do
+        if not ns.VendorMatches(e) then
             ns.Print("the list changed; review it again.")
             return
         end
-        if e.selected then table.insert(selected, e) end
     end
-    for _, e in ipairs(selected) do e.approvalPending = not ns.VendorApproved(e.itemID) end
-    ns.DeleteEntries(selected, "sell")
+    for _, e in ipairs(list) do e.approvalPending = not ns.VendorApproved(e.itemID) end
+    ns.DeleteEntries(list, "sell")
+    if window then Render(shown) end
+end
+
+-- the window's main button: everything ticked
+function ns.SellShown()
+    local list = {}
+    for _, e in ipairs(shown) do if e.selected then table.insert(list, e) end end
+    table.sort(list, function(a, b)
+        if a.value ~= b.value then return a.value < b.value end
+        if a.bag ~= b.bag then return a.bag < b.bag end
+        return a.slot < b.slot
+    end)
+    Sell(list)
 end
 
 local function Create()
-    local f = ns.UI.Companion("BagBuddySellWindow", "Vendor", 380, 700, host, function()
+    local f = ns.UI.Companion("BagBuddySellWindow", "Bag Buddy - Vendor", ns.UI.SIDE_W, ns.UI.SIDE_H, host, function()
         if ns.StopSelling then ns.StopSelling() end
     end)
     window = f
-    ns.UI.Page(f)
-    f.rows = ns.UI.Pool(Row)
-    -- the card of the item being looked at, at a fixed height, with the review buttons under it; the list follows
-    local CARD_H = 250
-    f.review = ns.UI.Text(f.body, "GameFontNormal")
-    f.review:SetPoint("TOPLEFT", 8, -6)
-    f.review:SetText("Review one by one")
-    f.card = ns.SellCard(f.body, f.listWidth, CARD_H)
-    f.card:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
-    f.sellOne = ns.UI.Button(f.body, "Sell it", 100, 24)
-    f.skipOne = ns.UI.Button(f.body, "Skip it", 100, 24)
-    f.keepOne = ns.UI.Button(f.body, "Put on a list", 106, 24)
-    f.sellOne:SetPoint("TOPLEFT", f.card, "BOTTOMLEFT", 0, -6)
-    f.skipOne:SetPoint("LEFT", f.sellOne, "RIGHT", 4, 0)
-    f.keepOne:SetPoint("LEFT", f.skipOne, "RIGHT", 4, 0)
-    f.warning = ns.UI.Text(f.body, "GameFontDisableSmall")
-    f.warning:SetPoint("TOPLEFT", f.sellOne, "BOTTOMLEFT", 2, -4)
-    f.warning:SetText("Only the last 12 sales can be bought back.")
-    -- (a choice is made on the ticks of the list: Sell it ticks the item and shows the next, Skip it unticks it)
-    local function Next()
-        local at
-        for i, e in ipairs(shown) do if e == window.current then at = i end end
-        local nextOne = at and shown[at + 1]
-        if nextOne then focus = nextOne.guid end
-    end
-    f.sellOne:SetScript("OnClick", function()
-        local e = window.current
-        if not e then return end
-        selection[e.guid] = true
-        blocked[e.itemID] = nil
-        Next()
-        Render(shown)
-    end)
-    f.skipOne:SetScript("OnClick", function()
-        local e = window.current
-        if not e then return end
-        selection[e.guid] = false
-        Next()
-        Render(shown)
-    end)
-    f.keepOne:SetScript("OnClick", function(self)
-        local e = window.current
-        if e and ns.PocketMenu then ns.PocketMenu(self, e.itemID, ns.CharKey(), function() return true end, e.link) end
-    end)
-    f.scroll:ClearAllPoints()
-    f.scroll:SetPoint("TOPLEFT", f.body, "TOPLEFT", 8, -25)
-    f.scroll:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -22, 6)
-    f.auto = ns.UI.Checkbox(f.toolbar)
-    f.auto:SetPoint("LEFT", 0, 0)
-    f.autoText = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
-    f.autoText:SetPoint("LEFT", f.auto, "RIGHT", 0, 0)
-    f.autoText:SetText("Auto-sell approved")
-    f.auto:SetScript("OnClick", function(self) ns.db.autoSell = self:GetChecked() and true or false end)
-    ns.UI.Tooltip(f.auto, { "Sell approved items on vendor open", "Only items currently marked for a vendor are sold." })
-    f.status:SetPoint("LEFT", 6, 0)
-    f.status:SetJustifyH("LEFT")
-    f.sell = ns.UI.Button(f.footer, "Approve & sell", 120, 22)
-    f.sell:SetPoint("RIGHT", 0, 0)
-    f.status:SetPoint("RIGHT", f.sell, "LEFT", -5, 0)
-    f.status:SetWordWrap(false)
-    ns.UI.Tooltip(f.sell, { "Approve and sell the items shown",
-        "A new item is approved for this character only after its sale is confirmed. Auto-sell uses that list only when enabled." })
-    f.sell:SetScript("OnClick", function() ns.SellShown() end)
-    f.forget = ns.UI.Button(f.toolbar, "Forget approvals", 125, 22)
-    f.forget:SetPoint("RIGHT", 0, 0)
-    f.forget:SetScript("OnClick", function()
-        local approvals, player = Approvals(), PlayerGUID()
-        if not (approvals and player) then
-            ns.Print("the current character could not be identified; approvals were not changed.")
-            return
-        end
-        for itemID in pairs(approvals) do blocked[itemID] = true end
-        for _, e in ipairs(shown) do blocked[e.itemID], selection[e.guid] = true, false end
-        ns.db.vendorApproved[player] = {}
-        Render(shown)
-        ns.Print("vendor approvals cleared for this character.")
-    end)
+    ns.UI.SidePage(f, {
+        menuText = "Selling to a vendor",
+        menu = function(root)
+            root:CreateTitle("Selling to a vendor")
+            if not ns.Enchanted() then   -- (Light always does)
+                root:CreateCheckbox("Sell approved items when a vendor opens", function() return ns.db.autoSell and true or false end, function()
+                    ns.db.autoSell = not ns.db.autoSell
+                    ns.Fire("settings")
+                end)
+                root:CreateDivider()
+            end
+            local item = f:Current()
+            if item and ns.VendorApproved(item.itemID) then
+                root:CreateButton("Forget your approval of " .. (item.name or "this kind"), function() ns.VendorForget(item.itemID) end)
+            end
+            local n = ns.VendorApprovedCount()
+            local all = root:CreateButton("Forget all approved items (" .. n .. ")", function() ns.VendorForgetAll() end)
+            all:SetEnabled(n > 0)
+        end,
+        tick = function(item, on)
+            selection[item.key] = on
+            if on then blocked[item.itemID] = nil end
+        end,
+        refresh = function() Render(shown) end,
+        view = View,
+        main = function() ns.SellShown() end,
+        one = { text = "Sell this", click = function(item)
+            selection[item.key], blocked[item.itemID] = true, nil
+            item.entry.selected = true
+            Sell({ item.entry })
+        end },
+    })
+    ns.UI.Tooltip(f.main, { "Sell what is ticked",
+        "Each stack is checked once more before it goes. A new kind is approved for this character once its sale is confirmed." })
+    ns.UI.Tooltip(f.one, { "Sell this", "Sells only the one shown here." })
     return f
 end
 

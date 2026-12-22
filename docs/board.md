@@ -26,6 +26,14 @@ Rules that bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
+**The companion windows, one design** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game; the tests are
+in `docs/before-release.md` 6f, the design in `docs/ui.md` ("One page for all of them"):
+- Vendor, auction house, mailbox and trade are one page (`SidePage.lua`): a line and a gear on top, a list with ticks, a card about the
+  item you look at, one main button. The request review and the loot swap have the same bands and rows.
+- New: "Sell this" sells the one in the card; auctions worth waiting for start unticked; mail and trade items can be left out one by
+  one; the mail window offers "Review request" when the open letter is one; an empty window is small.
+- Repaired on the way: an auction the game never answered blocked every later post, and each post brought the skipped items back.
+
 **The settings page and the three levels' names** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game;
 the tests are in `docs/before-release.md` 6e:
 - The page scrolls as a whole: how much Bag Buddy does (three cards with what each can do), the settings of the level picked,
@@ -43,8 +51,8 @@ in the game; the tests are in `docs/before-release.md` 6d:
 - An item of the saved bank comes to the mouse away from a banker, for the lists only; anywhere else a red line says a bank is needed.
 
 **Where the selling topic stands (owner went away, 2026-12-21; branch `fix/old-logic-and-speed`):** built and committed, nothing
-tried in the game: the auction companion's sale section, the Auction switch, the Sell page tabs (Sell list / Vendor / Auction),
-the vendor window with the card, "Review one by one", row tooltips and the total beside the button; the quiet widget (empty bar
+tried in the game: the price advice and posting (the windows: the first topic above), the Auction switch, the Sell page tabs
+(Sell list / Vendor / Auction); the quiet widget (empty bar
 opens its list; supplies grey under 40 %, orange at 20 %); the free count on the bag's icon. Next: the owner tries them and
 says what is wrong. While the owner is away, the quest-series category (backlog 6c) is built on its own branch and waits for
 review (`docs/before-release.md` 7).
@@ -106,14 +114,10 @@ category, overridden by filters). Make the filters the single source of truth.
 - **Next step:** the owner tries the active topic's lists and filters in the game; what is left of this topic is decided
   then. (`docs/filters.md` is the rejected rule builder's design.)
 
-### 2. Companion windows, one by one (after 1)
-Go through each little helper window with the owner: auction house, vendor, trade, mail.
+### 2. Companion windows (built, see the active topic)
 - **Rule (owner, 2026-12-19):** the game's own windows at vendor, auction house, trade and mailbox are not
   changed. Only the bag and the bank (our own look, the addon is built on them) are the exception;
   everything else is a separate window beside the game's.
-- **Known to fix:** our `BagBuddySellButton` overrides the game's Sell All Junk at the vendor
-  (`Merchant.lua`; the game's button gets alpha 0 and no mouse). It must go to the companion. Check the
-  same for the other three windows (auction "Scan Prices" button, mail, trade).
 
 ### 3. Packing engine (bugs stay valid, the rest waits for 1)
 - **Selling parks an item although bag room was left (open question).** Needs a `/bab debug` right before
@@ -152,13 +156,11 @@ Go through each little helper window with the owner: auction house, vendor, trad
 - **Own icons' look:** darker, like the game's, keep the eyes.
 
 ### 7. Auction scan and selling (owner, 2026-12-21; branch `fix/old-logic-and-speed`)
-- **Built, not verified in game:** the auction companion has a sale section: the next item with its tooltip written out, the
-  usual and today's auction price, the vendor price, what it would be listed for (smart price, usual, +5%, +10%), the deposit,
-  and how long to wait; Post (one click, one auction: the game asks it), Skip, Put on a list. The Auction switch in Settings.
+- **Built, not verified in game:** the auction window shows the usual and today's auction price, the vendor price, what it would be
+  listed for (smart price, usual, +5%, +10%), the deposit and how long to wait. The Auction switch in Settings.
   The vendor window stays away when there is nothing to sell.
 - **Also built:** the Sell page's tabs (Sell list / Vendor / Auction), the last two with a gear: the auto-sell and approved
-  items of the vendor; the Auction switch, price rule, time, minimum profit, tooltip prices and approved items. The vendor window
-  has the same card (click a row) over its list.
+  items of the vendor; the Auction switch, price rule, time, minimum profit, tooltip prices and approved items.
 - **Open:** the deposit, `PostItem` / `PostCommodity` and the durations are the game's calls, unseen on Forever; the card's height
   with a long tooltip; whether one Post click per auction is smooth enough (bulk selling, if the game has it, is not used).
 - **A scan stood long at single percents between 50% and 80%** (over 2 minutes): that was the pricing, at the auction
