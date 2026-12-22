@@ -34,9 +34,12 @@ RENDERS = (
 TEXTURES = (
     ("BagBuddy_icon_512.png", "icon.tga", False),
     ("BagBuddy_portrait_512.png", "portrait.tga", False),
-    ("BagBuddy_bar_512.png", "bagbuddy-bar.tga", True),
+    ("BagBuddy_portrait_512.png", "bagbuddy-bar.tga", True),
     ("BankBuddy_bar_512.png", "bankbuddy-bar.tga", True),
 )
+# (owner, 2026-12-22: "too zoomed in, I want the game's feel") the game's bag icons show the whole bag with a little air round
+# it: the bar's picture is the whole backpack out of the portrait, cropped to it with a margin, not the close-up of the flap
+CROPS = {"bagbuddy-bar.tga": (80, 70, 440, 430)}
 
 
 def chrome_path():
@@ -103,9 +106,12 @@ def write_tga(img, path):
         f.write(bgra.tobytes())
 
 
-def texture(picture, rim):
+def texture(picture, rim, crop=None):
     """the 512 picture at 128x128 (Pillow blends the colour with its alpha first, so no dark fringes)"""
-    small = game_grade(Image.open(picture).convert("RGBA").resize((SIZE, SIZE), Image.LANCZOS))
+    img = Image.open(picture).convert("RGBA")
+    if crop:
+        img = img.crop(crop)
+    small = game_grade(img.resize((SIZE, SIZE), Image.LANCZOS))
     return with_rim(small) if rim else small
 
 
@@ -116,7 +122,7 @@ def main():
             render(os.path.join(icons, svg), os.path.join(icons, png))
             print("rendered", png)
     for picture, tga, rim in TEXTURES:
-        write_tga(texture(os.path.join(icons, picture), rim), os.path.join(ROOT, tga))
+        write_tga(texture(os.path.join(icons, picture), rim, CROPS.get(tga)), os.path.join(ROOT, tga))
         print("wrote", tga)
 
 
