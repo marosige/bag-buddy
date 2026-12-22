@@ -690,7 +690,7 @@ def main():
     assert ns.Filter("greenhills").node.family.id == "quest"
     assert ns.SERIES_OF[2759] == "greenhills" and ns.SERIES_OF[16656] == "shredder" and ns.SERIES_OF[16641] is None
     page = item(itemID=2725, cls=12, quest=True)
-    bank = lua.table_from({"kind": "stash", "name": "Bank", "items": lua.table(), "groups": lua.table_from({"greenhills": True}),
+    bank = lua.table_from({"kind": "bank", "name": "Bank", "items": lua.table(), "groups": lua.table_from({"greenhills": True}),
                            "live": lua.table_from({"quest": True})})
     assert decide(ctx(pockets=[bank]), page) == ["bank"], "a page goes where the Bank list sends the category"
     assert decide(ctx(), item(itemID=2725, cls=12, quest=True)) == ["stay"], "on no list: left where it is, never thrown away"
