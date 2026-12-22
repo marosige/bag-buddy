@@ -260,7 +260,7 @@ def main():
             "%s still uses the tab machinery" % f
     print("ok: no tab machinery")
 
-    # (owner, 0.1.381; 0.1.396 the blue-grey steel chest with gold, tools/make-bank-icon.py) Bank Buddy's
+    # (owner, 0.1.381; 0.1.396 the blue-grey steel chest with gold; 2026-12-22 in three quarters and graded darker, tools/make-bank-chest.py) Bank Buddy's
     # chest: a texture the game reads (128x128, 32 bits, rows from the bottom), clear around it, mostly
     # blue-grey steel with gold in it, and told from the brown backpack (no blue-grey in it at all)
     chest = open(os.path.join(ROOT, "bankbuddy.tga"), "rb").read()
@@ -274,7 +274,7 @@ def main():
     solid = [p for p in pixels if p[3] > 200]
     steel = sum(1 for p in solid if p[0] > p[2] + 15) / len(solid)
     gold = sum(1 for p in solid if p[2] > 180 and p[1] > 110 and p[0] < 110) / len(solid)
-    assert steel > 0.35, "blue-grey steel, not wood: %.2f" % steel
+    assert steel > 0.22, "blue-grey steel, not wood: %.2f" % steel
     assert 0.08 < gold < 0.4, "gold bands and coins: %.2f" % gold
     print("ok: Bank Buddy's chest texture")
 
