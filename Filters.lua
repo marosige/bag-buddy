@@ -101,7 +101,7 @@ ns.FAMILIES = {
     { id = "combat", label = "Combat supplies", fits = "level", icon = "INV_Misc_Bomb_08",
       cats = { "ammo", "oil", "kit", "explosive", "gadget" } },
     { id = "quest", label = "Quest items and deliveries", icon = "INV_Misc_Note_02",
-      cats = { "quest", "writ", "waylaid", "book" } },
+      cats = { "greenhills", "shredder", "quest", "writ", "waylaid", "book" } },
     { id = "class", label = "Class items", fits = "class", icon = "INV_Misc_Dust_01", cats = { "classitem" }, types = {} },
     -- (owner, 2026-12-20: "the tent is not a material, my professions mean nothing for it") the campfire, chair and tent are
     -- one category of their own with no fits; the tools are another family, and they do ask for a profession
@@ -132,6 +132,7 @@ local CATEGORY = {
     kit = { fits = "level3", icon = "INV_Misc_ArmorKit_17" }, explosive = { fits = "level", icon = "INV_Misc_Bomb_08" },
     gadget = { fits = "level", icon = "INV_Gizmo_02" },
     quest = { fits = "quest", icon = "INV_Misc_Note_02" }, writ = { icon = "INV_Scroll_08" },
+    greenhills = { icon = "INV_Misc_Book_08" }, shredder = { icon = "INV_Misc_Book_09" },
     waylaid = { fits = "waylaid", icon = "INV_Crate_07" }, book = { icon = "INV_Misc_Book_09" },
     classitem = { fits = "class", icon = "INV_Misc_Dust_01" },
     camping = { icon = "Spell_Fire_Fire" }, gathering = { fits = "craft", icon = "INV_Pick_02" },

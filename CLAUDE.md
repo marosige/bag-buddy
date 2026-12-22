@@ -95,6 +95,12 @@ sort (`C_Container.SortBags` / `SortBank`); else what a lit Carry list names fir
 `Less`, `AsTheGame` in Sort.lua: consumables by vendor price, misc low subclass first, fishing pole after weapons), grey and "Move to bank"
 items at the back. Not verified in game: all of it.
 
+**Quest series (owner, 2026-12-21, branch `feat/quest-series-category`):** `ns.QUEST_SERIES` (Rules.lua) = one entry per series with many
+items (Green Hills of Stranglethorn, Shredder Operating Manual: pages, chapters, the book; ids from Wowhead dataEnv=16): each is a
+category (`ns.GROUPS`, above "Quest items", `sort = "quest"`, `ns.SERIES_OF[itemID]`) in the quest family (`Filters.lua` cats and
+`CATEGORY` icon), judged before any quest rule, so it is never a finished-quest leftover (`Cleanup.lua` skips it) and goes where a
+list sends it. To add a series: one entry. Not verified in game.
+
 **The lists' look (owner, 2026-12-20, `PocketTab.lua`):** each list is a card (`Header`, pool `window.headers`) with its
 contents as item slots (`Cell`, pool `window.rows`) and empty slots (`Empty`, pool `window.empties`); no rows, arrows,
 drop slots or note badge. The header of a tab (`Intro`) has no picture: the tab beside it has it. Descriptions of list
