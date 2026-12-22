@@ -301,7 +301,7 @@ function ns.ApplyLists(entries, ctx, names)
             top = Wanted(e, ctx) or top
         end
         if not top and ns.Enchanted() and e.quality == 0 and not e.quest and (e.f.price or 0) > 0 then
-            -- (owner, 2026-12-21: Standard has a filter nobody sees: what the game calls junk is sold to a vendor)
+            -- (owner, 2026-12-21: Starter Pack has a filter nobody sees: what the game calls junk is sold to a vendor)
             e.place, e.reason = "sell", "Junk: grey items sell to a vendor."
             e.sellRank = nil
         elseif not top then
@@ -623,7 +623,7 @@ local function CharClass(key)
 end
 
 -- (owner, 2026-12-21: three levels) what a character's lists start from follows the level:
---   enchanted = Standard: a Carry list "Bag" (the Hearthstone, the gathering tools: what stays in your bags, in the
+--   enchanted = Starter Pack: a Carry list "Bag" (the Hearthstone, the gathering tools: what stays in your bags, in the
 --               order you add it) and the Bank list with two groups, "Bank" (stays in the bank) and "Move to bank"
 --   full      = Full: the default lists above
 -- the two sets are kept apart: going from one level to the other and back brings your lists back (db.listSets)
@@ -790,7 +790,7 @@ function ns.PackNeedsList(key)
     return kind
 end
 
--- (owner, 2026-12-21) Standard: every sort is the same, so the loadouts, Selling and Sending have nothing to choose between:
+-- (owner, 2026-12-21) Starter Pack: every sort is the same, so the loadouts, Selling and Sending have nothing to choose between:
 -- a brush sorts, the packing waits for Full's detailed lists
 function ns.SimpleLists()
     return ns.Enchanted and ns.Enchanted() or false
@@ -904,7 +904,7 @@ function ns.ResetLists(key)
     Changed()
 end
 
--- whose lists these are: only Standard's have its "locked" package (Seed)
+-- whose lists these are: only Starter Pack's have its "locked" package (Seed)
 local function ListsLevel(store)
     for _, p in ipairs(store.list or {}) do
         if p.default == ENCHANTED_PACKAGES[1].id then return "enchanted" end

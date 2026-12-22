@@ -79,21 +79,21 @@ you carry: grey under 40 % of the items (not slots), orange at 20 % or less and 
 
 **The settings page and the levels' names (owner, 2026-12-22, on `main`; supersedes every description below of the settings page, the
 mode ribbon, "Sidekick", "Make Room" as a level, "Enchanted Bag", and every "Settings > ..." path):** the three levels are all Bag Buddy and
-are shown as **Light**, **Standard**, **Full**; names, words and icons only in `ns.LEVELS` (Companion.lua; `ns.LevelInfo(key)` = the level, its place),
+are shown as **Light**, **Starter Pack** (not "Standard": that read like the one to use, and Full is the goal), **Full**; names, words and icons only in `ns.LEVELS` (Companion.lua; `ns.LevelInfo(key)` = the level, its place),
 the keys stay `sidekick` / `enchanted` / `full` (saved data). `Options.lua` `Build(f)`: no `UI.Page`: the title and "Reload to apply" (`f.reload`, `f.status`)
 over a divider, under it ONE scroll with everything (owner: a list scrolling beneath the picker is bad UX): `UI.Heading`, `LevelCards` (also
 the first-run window, which has a Start button), "Settings for <level>" with the level's rows, Developer Options. `SETTINGS[key]` = `from` (the first
 level that has it), `only`, `when`, `label`, `about` (60 letters at most, tested), `icon`, `control` (`Check`, `Pick`, `Push`, `PutBack`; a row's `Update` reads it
 again); `SECTIONS`: Your bags, Your items, Lists, Auction house, On your screen, Developer Options. One row each for the free slots
-(`freeSlots`: look or not shown; `db.showBankFree` is gone) and the moved windows (`moved`). Next to another bag addon a click on Standard or Full asks and takes over
-with that level. `ns.SwitchLists(to)` reads from the lists themselves whose they are (Standard's have the default "locked") and also runs at load,
+(`freeSlots`: look or not shown; `db.showBankFree` is gone) and the moved windows (`moved`). Next to another bag addon a click on Starter Pack or Full asks and takes over
+with that level. `ns.SwitchLists(to)` reads from the lists themselves whose they are (Starter Pack's have the default "locked") and also runs at load,
 so going through Light never mixes them. Not verified in game: all of it.
 
 **Three levels (owner, 2026-12-21, branch `feat/start-configurations`; the names since 2026-12-22, above):** `ns.Level()`
-= `db.level`: "sidekick" (Light: the clean-up window and the loot swap), "enchanted" (Standard) and "full" (Full, the
+= `db.level`: "sidekick" (Light: the clean-up window and the loot swap), "enchanted" (Starter Pack) and "full" (Full, the
 default); `ns.Mode()` stays two-valued ("enchanted" runs the bags like "full"), `ns.Enchanted()`. Between
-Standard and Full it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
-the other is made at first, `ns.ReseedLists`), to or from Light it waits for the reload. Standard: Carry list "Bag" (`ENCHANTED_PACKAGES`, empty at
+Starter Pack and Full it switches at once (`ns.PickLevel` -> `ns.SwitchLists`: each level keeps its own lists in `db.listSets[key][level]`,
+the other is made at first, `ns.ReseedLists`), to or from Light it waits for the reload. Starter Pack: Carry list "Bag" (`ENCHANTED_PACKAGES`, empty at
 first, lit in every loadout) and the Bank list with two groups, "Bank" and "Move to bank"; `ns.SimpleLists()` = `ns.Enchanted()`:
 no Pack options (Bank Buddy hides the pack box), no tabs on the right (`PocketTab.lua` `enchanted` in `Refresh`: the Backpack and Bank banners over the lists
 (Carry "Bag"; the Bank list's groups "Bank" and "Move to bank"; lock signs, nothing folds), and at the foot the card "Get more out of Bag Buddy"

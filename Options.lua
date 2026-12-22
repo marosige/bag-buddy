@@ -8,6 +8,9 @@ cards, ns.LEVELS), the settings of the level picked, Developer Options last. Not
 
 local ADDON, ns = ...
 
+local NAME = {}   -- a level's name as the player sees it, by its key
+for _, level in ipairs(ns.LEVELS) do NAME[level.key] = level.name end
+
 ---------------------------------------------------------------------------
 -- Questions
 ---------------------------------------------------------------------------
@@ -24,14 +27,14 @@ local function Question(name, text, yes, no, accept)
     }
 end
 
--- (owner, 2026-12-22) Standard has no defaults to go back to: its button empties the lists
-Question("BAGBUDDY_CLEAR_LISTS", "Empty every list of this character? The lists you have in Full stay.", OKAY or "Okay", CANCEL or "Cancel", function()
+-- (owner, 2026-12-22) Starter Pack has no defaults to go back to: its button empties the lists
+Question("BAGBUDDY_CLEAR_LISTS", "Empty every list of this character? The lists you have in " .. NAME.full .. " stay.", OKAY or "Okay", CANCEL or "Cancel", function()
     ns.ResetLists()
     ns.Print("the lists are empty.")
 end)
 
 Question("BAGBUDDY_RESET_LISTS",
-    "Delete every list of this character and start from the default lists? The lists you have in Standard stay.",
+    "Delete every list of this character and start from the default lists? The lists you have in " .. NAME.enchanted .. " stay.",
     OKAY or "Okay", CANCEL or "Cancel", function()
         ns.ResetLists()
         ns.Print("the lists are the defaults again.")
@@ -275,7 +278,7 @@ local function LevelCards(parent, pick)
         b.plus = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         b.plus:SetPoint("TOP", b.short, "BOTTOM", 0, -10)
         b.plus:SetJustifyH("LEFT")
-        b.plus:SetText(level.plus)
+        b.plus:SetText(i > 1 and ("Everything in " .. ns.LEVELS[i - 1].name .. ", plus") or "It has")
         b.does = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         b.does:SetPoint("TOPLEFT", b.plus, "BOTTOMLEFT", 0, -7)
         b.does:SetJustifyH("LEFT")
@@ -424,7 +427,7 @@ local function Build(f)
     function Refresh()
         local picked = ns.db.nextLevel or ns.Level()
         local info, other = ns.LevelInfo(picked), ns.OtherBagAddon()
-        f.cards:Paint(picked, other and (other .. " runs your bags. Standard and Full turn it off, after asking you."))
+        f.cards:Paint(picked, other and (other .. " runs your bags. " .. NAME.enchanted .. " and " .. NAME.full .. " turn it off, after asking you."))
         f.settings.label:SetText("Settings for " .. info.name)
         f.reload:SetShown(ns.db.nextLevel ~= nil)
         f.status:SetText(ns.db.nextLevel and (info.name .. " starts after a reload.") or "")

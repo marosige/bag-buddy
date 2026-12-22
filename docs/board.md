@@ -30,10 +30,11 @@ Rules that bind every session (from the earlier sessions, owner):
 the tests are in `docs/before-release.md` 6e:
 - The page scrolls as a whole: how much Bag Buddy does (three cards with what each can do), the settings of the level picked,
   Developer Options.
-- The levels are named Light, Standard and Full (were Make Room, Enchanted Bag and Bag Buddy): all three are Bag Buddy. The names
-  are in one place, `ns.LEVELS`; the owner may still want others.
-- Standard now shows the auction settings too: its scan and tooltip prices run there and could not be turned off.
-- Repaired on the way: Full > Light > Standard kept Full's lists; next to another bag addon every level took over as Full.
+- The levels are named Light (only the Clean Up window and the loot swap), Starter Pack and Full (were Make Room, Enchanted Bag and
+  Bag Buddy): all three are Bag Buddy. The middle one was "Standard" for a day (owner: people would use that, the goal is Full).
+  The names are in one place, `ns.LEVELS`; the owner may still want others.
+- Starter Pack now shows the auction settings too: its scan and tooltip prices run there and could not be turned off.
+- Repaired on the way: Full > Light > Starter Pack kept Full's lists; next to another bag addon every level took over as Full.
 
 **Slots, bags and the saved bank** (owner, 2026-12-22; on `main`, pushed at once as the owner asked for these). Built, nothing tried
 in the game; the tests are in `docs/before-release.md` 6d:

@@ -140,7 +140,7 @@ local function HeadLook(f)
     f.menu:SetScript("OnEnter", function(self) self.tex:SetAlpha(1) end)
     f.menu:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.6) end)
     -- kind: its colour at the left edge and in the tint; collapsed: the plus; count: how many it holds when folded
-    -- (Standard: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
+    -- (Starter Pack: nothing folds, so the fold sign is a lock, or an arrow back for what moves to the bank)
     function f:Fixed(arrow)
         local ok = false
         if not rawget(self, "fold2") then
@@ -202,7 +202,7 @@ local function Header(parent)
     t:RegisterForDrag("LeftButton")
     t:SetScript("OnClick", function(_, button)
         if TakeCursor(h) or not h.pocket then return end
-        if ns.Enchanted() then return end   -- (Standard: nothing folds, nothing has a menu)
+        if ns.Enchanted() then return end   -- (Starter Pack: nothing folds, nothing has a menu)
         if button == "RightButton" then CardMenu(h) return end
         h.pocket.collapsed = not h.pocket.collapsed or nil
         ns.RefreshPockets()
@@ -1059,7 +1059,7 @@ local function Cell(parent)
     end)
     ns.UI.Tooltip(b.remove, { "Take it off the list" })
     local function Leave() if not b:IsMouseOver() then b.remove:Hide() end end
-    -- (no X on the slot: the menu has it; Standard has no menu, so the X comes back there)
+    -- (no X on the slot: the menu has it; Starter Pack has no menu, so the X comes back there)
     b:HookScript("OnEnter", function() b.remove:SetShown(ns.Enchanted() and not b.card.mirror) end)
     b:HookScript("OnLeave", Leave)
     b.remove:HookScript("OnLeave", Leave)
@@ -1219,7 +1219,7 @@ local function SectionLabel(parent)
         self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
         self.name:SetPoint("RIGHT", folded and self.count or self.menu, "LEFT", folded and -6 or -10, 0)
         self:Look(p.kind, folded, count)
-        -- (Standard: a group neither folds nor has a menu)
+        -- (Starter Pack: a group neither folds nor has a menu)
         if simple then self:Fixed(g.name == "Move to bank") end
         self.menu:SetShown(not simple and not folded)
     end
@@ -2052,7 +2052,7 @@ local function AddSpacer(window, frames, i)
     table.insert(frames, sp)
 end
 
--- (owner, 2026-12-21) Standard's home: no kinds, no tabs; its banner, then the lists
+-- (owner, 2026-12-21) Starter Pack's home: no kinds, no tabs; its banner, then the lists
 local ENCHANTED_K = { color = ns.PACK_COLOR, plural = "Your rules", own = true,
     about = "Drag items, or a whole category like leather, onto the lists." }
 
@@ -2072,7 +2072,7 @@ Refresh = function(window)
         end
     end
     if not enchanted and window.promo then
-        -- (the card and its room belong to Standard only)
+        -- (the card and its room belong to Starter Pack only)
         window.promo:Hide()
         if (window.foot or 0) ~= 0 then
             window.foot = 0
@@ -2351,7 +2351,7 @@ Refresh = function(window)
     window.recips:HideFrom(nt + 1)
     window.sections:HideFrom(nsec + 1)
     if more and not k.single then table.insert(frames, window.newBar) end
-    -- (owner, 2026-12-21) at the foot of Standard: the way to the detailed lists; the X says no thanks, for good
+    -- (owner, 2026-12-21) at the foot of Starter Pack: the way to the detailed lists; the X says no thanks, for good
     if window.promo then window.promo:Hide() end
     local foot = 0
     -- (it comes back after a while, once the lists have filled up)

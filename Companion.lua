@@ -2,22 +2,23 @@
 Bag Buddy - how much Bag Buddy does: three levels of the same addon, ns.Level() = db.level (docs/vision.md)
   "sidekick"   Light: your bags stay the game's, or another bag addon's (Bagnon and the like, found by itself);
                only the Clean Up window (the minimap button) and the loot swap
-  "enchanted"  Standard: Bag Buddy runs your bags and bank, with simple lists
+  "enchanted"  Starter Pack: Bag Buddy runs your bags and bank, with simple lists
   "full"       Full: the detailed lists, packing, selling and sending, auction prices (the default)
 The names the player sees are in ns.LEVELS alone; the keys are what is saved.
 ]]
 
 local ADDON, ns = ...
 
--- each level adds to the one before it. short: what it is in a few words; plus: what its list starts from; does: what it adds
+-- each level adds to the one before it. short: what it is in a few words; does: what it adds. (owner, 2026-12-22: the middle
+-- one was "Standard", which reads like the one to use; Full is the goal, so its name must not sound like the default)
 ns.LEVELS = {
-    { key = "sidekick", name = "Light", short = "Helps you make room", plus = "It has",
+    { key = "sidekick", name = "Light", short = "Helps you make room",
         does = { "Clean Up window", "Loot swap", "Your bags stay the game's" },
         icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-    { key = "enchanted", name = "Standard", short = "Runs your bags and bank", plus = "Everything in Light, plus",
+    { key = "enchanted", name = "Starter Pack", short = "Runs your bags and bank",
         does = { "One-click sorting", "Locked slots", "Move to bank", "Grey items sold", "To-do list", "Auction prices" },
         icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
-    { key = "full", name = "Full", short = "Packs for what you do next", plus = "Everything in Standard, plus",
+    { key = "full", name = "Full", short = "Packs for what you do next",
         does = { "Packing lists for every adventure", "Sell and send runs", "Auction or vendor, by price",
             "Detailed filters" },
         icon = "Interface\\AddOns\\BagBuddy\\icon.tga" },
@@ -68,7 +69,7 @@ function ns.OtherBagAddon()
     if #list > 0 then return table.concat(list, ", ") end
 end
 
--- (owner, 2026-12-21: three levels) next to another bag addon always Light. ns.Mode() stays two-valued: Standard runs the
+-- (owner, 2026-12-21: three levels) next to another bag addon always Light. ns.Mode() stays two-valued: Starter Pack runs the
 -- bags like Full does
 function ns.Level()
     if ns.OtherBagAddon() or ns.db.level == "sidekick" then return "sidekick" end
@@ -100,7 +101,7 @@ function ns.AuctionOn()
     return ns.Full() and ns.db ~= nil and ns.db.auctionOn ~= false
 end
 
--- takes a reload: the buttons are put on the game's windows when they load. Standard or Full next to another bag addon
+-- takes a reload: the buttons are put on the game's windows when they load. Starter Pack or Full next to another bag addon
 -- turns that one off
 function ns.SetLevel(level)
     ns.db.level, ns.db.nextLevel = level, nil
@@ -112,7 +113,7 @@ function ns.SetLevel(level)
     ReloadUI()
 end
 
--- picked in the settings: between Standard and Full at once (both run the bags); to or from Light it waits for a reload
+-- picked in the settings: between Starter Pack and Full at once (both run the bags); to or from Light it waits for a reload
 -- (the button there, or any later one)
 function ns.PickLevel(level)
     local now = ns.Level()
