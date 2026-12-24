@@ -1,6 +1,6 @@
 """Bank Buddy's chest, a small 3D model rendered from the angle of the game's own bank picture (owner, 2026-12-22):
-seen from the front left and from above, a wooden chest with steel bands, its vaulted lid closing over a heap of gold,
-the buddy's eyes and eyebrows painted on the lid's boards, as quiet as the backpack's on its flap.
+seen from the front left and from above, a wooden chest with steel bands, its vaulted lid closing over a heap of gold.
+No face (owner, 2026-12-25: eyes on the lid looked creepy at the bag bar's size).
 
     python3 tools/make-bank-chest.py [--quick]
     python3 tools/make-textures.py --no-render      (then the bar's texture out of the bar's picture)
@@ -36,14 +36,6 @@ BANDS = (-0.80, 0.0, 0.80)              # the lid's three bands
 TURN, RISE, FAR, ZOOM = np.radians(-29), np.radians(33), 5.0, 1.50
 LOOK = np.array([-0.02, 0.775, -0.06])
 
-# the face (owner: like the backpack's, there but not standing out; not floating, and not going up the lid's round like
-# a sticker): painted on the boards between the steel bands, in the lid's own light and grain, but drawn flat to the
-# viewer. Each eye has its place on the vault, the rest is measured from there: across and up
-EYES, EYE_UP = (-0.36, 0.36), 0.315     # along the lid, up the vault
-EYE_W, EYE_H = 0.150, 0.182
-BROW_UP, BROW_W, BROW_R = 0.240, 0.125, 0.030
-BROW_ASIDE = -0.045                     # the bands lean to the left as they go up: the brows keep between them
-
 WOOD, STEEL, GOLD, DARK, COIN = 1, 2, 3, 4, 5
 
 
@@ -56,10 +48,6 @@ BACK = unit([np.sin(TURN) * np.cos(RISE), np.sin(RISE), np.cos(TURN) * np.cos(RI
 EYE = (LOOK + BACK * FAR).astype(np.float32)
 SIDE = unit(np.cross([0, 1, 0], BACK))
 UP = np.cross(BACK, SIDE).astype(np.float32)
-
-FACE_SIDE = unit(np.array([1.0, 0, 0]) - BACK * BACK[0]).astype(np.float32)      # the lid's own slant in the picture
-FACE_TOP = np.cross(BACK, FACE_SIDE).astype(np.float32)
-
 
 # ---- noise (value noise on a hashed grid) ----
 
@@ -352,56 +340,6 @@ def coins(d, t, ident):
 
 # ---- the face's colours ----
 
-def ellipse(u, v, a, b):
-    """a signed distance to an ellipse, near enough at its edge"""
-    k = np.hypot(u / a, v / b)
-    g = np.hypot(u / (a * a), v / (b * b)) / np.maximum(k, 1e-5)
-    return (k - 1) / np.maximum(g, 1e-5)
-
-
-def over(rgb, colour, amount):
-    return rgb * (1 - amount[:, None]) + np.asarray(colour, dtype=np.float32) * amount[:, None]
-
-
-def eye_place(x):
-    """an eye's middle: on the vault of the open lid"""
-    a = EYE_UP / DEEP
-    y, z = SKIRT + DEEP * np.sin(a), DEEP * np.cos(a) + DEEP
-    c, s = np.cos(OPEN), np.sin(OPEN)
-    return np.array([x, HIGH + c * y + s * z, -DEEP - s * y + c * z], dtype=np.float32)
-
-
-def paint_face(rgb, p, light, grain):
-    """the backpack's face on the lid: cream eyes with a dark line round them, brown pupils with a light in them, brows
-    a little lighter than the boards; the boards' light and grain go through all of it"""
-    line = np.array([0.050, 0.028, 0.018])
-    tone = (0.52 + 0.40 * light) * (0.86 + 0.28 * grain)
-
-    def fill(dist, soft=0.007):
-        return np.clip(0.5 - dist / soft, 0, 1)
-    for cx in EYES:
-        away = EYE - p                                      # seen from the eye: every point brought to the eye's own depth
-        middle = eye_place(cx)
-        at = EYE - away * (((EYE - middle) @ BACK) / (away @ BACK))[:, None] - middle
-        u, v = at @ FACE_SIDE, at @ FACE_TOP
-        rgb = over(rgb, line, fill(ellipse(u, v, EYE_W, EYE_H)))
-        white = np.array([0.80, 0.72, 0.54]) * (tone * (1 + 0.14 * v / EYE_H))[:, None]
-        rgb = over(rgb, white, fill(ellipse(u, v, EYE_W - 0.020, EYE_H - 0.020)))
-        pu, pv = u - 0.032, v + 0.044                       # both look down at the gold and a little to the right
-        rgb = over(rgb, line, fill(ellipse(pu, pv, 0.080, 0.092)))
-        rgb = over(rgb, np.array([0.20, 0.095, 0.035]) * tone[:, None], fill(ellipse(pu, pv, 0.066, 0.078)))
-        rgb = over(rgb, line, fill(ellipse(pu, pv, 0.040, 0.048)))
-        rgb = over(rgb, np.array([0.92, 0.90, 0.82]) * tone[:, None], fill(ellipse(pu + 0.026, pv - 0.036, 0.024, 0.028)))
-        b = u - BROW_ASIDE
-        near = np.clip(b, -BROW_W, BROW_W)
-        w = near / BROW_W
-        brow = np.hypot(b - near, v - (BROW_UP - 0.042 * w * w)) - BROW_R * (1.08 - 0.35 * w * w)
-        rgb = over(rgb, line, fill(brow - 0.012))
-        hair = noise(np.stack([u * 70, v * 18, u * 0], axis=1))
-        rgb = over(rgb, np.array([0.40, 0.235, 0.115]) * (tone * (0.55 + 0.75 * hair))[:, None], fill(brow))
-    return rgb
-
-
 # ---- the picture ----
 
 KEY = unit([-0.42, 0.95, 0.72])                             # the light, from above on the left
@@ -500,9 +438,6 @@ def render():
     rgb += (back * 0.85)[:, None] * np.array([1.0, 0.62, 0.14])
 
     rgb = rgb / (1 + 0.18 * rgb)
-    boards = lid & (m == WOOD) & ~end
-    rgb[boards] = paint_face(rgb[boards], p[boards], diffuse[boards], grain[boards])
-
     full = np.zeros((N * N, 3), dtype=np.float32)
     full[h] = np.clip(rgb, 0, 1) ** (1 / 1.25)
     return full.reshape(N, N, 3), (ident > 0).reshape(N, N), ident.reshape(N, N), t.reshape(N, N)
