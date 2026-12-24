@@ -36,14 +36,14 @@ widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
-**Clean Up and the bar's bag** (owner, 2026-12-25; not committed). Clean Up has the two views and two row buttons in Full and
+**Clean Up and the bar's bag** (owner, 2026-12-25; on `main`). Clean Up has the two views and two row buttons in Full and
 Light, remembered ticks in Make Room; no Keep button. The bar's bag shows the free slots on its icon (the Free slots setting),
 not in its tooltip. Tests: `docs/before-release.md`.
 
-**B is the bags, Shift-B the bank** (owner, 2026-12-25; not committed). One window at a time, closing leaves all shut; the
+**B is the bags, Shift-B the bank** (owner, 2026-12-25; on `main`). One window at a time, closing leaves all shut; the
 Make Room card says what it does. Tests: `docs/before-release.md`.
 
-**Bank Buddy's chest has no face** (owner, 2026-12-25; not committed): picked over smiling and dot eyes. New textures:
+**Bank Buddy's chest has no face** (owner, 2026-12-25; on `main`): picked over smiling and dot eyes. New textures:
 restart the game, then look at the bar and the windows' round icon.
 
 **The companion windows, one design** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game; the tests are
