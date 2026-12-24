@@ -36,6 +36,16 @@ widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
+**Clean Up and the bar's bag** (owner, 2026-12-25; not committed). Clean Up has the two views and two row buttons in Full and
+Light, remembered ticks in Make Room; no Keep button. The bar's bag shows the free slots on its icon (the Free slots setting),
+not in its tooltip. Tests: `docs/before-release.md`.
+
+**B is the bags, Shift-B the bank** (owner, 2026-12-25; not committed). One window at a time, closing leaves all shut; the
+Make Room card says what it does. Tests: `docs/before-release.md`.
+
+**Bank Buddy's chest has no face** (owner, 2026-12-25; not committed): picked over smiling and dot eyes. New textures:
+restart the game, then look at the bar and the windows' round icon.
+
 **The companion windows, one design** (owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game; the tests are
 in `docs/before-release.md` 6f, the design in `docs/ui.md` ("One page for all of them"):
 - Vendor, auction house, mailbox and trade are one page (`SidePage.lua`): a line and a gear on top, a list with ticks, a card about the
@@ -123,6 +133,14 @@ category, overridden by filters). Make the filters the single source of truth.
 - **Rule (owner, 2026-12-19):** the game's own windows at vendor, auction house, trade and mailbox are not
   changed. Only the bag and the bank (our own look, the addon is built on them) are the exception;
   everything else is a separate window beside the game's.
+
+- **The vendor window is hard to read (owner, 2026-12-24, seen in game).** It does not say what the ticked "New: your click
+  approves them" line is, whether "Approve & sell" takes everything ticked (both sections), or whether "Sell this" approves
+  that kind too. The texts and the small top line are rewritten (not tried in the game).
+- **Proposal to decide (owner, 2026-12-25): two views in every companion window**, two tabs that are almost two separate UIs:
+  go through the list, or one item at a time. The list with a card under it and two sell buttons misleads. Vendor, auction
+  house, mailbox and trade are built alike (`SidePage.lua`), so it concerns all of them. Built for all four
+  (vendor, auction house, mailbox, trade; 2026-12-25), not tried in the game.
 
 ### 3. Packing engine (bugs stay valid, the rest waits for 1)
 - **Selling parks an item although bag room was left (open question).** Needs a `/bab debug` right before

@@ -145,7 +145,7 @@ function UI.CopyBox(parent, width, hint)
     box:SetSize(width, 22)   -- (as tall as the footer's button)
     box:SetFontObject("GameFontHighlightSmall")
     box.url = ""
-    if box.Instructions then box.Instructions:SetText(hint) end
+    if type(box.Instructions) == "table" then box.Instructions:SetText(hint) end
     -- inside the box, at its right end: which keys copy the link, then "Copied" once you did
     local mac = IsMacClient and IsMacClient()
     local keys = mac and "Cmd+C" or "Ctrl+C"
@@ -170,7 +170,7 @@ function UI.CopyBox(parent, width, hint)
             self:SetText(self.url)
             self:HighlightText()
         end
-        if self.Instructions then self.Instructions:SetShown(self:GetText() == "") end
+        if type(self.Instructions) == "table" then self.Instructions:SetShown(self:GetText() == "") end
     end)
     box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     box:SetScript("OnEnter", function(self)
@@ -1389,7 +1389,7 @@ local function BuildBuddyPicker()
         local pending = self.pending
         for _, card in ipairs(self.cards) do
             for _, t in ipairs(UI.BUDDY_ICONS) do
-                card[t.key].icon:SetTexture(UI.IconOf(t.key, card.id, pending[t.key], "window"))
+                card[t.key].icon:SetTexture(UI.IconOf(t.key, card.id, pending[t.key], "bar"))
             end
             card.glow:SetShown(card.id == pending.style)
         end

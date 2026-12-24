@@ -6949,7 +6949,7 @@ def main():
         assert(bag.attributes.useOnKeyDown == false)
         assert(MainMenuBarBackpackButton.calls == 0 and not next(MainMenuBarBackpackButton.hooked), "the game's backpack untouched")
         assert(bag.points[1][2] == BagsBar, "on the game's bar's corner (Edit Mode moves it)")
-        assert(bag.icon:GetTexture() == ns.UI.BAG_BAR_ICON and bag.free:GetText() == "(7)")
+        assert(bag.icon:GetTexture() == ns.UI.BAG_BAR_ICON and bag.free.free == ns.FreeSlots(), "the free slots on the icon")
         assert(bank.icon:GetTexture() == ns.UI.BANK_BAR_ICON, "Bank Buddy's own close-up")
         -- (0.1.402) our close-ups fill the slot like a game icon: no inset, no extra background
         local function Fills(b) return #b.icon.points == 0 and b.iconBack == nil end
@@ -7184,11 +7184,17 @@ def main():
         assert(bank.attributes.type == "click" and closer.parent == closeX and closer:IsShown(), "after the fight")
         ns.db.devOpenTogether = false
         ns.RefreshBankButton()
-        assert(bank.attributes.type == nil and bank.attributes.clickbutton == nil, "off again: nothing of the game's")
-        assert(closer.parent == UIParent and not closer:IsShown(), "off: the close button is the window's own")
+        -- (owner, 2026-12-25) off: with your bags open Bank Buddy's bag and close button close them too; with them
+        -- shut they click nothing of the game's, so closing leaves all shut and nothing comes back
+        assert(ContainerFrameCombinedBags:IsShown() and BB_BANKSHOWN)
+        assert(bank.attributes.type == "click" and closer.parent == closeX and closer:IsShown(), "bags open: closed with it")
+        Click(bank, function() ContainerFrameCombinedBags:Hide() end)
+        assert(not BB_BANKSHOWN and not ContainerFrameCombinedBags:IsShown(), "all shut")
+        assert(bank.attributes.type == nil and closer.parent == UIParent, "shut bags: nothing of the game's")
         Click(bank)
-        assert(not BB_BANKSHOWN and ContainerFrameCombinedBags:IsShown(), "off: closing stays each window's own")
-        ContainerFrameCombinedBags:Hide()
+        assert(BB_BANKSHOWN and bank.attributes.type == nil and not closer:IsShown(), "the bank alone")
+        Click(bank)
+        assert(not BB_BANKSHOWN and not ContainerFrameCombinedBags:IsShown(), "and alone it closes: no bags come up")
         ns.db.devOpenTogether = oldTogether
         ns.BankBuddyCloseButton, ns.CloseBankBuddy = oldCloseButton, oldCloseBank
 
@@ -7263,7 +7269,7 @@ def main():
         local function Fire(e) events.scripts.OnEvent(events, e) end
 
         Fire("PLAYER_ENTERING_WORLD")
-        assert(over["SHIFT-B"] == "BAGBUDDY_BANKBUDDY" and over.B == nil, "Shift-B for Bank Buddy, B left to the game's bags")
+        assert(over["SHIFT-B"] == "CLICK BagBuddyBankButton" and over.B == nil, "Shift-B for Bank Buddy, B left to the game's bags")
         assert(saved["SHIFT-B"] == "TOGGLEBACKPACK", "the saved binding untouched")
         assert(#printed == 1 and printed[1]:find("Shift%-B opens Bank Buddy"), "said once")
         assert(ns.BagBuddyKey() == "B" and ns.BankBuddyKey() == "Shift-B", "the tooltips name the keys")
@@ -7280,15 +7286,15 @@ def main():
         -- their own key for Bank Buddy: no override, the tooltip names theirs
         saved["CTRL-B"] = "BAGBUDDY_BANKBUDDY"
         Fire("UPDATE_BINDINGS")
-        assert(next(over) == nil and ns.BankBuddyKey() == "CTRL-B")
+        assert(over["CTRL-B"] == "CLICK BagBuddyBankButton" and not over["SHIFT-B"] and ns.BankBuddyKey() == "CTRL-B", "their key, through the bar button")
         -- B free: our secure bag button takes it; in combat it waits for the end of the fight
         saved.B, saved["CTRL-B"], saved["SHIFT-B"] = nil, nil, nil
         combat = true
         Fire("UPDATE_BINDINGS")
-        assert(next(over) == nil, "nothing set in combat")
+        assert(not over.B, "nothing set in combat")
         combat = false
         Fire("PLAYER_REGEN_ENABLED")
-        assert(over.B == "CLICK BagBuddyBagButton" and over["SHIFT-B"] == "BAGBUDDY_BANKBUDDY")
+        assert(over.B == "CLICK BagBuddyBagButton" and over["SHIFT-B"] == "CLICK BagBuddyBankButton")
         -- the binding's code reaches Bank Buddy
         local toggled = 0
         ns.ToggleBankBuddy = function() toggled = toggled + 1 end
@@ -7353,10 +7359,10 @@ def main():
         assert(over["SHIFT-B"] == "OPENALLBAGS", "Shift-B explicitly assigned to Bank Buddy also links")
         ns.db.devOpenTogether = false
         Fire("UPDATE_BINDINGS")
-        assert(not over["SHIFT-B"] and saved["SHIFT-B"] == "BAGBUDDY_BANKBUDDY", "player's own key restored")
+        assert(over["SHIFT-B"] == "CLICK BagBuddyBankButton" and saved["SHIFT-B"] == "BAGBUDDY_BANKBUDDY", "their own key, through the bar button")
         saved["SHIFT-B"] = "TOGGLEBACKPACK"
         Fire("UPDATE_BINDINGS")
-        assert(over["SHIFT-B"] == "BAGBUDDY_BANKBUDDY", "off: Bank Buddy's command again")
+        assert(over["SHIFT-B"] == "CLICK BagBuddyBankButton", "off: the bar button again")
         BagBuddyBankButton, ns.db.devOpenTogether = oldButton, oldTogether
 
         GetBindingAction, GetBindingKey, GetBindingText, SetOverrideBinding, SetOverrideBindingClick,
@@ -7946,6 +7952,130 @@ def main():
         for name, old in pairs(oldUI) do ui[name]=old end
         StaticPopup_Show = oldPopup
     """)
+    # (owner, 2026-12-25) Clean Up: two views with lists; Make Room keeps a tick you took off, for the item
+    lua.execute("""
+        local ui, ns = BB_NS.UI, BB_NS
+        local cleanupIndex, oldWindow
+        for i=1,20 do
+            local name, value = debug.getupvalue(ns.OpenCleanup, i)
+            if name == "window" then cleanupIndex, oldWindow = i, value; break end
+        end
+        local keep = { create = CreateFrame, list = ns.CleanUpList, full = ns.Full, snap = ns.VendorSnapshot,
+            db = ns.db.cleanupSkip, view = ns.db.pageView }
+        local oldUI = {}
+        for _, name in ipairs({"Window", "Page", "Pool", "Text", "Dropdown", "Checkbox", "Tooltip", "ColumnTitle", "Button",
+            "CopyBox", "ItemRow", "ItemIcon", "SectionHeader", "Stack", "SetItem", "ViewChoice"}) do oldUI[name] = ui[name] end
+        local function widget()
+            local w = {scripts={}, visible=true, alpha=1}
+            function w:SetScript(name, fn) self.scripts[name]=fn end
+            function w:HookScript() end
+            function w:IsShown() return self.visible end
+            function w:IsVisible() return self.visible end
+            function w:Show() self.visible=true end
+            function w:Hide() self.visible=false; if self.scripts.OnHide then self.scripts.OnHide() end end
+            function w:SetShown(on) if on then self:Show() else self.visible=false end end
+            function w:SetText(text) self.text=text end
+            function w:SetChecked(on) self.checked=on and true or false end
+            function w:GetChecked() return self.checked end
+            function w:Click() self.checked = not self.checked; self.scripts.OnClick(self) end
+            function w:SetAlpha(a) self.alpha=a end
+            function w:GetTextWidth() return 0 end
+            return setmetatable(w, {__index=function(_, key) if key == "want" or key == "oneView" or key == "views" or key == "all" or key == "touched" or key == "tall" then return nil end return function() end end})
+        end
+        local made, headers
+        CreateFrame = function() return widget() end
+        ui.Window = function()
+            made = widget()
+            made.visible = false
+            made.toolbar, made.columns, made.footer, made.body, made.scroll = widget(), widget(), widget(), widget(), widget()
+            made.empty, made.content = widget(), widget()
+            made.listWidth = 500
+            return made
+        end
+        ui.Page, ui.Tooltip, ui.ColumnTitle, ui.SetItem, ui.Stack = function() end, function() end, function() end, function() end, function() end
+        ui.Dropdown = function() return nil end
+        ui.Text, ui.Checkbox, ui.Button, ui.ItemIcon = widget, widget, widget, widget
+        ui.CopyBox = function() local box = widget(); box.rows = {}; return box end
+        ui.ViewChoice = function(_, _, click) local b = widget(); b.words = widget(); b.pick = click; return b end
+        ui.ItemRow = function()
+            local r = widget()
+            r.check, r.item, r.name, r.value, r.sub = widget(), widget(), widget(), widget(), widget()
+            r.line, r.onEnter, r.onLeave = { widget(), widget() }, {}, {}
+            return r
+        end
+        headers = {}
+        ui.SectionHeader = function()
+            local h = widget()
+            function h:Set(title, count) self.title, self.count = title, count end
+            table.insert(headers, h)
+            return h
+        end
+        ui.Pool = function(make)
+            local pool = { list = {} }
+            function pool:Get(i) self.list[i] = self.list[i] or make(); self.list[i].visible = true; return self.list[i] end
+            function pool:HideFrom(i) for j = i, #self.list do self.list[j].visible = false end end
+            return pool
+        end
+        local function Entry(slot, id) return { bag = 0, slot = slot, itemID = id, count = 1, value = 0, section = 1,
+            kind = "quest", confidence = "high", state = "done", note = "Done." } end
+        ns.CleanUpList = function() return { Entry(1, 9001), Entry(2, 9002) } end
+        ns.VendorSnapshot = function(e) return { guid = "g" .. e.itemID, value = e.value } end
+        ns.db.cleanupSkip, ns.db.pageView = nil, nil
+        local function Open()
+            debug.setupvalue(ns.OpenCleanup, cleanupIndex, nil)
+            headers = {}
+            ns.OpenCleanup()
+            made.visible = true
+            ns.RefreshCleanup()
+            return made
+        end
+
+        -- Make Room: the ticks stay, one taken off is off the next time too, and on again takes it back
+        ns.Full = function() return false end
+        local w = Open()
+        local first = assert(rawget(w, "rows") and w.rows.list[1], "no row: " .. tostring(PRINTED[#PRINTED]) .. " " .. tostring(PRINTED[#PRINTED - 1]))
+        assert(first.check.checked and w.all and not w.views, "Make Room: ticks, no views")
+        first.check:Click()
+        w:Hide()
+        w = Open()
+        assert(not w.rows.list[1].check.checked and w.rows.list[2].check.checked, "the tick you took off is remembered")
+        w.rows.list[1].check:Click()
+        w:Hide()
+        w = Open()
+        assert(w.rows.list[1].check.checked, "ticked again: forgotten")
+        w.rows.list[1].check:Click()
+        w:Hide()
+
+        -- with lists: what was skipped stands at the foot; the row's button takes it back
+        ns.Full = function() return true end
+        w = Open()
+        assert(w.views and not w.all, "Full and Light: two views, no tick all")
+        assert(headers[#headers].title == "Skipped for now" and w.rows.list[2].entry.itemID == 9001,
+            "what Make Room remembered is skipped here")
+        w.rows.list[2].drop.scripts.OnClick()
+        assert(w.rows.list[1].entry.itemID == 9001 and not headers[2].visible and w.rows.list[1].name.alpha == 1, "taken back")
+        w.rows.list[1].drop.scripts.OnClick()
+        assert(w.rows.list[2].entry.itemID == 9001 and w.rows.list[2].name.alpha == 0.5, "skipped for now")
+
+        -- one by one: the arrows look, Skip for now moves on
+        w.views.one.pick()
+        local v = w.oneView
+        assert(ns.db.pageView.cleanup == "one" and v and v.entry.itemID == 9002 and v.place.text == "1 of 2"
+            and not w.delete.visible, "one item, the footer's button away")
+        v.next.scripts.OnClick()
+        assert(v.entry.itemID == 9001, "the arrow")
+        v.prev.scripts.OnClick()
+        v.skip.scripts.OnClick()
+        assert(v.entry.itemID == 9001, "skipped: the next one")
+        w.views.all.pick()
+        assert(not v.visible, "the list again")
+
+        w:Hide()
+        debug.setupvalue(ns.OpenCleanup, cleanupIndex, oldWindow)
+        for name, old in pairs(oldUI) do ui[name]=old end
+        CreateFrame, ns.CleanUpList, ns.Full, ns.VendorSnapshot = keep.create, keep.list, keep.full, keep.snap
+        ns.db.cleanupSkip, ns.db.pageView = keep.db, keep.view
+    """)
     for field, changed in (("BB_GUID", "different-stack"), ("BB_COUNT", 4), ("BB_PROTECTED", True)):
         ns.DeleteEntries(lua.table_from([cleanup]))
         setattr(g, field, changed)
@@ -7995,7 +8125,7 @@ def main():
         local ui = BB_NS.UI
         BB_OLD_UI, BB_OLD_EVALUATE = {}, BB_NS.EvaluateCarried
         for _, name in ipairs({ "Companion", "Page", "Pool", "Row", "Checkbox", "ItemIcon",
-            "Text", "Button", "Tooltip", "SetItem", "Stack" }) do BB_OLD_UI[name] = ui[name] end
+            "Text", "Button", "Tooltip", "SetItem", "Stack", "Scroll" }) do BB_OLD_UI[name] = ui[name] end
         local function widget()
             local w = { scripts = {}, visible = true }
             function w:Place() return true end
@@ -8021,6 +8151,7 @@ def main():
             return pool
         end
         ui.Row = function() local w = widget(); w.selected = widget(); return w end
+        ui.Scroll = function() local w = widget(); w.content = widget(); return w end
         ui.Checkbox = function() return widget() end
         ui.ItemIcon = function() return widget() end
         ui.Text = function() return widget() end
@@ -8045,13 +8176,15 @@ def main():
         for _, e in ipairs(entries) do e.value=10; e.snapshot=BB_NS.VendorSnapshot(e, true) end
         BB_NS.RequestVendorSale(entries)
         local rows = BB_TESTWIN.rows.rows
-        assert(rows[1].check.checked and rows[2].check.checked)
-        rows[1].check:SetChecked(false)
-        rows[1].check.scripts.OnClick(rows[1].check)
+        -- no ticks: a row's button leaves an item out ("Skipped for now", at the foot) or takes it back
+        local function RowOf(id) for _, r in ipairs(rows) do if r.entry and r.entry.itemID == id then return r end end end
+        local function Sells(id) local r = RowOf(id); return r and r.entry.ticked end   -- (sold: not listed)
+        local function Drop(id) local r = RowOf(id); r.drop.scripts.OnClick(r.drop) end
+        assert(Sells(4775) and Sells(7001))
+        Drop(4775)
         BB_NS.Fire("itemsChanged")
-        assert(not rows[1].check.checked and rows[2].check.checked, "an omitted item stays omitted after refresh")
-        rows[1].check:SetChecked(true)
-        rows[1].check.scripts.OnClick(rows[1].check)
+        assert(not Sells(4775) and Sells(7001), "an omitted item stays omitted after refresh")
+        if not Sells(4775) then Drop(4775) end
         BB_SALES = 0
         BB_UI_SOLD, BB_BUYBACK, BB_MONEY = {}, {}, 1000
         C_Container.UseContainerItem = function(_, slot)
@@ -8065,8 +8198,7 @@ def main():
         assert(not BB_NS.IsDeleting() and BB_SALES == 0, "closing the vendor companion stops queued sales")
         BB_NS.RequestVendorSale(entries)
         BB_TESTWIN.main.scripts.OnClick()
-        rows[2].check:SetChecked(false)
-        rows[2].check.scripts.OnClick(rows[2].check)
+        Drop(7001)
         for i = 1, 4 do
             for _, f in ipairs(ALL_FRAMES) do
                 if f.scripts.OnUpdate then f.scripts.OnUpdate(f, 1) end
@@ -8076,15 +8208,29 @@ def main():
         assert(BB_NS.VendorApproved(4775) and not BB_NS.VendorApproved(7001),
             "only the confirmed sale grants approval, not the skipped row")
         BB_NS.VendorForgetAll()
-        assert(not rows[1].check.checked and not rows[2].check.checked, "forget clears all selections")
+        assert(not Sells(4775) and not Sells(7001), "forget clears all selections")
         BB_NS.Fire("itemsChanged")
-        assert(not rows[1].check.checked and not rows[2].check.checked, "forget survives a refresh")
+        assert(not Sells(4775) and not Sells(7001), "forget survives a refresh")
         -- "Sell this" sells the one shown and nothing else, also when others are ticked
         BB_UI_SOLD, BB_SALES, BB_BUYBACK, BB_MONEY = {}, 0, {}, 1000
         BB_NS.RequestVendorSale(entries)
-        rows[1].check:SetChecked(true)
-        rows[1].check.scripts.OnClick(rows[1].check)
-        rows[2].scripts.OnClick(rows[2], "LeftButton")
+        if not Sells(4775) then Drop(4775) end
+        -- the two views: one by one, Skip goes on to the next
+        assert(BB_TESTWIN:View() == "all", "the list is the view it opens with")
+        BB_TESTWIN:SetView("one")
+        RowOf(7001).scripts.OnClick(RowOf(7001), "LeftButton")
+        assert(BB_NS.VendorWindowState().looking == 7001)
+        BB_TESTWIN.skip.scripts.OnClick()
+        assert(BB_NS.VendorWindowState().looking == 4775 and not Sells(7001), "Skip: unticked, the next one")
+        BB_TESTWIN.skip.scripts.OnClick()
+        assert(BB_NS.VendorWindowState().looking == 7001, "also with nothing ticked")
+        BB_TESTWIN.next.scripts.OnClick()
+        assert(BB_NS.VendorWindowState().looking == 4775, "the arrow goes on without deciding")
+        BB_TESTWIN.prev.scripts.OnClick()
+        assert(BB_NS.VendorWindowState().looking == 7001, "and back")
+        BB_NS.WidgetVendorSell()
+        assert(BB_TESTWIN:View() == "all" and BB_SALES == 0 and not BB_NS.IsDeleting(), "one by one, the to-do sells nothing")
+        BB_TESTWIN:SetView("one")
         assert(BB_NS.VendorWindowState().looking == 7001)
         BB_TESTWIN.one.scripts.OnClick()
         for i = 1, 4 do
@@ -8092,11 +8238,22 @@ def main():
         end
         assert(BB_SALES == 1 and BB_UI_SOLD[2] and not BB_UI_SOLD[1], "only the one shown is sold")
         assert(BB_NS.VendorApproved(7001) and not BB_NS.VendorApproved(4775), "and only its kind is approved")
+        BB_TESTWIN:SetView("all")
+        if RowOf(4775) and not Sells(4775) then Drop(4775) end   -- (skipped above)
         -- one kind forgotten: its tick goes too, the other approval stays
         BB_NS.db.vendorApproved[UnitGUID("player")][4775] = true
-        assert(rows[1].entry.itemID == 4775 and rows[1].check.checked)
+        assert(Sells(4775))
         BB_NS.VendorForget(4775)
-        assert(not BB_NS.VendorApproved(4775) and BB_NS.VendorApproved(7001) and not rows[1].check.checked, "one approval taken back")
+        assert(not BB_NS.VendorApproved(4775) and BB_NS.VendorApproved(7001) and not Sells(4775), "one approval taken back")
+        BB_NS.VendorForgetAll()
+        -- Settings: the approved items in place of the list, each can be taken back; the gear again leaves
+        BB_NS.db.vendorApproved[UnitGUID("player")] = { [4775] = true, [7001] = true }
+        BB_TESTWIN.tool.scripts.OnClick(BB_TESTWIN.tool)
+        local v = rawget(BB_TESTWIN, "approvals")
+        assert(v and v.rows.rows[1].itemID, "the approved items are listed")
+        v.rows.rows[1].drop.scripts.OnClick(v.rows.rows[1].drop)
+        assert(BB_NS.VendorApprovedCount() == 1, "one taken back from the list")
+        BB_TESTWIN.tool.scripts.OnClick(BB_TESTWIN.tool)
         BB_NS.VendorForgetAll()
         local oldAfter, callbacks = C_Timer.After, {}
         C_Timer.After = function(_, fn) table.insert(callbacks, fn) end
@@ -9193,14 +9350,13 @@ def main():
         BB_MAIL_CURSOR = false
         local rows = BB_MAILWIN.rows.rows
         assert(rows[1].note.text == "This letter" and rows[2].note.text == "Next letter", "each row says which letter it goes in")
-        -- a tick taken off leaves the item out: the next one goes in its place
-        rows[1].check.GetChecked = function() return false end
-        rows[1].check.scripts.OnClick(rows[1].check)
-        assert(rows[1].note.text == "" and rows[2].note.text == "This letter" and BB_MAILWIN.status.text == "To Bob: 1 item",
-            BB_MAILWIN.status.text)
-        rows[1].check.GetChecked = function() return true end
-        rows[1].check.scripts.OnClick(rows[1].check)
-        assert(rows[2].note.text == "Next letter", "ticked again: as before")
+        -- skipped: the item goes under "Skipped for now" at the foot, the next one takes its place in the letter
+        local first = rows[1].entry.key
+        rows[1].drop.scripts.OnClick(rows[1].drop)
+        assert(rows[2].entry.key == first and rows[2].note.text == "" and rows[1].note.text == "This letter"
+            and BB_MAILWIN.status.text == "To Bob: 1 item", BB_MAILWIN.status.text)
+        rows[2].drop.scripts.OnClick(rows[2].drop)
+        assert(rows[1].entry.key == first and rows[2].note.text == "Next letter", "taken back: as before")
         ATTACHMENTS_MAX_SEND = oldMax
         local function fill() BB_MAILWIN.main.scripts.OnClick() end
         local held = BB_NS.AcquireInventoryAction("another operation")
@@ -10575,7 +10731,7 @@ def main():
             "the middle and right sit beside the view's bank part")
         assert(not fake.character.shown and not fake.filters.shown and not fake.sell.shown and not fake.eye.shown,
             "the bank window's own pieces stay out of the view")
-        assert(bags.parent ~= UIParent and bags.parent ~= nil, "the bag window waits out of sight while the bags are here")
+        assert(bags.parent == UIParent, "(owner, 2026-12-25) the bags are left alone: one window at a time, nothing waits out of sight")
         assert(pockets.tabsOn == view and tab.parent == view and tab.points[1][2] == view and tab.points[1][3] == "TOPRIGHT",
             "the lists' kinds move to the view's right edge")
         assert(refreshed == 1)
@@ -11241,7 +11397,7 @@ def main():
         local f = up(BB_NS.OpenIconPicker, "buddyPicker")
         Watch(f)
         assert(#f.cards == 3 and f.pending.style == "own" and Lit(Card(f, "own")) and not Lit(Card(f, "blizzard")))
-        assert(rawget(Card(f, "own").bag, "tex") == OWN_BAG and rawget(Card(f, "own").bank, "tex") == OWN_BANK, "ours: both whole pictures")
+        assert(rawget(Card(f, "own").bag, "tex") == UI.BAG_BAR_ICON and rawget(Card(f, "own").bank, "tex") == UI.BANK_BAR_ICON, "ours: the bar's close-ups")
         assert(rawget(Card(f, "blizzard").bag, "tex") == UI.BLIZZARD_BAG and rawget(Card(f, "blizzard").bank, "tex"):find("INV_SideTab_Bank_c60"))
         assert(rawget(Card(f, "bags").bag, "tex") == "Interface\\\\Icons\\\\Bag1" and rawget(Card(f, "bags").bank, "tex") == "Interface\\\\Icons\\\\BankA",
             "Your bags starts with the first of each")
@@ -12099,6 +12255,7 @@ def main():
         Event("AUCTION_HOUSE_CLOSED")
         local w = Window()
         ns.AuctionPage(w, function() end)
+        ns.db.pageView = { auction = "one" }   -- (keeps the queue's order; the list view moves the skipped to its foot)
         w:Refresh()
         local function R(i) return w.rows.frames[i] end
         assert(R(1).entry.itemID == 11 and R(1).check.checked and R(2).entry.itemID == 13 and R(3).entry.itemID == 12 and not R(3).check.checked
@@ -12152,6 +12309,11 @@ def main():
         Event("AUCTION_HOUSE_CLOSED")
         w:Refresh()
         assert(R(1).entry.itemID == 13 and R(1).check.checked, "a new visit: the advice decides again")
+        ns.db.pageView = nil
+        ns.AuctionTick("g13", false)
+        w:Refresh()
+        assert(R(1).entry.itemID ~= 13, "in the list, a skipped one stands at the foot")
+        ns.AuctionTick("g13", true)
 
         ns.EvaluateCarried, ns.SlotIdentity, ns.SameSlot, ns.PlaceOf, ns.AdviceFor = keep.carried, keep.identity, keep.same, keep.place, keep.advice
         ns.OnProtectingList, ns.CheckedQuestInUse, ns.CharKey, C_Timer.After, C_AuctionHouse = keep.protect, keep.quest, keep.char, keep.after, keep.api

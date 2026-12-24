@@ -61,22 +61,14 @@ function ns.VendorSettingsPage(parent, width)
     f:Field("Sell approved items when a vendor opens",
         "Only items you approved before, and only while they are still marked for a vendor. Anything new waits for your click.", auto)
     local count = ns.UI.Text(f, "GameFontHighlight")
-    local forget = ns.UI.Button(f, "Forget them all", 130, 22)
-    forget:SetScript("OnClick", function()
-        ns.VendorForgetAll()
-        ns.Fire("settings")
-        ns.RefreshPockets()
-    end)
     function f:Update()
         auto:SetChecked(ns.db.autoSell)
         local n = ns.VendorApprovedCount and ns.VendorApprovedCount() or 0
         count:SetText(n .. (n == 1 and " item type approved" or " item types approved") .. " for this character")
-        forget:SetEnabled(n > 0)
     end
-    f:Field("Approved items", "The window at a vendor asks once for each kind of item; what you approve there is listed here.")
+    f:Field("Approved items", "See them and take them back at a vendor: the gear of Bag Buddy's window.")
     count:SetPoint("TOPLEFT", PAD, -(f.y - 12))
-    forget:SetPoint("TOPLEFT", PAD, -(f.y + 8))
-    f.y = f.y + 40
+    f.y = f.y + 20
     f:Done()
     f:Update()
     return f
@@ -124,21 +116,14 @@ function ns.AuctionSettingsPage(parent, width)
     f:Field("Auction prices in tooltips", "The Vendor and Auction lines on items. Needs the auction house in use.", prices)
 
     local count = ns.UI.Text(f, "GameFontHighlight")
-    local forget = ns.UI.Button(f, "Forget them all", 130, 22)
-    forget:SetScript("OnClick", function()
-        ns.AuctionForgetAll()
-        ns.RefreshPockets()
-    end)
-    f:Field("Approved items", "The window at the auction house asks once for each kind of item; what you approve there is listed here.")
+    f:Field("Approved items", "See them and take them back at the auction house: \"Settings\" in Bag Buddy's window.")
     count:SetPoint("TOPLEFT", PAD, -(f.y - 12))
-    forget:SetPoint("TOPLEFT", PAD, -(f.y + 8))
-    f.y = f.y + 40
+    f.y = f.y + 20
     function f:Update()
         on:SetChecked(ns.db.auctionOn ~= false)
         prices:SetChecked(ns.db.showAHPrice ~= false)
         local n = ns.AuctionApprovedCount and ns.AuctionApprovedCount() or 0
         count:SetText(n .. (n == 1 and " item type approved" or " item types approved") .. " for this character")
-        forget:SetEnabled(n > 0)
     end
     f:Done()
     f:Update()

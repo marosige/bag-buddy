@@ -1469,7 +1469,6 @@ function ns.HostBankBuddy(host, left)
         frame:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
         ns.PocketTabsOn(frame.pockets, host)
         LivePieces(false)
-        HideGameBags(true)
         if PlaceBox then PlaceBox() end
         frame:Show()
         Refresh()
@@ -1624,6 +1623,7 @@ local function BagsOpen()
     local first = _G.ContainerFrame1
     return first ~= nil and first:IsShown() == true and first.GetID ~= nil and first:GetID() == 0
 end
+ns.BagsOpen = BagsOpen
 
 -- (Developer Options, owner 0.1.388) the bags were closed: Bank Buddy closes too, a frame later and
 -- only when they are still shut (the saved view in combat as well, it is ours; the bank not:
@@ -1641,13 +1641,19 @@ ns.On("loaded", function()
     for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1" }) do
         local f = _G[name]
         if f and f.HookScript then
-            f:HookScript("OnShow", function() ns.FollowBags() end)
+            f:HookScript("OnShow", function()
+                -- (owner, 2026-12-25) asking for your bags closes the bank as you last saw it
+                if not ns.OpenTogether() and not ns.BankOpen() and ns.BankViewShown and ns.BankViewShown() then
+                    ns.CloseBankView()
+                end
+                ns.FollowBags()
+            end)
             f:HookScript("OnHide", function() ns.CloseWithBags() end)
         end
     end
     -- the setting changed while Bank Buddy shows your bags: the game's bag window back (on) or away
     ns.On("settings", function()
-        if frame and frame:IsVisible() then HideGameBags(true) end
+        if frame and frame:IsVisible() and not hosted then HideGameBags(true) end
     end)
     local events = CreateFrame("Frame")
     events:RegisterEvent("BANKFRAME_OPENED")

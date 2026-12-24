@@ -284,6 +284,9 @@ local function Create(host)
     window.onRoom = function() ns.RefreshTrade() end
     ns.UI.SidePage(window, {
         foot = 52,   -- the price you may ask
+        views = "trade", line2 = true,
+        words = { never = "Never trade...", neverName = "Never trade", neverTip = "Pick the list it belongs to instead.",
+            skipTip = "Not traded this time.", take = "Trade it after all" },
         tick = function(item, on) choice[item.key] = on end,
         refresh = function() ns.RefreshTrade() end,
         view = function(item)
@@ -356,7 +359,7 @@ function ns.RefreshTrade()
         if not guid then
             item.note = "Cannot be checked: trade it yourself"
         elseif choice[guid] == false then
-            item.ticked = false
+            item.ticked, item.skipped = false, true
         elseif #batch < room then
             table.insert(batch, e)
             item.ticked, item.note = true, "This trade"

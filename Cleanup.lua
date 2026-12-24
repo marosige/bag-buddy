@@ -1002,10 +1002,32 @@ local SECTIONS = {
     { title = "Quests you finished", icon = "Interface\\RaidFrame\\ReadyCheck-Ready" },
     { title = "Quests not in your log", icon = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
     { title = "Probably not needed", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+    { title = "Skipped for now" },
 }
 
 local window, entries = nil, {}
 local checked = {}   -- "bag:slot:itemID" -> true
+local skippedNow = {}   -- [itemID] = true: "skip for now", while the window is open
+local onePos, oneKey = 1, nil   -- one by one: the place in the list, and the stack there
+
+local NEVER = "Interface\\AddOns\\BagBuddy\\row-never.tga"
+local LATER = "Interface\\AddOns\\BagBuddy\\row-later.tga"
+
+-- (owner, 2026-12-25) a tick you took off in Make Room is remembered for the item: it is listed unticked from then on
+local function Remembered()
+    ns.db.cleanupSkip = ns.db.cleanupSkip or {}
+    local key = ns.CharKey()
+    ns.db.cleanupSkip[key] = ns.db.cleanupSkip[key] or {}
+    return ns.db.cleanupSkip[key]
+end
+
+local function Skipped(e) return skippedNow[e.itemID] or Remembered()[e.itemID] or false end
+
+-- the two views are for the levels that have lists; Make Room keeps its ticks
+local function View()
+    if not ns.Full() then return nil end
+    return ns.db.pageView and ns.db.pageView.cleanup == "one" and "one" or "all"
+end
 
 local function Key(e)
     local snap = e.snapshot
@@ -1122,6 +1144,7 @@ local function UpdateButton()
     local n = #chosen
     local sell, delete, gain, loss = ns.CleanUpSplit(chosen, ns.MerchantOpen())
     local idle = not queue and not ns.IsIndexing()
+    local one = View() == "one"
     -- Sell <what you get> at a vendor; Delete, with what you lose when it is worth something
     window.sell:SetShown(#sell > 0)
     Fit(window.sell, "Sell " .. ns.Money(gain))
@@ -1132,6 +1155,10 @@ local function UpdateButton()
         Fit(window.delete, #delete > 0 and ("Delete (" .. #delete .. ")") or DELETE or "Delete")
     end
     window.delete:SetShown(#delete > 0 or #sell == 0)
+    if one then   -- (one by one has its own button in the card)
+        window.sell:SetShown(false)
+        window.delete:SetShown(false)
+    end
     window.delete:SetEnabled(#delete > 0 and idle)
     -- the buttons from the right: Sell, then Delete; the link box up to the leftmost
     window.delete:ClearAllPoints()
@@ -1140,8 +1167,12 @@ local function UpdateButton()
     else
         window.delete:SetPoint("RIGHT", 0, 0)
     end
-    window.link:SetPoint("RIGHT", window.delete:IsShown() and window.delete or window.sell, "LEFT", -12, 0)
-    window.all:SetChecked(#entries > 0 and n == #entries)
+    if one then
+        window.link:SetPoint("RIGHT", -6, 0)
+    else
+        window.link:SetPoint("RIGHT", window.delete:IsShown() and window.delete or window.sell, "LEFT", -12, 0)
+    end
+    if not ns.Full() then window.all:SetChecked(#entries > 0 and n == #entries) end
     if ns.IsIndexing() then
         window.summary:SetText("|cffffd100Checking the quest database, one moment...|r")
         return
@@ -1162,58 +1193,96 @@ local function LevelText(q)
     return nil
 end
 
+-- the lists menu for one entry, checked again when a list is picked
+local function ListMenu(owner, row)
+    if not (row.entry and ns.Full()) then return end
+    local entry, active, epoch = row.entry, ns.CharKey(), window.pocketEpoch
+    local function CurrentItem()
+        if not (window:IsShown() and window.pocketEpoch == epoch and ns.CharKey() == active) then return false end
+        local info = C_Container.GetContainerItemInfo(entry.bag, entry.slot)
+        return info and info.itemID == entry.itemID and info.hyperlink == entry.link
+            and (info.stackCount or 1) == (entry.count or 1) and not info.isLocked
+    end
+    ns.PocketMenu(owner, entry.itemID, nil, function()
+        return CurrentItem() and row.entry == entry and owner:IsVisible()
+    end, entry.link, CurrentItem)
+end
+
+-- skip it, or choose it after all
+local function Choose(e, on)
+    skippedNow[e.itemID] = not on or nil
+    if on then Remembered()[e.itemID] = nil end
+    if e.snapshot then checked[Key(e)] = on or nil end
+    window.touched = true
+    ns.RefreshCleanup()
+end
+
+local function RowButton(row, texture, x, click)
+    local b = CreateFrame("Button", nil, row)
+    b:SetSize(20, 20)
+    b:SetPoint("RIGHT", x, 0)
+    b:SetNormalTexture(texture)
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    b:SetScript("OnClick", click)
+    b:Hide()
+    row:Track(b)
+    return b
+end
+
 local function Row()
-    local row = ns.UI.ItemRow(window.content, { check = true, lines = 2, action = "Keep", width = window.listWidth })
+    local full = ns.Full()
+    local row = ns.UI.ItemRow(window.content, { check = true, lines = 2, width = window.listWidth - (full and 50 or 0) })
     table.insert(window.link.rows, row)
     row.check:SetScript("OnClick", function(self)
         local e = row.entry
-        if e and e.snapshot then checked[Key(e)] = self:GetChecked() and true or nil end
+        if e and e.snapshot then
+            local on = self:GetChecked() and true or nil
+            checked[Key(e)] = on
+            -- (Make Room: remembered for the next time)
+            if not full then Remembered()[e.itemID] = not on or nil end
+        end
         window.touched = true
         UpdateButton()
     end)
-    -- a click anywhere on the row ticks it (the Keep button takes its own clicks); a right-click puts
-    -- the item into a pocket (docs/vision.md; full mode: pockets need Bag Buddy running the bags)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", function(self, button)
-        if button == "RightButton" then
-            if row.entry and ns.Full() then
-                local entry, active, epoch = row.entry, ns.CharKey(), window.pocketEpoch
-                local function CurrentItem()
-                    if not (window:IsShown() and window.pocketEpoch == epoch and ns.CharKey() == active) then return false end
-                    local info = C_Container.GetContainerItemInfo(entry.bag, entry.slot)
-                    return info and info.itemID == entry.itemID and info.hyperlink == entry.link
-                        and (info.stackCount or 1) == (entry.count or 1) and not info.isLocked
-                end
-                ns.PocketMenu(self, entry.itemID, nil, function()
-                    return CurrentItem() and row.entry == entry and row:IsVisible()
-                end, entry.link, CurrentItem)
-            end
-            return
-        end
-        if row.entry and row.entry.snapshot then row.check:Click() end
+        if button == "RightButton" then ListMenu(self, row) return end
+        if not full and row.entry and row.entry.snapshot then row.check:Click() end
     end)
-    row.item:SetScript("OnClick", function() if row.entry and row.entry.snapshot then row.check:Click() end end)
+    row.item:SetScript("OnClick", function() if not full and row.entry and row.entry.snapshot then row.check:Click() end end)
     ns.UI.Tooltip(row.item, function(tip)
         local e = row.entry
         if not e then return end
         tip:SetBagItem(e.bag, e.slot)
         if row.more then tip:AddLine(row.more, 1, 0.82, 0, true) end
     end)
-    -- Keep (owner, 2026-12-19): in your bags or in the bank, on the Other list of that kind
-    row.action:SetScript("OnClick", function(self)
-        local e = row.entry
-        if not e then return end
-        if MenuUtil and MenuUtil.CreateContextMenu then
-            MenuUtil.CreateContextMenu(self, function(_, root)
-                root:CreateTitle("Keep it")
-                root:CreateButton("In your bags", function() ns.KeepItem(e.itemID, "bags") end)
-                root:CreateButton("In the bank", function() ns.KeepItem(e.itemID, "bank") end)
-            end)
-        else
-            ns.KeepItem(e.itemID, "bags")
-        end
-    end)
-    ns.UI.Tooltip(row.action, { "Keep", "Keep it in your bags or in the bank: it goes on the Other list of that kind, and is not listed again." })
+    if full then
+        -- no ticks: two buttons on the row under the mouse, the value left of them
+        row.check:Hide()
+        row.item:SetPoint("LEFT", 6, 0)
+        row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 52, -7)
+        row.value:SetPoint("BOTTOMRIGHT", row, "RIGHT", -58, 2)
+        row.sub:SetPoint("TOPRIGHT", row, "RIGHT", -58, -3)
+        row.never = RowButton(row, NEVER, -30, function(self) ListMenu(self, row) end)
+        row.drop = RowButton(row, LATER, -4, function()
+            local e = row.entry
+            if e then Choose(e, not (e.snapshot and checked[Key(e)])) end
+        end)
+        ns.UI.Tooltip(row.never, { "Never delete", "Put it on a list: the lists decide where it goes, and it is not listed here again." })
+        ns.UI.Tooltip(row.drop, function(tip)
+            local e = row.entry
+            if not e then return false end
+            tip:SetText(e.snapshot and checked[Key(e)] and "Skip for now" or "Delete it too", 1, 1, 1)
+        end)
+        table.insert(row.onEnter, function()
+            row.never:SetShown(true)
+            row.drop:SetShown(row.entry ~= nil and row.entry.snapshot ~= nil)
+        end)
+        table.insert(row.onLeave, function()
+            row.never:SetShown(false)
+            row.drop:SetShown(false)
+        end)
+    end
     -- hovering the row puts the item's Wowhead link in the box at the bottom (its comments say
     -- whether you can throw it away)
     table.insert(row.onEnter, function() if row.entry then window.link:Fill(ns.WowheadURL(row.entry.itemID)) end end)
@@ -1232,7 +1301,28 @@ local function Fill(row, e)
     local unsure = e.kind == "quest" and e.confidence ~= "high" and not e.note
     row.sub:SetText(unsure and "|cffff9a3cNot certain|r" or "")
 
-    -- the grey lines: whatever we know; what we don't know is left out
+    local lines = window.describe(e)
+    row.line[1]:SetText(lines[1] or "")
+    row.line[2]:SetText(lines[2] or "")
+    if unsure then table.insert(lines, "Not certain: double-check it on Wowhead (hover, then Ctrl+C).") end
+    if not e.snapshot then table.insert(lines, "This stack could not be identified; it cannot be selected.") end
+    row.more = table.concat(lines, "\n")
+    row.check:SetChecked(checked[Key(e)] and true or false)
+    row.check:SetEnabled(e.snapshot ~= nil)
+    if ns.Full() then
+        -- (no ticks: what the button leaves is dimmed and says so)
+        local on = checked[Key(e)] and true or false
+        if type(rawget(row, "drop")) == "table" then
+            row.drop:SetNormalTexture(on and LATER or "Interface\\Buttons\\UI-RefreshButton")
+        end
+        row.item:SetAlpha(on and 1 or 0.5)
+        row.name:SetAlpha(on and 1 or 0.5)
+        if not on and not Skipped(e) then row.sub:SetText(unsure and "|cffff9a3cNot certain, kept|r" or "Kept") end
+    end
+end
+
+-- the grey lines of an entry: whatever we know; what we don't know is left out
+local function Describe(e)
     local lines = {}
     if e.kind == "room" then
         table.insert(lines, e.reason or "")
@@ -1249,13 +1339,112 @@ local function Fill(row, e)
         table.insert(lines, e.note or e.source or (e.lore and NO_USE) or "Quest item, quest unknown.")
         if e.note and e.source then table.insert(lines, e.source) end
     end
-    row.line[1]:SetText(lines[1] or "")
-    row.line[2]:SetText(lines[2] or "")
-    if unsure then table.insert(lines, "Not certain: double-check it on Wowhead (hover, then Ctrl+C).") end
-    if not e.snapshot then table.insert(lines, "This stack could not be identified; it cannot be selected.") end
-    row.more = table.concat(lines, "\n")
-    row.check:SetChecked(checked[Key(e)] and true or false)
-    row.check:SetEnabled(e.snapshot ~= nil)
+    return lines
+end
+
+-- one by one: one item large, with its three ways out and the arrows
+local function OneView()
+    local made = rawget(window, "oneView")
+    if made then return made end
+    local v = CreateFrame("Frame", nil, window.body)
+    v:SetAllPoints()
+    v.item = ns.UI.ItemIcon(v, 40)
+    v.item:SetPoint("TOPLEFT", 12, -12)
+    ns.UI.Tooltip(v.item, function(tip)
+        if not v.entry then return false end
+        tip:SetBagItem(v.entry.bag, v.entry.slot)
+    end)
+    v.name = ns.UI.Text(v, "GameFontNormalLarge")
+    v.name:SetPoint("TOPLEFT", v.item, "TOPRIGHT", 8, -2)
+    v.section = ns.UI.Text(v, "GameFontDisableSmall")
+    v.section:SetPoint("TOPLEFT", v.name, "BOTTOMLEFT", 0, -4)
+    v.text = ns.UI.Text(v, "GameFontHighlight")
+    v.text:SetPoint("TOPLEFT", 12, -66)
+    v.text:SetPoint("RIGHT", -12, 0)
+    v.text:SetWordWrap(true)
+    v.text:SetJustifyH("LEFT")
+    v.never = ns.UI.Button(v, "Never delete...", 110, 22)
+    v.never:SetPoint("BOTTOMLEFT", 10, 40)
+    v.never:SetScript("OnClick", function(self) ListMenu(self, v) end)
+    v.act = ns.UI.Button(v, "Delete", 100, 22)
+    v.act:SetPoint("BOTTOMRIGHT", -10, 40)
+    v.skip = ns.UI.Button(v, "Skip for now", 100, 22)
+    v.skip:SetPoint("RIGHT", v.act, "LEFT", -6, 0)
+    local function Turn(by)
+        if #entries == 0 then return end
+        oneKey = Key(entries[(onePos - 1 + by) % #entries + 1])
+        ns.RefreshCleanup()
+    end
+    v.skip:SetScript("OnClick", function()
+        local e = v.entry
+        if not e then return end
+        oneKey = Key(entries[onePos % #entries + 1])
+        Choose(e, false)
+    end)
+    v.act:SetScript("OnClick", function()
+        local e = v.entry
+        if not (e and e.snapshot) then return end
+        if ns.MerchantOpen() and (e.value or 0) > 0 then
+            if ns.RequestVendorSale then ns.RequestVendorSale({ e }) end
+        elseif ns.VendorMatches(e.snapshot) then
+            ns.ConfirmCleanupDeletion({ e.snapshot }, e.snapshot.value or 0)
+        else
+            ns.Print("the item changed or is protected; it was not selected for deletion.")
+        end
+    end)
+    local function Arrow(name, x, by)
+        local b = CreateFrame("Button", nil, v)
+        b:SetSize(28, 28)
+        b:SetPoint("BOTTOM", x, 6)
+        local art = "Interface\\Buttons\\UI-SpellbookIcon-" .. name .. "Page-"
+        b:SetNormalTexture(art .. "Up")
+        b:SetPushedTexture(art .. "Down")
+        b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        b:SetScript("OnClick", function() Turn(by) end)
+        return b
+    end
+    v.prev, v.next = Arrow("Prev", -52, -1), Arrow("Next", 52, 1)
+    v.place = ns.UI.Text(v, "GameFontNormalSmall")
+    v.place:SetPoint("BOTTOM", 0, 14)
+    window.oneView = v
+    return v
+end
+
+-- the window is lower for one item; its top stays where it is
+local function SetTall(one)
+    local h = one and 380 or 600
+    if window.tall == h then return end
+    local left, top = window:GetLeft(), window:GetTop()
+    if type(left) == "number" and type(top) == "number" then
+        window:ClearAllPoints()
+        window:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    end
+    window:SetHeight(h)
+    window.tall = h
+end
+
+local function FillOne()
+    local v = OneView()
+    onePos = math.max(1, math.min(onePos, math.max(1, #entries)))
+    for i, e in ipairs(entries) do if oneKey == Key(e) then onePos = i end end
+    local e = entries[onePos]
+    v.entry = e
+    v:SetShown(e ~= nil)
+    if not e then return end
+    oneKey = Key(e)
+    local quality = e.quality or (e.link and C_Item.GetItemInfo and select(3, C_Item.GetItemInfo(e.link))) or nil
+    ns.UI.SetItem(v.item, e.icon, quality, e.count)
+    v.name:SetText(e.link or ("item " .. e.itemID))
+    v.section:SetText(Skipped(e) and "Skipped for now" or SECTIONS[e.section].title)
+    local row = window.describe(e)
+    local text = table.concat(row, "\n")
+    v.text:SetText(text .. "\n\n" .. (e.value > 0 and ("A vendor pays " .. ns.Money(e.value)) or "No vendor value."))
+    local sell = ns.MerchantOpen() and e.value > 0
+    v.act:SetText(sell and "Sell" or "Delete")
+    v.act:SetEnabled(e.snapshot ~= nil and not ns.IsDeleting() and not ns.IsIndexing())
+    v.place:SetText(onePos .. " of " .. #entries)
+    window.link.url = ns.WowheadURL(e.itemID)
+    window.link:SetText(window.link.url)
 end
 
 function ns.RefreshCleanup()
@@ -1266,19 +1455,29 @@ function ns.RefreshCleanup()
     for _, e in ipairs(entries) do
         e.snapshot = ns.VendorSnapshot and ns.VendorSnapshot(e, true)
         local k = Key(e)
-        if e.snapshot and checked[k] ~= nil then
+        if e.snapshot and Skipped(e) then
+            fresh[k] = nil
+        elseif e.snapshot and checked[k] ~= nil then
             fresh[k] = true
         elseif e.snapshot and e.section == 1 and e.confidence == "high" and not window.touched then
             fresh[k] = true   -- (only the sure ones are ticked at first)
         end
     end
     checked = fresh
+    -- in the levels with lists, what you skipped stands at the foot
+    if ns.Full() then
+        local stay, left = {}, {}
+        for _, e in ipairs(entries) do table.insert(Skipped(e) and left or stay, e) end
+        for _, e in ipairs(left) do table.insert(stay, e) end
+        entries = stay
+    end
+    local function SectionOf(e) return ns.Full() and Skipped(e) and 4 or e.section end
     -- a section header, its rows under it
     local frames, counts, nHeader, nRow, section = {}, {}, 0, 0, nil
-    for _, e in ipairs(entries) do counts[e.section] = (counts[e.section] or 0) + 1 end
+    for _, e in ipairs(entries) do counts[SectionOf(e)] = (counts[SectionOf(e)] or 0) + 1 end
     for _, e in ipairs(entries) do
-        if e.section ~= section then
-            section = e.section
+        if SectionOf(e) ~= section then
+            section = SectionOf(e)
             nHeader = nHeader + 1
             local h = window.headers:Get(nHeader)
             h:Set(SECTIONS[section].title, counts[section], SECTIONS[section].icon)
@@ -1296,6 +1495,18 @@ function ns.RefreshCleanup()
     window.empty:SetText((ns.env.hasDatabase()
         and "Nothing to throw away: you have the free slots you want."
         or "Nothing to throw away: you have the free slots you want. (Install Questie for a much better list.)"))
+    local view = View()
+    if view then
+        for name, b in pairs(window.views) do b:SetChecked(name == view) end
+        window.scroll:SetShown(view == "all")
+        window.value:SetShown(view == "all")
+        SetTall(view == "one")
+        if view == "one" then
+            FillOne()
+        elseif type(rawget(window, "oneView")) == "table" then
+            window.oneView:Hide()
+        end
+    end
     UpdateButton()
 end
 
@@ -1304,6 +1515,7 @@ local function CreateWindow()
     ns.UI.Page(f, { columns = true })
     window = f
     f.pocketEpoch = 0
+    f.describe = Describe
     f.rows = ns.UI.Pool(Row)
     f.headers = ns.UI.Pool(function() return ns.UI.SectionHeader(f.content) end)
 
@@ -1322,24 +1534,48 @@ local function CreateWindow()
     if f.want then
         f.want:SetPoint("RIGHT", -4, 0)
         ns.UI.Tooltip(f.want, { "Free bag slots you want",
-            "When the items above don't free that many, Clean Up lists your cheapest things too. Keep one and the next takes its place." })
+            "When the items above don't free that many, Clean Up lists your cheapest things too." })
     end
 
-    -- the columns: tick all, the item, what a vendor pays
-    f.all = ns.UI.Checkbox(f.columns)
-    f.all:SetPoint("LEFT", 0, 0)
-    f.all:SetScale(0.85)
-    f.all:SetScript("OnClick", function(self)
-        checked = {}
-        if self:GetChecked() then
-            for _, e in ipairs(entries) do if e.snapshot then checked[Key(e)] = true end end
+    -- the columns: with lists, the choice of view; in Make Room tick all and the item. Then what a vendor pays
+    if ns.Full() then
+        local label = ns.UI.Text(f.columns, "GameFontNormal")
+        label:SetPoint("LEFT", 2, 0)
+        label:SetText("Review:")
+        local function Pick(view)
+            ns.db.pageView = ns.db.pageView or {}
+            ns.db.pageView.cleanup = view
+            ns.RefreshCleanup()
         end
-        f.touched = true
-        ns.RefreshCleanup()
-    end)
-    ns.UI.Tooltip(f.all, { "Select all" })
-    ns.UI.ColumnTitle(f, "Item", 78, "LEFT")
-    ns.UI.ColumnTitle(f, "Vendor value", f.listWidth - 70, "RIGHT")
+        f.views = { all = ns.UI.ViewChoice(f.columns, "List", function() Pick("all") end),
+            one = ns.UI.ViewChoice(f.columns, "One by one", function() Pick("one") end) }
+        f.views.all:SetPoint("LEFT", label, "RIGHT", 12, 0)
+        f.views.one:SetPoint("LEFT", f.views.all.words, "RIGHT", 18, 0)
+        f.value = ns.UI.Text(f.columns, "GameFontNormalSmall")
+        f.value:SetPoint("RIGHT", f.columns, "LEFT", f.listWidth - 58, 0)
+        f.value:SetText("Vendor value")
+    end
+    if not ns.Full() then
+        f.all = ns.UI.Checkbox(f.columns)
+        f.all:SetPoint("LEFT", 0, 0)
+        f.all:SetScale(0.85)
+        f.all:SetScript("OnClick", function(self)
+            checked = {}
+            if self:GetChecked() then
+                for _, e in ipairs(entries) do
+                    if e.snapshot then
+                        checked[Key(e)] = true
+                        Remembered()[e.itemID] = nil
+                    end
+                end
+            end
+            f.touched = true
+            ns.RefreshCleanup()
+        end)
+        ns.UI.Tooltip(f.all, { "Select all" })
+        ns.UI.ColumnTitle(f, "Item", 78, "LEFT")
+        ns.UI.ColumnTitle(f, "Vendor value", f.listWidth - 70, "RIGHT")
+    end
 
     local copy = (IsMacClient and IsMacClient()) and "Cmd+C" or "Ctrl+C"
     f.sell = ns.UI.Button(f.footer, "Sell", 90, 22)
@@ -1374,6 +1610,7 @@ local function CreateWindow()
         f.pocketEpoch = (f.pocketEpoch or 0) + 1
         f.link:ClearFocus()
         confirmation = nil
+        skippedNow, oneKey, onePos = {}, nil, 1
         StopCleanupActions()
     end)
     f:RegisterEvent("BAG_UPDATE_DELAYED")

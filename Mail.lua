@@ -349,7 +349,7 @@ local function Menu(root)
     root:CreateTitle("Requests")
     root:CreateButton("Ask for items", function() askOpen = true ns.RefreshMail() end)
     root:CreateButton("Review the open request", function() ns.ReviewCooperationRequest() end):SetEnabled(ns.RequestOpen())
-    root:CreateButton("Accepted requests", function() C_Timer.After(0, function() ns.CooperationPermissions(window.gear) end) end)
+    root:CreateButton("Accepted requests", function() C_Timer.After(0, function() ns.CooperationPermissions(window.extra) end) end)
 end
 
 local function Create()
@@ -361,8 +361,12 @@ local function Create()
     -- (owner, 0.1.380) back beside the mail when the window it made room for closes
     window.onRoom = function() ns.RefreshMail() end
     ns.UI.SidePage(window, {
-        menuText = "Requests",
-        menu = Menu,
+        views = "mail", line2 = true,
+        button = { text = "Requests", click = function(self)
+            if MenuUtil and MenuUtil.CreateContextMenu then MenuUtil.CreateContextMenu(self, function(_, root) Menu(root) end) end
+        end },
+        words = { never = "Never send...", neverName = "Never send", neverTip = "Pick the list it belongs to instead.",
+            skipTip = "Not sent this visit; next time it is offered again.", take = "Send it after all" },
         -- a request letter is open: that is what there is to do here
         tool = { text = "Ask for items", width = 118, click = function()
             if window.request then return ns.ReviewCooperationRequest() end
@@ -557,7 +561,7 @@ function ns.RefreshMail()
             if not g.name then
                 item.note = "Two characters share this name: fill it yourself"
             elseif choice[item.key] == false then
-                item.ticked = false
+                item.ticked, item.skipped = false, true
             else
                 table.insert(letter.items, e)
                 item.ticked, item.note = true, #letter.items <= cap and "This letter" or "Next letter"

@@ -1007,16 +1007,22 @@ function ns.BagWindowShown()
     return first ~= nil and OnScreen(first) and first.GetID and first:GetID() == 0 or false
 end
 
--- (Developer Options, ns.OpenTogether) Bank Buddy's bag opens or closes the bags with it: with both
--- shut or both open, the same secure click on the game's hidden backpack as Bag Buddy's bag (owner,
--- 0.1.388: they close together too; set only out of combat, with the option off it clicks nothing of
--- the game's). A fight clears it as it starts (fighting): in combat the windows could no longer
--- follow each other, and its click could close bags you opened in the fight
+-- (owner, 2026-12-25: B is your bags, Shift-B your bank, and closing leaves all shut) Bank Buddy's bag, with your
+-- bags open, also closes them: the same secure click on the game's hidden backpack as Bag Buddy's bag (our code
+-- never closes the bags; set only out of combat). With Developer Options' open together they open and close as one
+-- instead. A fight clears the click as it starts (fighting): its click could close bags you opened in the fight
 local function TogetherClick(fighting)
     if not bankButton or (InCombatLockdown and InCombatLockdown()) then return end
     local bags = ns.BagWindowShown()
     local bank = ns.BankBuddyShown and ns.BankBuddyShown() or false
-    local linked = not fighting and ns.OpenTogether and ns.OpenTogether() and bags == bank
+    local linked = false
+    if not fighting then
+        if ns.OpenTogether and ns.OpenTogether() then
+            linked = bags == bank
+        else
+            linked = ns.BagsOpen ~= nil and ns.BagsOpen() or false
+        end
+    end
     local kind = linked and "click" or nil
     if bankButton:GetAttribute("type") ~= kind then
         bankButton:SetAttribute("type", kind)
@@ -1031,7 +1037,9 @@ end
 local closer
 local function CloseBoth(fighting)
     if InCombatLockdown and InCombatLockdown() then return end
-    local target = not fighting and ns.OpenTogether and ns.OpenTogether() and ns.BagWindowShown()
+    local bags
+    if ns.OpenTogether and ns.OpenTogether() then bags = ns.BagWindowShown() else bags = ns.BagsOpen and ns.BagsOpen() end
+    local target = not fighting and bags
         and ns.BankBuddyShown and ns.BankBuddyShown() and ns.BankBuddyCloseButton and ns.BankBuddyCloseButton() or nil
     if not closer then
         if not target then return end
@@ -1093,15 +1101,12 @@ local function Tip(self, title, key, line)
     GameTooltip:Show()
 end
 
--- the free slots on Bag Buddy's bag, as the game's backpack shows them (its "Show free bag space")
+-- the free slots on Bag Buddy's bag, as on the bag window's icon (Settings > Your bags > Free slots;
+-- owner, 2026-12-25: not the game's own option, and not in the tooltip)
 local function FreeCount()
     if not bagButton then return end
-    local shown = GetCVar and GetCVar("displayFreeBagSlots") == "1"
-    bagButton.free:SetShown(shown)
-    if shown and C_Container.CalculateTotalNumberOfFreeBagSlots then
-        bagButton.free:SetText(string.format(_G.FREE_SLOTS_FORMAT or "(%d)",
-            C_Container.CalculateTotalNumberOfFreeBagSlots() or 0))
-    end
+    local free, total = ns.FreeSlots()
+    bagButton.free:Set(ns.db.showBagFree ~= false and free or nil, total, true)
 end
 
 local function BagBuddyButton()
@@ -1112,13 +1117,10 @@ local function BagBuddyButton()
     b:SetAttribute("type", "click")
     b:SetAttribute("clickbutton", _G.MainMenuBarBackpackButton)
     ns.UI.BarSlotArt(b, SLOT, SLOT, ns.UI.BAR_SLOT)
-    b.free = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    b.free:SetPoint("CENTER", 0, -10)
+    b.free = ns.UI.FreeCount(b, b)
     b:SetScript("OnReceiveDrag", function() if CursorHasItem() and PutItemInBackpack then PutItemInBackpack() end end)
     b:SetScript("OnEnter", function(self)
-        local free = C_Container.CalculateTotalNumberOfFreeBagSlots and C_Container.CalculateTotalNumberOfFreeBagSlots()
-        Tip(self, "Bag Buddy", ns.BagBuddyKey and ns.BagBuddyKey() or nil,
-            free and string.format(_G.NUM_FREE_SLOTS or "%d free slots", free) or nil)
+        Tip(self, "Bag Buddy", ns.BagBuddyKey and ns.BagBuddyKey() or nil)
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return b
@@ -1135,7 +1137,10 @@ local function BankBuddyButton()
     b:SetAttribute("useOnKeyDown", false)
     ns.UI.BarSlotArt(b, SLOT, SLOT, ns.UI.BAR_SLOT)
     b:SetScript("PreClick", function(self, _, down)
-        if not down then self.wasShown = ns.BankBuddyShown and ns.BankBuddyShown() or false end
+        if not down then
+            self.wasShown = ns.BankBuddyShown and ns.BankBuddyShown() or false
+            TogetherClick()   -- (bags waiting out of sight at the bank tell no one they were opened or closed)
+        end
     end)
     b:SetScript("PostClick", function(self, _, down)
         if down or not ns.ToggleBankBuddy then return end
@@ -2026,18 +2031,25 @@ local function ApplyKeys()
     -- A Shift-click on the backpack is a modified click, not B. Let the game toggle the bags
     -- directly and the same OnShow/OnHide hooks as B take care of Bank Buddy.
     local shiftForBank = plan.bank == "ours" or shiftB == BANK_COMMAND
-    local shiftCommand
-    if shiftForBank and ns.OpenTogether() then
-        shiftCommand = plan.b == "game" and b or "TOGGLEBACKPACK"
-    elseif plan.bank == "ours" then
-        shiftCommand = BANK_COMMAND
+    local shiftCommand, shiftClick, ownClick
+    if ns.OpenTogether() then
+        if shiftForBank then shiftCommand = plan.b == "game" and b or "TOGGLEBACKPACK" end
+    else
+        -- Bank Buddy's keys go through its bar button: only its secure click can close your open bags
+        shiftClick = shiftForBank
+        ownClick = own
     end
-    plan.sig = table.concat({ plan.b, plan.bank, plan.bTaken or "", plan.shiftTaken or "", shiftCommand or "" }, ":")
+    plan.sig = table.concat({ plan.b, plan.bank, plan.bTaken or "", plan.shiftTaken or "", shiftCommand or "",
+        shiftClick and "shift" or "", ownClick or "" }, ":")
     if keyPlan and keyPlan.sig == plan.sig then return end
     keyOwner = keyOwner or CreateFrame("Frame")
     ClearOverrideBindings(keyOwner)
     if plan.b == "ours" then SetOverrideBindingClick(keyOwner, false, "B", "BagBuddyBagButton") end
     if shiftCommand then SetOverrideBinding(keyOwner, false, "SHIFT-B", shiftCommand) end
+    if shiftClick then SetOverrideBindingClick(keyOwner, false, "SHIFT-B", "BagBuddyBankButton") end
+    if ownClick and not (shiftClick and ownClick == "SHIFT-B") then
+        SetOverrideBindingClick(keyOwner, false, ownClick, "BagBuddyBankButton")
+    end
     keyPlan = plan
     local note = KeyNote(plan)
     if note and ns.db.keyNote ~= note then
@@ -2106,6 +2118,7 @@ ns.On("loaded", function()
     ns.On("rulesChanged", Soon)
     ns.On("settings", Soon)
     ns.On("settings", Lights)
+    ns.On("settings", FreeCount)
     -- (the bar at once, not 0.3 s later: the game's bar is away from the first frame)
     BuildBar()
     Soon()

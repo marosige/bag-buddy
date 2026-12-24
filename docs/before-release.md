@@ -44,11 +44,21 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   hidden panel may sell. Only visible, previously approved items currently marked for a vendor may
   be sold automatically.
 - In a separate opt-in disposable-item sale test, select a previously unapproved ordinary item and
-  press Approve & sell. A confirmed sale may add its type to this character's approvals; a rejected,
+  press Sell 1 item. A confirmed sale may add its type to this character's approvals; a rejected,
   interrupted or unconfirmed first sale must not. Repeat with a changed stack, Keep protection,
   changed rules, combat, a held cursor, and by closing the vendor companion before the next stack:
   no later stack may be sold. Check another character has no inherited approval. If buyback or
   money verification is unavailable, the queue must stop and say it could not verify the sale.
+- Clean Up (2026-12-25). Full and Light: "Review: List / One by one"; no ticks; on a row the two buttons (Never delete
+  opens the lists, Skip moves it to "Skipped for now", the arrow takes it back); "Delete (N)" leaves the skipped ones; one by
+  one is a lower window with the arrows, "Skip for now" and "Delete" ("Sell" at a vendor). Make Room: untick one, close,
+  reopen: still unticked; in Full it stands under "Skipped for now".
+- B and Shift-B (2026-12-25, away from the bank): B opens the bags, Shift-B the saved bank with the bags closed; B then
+  opens the bags and the bank closes; Shift-B, Escape or the X on the bank leaves everything shut. The bank bag on the bar
+  and your own Key Bindings key do the same. At a banker with bags opened before: the X and Shift-B leave all shut
+  (walking away may bring those bags back). In combat the two can overlap. Make Room's card names what it does.
+- The bar's bag: the free slots are on its icon, follow the Free slots setting (Blizzard, Bag Buddy, not shown) and change at
+  once; its tooltip has the name and key only.
 - In Clean Up, inspect the deletion confirmation but cancel it. A stack without a readable item GUID
   must not be selectable. In a separate disposable-item test only, change a selected stack or put it
   on a list after opening the confirmation; confirming must not delete that stack. Separately start a
@@ -392,7 +402,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   nothing errors; a change made then applies after the fight.
 - The bar's pictures (0.1.381; the chest redrawn in 0.1.396, after a full game restart: the
   texture is new): left of Bag Buddy's brown backpack, Bank Buddy's chest: blue-grey steel with gold
-  bands, a heap of gold coins and the eyes in the lid; told from the backpack at a glance, also at
+  bands and a heap of gold coins, no face; told from the backpack at a glance, also at
   a small UI scale. Both centred in
   their slots on the dark slot background, nothing touching the frame, the same size as the bag
   slots beside them. Pick a game icon for either one: it fills its slot as the bag slots' icons do.
@@ -555,9 +565,25 @@ main button at the bottom right.
   off: the row pales, the sum at the bottom follows. The tick at a section's name takes all of it. Skip: the tick goes, the next one is
   shown. Right-click a row: the lists menu. The mouse on a row: the item's tooltip. Nothing jumps, no text runs into another, the
   tooltip in the card ends above the prices, the scroll bar reaches the last row.
-- Vendor: "New: your click approves them" over "Approved before"; Approve & sell takes all that is ticked, **Sell this** only the
+- Vendor: "To review", then "Junk (grey items)", then "Approved before"; only the money is
+  under the list, left of the button, nothing above the tabs; the gear is in the title bar left of the X; **Sell N items** takes all that is ticked, one by one, **Sell** only the
   one in the card. With more than 12 things the dearest go last: they are the ones the vendor's buyback still has. The gear: auto-sell (not in
   Light), forget one kind, forget all.
+- Vendor, the two views: **List** has no card and no ticks: the row under the mouse shows two
+  small buttons (never sell, the lists menu; skip for now, which moves it to "Skipped for now" at the foot, and back), one button sells the rest. "Settings" at the top right shows the
+  approved items (auto-sell tick on top, an X takes one back, Forget all, Back; no button at the top right there; "Auto-sell already approved items" on its own line under the
+  list, the tick and its words both click) in place of the list, every row with
+  its picture and name, also items you no longer carry ("Loading..." only for a moment); the Sell page's
+  Vendor settings only count them. The two
+  buttons' own pictures (a crossed-out coin, a clock; new textures: restart the game) read at their size. Each row's grey
+  line is the filter alone (nothing under "Junk"); "Review:" stands before the two radio buttons on the head line. The mouse on a row: its Wowhead item page (no #comments) is selected in the
+  box over the footer, Ctrl/Cmd+C copies it; leaving the list gives the keyboard back. **One by
+  one** has one item in a card, the window much lower than the list's (a gear item's long tooltip is cut, not overlapping), arrows around "3 of 10" below (no decision), "Never sell...", "Skip for now", "Sell" or "Sell & approve". The radio buttons sit on one line with "Review:" beside the portrait; the choice is kept.
+- Auction house, mailbox, trade (the same look, 2026-12-25): "Review: List / One by one" on its own line under the head,
+  each window keeping its own choice; no ticks, the two row buttons, "Skipped for now" at the foot. Auction: the lit row is
+  the one Post takes; one by one has "Post" / "Post & approve" in the card; "Settings" = price rule, time, least profit,
+  tooltips and the approved items, each with its X. Mail: "Requests" beside the views. Trade: the price under the list
+  (list view only). Nothing overlaps on the two top lines.
 - Auction house: with no scan "No prices yet: scan once."; Scan Prices: the seconds, then the percent, then "you can leave" (the tooltip on the
   button has the whole text). What is worth waiting for is under its own name with no tick; tick it and Post works. Post three things in a
   row: each leaves the list, the next is shown, one you skipped stays skipped. Provoke a refusal (too little money for the deposit):

@@ -191,7 +191,7 @@ function ns.AuctionQueue()
                 local ticked = choice[identity.guid]
                 if ticked == nil then ticked = unit ~= nil and (advice.wait or 0) == 0 end
                 table.insert(unit and list or unpriced, { bag = e.bag, slot = e.slot, itemID = e.itemID, count = identity.count, link = identity.link,
-                    guid = identity.guid, icon = e.icon, quality = e.quality, name = e.f.name, vendor = e.f.price or 0,
+                    guid = identity.guid, icon = e.icon, quality = e.quality, name = e.f.name, vendor = e.f.price or 0, skipped = choice[identity.guid] == false,
                     unit = unit, total = unit and unit * identity.count, advice = advice, identity = identity,
                     character = ns.CharKey(), ticked = ticked and unit ~= nil })
             end
@@ -318,62 +318,92 @@ local function View(item)
     return { sub = ns.WaitText(e.advice), rows = rows, notes = { e.advice.why[1], e.advice.why[2] } }
 end
 
-local function Menu(f, root)
-    root:CreateTitle("Selling at the auction house")
-    local price = root:CreateButton("List for")
-    for _, mode in ipairs(ns.AH_PRICE_MODES) do
-        price:CreateRadio(mode.label, function() return ns.db.ahPriceMode == mode.key end, function()
-            ns.db.ahPriceMode = mode.key
-            ns.Fire("settings")
-        end)
+-- the window's Settings page: how it lists, then the kinds you approved
+local function SettingsView(f)
+    local made = rawget(f, "settingsView")
+    if made then return made end
+    local v = ns.UI.ApprovedList(f, { top = 150, get = Approvals, forget = function(itemID)
+        ns.AuctionForget(itemID)
+        f:Refresh()
+    end })
+    local function Field(y, label, fill, text)
+        local name = ns.UI.Text(v, "GameFontNormal")
+        name:SetPoint("TOPLEFT", 10, -(y + 5))
+        name:SetText(label)
+        local d = ns.UI.Dropdown(v, 190, fill, text)
+        d:SetPoint("TOPRIGHT", -10, -y)
+        return d
     end
-    local time = root:CreateButton("How long")
-    for key = 1, 3 do
-        time:CreateRadio(DurationText(key), function() return (ns.db.ahDuration or 1) == key end, function()
-            ns.db.ahDuration = key
-            ns.Fire("settings")
-        end)
+    local function ModeText()
+        for _, m in ipairs(ns.AH_PRICE_MODES) do if m.key == ns.db.ahPriceMode then return m.label end end
     end
-    local share = root:CreateButton("Least it must bring over a vendor")
-    for _, n in ipairs(ns.AH_SHARES) do
-        -- (what that is with the money you have now: owner, 0.1.365)
-        local least = ns.AHMinGain(tonumber((GetMoney and GetMoney())) or 0, n)
-        share:CreateRadio(n .. "% of your money: " .. ns.Money(least), function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
-    end
-    root:CreateCheckbox("Auction prices in tooltips", function() return ns.db.showAHPrice ~= false end, function()
-        ns.db.showAHPrice = ns.db.showAHPrice == false
+    v.mode = Field(8, "List for", function(_, root)
+        for _, m in ipairs(ns.AH_PRICE_MODES) do
+            root:CreateRadio(m.label, function() return ns.db.ahPriceMode == m.key end, function()
+                ns.db.ahPriceMode = m.key
+                ns.Fire("settings")
+            end)
+        end
+    end, ModeText)
+    v.time = Field(36, "Listed for", function(_, root)
+        for key = 1, 3 do
+            root:CreateRadio(DurationText(key), function() return (ns.db.ahDuration or 1) == key end, function()
+                ns.db.ahDuration = key
+                ns.Fire("settings")
+            end)
+        end
+    end, function() return DurationText(ns.db.ahDuration or 1) end)
+    v.share = Field(64, "Least over a vendor", function(_, root)
+        for _, n in ipairs(ns.AH_SHARES) do
+            -- (what that is with the money you have now: owner, 0.1.365)
+            local least = ns.AHMinGain(tonumber((GetMoney and GetMoney())) or 0, n)
+            root:CreateRadio(n .. "% of your money: " .. ns.Money(least), function() return ns.AHShare() == n end, function() ns.SetAHShare(n) end)
+        end
+    end, function() return ns.AHShare() .. "% of your money" end)
+    v.tips = ns.UI.Checkbox(v)
+    v.tips:SetPoint("TOPLEFT", 8, -94)
+    v.tips:SetScript("OnClick", function(self)
+        ns.db.showAHPrice = self:GetChecked() and true or false
         ns.Fire("settings")
     end)
-    root:CreateDivider()
-    local item = f:Current()
-    if item and ns.AuctionApproved(item.itemID) then
-        root:CreateButton("Forget your approval of " .. (item.name or "this kind"), function()
-            ns.AuctionForget(item.itemID)
-            f:Refresh()
-        end)
-    end
-    local n = ns.AuctionApprovedCount()
-    local all = root:CreateButton("Forget all approved items (" .. n .. ")", function()
-        ns.AuctionForgetAll()
-        f:Refresh()
-    end)
-    all:SetEnabled(n > 0)
+    local words = ns.UI.Text(v, "GameFontHighlight")
+    words:SetPoint("LEFT", v.tips, "RIGHT", 4, 0)
+    words:SetText("Auction prices in tooltips")
+    local title = ns.UI.Text(v, "GameFontNormal")
+    title:SetPoint("TOPLEFT", 10, -128)
+    title:SetText("Approved items")
+    f.settingsView = v
+    return v
 end
 
 -- f = the companion, scan = the click on its scan button
 function ns.AuctionPage(f, scan)
+    local viewing = false
+    local function Post(item)
+        ns.AuctionTick(item.key, true)
+        item.entry.ticked = true
+        ns.AuctionPost(item.entry, item.entry.unit)
+    end
     ns.UI.SidePage(f, {
-        menuText = "Selling at the auction house",
-        menu = function(root) Menu(f, root) end,
+        views = "auction", line2 = true, showCurrent = true,
+        button = { text = "Settings", click = function()
+            viewing = true
+            f:Refresh()
+        end },
+        words = { never = "Never sell...", skipTip = "Not posted this visit; next time it is offered again.", take = "Post it too" },
         tool = { text = "Scan Prices", width = 118, click = scan },
         tick = function(item, on) ns.AuctionTick(item.key, on) end,
         refresh = function() f:Refresh() end,
         view = View,
+        one = { text = "Post", click = Post, label = function(item)
+            return ns.AuctionApproved(item.itemID) and "Post" or "Post & approve"
+        end },
         main = function()
             local item = f:Current()
             if item and item.ticked then ns.AuctionPost(item.entry, item.entry.unit) end
         end,
     })
+    f:HookScript("OnHide", function() if not f.steppingAside then viewing = false end end)
     ns.UI.Tooltip(f.main, { "Post the one shown",
         "One click makes one auction (the game wants a click for each) and shows the next. A new kind is approved for this character once its auction is made." })
 
@@ -386,7 +416,7 @@ function ns.AuctionPage(f, scan)
         end
         for _, e in ipairs(queue) do
             local item = Item(e)
-            item.ticked, item.value = e.ticked, ns.Money(e.total)
+            item.ticked, item.value, item.skipped = e.ticked, ns.Money(e.total), e.skipped
             local wait = e.advice.wait or 0
             item.note = wait > 0 and ("Wait about " .. wait .. (wait == 1 and " day" or " days"))
                 or e.count > 1 and (ns.Money(e.unit) .. " each") or nil
@@ -398,6 +428,15 @@ function ns.AuctionPage(f, scan)
             item.note = "Not enough auctions seen yet"
             table.insert(unknown, item)
         end
+        local approved = 0
+        if viewing then
+            local v = SettingsView(f)
+            v.tips:SetChecked(ns.db.showAHPrice ~= false)
+            approved = v:Fill()
+            f:Cover(v, { main = function() ns.AuctionForgetAll() f:Refresh() end, back = function() viewing = false f:Refresh() end })
+        else
+            f:Cover(nil)
+        end
         self:SetList({ { title = "Sell now", items = now }, { title = "Worth waiting for", items = later },
             { title = "No price yet", items = unknown } }, "Nothing in your bags to sell here.")
         local item = self:Current()
@@ -407,6 +446,9 @@ function ns.AuctionPage(f, scan)
         local busy = ns.AuctionPosting()
         self:SetMain(busy and "Posting..." or e and not ns.AuctionApproved(e.itemID) and "Approve & post" or "Post",
             e and item.ticked and ns.AuctionCanPost(e, e.unit) == nil)
+        if viewing then self:SetMain("Forget all", approved > 0) end
+        -- (one by one: the card's Post, also for one worth waiting for)
+        if self:View() == "one" and e then self.one:SetEnabled(e.unit ~= nil and not busy) end
     end
 
     local Soon = ns.Once(function() if f:IsVisible() then f:Refresh() end end)

@@ -147,9 +147,9 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
 - The icon: Bank Buddy's picture is chosen together with Bag Buddy's (the icons, below). The name
   Bank Buddy is not changeable. Bank Buddy's own picture (owner, 0.1.396: modelled on the game's
   bank icon as Bag Buddy's is on the base backpack): a blue-grey steel chest with gold bands and a
-  heap of gold coins, the Buddy eyes looking out of the open lid; told from Bag Buddy's brown
+  heap of gold coins and no face (owner, 2026-12-25: its eyes looked creepy small); told from Bag Buddy's brown
   backpack at a glance. On the bag bar both our pictures are close-ups that fill the slot as a game
-  icon does (owner, 0.1.402: the backpack's flap with its eyes and buckle, the chest's face with the
+  icon does (owner, 0.1.402: the backpack's flap with its eyes and buckle, the chest with its
   coins).
 - Bottom right your money in the bank's black framed box; bottom left what you would have after
   selling (maybe a better name).

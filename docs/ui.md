@@ -49,11 +49,15 @@ same 380 x 660 window, so what you learn at one works at the next. A new compani
 |---|---|---|---|---|---|
 | **Head** | one live line about the place | bag slots it frees | how old the prices are, a scan's progress | how many items for how many people | whom, and that you accept yourself |
 | **Tool** | the place's one extra action, if any | | Scan Prices | Ask for items / Review request | |
-| **Gear** | the settings of the place, a menu | auto-sell, approvals | price rule, time, least profit, tooltip prices, approvals | requests | |
+| **Gear** | the settings of the place, a menu | no gear: a "Settings" button, a page with auto-sell and the approved items | price rule, time, least profit, tooltip prices, approvals | requests | |
 | **List** | what goes from here, in sections by what you decide about; a tick = it goes | new kinds / approved before | sell now / worth waiting for / no price yet | a section for each person | the partner's items |
 | **Card** | the one you look at: tooltip written out, prices each and all, why; Put on a list, Skip | and Sell this | what it would be listed for, deposit, whether to wait | | |
-| **Footer** | what the ticks come to; the one main button, always at the same place | Sell / Approve & sell | Post / Approve & post (one auction a click: the game's rule) | Fill letter | Fill trade |
+| **Footer** | what the ticks come to; the one main button, always at the same place | Sell N items | Post / Approve & post (one auction a click: the game's rule) | Fill letter | Fill trade |
 
+- **Two views** (owner, 2026-12-25; `opts.views`, all four; `line2`: the radios on their own line where the head has a text), on radio buttons: after "Review:", "List" = the list alone, no ticks:
+  the row under the mouse shows "never sell" and "skip for now" (those go to a section at the foot, with "take back"), the
+  main button takes the rest; a box over the footer holds the item's Wowhead page to copy; "One by one" = one item in a card in a 400 high window, with Never sell..., Skip for now and
+  Sell (& approve), its place between two arrows in the footer, no list, no ticks. Below is the page without them.
 - A click on a row looks at it, a right-click opens the lists menu, the tick decides. Skip takes the tick off and shows the next one.
   Ticks and skips last for the visit.
 - The window and the card keep their height, so nothing moves under the mouse; the main button grows to the left only.

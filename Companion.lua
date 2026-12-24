@@ -13,10 +13,11 @@ local ADDON, ns = ...
 -- one was "Standard", which reads like the one to use; Full is the goal, so its name must not sound like the default)
 ns.LEVELS = {
     { key = "sidekick", name = "Make Room", short = "Frees space, nothing more",
-        does = { "Clean Up window", "Loot swap", "Your bags stay the game's" },
+        does = { "Finds leftover quest items", "Offers to throw out your cheapest", "Your bags stay the game's" },
         icon = "Interface\\Icons\\INV_Misc_Bag_08" },
     { key = "enchanted", name = "Light", short = "Runs your bags and bank",
-        does = { "One-click sorting", "Locked slots", "Move to bank", "Grey items sold", "To-do list", "Auction prices" },
+        does = { "Locked bag slots", "Locked bank slots", "Move to bank filter", "Grey items sold", "To-do list",
+            "Auction prices" },
         icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedMageweave" },
     { key = "full", name = "Full", short = "Packs for what you do next",
         does = { "Packing lists for every adventure", "Sell and send runs", "Auction or vendor, by price",
