@@ -298,6 +298,7 @@ def main():
 
     # shared addon table, like the game passes it
     ns = lua.table()
+    ns.TEST_REQUESTS = True   # (mail requests are off in the addon, not MVP: the tests keep them working)
     loader = lua.eval("function(path, ns) local fn = assert(loadfile(path)); return fn('BagBuddy', ns) end")
     for f in LOADED:
         loader(os.path.join(ROOT, f), ns)
@@ -4042,13 +4043,13 @@ def main():
             local top = "#How much should Bag Buddy do? [cards] "
             assert(Listed() == top .. "#Settings for Full #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip "
                 .. "#Lists bestIsMine resetLists #Auction house auctionOn showAHPrice "
-                .. "#On your screen showWidget showMinimapButton moved #Developer Options", Listed())
+                .. "#On your screen showMinimapButton moved #Developer Options", Listed())
             -- Light at once, its own settings
             cards[2].scripts.OnClick(cards[2])
             assert(ns.Level() == "enchanted" and Names() == "Make Room Light* Full" and not page.reload.shown)
             assert(Listed() == top .. "#Settings for Light #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip "
                 .. "#Lists clearLists #Auction house auctionOn showAHPrice "
-                .. "#On your screen showWidget showMinimapButton moved #Developer Options", Listed())
+                .. "#On your screen showMinimapButton moved #Developer Options", Listed())
             -- Make Room waits for the reload; the page is already its own
             cards[1].scripts.OnClick(cards[1])
             assert(ns.Level() == "enchanted" and ns.db.nextLevel == "sidekick" and page.reload.shown, "Make Room waits for a reload")
@@ -6996,6 +6997,10 @@ def main():
         assert(bag.points[1][2] == BagsBar, "on the game's bar's corner (Edit Mode moves it)")
         assert(bag.icon:GetTexture() == ns.UI.BAG_BAR_ICON and bag.free.free == ns.FreeSlots(), "the free slots on the icon")
         assert(bank.icon:GetTexture() == ns.UI.BANK_BAR_ICON, "Bank Buddy's own close-up")
+        do
+            local seen = ns.BankFree()
+            assert(bank.free and bank.free.free == (seen and seen.free), "your bank's free slots on its icon")
+        end
         -- (0.1.402) our close-ups fill the slot like a game icon: no inset, no extra background
         local function Fills(b) return #b.icon.points == 0 and b.iconBack == nil end
         assert(Fills(bag) and Fills(bank), "the pictures fill their slots")
@@ -7479,7 +7484,7 @@ def main():
         assert(c.shown and c.text.value == "(27)" and c.text.points[1] == "BOTTOM" and c.text.r == 1, "the game's: (27) at the foot")
         ns.db.freeStyle = "buddy"
         c:Set(2, 4, false)
-        assert(c.text.value == "2" and c.text.points[1] == "BOTTOMRIGHT" and c.text.r < 1, "ours: the number in the corner, grey when last seen")
+        assert(c.text.value == "2" and c.text.points[1] == "BOTTOMRIGHT" and c.text.r == 1, "ours: the number in the corner, white also as last seen")
         c:Set(nil)
         assert(not c.shown, "nothing known: nothing shown")
         ns.db.freeStyle = style
@@ -12057,7 +12062,7 @@ def main():
     """)
     print("ok: event storms decide once")
 
-    # the auction advice: the usual price, the crowd, the vendor's floor, and whether to wait
+    # the auction advice: the usual price, today's ceiling, the vendor's floor, and whether to wait
     lua.execute("""
         local ns = BB_NS
         local today = 100
@@ -12072,11 +12077,10 @@ def main():
         assert(ns.ListingPrice(steady, "auto", 100) == steady.estimate)
         assert(ns.ListingPrice(steady, "plus5", 100) == math.floor(steady.estimate * 1.05 + 0.5))
         assert(ns.ListingPrice(steady, "plus10", 100) > ns.ListingPrice(steady, "plus5", 100))
-        -- twice the auctions as usual: lower; half of them: higher
-        local crowded = ns.PriceAdvice(Days({1000, 1000, 1000, 1000, 1000}, {20, 20, 20, 20, 40}), today, nil, 0)
-        local thin = ns.PriceAdvice(Days({1000, 1000, 1000, 1000, 1000}, {20, 20, 20, 20, 10}), today, nil, 0)
-        assert(crowded.smart < steady.estimate and thin.smart > crowded.smart, crowded.smart .. " " .. thin.smart)
-        assert(crowded.smart >= 920 and thin.smart <= 1120, "the crowd moves it a little, not a lot")
+        -- at most a tenth over today's price; how many auctions stood near it says nothing about the supply
+        local cheaper = ns.PriceAdvice(Days({1000, 1000, 1000, 1000, 900}, {20, 20, 20, 20, 40}), today, nil, 0)
+        local thin = ns.PriceAdvice(Days({1000, 1000, 1000, 1000, 1000}, {20, 20, 20, 20, 2}), today, nil, 0)
+        assert(cheaper.smart > 900 and cheaper.smart <= 990 and thin.smart == math.floor(thin.estimate + 0.5), cheaper.smart .. " " .. thin.smart)
         -- today well under the usual: wait, with the days and the price it comes back to
         local low = ns.PriceAdvice(Days({1000, 1000, 1000, 1000, 700}, {20, 20, 20, 20, 20}), today, nil, 0)
         assert(low.wait >= 1 and low.wait <= 7 and low.waitPrice and low.waitPrice > 900, "wait: " .. tostring(low.wait))
@@ -12089,6 +12093,12 @@ def main():
         local few = ns.PriceAdvice({ [today] = { 500, 5, 2 }, [today - 1] = { 500, 5, 2 } }, today, nil, 0)
         assert(few == nil or #few.why >= 1, "a rough price says so")
         assert(ns.PriceAdvice(nil, today) == nil and ns.ListingPrice(nil, "smart") == nil)
+        -- just under the cheapest there is now (yours: the same), never under the vendor; none for sale: the average
+        assert(ns.ListingPrice(steady, "cheapest", 100, { price = 500 }) == 499)
+        assert(ns.ListingPrice(steady, "cheapest", 100, { price = 500, own = true }) == 500)
+        assert(ns.ListingPrice(steady, "cheapest", 100, { price = 50 }) == math.ceil(100 / 0.95))
+        assert(ns.ListingPrice(steady, "cheapest", 100, {}) == steady.estimate)
+        assert(ns.ListingPrice(steady, "plus25", 100) == math.floor(steady.estimate * 1.25 + 0.5))
     """)
     print("ok: auction price advice")
 
@@ -12283,7 +12293,7 @@ def main():
         ns.AdviceFor = function(itemID)
             for _, e in ipairs(stacks) do
                 if e.itemID == itemID and e.unit then
-                    return { usual = e.unit, estimate = e.unit, smart = e.unit, now = e.unit, wait = e.wait or 0, waitPrice = e.wait and e.unit, why = {} }
+                    return { usual = e.unit, estimate = e.unit, smart = e.unit, now = e.unit, wait = e.wait or 0, waitPrice = e.wait and e.unit, why = {}, days = 3 }
                 end
             end
         end
@@ -12359,6 +12369,47 @@ def main():
         w:Refresh()
         assert(R(1).entry.itemID ~= 13, "in the list, a skipped one stands at the foot")
         ns.AuctionTick("g13", true)
+
+        -- Settings in the window: every choice's text and menu is built (a helper defined too late broke it in game)
+        local dropdown, built, tips = ns.UI.Dropdown, 0, {}
+        ns.UI.Dropdown = function(parent, width, fill, text)
+            local root = { CreateRadio = function()
+                built = built + 1
+                return { SetTooltip = function(_, fn) table.insert(tips, fn) end }
+            end }
+            fill(nil, root)
+            text()
+            return dropdown(parent, width, fill, text)
+        end
+        w.settingsView = nil
+        w.extra.scripts.OnClick(w.extra)
+        ns.UI.Dropdown = dropdown
+        assert(built >= #ns.AH_PRICE_MODES + 3 + #ns.AH_SHARES, built)
+        for _, fn in ipairs(tips) do
+            fn({ SetText = function() end, AddLine = function(_, line) assert(type(line) == "string") end })
+        end
+        assert(ns.AuctionSummary():find("over vendor price"))
+        -- just under the cheapest: searched for the one looked at, posted only once the answer is in
+        do
+            local mode, asked, cheapest = ns.db.ahPriceMode, 0, 500
+            ns.db.ahPriceMode = "cheapest"
+            C_AuctionHouse.GetItemKeyFromItem = function() return { itemID = 13 } end
+            C_AuctionHouse.SendSearchQuery = function() asked = asked + 1 end
+            C_AuctionHouse.GetNumCommoditySearchResults = function() return 1 end
+            C_AuctionHouse.GetCommoditySearchResultInfo = function() return { unitPrice = cheapest } end
+            local e = ns.AuctionQueue()[1]
+            assert(e.pending and ns.AuctionCanPost(e, e.unit) == "Looking up the cheapest auction.")
+            assert(not ns.AuctionPost(e, e.unit) and asked == 1, "a click before the answer asks, and posts nothing")
+            for _, frame in ipairs(ALL_FRAMES) do
+                if frame.events.COMMODITY_SEARCH_RESULTS_UPDATED and frame.scripts.OnEvent then
+                    frame.scripts.OnEvent(frame, "COMMODITY_SEARCH_RESULTS_UPDATED", e.itemID)
+                end
+            end
+            for _, found in ipairs(ns.AuctionQueue()) do if found.guid == e.guid then e = found end end
+            assert(not e.pending and e.unit == 499 and ns.AuctionCanPost(e, e.unit) == nil, e.unit)
+            assert(ns.AuctionCanPost(e, 600) == "The price changed: look again.")
+            ns.db.ahPriceMode = mode
+        end
 
         ns.EvaluateCarried, ns.SlotIdentity, ns.SameSlot, ns.PlaceOf, ns.AdviceFor = keep.carried, keep.identity, keep.same, keep.place, keep.advice
         ns.OnProtectingList, ns.CheckedQuestInUse, ns.CharKey, C_Timer.After, C_AuctionHouse = keep.protect, keep.quest, keep.char, keep.after, keep.api

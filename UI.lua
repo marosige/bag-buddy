@@ -1097,11 +1097,12 @@ function UI.FreeCount(parent, portrait)
             text:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -2, 3)
             text:SetText(tostring(free))
         else
-            text:SetFontObject("NumberFontNormalSmall")
+            text:SetFontObject("NumberFontNormal")   -- (owner, 2026-12-25: the small one read smaller than the game's)
             text:SetPoint("BOTTOM", self, "BOTTOM", 0, 5)
             text:SetText(string.format("(%d)", free))
         end
-        if live == false then text:SetTextColor(0.6, 0.6, 0.6) else text:SetTextColor(1, 1, 1) end
+        -- (owner, 2026-12-25) white away from the bank too: it cannot change while you are not there
+        text:SetTextColor(1, 1, 1)
         self.free, self.total, self.live = free, total, live
     end
     c:Hide()

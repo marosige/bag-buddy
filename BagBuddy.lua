@@ -11,7 +11,7 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 ns.DEFAULTS = {
     loadoutMode = "quest",      -- "quest" (Questing), "raid" (Dungeons & Raids) or "craft" (Crafting), Rules.lua
     auctionOn = true,           -- (owner, 2026-12-21) Bag Buddy's auction logic at all: the companion, the scan, the prices, the choice of auction or vendor
-    ahPriceMode = "smart",      -- what an auction is listed for: "auto" (the usual price), "plus5", "plus10", "smart"
+    ahPriceMode = "smart",      -- what an auction is listed for: a key of ns.AH_PRICE_MODES (AuctionSell.lua)
     ahDuration = 1,             -- how long: 1, 2 or 3, the game's own three (the shortest first)
     ahShare = 0.1,              -- sell at auction when it pays this % of your money more than a vendor
     autoSell = false,           -- sell previously approved vendor items when a vendor window opens
@@ -22,7 +22,7 @@ ns.DEFAULTS = {
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
-    showWidget = true,
+
     farewell = false,           -- the to-do lists the game settings Bag Buddy changed, to put back
     showBagFree = true,         -- the bag window's free slots on its icon (owner, 0.1.369)
     freeStyle = "game",         -- how they look: "game" "(27)" at the icon's foot, "buddy" "27" in its corner

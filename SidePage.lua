@@ -16,7 +16,7 @@ local CARD_H, ROW_H, PAD, FOOT = 270, 40, 10, 40
 local TEXT_X = 70          -- a row's text, right of its tick and icon
 local TOP = 62             -- the body's top, under the head line
 local LINK_H = 26          -- the Wowhead link's line over the footer (a page with two views)
-local SECTION_EXTRA = 32   -- how much lower a page with a section of its own starts its list (opts.section)
+local SECTION_EXTRA = 56   -- how much lower a page with a section of its own starts its list (opts.section)
 local LINE_H = 26          -- the views' own line, where the head line has a text of the place (opts.line2)
 -- what a page with two views calls its two ways out; a place overrides them (opts.words)
 local WORDS = {
@@ -82,6 +82,13 @@ end
 -- view = { sub = the grey line under the name, rows = { { label, each, all }, ... } (money as text; all: only for a stack),
 -- notes = { grey lines } }. The buttons keep the foot, the notes and prices lie on them, the tooltip fills what is left and is
 -- cut where it no longer fits (all of it is on the icon)
+-- (owner, 2026-12-25) a shift-click on an item does what it does in your bags: the game puts its link where you are
+-- typing (the auction house's search, the chat line). true = the click was that
+local function Linked(link)
+    return link and IsModifiedClick and IsModifiedClick() and HandleModifiedItemClick
+        and HandleModifiedItemClick(link) and true or false
+end
+
 local function Card(parent, width, height)
     local card = Inset(parent)
     card:SetSize(width, height)
@@ -92,6 +99,7 @@ local function Card(parent, width, height)
         if not card.link then return false end
         tip:SetHyperlink(card.link)
     end)
+    card.item:SetScript("OnClick", function() Linked(card.link) end)
     card.name = UI.Text(card, "GameFontNormalLarge")
     card.name:SetPoint("TOPLEFT", card.item, "TOPRIGHT", 8, -1)
     card.name:SetWidth(textW - 44)
@@ -307,6 +315,7 @@ end
 --            with skipped = true stands under "Skipped for now" at the foot of the list
 --   line2    the views on a line of their own under the head; button { text, click(button) } at its right end
 --   section  a title: the head text and the tool stand in a framed part of their own at the top, the list under it
+--   summary  with a section: function() -> the place's settings in two short lines, beside the button that changes them
 --   words    WORDS above; showCurrent: the list view lights the row the main button acts on
 -- f:SetList(sections, empty): sections = { { title, items } }, an item = { key, link, itemID, icon, quality, count, name,
 -- note (grey, under the name), value (at the right), ticked (nil: cannot go) }; f:Current(), f:Look(key), f:SetMain(text, on),
@@ -479,13 +488,24 @@ function UI.SidePage(f, opts)
         local line = f.toolbar
         if opts.line2 then
             line = CreateFrame("Frame", nil, f)
-            line:SetPoint("TOPLEFT", 64, opts.section and -30 or -56)
-            line:SetPoint("TOPRIGHT", -14, opts.section and -30 or -56)
+            line:SetPoint("TOPLEFT", opts.section and 14 or 64, opts.section and -117 or -56)
+            line:SetPoint("TOPRIGHT", -14, opts.section and -117 or -56)
             line:SetHeight(LINE_H)
         end
         if opts.button then
-            f.extra = UI.Button(line, opts.button.text, 80, 22)
-            f.extra:SetPoint("RIGHT", 0, 0)
+            f.extra = UI.Button(opts.summary and f or line, opts.button.text, 80, 22)
+            if opts.summary then
+                -- (owner, 2026-12-25: what the place does by your settings, beside the button that changes them)
+                f.extra:SetPoint("TOPRIGHT", -10, -32)
+                f.summary = UI.Text(f, "GameFontHighlightSmall")
+                f.summary:SetPoint("TOPLEFT", 68, -31)
+                f.summary:SetPoint("RIGHT", f.extra, "LEFT", -6, 0)
+                f.summary:SetJustifyH("LEFT")
+                f.summary:SetWordWrap(true)
+                if f.summary.SetMaxLines then f.summary:SetMaxLines(2) end
+            else
+                f.extra:SetPoint("RIGHT", 0, 0)
+            end
             f.extra:SetScript("OnClick", opts.button.click)
         end
         f.tabsLabel = UI.Text(line, "GameFontNormal")
@@ -632,7 +652,7 @@ function UI.SidePage(f, opts)
         end)
         if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
         row:SetScript("OnClick", function(self, button)
-            if not self.entry then return end
+            if not self.entry or Linked(self.entry.link) then return end
             key = self.entry.key
             opts.refresh()
             if button == "RightButton" then Lists(self, self.entry) end
@@ -786,6 +806,10 @@ function UI.SidePage(f, opts)
             self.body:SetShown(view ~= "one")
             self.main:SetShown(view ~= "one" or not opts.one)
             if opts.button then self.extra:SetShown(not cover) end   -- (also with nothing to list)
+            if opts.summary then
+                self.summary:SetShown(not cover)
+                self.summary:SetText(opts.summary())
+            end
             self.link:SetShown(view and true or false)
         end
         self.scroll:SetShown(not cover)

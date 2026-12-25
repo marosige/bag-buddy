@@ -1105,8 +1105,13 @@ end
 -- owner, 2026-12-25: not the game's own option, and not in the tooltip)
 local function FreeCount()
     if not bagButton then return end
+    local shown = ns.db.showBagFree ~= false
     local free, total = ns.FreeSlots()
-    bagButton.free:Set(ns.db.showBagFree ~= false and free or nil, total, true)
+    bagButton.free:Set(shown and free or nil, total, true)
+    -- (owner, 2026-12-25: the bank's too) your own bank's empty slots, as they are or as last seen; none when never seen
+    if not bankButton then return end
+    local info = shown and ns.BankFree and ns.BankFree()
+    bankButton.free:Set(info and info.free or nil, info and info.total, info and info.live)
 end
 
 local function BagBuddyButton()
@@ -1136,6 +1141,7 @@ local function BankBuddyButton()
     b:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
     b:SetAttribute("useOnKeyDown", false)
     ns.UI.BarSlotArt(b, SLOT, SLOT, ns.UI.BAR_SLOT)
+    b.free = ns.UI.FreeCount(b, b)
     b:SetScript("PreClick", function(self, _, down)
         if not down then
             self.wasShown = ns.BankBuddyShown and ns.BankBuddyShown() or false
@@ -1587,11 +1593,9 @@ end
 
 function ns.RefreshWidget()
     if not widget then return end
-    local on = ns.db.showWidget ~= false
     BuildBar()
     RefreshBar()
-    widget:SetShown(on and not editing)
-    if not on then return end
+    widget:SetShown(not editing)   -- (owner, 2026-12-25: always there while Bag Buddy runs your bags: no setting)
     local state = State()
     local tasks = ns.WidgetTasks(state)
     -- (owner, 2026-12-21: "no text unless it is about me right now") nothing to say: no bar, the bag slots show
@@ -2091,7 +2095,7 @@ ns.On("loaded", function()
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "BAG_SLOT_FLAGS_UPDATED", "BAG_UPDATE_DELAYED",
         "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "CVAR_UPDATE", "UNIT_INVENTORY_CHANGED", "BAG_CONTAINER_UPDATE",
         "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
-        "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
+        "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
     end
@@ -2112,6 +2116,8 @@ ns.On("loaded", function()
         end
         if event == "BAG_UPDATE_DELAYED" or event == "CVAR_UPDATE" or event == "UNIT_INVENTORY_CHANGED"
             or event == "BAG_CONTAINER_UPDATE" then RefreshBar() end
+        -- (the bank opened, closed or changed: its count, once the addon has taken it in)
+        if event:find("^BANKFRAME") or event == "PLAYERBANKSLOTS_CHANGED" then C_Timer.After(0.5, FreeCount) end
         Soon()
     end)
     ns.On("placesChanged", Soon)

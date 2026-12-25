@@ -875,6 +875,7 @@ end
 
 ns.On("settings", function()
     if UpdateButton then UpdateButton() end
+    if window and window:IsShown() and window.Refresh then window:Refresh() end   -- (the lines beside Settings)
     -- (switched off: the window goes at once; switched on at the auction house: it comes)
     if window and window:IsShown() and not ns.ScanWanted() then window:Hide() end
     if ns.ScanWanted() and _G.AuctionHouseFrame and _G.AuctionHouseFrame:IsShown() and not (window and window:IsShown()) then Setup() end

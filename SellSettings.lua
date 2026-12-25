@@ -43,7 +43,8 @@ end
 local function Radios(parent, width, list, get, set)
     return ns.UI.Dropdown(parent, width, function(_, root)
         for _, m in ipairs(list) do
-            root:CreateRadio(m.label, function() return get() == m.key end, function() set(m.key) end)
+            local radio = root:CreateRadio(m.label, function() return get() == m.key end, function() set(m.key) end)
+            if m.about and ns.PriceModeTooltip then ns.PriceModeTooltip(radio, m) end
         end
     end, function()
         for _, m in ipairs(list) do if m.key == get() then return m.label end end
@@ -89,7 +90,7 @@ function ns.AuctionSettingsPage(parent, width)
     local mode = Radios(f, width - 2 * PAD - 8, ns.AH_PRICE_MODES,
         function() return ns.db.ahPriceMode end,
         function(key) ns.db.ahPriceMode = key ns.Fire("settings") end)
-    f:Field("List for", "Smart price: the usual price, moved by how crowded the market is, never under a vendor. The others follow the usual price.", mode)
+    f:Field("List for", "Hover a choice to see how its price is worked out. Never listed under what a vendor pays.", mode)
 
     local durations = {}
     for i, word in ipairs({ "ONE", "TWO", "THREE" }) do

@@ -362,17 +362,17 @@ local function Create()
     window.onRoom = function() ns.RefreshMail() end
     ns.UI.SidePage(window, {
         views = "mail", line2 = true,
-        button = { text = "Requests", click = function(self)
+        button = ns.REQUESTS and { text = "Requests", click = function(self)
             if MenuUtil and MenuUtil.CreateContextMenu then MenuUtil.CreateContextMenu(self, function(_, root) Menu(root) end) end
-        end },
+        end } or nil,
         words = { never = "Never send...", neverName = "Never send", neverTip = "Pick the list it belongs to instead.",
             skipTip = "Not sent this visit; next time it is offered again.", take = "Send it after all", add = "Send" },
         -- a request letter is open: that is what there is to do here
-        tool = { text = "Ask for items", width = 118, click = function()
+        tool = ns.REQUESTS and { text = "Ask for items", width = 118, click = function()
             if window.request then return ns.ReviewCooperationRequest() end
             askOpen = true
             ns.RefreshMail()
-        end },
+        end } or nil,
         tick = function(item, on) choice[item.key] = on end,
         refresh = function() ns.RefreshMail() end,
         view = function(item)
@@ -385,11 +385,11 @@ local function Create()
             if item and not run then Fill(item.group) Soon() end
         end,
     })
-    ns.UI.Tooltip(window.tool, function(tip)
+    if window.tool then ns.UI.Tooltip(window.tool, function(tip)
         tip:SetText(window.request and "Review request" or "Ask for items")
         tip:AddLine(window.request and "Shows what they ask for. Nothing is accepted until you confirm."
             or "Ask one of your characters or a friend for gear for your roles and materials for your professions, all in one letter. You press Send.", 1, 1, 1, true)
-    end)
+    end) end
     ns.UI.Tooltip(window.main, function(tip)
         tip:SetText(askOpen and "Fill request" or "Fill letter")
         tip:AddLine(askOpen and "Opens a new letter with whom you chose and everything ticked; what the letter said before is replaced. You press Send."
@@ -572,8 +572,10 @@ function ns.RefreshMail()
         table.insert(sections, { title = "To " .. g.display, items = items })
     end
     window.request = ns.RequestOpen()
-    window.tool:SetText(window.request and "Review request" or "Ask for items")
-    window.tool:SetShown(not askOpen)
+    if window.tool then
+        window.tool:SetText(window.request and "Review request" or "Ask for items")
+        window.tool:SetShown(not askOpen)
+    end
     window.head:SetText(askOpen and "One letter for everything you tick." or window.request and "This letter asks for items."
         or #plan > 0 and (count .. (count == 1 and " item for " or " items for ") .. #plan .. (#plan == 1 and " person." or " people.")) or "For your characters and friends.")
     if askOpen then RefreshAsk() else window:Cover(nil) end

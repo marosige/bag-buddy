@@ -52,6 +52,10 @@ local function ParseRecord(data)
     return { purpose = "profession:" .. id, profession = id, rank = rank, materials = materials }
 end
 
+-- (owner, 2026-12-25: not for the first release, docs/board.md) asking for items by letter, and reviewing such a
+-- letter, are switched off: no button leads to them and nothing accepted before counts
+ns.REQUESTS = ns.TEST_REQUESTS or false
+
 -- every request in a letter, in its order: the lines under the header. Text above the header is not
 -- read; one line not understood (or asked twice) makes the whole letter invalid
 function ns.ParseCooperationRequests(text)
@@ -220,7 +224,7 @@ local function CurrentRequest()
 end
 
 -- the open letter is a request you could review
-function ns.RequestOpen() return CurrentRequest() ~= nil end
+function ns.RequestOpen() return ns.REQUESTS and CurrentRequest() ~= nil or false end
 
 local function Store()
     local key = PlayerGUID()
@@ -237,6 +241,7 @@ end
 
 function ns.CooperationTargets()
     local result = {}
+    if not ns.REQUESTS then return result end   -- (switched off: nothing accepted counts either)
     local player = PlayerGUID()
     local store = player and ns.db.cooperation and ns.db.cooperation[player] or {}
     for sender, purposes in pairs(store) do

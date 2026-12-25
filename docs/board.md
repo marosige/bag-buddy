@@ -194,6 +194,17 @@ category, overridden by filters). Make the filters the single source of truth.
 ### 9. Just before the release
 - **The widget's texts, a serious review** (`docs/before-release.md` section 8).
 
+### 10. Asking for items by mail (later, not MVP; owner, 2026-12-25: wants it in the future)
+- "Ask for items" (a request letter for gear and materials), reviewing a received request and the accepted
+  requests. Built (`Cooperation.lua`, `Mail.lua`), switched off with `ns.REQUESTS = false`; never tried in the game.
+
+### 11. What the Recommended price goes by (research first; owner, 2026-12-25)
+- A thorough research: by what is it worth putting things on the auction house, and at what price, so that
+  "Recommended price" can use it. It may be over today's price when there is a reason for it.
+- Known now: a scan keeps one price a day per item (the cheap end) and how many auctions stood near it, **not** how
+  many are for sale, nor the cheapest one. 10 000 Medium Leather for sale and it advised over the cheapest thousands.
+- Today's rule (a stopgap): the average, at most 10% over today's.
+
 ## How to keep this board
 
 - A new request: add it to the group it belongs to, else a new group; say so in chat in one line.

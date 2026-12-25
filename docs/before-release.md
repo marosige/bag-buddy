@@ -591,14 +591,27 @@ main button at the bottom right.
   the one Post takes; one by one has "Post" / "Post & approve" in the card; "Settings" = price rule, time, least profit,
   tooltips and the approved items, each with its X. Mail: "Requests" beside the views. Trade: the price under the list
   (list view only). Nothing overlaps on the two top lines.
-- Auction window's head (2026-12-25): "Review:" and "Settings" stand beside the portrait; under it "Price scan", a framed
-  part across the whole window (the scan's words, "Scan Prices"), then the list; nothing overlaps, also while scanning and with nothing to list.
+- Auction window's head (2026-12-25): two lines beside the portrait say what a post goes by ("List for: ...", the time,
+  "Auction: <amount>+ over vendor price"), "Settings" at their right; under them "Price scan" across the window, "Review:", the list;
+  the two lines follow a change in Settings, and are not cut off; nothing overlaps, also while scanning and with nothing to list.
 - Clean Up (2026-12-25): an item whose tooltip says "Throw away" (on your Sell list, nobody buys it) is under
   "Probably not needed", not selected, also when you have the free slots you want.
 - Clean Up in Light / Full (2026-12-25): every row says "Will be deleted" (at a vendor "Will be sold") or "Stays";
   under the mouse "To list..." and "Keep" / "Delete" in the price's place, not over the item's name.
 - Vendor, auction, mail and trade lists (2026-12-25): under the mouse "To list..." and "Skip" (or "Sell" / "Post" /
   "Send" / "Trade") where the price was, the price and the grey note hidden meanwhile; approved items: "Forget".
+- Auction "List for" (2026-12-25, not verified in game): hover "Recommended price" and "Average price": the tooltip says what
+  the price of the item shown came from. "Just under the cheapest": "Looking up...", then 1 copper under the cheapest
+  auction (the same when it is yours), for a gear item and a stacking one; Post works only after it; never under vendor.
+- Mailbox (2026-12-25): no "Ask for items" and no "Requests" button; filling a letter works as before. The older
+  request checks in this file do not apply (switched off, not MVP).
+- Shift-click (2026-12-25): on the item's icon in a companion's card, and on a row of its list, with the cursor in the
+  auction house's search (or the chat line): the item goes there, as from your bags; a plain click as before.
+- "Recommended price" (2026-12-25): the average, at most 10% over the card's "Today" price (unless a vendor pays more);
+  no "more / fewer auctions than usual" line.
+- Free slots (2026-12-25): "Blizzard: (27)" is as large as "Bag Buddy: 27"; the bank's icon on the bar has its count too
+  (white away from the bank too, none before the bank was seen; follows a deposit at the bank); "Not shown" hides both.
+- To-do list (2026-12-25): no setting for it; in Light and Full it is always beside the backpack, in Make Room never.
 - Auction house: with no scan "No prices yet: scan once."; Scan Prices: the seconds, then the percent, then "you can leave" (the tooltip on the
   button has the whole text). What is worth waiting for is under its own name with no tick; tick it and Post works. Post three things in a
   row: each leaves the list, the next is shown, one you skipped stays skipped. Provoke a refusal (too little money for the deposit):

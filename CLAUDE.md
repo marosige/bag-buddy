@@ -319,6 +319,9 @@ Owner: camp recipes (camp chair = light leather, first aid kit = linen bandages)
 ## Selling and Sending (owner, 2026-12-19, branch `feat/pack-tooltip-directions`)
 Selling and Sending take out everything to sell / send and put something into the bank only if it does not fit (`PlanPack` phases `clear` / `keep`: only the shortage, the least important of what is carried first; `PlanSwaps` the same with `free`), so questing can go on at once. What they take out fills the bags from the back (the sort no longer has a layout of its own: auction, vendor, mailbox alike, the useful things in front). The tooltips say the same with no bank open, with a line of their own ("Only at the bank", bronze). Not verified in game.
 
+**Mail requests are off (owner, 2026-12-25, not MVP):** `ns.REQUESTS = false` (Cooperation.lua): no "Ask for items" or
+"Requests" at the mailbox, nothing accepted counts. Supersedes every description below of requests.
+
 **A list change never stops a run with an error (owner, 2026-12-25):** `rulesChanged` during a pack or a sort starts it over
 (`ns.PackAgain`, 3 times at the most per click). Supersedes "the lists changed" below.
 
