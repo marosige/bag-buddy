@@ -299,7 +299,12 @@ Render = function(list)
     window.totalText = "You get " .. ns.Money(worth)
     window.status:SetText(window.totalText)
     local busy = ns.IsDeleting()
-    window:SetMain(busy and "Selling..." or "Sell " .. selected .. (selected == 1 and " item" or " items"), selected > 0 and not busy)
+    local new = false
+    for _, e in ipairs(shown) do
+        if e.selected and e.quality ~= 0 and not ns.VendorApproved(e.itemID) then new = true break end
+    end
+    window:SetMain(busy and "Selling..." or (new and "Sell & approve " or "Sell ") .. selected .. (selected == 1 and " item" or " items"),
+        selected > 0 and not busy)
     if viewing then window:SetMain("Forget all", approved > 0) end
     if busy then window.one:SetEnabled(false) end
 end

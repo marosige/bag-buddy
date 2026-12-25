@@ -358,6 +358,12 @@ local function Answered(created)
     if ns.Fire then ns.Fire("auctionPosted", created) end
 end
 
+-- (a post the game never answers: free again after a while)
+local function Forget(seconds)
+    local mine, at = posting, posting.at
+    C_Timer.After(seconds, function() if posting == mine and mine.at == at then Answered(false) end end)
+end
+
 -- the click: posts the stack at the price, the game answers with an event (or not)
 function ns.AuctionPost(e, unit, duration)
     local why = ns.AuctionCanPost(e, unit)
@@ -370,41 +376,75 @@ function ns.AuctionPost(e, unit, duration)
     if not location or (location.IsValid and not location:IsValid()) then return false end
     duration = duration or ns.db.ahDuration or 1
     local commodity = false
-    if C_AuctionHouse.GetItemCommodityStatus and Enum and Enum.ItemCommodityStatus then
+    if C_AuctionHouse.GetItemCommodityStatus then
+        -- (Blizzard's API documentation: Unknown = 0, Item = 1, Commodity = 2; it was read the other way round, so a
+        -- stacking item was posted as a single one and refused)
+        local kinds = Enum and Enum.ItemCommodityStatus
         local ok, status = pcall(C_AuctionHouse.GetItemCommodityStatus, location)
-        commodity = ok and status == Enum.ItemCommodityStatus.Item
+        commodity = ok and status == (kinds and kinds.Commodity or 2)
     end
-    local ok, err
+    local ok, confirm, again
     if commodity and C_AuctionHouse.PostCommodity then
-        ok, err = pcall(C_AuctionHouse.PostCommodity, location, duration, e.count, unit)
+        ok, confirm = pcall(C_AuctionHouse.PostCommodity, location, duration, e.count, unit)
+        again = function() C_AuctionHouse.ConfirmPostCommodity(location, duration, e.count, unit) end
     else
-        ok, err = pcall(C_AuctionHouse.PostItem, location, duration, e.count, nil, unit * e.count)
+        ok, confirm = pcall(C_AuctionHouse.PostItem, location, duration, e.count, nil, unit * e.count)
+        again = function() C_AuctionHouse.ConfirmPostItem(location, duration, e.count, nil, unit * e.count) end
     end
     if not ok then
         ns.Print("the auction could not be posted.")
-        if geterrorhandler then geterrorhandler()(err) end
+        if geterrorhandler then geterrorhandler()(confirm) end
         return false
     end
     posting = { guid = e.guid, itemID = e.itemID, at = GetTime(), approve = not ns.AuctionApproved(e.itemID) }
-    sent[e.guid] = true
-    -- (a post the game never answers: free again after a few seconds)
-    local mine = posting
-    C_Timer.After(6, function() if posting == mine then Answered(false) end end)
+    if confirm == true then
+        -- (the game wants a second click for this price: nothing is posted before it)
+        posting.confirm, posting.name, posting.unit = again, e.name, unit
+        Forget(30)
+    else
+        sent[e.guid] = true
+        Forget(6)
+    end
     if ns.Fire then ns.Fire("auctionPosting") end
     return true
 end
 
 function ns.AuctionPosting() return posting ~= nil end
 
+-- the post the game asks to be confirmed, or nil: { name, unit }
+function ns.AuctionToConfirm() return posting and posting.confirm and posting or nil end
+
+function ns.AuctionConfirm()
+    local p = ns.AuctionToConfirm()
+    if not p then return false end
+    local again = p.confirm
+    p.confirm = nil
+    if not pcall(again) then
+        ns.Print("the auction could not be posted.")
+        Answered(false)
+        return false
+    end
+    p.at = GetTime()
+    sent[p.guid] = true
+    Forget(6)
+    if ns.Fire then ns.Fire("auctionPosting") end
+    return true
+end
+
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_CLOSED", "UI_ERROR_MESSAGE" }) do
+for _, event in ipairs({ "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_CLOSED", "UI_ERROR_MESSAGE",
+    "AUCTION_HOUSE_POST_ERROR", "AUCTION_HOUSE_SHOW_ERROR" }) do
     pcall(events.RegisterEvent, events, event)
 end
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, _, message)
     if event == "AUCTION_HOUSE_CLOSED" then choice, sent, posting = {}, {}, nil return end
     if not posting then return end
     if event == "AUCTION_HOUSE_AUCTION_CREATED" then Answered(true)
-    elseif event == "UI_ERROR_MESSAGE" and GetTime() - posting.at < 2 then Answered(false) end
+    elseif event == "AUCTION_HOUSE_POST_ERROR" or event == "AUCTION_HOUSE_SHOW_ERROR"
+        or event == "UI_ERROR_MESSAGE" and GetTime() - posting.at < 2 then
+        ns.Print("not posted" .. (type(message) == "string" and (": " .. message) or ": the auction house refused it."))
+        Answered(false)
+    end
 end)
 
 ---------------------------------------------------------------------------
@@ -521,6 +561,7 @@ end
 function ns.AuctionPage(f, scan)
     local viewing = false
     local function Post(item)
+        if ns.AuctionToConfirm() then ns.AuctionConfirm() return end
         ns.AuctionTick(item.key, true)
         item.entry.ticked = true
         ns.AuctionPost(item.entry, item.entry.unit)
@@ -538,9 +579,10 @@ function ns.AuctionPage(f, scan)
         refresh = function() f:Refresh() end,
         view = View,
         one = { text = "Post", click = Post, label = function(item)
-            return ns.AuctionApproved(item.itemID) and "Post" or "Post & approve"
+            return ns.AuctionToConfirm() and "Confirm post" or ns.AuctionApproved(item.itemID) and "Post" or "Post & approve"
         end },
         main = function()
+            if ns.AuctionToConfirm() then ns.AuctionConfirm() return end
             local item = f:Current()
             if item and item.ticked then ns.AuctionPost(item.entry, item.entry.unit) end
         end,
@@ -587,11 +629,15 @@ function ns.AuctionPage(f, scan)
         local e = item and item.entry
         if e and e.pending and not viewing then ns.AuctionLookUp(e) end
         local busy = ns.AuctionPosting()
-        self:SetMain(busy and "Posting..." or e and not ns.AuctionApproved(e.itemID) and "Approve & post" or "Post",
-            e and item.ticked and ns.AuctionCanPost(e, e.unit) == nil)
+        local asked = ns.AuctionToConfirm()
+        self:SetMain(asked and "Confirm post" or busy and "Posting..." or e and not ns.AuctionApproved(e.itemID) and "Post & approve"
+            or "Post", asked ~= nil or e and item.ticked and ns.AuctionCanPost(e, e.unit) == nil)
+        if asked then
+            self.status:SetText("The game asks: " .. (asked.name or "it") .. " at " .. ns.Money(asked.unit) .. " each?")
+        end
         if viewing then self:SetMain("Forget all", approved > 0) end
         -- (one by one: the card's Post, also for one worth waiting for)
-        if self:View() == "one" and e then self.one:SetEnabled(e.unit ~= nil and not e.pending and not busy) end
+        if self:View() == "one" and e then self.one:SetEnabled(asked ~= nil or e.unit ~= nil and not e.pending and not busy) end
     end
 
     local Soon = ns.Once(function() if f:IsVisible() then f:Refresh() end end)

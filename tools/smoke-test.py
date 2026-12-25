@@ -12315,7 +12315,7 @@ def main():
         local function R(i) return w.rows.frames[i] end
         assert(R(1).entry.itemID == 11 and R(1).check.checked and R(2).entry.itemID == 13 and R(3).entry.itemID == 12 and not R(3).check.checked
             and R(4).entry.itemID == 14 and not R(4).check.shown, "sell now, worth waiting for (not ticked by itself), no price yet (cannot go)")
-        assert(w.status.text:find("^2 to post: ") and w.main.text == "Approve & post" and w.main.enabled, w.status.text)
+        assert(w.status.text:find("^2 to post: ") and w.main.text == "Post & approve" and w.main.enabled, w.status.text)
         -- looking at one that is not ticked: the button does nothing until it is
         Click(R(3))
         assert(not w.main.enabled and w.status.text == "Tick it to post it.", w.status.text)
@@ -12330,7 +12330,7 @@ def main():
         assert(not ns.AuctionApproved(11), "a kind is approved once its auction is made")
         Event("AUCTION_HOUSE_AUCTION_CREATED")
         w:Refresh()
-        assert(ns.AuctionApproved(11) and w.main.enabled and w.main.text == "Approve & post")
+        assert(ns.AuctionApproved(11) and w.main.enabled and w.main.text == "Post & approve")
         -- a skip lasts over a post
         ns.AuctionTick("g12", true)
         Click(w.skip)
@@ -12364,6 +12364,25 @@ def main():
         Event("AUCTION_HOUSE_CLOSED")
         w:Refresh()
         assert(R(1).entry.itemID == 13 and R(1).check.checked, "a new visit: the advice decides again")
+        -- a stacking item is a commodity; a price the game asks about is posted only by the second click
+        do
+            local said_before, commodity, confirmed = #said, {}, 0
+            C_AuctionHouse.GetItemCommodityStatus = function() return 2 end
+            C_AuctionHouse.PostCommodity = function(_, _, count, unit) table.insert(commodity, { count, unit }) return true end
+            C_AuctionHouse.ConfirmPostCommodity = function() confirmed = confirmed + 1 end
+            local before = #posted
+            Click(R(1))
+            Click(w.main)
+            w:Refresh()
+            assert(#commodity == 1 and #posted == before and w.main.text == "Confirm post" and w.main.enabled, w.main.text)
+            assert(R(1).entry.itemID == 13 and confirmed == 0, "still in the list")
+            Click(w.main)
+            assert(confirmed == 1)
+            Event("AUCTION_HOUSE_POST_ERROR")
+            assert(#said > said_before and said[#said]:find("^not posted"), "a refusal is said")
+            C_AuctionHouse.GetItemCommodityStatus, C_AuctionHouse.PostCommodity, C_AuctionHouse.ConfirmPostCommodity = nil, nil, nil
+            w:Refresh()
+        end
         ns.db.pageView = nil
         ns.AuctionTick("g13", false)
         w:Refresh()

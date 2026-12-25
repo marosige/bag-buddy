@@ -612,6 +612,13 @@ main button at the bottom right.
 - Free slots (2026-12-25): "Blizzard: (27)" is as large as "Bag Buddy: 27"; the bank's icon on the bar has its count too
   (white away from the bank too, none before the bank was seen; follows a deposit at the bank); "Not shown" hides both.
 - To-do list (2026-12-25): no setting for it; in Light and Full it is always beside the backpack, in Make Room never.
+- Posting (2026-12-25, was broken for stacking items): "Post & approve" on a stacking item and on a piece of gear makes
+  the auction; when the game asks about the price the button says "Confirm post"; a refusal says why in the chat.
+- Vendor (2026-12-25): the main button says "Sell & approve N items" while something not approved yet is ticked.
+- Views (2026-12-25): "List" and "One by one" are tabs on top of the list in the vendor, auction, mail and trade
+  windows; check they do not cover the portrait, the head text or the scan box, and that the picked one is lit.
+- Auction window's head (2026-12-25): "Price scan", then "Your settings" (two lines and the Settings button), then the
+  tabs and the list; nothing cramped or cut beside the button; fits your screen in both views.
 - Auction house: with no scan "No prices yet: scan once."; Scan Prices: the seconds, then the percent, then "you can leave" (the tooltip on the
   button has the whole text). What is worth waiting for is under its own name with no tick; tick it and Post works. Post three things in a
   row: each leaves the list, the next is shown, one you skipped stays skipped. Provoke a refusal (too little money for the deposit):

@@ -17,7 +17,7 @@ local TEXT_X = 70          -- a row's text, right of its tick and icon
 local TOP = 62             -- the body's top, under the head line
 local LINK_H = 26          -- the Wowhead link's line over the footer (a page with two views)
 local SECTION_EXTRA = 56   -- how much lower a page with a section of its own starts its list (opts.section)
-local LINE_H = 26          -- the views' own line, where the head line has a text of the place (opts.line2)
+local LINE_H = 30          -- the views' own line, where the head line has a text of the place (opts.line2)
 -- what a page with two views calls its two ways out; a place overrides them (opts.words)
 local WORDS = {
     never = "Never sell...", neverName = "Never sell", neverTip = "Pick the list it belongs to instead: it is not offered here again.",
@@ -219,6 +219,22 @@ function UI.ViewChoice(parent, text, click)
     return b
 end
 
+-- one of the two views as the game's own tab, standing on the list (owner, 2026-12-25: the small radios after
+-- "Review:" got lost among all the rest); a plain button where the client lacks the template
+function UI.ViewTab(parent, text, click)
+    local ok, b = pcall(CreateFrame, "Button", nil, parent, "PanelTopTabButtonTemplate")
+    local plain = not ok or not b
+    if plain then b = UI.Button(parent, text, 90, 22) else b:SetText(text) end
+    b:SetScript("OnClick", click)
+    if not plain and PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, b, 8, nil, 90) end
+    function b:Pick(on)
+        local set = on and PanelTemplates_SelectTab or PanelTemplates_DeselectTab
+        if not plain and set then set(self) else self:SetEnabled(not on) end
+        self.picked = on and true or false
+    end
+    return b
+end
+
 -- the game's gear button (the quest log's): the settings of a window
 function UI.Gear(parent, name)
     local g = CreateFrame("Button", name, parent)
@@ -321,12 +337,27 @@ end
 -- note (grey, under the name), value (at the right), ticked (nil: cannot go) }; f:Current(), f:Look(key), f:SetMain(text, on),
 -- f:Cover(view, { main, back, height }) (another view in place of the list and the card, with its own buttons; under: room below its box; nil: none)
 function UI.SidePage(f, opts)
+    -- a part of the head, as a section of the settings: its title, what it says, the game's gold line under it
+    -- (owner, 2026-12-25: two gold-rimmed boxes under each other read as two alerts)
+    local function Box(parent, y)
+        local box = CreateFrame("Frame", nil, parent)
+        local line = UI.Divider(box)
+        line:SetPoint("BOTTOMLEFT", 6, 0)
+        line:SetPoint("BOTTOMRIGHT", -6, 0)
+        box:SetPoint("TOPLEFT", 8, y)
+        box:SetPoint("TOPRIGHT", -8, y)
+        box:SetHeight(SECTION_EXTRA)
+        return box
+    end
     UI.Page(f)
     local at, key, items, cover = 1, nil, {}, nil   -- (the row looked at: its place in the list, whose it is)
     local seen   -- (the one last scrolled to)
     local cardW = UI.SIDE_W - 14
     local sectionH = opts.section and SECTION_EXTRA or 0
-    local extraH = (opts.line2 and LINE_H or 0) + sectionH
+    local summaryH = opts.summary and SECTION_EXTRA + 4 or 0
+    local reviewH = opts.section and opts.views and 20 or 0   -- (the title over the tabs)
+    local reviewTitle
+    local extraH = (opts.line2 and LINE_H or 0) + sectionH + summaryH + reviewH
     local TOP, ONE = TOP + extraH, UI.SIDE_ONE + extraH
     local words = setmetatable(opts.words or {}, { __index = WORDS })
 
@@ -364,16 +395,8 @@ function UI.SidePage(f, opts)
         -- (owner, 2026-12-25: the scan is an important part, not a line beside the rest: a section of its own at the
         -- top, the selling under it)
         -- (owner, 2026-12-25: in the list's deep black frame it read as more list) the game's gold-rimmed box, warmer
-        local ok, box = pcall(CreateFrame, "Frame", nil, f, "TooltipBackdropTemplate")
-        if not ok or not box then box = CreateFrame("Frame", nil, f) end
-        if box.SetBackdropColor then
-            box:SetBackdropColor(0.20, 0.14, 0.06, 0.92)
-            box:SetBackdropBorderColor(0.85, 0.68, 0.30, 1)
-        end
-        -- (owner, 2026-12-25) under the portrait, the window's whole width; the views and Settings beside the portrait
-        box:SetPoint("TOPLEFT", 8, -60)
-        box:SetPoint("TOPRIGHT", -8, -60)
-        box:SetHeight(56)
+        -- (owner, 2026-12-25) under the portrait, the window's whole width
+        local box = Box(f, -60)
         f.section = box
         local title = UI.Text(box, "GameFontNormal")
         title:SetPoint("TOPLEFT", 10, -8)
@@ -484,21 +507,28 @@ function UI.SidePage(f, opts)
         local copy = IsMacClient and IsMacClient() and "Cmd+C" or "Ctrl+C"
         f.link = UI.CopyBox(f, cardW - 16, "Point at an item: " .. copy .. " copies its Wowhead link")
         f.link:SetPoint("BOTTOMLEFT", 18, FOOT)
-        -- "Review:  (o) List  ( ) One by one", on the head line, or on a line of its own
+        -- the two views as tabs on the list's top; a line of their own for them where the head line has a text
         local line = f.toolbar
         if opts.line2 then
             line = CreateFrame("Frame", nil, f)
-            line:SetPoint("TOPLEFT", opts.section and 14 or 64, opts.section and -117 or -56)
-            line:SetPoint("TOPRIGHT", -14, opts.section and -117 or -56)
+            line:SetPoint("TOPLEFT", opts.section and 14 or 64, opts.section and -117 - summaryH or -56)
+            line:SetPoint("TOPRIGHT", -14, opts.section and -117 - summaryH or -56)
             line:SetHeight(LINE_H)
         end
         if opts.button then
             f.extra = UI.Button(opts.summary and f or line, opts.button.text, 80, 22)
             if opts.summary then
-                -- (owner, 2026-12-25: what the place does by your settings, beside the button that changes them)
-                f.extra:SetPoint("TOPRIGHT", -10, -32)
-                f.summary = UI.Text(f, "GameFontHighlightSmall")
-                f.summary:SetPoint("TOPLEFT", 68, -31)
+                -- (owner, 2026-12-25: beside the portrait it was crammed and small: a part of its own, like the scan's,
+                -- with what the place does by your settings and the button that changes them)
+                local box = Box(f, -60 - (opts.section and SECTION_EXTRA + 4 or 0))
+                f.settingsBox = box
+                local title = UI.Text(box, "GameFontNormal")
+                title:SetPoint("TOPLEFT", 10, -8)
+                title:SetText("Your settings")
+                f.extra:SetParent(box)
+                f.extra:SetPoint("RIGHT", box, "RIGHT", -8, 0)
+                f.summary = UI.Text(box, "GameFontHighlightSmall")
+                f.summary:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
                 f.summary:SetPoint("RIGHT", f.extra, "LEFT", -6, 0)
                 f.summary:SetJustifyH("LEFT")
                 f.summary:SetWordWrap(true)
@@ -508,15 +538,19 @@ function UI.SidePage(f, opts)
             end
             f.extra:SetScript("OnClick", opts.button.click)
         end
-        f.tabsLabel = UI.Text(line, "GameFontNormal")
-        f.tabsLabel:SetText("Review:")
-        f.tabsLabel:SetPoint("LEFT", 2, 0)
+        if reviewH > 0 then
+            -- (owner, 2026-12-25: the third part of the head has its name too)
+            reviewTitle = UI.Text(f, "GameFontNormal")
+            reviewTitle:SetPoint("TOPLEFT", 18, -60 - sectionH - 4 - summaryH - 2)
+            reviewTitle:SetText("Review")
+        end
         f.tabs = {
-            all = UI.ViewChoice(line, "List", function() f:SetView("all") end),
-            one = UI.ViewChoice(line, "One by one", function() f:SetView("one") end),
+            all = UI.ViewTab(f, "List", function() f:SetView("all") end),
+            one = UI.ViewTab(f, "One by one", function() f:SetView("one") end),
         }
-        f.tabs.all:SetPoint("LEFT", f.tabsLabel, "RIGHT", 12, 0)
-        f.tabs.one:SetPoint("LEFT", f.tabs.all.words, "RIGHT", 18, 0)
+        -- (their foot on the list's top edge, clear of the portrait; "one by one" has its card there)
+        f.tabs.all:SetPoint("BOTTOMLEFT", f, "TOPLEFT", opts.section and 18 or 66, -TOP - 1)
+        f.tabs.one:SetPoint("LEFT", f.tabs.all, "RIGHT", 2, 0)
     end
 
     local function Page(item)
@@ -797,17 +831,16 @@ function UI.SidePage(f, opts)
         if opts.views then
             for name, tab in pairs(self.tabs) do
                 tab:SetShown(view and true or false)
-                tab.words:SetShown(view and true or false)
-                tab:SetChecked(name == view)
+                tab:Pick(name == view)
             end
-            self.tabsLabel:SetShown(view and true or false)
+            if reviewTitle then reviewTitle:SetShown(view and true or false) end
             for _, b in ipairs({ self.prev, self.next, self.place }) do b:SetShown(view == "one") end
             self.single:SetShown(view == "one")
             self.body:SetShown(view ~= "one")
             self.main:SetShown(view ~= "one" or not opts.one)
             if opts.button then self.extra:SetShown(not cover) end   -- (also with nothing to list)
             if opts.summary then
-                self.summary:SetShown(not cover)
+                -- (in the settings view too: it says at once what a change there does)
                 self.summary:SetText(opts.summary())
             end
             self.link:SetShown(view and true or false)
@@ -817,7 +850,7 @@ function UI.SidePage(f, opts)
         self.back:SetShown(cover ~= nil)
         self.status:SetShown(not cover and view ~= "one")
         if opts.foot then self.foot:SetShown(not small and not cover) end
-        local h = small and UI.SIDE_SMALL + sectionH or #items == 0 and cover.height and cover.height + extraH or view == "one" and ONE or UI.SIDE_H
+        local h = small and UI.SIDE_SMALL + sectionH + summaryH + reviewH or #items == 0 and cover.height and cover.height + extraH or view == "one" and ONE or UI.SIDE_H
         if self.tall ~= h then
             self.tall = h
             self:SetHeight(h)
