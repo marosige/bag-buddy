@@ -286,7 +286,7 @@ local function Create(host)
         foot = 52,   -- the price you may ask
         views = "trade", line2 = true,
         words = { never = "Never trade...", neverName = "Never trade", neverTip = "Pick the list it belongs to instead.",
-            skipTip = "Not traded this time.", take = "Trade it after all" },
+            skipTip = "Not traded this time.", take = "Trade it after all", add = "Trade" },
         tick = function(item, on) choice[item.key] = on end,
         refresh = function() ns.RefreshTrade() end,
         view = function(item)

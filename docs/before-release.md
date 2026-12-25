@@ -49,10 +49,10 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   changed rules, combat, a held cursor, and by closing the vendor companion before the next stack:
   no later stack may be sold. Check another character has no inherited approval. If buyback or
   money verification is unavailable, the queue must stop and say it could not verify the sale.
-- Clean Up (2026-12-25). Full and Light: "Review: List / One by one"; no ticks; on a row the two buttons (Never delete
-  opens the lists, Skip moves it to "Skipped for now", the arrow takes it back); "Delete (N)" leaves the skipped ones; one by
-  one is a lower window with the arrows, "Skip for now" and "Delete" ("Sell" at a vendor). Make Room: untick one, close,
-  reopen: still unticked; in Full it stands under "Skipped for now".
+- Clean Up (2026-12-25). Full and Light: "Review: List / One by one"; no ticks; on a row two buttons ("To list..."
+  opens the lists, "Keep" moves it under "Kept", "Delete" takes it back); "Delete (N)" leaves the skipped ones; one by
+  one is a lower window with the arrows, "Keep" and "Delete" ("Sell" at a vendor). Make Room: untick one, close,
+  reopen: still unticked; in Full it stands under "Kept".
 - B and Shift-B (2026-12-25, away from the bank): B opens the bags, Shift-B the saved bank with the bags closed; B then
   opens the bags and the bank closes; Shift-B, Escape or the X on the bank leaves everything shut. The bank bag on the bar
   and your own Key Bindings key do the same. At a banker with bags opened before: the X and Shift-B leave all shut
@@ -591,6 +591,14 @@ main button at the bottom right.
   the one Post takes; one by one has "Post" / "Post & approve" in the card; "Settings" = price rule, time, least profit,
   tooltips and the approved items, each with its X. Mail: "Requests" beside the views. Trade: the price under the list
   (list view only). Nothing overlaps on the two top lines.
+- Auction window's head (2026-12-25): "Review:" and "Settings" stand beside the portrait; under it "Price scan", a framed
+  part across the whole window (the scan's words, "Scan Prices"), then the list; nothing overlaps, also while scanning and with nothing to list.
+- Clean Up (2026-12-25): an item whose tooltip says "Throw away" (on your Sell list, nobody buys it) is under
+  "Probably not needed", not selected, also when you have the free slots you want.
+- Clean Up in Light / Full (2026-12-25): every row says "Will be deleted" (at a vendor "Will be sold") or "Stays";
+  under the mouse "To list..." and "Keep" / "Delete" in the price's place, not over the item's name.
+- Vendor, auction, mail and trade lists (2026-12-25): under the mouse "To list..." and "Skip" (or "Sell" / "Post" /
+  "Send" / "Trade") where the price was, the price and the grey note hidden meanwhile; approved items: "Forget".
 - Auction house: with no scan "No prices yet: scan once."; Scan Prices: the seconds, then the percent, then "you can leave" (the tooltip on the
   button has the whole text). What is worth waiting for is under its own name with no tick; tick it and Post works. Post three things in a
   row: each leaves the list, the next is shown, one you skipped stays skipped. Provoke a refusal (too little money for the deposit):

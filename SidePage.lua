@@ -16,15 +16,13 @@ local CARD_H, ROW_H, PAD, FOOT = 270, 40, 10, 40
 local TEXT_X = 70          -- a row's text, right of its tick and icon
 local TOP = 62             -- the body's top, under the head line
 local LINK_H = 26          -- the Wowhead link's line over the footer (a page with two views)
+local SECTION_EXTRA = 32   -- how much lower a page with a section of its own starts its list (opts.section)
 local LINE_H = 26          -- the views' own line, where the head line has a text of the place (opts.line2)
 -- what a page with two views calls its two ways out; a place overrides them (opts.words)
 local WORDS = {
     never = "Never sell...", neverName = "Never sell", neverTip = "Pick the list it belongs to instead: it is not offered here again.",
-    skipTip = "Not sold this visit; next time it is offered again.", take = "Sell it after all",
+    skipTip = "Not sold this visit; next time it is offered again.", take = "Sell it after all", add = "Sell",
 }
--- the row's two buttons (tools/make-row-icons.py)
-local NEVER = "Interface\\AddOns\\BagBuddy\\row-never.tga"
-local LATER = "Interface\\AddOns\\BagBuddy\\row-later.tga"
 local MAX_LINES = 14       -- lines of a tooltip read at most
 local PRICE_H, NOTE_GAP = 16, 2
 
@@ -254,11 +252,8 @@ function UI.ApprovedList(window, opts)
         row.name = UI.Text(row, "GameFontHighlight")
         row.name:SetPoint("LEFT", 40, 0)
         row.name:SetWidth(UI.SIDE_W - 46 - 70)
-        row.drop = CreateFrame("Button", nil, row)
-        row.drop:SetSize(18, 18)
+        row.drop = UI.Button(row, "Forget", 60, 18)
         row.drop:SetPoint("RIGHT", -6, 0)
-        row.drop:SetNormalTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-        row.drop:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
         row.drop:SetScript("OnClick", function() if row.itemID then opts.forget(row.itemID) end end)
         row:Track(row.drop)
         UI.Tooltip(row.drop, { "Take the approval back", "It is to be reviewed again." })
@@ -311,6 +306,7 @@ end
 --            f:Position() = the place of the one looked at, and how many there are. Such a page has no ticks and no gear; an item
 --            with skipped = true stands under "Skipped for now" at the foot of the list
 --   line2    the views on a line of their own under the head; button { text, click(button) } at its right end
+--   section  a title: the head text and the tool stand in a framed part of their own at the top, the list under it
 --   words    WORDS above; showCurrent: the list view lights the row the main button acts on
 -- f:SetList(sections, empty): sections = { { title, items } }, an item = { key, link, itemID, icon, quality, count, name,
 -- note (grey, under the name), value (at the right), ticked (nil: cannot go) }; f:Current(), f:Look(key), f:SetMain(text, on),
@@ -320,7 +316,8 @@ function UI.SidePage(f, opts)
     local at, key, items, cover = 1, nil, {}, nil   -- (the row looked at: its place in the list, whose it is)
     local seen   -- (the one last scrolled to)
     local cardW = UI.SIDE_W - 14
-    local extraH = opts.line2 and LINE_H or 0
+    local sectionH = opts.section and SECTION_EXTRA or 0
+    local extraH = (opts.line2 and LINE_H or 0) + sectionH
     local TOP, ONE = TOP + extraH, UI.SIDE_ONE + extraH
     local words = setmetatable(opts.words or {}, { __index = WORDS })
 
@@ -346,14 +343,44 @@ function UI.SidePage(f, opts)
     if opts.tool then
         f.tool = UI.Button(f.toolbar, opts.tool.text, opts.tool.width or 100, 22)
         f.tool:SetPoint("RIGHT", right or f.toolbar, right and "LEFT" or "RIGHT", right and -8 or 0, 0)
-        f.tool:SetScript("OnClick", opts.tool.click)
         right = f.tool
+        f.tool:SetScript("OnClick", opts.tool.click)
     end
     f.head = UI.Text(f.toolbar, "GameFontHighlight")
     f.head:SetPoint("LEFT", 2, 0)
     f.head:SetPoint("RIGHT", right or f.toolbar, right and "LEFT" or "RIGHT", -8, 0)
     f.head:SetWordWrap(true)
     if f.head.SetMaxLines then f.head:SetMaxLines(2) end
+    if opts.section then
+        -- (owner, 2026-12-25: the scan is an important part, not a line beside the rest: a section of its own at the
+        -- top, the selling under it)
+        -- (owner, 2026-12-25: in the list's deep black frame it read as more list) the game's gold-rimmed box, warmer
+        local ok, box = pcall(CreateFrame, "Frame", nil, f, "TooltipBackdropTemplate")
+        if not ok or not box then box = CreateFrame("Frame", nil, f) end
+        if box.SetBackdropColor then
+            box:SetBackdropColor(0.20, 0.14, 0.06, 0.92)
+            box:SetBackdropBorderColor(0.85, 0.68, 0.30, 1)
+        end
+        -- (owner, 2026-12-25) under the portrait, the window's whole width; the views and Settings beside the portrait
+        box:SetPoint("TOPLEFT", 8, -60)
+        box:SetPoint("TOPRIGHT", -8, -60)
+        box:SetHeight(56)
+        f.section = box
+        local title = UI.Text(box, "GameFontNormal")
+        title:SetPoint("TOPLEFT", 10, -8)
+        title:SetText(opts.section)
+        if f.tool then
+            f.tool:SetParent(box)
+            f.tool:ClearAllPoints()
+            f.tool:SetPoint("RIGHT", box, "RIGHT", -8, 0)
+        end
+        f.head:SetParent(box)
+        f.head:ClearAllPoints()
+        f.head:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+        f.head:SetPoint("RIGHT", f.tool or box, f.tool and "LEFT" or "RIGHT", -8, 0)
+        f.head:SetJustifyH("LEFT")
+        if f.head.SetFontObject and _G.GameFontHighlightSmall then f.head:SetFontObject(_G.GameFontHighlightSmall) end
+    end
 
     -- the card, and the list's inset ending over it
     f.card = Card(f, cardW, CARD_H)
@@ -452,8 +479,8 @@ function UI.SidePage(f, opts)
         local line = f.toolbar
         if opts.line2 then
             line = CreateFrame("Frame", nil, f)
-            line:SetPoint("TOPLEFT", 64, -56)
-            line:SetPoint("TOPRIGHT", -14, -56)
+            line:SetPoint("TOPLEFT", 64, opts.section and -30 or -56)
+            line:SetPoint("TOPRIGHT", -14, opts.section and -30 or -56)
             line:SetHeight(LINE_H)
         end
         if opts.button then
@@ -509,12 +536,10 @@ function UI.SidePage(f, opts)
     end)
 
     -- a small button of a row, shown only under the mouse: thirty of them at once would be noise
-    local function RowButton(row, texture, x, click)
-        local b = CreateFrame("Button", nil, row)
-        b:SetSize(20, 20)
-        b:SetPoint("TOPRIGHT", x, -3)
-        b:SetNormalTexture(texture)
-        b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    -- (owner, 2026-12-25: words, not small icons; they stand in the price's place, and what is under them is hidden)
+    local function RowButton(row, text, width, x, click)
+        local b = UI.Button(row, text, width, 18)
+        b:SetPoint("BOTTOMRIGHT", x, 3)
         b:SetScript("OnClick", click)
         b:Hide()
         row:Track(b)
@@ -526,14 +551,14 @@ function UI.SidePage(f, opts)
         row.check:Hide()
         row.item:SetPoint("LEFT", 6, 0)
         row.name:SetPoint("TOPLEFT", TEXT_X - 24, -6)
-        row.name:SetWidth(f.listWidth - TEXT_X + 24 - 60)
+        row.name:SetWidth(f.listWidth - TEXT_X + 24 - 6)
         row.note:SetPoint("BOTTOMLEFT", TEXT_X - 24, 6)
-        row.drop = RowButton(row, LATER, -6, function()
+        row.drop = RowButton(row, "Skip", 52, -4, function()
             if not row.entry then return end
             opts.tick(row.entry, not row.entry.ticked)
             opts.refresh()
         end)
-        row.list = RowButton(row, NEVER, -32, function(self)
+        row.list = RowButton(row, "To list...", 70, -58, function(self)
             if row.entry then Lists(self, row.entry) end
         end)
         UI.Tooltip(row.drop, function(tip)
@@ -544,6 +569,8 @@ function UI.SidePage(f, opts)
         local function Show(on)
             row.drop:SetShown(on and row.entry ~= nil and row.entry.ticked ~= nil)
             row.list:SetShown(on)
+            row.value:SetAlpha(on and 0 or (row.entry and row.entry.ticked) and 1 or 0.5)
+            row.note:SetAlpha(on and 0 or 1)
         end
         row.showButtons = Show
         if f.link.rows then
@@ -637,8 +664,7 @@ function UI.SidePage(f, opts)
         row.check:SetShown(item.ticked ~= nil and not opts.views)
         row.check:SetChecked(item.ticked and true or false)
         if opts.views then
-            row.drop:SetNormalTexture(item.ticked and LATER or "Interface\\Buttons\\UI-RefreshButton")
-            row.showButtons(row.IsMouseOver and row:IsMouseOver() and true or false)
+            row.drop:SetText(item.ticked and "Skip" or words.add)
         end
         UI.SetItem(row.item, item.icon, item.quality, item.count)
         row.name:SetText(UI.NameOf(item))
@@ -648,6 +674,7 @@ function UI.SidePage(f, opts)
         row.item:SetAlpha(alpha)
         row.name:SetAlpha(alpha)
         row.value:SetAlpha(alpha)
+        if opts.views then row.showButtons(row.IsMouseOver and row:IsMouseOver() and true or false) end
         row.selected:SetShown(item == items[at] and (f:View() ~= "all" or opts.showCurrent == true))
     end
 
@@ -766,7 +793,7 @@ function UI.SidePage(f, opts)
         self.back:SetShown(cover ~= nil)
         self.status:SetShown(not cover and view ~= "one")
         if opts.foot then self.foot:SetShown(not small and not cover) end
-        local h = small and UI.SIDE_SMALL or #items == 0 and cover.height and cover.height + extraH or view == "one" and ONE or UI.SIDE_H
+        local h = small and UI.SIDE_SMALL + sectionH or #items == 0 and cover.height and cover.height + extraH or view == "one" and ONE or UI.SIDE_H
         if self.tall ~= h then
             self.tall = h
             self:SetHeight(h)

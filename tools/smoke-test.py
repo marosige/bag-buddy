@@ -4674,6 +4674,22 @@ def main():
     lst = ns.CleanUpList()
     assert [e.section for e in lst.values()] == sorted(e.section for e in lst.values()), "by section"
     assert any(e.kind == "room" and e.section == 3 for e in lst.values()), "least valuable things last"
+    # (owner, 2026-12-25) what the tooltip says to throw away is listed even when no free slot is wanted
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local find, want = ns.FindRoom, ns.db.wantFree
+        ns.db.wantFree = 0
+        ns.FindRoom = function()
+            return { { bag = 4, slot = 1, itemID = 424242, value = 0, discard = true }, { bag = 4, slot = 2, itemID = 424243, value = 0 } }
+        end
+        local thrown, other = false, false
+        for _, e in ipairs(ns.CleanUpList()) do
+            if e.itemID == 424242 then thrown = e.section == 3 end
+            if e.itemID == 424243 then other = true end
+        end
+        ns.FindRoom, ns.db.wantFree = find, want
+        assert(thrown and not other, "nobody buys it: always listed; the rest only for the free slots you want")
+    """)
     lua.execute("for p, groups in pairs(BB_SAVED_GROUPS) do p.groups = groups end")
     ns.KeepItem(2589, "bank")
     ns.SettingsPage()
@@ -8079,7 +8095,7 @@ def main():
         ns.Full = function() return true end
         w = Open()
         assert(w.views and not w.all, "Full and Light: two views, no tick all")
-        assert(headers[#headers].title == "Skipped for now" and w.rows.list[2].entry.itemID == 9001,
+        assert(headers[#headers].title == "Kept" and w.rows.list[2].entry.itemID == 9001,
             "what Make Room remembered is skipped here")
         w.rows.list[2].drop.scripts.OnClick()
         assert(w.rows.list[1].entry.itemID == 9001 and not headers[2].visible and w.rows.list[1].name.alpha == 1, "taken back")

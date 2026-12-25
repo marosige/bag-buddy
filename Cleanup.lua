@@ -1002,7 +1002,7 @@ local SECTIONS = {
     { title = "Quests you finished", icon = "Interface\\RaidFrame\\ReadyCheck-Ready" },
     { title = "Quests not in your log", icon = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
     { title = "Probably not needed", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
-    { title = "Skipped for now" },
+    { title = "Kept" },
 }
 
 local window, entries = nil, {}
@@ -1010,8 +1010,6 @@ local checked = {}   -- "bag:slot:itemID" -> true
 local skippedNow = {}   -- [itemID] = true: "skip for now", while the window is open
 local onePos, oneKey = 1, nil   -- one by one: the place in the list, and the stack there
 
-local NEVER = "Interface\\AddOns\\BagBuddy\\row-never.tga"
-local LATER = "Interface\\AddOns\\BagBuddy\\row-later.tga"
 
 -- (owner, 2026-12-25) a tick you took off in Make Room is remembered for the item: it is listed unticked from then on
 local function Remembered()
@@ -1060,6 +1058,15 @@ function ns.CleanUpList()
         table.insert(list, e)
     end
     local ok, room = pcall(ns.FindRoom)
+    -- (owner, 2026-12-25: a tooltip said "Throw away" and the window did not have it) what nobody buys is always here,
+    -- however many slots are free
+    for _, e in ipairs(ok and room or {}) do
+        if e.discard and not seen[e.bag .. ":" .. e.slot] then
+            e.kind, e.section = "room", 3
+            seen[e.bag .. ":" .. e.slot] = true
+            table.insert(list, e)
+        end
+    end
     local shown = 0
     local wanted = ns.RoomWanted(ns.db.wantFree or 10, ns.FreeSlots(), #list)
     for _, e in ipairs(ok and room or {}) do
@@ -1217,12 +1224,10 @@ local function Choose(e, on)
     ns.RefreshCleanup()
 end
 
-local function RowButton(row, texture, x, click)
-    local b = CreateFrame("Button", nil, row)
-    b:SetSize(20, 20)
-    b:SetPoint("RIGHT", x, 0)
-    b:SetNormalTexture(texture)
-    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+-- (owner, 2026-12-25: two small icons did not say what gets thrown out) the row's buttons are words
+local function RowButton(row, text, width, x, click)
+    local b = ns.UI.Button(row, text, width, 18)
+    b:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", x, 3)
     b:SetScript("OnClick", click)
     b:Hide()
     row:Track(b)
@@ -1261,24 +1266,28 @@ local function Row()
         row.check:Hide()
         row.item:SetPoint("LEFT", 6, 0)
         row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 52, -7)
-        row.value:SetPoint("BOTTOMRIGHT", row, "RIGHT", -58, 2)
-        row.sub:SetPoint("TOPRIGHT", row, "RIGHT", -58, -3)
-        row.never = RowButton(row, NEVER, -30, function(self) ListMenu(self, row) end)
-        row.drop = RowButton(row, LATER, -4, function()
+        -- (owner, 2026-12-25: the buttons covered the words) what happens to it stands at the top, the price under it;
+        -- the buttons take the price's place only
+        row.sub:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -7)
+        row.value:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -8, 8)
+        row.drop = RowButton(row, "Keep", 58, -6, function()
             local e = row.entry
             if e then Choose(e, not (e.snapshot and checked[Key(e)])) end
         end)
-        ns.UI.Tooltip(row.never, { "Never delete", "Put it on a list: the lists decide where it goes, and it is not listed here again." })
+        row.never = RowButton(row, "To list...", 70, -68, function(self) ListMenu(self, row) end)
+        ns.UI.Tooltip(row.never, { "Put on a list", "The lists decide where it goes, and it is not listed here again." })
         ns.UI.Tooltip(row.drop, function(tip)
             local e = row.entry
             if not e then return false end
-            tip:SetText(e.snapshot and checked[Key(e)] and "Skip for now" or "Delete it too", 1, 1, 1)
+            tip:SetText(e.snapshot and checked[Key(e)] and "Keep it this time" or "Throw it out after all", 1, 1, 1)
         end)
         table.insert(row.onEnter, function()
+            row.value:SetAlpha(0)   -- (the buttons stand where the price is)
             row.never:SetShown(true)
             row.drop:SetShown(row.entry ~= nil and row.entry.snapshot ~= nil)
         end)
         table.insert(row.onLeave, function()
+            row.value:SetAlpha(1)
             row.never:SetShown(false)
             row.drop:SetShown(false)
         end)
@@ -1310,14 +1319,14 @@ local function Fill(row, e)
     row.check:SetChecked(checked[Key(e)] and true or false)
     row.check:SetEnabled(e.snapshot ~= nil)
     if ns.Full() then
-        -- (no ticks: what the button leaves is dimmed and says so)
+        -- (no ticks: every row says what the button below will do with it; what stays is dimmed)
         local on = checked[Key(e)] and true or false
-        if type(rawget(row, "drop")) == "table" then
-            row.drop:SetNormalTexture(on and LATER or "Interface\\Buttons\\UI-RefreshButton")
-        end
+        if type(rawget(row, "drop")) == "table" then row.drop:SetText(on and "Keep" or "Delete") end
         row.item:SetAlpha(on and 1 or 0.5)
         row.name:SetAlpha(on and 1 or 0.5)
-        if not on and not Skipped(e) then row.sub:SetText(unsure and "|cffff9a3cNot certain, kept|r" or "Kept") end
+        local fate = not on and "Stays" or (ns.MerchantOpen() and e.value > 0) and "|cffff5050Will be sold|r"
+            or "|cffff5050Will be deleted|r"
+        row.sub:SetText(fate .. (unsure and " |cffff9a3c(not certain)|r" or ""))
     end
 end
 
@@ -1363,12 +1372,12 @@ local function OneView()
     v.text:SetPoint("RIGHT", -12, 0)
     v.text:SetWordWrap(true)
     v.text:SetJustifyH("LEFT")
-    v.never = ns.UI.Button(v, "Never delete...", 110, 22)
+    v.never = ns.UI.Button(v, "Put on a list...", 110, 22)
     v.never:SetPoint("BOTTOMLEFT", 10, 40)
     v.never:SetScript("OnClick", function(self) ListMenu(self, v) end)
     v.act = ns.UI.Button(v, "Delete", 100, 22)
     v.act:SetPoint("BOTTOMRIGHT", -10, 40)
-    v.skip = ns.UI.Button(v, "Skip for now", 100, 22)
+    v.skip = ns.UI.Button(v, "Keep", 100, 22)
     v.skip:SetPoint("RIGHT", v.act, "LEFT", -6, 0)
     local function Turn(by)
         if #entries == 0 then return end
@@ -1435,7 +1444,7 @@ local function FillOne()
     local quality = e.quality or (e.link and C_Item.GetItemInfo and select(3, C_Item.GetItemInfo(e.link))) or nil
     ns.UI.SetItem(v.item, e.icon, quality, e.count)
     v.name:SetText(e.link or ("item " .. e.itemID))
-    v.section:SetText(Skipped(e) and "Skipped for now" or SECTIONS[e.section].title)
+    v.section:SetText(Skipped(e) and "Kept" or SECTIONS[e.section].title)
     local row = window.describe(e)
     local text = table.concat(row, "\n")
     v.text:SetText(text .. "\n\n" .. (e.value > 0 and ("A vendor pays " .. ns.Money(e.value)) or "No vendor value."))

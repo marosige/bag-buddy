@@ -366,7 +366,7 @@ local function Create()
             if MenuUtil and MenuUtil.CreateContextMenu then MenuUtil.CreateContextMenu(self, function(_, root) Menu(root) end) end
         end },
         words = { never = "Never send...", neverName = "Never send", neverTip = "Pick the list it belongs to instead.",
-            skipTip = "Not sent this visit; next time it is offered again.", take = "Send it after all" },
+            skipTip = "Not sent this visit; next time it is offered again.", take = "Send it after all", add = "Send" },
         -- a request letter is open: that is what there is to do here
         tool = { text = "Ask for items", width = 118, click = function()
             if window.request then return ns.ReviewCooperationRequest() end

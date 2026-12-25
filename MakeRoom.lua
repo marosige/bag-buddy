@@ -113,7 +113,7 @@ function ns.FindRoom()
                 tier = tier, group = e.group, reason = e.reason, meta = table.concat(facts, "  -  "), quality = e.quality,
                 bag = e.bag, slot = e.slot, itemID = e.itemID, link = e.link,
                 icon = e.icon, count = e.count, sell = f.price or 0, value = (f.price or 0) * e.count,
-                ilvl = f.ilvl, source = ns.ItemSource and ns.ItemSource(e.itemID),
+                ilvl = f.ilvl, source = ns.ItemSource and ns.ItemSource(e.itemID), discard = e.discard or nil,
             })
         end
     end

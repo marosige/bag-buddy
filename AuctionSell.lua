@@ -385,12 +385,12 @@ function ns.AuctionPage(f, scan)
         ns.AuctionPost(item.entry, item.entry.unit)
     end
     ns.UI.SidePage(f, {
-        views = "auction", line2 = true, showCurrent = true,
+        views = "auction", line2 = true, section = "Price scan", showCurrent = true,
         button = { text = "Settings", click = function()
             viewing = true
             f:Refresh()
         end },
-        words = { never = "Never sell...", skipTip = "Not posted this visit; next time it is offered again.", take = "Post it too" },
+        words = { never = "Never sell...", skipTip = "Not posted this visit; next time it is offered again.", take = "Post it too", add = "Post" },
         tool = { text = "Scan Prices", width = 118, click = scan },
         tick = function(item, on) ns.AuctionTick(item.key, on) end,
         refresh = function() f:Refresh() end,
