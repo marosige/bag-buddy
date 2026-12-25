@@ -206,18 +206,20 @@ function ns.PlanPack(phase, items, room)
         if x ~= y then return x < y end
         return (a.order or 0) < (b.order or 0)
     end)
-    -- (owner, 2026-12-19: Selling takes out everything to sell and puts nothing into the bank unless it would not fit: you can go on
-    -- questing at once) the clearing is only the shortage, the least important first to go
+    -- (owner, 2026-12-19: Selling takes out everything to sell and you can go on questing at once: what you carry goes into the
+    -- bank only when it would not fit, the least important first. Owner, 2026-12-25: what belongs in the bank goes there
+    -- anyway, as its bank mark says)
     if phase == "clear" or phase == "keep" then
         local want = phase == "clear" and "sell" or "send"   -- (Sending the same: it takes out what you send)
         local fetch = 0
         for _, e in ipairs(items) do
             if e.inBank and e.place == want and not e.refused and not e.decisionOnly then fetch = fetch + 1 end
         end
-        local shortage = math.max(0, fetch - room.bags)
-        local keep = {}
-        for i = math.max(1, #list - shortage + 1), #list do table.insert(keep, list[i]) end
-        list = keep
+        local belongs, carried = {}, {}
+        for _, e in ipairs(list) do table.insert(e.place == "bank" and belongs or carried, e) end
+        local shortage = math.max(0, fetch - room.bags - #belongs)
+        for i = math.max(1, #carried - shortage + 1), #carried do table.insert(belongs, carried[i]) end
+        list = belongs
     end
     local free = (phase == "take" and room.bags - room.keepFree) or ((phase == "fetch" or phase == "post") and room.bags) or room.bank
     local moves = {}
@@ -1088,7 +1090,35 @@ driver:SetScript("OnEvent", function(_, event, bag)
     end
 end)
 
-ns.On("rulesChanged", function() if run then Stop("the lists changed") end end)
+-- (owner, 2026-12-25: "I pack, notice something, change a list and pack again: that must not be in the way") a change of
+-- the lists during a run is no error: the run starts over with the lists as they are now. The click that started it
+-- counts; a change that keeps coming ends it after AGAIN tries, so it can never go round for ever
+local AGAIN, AGAIN_WAIT = 3, 0.5
+local lastAction, restarts, waiting = nil, 0, false
+
+function ns.PackAgain()
+    chain = nil
+    if waiting or not lastAction then return end
+    restarts = restarts + 1
+    if restarts > AGAIN then
+        ns.Print("packing stopped: the lists keep changing")
+        ns.NotePackOutcome({ ok = false, why = "the lists keep changing" })
+        return
+    end
+    waiting = true
+    -- (the moves already sent have to arrive first)
+    C_Timer.After(AGAIN_WAIT, function()
+        if not waiting then return end
+        waiting = false
+        if ns.BankOpen() then ns.Pack(lastAction, true) end
+    end)
+end
+
+ns.On("rulesChanged", function()
+    if not run then return end
+    Stop()
+    ns.PackAgain()
+end)
 ns.On("decisionsChanged", function() if run then Stop(ns.DecisionsChangedText("decisionsChanged")) end end)
 
 local tipShown = false
@@ -1099,7 +1129,9 @@ function ns.PackBusy()
     return run ~= nil or ns.IsSorting()
 end
 
-function ns.Pack(action)
+function ns.Pack(action, again)
+    -- (a click starts the count of starting over anew, and no restart still on its way counts)
+    if not again then restarts, waiting = 0, false end
     action = PHASES[action] and action or "pack"
     if run or ns.IsSorting() then return end
     if not ns.BankOpen() then
@@ -1130,6 +1162,7 @@ function ns.Pack(action)
         if not ns.OwnsInventoryAction(actionToken) then return end
         chain = nil
         run = state
+        lastAction = action
         driver:SetScript("OnUpdate", OnUpdate)
     end)
     if not ok then
@@ -1200,8 +1233,8 @@ end
 -- what a click on an option does at the bank (key: a loadout, "sell" or "mail"; none: the one in use)
 function ns.PackTooltip(key)
     key = key or selling or ns.LoadoutMode()
-    if key == "sell" then return "Takes out everything to sell. Puts something into the bank only if it does not fit." end
-    if key == "mail" then return "Takes out what you send. Puts something into the bank only if it does not fit." end
+    if key == "sell" then return "Takes out everything to sell and puts in what belongs in the bank." end
+    if key == "mail" then return "Takes out what you send and puts in what belongs in the bank." end
     return string.format("Puts away what belongs in the bank, takes out what you carry for %s, then sorts both.",
         ns.LoadoutLabel(key))
 end

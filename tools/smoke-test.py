@@ -1805,10 +1805,14 @@ def main():
     assert moved("take") == [("bags", "food"), ("bags", "healing"), ("sell", "armor")], moved("take")
     assert moved("take", lua.table(bags=3, bank=0, keepFree=2)) == [("bags", "food")], "keeps free space"
     # (owner, 0.1.340) "Leave where it is" too: Selling empties the bags of all it does not sell
-    # (owner, 2026-12-19) Selling banks nothing that fits beside what it takes out; only the shortage, the least important first
-    assert moved("clear") == [], "room for what is sold: nothing goes into the bank"
-    assert len(moved("clear", lua.table(bags=0, bank=10, keepFree=0))) == 1, "one sold item and no room: one stack makes way"
-    assert moved("clear", lua.table(bags=0, bank=10, keepFree=0))[0] in {("stay", "other"), ("bags", "hearthstone"), ("bank", "cloth")}
+    # (owner, 2026-12-19) Selling banks nothing you carry that fits beside what it takes out; (owner, 2026-12-25) what
+    # belongs in the bank goes there anyway, and counts as room made
+    assert moved("clear") == [("bank", "cloth")], "what belongs in the bank goes, the rest stays with you"
+    assert moved("clear", lua.table(bags=0, bank=10, keepFree=0)) == [("bank", "cloth")], "it makes the room that is needed"
+    things.append(pe("sell", True, "cloth", "vendor"))
+    tight = moved("clear", lua.table(bags=0, bank=10, keepFree=0))
+    assert len(tight) == 2 and tight[0] == ("bank", "cloth") and tight[1] in {("stay", "other"), ("bags", "hearthstone")}, tight
+    things.pop()
     parked = lua.table(place="stay", inBank=True, group="other", parked=True)
     assert [e.place for e in ns.PlanPack("take", lua.table_from([parked, pe("stay", True)]), room).values()] == ["stay"], \
         "the next pack takes back what Selling parked, nothing else that stays"
@@ -3309,6 +3313,31 @@ def main():
             if change == "unreadable":
                 lua.execute("C_QuestLog.GetQuestObjectives = BB_QUEST_OBJECTIVES")
             movement_restore()
+    # (owner, 2026-12-25) a change of the lists during a run is no error: the run starts over, three times at the most
+    for action in ("pack", "sort"):
+        movement_fixture()
+        lua.execute('BB_QUEST_TEXT, BB_QUEST_READY = "Find the old token", false')
+        lua.execute("""
+            BB_LATER, BB_OLD_AFTER, PRINTED = {}, C_Timer.After, {}
+            C_Timer.After = function(_, fn) table.insert(BB_LATER, fn) end
+        """)
+        def later():
+            lua.execute("local list = BB_LATER BB_LATER = {} for _, fn in ipairs(list) do fn() end")
+        ns.Pack("pack") if action == "pack" else ns.StartSort("bags")
+        ns.Fire("rulesChanged")
+        assert not ns.PackBusy(), (action, "stopped at once")
+        later()
+        assert ns.PackBusy(), (action, "and started over with the lists as they are now")
+        assert not [m for m in g.PRINTED.values() if "stopped" in m], (action, list(g.PRINTED.values()))
+        if action == "pack":
+            for _ in range(4):
+                ns.Fire("rulesChanged")
+                later()
+            assert not ns.PackBusy() and [m for m in g.PRINTED.values() if "keep changing" in m], "never round for ever"
+        else:
+            quest_event("QUEST_ACCEPTED")
+        lua.execute("C_Timer.After = BB_OLD_AFTER")
+        movement_restore()
     lua.execute("C_QuestLog = BB_OLD_QUEST_LOG; BB_BENCH_NS.ForgetQuestLog(); BB_BENCH_NS.MarkDirty()")
     print("ok: unchanged quest updates continue; changed or unreadable quests stop safely")
     lua.execute("""
@@ -3362,8 +3391,8 @@ def main():
         moved = ns.PlanPack(phase, items, lua.table(bags=5, bank=5, keepFree=0), mode)
         return [e.group for e in moved.values()]
     assert post("deposit", False) == ["metal"] and post("take", True) == [], "carried, it goes at the next mailbox"
-    # (owner, 2026-12-19) Sending banks nothing that fits beside what it takes out
-    assert post("keep", False) == [] and post("post", True) == ["cloth"] and post("fetch", True) == []
+    # (owner, 2026-12-25) Sending too puts in what belongs in the bank, never what is sent
+    assert post("keep", False) == ["metal"] and post("post", True) == ["cloth"] and post("fetch", True) == []
     full = ns.PlanPack("keep", lua.table_from([lua.table(inBank=True, place="send", group="cloth", order=1),
                                                 lua.table(inBank=False, place="bank", group="metal", order=2)]),
                        lua.table(bags=0, bank=5, keepFree=0), "quest")
@@ -11159,9 +11188,9 @@ def main():
         BB_NS.PackNeedsList, BB_NS.ShowPocketKind = oldNeed, oldShow
         BB_NS.SetBankSelling(false)
         local T = BB_NS.PackStatusText
-        assert(T({ key = "raid", kind = "pack" }, nil) == "Packing for " .. BB_NS.LoadoutLabel("raid"), "packing for a loadout")
-        assert(T({ key = "sell", kind = "pack" }, nil) == "Packing for Selling" and T({ key = "mail", kind = "pack" }, nil) == "Packing for Sending")
-        assert(T({ key = "quest", kind = "sort" }, nil) == "Sorting for " .. BB_NS.LoadoutLabel("quest"), "away from the bank it sorts")
+        assert(T({ key = "raid", kind = "pack" }, nil) == "Packing for\\n" .. BB_NS.LoadoutLabel("raid"), "packing for a loadout")
+        assert(T({ key = "sell", kind = "pack" }, nil) == "Packing for\\nSelling" and T({ key = "mail", kind = "pack" }, nil) == "Packing for\\nSending")
+        assert(T({ key = "quest", kind = "sort" }, nil) == "Sorting for\\n" .. BB_NS.LoadoutLabel("quest"), "away from the bank it sorts")
         local title, sub = T(nil, { ok = true, key = "quest" })
         assert(title == "Done" and sub == "Packed for " .. BB_NS.LoadoutLabel("quest"), "done")
         title, sub = T(nil, { ok = true, key = "raid", nochange = true, sort = true })

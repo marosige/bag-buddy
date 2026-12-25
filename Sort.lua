@@ -873,7 +873,18 @@ driver:SetScript("OnEvent", function(self, event, bag)
     end
 end)
 
-ns.On("rulesChanged", function() if run then Abort("the lists changed") end end)
+-- (owner, 2026-12-25) a change of the lists is no error: a pack's sort hands back to the pack, which starts over; your
+-- own sort starts over itself
+ns.On("rulesChanged", function()
+    if not run then return end
+    local packs, scope, bankType = run.quiet, run.scope, run.requiredBank
+    Stop()
+    if packs then
+        ns.PackAgain()
+    else
+        C_Timer.After(0.5, function() ns.StartSort(scope, scope == "bank" and bankType or nil) end)
+    end
+end)
 ns.On("decisionsChanged", function() if run then Abort(ns.DecisionsChangedText("decisionsChanged")) end end)
 
 function ns.IsSorting()

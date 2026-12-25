@@ -319,6 +319,12 @@ Owner: camp recipes (camp chair = light leather, first aid kit = linen bandages)
 ## Selling and Sending (owner, 2026-12-19, branch `feat/pack-tooltip-directions`)
 Selling and Sending take out everything to sell / send and put something into the bank only if it does not fit (`PlanPack` phases `clear` / `keep`: only the shortage, the least important of what is carried first; `PlanSwaps` the same with `free`), so questing can go on at once. What they take out fills the bags from the back (the sort no longer has a layout of its own: auction, vendor, mailbox alike, the useful things in front). The tooltips say the same with no bank open, with a line of their own ("Only at the bank", bronze). Not verified in game.
 
+**A list change never stops a run with an error (owner, 2026-12-25):** `rulesChanged` during a pack or a sort starts it over
+(`ns.PackAgain`, 3 times at the most per click). Supersedes "the lists changed" below.
+
+**Bank-marked items (owner, 2026-12-25):** Selling and Sending put every item whose place is the bank into it; only what
+you would otherwise keep with you waits for a shortage. Supersedes "only if it does not fit" above for them.
+
 ## Vendor and throw-away items by loadout (owner, 2026-12-18: replaces the text below)
 What a vendor takes never goes into the bank by plan, in no loadout (only auction items do). Every pack fills what is left of your bags with it from the back, as far as it fits, after what the loadout carries (`PlanPack` take phase; `needOnly` in `ENDLESS` keeps it out of `Remaining` and the option numbers, so a full bank never stops a pack because of it). The swap that lets take-along items make way for loadout items still exists. Not verified in game.
 

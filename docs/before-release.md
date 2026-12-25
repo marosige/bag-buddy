@@ -57,6 +57,13 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   opens the bags and the bank closes; Shift-B, Escape or the X on the bank leaves everything shut. The bank bag on the bar
   and your own Key Bindings key do the same. At a banker with bags opened before: the X and Shift-B leave all shut
   (walking away may bring those bags back). In combat the two can overlap. Make Room's card names what it does.
+- At a banker (2026-12-25): the game's bag window does not flash at the bottom as the bank opens. During a pack the
+  title is on two lines ("Packing for" / "Dungeons & Raids"), inside the window, above the steps.
+- Selling and Sending (2026-12-25): an item with the bank mark (e.g. a fishing pole on the Bank list) goes into the bank
+  even with room to spare; what stays with you stays.
+- Change a list while a pack or a sort runs, and right after one, then click the option again (2026-12-25): no
+  "stopped: the lists changed"; the run starts over with the new lists and finishes. "the lists keep changing" must not
+  show (if it does, note what was on screen).
 - The bar's bag: the free slots are on its icon, follow the Free slots setting (Blizzard, Bag Buddy, not shown) and change at
   once; its tooltip has the name and key only.
 - In Clean Up, inspect the deletion confirmation but cancel it. A stack without a readable item GUID

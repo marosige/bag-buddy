@@ -502,7 +502,8 @@ function ns.PackStatusText(st, o)
         return ns.LoadoutLabel(key)
     end
     if st then
-        return (st.kind == "sort" and "Sorting for " or "Packing for ") .. What(st.key), nil
+        -- (owner, 2026-12-25: "Packing for Dungeons & Raids" ran out of the window: two lines)
+        return (st.kind == "sort" and "Sorting for\n" or "Packing for\n") .. What(st.key), nil
     end
     if o and o.ok and o.nochange then
         return "Already set", (o.sort and "Your bags are already in order for " or "Your bags are already packed for ")
@@ -1664,9 +1665,14 @@ ns.On("loaded", function()
             visit = visit + 1
             local currentVisit = visit
             ns.CloseBankView()
+            -- (owner, 2026-12-25: your bags flashed at the bottom before Bank Buddy came) the game opens them with its
+            -- bank: out of sight in this same frame, whichever of us the event reaches first
+            HideGameBags(true)
             -- after the game has opened its bank (and its bags)
             C_Timer.After(0, function()
                 if visit == currentVisit and ns.BankOpen() then ns.OpenBankBuddy() end
+                -- (no Bank Buddy came: the bags are not left out of sight)
+                if visit == currentVisit and not (frame and frame:IsShown()) then HideGameBags(false) end
             end)
         elseif event == "BANKFRAME_CLOSED" then
             visit = visit + 1
