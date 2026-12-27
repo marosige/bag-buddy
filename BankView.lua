@@ -5,30 +5,32 @@ opens a copy of the game's bank window
 you last saw it (or holds now, when it is open). Every item sits in its own slot as in the bank: eight
 to a row, 88 to a page, the pages as side tabs (another character's bags, then the bank, then the
 warband bank), the bags along the bottom, Bag Buddy's marks on your own items. Nothing moves from
-here: no search, no sort button. (owner, 2026-12-22) A click or a drag brings an item to the mouse as at
+here: no sort button. (owner, 2026-12-22) A click or a drag brings an item to the mouse as at
 the bank, for your lists only (PocketTab.lua, ns.HoldItem); anywhere else it is refused.
 Your own bank (owner, 0.1.370: "it should look the same as at the bank"): Bank Buddy's middle and
-right beside it (BankBuddy.lua, ns.HostBankBuddy), your bags usable there, and "View only" where the
-bank's search box sits.
+right beside it (BankBuddy.lua, ns.HostBankBuddy), your bags usable there, one search over both.
+That it is a memory is said left of the search, by a padlock and "Your bank as you last saw it"; the bank's part looks
+as at the bank, nothing faded (owner, 2026-12-27).
 ]]
 
 local ADDON, ns = ...
 
--- the game's bank window (Camelot): 480 wide, 460 high up to six rows, one row more = 47 higher
-local WIDTH, HEIGHT, ROW_H, MIN_ROWS = 480, 460, 47, 6
+-- the game's bank window (Camelot): 460 high up to six rows, one row more = 47 higher. The game's is 480 wide with 47 at
+-- each side of its eight columns; ours is 14 there, as Bank Buddy trims the bank's own (owner, 2026-12-27)
+local WIDTH, HEIGHT, ROW_H, MIN_ROWS = 414, 460, 47, 6
 local GAP, POCKETS_W = 40, 300
 local COLUMNS, PER_PAGE = 8, 88
-local SIZE, STEP, LEFT, TOP = 37, 50, 47, 63
+local SIZE, STEP, LEFT, TOP = 37, 50, 14, 63
 local PAGE_ICONS = {
     char = { "Interface\\Icons\\INV_SideTab_Bank_c60", "Interface\\Icons\\ACHIEVEMENT_GUILDPERK_MOBILEBANKING",
         "Interface\\Icons\\TRADE_ARCHAEOLOGY_CHESTOFTINYGLASSANIMALS", "Interface\\Icons\\Ability_Racial_PackHobgoblin" },
     warband = { "Interface\\Icons\\UI_Warbands" },
     bags = { "Interface\\Icons\\INV_Misc_Bag_08" },
 }
-local window, dungeonReview
-local viewRevision, viewEpoch = 0, 0
+local window
+local viewEpoch = 0
 -- whose items (a character key, nil = you), which place, which page
-local view = { which = "char", page = 1, filters = { classes = {}, armor = {}, roles = {} } }
+local view = { which = "char", page = 1 }
 local Fill
 
 -- (owner, 0.1.370) your own bank: beside Bank Buddy's middle and right, as at the bank; another
@@ -51,15 +53,11 @@ local function Place(hub)
         w.character:SetPoint("TOPLEFT", w, "TOPLEFT", 64, -32)
         w.character:SetWidth(320)
     end
-    if w.filters then
-        w.filters:ClearAllPoints()
-        if hub then
-            w.filters:SetPoint("TOPRIGHT", hub.mid, "TOPRIGHT", -pad, -2)
-        else
-            w.filters:SetPoint("TOPRIGHT", w, "TOPLEFT", WIDTH - 10, -31)
-        end
-    end
     w.viewOnly:SetShown(hub ~= nil)
+    if hub then
+        w.viewOnly:ClearAllPoints()
+        w.viewOnly:SetPoint("RIGHT", hub.top, "CENTER", -(ns.BANK_SEARCH_W / 2 + 14), 0)
+    end
     -- your money: bottom right of the window, as at the bank (the game's own coin box goes there)
     w.moneyBorder:ClearAllPoints()
     if hub then
@@ -133,85 +131,47 @@ function ns.BankCharacterHeader(parent, selectCharacter)
     return button
 end
 
-function ns.BankGearFilterMenu(button, filters, key, changed, review, valid)
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then
-        ns.Print("the gear filter menu is unavailable.")
-        return
-    end
-    MenuUtil.CreateContextMenu(button, function(_, root)
-        root:CreateTitle("Highlight matching gear")
-        local function Add(group, label, value, text)
-            group:CreateCheckbox(text, function() return filters[label][value] == true end, function()
-                if not valid() then return end
-                filters[label][value] = not filters[label][value] and true or nil
-                changed()
-            end)
-        end
-        local classes = root:CreateButton("Classes listed on item")
-        for _, class in ipairs(ns.CLASS_TOKENS) do
-            local token = class
-            local name = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token] or token
-            Add(classes, "classes", token, name)
-        end
-        local armor = root:CreateButton("Armor material")
-        for _, material in ipairs({ {1, "Cloth"}, {2, "Leather"}, {3, "Mail"}, {4, "Plate"} }) do
-            Add(armor, "armor", material[1], material[2])
-        end
-        local roles = root:CreateButton("Your gear roles")
-        for _, role in ipairs(ns.GEAR_ROLES) do Add(roles, "roles", role.key, role.label) end
-        if ns.db.chars and ns.db.chars[key] then
-            local profile = root:CreateButton("Roles for selected character")
-            for _, role in ipairs(ns.GEAR_ROLES) do
-                local selected = role.key
-                profile:CreateCheckbox(role.label, function() return ns.ProfileRoles(key)[selected] == true end,
-                    function()
-                        if not valid() then return end
-                        ns.SetProfileRole(key, selected, not ns.ProfileRoles(key)[selected])
-                        changed()
-                    end)
-            end
-        end
-        root:CreateDivider()
-        root:CreateButton("Review highlighted gear on this page...", function() if valid() then review() end end)
-        root:CreateButton("Clear filters", function()
-            if not valid() then return end
-            filters.classes, filters.armor, filters.roles = {}, {}, {}
-            changed()
-        end)
-    end)
-end
-
-function ns.BankGearMatch(itemID, link, key, filters)
-    if not ns.GearFiltersActive(filters) then return true, false end
-    local facts = ns.Facts(itemID, link)
-    local matches = ns.GearFilterMatches(facts, filters, ns.GearRoleTags(itemID, key))
-    local gear = facts and (facts.classID == 2 or facts.classID == 4)
-    return matches, matches and gear and true or false
-end
-
-local function InvalidateReview()
-    viewRevision = viewRevision + 1
-    if dungeonReview and dungeonReview:IsShown() then dungeonReview:Hide() end
-end
-
-function ns.CloseDungeonReview()
-    InvalidateReview()
-end
-
 local function ChangeView()
     viewEpoch = viewEpoch + 1
     if ns.LetGo then ns.LetGo() end   -- (the item at the mouse was of the view before)
-    InvalidateReview()
 end
 
 local function HideTooltip() GameTooltip:Hide() end
+
+-- the slot whose item is at the mouse is grey
+local function Shade(b)
+    b.icon:SetDesaturated(b.held and true or false)
+end
+
+-- the words of the search over both: the item's name, type or kind of it
+local function SearchFinds(b, words)
+    if words == "" or not b.itemID then return true end
+    local name, _, _, _, _, class, subclass = C_Item.GetItemInfo(b.link or b.itemID)
+    name = name or (b.link and b.link:match("%[(.-)%]"))
+    for _, text in ipairs({ name or "", class or "", subclass or "" }) do
+        if type(text) == "string" and text:lower():find(words, 1, true) then return true end
+    end
+    return false
+end
+
+local function Search()
+    local words = (ns.BankSearchText and ns.BankSearchText() or ""):lower():match("^%s*(.-)%s*$")
+    for _, b in ipairs(window.slots) do
+        if b.bag then b:SetAlpha(SearchFinds(b, words) and 1 or 0.25) end
+    end
+end
+
+function ns.SearchBankView()
+    if window and window:IsShown() then Search() end
+end
 
 -- the slot whose item is at the mouse is grey, as one the game holds
 local function ShowHeld()
     local item = ns.HeldItem and ns.HeldItem()
     for _, b in ipairs(window.slots) do
         local on = item ~= nil and item.home == window and b.itemID ~= nil and item.bag == b.bag and item.slot == b.slot
-        b.icon:SetDesaturated(on)
+        b.held = on
+        Shade(b)
         b.icon:SetAlpha(on and 0.5 or 1)
     end
 end
@@ -253,6 +213,8 @@ local function Slot(i)
     end
     b.frame = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.frame:SetAllPoints()
+    b.frame:SetDesaturated(true)
+    b.held = false
     -- the game's blue light for the bag the mouse is on (what its item buttons' BagIndicator draws)
     -- the game's own light, made as the bank's item button makes it (BankFrameTemplates.xml: BagIndicator =
     -- Interface\\Store\\store-item-highlight, one CENTER point, no size: the picture's own, blue with its border;
@@ -452,32 +414,6 @@ local TITLES = {
     warband = function() return _G.ACCOUNT_BANK_PANEL_TITLE or "Warband Bank" end,
 }
 
-local function ViewMatchesSnapshot(key, which, page, filters)
-    local layout = ns.BankLayout(which, key)
-    local slots = {}
-    for _, tab in ipairs(layout and layout.tabs or {}) do
-        for slot = 1, (tab.size or 0) do table.insert(slots, { bag = tab.bag, slot = slot }) end
-    end
-    local first = (page - 1) * PER_PAGE
-    local shown = math.max(0, math.min(PER_PAGE, #slots - first))
-    local snapshot, matchesSnapshot = { key, which, tostring(page), tostring(shown) }, {}
-    local filtered = ns.GearFiltersActive(filters)
-    for i = 1, shown do
-        local s = slots[first + i]
-        local e = layout.items[s.bag] and layout.items[s.bag][s.slot]
-        for _, value in ipairs({ s.bag, s.slot, e and e.itemID or "", e and e.link or "",
-            e and e.count or "", e and e.icon or "", e and e.quality or "" }) do
-            table.insert(snapshot, string.format("%q", tostring(value)))
-        end
-        local matches, gear = true, false
-        if e and filtered then matches, gear = ns.BankGearMatch(e.itemID, e.link, key, filters) end
-        table.insert(matchesSnapshot, matches and "1" or "0")
-        table.insert(matchesSnapshot, gear and tostring(e.itemID) or "")
-    end
-    return window.snapshot == table.concat(snapshot, "\001")
-        and window.matchesSnapshot == table.concat(matchesSnapshot, "\001")
-end
-
 function Fill()
     ns.RememberBank()
     local me = ns.CharKey()
@@ -508,8 +444,7 @@ function Fill()
     view.page = math.min(math.max(1, view.page), Pages(layout))
     local first = (view.page - 1) * PER_PAGE
     local shown = math.max(0, math.min(PER_PAGE, #slots - first))
-    local snapshot, matchesSnapshot = { key, view.which, tostring(view.page), tostring(shown) }, {}
-    local filtered = ns.GearFiltersActive(view.filters)
+    local snapshot = { key, view.which, tostring(view.page), tostring(shown) }
     -- (Bag Buddy's marks: only on your own items, decided for you)
     local verdicts = other and {} or Verdicts()
     for i = 1, shown do
@@ -522,43 +457,28 @@ function Fill()
         local b = Slot(i)
         b.bag, b.slot = s.bag, s.slot
         b.itemID, b.link = e and e.itemID, e and e.link
-        b.gearCandidate = nil
         ns.UI.SetItem(b, e and e.icon, e and e.quality, e and e.count)
         -- (owner, 2026-12-22) an empty slot shows the bag it lies in, as the game's combined bag does
         if not ns.UI.EmptyBagLook(b, b.bg, not e and s.picture or nil) then
             local _ = ns.SetAtlas(b.bg, "bags-item-bankslot64") or ns.SetAtlas(b.bg, "bags-item-slot64")
         end
-        -- (0.1.361: the snapshots were joined inside the loop, at the first filtered item, and the
-        -- next slot's insert hit a string) every shown slot's state, as ViewMatchesSnapshot builds it
-        local matches, gear = true, false
-        if e and filtered then
-            matches, gear = ns.BankGearMatch(e.itemID, e.link, key, view.filters)
-            if gear then
-                b.gearCandidate = { itemID = e.itemID, link = e.link, icon = e.icon, quality = e.quality }
-            end
-        end
-        table.insert(matchesSnapshot, matches and "1" or "0")
-        table.insert(matchesSnapshot, gear and tostring(e.itemID) or "")
-
-        b:SetAlpha(matches and 1 or 0.25)
         ns.SetAtlas(b.frame, e and "bank-frame-bag-slotframe" or "bank-frame-item-slotframe")
         local verdict = e and verdicts[s.bag .. ":" .. s.slot] or nil
         b.bagBuddyVerdict = verdict   -- (the tooltip's "Bag Buddy:" line)
         ns.ShowMarks(b, ns.Full() and ns.db.showCoin and verdict or nil, true, carried)
+        if ns.Full() then ns.ShowPocketBorder(b, verdict) end
         b:Show()
     end
     for i = shown + 1, #window.slots do
         window.slots[i].bag = nil
         window.slots[i]:Hide()
     end
+    Search()
     LightSlots()
     snapshot = table.concat(snapshot, "\001")
     if window.snapshot and window.snapshot ~= snapshot then ChangeView() end
     ShowHeld()
     window.snapshot = snapshot
-    matchesSnapshot = table.concat(matchesSnapshot, "\001")
-    if window.matchesSnapshot and window.matchesSnapshot ~= matchesSnapshot then InvalidateReview() end
-    window.matchesSnapshot = matchesSnapshot
     local rows = math.ceil(shown / COLUMNS)
     window:SetHeight(HEIGHT + math.max(0, rows - MIN_ROWS) * ROW_H)
     ns.UI.FitScreen(window, window.originalScale, 80)
@@ -651,128 +571,6 @@ function Fill()
     end
 end
 
-local function OpenDungeonReview(expectedRevision, live)
-    if live then
-        if not live.valid() then return end
-    elseif not (window and window:IsShown()) or ns.BankOpen()
-        or (expectedRevision and expectedRevision ~= viewRevision) then return end
-    if not live and not ViewMatchesSnapshot(view.key or ns.CharKey(), view.which, view.page, view.filters) then
-        ns.Print("the bank view changed; review it again.")
-        return
-    end
-    local filters = live and live.filters or view.filters
-    if not ns.GearFiltersActive(filters) then
-        ns.Print("choose a gear filter before reviewing this page.")
-        return
-    end
-    local entries, seen = {}, {}
-    local slots = live and live.entries or window.slots
-    for _, slot in ipairs(slots) do
-        local e = live and slot or (slot:IsShown() and slot.gearCandidate)
-        if e and not seen[e.itemID] then
-            seen[e.itemID] = true
-            table.insert(entries, { itemID = e.itemID, link = e.link, icon = e.icon,
-                quality = e.quality, selected = true })
-        end
-    end
-    if #entries == 0 then ns.Print("no highlighted gear on this page to review."); return end
-    local key = live and ns.CharKey() or view.key or ns.CharKey()
-    local sourceRevision, which, page = viewRevision, view.which, view.page
-    local function SourceCurrent()
-        if live then return live.valid() end
-        return window and window:IsShown() and sourceRevision == viewRevision
-            and (view.key or ns.CharKey()) == key and view.which == which and view.page == page and not ns.BankOpen()
-            and ViewMatchesSnapshot(key, which, page, view.filters)
-    end
-    if not dungeonReview then
-        local f = ns.UI.Window("BagBuddyDungeonReview", "Dungeon gear", 430, 480)
-        ns.UI.Page(f)
-        f.note = ns.UI.Text(f.toolbar, "GameFontHighlightSmall")
-        f.note:SetPoint("LEFT", 0, 0)
-        f.note:SetWidth(350)
-        f.note:SetJustifyH("LEFT")
-        f.choose = ns.UI.Button(f.footer, "Choose Carry list", 150, 22)
-        f.choose:SetPoint("RIGHT", 0, 0)
-        f.rows = ns.UI.Pool(function()
-            local row = ns.UI.Row(f.content, 34)
-            row.check = ns.UI.Checkbox(row)
-            row.check:SetPoint("LEFT", 0, 0)
-            row.item = ns.UI.ItemIcon(row, 26)
-            row.item:SetPoint("LEFT", row.check, "RIGHT", 4, 0)
-            row.item:EnableMouse(false)
-            row.name = ns.UI.Text(row, "GameFontHighlightSmall")
-            row.name:SetPoint("LEFT", row.item, "RIGHT", 6, 0)
-            row.name:SetWidth(f.listWidth - 68)
-            row.name:SetJustifyH("LEFT")
-            row.check:SetScript("OnClick", function(self)
-                row.entry.selected = self:GetChecked() and true or false
-                f.revision = f.revision + 1
-            end)
-            return row
-        end)
-        f.choose:SetScript("OnClick", function(self)
-            local items = {}
-            for _, e in ipairs(f.entries) do if e.selected then table.insert(items, e.itemID) end end
-            if #items == 0 then ns.Print("select at least one gear item."); return end
-            if not (MenuUtil and MenuUtil.CreateContextMenu) then ns.Print("the Carry list menu is unavailable."); return end
-            local session, revision, owner, sourceRevision = f.session, f.revision, f.key, f.sourceRevision
-            local function Current()
-                return f:IsShown() and f.session == session and f.revision == revision
-                    and f.sourceRevision == sourceRevision and f.sourceCurrent()
-            end
-            local function Apply(p)
-                if not Current() or not ns.PocketAddDungeonItems(p, owner, items) then
-                    ns.Print("the review or Carry list changed; nothing was added.")
-                    return
-                end
-                f:Hide()
-                ns.Print("added the selected item types to " .. p.name .. " for Dungeons & Raids.")
-            end
-            MenuUtil.CreateContextMenu(self, function(_, root)
-                root:CreateTitle("Add selected item types and enable Dungeons & Raids")
-                for _, p in ipairs(ns.PocketsOf("carry", owner)) do
-                    local target = p
-                    root:CreateButton(target.name, function() Apply(target) end)
-                end
-                root:CreateDivider()
-                root:CreateButton("New Carry list...", function()
-                    C_Timer.After(0, function()
-                        if not Current() then ns.Print("the review changed; nothing was added."); return end
-                        ns.AskPocketName("carry", function(name)
-                            if not Current() then ns.Print("the review changed; nothing was added."); return end
-                            Apply(ns.NewPocket("carry", name, owner))
-                        end)
-                    end)
-                end)
-            end)
-        end)
-        dungeonReview = f
-    end
-    local f = dungeonReview
-    f.session, f.revision, f.key, f.entries = (f.session or 0) + 1, 0, key, entries
-    f.sourceRevision, f.which, f.page = viewRevision, view.which, view.page
-    f.sourceCurrent = SourceCurrent
-    local character = ns.db.chars and ns.db.chars[key]
-    f.note:SetText("For " .. (character and character.name or ns.FullName()) .. ": all copies of each selected item type.")
-    local frames = {}
-    for i, e in ipairs(entries) do
-        local row = f.rows:Get(i)
-        row.entry = e
-        row.check:SetChecked(e.selected)
-        ns.UI.SetItem(row.item, e.icon, e.quality)
-        row.name:SetText(e.link or ("Item " .. e.itemID))
-        table.insert(frames, row)
-    end
-    f.rows:HideFrom(#entries + 1)
-    ns.UI.Stack(f.content, frames)
-    f.empty:Hide()
-    f:Show()
-end
-
-function ns.OpenLiveDungeonReview(filters, entries, valid)
-    OpenDungeonReview(nil, { filters = filters, entries = entries, valid = valid })
-end
-
 local function Create()
     local f = ns.UI.Window("BagBuddyBankView", "Bank Buddy", WIDTH + (ns.Full() and GAP + POCKETS_W or 0), HEIGHT)
     f.originalScale = f:GetScale()
@@ -817,14 +615,10 @@ local function Create()
     ns.On("icons", function() f:Portrait() end)
 
     -- the bank's own look: its tiled background, an inset border, the shadows along its edges
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetPoint("TOPLEFT", 0, -20)
-    bg:SetPoint("BOTTOMRIGHT", 0, 30)
-    if ns.SetAtlas(bg, "bank-frame-background") then
-        bg:SetHorizTile(true)
-        bg:SetVertTile(true)
-    else
-        bg:Hide()
+    local bg = ns.UI.Stone(f)
+    if bg then
+        bg:SetPoint("TOPLEFT", 0, -20)
+        bg:SetPoint("BOTTOMRIGHT", 0, 30)
     end
     local ok, inset = pcall(CreateFrame, "Frame", nil, f, "NineSlicePanelTemplate")
     if ok and inset then
@@ -853,22 +647,6 @@ local function Create()
     f.character = character
 
     if ns.Full() then
-        local filters = ns.UI.Button(f.items, "Filters", 72, 22)
-        filters:SetPoint("TOPRIGHT", f, "TOPLEFT", WIDTH - 10, -31)
-        f.filters = filters
-        filters:SetScript("OnClick", function(self)
-            local epoch, key = viewEpoch, view.key or ns.CharKey()
-            ns.BankGearFilterMenu(self, view.filters, view.key or ns.CharKey(), function()
-                InvalidateReview()
-                Fill()
-            end, function()
-                    local revision = viewRevision
-                    C_Timer.After(0, function() OpenDungeonReview(revision) end)
-            end, function()
-                return f:IsShown() and not ns.BankOpen() and epoch == viewEpoch and (view.key or ns.CharKey()) == key
-            end)
-        end)
-        ns.UI.Tooltip(filters, { "Gear filters", "Highlight matches; other items are dimmed. Class filters match only classes listed on the item. Assign roles by right-clicking gear." })
         local p = CreateFrame("Frame", nil, f)
         p:SetPoint("TOPRIGHT")
         p:SetPoint("BOTTOMRIGHT")
@@ -886,7 +664,7 @@ local function Create()
         p.body:SetPoint("BOTTOMRIGHT", -2, 10)
         ns.PocketPanel(p, true, f)
         ns.HookPockets()
-        p:SetScript("OnHide", function() ns.SetPocketKind(nil) end)
+        p:SetScript("OnHide", function() ns.Spotlight(nil) end)
         f.pockets = p
     end
 
@@ -902,23 +680,23 @@ local function Create()
         -- (centred on the bank's part, as Bank Buddy puts the bank's own)
         divider:SetPoint("BOTTOM", f, "BOTTOMLEFT", WIDTH / 2 / 0.48, 220)
     end
-    -- (owner, 0.1.370: "show on the bank that it cannot be changed now") where the bank's search box
-    -- sits: a lock and two words; the why in its tooltip
+    -- (owner, 0.1.370: "show on the bank that it cannot be changed now") a padlock and a few words left of the one
+    -- search (owner, 2026-12-27; Place puts them there); the why in its tooltip
     local lock = CreateFrame("Frame", nil, f.items)
-    lock:SetSize(WIDTH - 160, 24)
-    lock:SetPoint("TOP", f, "TOPLEFT", WIDTH / 2, -31)
-    lock.text = lock:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    lock.text:SetPoint("CENTER", 10, 0)
-    lock.text:SetText("View only: visit a banker to move items")
+    lock:SetFrameLevel(f:GetFrameLevel() + 14)
+    lock.text = lock:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    lock.text:SetPoint("RIGHT")
+    lock.text:SetText("Your bank as you last saw it")
     lock.icon = lock:CreateTexture(nil, "ARTWORK")
     lock.icon:SetSize(16, 16)
     lock.icon:SetPoint("RIGHT", lock.text, "LEFT", -5, 0)
     if not ns.SetAtlas(lock.icon, "bankslot-icon-lock") then
-        lock.icon:SetTexture("Interface\\Buttons\\LockButton-Locked-Up")
+        lock.icon:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon")
     end
+    lock:SetSize(190, 20)
     lock:EnableMouse(true)
     lock:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Your bank as you last saw it")
         GameTooltip:AddLine("Items in the bank move only at a banker. Your bags in the middle and your lists work as usual, and you can drag what is in the bank onto a list.", 1, 1, 1, true)
         GameTooltip:Show()

@@ -128,7 +128,7 @@ local function ScanPrice(list, tick)
     end
     local seen = 0
     for _, l in ipairs(sane) do
-        if l[1] >= mean / 1.2 and l[1] <= mean * 1.2 then seen = seen + 1 end
+        if l[1] >= mean / 1.2 and l[1] <= mean * 1.2 then seen = seen + (l[3] or 1) end
         if tick then tick(1) end
     end
     return math.floor(mean + 0.5), seen
@@ -137,6 +137,53 @@ end
 function ns.ScanPrice(list)
     return ScanPrice(list)
 end
+
+local scan                                   -- the full scan that runs, see The scan
+local cache, cacheMarket, cacheDay = {}, nil, nil   -- (ns.AHPrice)
+local Store
+
+-- (owner, 2026-12-27: "keep the price then too, not only at a full scan") what was looked up for one item counts as today's
+-- price of it, by the scan's own rule. One price a day: looking again only brings it up to date, and the same auctions read
+-- again change nothing. A look with too few auctions does not replace a day that had enough.
+-- list = { { unit price, count, auctions (1 when not said) }, ... } -> true when the day changed
+function ns.KeepLookedUpPrice(itemID, list)
+    if not (itemID and ns.AuctionOn()) or scan then return false end
+    local which = ns.AtNeutralAuctions()
+    if which == nil then return false end
+    local price, seen = ScanPrice(list)
+    local store = price and Store(which and "Neutral" or nil)
+    if not store or not store.items then return false end
+    local day, days = Today(), store.items[itemID] or {}
+    local old = days[day]
+    if old and old[3] == EVIDENCE_VERSION then
+        if (old[2] or 0) >= MIN_LISTINGS and seen < MIN_LISTINGS then return false end
+        if old[1] == price and old[2] == seen then return false end
+    end
+    days[day] = { price, seen, EVIDENCE_VERSION }
+    store.items[itemID] = days
+    cache = {}
+    ns.Fire("rulesChanged")
+    return true
+end
+
+-- (pure) what the days are measured against: the middle one of the last five scans (of an even number the lower middle).
+-- (owner, 2026-12-27: "as if it had believed an old fake price") weighted by age, yesterday's scan alone outweighed four older
+-- ones, and one odd day became the usual price while the true ones were left out. A price that stays is believed at its third
+-- scan. pts = { { p = price, t = when (larger: later) } }
+local LEVEL_SCANS = 5
+function ns.UsualLevel(pts)
+    local last = {}
+    for _, q in ipairs(pts) do table.insert(last, q) end
+    if #last == 0 then return nil end
+    table.sort(last, function(a, b) return a.t > b.t end)
+    local prices = {}
+    for i = 1, math.min(LEVEL_SCANS, #last) do prices[i] = last[i].p end
+    table.sort(prices)
+    return prices[math.floor((#prices + 1) / 2)]
+end
+
+-- (pure) a day too far from that level counts in no average
+function ns.OddPrice(price, level) return price < level / 2 or price > level * 2 end
 
 -- The price to expect, from the days kept: days = { [day] = { price, auctions } }.
 local function EstimatePrice(days, today, accept, verifiedCounts)
@@ -150,29 +197,19 @@ local function EstimatePrice(days, today, accept, verifiedCounts)
         end
     end
     if #pts == 0 then return nil end
-    -- the weighted median: a level one odd day can't move
     table.sort(pts, function(a, b) return a.p < b.p end)
-    local sum = 0
-    for _, q in ipairs(pts) do sum = sum + q.w end
-    local acc, median = 0, pts[#pts].p
-    for _, q in ipairs(pts) do
-        acc = acc + q.w
-        if acc >= sum / 2 then
-            median = q.p
-            break
-        end
-    end
+    local level = ns.UsualLevel(pts)
     -- days far from it are left out; the rest, recent ones counting more
     local kept, sw, sp, seen = {}, 0, 0, 0
     for _, q in ipairs(pts) do
-        if q.p >= median / 2 and q.p <= median * 2 then
+        if not ns.OddPrice(q.p, level) then
             table.insert(kept, q)
             sw, sp = sw + q.w, sp + q.w * q.p
             seen = seen + q.n
         end
     end
     if seen < MIN_LISTINGS then return nil end
-    local level = sp / sw
+    level = sp / sw
     if #kept < 3 then return math.floor(level + 0.5), kept end
     -- a steady trend (weighted least squares over the days), followed halfway to tomorrow
     local mt = 0
@@ -215,6 +252,8 @@ local function AtNeutral()
     return nil
 end
 
+ns.AtNeutralAuctions = AtNeutral
+
 -- (owner, 0.1.338) every character of a faction on the same ruleset sees the same auction house:
 -- the scans are kept per faction and ruleset ("Horde PvE"), for all your characters there. Forever
 -- gives an empty realm name, so the ruleset is the realm's name when there is one, else the game
@@ -234,7 +273,7 @@ function ns.AuctionKey(which)
     return faction .. " " .. ruleset
 end
 
-local function Store(which)
+function Store(which)
     local db = ns.db
     if not db then return nil end
     local faction = which or (UnitFactionGroup and UnitFactionGroup("player"))
@@ -248,8 +287,6 @@ local function Store(which)
     end
     return db.auction[key]
 end
-
-local cache, cacheMarket, cacheDay = {}, nil, nil
 
 -- the price to expect for one of this item at the auction house, or nil
 -- joke listings (owner: a quest book offered from 1 copper to 1000 gold): a quest item no vendor
@@ -407,7 +444,6 @@ vendor:SetScript("OnEvent", function() ns.LearnVendor() end)
 -- The scan
 ---------------------------------------------------------------------------
 
-local scan
 local driver = CreateFrame("Frame")
 local events = CreateFrame("Frame")
 local UpdateButton

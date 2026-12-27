@@ -71,6 +71,36 @@ end
 -- The pieces of the list
 ---------------------------------------------------------------------------
 
+-- (owner, 2026-12-25: "I cannot tell why it is in my bank") the mouse on a list, its title, a group or one slot lights the
+-- items that list has taken (ApplyLists' e.claim: not one another list took first), in the kind's colour (Settings >
+-- Your items turns it off). Only your own lists can be shown on your items.
+local function Light(owner, kind, match)
+    if owner and owner ~= ns.CharKey() then return end
+    ns.Spotlight({ color = ns.POCKET_KIND[kind].color, icon = ns.PocketIcon(kind), match = function(e)
+        return e.claim ~= nil and match(e.claim, e.hits)
+    end })
+end
+
+local function Unlight() ns.Spotlight(nil) end
+
+-- what(): the list and, for a slot or a group, the test of a claim; nil for the whole list
+local function Lights(frame, what)
+    frame:HookScript("OnEnter", function()
+        local p, match = what()
+        if not p then return end
+        Light(ns.PocketOwner(p), p.kind, function(claim, hits)
+            local mine = claim.p == p
+            -- (owner, 2026-12-26: Supplies and Dungeon supplies both keep the bank's potions there, so both light them,
+            -- the reserve too: lists that name a thing the same way share it)
+            for _, hit in ipairs(not mine and hits or {}) do
+                if hit.p == p and hit.key == claim.key then mine = true end
+            end
+            return mine and (not match or match(claim)) or false
+        end)
+    end)
+    frame:HookScript("OnLeave", Unlight)
+end
+
 -- The open kind's heading (owner, 2026-12-20: "more modern: the picture in it is the one on the tab"): no picture,
 -- the name large, its line quiet under it, on a plate like the lists' cards with the kind's colour at its left
 local function Intro(parent)
@@ -201,7 +231,7 @@ local function Header(parent)
     if t.RegisterForClicks then t:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     t:RegisterForDrag("LeftButton")
     t:SetScript("OnClick", function(_, button)
-        if TakeCursor(h) or not h.pocket then return end
+        if h.mirror or TakeCursor(h) or not h.pocket then return end
         if ns.Enchanted() then return end   -- (Light: nothing folds, nothing has a menu)
         if button == "RightButton" then CardMenu(h) return end
         h.pocket.collapsed = not h.pocket.collapsed or nil
@@ -222,8 +252,14 @@ local function Header(parent)
         end
     end)
 
+    local function Whole() return h.pocket end
+    Lights(t, Whole)
+    if h.EnableMouse then h:EnableMouse(true) end
+    Lights(h, Whole)
+
     -- its menu: rename, move, delete
     h.menu:SetScript("OnClick", function() CardMenu(h) end)
+    Lights(h.menu, Whole)
     ns.UI.Tooltip(h.menu, function(tip) tip:SetText((h.pocket and h.pocket.kind == "carry") and "Rename, move or delete the group" or "Rename, move or delete the list") end)
     function h:Rename()
         local p = self.pocket
@@ -250,8 +286,9 @@ local function Header(parent)
         b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         b:SetScript("OnClick", function()
             local p = h.pocket
-            if p then ns.SetPocketLive(p, l.key, not p.live[l.key]) end
+            if p and not h.mirror then ns.SetPocketLive(p, l.key, not p.live[l.key]) end
         end)
+        Lights(b, Whole)
         ns.UI.Tooltip(b, function(tip)
             local p = h.pocket
             if not p then return end
@@ -259,7 +296,10 @@ local function Header(parent)
             -- (owner, 0.1.322: lists for the bags and the bank are usually each other's mirror) a
             -- Carry list says both sides: lit = in your bags, unlit = in the bank
             local on = p.live[l.key]
-            if p.kind == "carry" then
+            if h.mirror then
+                tip:AddLine((on and "In your bags in this loadout." or "In the bank in this loadout.")
+                    .. " Edit it on the Carry page.", 1, 1, 1, true)
+            elseif p.kind == "carry" then
                 tip:AddLine(on and "In your bags in this loadout. Click: in the bank."
                     or "In the bank in this loadout. Click: in your bags.", 1, 1, 1, true)
             else
@@ -278,8 +318,8 @@ local function Header(parent)
         self.glow:Hide()
         self.title:SetShown(not plain)
         if plain then return end
-        self.title:Look(p.kind, p.collapsed and not ns.Enchanted(), count)
-        if ns.Enchanted() then self.title:Fixed(false) end
+        self.title:Look(p.kind, p.collapsed and not ns.Enchanted() and not mirror, count)
+        if ns.Enchanted() or mirror then self.title:Fixed(false) end
         local own = not p.fixed and not mirror
         self.menu:SetShown(own and not ns.Enchanted())
         self.name:SetText(p.name)
@@ -290,7 +330,7 @@ local function Header(parent)
         -- (owner, 2026-12-20: "Dungeon suppli..." was cut) the name has the room up to the icons unless the count shows
         self.name:ClearAllPoints()
         self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
-        if p.collapsed then
+        if p.collapsed and not mirror then
             self.name:SetPoint("RIGHT", self.count, "LEFT", -6, 0)
         else
             self.name:SetPoint("RIGHT", right, "LEFT", -6, 0)
@@ -334,6 +374,7 @@ local function Recipients(parent)
     r.names:SetPoint("TOPLEFT", r.label, "TOPRIGHT", 8, 1)
     r.names:SetPoint("RIGHT", r.choose, "LEFT", -8, 0)
     function r:Fill(p)
+        self.card = p
         self.pocket = p
         local to = {}
         for _, key in ipairs(ns.PocketRecipients(p)) do table.insert(to, ns.RecipientText(key)) end
@@ -350,6 +391,10 @@ local function Recipients(parent)
         self.height = math.max(h + 4, 30)
         self:SetHeight(self.height)
     end
+    local function Whose() return r.card end
+    Lights(r, Whose)
+    Lights(r.choose, Whose)
+
     return r
 end
 
@@ -1063,6 +1108,14 @@ local function Cell(parent)
     b:HookScript("OnEnter", function() b.remove:SetShown(ns.Enchanted() and not b.card.mirror) end)
     b:HookScript("OnLeave", Leave)
     b.remove:HookScript("OnLeave", Leave)
+    -- (one item: that item; a category's pile: all this list took by it)
+    local function Mine()
+        local c = b.content
+        if not c then return nil end
+        return b.pocket, function(claim) return claim.key == c.key end
+    end
+    Lights(b, Mine)
+    Lights(b.remove, Mine)
     ns.UI.Tooltip(b, function(tip)
         local c = b.content
         if not c then return end
@@ -1088,7 +1141,7 @@ local function Cell(parent)
     end)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", function()
-        if b.card.mirror or TakeCursor(b.card) then return end
+        if b.card.mirror or TakeCursor(b.card) then return end   -- (nothing is changed from the Bank page)
         if ns.Enchanted() then return end   -- (no menu here: the X takes it off the list)
         ns.PocketEntryMenu(b, b.pocket, b.content, PanelRequest(b.panel, b.pocket, b))
     end)
@@ -1161,6 +1214,7 @@ local function Empty(parent)
         self.plus:SetShown(first)
         self.plus2:SetShown(first)
     end
+    Lights(b, function() return b.card and b.card.pocket end)
     return b
 end
 
@@ -1180,6 +1234,16 @@ local function SectionLabel(parent)
         tip:SetText("Group")
         tip:AddLine("Click to fold it. Right click: rename it or take it away. The entries stay on the list.", 1, 1, 1, true)
     end)
+
+    local function Group()
+        local p, g = b.pocket, b.group
+        if not (p and g) then return nil end
+        local keys = {}
+        for _, key in ipairs(g.keys or {}) do keys[key] = true end
+        return p, function(claim) return keys[claim.key] == true end
+    end
+    Lights(b, Group)
+    Lights(b.menu, Group)
 
     local function Menu(self)
         local p, g, card = self.pocket, self.group, self.card
@@ -1594,6 +1658,27 @@ local function FriendGearMenus(root, p, anchor, valid)
     end
 end
 
+-- what your other characters play: gear you tagged for a role is suggested for them (Rules.lua, ns.SendTargets)
+local function CharacterRoleMenus(root, p, anchor, valid)
+    local owner = ns.PocketOwner(p) or ns.CharKey()
+    local keys = {}
+    for key in pairs(ns.db.chars or {}) do if key ~= owner then table.insert(keys, key) end end
+    if #keys == 0 then return end
+    table.sort(keys)
+    local characters = root:CreateButton("Your characters' roles")
+    for _, key in ipairs(keys) do
+        local person = characters:CreateButton(ns.RecipientText(key))
+        for _, role in ipairs(ns.GEAR_ROLES) do
+            local selected = role.key
+            person:CreateCheckbox(role.label, function() return ns.ProfileRoles(key)[selected] == true end, function()
+                if (not valid or valid()) and CurrentRecipientList(p, owner, anchor) then
+                    ns.SetProfileRole(key, selected, not ns.ProfileRoles(key)[selected])
+                end
+            end)
+        end
+    end
+end
+
 -- the ticks on their own, under an anchor (a new Send list asks right after its name)
 function ns.PickRecipients(anchor, p, valid)
     local owner = ns.PocketOwner(p) or ns.CharKey()
@@ -1608,6 +1693,7 @@ function ns.PickRecipients(anchor, p, valid)
     MenuUtil.CreateContextMenu(anchor, function(_, root)
         root:CreateTitle("Send " .. p.name .. " to")
         ns.RecipientChecks(root, p, anchor, valid)
+        CharacterRoleMenus(root, p, anchor, valid)
         FriendGearMenus(root, p, anchor, valid)
     end)
 end
@@ -1908,6 +1994,12 @@ local function KindRow(window, entry)
             Refresh(window)
         end)
     end
+    if not entry.static then
+        row:HookScript("OnEnter", function()
+            Light(window.characterKey, entry.key, function(claim) return claim.p.kind == entry.key end)
+        end)
+        row:HookScript("OnLeave", Unlight)
+    end
     row.entry = entry
     return row
 end
@@ -1928,7 +2020,6 @@ end
 
 local function Launcher(window)
     window.intro:Hide()
-    window.intro.eye:Hide()
     local frames = {}
     window.kindRows = window.kindRows or {}
     local width = ListWidth(window)
@@ -2083,10 +2174,8 @@ Refresh = function(window)
     if window.onKind then window.onKind(kind) end
     if window.pocketLastKind ~= kind or window.pocketLastOwner ~= window.characterKey then
         window.pocketEpoch = (window.pocketEpoch or 0) + 1
+        if ns.Spotlight then ns.Spotlight(nil) end   -- (what was under the mouse is gone with the page)
         window.pocketLastKind, window.pocketLastOwner = kind, window.characterKey
-    end
-    if window.tabsOn then
-        ns.SetPocketKind((not window.characterKey or window.characterKey == ns.CharKey()) and kind or nil)
     end
     -- (owner, 2026-12-20: the air under the last list half as high: the lists sit lower by half of what was left)
     if window.tabsOn and window.packTab and window.tabs[1] and window.tabs[#window.tabs] then
@@ -2120,8 +2209,6 @@ Refresh = function(window)
     if window.packRow then window.packRow:Hide() end
     if window.reAdd then window.reAdd:Hide() end
     window.intro:Show()
-    window.intro.eye:SetShown(not enchanted)
-    if not enchanted then window.intro.eye:Paint() end
     local k = enchanted and ENCHANTED_K or ns.POCKET_KIND[kind]
 
     local frames = {}
@@ -2166,7 +2253,7 @@ Refresh = function(window)
         local level = (tonumber((h:GetFrameLevel())) or 1) + 2
         h.title:SetFrameLevel(level)
         local y = plain and 0 or (HEAD + TOP)
-        if p.collapsed and not plain and not enchanted then
+        if p.collapsed and not plain and not enchanted and not mirror then
             h.height = y + 1 + UNDER
             h:SetHeight(h.height)
             return
@@ -2645,35 +2732,15 @@ function ns.PocketPanel(f, narrow, tabsOn)
     f:HookScript("OnShow", function() TabsShown(true) end)
     if not f:IsShown() then TabsShown(false) end
     f.intro = Intro(f.content)
-    -- the eye: show which of your items are in this kind's pockets (a border in its colour)
-    local eye = CreateFrame("Button", nil, f.intro)
-    eye:SetSize(20, 20)
-    eye:SetPoint("TOPRIGHT", -8, -10)
-    eye.tex = eye:CreateTexture(nil, "ARTWORK")
-    eye.tex:SetAllPoints()
-    eye.tex:SetTexture("Interface\\Icons\\Spell_Holy_MindVision")
-    eye.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    eye:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    function eye:Paint()
-        local on = ns.db.showPocketItems
-        self.tex:SetDesaturated(not on)
-        self.tex:SetAlpha(on and 1 or 0.5)
-    end
-    eye:SetScript("OnClick", function(self)
-        ns.db.showPocketItems = not ns.db.showPocketItems
-        ns.Fire("settings")
-        Refresh(f)
-        self:GetScript("OnEnter")(self)
+    if f.intro.EnableMouse then f.intro:EnableMouse(true) end
+    f.intro:HookScript("OnEnter", function()
+        local kind = f.kind
+        if kind then
+            -- (owner, 2026-12-26: a kind lights all that is its, the reserve in the bank too)
+            Light(f.characterKey, kind, function(claim) return claim.p.kind == kind end)
+        end
     end)
-    eye:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Show what is on these lists")
-        GameTooltip:AddLine(ns.db.showPocketItems and "On: your items in them get a border in this colour. Click: off."
-            or "Off. Click: your items in them get a border in this colour.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    eye:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f.intro.eye = eye
+    f.intro:HookScript("OnLeave", Unlight)
     f.headers = ns.UI.Pool(function() return Header(f.content) end)
     f.rows = ns.UI.Pool(function() return Cell(f.content) end)
     f.empties = ns.UI.Pool(function() return Empty(f.content) end)
@@ -2754,13 +2821,3 @@ local function Hook()
     ns.On("itemsChanged", function() ns.RefreshPockets() end)
 end
 ns.HookPockets = Hook
-
--- the open kind (Bank Buddy): its pockets' items get a border in its colour (Marks.lua); nil = none.
--- Only when it changes (owner, 0.1.250: not on every move of the mouse), and only with the eye open
-function ns.SetPocketKind(kind)
-    if kind and not ns.db.showPocketItems then kind = nil end
-    if ns.pocketKind == kind then return end
-    ns.pocketKind = kind
-    ns.RefreshMarks()
-    if ns.RefreshBankBuddy then ns.RefreshBankBuddy() end
-end

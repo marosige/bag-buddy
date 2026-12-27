@@ -1,6 +1,5 @@
 --[[
 Bag Buddy - at the bank: Pack Bags and the sell run (Bank Buddy's picker and button, BankBuddy.lua),
-and the bank's search box over its items.
   Pack Bags  what belongs in the bank (and what you'd sell at the auction house) goes in, what your
              loadout wants comes out, as much as the free space you keep allows; then both are sorted.
   Selling    (the picker) everything to sell comes out, and only what then lacks room goes in.
@@ -700,34 +699,7 @@ local function PlanRound(action, mode, bankType, remembered)
     local remaining = Remaining(entries, action) > 0 or (not remembered and ParkedLeft(action, entries, moved) ~= nil)
     return { action = action, mode = mode, bankType = bankType, phases = phases, before = before, room = room,
         bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining,
-        misplaced = misplaced, toBank = misBank, toBags = misBags }
-end
-
--- what Pack Bags (or the sell run) would move now, without moving anything (owner, 0.1.250: Bank
--- Buddy shows it): the two phases planned one after the other, the first one's items on their new
--- side for the second. Returns { ["bag:slot"] = true } or nil
-local preview, previewError, previewNote
-function ns.UpdatePackPreview()
-    preview, previewNote = nil, nil
-    if run or ns.IsSorting() or not ns.BankOpen() or not (ns.db and ns.db.showMoves) then return end
-    local ok, err = pcall(function()
-        local plan = PlanRound(selling or "pack", ns.LoadoutMode(), ActiveBank())
-        if plan.remaining then
-            previewNote = "Some items may remain; check space, bank restrictions and parked stacks."
-        end
-        preview = plan.out
-    end)
-    if not ok then
-        preview = nil
-        previewNote = "Preview unavailable; check bank access."
-        if not previewError then
-            ns.Print("the packing preview is unavailable; check bank access and try again.")
-            if geterrorhandler then pcall(geterrorhandler(), err) end
-        end
-        previewError = true
-    else
-        previewError = false
-    end
+        misplaced = misplaced, toBank = misBank, toBags = misBags }, entries
 end
 
 -- (the debug export) the same first round for any run and loadout: action "pack", "sell" or "mail". Read
@@ -737,7 +709,7 @@ function ns.PackPlan(action, mode)
     if not ns.BankOpen() then
         return nil, "The bank is not open: a pack is planned from the bank's slots as they are then."
     end
-    local ok, plan = pcall(function() return PlanRound(action, mode or ns.LoadoutMode(), ActiveBank()) end)
+    local ok, plan = pcall(function() return (PlanRound(action, mode or ns.LoadoutMode(), ActiveBank())) end)
     if not ok then return nil, tostring(plan) end
     return plan
 end
@@ -765,12 +737,29 @@ function ns.PackMoveCount(key)
     return plan.misplaced, { toBank = plan.toBank, toBags = plan.toBags }, not ns.BankOpen()
 end
 
-function ns.PackPreviewNote()
-    return previewNote
-end
-
-function ns.WillMove(bag, slot)
-    return preview ~= nil and bag ~= nil and preview[bag .. ":" .. tostring(slot)] == true
+-- the slots whose items that option's pack has you carry (its first round; lit under the mouse). Not all that merely
+-- stays in your bags (owner, 2026-12-26: throw-aways and what is meant for the bank lit too): for a loadout what its
+-- lists put with you, for Selling what you sell, for Sending what you send:
+-- { ["bag:slot"] = true }, from the bank as you last saw it when it is shut; nil when it cannot be told
+function ns.PackKeeps(key)
+    if run or ns.IsSorting() then return nil end
+    local action = (key == "sell" or key == "mail") and key or "pack"
+    local mode = action == "pack" and key or ns.LoadoutMode()
+    local bankType, remembered = nil, not ns.BankOpen()
+    if remembered then
+        local character = Enum and Enum.BankType and Enum.BankType.Character
+        if character == nil or not (ns.db.bank and ns.db.bank[ns.CharKey()]) then return nil end
+        bankType = character
+    end
+    -- (a bank that cannot be read just now: nothing is lit)
+    local ok, plan, entries = pcall(function() return PlanRound(action, mode, bankType or ActiveBank(), remembered) end)
+    if not ok or not plan then return nil end
+    local keeps = {}
+    local wanted = key == "sell" and "sell" or key == "mail" and "send" or "bags"
+    for _, e in ipairs(entries) do
+        if not e.inBank and e.place == wanted and not e.discard and e.bag and e.slot then keeps[e.bag .. ":" .. e.slot] = true end
+    end
+    return keeps
 end
 
 local function CaptureInventory(bankType)
@@ -1176,11 +1165,6 @@ end
 -- What a click on one of Bank Buddy's options does (BankBuddy.lua)
 ---------------------------------------------------------------------------
 
--- the search box over the bank's items (owner: as wide as their six middle columns, 6 x 37 and 5
--- gaps of 13, centred; its left border is drawn 5 outside the box). The window is wider than the
--- bank now (Bank Buddy, BankBuddy.lua): centred on the bank's own part
-local SEARCH_W, BORDER = 6 * 37 + 5 * 13, 5
-
 local function ShowMode()
     if ns.RefreshBankBuddyTop then ns.RefreshBankBuddyTop() end
 end
@@ -1239,22 +1223,6 @@ function ns.PackTooltip(key)
         ns.LoadoutLabel(key))
 end
 
-ns.BANK_SEARCH_W = SEARCH_W - BORDER   -- (Bank Buddy's search over your bags is as wide)
-local searchY
--- width: the bank's own part (Bank Buddy makes the window wider)
-function ns.PlaceBankSearch(width)
-    local bank, search = _G.BankFrame, _G.BankItemSearchBox
-    if not (bank and search) then return end
-    if not searchY then
-        searchY = select(5, search:GetPoint(1))
-        if type(searchY) ~= "number" then searchY = -33 end
-    end
-    width = width or tonumber(bank:GetWidth()) or 560
-    search:ClearAllPoints()
-    search:SetWidth(SEARCH_W - BORDER)
-    search:SetPoint("CENTER", bank, "TOPLEFT", width / 2 + BORDER / 2, searchY - 10)
-end
-
 ns.On("loaded", function()
     if not ns.Full() then return end
     local events = CreateFrame("Frame")
@@ -1262,7 +1230,6 @@ ns.On("loaded", function()
     events:SetScript("OnEvent", function(_, event)
         if event == "BANKFRAME_CLOSED" then
             selling = false
-            preview = nil
             ShowMode()
         end
     end)

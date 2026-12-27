@@ -16,9 +16,8 @@ ns.DEFAULTS = {
     ahShare = 0.1,              -- sell at auction when it pays this % of your money more than a vendor
     autoSell = false,           -- sell previously approved vendor items when a vendor window opens
     showCoin = true,            -- the game's junk coin on items to sell to a vendor
-    showMoves = true,           -- at the bank: a glow on what Pack Bags would move (owner, 0.1.250)
-    showPocketItems = true,     -- at the bank: a border around the items of the open pocket kind
     bestIsMine = true,          -- the best supply you own is "my level" even when low, and weaker ones fill the slots left (Filters.lua)
+    showHighlight = true,       -- the mouse on a list or a pack lights its items in the bank
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
     showMinimapButton = true,
@@ -34,6 +33,7 @@ ns.DEFAULTS = {
     bagStart = "topleft",       -- where the combined bag starts: "topleft" (Bag Buddy) or "game" (bottom right)
     wantFree = 10,              -- Clean Up lists your cheapest things until this many bag slots would be free
     minimapAngle = 215,         -- where the minimap button sits, in degrees
+    devAlwaysCompanions = false, -- (Developer Options) the side windows open also with nothing in them
     devOpenTogether = false,    -- (Developer Options) Bag Buddy and Bank Buddy open together, for testing
     devOptionsOpen = false,     -- (owner, 0.1.385) the Developer Options section opened in Settings (closed at first)
 }
@@ -165,7 +165,7 @@ end
 -- what was learned or remembered, not chosen, and your pockets (your own work): kept when the
 -- settings start over
 local SCHEMA = 3
-local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan",
+local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan", "auctionLog",
     "bankTabs", "bags", "bagTabs", "chars", "pockets", "listSets", "level", "packedFor", "packedLast", "gameChanges", "gameDeclined", "supplySeen", "runLog", "lastLootSwap", "parked", "vendorApproved", "ahApproved", "cleanupSkip", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
 
 -- when something was last read from the game (db.seen[what][key] = time()): the debug export says

@@ -36,6 +36,40 @@ widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
+**One search in Bank Buddy, the saved bank's look, the side windows** (2026-12-26/27; on `main`):
+- One search in the middle of a band over the bank and your bags, at the bank and away. The saved bank says so with a padlock
+  and "Your bank as you last saw it" left of the search. The bank's part is narrower (check at a banker: nothing cut off or
+  overlapping at its left edge, the bag slots row, and after closing the bank).
+- The bank's Filters button is gone, with its gear highlighting and the dungeon gear review; the roles of your characters
+  moved to the Send list's "Goes to" menu.
+- Side windows: "Your settings" is short again (auction: three lines and a button; vendor: a button), the bank's stone behind
+  the head, no summary over the auction's own settings, auto-sell also on the Settings page ("Vendor"), banded section names, as tall as the list. Row buttons top right, a price chart one by one.
+- Only what the mouse is on lights: a list's banner, a list's card, a slot, a pack option. Settings > Your items >
+  "Highlight on hover" turns it off; while something is lit, no item has a quality or quest frame of its own.
+- Vendor, mailbox and trade do not open with nothing to do; Developer Options > "Always open side windows".
+- Auction: an approval is a price (the least you agreed to): at it or over it an item is listed first and goes click after
+  click, under it it asks again; "Edit" in the approved list picks another price of the scans or the average; the chart (a bit
+  taller) shows it. No auto-posting: the game wants a click for each auction. Approvals made before have no price: they ask again.
+- Auction: one odd scan (a schematic at 1g 28s among days at 15s) no longer becomes the usual price: the days are measured
+  against the middle one of the last five scans; the chart keeps such a day at its edge, grey, "not counted".
+- Your own auctions: every post is kept (also by hand in the Sell window), the mailbox says what sold, on the chart in green and
+  red; the recommended price goes 5% under a price that came back, 5% over one that sold with no other there. Auctions posted
+  before this are not known. A new file: the game is to be started again, a reload is not enough.
+- What you look up at the auction house (also in the game's own window) is kept as today's price of that item, one a day. The
+  vendor, auction, mail and trade pages are a little wider.
+- The cards show "Auction pays", the price vendor or auction is decided by; the auction list shows "Approved <money>" over
+  the price; the chart no longer jumps while the cheapest is looked up.
+- Auction list: equal items (stacks or two of the same sword) are one row and one post. A list row opens "One by one" (no buttons on it).
+- Your own price: the card's icon (or a row, dragged) picks the item up for the game's Sell window; after such a post Bag
+  Buddy asks whether that price is the approval limit.
+- Recommended price: 1 copper under the cheapest auction there is now, when that is not under the average (owner: it took
+  the price down needlessly).
+- One by one: the arrows and "Skip for now" take equal stacks of an item as one, and the order holds for the visit.
+- Auction: the average is a true "Weighted average" with today in it (recent days count more); the price modes of that
+  name list at exactly that number.
+- A recipe you learned keeps its materials "mine" (the vial); the default Crafting list takes your professions' materials.
+Tests: `docs/before-release.md`. Auction posting was tried by the owner and works.
+
 **Clean Up and the bar's bag** (owner, 2026-12-25; on `main`). Clean Up has the two views and two row buttons in Full and
 Light, remembered ticks in Make Room; no Keep button. The bar's bag shows the free slots on its icon (the Free slots setting),
 not in its tooltip. Tests: `docs/before-release.md`.
@@ -203,7 +237,8 @@ category, overridden by filters). Make the filters the single source of truth.
   "Recommended price" can use it. It may be over today's price when there is a reason for it.
 - Known now: a scan keeps one price a day per item (the cheap end) and how many auctions stood near it, **not** how
   many are for sale, nor the cheapest one. 10 000 Medium Leather for sale and it advised over the cheapest thousands.
-- Today's rule (a stopgap): the average, at most 10% over today's.
+- Today's rule (2026-12-27): the cheapest auction is looked up for the item looked at; at the scans' average or over it,
+  1 copper under it; else the scans' estimate, at most 10% over today's.
 
 ## How to keep this board
 

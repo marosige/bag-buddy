@@ -3,6 +3,7 @@ local ADDON, ns = ...
 
 local window, ticker, queue, partner, partnerGUID, actionToken, pendingItem
 local suppressed, generation, added = false, 0, {}
+local hiding = false   -- (our own Hide: not the player closing it)
 local visitName, visitGUID
 local hooked, issuing
 local choice = {}   -- [guid] = false: a stack you left out, for this trade
@@ -278,7 +279,7 @@ end
 
 local function Create(host)
     window = ns.UI.Companion("BagBuddyTrade", "Bag Buddy - Trade", ns.UI.SIDE_W, ns.UI.SIDE_H, host, function(aside)
-        if not aside then suppressed = true end
+        if not aside and not hiding then suppressed = true end
         Stop()
     end)
     window.onRoom = function() ns.RefreshTrade() end
@@ -324,14 +325,6 @@ function ns.RefreshTrade()
         Stop()
     end
     local entries = ns.TradePlan(ns.EvaluateCarried(), name, ns.db.chars)
-    if not window then
-        local ok, err = pcall(Create, TradeFrame)
-        if not ok then
-            window = nil
-            ns.Print("could not build the trade window: " .. tostring(err))
-            return
-        end
-    end
     local low, high, hasAdded, pending, unknown = 0, 0, false, false, false
     for slot, record in pairs(added) do
         local state = Offer(slot, record.snapshot)
@@ -367,6 +360,24 @@ function ns.RefreshTrade()
             item.ticked, item.note = true, "Next trade"
         end
         table.insert(items, item)
+    end
+    -- (owner, 2026-12-26) nothing to hand over: no window, as at the vendor and the mailbox; what is on the trade
+    -- already keeps it up. Hidden by us, it may come back
+    if #items == 0 and not hasAdded and not pending and not ticker and not ns.db.devAlwaysCompanions then
+        if window and window:IsShown() then
+            hiding = true
+            window:Hide()
+            hiding = false
+        end
+        return
+    end
+    if not window then
+        local ok, err = pcall(Create, TradeFrame)
+        if not ok then
+            window = nil
+            ns.Print("could not build the trade window: " .. tostring(err))
+            return
+        end
     end
     window.head:SetText("What " .. name .. " takes. You accept the trade yourself.")
     window.entries, window.batch, window.partner, window.partnerGUID = entries, batch, name, guid

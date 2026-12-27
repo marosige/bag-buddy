@@ -67,7 +67,7 @@ function ns.VendorSettingsPage(parent, width)
         local n = ns.VendorApprovedCount and ns.VendorApprovedCount() or 0
         count:SetText(n .. (n == 1 and " item type approved" or " item types approved") .. " for this character")
     end
-    f:Field("Approved items", "See them and take them back at a vendor: the gear of Bag Buddy's window.")
+    f:Field("Approved items", "See them and take them back at a vendor: Settings in Bag Buddy's window.")
     count:SetPoint("TOPLEFT", PAD, -(f.y - 12))
     f.y = f.y + 20
     f:Done()
@@ -90,7 +90,7 @@ function ns.AuctionSettingsPage(parent, width)
     local mode = Radios(f, width - 2 * PAD - 8, ns.AH_PRICE_MODES,
         function() return ns.db.ahPriceMode end,
         function(key) ns.db.ahPriceMode = key ns.Fire("settings") end)
-    f:Field("List for", "Hover a choice to see how its price is worked out. Never listed under what a vendor pays.", mode)
+    f:Field("List for", "Hover a choice to see what it goes by. Never listed under what a vendor pays.", mode)
 
     local durations = {}
     for i, word in ipairs({ "ONE", "TWO", "THREE" }) do

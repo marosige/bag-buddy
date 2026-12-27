@@ -269,7 +269,7 @@ Render = function(list)
     for _, e in ipairs(list) do
         if selection[e.guid] == nil then e.selected = not blocked[e.itemID] else e.selected = selection[e.guid] end
         local approved = ns.VendorApproved(e.itemID)
-        table.insert(e.quality == 0 and junk or approved and known or new, { key = e.guid, entry = e, link = e.link, itemID = e.itemID, icon = e.icon,
+        table.insert(approved and known or e.quality == 0 and junk or new, { key = e.guid, entry = e, link = e.link, itemID = e.itemID, icon = e.icon,
             quality = e.quality, count = e.count, name = e.name, value = ns.Money(e.value), ticked = e.selected and true or false,
             skipped = not e.selected, note = e.quality ~= 0 and ns.VendorWhy(e.reason) or "" })   -- (under "Junk" the heading says it)
         if e.selected then selected, worth = selected + 1, worth + e.value end
@@ -291,7 +291,11 @@ Render = function(list)
         made.auto:SetShown(viewing)
         made.words:SetShown(viewing)
     end
-    window.head:SetText(viewing and "Approved items: " .. approved or "")
+    local parts = {}
+    for _, p in ipairs({ { #new, "to review" }, { #junk, "junk" }, { #known, "approved before" } }) do
+        if p[1] > 0 then table.insert(parts, p[1] .. " " .. p[2]) end
+    end
+    window.head:SetText(viewing and "Approved items: " .. approved or table.concat(parts, ", "))
     window.tool:SetShown(not viewing)   -- (on that page "Back" leads out, under the list)
     window:SetList({ { title = "To review", items = new }, { title = "Junk (grey items)", items = junk },
         { title = "Approved before", items = known } }, "Nothing to sell.")
@@ -312,7 +316,7 @@ end
 -- what the card says of a stack
 local function View(item)
     local e = item.entry
-    return { sub = not e.selected and "Skipped for now" or e.quality == 0 and "Junk: a grey item" or ns.VendorApproved(e.itemID) and "You approved this kind before"
+    return { sub = not e.selected and "Skipped for now" or ns.VendorApproved(e.itemID) and "You approved this kind before" or e.quality == 0 and "Junk: a grey item"
             or "To review: selling it approves this kind",
         rows = ns.UI.WorthRows(e.itemID, e.count, math.floor(e.value / math.max(e.count, 1))), notes = { ns.VendorWhy(e.reason, true) } }
 end
@@ -353,7 +357,7 @@ local function Create()
     end)
     window = f
     ns.UI.SidePage(f, {
-        views = "vendor",
+        views = "vendor", line2 = true,
         tool = { text = "Settings", width = 80, click = function()
             viewing = not viewing
             Render(shown)
@@ -401,7 +405,7 @@ end
 local function Show(list, expected)
     host = _G.MerchantFrame
     if not (host and host:IsShown()) then return end
-    if #list == 0 then
+    if #list == 0 and not ns.db.devAlwaysCompanions then
         Hide()
         return false
     end
@@ -535,8 +539,8 @@ ns.On("itemsChanged", function()
     if not ns.Full() then Hide() return end
     local list = ToSell()
     if window:IsShown() then
-        if #list == 0 then Hide() else Render(list) end
-    elseif #list > 0 and not dismissed and visitOpen then
+        if #list == 0 and not ns.db.devAlwaysCompanions then Hide() else Render(list) end
+    elseif (#list > 0 or ns.db.devAlwaysCompanions) and not dismissed and visitOpen then
         Show(list)
     end
 end)

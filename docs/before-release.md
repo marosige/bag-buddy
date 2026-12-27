@@ -190,7 +190,7 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
 
 ## 3. Bank Buddy and the widget
 - At different UI scales and small screen sizes, inspect both live and saved banks, including their
-  side tabs and Filters. The whole interface should fit, including with a full bank. Open and close
+  side tabs. The whole interface should fit, including with a full bank. Open and close
   the bank rapidly, then reopen it; the bags must not remain hidden and the game's bank width,
   search, tabs, portrait, sort control and scale must be restored on close. Check the separate bank
   icon with the widget on and off: it stays on Bag Buddy's bag bar and its active outline is visible
@@ -236,20 +236,11 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   slot. Compare the raw numbers to the game's item tooltips, including both ring or trinket slots;
   equip another item and hover again to verify the comparison updates. The view must not claim
   character-effective changes or compare an alt's items to your current equipment.
-- In the saved bank, assign two roles to a gear item via right-click. Select multiple class,
-  armor and role filters; matches stay bright,
-  unknown and nonmatching items dim. Class filters only match classes explicitly listed on the
-  item, and role tags must be isolated per character. Clear the filters and check all slots return
-  to normal. Start a dungeon gear list from an item and check it belongs to the selected character,
-  contains that item and lights only Dungeons & Raids; change its loadout icons and confirm they work.
-  Leave a character menu or dungeon review open during an unrelated redraw: it must remain usable.
-  Changing the displayed contents, character, page or filters must invalidate the old review.
-- Filter a saved-bank page, choose “Review highlighted gear on this page” and inspect the item types
-  and character name. Untick one, add the rest to a new or existing Carry list, and verify only those
-  types were added and Dungeons & Raids is lit. Change the selection after opening the list picker:
-  the old picker must not apply it. At a bank, choose Dungeons & Raids and preview Pack Bags: the
-  listed banked gear should be marked to move; do not press Pack Bags during the preview-only test.
-- Select an alt and choose multiple roles under Filters. With an otherwise sale-eligible item tagged
+- In the saved bank, assign two roles to a gear item via right-click: role tags must be isolated per character.
+  Start a dungeon gear list from an item and check it belongs to the selected character, contains that item and
+  lights only Dungeons & Raids; change its loadout icons and confirm they work. Leave a character menu open during
+  an unrelated redraw: it must remain usable. There is no Filters button in either bank view.
+- On a Send list click whom it goes to, open "Your characters' roles" and choose two roles for an alt. With an otherwise sale-eligible item tagged
   for one role, confirm only equipment listing that alt's class and within their remembered level is
   suggested for them; equipment awaiting your review must not be sent automatically.
   Remove one role: its matches must stop without removing the other role or changing another character.
@@ -262,11 +253,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   roles. Editing and forgetting the alt's profile must not alter yours. Start entering the alt's level,
   switch lists or remove that recipient, then accept the old dialog: neither profile should change.
   The alt's recipient picker should offer your active character, but not the alt itself.
-- Open a highlighted-gear review, then change character, page or filters, close and reopen the saved
-  bank, or approach a banker. The review must close, and an earlier Carry-list picker or new-list
-  name dialog must not add anything. No filter claims that an item is wearable.
 - Inspect same-ID equipment variants with different links, stats or requirements. Their tooltips,
-  class filters and item stats must reflect each variant, including after its data loads;
+  class restrictions must reflect each variant, including after its data loads;
   item-type lists and role tags explicitly cover all variants. Check light armor, unusual stats and
   equipment ten or more item levels below your worn item: none should be marked for sale or proposed
   for deletion for those reasons. A grey item used by an active quest must remain protected.
@@ -290,14 +278,12 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   stop the run, which cannot guarantee a full swap. A new loot window must not continue an old run,
   even for identical loot; moved or unreadable stacks must not count as deleted. Check bags and loot
   before retrying.
+- The bank's part is narrower than the game's (saved and at a banker). At a banker check the left edge, shadows, the bag
+  slots row under it, a bank page not yet bought (its prompt), and that closing and reopening leaves the game's layout right.
 - At a bank, check that the icon opens the live Bank Buddy rather than the saved view, and that
   leaving or closing the bank closes the live view. Check the icon does not cover the game's bag
   slots with the widget on or off, including at a small screen size.
-- In the live bank, check the character header's class icon, colour, level and arrow. Apply the same
-  gear filters used in the saved view: matching bank-page items should glow without blocking native
-  item clicks or changing search results. Review the highlighted gear and add selected types to a
-  Carry list for Dungeons & Raids. Change page, bank type or filter, or close the bank with a picker
-  open: the review must close and the old picker must not edit a list.
+- In the live bank, check the character header's class icon, colour, level and arrow.
 - Choose an alt from the live header. The live bank must close before their saved view opens, with
   no live Pack Bags button or movable bank slots. Check their list edits stay on that alt; return to
   the banker to open the live bank again.
@@ -421,8 +407,8 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   above the name and under the button the same, and no dark band or shadow behind the name or the
   buttons. Try a larger UI scale too. Hover the button: the tooltip says what it does.
 - Bank Buddy away from the bank (0.1.370): the bank icon beside the backpack opens your bank as you
-  last saw it in the same window as at the bank: the bank's part left with "View only: visit a
-  banker to move items" and a lock at its top, your bags in the middle (use an item, drag one, swap
+  last saw it in the same window as at the bank: the bank's part left, a padlock and "Your bank as
+  you last saw it" left of the search (the search in the middle), your bags in the middle (use an item, drag one, swap
   a bag), the lists right with their tabs on the edge and the bank's pages under them, the loadouts
   and "Sort Bags" under the lists (Selling and Sending grey, their tooltip says why). An open bag
   window disappears while it shows and comes back when it closes; the Bag Buddy button is unlit
@@ -600,15 +586,17 @@ main button at the bottom right.
   under the mouse "To list..." and "Keep" / "Delete" in the price's place, not over the item's name.
 - Vendor, auction, mail and trade lists (2026-12-25): under the mouse "To list..." and "Skip" (or "Sell" / "Post" /
   "Send" / "Trade") where the price was, the price and the grey note hidden meanwhile; approved items: "Forget".
-- Auction "List for" (2026-12-25, not verified in game): hover "Recommended price" and "Average price": the tooltip says what
+- Auction "List for" (2026-12-25, not verified in game): hover "Recommended price" and "Weighted average": the tooltip says what
   the price of the item shown came from. "Just under the cheapest": "Looking up...", then 1 copper under the cheapest
   auction (the same when it is yours), for a gear item and a stacking one; Post works only after it; never under vendor.
 - Mailbox (2026-12-25): no "Ask for items" and no "Requests" button; filling a letter works as before. The older
   request checks in this file do not apply (switched off, not MVP).
 - Shift-click (2026-12-25): on the item's icon in a companion's card, and on a row of its list, with the cursor in the
   auction house's search (or the chat line): the item goes there, as from your bags; a plain click as before.
-- "Recommended price" (2026-12-25): the average, at most 10% over the card's "Today" price (unless a vendor pays more);
-  no "more / fewer auctions than usual" line.
+- "Recommended price" (2026-12-27): "Looking up...", then 1 copper under the cheapest auction when that is at your scans'
+  average or over it (the same when it is yours); under the average, or over double of it, the price from the scans stands and
+  the card says so. A stacking item and a gear one. Posting click after click still goes at a good pace, the list does not
+  jump around, and browsing in the game's window beside it still works. No "more / fewer auctions than usual" line.
 - Free slots (2026-12-25): "Blizzard: (27)" is as large as "Bag Buddy: 27"; the bank's icon on the bar has its count too
   (white away from the bank too, none before the bank was seen; follows a deposit at the bank); "Not shown" hides both.
 - To-do list (2026-12-25): no setting for it; in Light and Full it is always beside the backpack, in Make Room never.
@@ -617,8 +605,80 @@ main button at the bottom right.
 - Vendor (2026-12-25): the main button says "Sell & approve N items" while something not approved yet is ticked.
 - Views (2026-12-25): "List" and "One by one" are tabs on top of the list in the vendor, auction, mail and trade
   windows; check they do not cover the portrait, the head text or the scan box, and that the picked one is lit.
-- Auction window's head (2026-12-25): "Price scan", then "Your settings" (two lines and the Settings button), then the
+- Auction window's head (2026-12-25): "Price scan", then "Your settings" (three lines and the Settings button), then the
   tabs and the list; nothing cramped or cut beside the button; fits your screen in both views.
+- Default "Crafting" list (2026-12-25): a new character or Settings > Reset lists has a slot "Vials, dyes and other
+  materials: my professions" in it; a click on it offers "All of them" and "not my professions".
+- Bank page, "Also banked by" (2026-12-25): nothing there changes anything (no fold, no loadout switch, no menu, no
+  drag, no drop, no jump).
+- The light under the mouse (2026-12-26; the two eyes are gone): a pack option lights what it has you carry (gold;
+  never throw-aways or what goes to the bank). While
+  anything is lit, no slot keeps its quest or quality frame; they are back as soon as the mouse lights
+  nothing, on every page.
+  On a list page: the banner under the title lights all of that kind, anywhere on a list's card (buttons too) that
+  list, a slot that item or category. Settings > Your items > "Highlight on hover" (default on) turns all of it off
+  and the frames come back; a kind's line on the home page or the head of an open kind lights what its lists took; a list's card or
+  title all of that list; a group its own; a slot only what that slot took, not what another list took first. In your
+  bags, the live bank and the saved one; gone when the mouse leaves.
+- "Vials, dyes and other materials: my professions" (2026-12-25): Leaded Vial counts as yours when you know a recipe
+  that takes it, grey or not (First Aid).
+- Companion windows' look (2026-12-27): the bank's stone behind the head, a warm band behind each section's name, the tabs on their
+  own line; auction: List for, Listed for and Auction in three lines beside "Settings"; vendor: how many to review, junk and approved
+  before, beside "Settings" (auto-sell, approved items). A short list gives a low window that does not shrink while you sell. A
+  row's "Skip" / "To list..." come at its top right and leave the price and note in sight.
+- Auto-sell (2026-12-27): Settings > Vendor turns it on and off away from a vendor; the tick in the vendor window follows it. Full only.
+- Auction window > Settings: the price scan on top, the settings right under it, no "Your settings" part; Back brings it back.
+- Price chart (auction, One by one): a dot per day scanned, older left, a line for "Listed for", one for the weighted average only when it is 5% or more away;
+  a dot's tooltip says price and day. The window fits your screen.
+- Auction approvals (2026-12-27): "Post & approve" an item; the next stack of it stands under "Approved, at your price or
+  more", button "Post", also one by one's card says the price. When its price falls under that, it asks again. Settings: the price
+  under each approved item, "Edit" picks another. After the last approved one the button rests about a second. The chart: a green
+  "Approved" line, one line where it is the listed price; the window (718) fits your screen.
+- Your own auctions (2026-12-27; a new file: quit the game and start it again): post with Bag Buddy's button and by hand in the
+  game's Sell window; the chart shows each at once as "listed" (mouse on the dot: when it was posted and up to when). After the
+  auction, open the mailbox (letters stay unread, nothing is taken): the dot turns green (sold, after about how long) or red (not
+  sold); a stack sold in part orange. Collect the letters, open the mailbox again: nothing is counted twice. Check one sale time
+  against the clock, a stack that went to several buyers, a cancelled auction (off the chart). The card: "Your auctions: 5 of 7
+  sold, in about 40 min"; the mouse on the chart: the same by the time of day, for this item and for all.
+- The recommended price after one came back (2026-12-27): with a cheaper one there or none at all it is about 5% lower and the
+  card says "Yours did not sell at ..."; where you are the cheapest anyway it stays 1 copper under the cheapest.
+- "Post" (2026-12-27): an item approved at a lower price says "Post", also while "Looking up...", and stands with the approved ones.
+- A looked-up price is today's price (2026-12-27): look at an item (one by one, or search it in the game's Sell window): the chart's
+  "today" point, "Today" and the tooltip's "Auction:" follow. Looking again adds no second point. The window is a little wider:
+  the coins beside the chart stay inside it.
+- "Auction pays" (2026-12-27): the card of the auction, vendor, mail and trade pages shows it under "A vendor pays", the same
+  number as the tooltip's "Auction:" (after the 5% cut): the one vendor or auction is decided by.
+- Stepping one by one (2026-12-27): the chart stays put: no blue line flashing by before the yellow "Listed for" one.
+- The approved price in the list (2026-12-27): an item you approved shows "Approved <money>" over its price (green; orange when
+  it would go for less now); under the mouse the row's two buttons stand there.
+- "List for" tooltips (2026-12-27): two short sentences or less, no item or price in them; Recommended goes by what is for sale
+  now, Weighted average by the past scans.
+- A row of the auction list (2026-12-27): no buttons under the mouse; a click opens "One by one" at that item (Skip for now and
+  Never sell are there); a right click still offers the lists.
+- Stacks together (2026-12-27): two 20s and a 15 of Heavy Leather are one row, "55"; one Post makes one auction of 55 (check
+  the game really takes it from all three, and the deposit). Skip for now skips all of it.
+- Two of the same sword (2026-12-27): one row with "2"; one Post makes two auctions, each at the shown price (check the price
+  in "Auctions": not doubled). Cancel the game's progress bar half way: what was not posted is in the list again.
+- One odd scan (2026-12-27): Schematic: Spellpower Goggles Xtreme no longer says "Wait about 7 days: back to 1g 21s"; its odd
+  day is a grey dot at the chart's edge ("not counted" at the mouse), the other days can be told apart.
+- One by one (2026-12-27): each click on an arrow shows another item; equal stacks say "2 stacks like this". If one click still
+  does nothing, note the item and the "3 of 10" under the card.
+- Your own price (2026-12-27): at the auction house, click the icon on the card (or drag a row of the list): the stack is on
+  the cursor, a second click puts it back; drop it into the game's Sell tab, set a price and post. Bag Buddy then asks
+  "Approve it at that price or more?" (a stacking item and a gear one, also a price the game asks to confirm); no question for
+  the price already approved, nor after Bag Buddy's own Post. No "action blocked" message anywhere.
+- One search in Bank Buddy (2026-12-27): at the bank one box in the middle over both parts; typing dims what does not match in the
+  bank and in your bags; the band's edges meet the window's, the round icon is not covered; closing the bank and opening it with
+  Bag Buddy off shows the game's box in its own place. Away from the bank the same box finds in the saved bank (name, type,
+  kind) and in your bags. Light: the bank's brush left of it, your bags' right of it.
+- The saved bank (2026-12-27): nothing is faded; the padlock and its words stand left of the search, whole, not over
+  anything, also on a small screen.
+- A list or a slot under the mouse lights all it keeps, the bank reserve too; lists that ask for the same thing
+  (Supplies, Dungeon supplies) each light it.
+- Developer Options > "Always open side windows" (off at first): vendor, mail and trade open also when empty.
+- Mailbox and trade: with nothing to send or hand over no window opens. Mailbox: after the last letter is sent it closes, and comes back when
+  there is something again.
+- Vendor: an approved grey item is under "Approved before" and its card says you approved it.
 - Auction house: with no scan "No prices yet: scan once."; Scan Prices: the seconds, then the percent, then "you can leave" (the tooltip on the
   button has the whole text). What is worth waiting for is under its own name with no tick; tick it and Post works. Post three things in a
   row: each leaves the list, the next is shown, one you skipped stays skipped. Provoke a refusal (too little money for the deposit):

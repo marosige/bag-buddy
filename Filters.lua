@@ -557,7 +557,8 @@ function ns.FitContext(owner)
     end
     return { class = c.class, level = c.level, profs = profs,
         profByName = byName, mode = ns.LoadoutMode(), gearTags = ns.db.gearRoles and ns.db.gearRoles[owner],
-        mats = ns.db.profMats and ns.db.profMats[owner], other = true }
+        mats = ns.db.profMats and ns.db.profMats[owner], learned = ns.db.recipes and ns.db.recipes[owner],
+        other = true }
 end
 
 -- the filters a judged entry can go by, the narrowest first: { key, label, fits, fit = which one it is }

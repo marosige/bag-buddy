@@ -40,6 +40,15 @@ function UI.Divider(parent)
     return t
 end
 
+-- the bank window's own stone, tiled (nil where the client lacks it): the bank and the windows beside the game's are one family
+function UI.Stone(parent, sub)
+    local t = parent:CreateTexture(nil, "BACKGROUND", nil, sub or 0)
+    if not ns.SetAtlas(t, "bank-frame-background") then t:Hide() return nil end
+    t:SetHorizTile(true)
+    t:SetVertTile(true)
+    return t
+end
+
 -- the red panel button of the game
 function UI.Button(parent, text, width, height)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")

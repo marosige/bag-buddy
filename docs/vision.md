@@ -179,7 +179,8 @@ only a list takes it (owner, 2026-12-22): on your bags, a bag slot, another slot
 ground it is let go with "You must be at a bank to move that item." in the game's red line. For your own bank it looks as at the bank (owner, 0.1.370): your bags in
 the middle (usable; the bag window closes while they are here), the lists and the pack options on
 the right (Selling and Sending need the bank; away from it a loadout's click sorts your bags), and
-"View only: visit a banker to move items" with a lock where the bank's search box sits. The pack
+one search in the middle over both. That it is a memory is said left of the search (owner, 2026-12-27): a padlock and
+"Your bank as you last saw it", why in its tooltip; nothing is faded. The pack
 options' box (owner, 0.1.421; it was a name above a row of pictures with a Pack Bags / Sort Bags
 button under it, "an unnecessary double click"): the loadouts (Questing, Dungeons & Raids,
 Crafting) and the runs (Selling, Sending) as five options, each its picture with its name beside it,
@@ -189,8 +190,8 @@ marked one is what your bags were last packed for, whatever moved since: yellow 
 with the number of items out of place. Another character's
 saved view is the bank's part and their lists. The character chooser shows class icon, class-coloured name and level,
 with an arrow only for other characters. Choosing an alt closes the live bank first and opens their
-saved view. Gear filters and dungeon preparation are available in both views; list editing uses the
-selected character.
+saved view. List editing uses the selected character. (The bank's Filters button with its gear highlighting
+and the dungeon gear review are gone: owner, 2026-12-27.)
 
 ## Lists (the playful ruleset)
 On the right of Bank Buddy, a list's **kind** says what happens to its contents. Bookmark tabs

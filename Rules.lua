@@ -18,7 +18,7 @@ ns.PLACE_TEXT = { bags = "Keep in bags", bank = "Keep in bank", sell = "Sell", s
 -- and, for all you have of it, more by a share of your money (your choice, ns.AH_SHARES) but at
 -- least 1 silver (the deposit of an unsold auction is lost)
 local AH_CUT, AH_MARGIN, AH_FLOOR = 0.95, 1.2, 100
-ns.AH_SHARES = { 0.05, 0.1, 0.2, 0.5, 1, 2 }
+ns.AH_SHARES = { 0.025, 0.05, 0.1, 0.2, 0.5, 1, 2 }
 
 -- the least an auction must pay more than a vendor, for your money now
 function ns.AHMinGain(money, share)
@@ -604,6 +604,7 @@ function ns.Context(mode)
         gearTags = ns.db.gearRoles and ns.db.gearRoles[ns.CharKey()],
         gearTagsByChar = ns.db.gearRoles,
         mats = ns.db.profMats[ns.CharKey()],
+        learned = ns.db.recipes and ns.db.recipes[ns.CharKey()],
         reagentBag = C_Container.GetContainerNumSlots((NUM_BAG_SLOTS or 4) + 1) or 0,
         QuestState = function(e) return ns.QuestState and ns.QuestState(e) or nil end,
         IndexQuests = ns.IndexItems,
@@ -686,6 +687,17 @@ function ns.MaterialFit(e, ctx)
         if id and set[e.itemID] then later = name end
     end
     if later then return "mine", "For a " .. later .. " recipe you haven't learned yet." end
+    -- (owner, 2026-12-25: Leaded Vial "not my profession" with two First Aid recipes known that take it, both grey)
+    -- vials, dyes, thread and the like: what a recipe you know takes stays yours, skill points or not
+    if e.base == "mats" then
+        for _, recipe in pairs(ctx.learned or {}) do
+            if ctx.profByName and ctx.profByName[recipe.prof] then
+                for _, reagent in ipairs(recipe.reagents or {}) do
+                    if reagent == e.itemID then return "mine", "A " .. recipe.prof .. " recipe you know takes it." end
+                end
+            end
+        end
+    end
     -- (owner, 2026-12-20: what Forever's recipes use, whoever teaches them: a recipe taught by an item or a drop is not in
     -- your profession window until you learn it) a profession of yours with a recipe that still gives a skill point
     local range, have = ns.MATERIAL_SKILLS and ns.MATERIAL_SKILLS[e.itemID], nil
@@ -1762,9 +1774,16 @@ end
 -- house's 5% cut, when there is an auction price), for the whole stack like the game's line ("x5";
 -- with Shift for one item). Returns { { label, money } }
 local vendorSeen = {}
+
+-- (owner, 2026-12-27: "show the price it decides auction or vendor by") what the auction house pays you for count of an
+-- item, after its cut: the number held against the vendor's (SellTo), and the one the tooltip and the cards show
+function ns.AuctionPays(itemID, count)
+    local unit = ns.AHPrice and ns.AHPrice(itemID)
+    return unit and math.floor(unit * (count or 1) * AH_CUT + 0.5) or nil
+end
+
 function ns.PriceLines(itemID, count)
     if not itemID then return {} end
-    local unit = ns.AHPrice and ns.AHPrice(itemID)
     local n = (count and count > 1) and count or 1
     local suffix = (n > 1 and (" |cff66ccffx" .. n .. "|r") or "") .. ":"
     local lines = {}
@@ -1773,7 +1792,8 @@ function ns.PriceLines(itemID, count)
     -- answer nil for a moment for an item whose price it told before) the last price seen stands in for a missing one
     if vendor then vendorSeen[itemID] = vendor else vendor = vendorSeen[itemID] end
     if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
-    if unit then table.insert(lines, { "Auction" .. suffix, math.floor(unit * n * AH_CUT + 0.5) }) end
+    local auction = ns.AuctionPays(itemID, n)
+    if auction then table.insert(lines, { "Auction" .. suffix, auction }) end
     return lines
 end
 

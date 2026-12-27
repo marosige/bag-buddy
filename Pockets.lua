@@ -226,7 +226,7 @@ local function Apply(e, hit, ctx, names)
         e.listLine = (icon and ("|T" .. icon .. ":16|t ") or "") .. (filter and filter.label or (e.f and e.f.name) or "this item")
 
     end
-    e.yours = true
+    e.yours, e.claim = true, hit
     if p.kind == "carry" and hit.live then
         e.place, e.reason = "bags", on
         -- (the sort: the lit Carry lists in their order, what is on one in its own order; the Other list last)
@@ -293,7 +293,7 @@ end
 function ns.ApplyLists(entries, ctx, names)
     local pools, order, ready = {}, {}, Ready(ctx.pockets, ctx.mode)
     for _, e in ipairs(entries) do
-        e.yours, e.sendTo, e.sendName, e.sendList, e.listRank, e.sellRank = nil, nil, nil, nil, nil, nil
+        e.yours, e.sendTo, e.sendName, e.sendList, e.listRank, e.sellRank, e.claim = nil, nil, nil, nil, nil, nil, nil
         local hits, unsure = ns.PocketHits(ctx.pockets, e, ctx, ready)
         e.hits, e.fillHit, e.listOn, e.listLine = hits, nil, nil, nil
         local top = hits[1]
@@ -351,7 +351,7 @@ function ns.ApplyLists(entries, ctx, names)
                 if other then
                     Apply(e, other, ctx, names)
                 else
-                    e.place, e.yours = "bank", true
+                    e.place, e.yours, e.claim = "bank", true, pool.hit
                     e.reason = "More than your Carry list " .. Quote(pool.hit.p) .. " asks for (" .. word .. ")."
                 end
             end
@@ -594,7 +594,9 @@ ns.DEFAULT_PACKAGES = {
       contents = function() return { "camping" } end },
     { id = "crafting", name = "Crafting", live = { "craft" },
       -- Your crafting tools and the materials your professions use: in the bags for Crafting, else in the bank.
-      contents = function() return { "crafting@mine", "parent:mats@mine" } end },
+      -- (owner, 2026-12-25: vials, dyes, spices and wood have a slot of their own, your professions' at first: a click
+      -- on it offers all of them or the other professions')
+      contents = function() return { "crafting@mine", "parent:mats@mine", "mats@mine" } end },
 }
 
 -- (owner, 2026-12-20: "what is above my level I can collect in the bank, my level is in the bags, the small ones are
@@ -1086,23 +1088,6 @@ function ns.PocketAdd(p, itemID, asGroup)
     Append(p, "i:" .. itemID)
     Changed()
     return "item"
-end
-
-function ns.PocketAddDungeonItems(p, key, items)
-    if not p or p.kind ~= "carry" or type(items) ~= "table" or #items == 0 then return false end
-    local found = false
-    for _, candidate in ipairs(ns.PocketsOf("carry", key)) do
-        if candidate == p then found = true break end
-    end
-    if not found then return false end
-    for _, itemID in ipairs(items) do
-        if type(itemID) ~= "number" or itemID < 1 or itemID ~= math.floor(itemID) then return false end
-    end
-    ns.PocketEntries(p)
-    for _, itemID in ipairs(items) do p.items[itemID] = true Append(p, "i:" .. itemID) end
-    p.live.raid = true
-    Changed()
-    return true
 end
 
 -- (owner, 0.1.303) a row of one list dragged onto another list's drop slot: c = { itemID } or

@@ -81,27 +81,3 @@ function ns.SetGearRoleTag(itemID, role, on, key)
     ns.Fire("gearRolesChanged")
     ns.Fire("rulesChanged")
 end
-
-function ns.GearFiltersActive(filters)
-    return next(filters.classes) ~= nil or next(filters.armor) ~= nil
-        or next(filters.roles) ~= nil
-end
-
-function ns.GearFilterMatches(facts, filters, roles)
-    if not ns.GearFiltersActive(filters) then return true end
-    if not facts or (facts.classID ~= 2 and facts.classID ~= 4) then return false end
-    if next(filters.classes) then
-        local found = false
-        for _, class in ipairs(facts.classes or {}) do
-            if filters.classes[class] then found = true break end
-        end
-        if not found then return false end
-    end
-    if next(filters.armor) and (facts.classID ~= 4 or not filters.armor[facts.subClassID]) then return false end
-    if next(filters.roles) then
-        local found = false
-        for role in pairs(filters.roles) do if roles and roles[role] then found = true break end end
-        if not found then return false end
-    end
-    return true
-end

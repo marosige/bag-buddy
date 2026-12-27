@@ -72,7 +72,7 @@ need in front, carry the best of each supply and no more, bank what you grow int
 | Carry: Dungeon supplies (Dungeons) | Healing 4, mana / rage 4, drink 2, 1 stack of each elixir and of each stone or oil, 2 stacks of each class reagent; "my level" | More of it where you use it up; elixirs are wasted on questing |
 | Carry: Quest items (every loadout) | Active ones | Only what the quests in your log use |
 | Carry: Camping (every loadout) | Campfires and camp things | The fire and what stands around it |
-| Carry: Crafting (Crafting) | Crafting tools and materials of your professions | In the bank while you do not craft |
+| Carry: Crafting (Crafting) | Crafting tools and materials of your professions (vials, dyes and the like have a slot of their own) | In the bank while you do not craft |
 | Bank | Potions, food, bandages, gear above your level; recipes you cannot learn yet; library books; Waylaid Crates to fill | You will use them later |
 | Sell, the first goes furthest back | Junk; quest items whose quest is done; food, potions, bandages below your level; drink (no mana); potions not for you; recipes you know or cannot learn; weapons and armor not for you, other classes' items; bags no bigger than yours; materials of no profession of yours | What used to be hidden rules ("Far below your level") are entries you can take off |
 

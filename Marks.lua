@@ -167,72 +167,46 @@ function ns.ShowMarks(button, e, inBank, carried)
     mark:SetShown(any)
 end
 
+-- (owner, 2026-12-26) while the mouse lights something no item keeps a glow of its own, lit or not: the game's quest
+-- frame and the quality frames (ours on the saved bank's slots) look like the light. With nothing lit they are the game's
+local function Highlighting()
+    return not (ns.db and ns.db.showHighlight == false)
+end
+
+local function OwnGlow(button)
+    local lit = ns.spot ~= nil
+    for _, name in ipairs({ "IconBorder", "IconQuestTexture", "border" }) do
+        local t = button[name]
+        -- (the game's quest frame is a pixel taller than its search shade: a yellow line showed under a greyed slot)
+        local grey = name == "IconQuestTexture" and button.matchesSearch == false
+        if type(t) == "table" then t:SetAlpha((lit or grey) and 0 or 1) end
+    end
+end
+
 -- a slot the search greys out: our marks grey with it (owner)
 local function Dim(button)
     local alpha = button.matchesSearch == false and 0.2 or 1
     if button.bagBuddyMark then button.bagBuddyMark:SetAlpha(alpha) end
-    -- the game's quest border is a pixel taller than its search shade: a yellow line showed under it
-    local border = button.IconQuestTexture
-    if type(border) == "table" then border:SetAlpha(alpha == 1 and 1 or 0) end
+    OwnGlow(button)
 end
 
--- at the bank: a gold glow on what Pack Bags would move (owner, 0.1.250; Bank.lua's preview)
-local function MoveGlow(button, on)
-    local g = button.bagBuddyMove
-    if not g then
-        if not on then return end
-        g = CreateFrame("Frame", nil, button)
-        g:SetAllPoints(button)
-        g:SetFrameLevel(button:GetFrameLevel() + 3)
-        g:EnableMouse(false)
-        local size = tonumber(button:GetWidth()) or 37
-        g.tex = g:CreateTexture(nil, "OVERLAY")
-        g.tex:SetPoint("CENTER")
-        g.tex:SetSize(size * 1.75, size * 1.75)
-        g.tex:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        g.tex:SetBlendMode("ADD")
-        g.tex:SetVertexColor(1, 0.82, 0.2, 0.9)
-        button.bagBuddyMove = g
-    end
-    g:SetShown(on)
-end
+-- The light under the mouse (ns.Spotlight: { match(e, button), color, icon }, nil = none): a ring in its colour around
+-- the items it names, on every slot of ours and the game's that Bag Buddy marks. Each button keeps what it shows.
+local spots = setmetatable({}, { __mode = "k" })   -- [button] = the judged entry in it, or false
 
-function ns.ShowMoveGlow(button, bag, slot)
-    MoveGlow(button, ns.WillMove ~= nil and ns.WillMove(bag, slot))
-end
-
--- Bank Buddy's open pocket kind (owner, 0.1.250: no marks swapped on hover, it flickered): a border
--- in the kind's colour around the items its pockets hold (an item or its category), faint when none
--- of them lives in your loadout. The other marks stay; the gold glow of Pack Bags sits outside it
-function ns.ShowPocketBorder(button, e)
-    local kind = ns.pocketKind
-    local found, live
-    if kind and e and ns.PocketOfKind then
-        found, live = ns.PocketOfKind(e, kind)
-    end
-    local f = button.bagBuddyPocket
+local function Paint(button, e)
+    OwnGlow(button)
+    local spot = ns.spot
+    local found = spot and e and spot.match(e) and true or false
+    local f = rawget(button, "bagBuddyPocket")
     if not f then
         if not found then return end
         f = CreateFrame("Frame", nil, button)
         f:SetAllPoints(button)
         f:SetFrameLevel(button:GetFrameLevel() + 3)
         f:EnableMouse(false)
-        -- (owner, 0.1.256: the frame of 0.1.255 looked like a green / blue quality border) a solid
-        -- ring outside the slot, where no quality border goes, a glow around it, a light wash over the
-        -- icon and the kind's own picture small in the top right corner
-        f.ring = {}
-        local T = 2
-        for i, side in ipairs({
-            { "TOPLEFT", -T, T, "TOPRIGHT", T, 0 },          -- top
-            { "BOTTOMLEFT", -T, 0, "BOTTOMRIGHT", T, -T },   -- bottom
-            { "TOPLEFT", -T, 0, "BOTTOMLEFT", 0, 0 },        -- left
-            { "TOPRIGHT", 0, 0, "BOTTOMRIGHT", T, 0 },       -- right
-        }) do
-            local t = f:CreateTexture(nil, "OVERLAY", nil, 3)
-            t:SetPoint(side[1], button, side[1], side[2], side[3])
-            t:SetPoint(side[4], button, side[4], side[5], side[6])
-            f.ring[i] = t
-        end
+        -- a glow around the slot, a light wash over the icon and the kind's own picture small in the top right corner
+        -- (owner, 2026-12-26: no solid rectangle over the glow)
         f.wash = f:CreateTexture(nil, "OVERLAY", nil, 1)
         f.wash:SetAllPoints()
         f.wash:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
@@ -252,16 +226,33 @@ function ns.ShowPocketBorder(button, e)
         button.bagBuddyPocket = f
     end
     if found then
-        local c = ns.POCKET_KIND[kind].color
-        local a = live and 1 or 0.55
-        for _, t in ipairs(f.ring) do t:SetColorTexture(c[1], c[2], c[3], a) end
-        f.wash:SetVertexColor(c[1], c[2], c[3], live and 0.3 or 0.12)
-        f.glow:SetVertexColor(c[1], c[2], c[3], live and 1 or 0.4)
-        f.back:SetColorTexture(c[1], c[2], c[3], a)
-        f.icon:SetTexture(ns.PocketIcon(kind))
-        f.icon:SetDesaturated(not live)
+        local c = spot.color
+        f.wash:SetVertexColor(c[1], c[2], c[3], 0.3)
+        f.glow:SetVertexColor(c[1], c[2], c[3], 1)
+        f.back:SetShown(spot.icon ~= nil)
+        f.icon:SetShown(spot.icon ~= nil)
+        if spot.icon then
+            f.back:SetColorTexture(c[1], c[2], c[3], 1)
+            f.icon:SetTexture(spot.icon)
+        end
     end
     f:SetShown(found and true or false)
+end
+
+function ns.ShowPocketBorder(button, e)
+    spots[button] = e or false
+    Paint(button, e)
+end
+
+function ns.RepaintLight()
+    for button, e in pairs(spots) do Paint(button, e or nil) end
+end
+
+function ns.Spotlight(spot)
+    if not Highlighting() then spot = nil end
+    if ns.spot == spot then return end
+    ns.spot = spot
+    ns.RepaintLight()
 end
 
 -- The game draws a quest item's big "!" (it begins a quest you are not on) or its border in the update of
@@ -279,7 +270,6 @@ end
 local function RefreshButton(button)
     local bag, slot = BagSlot(button)
     if not bag then return end
-    if ns.Full() then ns.ShowMoveGlow(button, bag, slot) end
     -- (owner, 2026-12-22) the bank's empty slots look like the game's combined bag's: the bag they lie in
     if ns.Full() and button.GetBankTabID and button.Background then
         local empty = not C_Container.GetContainerItemInfo(bag, slot)
@@ -290,7 +280,7 @@ local function RefreshButton(button)
         button.bagBuddyHooked = true
         hooksecurefunc(button, "Refresh", function(self) ns.RefreshOneButton(self) end)
     end
-    local e = ns.Full() and (ns.db.showCoin or ns.pocketKind) and ns.ShownPlace(bag, slot)
+    local e = ns.Full() and ns.ShownPlace(bag, slot)
     ns.ShowMarks(button, ns.db.showCoin and e or nil, button.GetBankTabID ~= nil)
     if ns.Full() then ns.ShowPocketBorder(button, e or nil) end
     -- (owner, 0.1.336) a bag that holds items dropped on an empty slot: Bag Buddy takes it off
@@ -316,7 +306,6 @@ local function RefreshButton(button)
         hooksecurefunc(button, "SetMatchesSearch", Dim)
     end
     Dim(button)
-    if button.GetBankTabID and ns.RefreshBankGearMark then ns.RefreshBankGearMark(button, bag, slot) end
 end
 ns.RefreshOneButton = RefreshButton
 

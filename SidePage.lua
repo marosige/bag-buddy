@@ -4,19 +4,21 @@ Bag Buddy - the page of a companion, the same at every place (vendor, auction ho
   list     what goes from here, in sections; a tick = it goes, a click on a row = look at it
   card     the one you look at: what its tooltip says written out, why it goes, what it brings, and what else to do with it
   footer   what the ticks come to, and beside it the one main button
-The window keeps its height and the card its own, so nothing moves under the mouse. With nothing to list the window is small.
+The window is as tall as its list and never shrinks during a visit, the card keeps its height: nothing moves under the mouse. With
+nothing to list it is small.
 ]]
 
 local ADDON, ns = ...
 local UI = ns.UI
 
-UI.SIDE_W, UI.SIDE_H, UI.SIDE_SMALL = 380, 660, 150
+UI.SIDE_W, UI.SIDE_H, UI.SIDE_SMALL = 404, 660, 150
 UI.SIDE_ONE = 426           -- one by one: a window only as tall as one card needs
 local CARD_H, ROW_H, PAD, FOOT = 270, 40, 10, 40
 local TEXT_X = 70          -- a row's text, right of its tick and icon
 local TOP = 62             -- the body's top, under the head line
 local LINK_H = 26          -- the Wowhead link's line over the footer (a page with two views)
 local SECTION_EXTRA = 56   -- how much lower a page with a section of its own starts its list (opts.section)
+local SUMMARY_H = 68       -- the place's settings in three short lines (opts.summary)
 local LINE_H = 30          -- the views' own line, where the head line has a text of the place (opts.line2)
 -- what a page with two views calls its two ways out; a place overrides them (opts.words)
 local WORDS = {
@@ -69,12 +71,18 @@ function UI.PriceRow(label, each, count)
     return { label, ns.Money(each), count > 1 and ns.Money(each * count) or nil }
 end
 
+-- the auction house beside "A vendor pays": the number vendor or auction is decided by, as on the tooltip
+function UI.AuctionRow(itemID, count)
+    local each = ns.AuctionOn() and ns.AuctionPays(itemID)
+    if not each then return nil end
+    return { "Auction pays", ns.Money(each), count > 1 and ns.Money(ns.AuctionPays(itemID, count)) or nil }
+end
+
 -- what an item is worth: both prices the same way (owner, 2026-12-21: "two values you cannot compare")
 function UI.WorthRows(itemID, count, vendor)
     local rows = {}
     if vendor and vendor > 0 then table.insert(rows, UI.PriceRow("A vendor pays", vendor, count)) end
-    local auction = ns.AuctionOn() and ns.AHPrice(itemID)
-    if auction then table.insert(rows, UI.PriceRow("Auction, usual", auction, count)) end
+    table.insert(rows, UI.AuctionRow(itemID, count))   -- (nil: no price)
     return rows
 end
 
@@ -89,6 +97,173 @@ local function Linked(link)
         and HandleModifiedItemClick(link) and true or false
 end
 
+local CHART_H, CHART_LEFT = 128, 80
+-- what became of an auction of yours: its colour and its word
+local OWN_LOOKS = { sold = { 0.25, 0.9, 0.3, "sold" }, back = { 1, 0.27, 0.2, "not sold" }, part = { 1, 0.6, 0.1, "partly" },
+    out = { 0.55, 0.75, 1, "listed" }, unknown = { 0.6, 0.6, 0.6, "no letter yet" } }
+local OWN_ORDER = { "sold", "part", "back", "out", "unknown" }
+
+-- (owner, 2026-12-26) what each scan saw of an item: a dot per day at its price, older to the left, with level lines
+-- across (the average, what it would be listed for). data = { points = { { age (days), price, odd = far off the rest: kept at
+-- the edge, so the others can be told apart } }, own = your auctions { { age, price, odd, state = a key of OWN_LOOKS, words } },
+-- tip = function(tooltip) for the mouse on the chart, lines =
+-- { { label, price, color } } }
+local function PriceChart(parent, width)
+    local c = CreateFrame("Frame", nil, parent)
+    c:SetSize(width, CHART_H)
+    local back = c:CreateTexture(nil, "BACKGROUND")
+    back:SetPoint("TOPLEFT", CHART_LEFT, -14)
+    back:SetPoint("BOTTOMRIGHT", 0, 12)
+    back:SetColorTexture(0, 0, 0, 0.35)
+    local function Words(point, x, y)
+        local t = UI.Text(c, "GameFontDisableSmall")
+        t:SetPoint(point, c, "TOPLEFT", x, -y)
+        return t
+    end
+    c.high, c.low = Words("TOPRIGHT", CHART_LEFT - 4, 14), Words("BOTTOMRIGHT", CHART_LEFT - 4, CHART_H - 12)
+    c.first, c.last = Words("TOPLEFT", CHART_LEFT, CHART_H - 10), Words("TOPRIGHT", width, CHART_H - 10)
+    c.legend = Words("TOPLEFT", CHART_LEFT, 0)
+    c.dots = UI.Pool(function()
+        local d = CreateFrame("Frame", nil, c)
+        d:SetSize(9, 9)
+        d.tex = d:CreateTexture(nil, "OVERLAY")
+        d.tex:SetPoint("CENTER")
+        d.tex:SetSize(5, 5)
+        d.tex:SetColorTexture(1, 1, 1, 1)
+        d:EnableMouse(true)
+        UI.Tooltip(d, function(tip) tip:SetText(d.words or "", 1, 1, 1) end)
+        return d
+    end)
+    c.own = UI.Pool(function()
+        local d = CreateFrame("Frame", nil, c)
+        d:SetSize(11, 11)
+        if d.SetFrameLevel then d:SetFrameLevel((tonumber((c:GetFrameLevel())) or 1) + 5) end
+        local rim = d:CreateTexture(nil, "ARTWORK")
+        rim:SetPoint("CENTER")
+        rim:SetSize(9, 9)
+        rim:SetColorTexture(0, 0, 0, 1)
+        d.tex = d:CreateTexture(nil, "OVERLAY")
+        d.tex:SetPoint("CENTER")
+        d.tex:SetSize(7, 7)
+        d.tex:SetColorTexture(1, 1, 1, 1)
+        d:EnableMouse(true)
+        UI.Tooltip(d, function(tip) tip:SetText(d.words or "", 1, 1, 1) end)
+        return d
+    end)
+    c.mine = Words("TOP", (CHART_LEFT + width) / 2, CHART_H - 10)
+    c:EnableMouse(true)
+    UI.Tooltip(c, function(tip)
+        if not c.tip then return false end
+        c.tip(tip)
+    end)
+    c.levels, c.joins = {}, {}
+
+    local function Ago(age) return age == 0 and "today" or age == 1 and "yesterday" or (age .. " days ago") end
+
+    function c:Set(data)
+        local points, lines = data.points or {}, data.lines or {}
+        local low, high, oldest, newest = math.huge, 0, 0, math.huge
+        for _, p in ipairs(points) do
+            if not p.odd then low, high = math.min(low, p.price), math.max(high, p.price) end
+            oldest, newest = math.max(oldest, p.age), math.min(newest, p.age)
+        end
+        for _, p in ipairs(data.own or {}) do
+            if not p.odd then low, high = math.min(low, p.price), math.max(high, p.price) end
+            oldest, newest = math.max(oldest, p.age), math.min(newest, p.age)
+        end
+        for _, l in ipairs(lines) do low, high = math.min(low, l.price), math.max(high, l.price) end
+        for _, price in pairs(data.range or {}) do low, high = math.min(low, price), math.max(high, price) end
+        if high <= 0 then self:Hide() return end
+        local pad = math.max((high - low) * 0.12, high * 0.05)
+        low, high = math.max(0, low - pad), high + pad
+        local plotW, plotH = width - CHART_LEFT - 12, CHART_H - 14 - 12 - 8
+        local function X(age) return CHART_LEFT + 6 + (oldest > newest and (oldest - age) / (oldest - newest) or 0.5) * plotW end
+        local function Y(price)
+            return 16 + (1 - math.max(0, math.min(1, (price - low) / (high - low)))) * plotH
+        end
+        self.high:SetText(ns.Money(math.floor(high)))
+        self.low:SetText(ns.Money(math.floor(low)))
+        local all = #points + #(data.own or {})
+        self.first:SetText(all > 1 and Ago(math.floor(oldest)) or "")
+        self.last:SetText(all > 0 and Ago(math.floor(newest)) or "No scans yet")
+        local legend = {}
+        for i, l in ipairs(lines) do
+            local t = self.levels[i] or self:CreateTexture(nil, "ARTWORK")
+            self.levels[i] = t
+            t:ClearAllPoints()
+            t:SetPoint("LEFT", self, "TOPLEFT", CHART_LEFT, -Y(l.price))
+            t:SetSize(width - CHART_LEFT, 1)
+            t:SetColorTexture(l.color[1], l.color[2], l.color[3], 0.9)
+            t:Show()
+            table.insert(legend, string.format("|cff%02x%02x%02x- %s|r", math.floor(l.color[1] * 255), math.floor(l.color[2] * 255),
+                math.floor(l.color[3] * 255), l.label))
+        end
+        for i = #lines + 1, #self.levels do self.levels[i]:Hide() end
+        self.legend:SetText(table.concat(legend, "   "))
+        for i, p in ipairs(points) do
+            local d = self.dots:Get(i)
+            d.words = ns.Money(p.price) .. ", " .. Ago(p.age) .. (p.odd and " (far off the other days: not counted)" or "")
+            d.tex:SetVertexColor(p.odd and 0.5 or 1, p.odd and 0.5 or 1, p.odd and 0.5 or 1)
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", self, "TOPLEFT", X(p.age), -Y(p.price))
+            d:Show()
+        end
+        self.dots:HideFrom(#points + 1)
+        -- your own auctions over them, larger, in the colour of what became of them
+        local placed, shown = {}, {}
+        for i, p in ipairs(data.own or {}) do
+            local d, look = self.own:Get(i), OWN_LOOKS[p.state] or OWN_LOOKS.unknown
+            local x, y = X(p.age), Y(p.price)
+            local function Taken()
+                for _, q in ipairs(placed) do if math.abs(q[1] - x) < 8 and math.abs(q[2] - y) < 8 then return true end end
+            end
+            local step = 0
+            while Taken() and step < 12 do
+                step = step + 1
+                x = x - 8
+                if x < CHART_LEFT + 4 then x = CHART_LEFT + 6 + plotW break end
+            end
+            table.insert(placed, { x, y })
+            shown[p.state] = true
+            d.words = p.words
+            d.tex:SetVertexColor(look[1], look[2], look[3])
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", self, "TOPLEFT", x, -y)
+            d:Show()
+        end
+        self.own:HideFrom(#(data.own or {}) + 1)
+        local names = {}
+        for _, state in ipairs(OWN_ORDER) do
+            local look = OWN_LOOKS[state]
+            if shown[state] then
+                table.insert(names, string.format("|cff%02x%02x%02x%s|r", math.floor(look[1] * 255), math.floor(look[2] * 255),
+                    math.floor(look[3] * 255), look[4]))
+            end
+        end
+        self.mine:SetText(#names > 0 and "Yours: " .. table.concat(names, ", ") or "")
+        self.tip = data.tip
+        -- (the dots joined, where the client draws lines)
+        for i = 1, math.max(#points - 1, #self.joins) do
+            pcall(function()
+                local a, b = points[i], points[i + 1]
+                local line = self.joins[i]
+                if not b then if line then line:Hide() end return end
+                if not line then
+                    line = self:CreateLine(nil, "ARTWORK")
+                    self.joins[i] = line
+                    line:SetThickness(1)
+                    line:SetColorTexture(1, 1, 1, 0.45)
+                end
+                line:SetStartPoint("TOPLEFT", self, X(a.age), -Y(a.price))
+                line:SetEndPoint("TOPLEFT", self, X(b.age), -Y(b.price))
+                line:Show()
+            end)
+        end
+        self:Show()
+    end
+    return c
+end
+
 local function Card(parent, width, height)
     local card = Inset(parent)
     card:SetSize(width, height)
@@ -99,7 +274,11 @@ local function Card(parent, width, height)
         if not card.link then return false end
         tip:SetHyperlink(card.link)
     end)
-    card.item:SetScript("OnClick", function() Linked(card.link) end)
+    card.charted, card.chart = false, false
+    local function Pick() if card.pick and card.shows then card.pick(card.shows) end end
+    card.item:SetScript("OnClick", function() if not Linked(card.link) then Pick() end end)
+    if card.item.RegisterForDrag then card.item:RegisterForDrag("LeftButton") end
+    card.item:SetScript("OnDragStart", Pick)
     card.name = UI.Text(card, "GameFontNormalLarge")
     card.name:SetPoint("TOPLEFT", card.item, "TOPRIGHT", 8, -1)
     card.name:SetWidth(textW - 44)
@@ -132,12 +311,21 @@ local function Card(parent, width, height)
         for _, fs in ipairs(self.lines) do fs:Hide() end
         for _, r in ipairs(self.rows) do r.label:Hide() r.each:Hide() r.all:Hide() end
         for _, fs in ipairs(self.notes) do fs:Hide() end
-        self.link = item.link
+        self.link, self.shows = item.link, item
         UI.SetItem(self.item, item.icon, item.quality, item.count)
         self.name:SetText(UI.NameOf(item))
         self.sub:SetText(view.sub or "")
         -- from the foot up: the buttons, the notes, the prices
         local y = height - 8 - 22 - 8
+        if self.chart then self.chart:Hide() end
+        if view.chart and self.charted then
+            self.chart = self.chart or PriceChart(self, textW)
+            self.chart:Set(view.chart)
+            y = y - CHART_H
+            self.chart:ClearAllPoints()
+            self.chart:SetPoint("TOPLEFT", self, "TOPLEFT", PAD, -y)
+            y = y - 6
+        end
         local notes, noteH = view.notes or {}, {}
         for i, text in ipairs(notes) do
             local fs = self.notes[i] or UI.Text(self, "GameFontDisableSmall")
@@ -257,7 +445,8 @@ function UI.Gear(parent, name)
 end
 
 -- the kinds you approved, listed inside a companion's body, each with its own way back. opts: get() -> { [itemID] = true },
--- forget(itemID), top = room left above the list. v:Fill() -> how many
+-- forget(itemID), top = room left above the list; note(value) = a grey line under the name, edit(button, itemID) = an Edit button.
+-- v:Fill() -> how many
 function UI.ApprovedList(window, opts)
     local v = CreateFrame("Frame", nil, window.body)
     v:SetAllPoints()
@@ -275,11 +464,25 @@ function UI.ApprovedList(window, opts)
         row.item:EnableMouse(false)
         row.name = UI.Text(row, "GameFontHighlight")
         row.name:SetPoint("LEFT", 40, 0)
-        row.name:SetWidth(UI.SIDE_W - 46 - 70)
+        row.name:SetWidth(UI.SIDE_W - 46 - 70 - 44 - (opts.edit and 54 or 0))
+        row.name:SetWordWrap(false)
+        if opts.note then
+            row.name:ClearAllPoints()
+            row.name:SetPoint("TOPLEFT", 40, -5)
+            row.note = UI.Text(row, "GameFontDisableSmall")
+            row.note:SetPoint("BOTTOMLEFT", 40, 5)
+        end
         row.drop = UI.Button(row, "Forget", 60, 18)
         row.drop:SetPoint("RIGHT", -6, 0)
         row.drop:SetScript("OnClick", function() if row.itemID then opts.forget(row.itemID) end end)
         row:Track(row.drop)
+        if opts.edit then
+            row.edit = UI.Button(row, "Edit", 50, 18)
+            row.edit:SetPoint("RIGHT", row.drop, "LEFT", -4, 0)
+            row.edit:SetScript("OnClick", function(self) if row.itemID then opts.edit(self, row.itemID) end end)
+            row:Track(row.edit)
+            UI.Tooltip(row.edit, { "Change the price", "The least it may go for without a review: a price of your scans or their average." })
+        end
         UI.Tooltip(row.drop, { "Take the approval back", "It is to be reviewed again." })
         UI.Tooltip(row, function(tip, self)
             if not self.link then return false end
@@ -290,14 +493,14 @@ function UI.ApprovedList(window, opts)
 
     function v:Fill()
         local list = {}
-        for itemID in pairs(opts.get() or {}) do
+        for itemID, value in pairs(opts.get() or {}) do
             local name, link, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
             -- (an item not in your bags may not be loaded yet: its icon is known at once, the rest is asked for)
             if not name then
                 ns.AwaitItem(itemID)
                 if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
             end
-            table.insert(list, { itemID = itemID, name = name, link = link or "item:" .. itemID, quality = quality,
+            table.insert(list, { itemID = itemID, value = value, name = name, link = link or "item:" .. itemID, quality = quality,
                 icon = icon or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)) })
         end
         table.sort(list, function(a, b) return (a.name or tostring(a.itemID)) < (b.name or tostring(b.itemID)) end)
@@ -307,6 +510,7 @@ function UI.ApprovedList(window, opts)
             row.itemID, row.link = item.itemID, item.link
             UI.SetItem(row.item, item.icon, item.quality, 1)
             row.name:SetText(item.name and UI.NameOf(item) or "Loading...")
+            if opts.note then row.note:SetText(opts.note(item.value)) end
             table.insert(frames, row)
         end
         self.rows:HideFrom(#list + 1)
@@ -323,15 +527,18 @@ end
 --   tick     function(item, on): remembers a tick; refresh() = read everything again
 --   view     function(item): what the card says of it (Card's view)
 --   main     function(): the main button's click
+--   pick     function(item): puts it on the cursor (the card's icon: a click or a drag; a row: a drag)
 --   one      { text, click(item) }: a button in the card for this item alone
 --   foot     room under the list for the place's own controls (f.foot)
 --   views    a key: the page has two views, picked on the head line (kept in db.pageView[key]): "all" (after "Review:", the choice "List") = the list alone, the ticks and the
 --            main button; "one" = one item in a card with its own buttons, in a lower window (UI.SIDE_ONE), no list, no ticks. f:View(), f:SetView(view),
 --            f:Position() = the place of the one looked at, and how many there are. Such a page has no ticks and no gear; an item
 --            with skipped = true stands under "Skipped for now" at the foot of the list
+--   rowOpens with views: the list's rows have no buttons of their own, a click shows that item one by one
 --   line2    the views on a line of their own under the head; button { text, click(button) } at its right end
 --   section  a title: the head text and the tool stand in a framed part of their own at the top, the list under it
---   summary  with a section: function() -> the place's settings in two short lines, beside the button that changes them
+--   summary  with a section: function() -> the place's settings in short lines (three at most), beside the button that changes them
+--   height   the window's height, where UI.SIDE_H is not enough
 --   words    WORDS above; showCurrent: the list view lights the row the main button acts on
 -- f:SetList(sections, empty): sections = { { title, items } }, an item = { key, link, itemID, icon, quality, count, name,
 -- note (grey, under the name), value (at the right), ticked (nil: cannot go) }; f:Current(), f:Look(key), f:SetMain(text, on),
@@ -352,14 +559,24 @@ function UI.SidePage(f, opts)
     UI.Page(f)
     local at, key, items, cover = 1, nil, {}, nil   -- (the row looked at: its place in the list, whose it is)
     local seen   -- (the one last scrolled to)
+    local listH = 0
+    local order, orders = {}, 0   -- (one by one: each key's place, given when it is first seen)
     local cardW = UI.SIDE_W - 14
     local sectionH = opts.section and SECTION_EXTRA or 0
-    local summaryH = opts.summary and SECTION_EXTRA + 4 or 0
+    local summaryH = opts.summary and SUMMARY_H + 4 or 0
+    local tall = opts.height or UI.SIDE_H
     local reviewH = opts.section and opts.views and 20 or 0   -- (the title over the tabs)
     local reviewTitle
     local extraH = (opts.line2 and LINE_H or 0) + sectionH + summaryH + reviewH
-    local TOP, ONE = TOP + extraH, UI.SIDE_ONE + extraH
+    -- (a view over the page starts under the live part: the tabs and the summary are not for it)
+    local coverTop = TOP + sectionH
+    local TOP, ONE = TOP + extraH, math.min(UI.SIDE_ONE + extraH, tall)
+    if opts.height then ONE = tall end   -- (the chart needs the room)
+    if opts.height and f.SetClampedToScreen then f:SetClampedToScreen(true) end
     local words = setmetatable(opts.words or {}, { __index = WORDS })
+
+    -- (owner, 2026-12-27: "quite good, but not the real thing yet") the bank's stone under the head, as in Bank Buddy
+    local stone = UI.Stone(f)
 
     -- the head
     -- the gear sits in the title bar, left of the close button, as on the bag window
@@ -419,7 +636,7 @@ function UI.SidePage(f, opts)
     f.card:SetPoint("BOTTOMLEFT", 8, FOOT)
     local function Lay(bottom, card)
         f.body:ClearAllPoints()
-        f.body:SetPoint("TOPLEFT", 8, -TOP)
+        f.body:SetPoint("TOPLEFT", 8, -(cover and coverTop or TOP))
         f.body:SetPoint("BOTTOMRIGHT", -6, bottom)
         f.card:SetShown(card)
     end
@@ -498,10 +715,35 @@ function UI.SidePage(f, opts)
         opts.refresh()
     end
 
-    function f:Position() return at, #items end
+    -- (owner, 2026-12-27: "sometimes the arrow takes two clicks") two equal stacks of an item have the same card, so stepping
+    -- from one to the other looked like nothing happened: one by one they are one place
+    local function Same(a, b)
+        return a == b or a.itemID ~= nil and a.itemID == b.itemID and a.link == b.link and (a.count or 1) == (b.count or 1)
+    end
+    -- the next one with another card, by = 1 or -1 (itself when there is none)
+    local function Other(by)
+        for step = 1, #items - 1 do
+            local item = items[(at - 1 + by * step) % #items + 1]
+            if not Same(item, items[at]) then return item end
+        end
+        return items[at]
+    end
+    -- the place of the one looked at, how many places there are, and how many stacks stand at this one
+    function f:Position()
+        local firsts, place, twins = {}, 1, 0
+        for _, item in ipairs(items) do
+            local found
+            for i, first in ipairs(firsts) do if Same(first, item) then found = i break end end
+            if not found then table.insert(firsts, item) found = #firsts end
+            if items[at] and Same(item, items[at]) then place, twins = found, twins + 1 end
+        end
+        return place, #firsts, twins
+    end
 
     if opts.views then
         f.single = Card(f, cardW, ONE - TOP - FOOT - LINK_H)
+        f.single.pick = opts.pick
+        f.single.charted = true
         f.single:SetPoint("BOTTOMLEFT", 8, FOOT + LINK_H)
         -- the item's Wowhead page, to copy: the row under the mouse, or the one in the card
         local copy = IsMacClient and IsMacClient() and "Cmd+C" or "Ctrl+C"
@@ -511,8 +753,8 @@ function UI.SidePage(f, opts)
         local line = f.toolbar
         if opts.line2 then
             line = CreateFrame("Frame", nil, f)
-            line:SetPoint("TOPLEFT", opts.section and 14 or 64, opts.section and -117 - summaryH or -56)
-            line:SetPoint("TOPRIGHT", -14, opts.section and -117 - summaryH or -56)
+            line:SetPoint("TOPLEFT", opts.section and 14 or 64, opts.section and -117 - summaryH or -56 - summaryH)
+            line:SetPoint("TOPRIGHT", -14, opts.section and -117 - summaryH or -56 - summaryH)
             line:SetHeight(LINE_H)
         end
         if opts.button then
@@ -521,6 +763,7 @@ function UI.SidePage(f, opts)
                 -- (owner, 2026-12-25: beside the portrait it was crammed and small: a part of its own, like the scan's,
                 -- with what the place does by your settings and the button that changes them)
                 local box = Box(f, -60 - (opts.section and SECTION_EXTRA + 4 or 0))
+                box:SetHeight(SUMMARY_H)
                 f.settingsBox = box
                 local title = UI.Text(box, "GameFontNormal")
                 title:SetPoint("TOPLEFT", 10, -8)
@@ -532,7 +775,7 @@ function UI.SidePage(f, opts)
                 f.summary:SetPoint("RIGHT", f.extra, "LEFT", -6, 0)
                 f.summary:SetJustifyH("LEFT")
                 f.summary:SetWordWrap(true)
-                if f.summary.SetMaxLines then f.summary:SetMaxLines(2) end
+                if f.summary.SetMaxLines then f.summary:SetMaxLines(3) end
             else
                 f.extra:SetPoint("RIGHT", 0, 0)
             end
@@ -541,7 +784,7 @@ function UI.SidePage(f, opts)
         if reviewH > 0 then
             -- (owner, 2026-12-25: the third part of the head has its name too)
             reviewTitle = UI.Text(f, "GameFontNormal")
-            reviewTitle:SetPoint("TOPLEFT", 18, -60 - sectionH - 4 - summaryH - 2)
+            reviewTitle:SetPoint("TOPLEFT", 18, -60 - (opts.section and sectionH + 4 or 0) - summaryH - 2)
             reviewTitle:SetText("Review")
         end
         f.tabs = {
@@ -583,17 +826,21 @@ function UI.SidePage(f, opts)
         local item = f:Current()
         if not item then return end
         -- (one by one: always to the next, also when nothing is ticked any more)
-        local after = f:View() == "one" and items[at % #items + 1]
+        local after = f:View() == "one" and Other(1)
         opts.tick(item, false)
+        -- (one by one its equal stacks go with it: the same card again would look like a skip that did not work)
+        if after then
+            for _, twin in ipairs(items) do if twin.ticked and Same(twin, item) then opts.tick(twin, false) end end
+        end
         key = after and after.key or nil
         opts.refresh()
     end)
 
     -- a small button of a row, shown only under the mouse: thirty of them at once would be noise
-    -- (owner, 2026-12-25: words, not small icons; they stand in the price's place, and what is under them is hidden)
+    -- (owner, 2026-12-26: words, at the row's top right, where nothing else stands: the price and the note stay)
     local function RowButton(row, text, width, x, click)
         local b = UI.Button(row, text, width, 18)
-        b:SetPoint("BOTTOMRIGHT", x, 3)
+        b:SetPoint("TOPRIGHT", x, -3)
         b:SetScript("OnClick", click)
         b:Hide()
         row:Track(b)
@@ -607,6 +854,24 @@ function UI.SidePage(f, opts)
         row.name:SetPoint("TOPLEFT", TEXT_X - 24, -6)
         row.name:SetWidth(f.listWidth - TEXT_X + 24 - 6)
         row.note:SetPoint("BOTTOMLEFT", TEXT_X - 24, 6)
+        -- (owner, 2026-12-27) over the price, what you once approved it for; the buttons take its place under the mouse
+        row.over = UI.Text(row, "GameFontDisableSmall")
+        row.over:SetJustifyH("RIGHT")
+        row.over:SetPoint("TOPRIGHT", -6, -6)
+        if opts.rowOpens then
+            -- (owner, 2026-12-27: no buttons on a row here: a click goes to the item's own page)
+            row.showButtons = function()
+                local over = row.overText and (tonumber((row.over:GetStringWidth())) or 90) + 8 or 0
+                row.name:SetWidth(f.listWidth - TEXT_X + 24 - 6 - over)
+                row.name:SetWordWrap(false)
+            end
+            if f.link.rows then
+                table.insert(f.link.rows, row)
+                row:HookScript("OnEnter", function() if row.entry then f.link:Fill(Page(row.entry)) end end)
+                row:HookScript("OnLeave", function() f.link:Release() end)
+            end
+            return
+        end
         row.drop = RowButton(row, "Skip", 52, -4, function()
             if not row.entry then return end
             opts.tick(row.entry, not row.entry.ticked)
@@ -623,8 +888,11 @@ function UI.SidePage(f, opts)
         local function Show(on)
             row.drop:SetShown(on and row.entry ~= nil and row.entry.ticked ~= nil)
             row.list:SetShown(on)
-            row.value:SetAlpha(on and 0 or (row.entry and row.entry.ticked) and 1 or 0.5)
-            row.note:SetAlpha(on and 0 or 1)
+            row.over:SetShown(not on)
+            -- (the name gives way to them, nothing else)
+            local over = row.overText and (tonumber((row.over:GetStringWidth())) or 90) + 8 or 0
+            row.name:SetWidth(f.listWidth - TEXT_X + 24 - 6 - (on and 128 or over))
+            row.name:SetWordWrap(false)
         end
         row.showButtons = Show
         if f.link.rows then
@@ -642,7 +910,7 @@ function UI.SidePage(f, opts)
     if opts.views then
         local function Turn(by)
             if #items == 0 then return end
-            key = items[(at - 1 + by) % #items + 1].key
+            key = Other(by).key
             opts.refresh()
         end
         local function Arrow(name, x, by)
@@ -688,6 +956,7 @@ function UI.SidePage(f, opts)
         row:SetScript("OnClick", function(self, button)
             if not self.entry or Linked(self.entry.link) then return end
             key = self.entry.key
+            if opts.rowOpens and button ~= "RightButton" then f:SetView("one") return end
             opts.refresh()
             if button == "RightButton" then Lists(self, self.entry) end
         end)
@@ -696,11 +965,27 @@ function UI.SidePage(f, opts)
             tip:SetHyperlink(self.entry.link)
         end)
         if opts.views then RowButtons(row) end
+        -- (dragged off the list as out of a bag; a click still only looks at it)
+        if opts.pick then
+            if row.RegisterForDrag then row:RegisterForDrag("LeftButton") end
+            row:SetScript("OnDragStart", function(self) if self.entry then opts.pick(self.entry) end end)
+        end
         return row
     end)
     -- a section's name, with a tick for all of it over the rows' own
     f.sections = UI.Pool(function()
         local h = UI.SectionHeader(f.content)
+        -- (a warm band that runs out to the right, as the lists' names have in Bank Buddy)
+        local band = h:CreateTexture(nil, "BACKGROUND")
+        band:SetPoint("TOPLEFT", 0, -4)
+        band:SetPoint("BOTTOMRIGHT", 0, 3)
+        band:SetColorTexture(1, 1, 1, 1)
+        if band.SetGradient and CreateColor then
+            local r, g, b = UI.GOLD[1], UI.GOLD[2], UI.GOLD[3]
+            band:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0.16), CreateColor(r, g, b, 0))
+        else
+            band:Hide()
+        end
         h.check = UI.Checkbox(h)
         h.check:SetPoint("BOTTOMLEFT", 0, 1)
         h.check:SetScript("OnClick", function(self)
@@ -717,8 +1002,10 @@ function UI.SidePage(f, opts)
         row.entry = item
         row.check:SetShown(item.ticked ~= nil and not opts.views)
         row.check:SetChecked(item.ticked and true or false)
-        if opts.views then
+        if row.drop then
             row.drop:SetText(item.ticked and "Skip" or words.add)
+            row.overText = item.over
+            row.over:SetText(item.over or "")
         end
         UI.SetItem(row.item, item.icon, item.quality, item.count)
         row.name:SetText(UI.NameOf(item))
@@ -760,6 +1047,15 @@ function UI.SidePage(f, opts)
         for _, s in ipairs(sections) do
             for _, item in ipairs(s.items) do table.insert(items, item) end
         end
+        -- one by one the order holds for the visit: a price found on the way would move the cards under the arrows
+        if self:View() == "one" then
+            for _, item in ipairs(items) do
+                if not order[item.key] then orders = orders + 1 order[item.key] = orders end
+            end
+            table.sort(items, function(a, b) return order[a.key] < order[b.key] end)
+        else
+            order, orders = {}, 0
+        end
         Settle()
         local frames, r, h, top = {}, 0, 0, nil
         for _, s in ipairs(sections) do
@@ -790,7 +1086,7 @@ function UI.SidePage(f, opts)
         end
         self.rows:HideFrom(r + 1)
         self.sections:HideFrom(h + 1)
-        UI.Stack(self.content, frames)
+        listH = UI.Stack(self.content, frames)
         if top and key ~= seen then InSight(top) end
         seen = key
         self.empty:SetText(empty or "")
@@ -808,18 +1104,32 @@ function UI.SidePage(f, opts)
                     self.one:SetText(opts.one.label(current))
                     self.one:SetWidth(112)
                 end
-                self.place:SetText(at .. " of " .. #items)
-                self.prev:SetEnabled(#items > 1)
-                self.next:SetEnabled(#items > 1)
+                local place, places, twins = self:Position()
+                self.place:SetText(place .. " of " .. places)
+                self.prev:SetEnabled(places > 1)
+                self.next:SetEnabled(places > 1)
+                if one and twins > 1 then
+                    local sub = card.sub:GetText()
+                    card.sub:SetText((type(sub) == "string" and sub ~= "" and sub .. ", " or "") .. twins .. " stacks like this")
+                end
             end
             if one and self.link.url ~= Page(current) then
                 self.link.url = Page(current)
                 self.link:SetText(self.link.url)
             end
-            self.skip:SetEnabled(one and #items > 1 or current.ticked and true or false)
+            self.skip:SetEnabled(one and select(2, self:Position()) > 1 or current.ticked and true or false)
             if opts.one then self.one:SetEnabled(current.ticked ~= nil) end
         end
         self:Size()
+    end
+
+    -- (owner, 2026-12-27) a short list left most of the window black: as tall as what it lists, one card at least. It only
+    -- grows during a visit, so nothing jumps under the mouse while things are sold or sent
+    local visitH = 0
+    local function ListHeight()
+        local need = TOP + 12 + listH + (opts.foot and opts.foot + 2 or 0) + FOOT + LINK_H
+        visitH = math.max(visitH, math.min(tall, math.max(ONE, need)))
+        return visitH
     end
 
     -- small with nothing to list; a view over the page has all of it
@@ -840,17 +1150,23 @@ function UI.SidePage(f, opts)
             self.main:SetShown(view ~= "one" or not opts.one)
             if opts.button then self.extra:SetShown(not cover) end   -- (also with nothing to list)
             if opts.summary then
-                -- (in the settings view too: it says at once what a change there does)
+                -- (owner, 2026-12-27: over the settings themselves it only said them twice)
+                self.settingsBox:SetShown(not cover)
                 self.summary:SetText(opts.summary())
             end
             self.link:SetShown(view and true or false)
+        end
+        if stone then
+            stone:ClearAllPoints()
+            stone:SetPoint("TOPLEFT", 2, -21)
+            stone:SetPoint("BOTTOMRIGHT", -2, small and 3 or FOOT - 2)
         end
         self.scroll:SetShown(not cover)
         self.footer:SetShown(not small)
         self.back:SetShown(cover ~= nil)
         self.status:SetShown(not cover and view ~= "one")
         if opts.foot then self.foot:SetShown(not small and not cover) end
-        local h = small and UI.SIDE_SMALL + sectionH + summaryH + reviewH or #items == 0 and cover.height and cover.height + extraH or view == "one" and ONE or UI.SIDE_H
+        local h = small and UI.SIDE_SMALL + sectionH + summaryH + reviewH or #items == 0 and cover.height and cover.height + sectionH or view == "one" and ONE or view == "all" and ListHeight() or tall
         if self.tall ~= h then
             self.tall = h
             self:SetHeight(h)
@@ -868,7 +1184,7 @@ function UI.SidePage(f, opts)
     -- a new visit starts at the top
     f:HookScript("OnHide", function()
         if f.link and f.link.ClearFocus then f.link:ClearFocus() end
-        if not f.steppingAside then at, key = 1, nil end
+        if not f.steppingAside then at, key, visitH, order, orders = 1, nil, 0, {}, 0 end
     end)
     return f
 end

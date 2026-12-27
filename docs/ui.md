@@ -43,14 +43,14 @@ Closing a companion stops its work. Controls relevant to that place live there, 
 global settings.
 
 **One page for all of them** (owner, 2026-12-22; `UI.SidePage`, `SidePage.lua`): vendor, auction house, mailbox and trade are the
-same 380 x 660 window, so what you learn at one works at the next. A new companion is built from it, never drawn by itself.
+same window, 404 wide and as tall as its list (660 at most, the auction house 690), on the bank's stone, so what you learn at one works at the next. A new companion is built from it, never drawn by itself.
 
 | Part | What it is | Vendor | Auction house | Mailbox | Trade |
 |---|---|---|---|---|---|
-| **Head** | one live line about the place | bag slots it frees | how old the prices are, a scan's progress | how many items for how many people | whom, and that you accept yourself |
+| **Head** | one live line about the place | how many to review, junk, approved before | how old the prices are, a scan's progress | how many items for how many people | whom, and that you accept yourself |
 | **Tool** | the place's one extra action, if any | | Scan Prices | Ask for items / Review request | |
 | **Gear** | the settings of the place, a menu | no gear: a "Settings" button, a page with auto-sell and the approved items | price rule, time, least profit, tooltip prices, approvals | requests | |
-| **List** | what goes from here, in sections by what you decide about; a tick = it goes | new kinds / approved before | sell now / worth waiting for / no price yet | a section for each person | the partner's items |
+| **List** | what goes from here, in sections by what you decide about; a tick = it goes | new kinds / approved before | approved (at your price or more) / sell now / worth waiting for / no price yet | a section for each person | the partner's items |
 | **Card** | the one you look at: tooltip written out, prices each and all, why; Put on a list, Skip | and Sell this | what it would be listed for, deposit, whether to wait | | |
 | **Footer** | what the ticks come to; the one main button, always at the same place | Sell N items | Post / Approve & post (one auction a click: the game's rule) | Fill letter | Fill trade |
 
@@ -63,7 +63,7 @@ same 380 x 660 window, so what you learn at one works at the next. A new compani
 - The window and the card keep their height, so nothing moves under the mouse; the main button grows to the left only.
 - With nothing to list the window is small (150 px): the head and one line (the vendor's is not shown at all).
 - Another view (asking for items) takes the place of the list and the card, with Back at the left of the footer.
-- Two companions have another shape but the same bands and rows: the request review (`UI.Page`, 380 wide) and the loot swap
+- Two companions have another shape but the same bands and rows: the request review (`UI.Page`, 404 wide) and the loot swap
   (pairs in two columns, 480 wide).
 
 The lists scroll within the available screen height. A letter and a trade say which items go now and which in the next one;
@@ -131,7 +131,7 @@ three button rows (Debug export, Last export, List calculations). The export win
 Page (prompts in copyable text boxes, Reload and Cancel in the footer); List calculations is the one
 wider window (940 x 600): a tree inset on the left with Locate and "Compact folders" over it, tabs,
 an info inset and a result list on the right.
-Live and saved Bank Buddy share the character header, gear filter menu and dungeon review. Selecting
+Live and saved Bank Buddy share the character header. Selecting
 another character closes the live bank first; only the remembered view is editable for that character.
 With no tab open (0.1.408), the launcher's ribbons, one per kind and level with its tab, lead to compact lists. Each list has a full-width drop area; its choice menu
 names the item type and distinguishes known matches, nonmatches and unknown gear facts. Bound long

@@ -154,6 +154,8 @@ local SETTINGS = {
         icon = function(t)
             if not ns.SetAtlas(t, "bags-junkcoin") then t:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon") end
         end },
+    showHighlight = { from = "enchanted", label = "Highlight on hover", about = "A list or a pack under the mouse lights its items",
+        icon = { "Interface\\Icons\\INV_Misc_Spyglass_03", "Interface\\Icons\\INV_Misc_Spyglass_02" } },
     showTooltip = { from = "enchanted", label = "Advice in tooltips", about = "What to do with each item, and why",
         icon = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" } },
     bestIsMine = { from = "full", label = "Best supply is mine", about = "The best food or potion you own counts as your level",
@@ -164,6 +166,10 @@ local SETTINGS = {
     resetLists = { from = "full", label = "Your lists", about = "Delete them all and start from the defaults",
         icon = { "Interface\\Icons\\INV_Misc_Note_02", "Interface\\Icons\\INV_Misc_Note_01" },
         control = Push("Reset to defaults", function() StaticPopup_Show("BAGBUDDY_RESET_LISTS") end) },
+    -- (owner, 2026-12-27) also here: with it on, everything is sold and the vendor's window is gone before you reach its settings
+    -- (Light always does it)
+    autoSell = { from = "full", label = "Auto-sell", about = "At a vendor: sells the kinds you approved before, at once",
+        icon = { "Interface\\MoneyFrame\\UI-GoldIcon" } },
     auctionOn = { from = "enchanted", label = "Auction", about = "Scans, prices, what to auction. Off: use another addon",
         icon = { "Interface\\Minimap\\Tracking\\Auctioneer" } },
     showAHPrice = { from = "enchanted", label = "Prices in tooltips", about = "A vendor and an auction line on every item",
@@ -176,6 +182,8 @@ local SETTINGS = {
     farewell = { from = "enchanted", label = "Farewell", about = "The to-do list helps you put the game's settings back",
         when = function() return ns.db.farewell or (ns.GameChanges and next(ns.GameChanges()) ~= nil) end,
         icon = { "Interface\\Icons\\INV_Letter_15" } },
+    devAlwaysCompanions = { from = "enchanted", label = "Always open side windows",
+        about = "For testing: also with nothing in them", icon = { "Interface\\Icons\\INV_Letter_15" } },
     devOpenTogether = { from = "enchanted", label = "Open both windows together",
         about = "For testing: Bag Buddy beside Bank Buddy", icon = { OURS .. "bankbuddy.tga" } },
     debugExport = { label = "Debug export", about = "Your data and calculations, to check",
@@ -192,12 +200,13 @@ local SETTINGS = {
 
 local SECTIONS = {
     { title = "Your bags", keys = { "bagStart", "freeSlots", "showBagSlots" } },
-    { title = "Your items", keys = { "showCoin", "showTooltip" } },
+    { title = "Your items", keys = { "showCoin", "showTooltip", "showHighlight" } },
     { title = "Lists", keys = { "bestIsMine", "clearLists", "resetLists" } },
+    { title = "Vendor", keys = { "autoSell" } },
     { title = "Auction house", keys = { "auctionOn", "showAHPrice" } },
     { title = "On your screen", keys = { "showMinimapButton", "moved", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
-    { title = "Developer Options", keys = { "devOpenTogether", "debugExport", "debugLast", "debugCalc" },
+    { title = "Developer Options", keys = { "devOpenTogether", "devAlwaysCompanions", "debugExport", "debugLast", "debugCalc" },
         collapse = "devOptionsOpen" },
 }
 

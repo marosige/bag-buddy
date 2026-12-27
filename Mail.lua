@@ -76,6 +76,7 @@ local Soon
 local asking, askOpen = { roles = {}, professions = {} }, false
 local askView
 local suppressed, refreshPending, reviewActive = false, nil, false
+local hiding = false   -- (our own Hide: not the player closing it)
 local visit = 0
 local hooked, hookedPage, issuing = false, nil, false
 
@@ -355,7 +356,7 @@ end
 local function Create()
     window = ns.UI.Companion("BagBuddyMail", "Bag Buddy - Mail", ns.UI.SIDE_W, ns.UI.SIDE_H, MailFrame, function(aside)
         StopFilling()
-        if not aside and not reviewActive and MailFrame and MailFrame:IsShown() then suppressed = true end
+        if not aside and not hiding and not reviewActive and MailFrame and MailFrame:IsShown() then suppressed = true end
     end)
     window:SetAvoidProvider(function() return _G.OpenMailFrame end)
     -- (owner, 0.1.380) back beside the mail when the window it made room for closes
@@ -542,6 +543,16 @@ function ns.RefreshMail()
         return
     end
     if suppressed or reviewActive then return end
+    local plan = ns.MailPlan(BagEntries(), ns.db.chars)
+    -- (owner, 2026-12-26) nothing to send: no window, as at the vendor. Hidden by us, it may come back
+    if #plan == 0 and not askOpen and not run and not ns.RequestOpen() and not ns.db.devAlwaysCompanions then
+        if window and window:IsShown() then
+            hiding = true
+            window:Hide()
+            hiding = false
+        end
+        return
+    end
     if not window then
         local ok, err = pcall(Create)
         if not ok then
@@ -551,7 +562,6 @@ function ns.RefreshMail()
         end
     end
     local cap, sections, count = ATTACHMENTS_MAX_SEND or 12, {}, 0
-    local plan = ns.MailPlan(BagEntries(), ns.db.chars)
     for _, g in ipairs(plan) do
         local letter = { to = g.to, name = g.name, display = g.display, items = {} }   -- (what is ticked)
         local items = {}
