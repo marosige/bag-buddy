@@ -532,7 +532,7 @@ local function Derived(ctx, entries)
         if f and (f.classID == 2 or f.classID == 4) and e.link then
             row.requiredLevel = ctx.RequiredLevel(e.link)
         end
-        if e.place == "sell" then row.ahPrice = ctx.AHPrice(e.itemID) end
+        if e.place == "sell" then row.ahPrice = ctx.AHPrice(ns.PriceKey(e.itemID, e.link)) end
         if next(row) then d.entries[e.bag .. ":" .. e.slot] = row end
     end
     return d
@@ -611,13 +611,14 @@ Add({ id = "calc.auction.prices", kind = "calc", path = MONEY, title = "Auction 
             local hasPrice = price ~= nil
             if hasPrice then priced = priced + 1 end
             -- (what the quest item rule reads of the game: the vendor's price and the item class; nil while it is not loaded)
-            local okInfo, sellPrice, classID = pcall(function() return select(11, C_Item.GetItemInfo(itemID)) end)
-            table.insert(results, { itemID = itemID, price = price, days = Count(days), lastDay = last,
-                lastPrice = rec[1], lastAuctions = rec[2], vendorCap = ns.db.vendorSold and ns.db.vendorSold[itemID],
+            local base, variant = ns.PriceItem(itemID)
+            local okInfo, sellPrice, classID = pcall(function() return select(11, C_Item.GetItemInfo(base)) end)
+            table.insert(results, { itemID = base, variant = variant, price = price, days = Count(days), lastDay = last,
+                lastPrice = rec[1], lastAuctions = rec[2], vendorCap = ns.db.vendorSold and ns.db.vendorSold[base],
                 gameSellPrice = okInfo and sellPrice or nil, gameClassID = okInfo and classID or nil })
         end
         return { inputs = { market = market, today = today, rules = Copy(ns.AUCTION_RULES),
-                days = "debug.sources[\"source.auction\"].data.auction[market].items[itemID] = { [day] = { price, auctions, evidence } }",
+                days = "debug.sources[\"source.auction\"].data.auction[market].items[itemID] = { [day] = { price, auctions } }",
                 vendorSold = "debug.sources[\"source.vendor\"].data.vendorSold" },
             results = results, rows = results,
             columns = { ITEM_COL, { key = "price", label = "Price", kind = "money", width = 2 },
@@ -632,7 +633,8 @@ local function AuctionItems()
     local items = {}
     for _, e in ipairs(entries or {}) do
         if e.place == "sell" and e.sellTo == "ah" and not (discard and discard[e.itemID]) then
-            items[e.itemID] = (items[e.itemID] or 0) + (e.count or 1)
+            local kind = ns.PriceKey(e.itemID, e.link)   -- (as the to-do counts them: Widget.lua)
+            items[kind] = (items[kind] or 0) + (e.count or 1)
         end
     end
     return items
@@ -648,8 +650,9 @@ Add({ id = "calc.auction.mood", kind = "calc", path = MONEY, title = "Auction pr
         local mood, source
         if store and ns.AuctionMood then mood, source = ns.AuctionMood(items) end
         local rows = {}
-        for _, itemID in ipairs(SortedKeys(items)) do
-            table.insert(rows, { itemID = itemID, count = items[itemID], price = store and ns.AHPrice(itemID) or nil })
+        for _, kind in ipairs(SortedKeys(items)) do
+            local itemID, variant = ns.PriceItem(kind)
+            table.insert(rows, { itemID = itemID, variant = variant, count = items[kind], price = store and ns.AHPrice(kind) or nil })
         end
         return { inputs = { items = Copy(items), days = "debug.sources[\"source.auction\"].data.auction" },
             results = { mood = mood, source = source }, rows = rows,
@@ -667,7 +670,7 @@ Add({ id = "calc.money.after", kind = "calc", path = MONEY, title = "After selli
         local carried = Carried()
         local results = {}
         for _, e in ipairs(entries or {}) do
-            local ah = ns.AHPrice(e.itemID)
+            local ah = ns.AHPrice(ns.PriceKey(e.itemID, e.link))
             local value = ns.SaleValue(e, ah)
             if value > 0 then
                 table.insert(results, { where = carried[e.bag] and "Bags" or "Bank", itemID = e.itemID, count = e.count,
@@ -725,9 +728,9 @@ Add({ id = "calc.vendor", kind = "calc", path = MONEY, title = "Selling at a ven
     end })
 
 -- the Vendor and Auction lines of a tooltip, as the money: { vendor = , auction = } (nil: no such line)
-local function PriceMoney(itemID, count)
+local function PriceMoney(itemID, count, link)
     local out = {}
-    for _, line in ipairs(ns.PriceLines(itemID, count)) do
+    for _, line in ipairs(ns.PriceLines(itemID, count, link)) do
         out[line[1]:find("^Auction") and "auction" or "vendor"] = line[2]
     end
     return out
@@ -742,12 +745,13 @@ Add({ id = "calc.tooltip.prices", kind = "calc", path = MONEY, title = "Tooltip 
         local carried = Carried()
         local results, rows, seen = {}, {}, {}
         for _, e in ipairs((snap.Entries())) do
-            local key = e.itemID .. ":" .. tostring(e.count)
+            local kind = ns.PriceKey(e.itemID, e.link)
+            local key = kind .. ":" .. tostring(e.count)
             if not seen[key] then
                 seen[key] = true
-                local stack, single = PriceMoney(e.itemID, e.count), PriceMoney(e.itemID, 1)
+                local stack, single = PriceMoney(e.itemID, e.count, e.link), PriceMoney(e.itemID, 1, e.link)
                 table.insert(results, { where = Where(e, carried), itemID = e.itemID, count = e.count, stack = stack, single = single,
-                    auctionPrice = ns.AHPrice(e.itemID) })
+                    auctionPrice = ns.AHPrice(kind) })
                 table.insert(rows, { where = Where(e, carried), itemID = e.itemID, count = e.count, vendor = stack.vendor, auction = stack.auction })
             end
         end
@@ -888,7 +892,7 @@ local function TradeFor(person, carried, chars)
         local offered = identified and #batch < slots
         if offered then table.insert(batch, e) end
         table.insert(items, { bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count, identified = identified, offered = offered and true or false,
-            vendorPrice = e.f and e.f.price, vendorPriceKnown = e.f and e.f.vendorPriceKnown and true or false, auctionPrice = ns.AHPrice(e.itemID) })
+            vendorPrice = e.f and e.f.price, vendorPriceKnown = e.f and e.f.vendorPriceKnown and true or false, auctionPrice = ns.AHPrice(ns.PriceKey(e.itemID, e.link)) })
     end
     local low, high = ns.TradePriceRange(batch, ns.AHPrice)
     return { partner = name, slots = slots, items = items, offered = #batch, low = low, high = high }
@@ -1129,7 +1133,7 @@ local NOT_EXPORTED = {
             .. "the empty slot each item lands in and plans the next rounds then (Bank.lua, Sort.lua, BagSwap.lua, Loot.lua). How each of the last runs ended is "
             .. "in \"Packs and sorts as they ended\": finished or stopped, why, and the first round's moves." },
     { what = "The single auctions of a scan",
-        why = "Not kept: a scan keeps one price a day per item, with how many auctions it saw and the evidence it was worked out from, not the listings (Auction.lua)." },
+        why = "Not kept: a scan keeps one price a day per item, with how many auctions it saw, not the listings (Auction.lua)." },
     { what = "A letter or trade you started, your cursor and the Shift key",
         why = "They exist only while you use them (Mail.lua, Trade.lua). The vendor window's rows and ticks are in the vendor calculation (`window`); the letter and "
             .. "trade calculations say what Bag Buddy would offer, not what you picked." },
@@ -1201,7 +1205,7 @@ local function KnownItems(snap)
             local ok, lines = pcall(TooltipLines, e.itemID)
             f.tooltip = ok and lines or nil
             it.facts = f
-            it.ahPrice = ns.AHPrice(e.itemID)
+            it.ahPrice = ns.AHPrice(ns.PriceKey(e.itemID, e.link))
         end
     end
     -- the rest: what the game tells without asking its server

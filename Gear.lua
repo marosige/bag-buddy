@@ -78,6 +78,5 @@ function ns.SetGearRoleTag(itemID, role, on, key)
     byItem[itemID] = byItem[itemID] or {}
     byItem[itemID][role] = on and true or nil
     if not next(byItem[itemID]) then byItem[itemID] = nil end
-    ns.Fire("gearRolesChanged")
     ns.Fire("rulesChanged")
 end

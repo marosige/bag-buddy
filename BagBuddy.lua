@@ -162,12 +162,6 @@ end
 -- Saved variables
 ---------------------------------------------------------------------------
 
--- what was learned or remembered, not chosen, and your pockets (your own work): kept when the
--- settings start over
-local SCHEMA = 3
-local DATA = { "auction", "bank", "warband", "profMats", "recipes", "vendorSold", "auctionAsked", "auctionScan", "auctionLog",
-    "bankTabs", "bags", "bagTabs", "chars", "pockets", "listSets", "level", "packedFor", "packedLast", "gameChanges", "gameDeclined", "supplySeen", "runLog", "lastLootSwap", "parked", "vendorApproved", "ahApproved", "cleanupSkip", "cooperation", "gearRoles", "profileRoles", "friendProfiles", "seen" }
-
 -- when something was last read from the game (db.seen[what][key] = time()): the debug export says
 -- how fresh each saved thing is. what: "bags", "bank" (key: a character or "warband"), "professions"
 -- (key: a character, sub: the profession)
@@ -188,17 +182,9 @@ end
 
 local function InitDB()
     BagBuddyDB = BagBuddyDB or {}
-    if BagBuddyDB.schema ~= SCHEMA then
-        -- (not released: no migrations, old settings and choices are dropped)
-        local fresh = { schema = SCHEMA }
-        for _, key in ipairs(DATA) do fresh[key] = BagBuddyDB[key] end
-        BagBuddyDB = fresh
-    end
     for key, value in pairs(ns.DEFAULTS) do
         if BagBuddyDB[key] == nil then BagBuddyDB[key] = value end
     end
-    -- (what earlier test versions saved and nothing reads any more)
-    for _, key in ipairs({ "gearRole", "packedBank", "loadout", "groupOrder", "confirmSell", "autoSellTips" }) do BagBuddyDB[key] = nil end
     ns.db = BagBuddyDB
 end
 

@@ -600,7 +600,7 @@ end
 -- what selling it brings (as "After selling" counts it)
 local function Sale(e)
     if not (ns.SaleValue and e.f) then return 0 end
-    return ns.SaleValue(e, e.sellTo == "ah" and ns.AHPrice and ns.AHPrice(e.itemID) or nil) or 0
+    return ns.SaleValue(e, e.sellTo == "ah" and ns.AHPrice and ns.AHPrice(ns.PriceKey(e.itemID, e.link)) or nil) or 0
 end
 
 ---------------------------------------------------------------------------
@@ -806,7 +806,8 @@ local function State()
             if e.place == "sell" and e.sellTo == "ah" and not discard[e.itemID] then
                 s.bankAH = s.bankAH + 1
                 s.bankAHMoney = s.bankAHMoney + Sale(e)
-                ahItems[e.itemID] = (ahItems[e.itemID] or 0) + (e.count or 1)
+                local kind = ns.PriceKey(e.itemID, e.link)
+                ahItems[kind] = (ahItems[kind] or 0) + (e.count or 1)
             elseif e.place == "sell" and not discard[e.itemID] then
                 s.bankSell = s.bankSell + 1
                 s.bankSellMoney = s.bankSellMoney + Sale(e)
@@ -819,7 +820,8 @@ local function State()
             elseif e.place == "sell" and e.sellTo == "ah" then
                 s.sellAH = s.sellAH + 1
                 s.sellAHMoney = s.sellAHMoney + Sale(e)
-                ahItems[e.itemID] = (ahItems[e.itemID] or 0) + (e.count or 1)
+                local kind = ns.PriceKey(e.itemID, e.link)
+                ahItems[kind] = (ahItems[kind] or 0) + (e.count or 1)
             elseif e.place == "sell" then
                 s.sell = s.sell + 1
                 s.sellMoney = s.sellMoney + Sale(e)
@@ -836,10 +838,10 @@ local function State()
     end
     -- (owner, 2026-12-21) what you carry runs short: the supplies your Carry lists ask for in slots. One you never carried is no
     -- news when it is out
-    local short, have, every = ns.SupplyStatus(ns.Pockets(ns.CharKey()), ns.LoadoutMode(), entries, mine)
+    local short, have = ns.SupplyStatus(ns.Pockets(ns.CharKey()), ns.LoadoutMode(), entries, mine)
     local seen = Mine("supplySeen")
     for key, n in pairs(have or {}) do if n > 0 then seen[key] = true end end
-    s.supplies, s.allSupplies = {}, every or {}
+    s.supplies = {}
     for _, r in ipairs(short or {}) do
         if r.level ~= "out" or seen[r.key] then table.insert(s.supplies, r) end
     end
@@ -1739,7 +1741,6 @@ local function Create()
             tree:SetPoint("BOTTOMRIGHT", widget, "BOTTOMRIGHT", 0, 0)
         end
     end
-    widget.AnchorTree = AnchorTree
     local function SaveSpot()
         local scale = tonumber((tree:GetEffectiveScale())) or 1
         local parent = tonumber((UIParent:GetEffectiveScale())) or 1
@@ -1848,7 +1849,6 @@ local function Create()
             glow:Hide()
         end
     end
-    widget.WatchDrag = Watch
     -- (the pointer does not open the list after a pack or a pick for Dungeons & Raids, bank or not)
     widget.QuietPick = function()
         return (ns.PackedFor and ns.PackedFor() == "raid") or (ns.PackedLast and ns.PackedLast() == "raid")

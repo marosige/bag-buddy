@@ -278,7 +278,7 @@ local function BagSlot(i)
     b:SetSize(SIZE, SIZE)
     b:SetScale(0.75)
     if i == 1 then
-        b:SetPoint("LEFT", window, "BOTTOMLEFT", 200, 115)
+        b:SetPoint("LEFT", window, "BOTTOMLEFT", ns.BANK_ROW.bags, 115)
     else
         b:SetPoint("TOPLEFT", window.bags[i - 1], "TOPLEFT", STEP, 0)
     end
@@ -486,7 +486,6 @@ function Fill()
     if not window.moving then
         -- (owner, 2026-12-20: Shift-B opened it in the middle; it opens where the game puts the bank at a banker, on the left)
         if ns.SetBankPoint then ns.SetBankPoint(window, true) end
-        window.bankPointSet = ns.db.bankPoint ~= nil
     end
 
     -- the bags: the first is the bank (or the backpack) itself, the rest are bag slots
@@ -545,10 +544,6 @@ function Fill()
     window.empty:SetText(other and ("Visit the bank with " .. who .. " once to see it here.")
         or "Visit your bank once to see it here.")
     window.empty:SetShown(layout == nil)
-    if window.bankCount then
-        local info = ns.BankFree(view.key)
-        window.bankCount:Set(nil)   -- (owner, 2026-12-21: no free count on the bank's icon)
-    end
     -- the bottom: what selling would leave you (left), the money (right), of the one you look at
     local money = ns.Purse and ns.Purse(key)
     window.money:SetShown(money ~= nil)
@@ -671,7 +666,7 @@ local function Create()
     -- the bottom: "Bag Slots:", the bags, the divider above them
     f.bagText = f.items:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     f.bagText:SetSize(120, 40)
-    f.bagText:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 15, 67)
+    f.bagText:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ns.BANK_ROW.text, 67)
     f.bagText:SetJustifyH("RIGHT")
     f.bagText:SetText(_G.BAGSLOTTEXT_COLON or "Bag Slots:")
     local divider = f.items:CreateTexture(nil, "ARTWORK")
@@ -718,17 +713,15 @@ local function Create()
     f.money:SetPoint("RIGHT", border, "RIGHT")
     f.money:SetFrameLevel(f.items:GetFrameLevel() + 5)
     f.costText = f.items:CreateFontString(nil, "ARTWORK", "GameFontNormalMed3")
-    f.costText:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 101, 45)
+    f.costText:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ns.BANK_ROW.cost, 45)
     f.costText:SetText(_G.COSTS_LABEL or "Cost:")
     f.cost = Money(f.items, "BagBuddyViewCost")
     f.cost:SetPoint("LEFT", f.costText, "RIGHT", 8, 0)
     f.empty = f.items:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     f.empty:SetPoint("CENTER", f, "LEFT", WIDTH / 2, 20)
     f.empty:SetText("Visit your bank once to see it here.")
-    -- (owner, 0.1.369) the bank's free slots on the icon, grey: as last seen, not now
     local portrait = f.GetPortrait and f:GetPortrait()
     if portrait then
-        f.bankCount = ns.UI.FreeCount(f, portrait)
         -- (owner, 0.1.372: a click on the icon picks the icon, as at the bank)
         local hover = CreateFrame("Button", nil, f)
         hover:SetAllPoints(portrait)
@@ -778,7 +771,6 @@ end
 function ns.ResetBankViewPosition()
     if not window then return end
     if ns.SetBankPoint then ns.SetBankPoint(window, true) end
-    window.bankPointSet = false
 end
 
 function ns.BankViewShown()

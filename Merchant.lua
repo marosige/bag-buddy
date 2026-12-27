@@ -29,6 +29,12 @@ local function NotKept(itemID, link, bag, slot)
     return ok and kept == false
 end
 
+-- may a vendor get it: what is decided for one, and what no scan ever saw, which only your own click sells
+-- (owner, 2026-12-27: also listed here when it is too rare to be sent to a vendor)
+local function ForVendor(e)
+    return e.place == "sell" and (e.sellTo == "vendor" or e.neverSeen == true and e.sellTo == "ah") or false
+end
+
 -- A sale is tied to the exact stack shown, not just its item ID.
 function ns.VendorSnapshot(e, cleanup)
     local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
@@ -63,15 +69,9 @@ function ns.VendorMatches(e)
         if e.cleanup and (not NotKept(e.itemID, info.hyperlink, e.bag, e.slot) or current.place ~= e.place
             or current.sellTo ~= e.sellTo or current.yours ~= e.yours
             or current.active ~= e.active or (note and note.verdict == "keep")) then return false end
-        if e.requireVendor and (current.place ~= "sell" or current.sellTo ~= "vendor") then return false end
+        if e.requireVendor and not ForVendor(current) then return false end
     end
     return true
-end
-
-function ns.VendorApprovedCount()
-    local n = 0
-    for _ in pairs(Approvals() or {}) do n = n + 1 end
-    return n
 end
 
 -- (owner, 2026-12-21) Light sells grey items by itself at a vendor, no approval needed for those; the rest of the
@@ -95,7 +95,7 @@ function ns.VendorCanSell(e)
     if not ns.MerchantOpen() or InCombatLockdown() or not (ns.VendorApproved(e.itemID) or e.approvalPending)
         or not ns.VendorMatches(e) then return false end
     local current = ns.PlaceOf(e.bag, e.slot)
-    if not current or current.itemID ~= e.itemID or current.place ~= "sell" or current.sellTo ~= "vendor" then return false end
+    if not current or current.itemID ~= e.itemID or not ForVendor(current) or e.auto and current.sellTo ~= "vendor" then return false end
     if not NotKept(e.itemID, e.link, e.bag, e.slot) then return false end
     if not ns.CheckedQuestInUse or ns.CheckedQuestInUse(e.bag, e.slot, e.itemID, e.name) ~= false then return false end
     if selection[e.guid] == false then return false end
@@ -118,7 +118,7 @@ end
 local function SaleCandidates()
     local list = {}
     for _, e in ipairs(ns.EvaluateCarried()) do
-        if e.place == "sell" and e.sellTo == "vendor" and (e.f.price or 0) > 0 then
+        if ForVendor(e) and (e.f.price or 0) > 0 then
             table.insert(list, { entry = e, input = { bag = e.bag, slot = e.slot, itemID = e.itemID,
                 count = e.count, link = e.link, icon = e.icon, quality = e.quality,
                 name = e.f.name, value = e.f.price * e.count, reason = e.reason } })
@@ -133,6 +133,7 @@ local function ToSell()
         local snap = ns.VendorSnapshot(c.input)
         if snap then
             snap.requireVendor, snap.reason = true, c.input.reason
+            snap.neverSeen, snap.rare = c.entry.neverSeen, c.entry.sellTo ~= "vendor"
             table.insert(list, snap)
         else
             unavailable = unavailable + 1
@@ -264,14 +265,17 @@ end
 
 -- the list, by what you still have to decide: kinds you never sold first, then those you approved; the dearest on top
 Render = function(list)
-    local new, junk, known = {}, {}, {}   -- to review; the game's grey items, nothing to review; approved before
+    -- to review; never seen at auction; the game's grey items, nothing to review; approved before
+    local new, never, junk, known = {}, {}, {}, {}
     local worth, selected = 0, 0
     for _, e in ipairs(list) do
-        if selection[e.guid] == nil then e.selected = not blocked[e.itemID] else e.selected = selection[e.guid] end
         local approved = ns.VendorApproved(e.itemID)
-        table.insert(approved and known or e.quality == 0 and junk or new, { key = e.guid, entry = e, link = e.link, itemID = e.itemID, icon = e.icon,
+        -- (never seen at auction: not ticked by itself, its own page has the button)
+        local open = e.neverSeen and not approved
+        if selection[e.guid] == nil then e.selected = not blocked[e.itemID] and not open else e.selected = selection[e.guid] end
+        table.insert(approved and known or e.quality == 0 and junk or open and never or new, { key = e.guid, entry = e, link = e.link, itemID = e.itemID, icon = e.icon,
             quality = e.quality, count = e.count, name = e.name, value = ns.Money(e.value), ticked = e.selected and true or false,
-            skipped = not e.selected, note = e.quality ~= 0 and ns.VendorWhy(e.reason) or "" })   -- (under "Junk" the heading says it)
+            skipped = not e.selected and not (open and selection[e.guid] == nil and not blocked[e.itemID]), note = e.quality ~= 0 and ns.VendorWhy(e.reason) or "" })   -- (under "Junk" the heading says it)
         if e.selected then selected, worth = selected + 1, worth + e.value end
     end
     local function Dearest(a, b)
@@ -280,10 +284,11 @@ Render = function(list)
         return a.entry.slot < b.entry.slot
     end
     table.sort(new, Dearest)
+    table.sort(never, Dearest)
     table.sort(junk, Dearest)
     table.sort(known, Dearest)
     shown = {}
-    for _, part in ipairs({ new, junk, known }) do for _, item in ipairs(part) do table.insert(shown, item.entry) end end
+    for _, part in ipairs({ new, never, junk, known }) do for _, item in ipairs(part) do table.insert(shown, item.entry) end end
     local approved = 0
     if viewing then approved = ShowApprovals() else window:Cover(nil) end
     local made = rawget(window, "approvals")
@@ -292,12 +297,13 @@ Render = function(list)
         made.words:SetShown(viewing)
     end
     local parts = {}
-    for _, p in ipairs({ { #new, "to review" }, { #junk, "junk" }, { #known, "approved before" } }) do
+    for _, p in ipairs({ { #new, "to review" }, { #never, "never at auction" }, { #junk, "junk" }, { #known, "approved before" } }) do
         if p[1] > 0 then table.insert(parts, p[1] .. " " .. p[2]) end
     end
     window.head:SetText(viewing and "Approved items: " .. approved or table.concat(parts, ", "))
     window.tool:SetShown(not viewing)   -- (on that page "Back" leads out, under the list)
-    window:SetList({ { title = "To review", items = new }, { title = "Junk (grey items)", items = junk },
+    window:SetList({ { title = "To review", items = new }, { title = "Never seen at auction", items = never },
+        { title = "Junk (grey items)", items = junk },
         { title = "Approved before", items = known } }, "Nothing to sell.")
     -- under the list, beside the button: what they are worth, nothing else
     window.totalText = "You get " .. ns.Money(worth)
@@ -309,16 +315,27 @@ Render = function(list)
     end
     window:SetMain(busy and "Selling..." or (new and "Sell & approve " or "Sell ") .. selected .. (selected == 1 and " item" or " items"),
         selected > 0 and not busy)
+    -- (owner, 2026-12-27) under "Detail": all that needs no more looking at, in one click
+    if window:View() == "one" then
+        local n = #ns.ApprovedForSale()
+        window:SetMain(busy and "Selling..." or "Sell approved" .. (n > 0 and " (" .. n .. ")" or ""), n > 0 and not busy)
+    end
     if viewing then window:SetMain("Forget all", approved > 0) end
     if busy then window.one:SetEnabled(false) end
 end
 
--- what the card says of a stack
+-- what the card says of a stack. (owner, 2026-12-27: "whether I sell it to the vendor, that matters") with all the auction
+-- "Detail" tells of it, where the scans have seen it: what there is to skip the sale for
 local function View(item)
     local e = item.entry
-    return { sub = not e.selected and "Skipped for now" or ns.VendorApproved(e.itemID) and "You approved this kind before" or e.quality == 0 and "Junk: a grey item"
+    local rows, chart = ns.HistoryView(e, e.count, math.floor(e.value / math.max(e.count, 1)))
+    return { sub = item.skipped and "Skipped for now" or e.neverSeen and not ns.VendorApproved(e.itemID)
+            and ("Not once in " .. ns.AuctionScanDays() .. " days of scans" .. (e.rare and ": rare?" or "")) or ns.VendorApproved(e.itemID) and "You approved this kind before" or e.quality == 0 and "Junk: a grey item"
             or "To review: selling it approves this kind",
-        rows = ns.UI.WorthRows(e.itemID, e.count, math.floor(e.value / math.max(e.count, 1))), notes = { ns.VendorWhy(e.reason, true) } }
+        rows = rows, notes = { ns.VendorWhy(e.reason, true) },
+        chart = chart,
+        -- (owner, 2026-12-27) taken back where it is said: the kind is to review again
+        undo = ns.VendorApproved(e.itemID) and { text = "Remove approval", click = function() ns.VendorForget(e.itemID) end } or nil }
 end
 
 -- each stack is checked again before it goes; the dearest go last, so they are among the 12 a vendor sells back
@@ -339,10 +356,21 @@ local function Sell(list)
     if window then Render(shown) end
 end
 
--- the window's main button: everything ticked
-function ns.SellShown()
+-- what is ticked and needs no review: an approved kind, or junk
+function ns.ApprovedForSale()
     local list = {}
-    for _, e in ipairs(shown) do if e.selected then table.insert(list, e) end end
+    for _, e in ipairs(shown) do
+        if e.selected and (e.quality == 0 or ns.VendorApproved(e.itemID)) then table.insert(list, e) end
+    end
+    return list
+end
+
+-- the window's main button: everything ticked; approved = only what needs no review
+function ns.SellShown(approved)
+    local list = {}
+    if approved then list = ns.ApprovedForSale() else
+        for _, e in ipairs(shown) do if e.selected then table.insert(list, e) end end
+    end
     table.sort(list, function(a, b)
         if a.value ~= b.value then return a.value < b.value end
         if a.bag ~= b.bag then return a.bag < b.bag end
@@ -357,7 +385,7 @@ local function Create()
     end)
     window = f
     ns.UI.SidePage(f, {
-        views = "vendor", line2 = true,
+        views = "vendor", rowOpens = true, line2 = true, oneHeight = ns.AuctionOn() and 660 or nil,
         tool = { text = "Settings", width = 80, click = function()
             viewing = not viewing
             Render(shown)
@@ -368,7 +396,8 @@ local function Create()
         end,
         refresh = function() Render(shown) end,
         view = View,
-        main = function() ns.SellShown() end,
+        main = function() ns.SellShown(window:View() == "one") end,
+        oneMain = true, undoSkip = true,
         one = { text = "Sell", label = function(item)
             return (item.entry.quality == 0 or ns.VendorApproved(item.itemID)) and "Sell" or "Sell & approve"
         end, click = function(item)
@@ -378,7 +407,8 @@ local function Create()
         end },
     })
     ns.UI.Tooltip(f.main, { "Sell the list",
-        "Each stack is checked once more before it goes. A new kind is approved for this character once its sale is confirmed." })
+        "Each stack is checked once more before it goes. A new kind is approved for this character once its sale is confirmed.",
+        "Under \"Detail\" it sells only the approved ones and junk." })
     ns.UI.Tooltip(f.one, { "Sell", "Sells only the one shown here, now.", "Approve: this kind is one you agreed to sell." })
     return f
 end
@@ -405,7 +435,10 @@ end
 local function Show(list, expected)
     host = _G.MerchantFrame
     if not (host and host:IsShown()) then return end
-    if #list == 0 and not ns.db.devAlwaysCompanions then
+    -- (a rare thing no scan ever saw is listed, but opens no window alone)
+    local reason = window and window:IsShown() and #list > 0
+    for _, e in ipairs(list) do reason = reason or not e.rare end
+    if not reason and not ns.db.devAlwaysCompanions then
         Hide()
         return false
     end

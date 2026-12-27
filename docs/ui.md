@@ -49,10 +49,10 @@ same window, 404 wide and as tall as its list (660 at most, the auction house 69
 |---|---|---|---|---|---|
 | **Head** | one live line about the place | how many to review, junk, approved before | how old the prices are, a scan's progress | how many items for how many people | whom, and that you accept yourself |
 | **Tool** | the place's one extra action, if any | | Scan Prices | Ask for items / Review request | |
-| **Gear** | the settings of the place, a menu | no gear: a "Settings" button, a page with auto-sell and the approved items | price rule, time, least profit, tooltip prices, approvals | requests | |
-| **List** | what goes from here, in sections by what you decide about; a tick = it goes | new kinds / approved before | approved (at your price or more) / sell now / worth waiting for / no price yet | a section for each person | the partner's items |
-| **Card** | the one you look at: tooltip written out, prices each and all, why; Put on a list, Skip | and Sell this | what it would be listed for, deposit, whether to wait | | |
-| **Footer** | what the ticks come to; the one main button, always at the same place | Sell N items | Post / Approve & post (one auction a click: the game's rule) | Fill letter | Fill trade |
+| **Gear** | the settings of the place, a menu | no gear: a "Settings" button, a page with auto-sell and the approved items | price rule, time, least profit, tooltip prices | requests | |
+| **List** | what goes from here, in sections by what you decide about; a tick = it goes | new kinds / approved before | best price lately / sell now / worth waiting for / no price yet | a section for each person | the partner's items |
+| **Card** | the one you look at (its tooltip is on icon and name): prices each and all, why, the scans' chart; Put on a list, Skip | and Sell this | what it would be listed for, deposit, whether to wait | | |
+| **Footer** | what the ticks come to; the one main button, always at the same place | Sell N items | none: posted from "Detail", one a click (the game's rule) | Fill letter | Fill trade |
 
 - **Two views** (owner, 2026-12-25; `opts.views`, all four; `line2`: the radios on their own line where the head has a text), on radio buttons: after "Review:", "List" = the list alone, no ticks:
   the row under the mouse shows "never sell" and "skip for now" (those go to a section at the foot, with "take back"), the

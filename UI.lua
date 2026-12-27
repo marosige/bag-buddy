@@ -11,9 +11,6 @@ ns.UI = UI
 
 UI.PORTRAIT = "Interface\\AddOns\\BagBuddy\\portrait.tga"
 UI.GOLD = { 1, 0.82, 0 }
--- the colour of each place (docs/ui.md: colour means something)
-UI.PLACE_COLOR = { bags = "ffffffff", bank = "ff66ccff", vendor = "ffffd100", auction = "ffff9a3c",
-    stay = "ff9d9d9d", junk = "ff9d9d9d" }
 
 ---------------------------------------------------------------------------
 -- Small pieces
@@ -776,7 +773,7 @@ function UI.SettingRow(parent, label, icon)
         self.icon:SetDesaturated(off and true or false)
         if self.control and self.control.SetEnabled then self.control:SetEnabled(not off) end
     end
-    function row:Control(control, width)
+    function row:Control(control)
         control:SetParent(self)
         control:ClearAllPoints()
         control:SetPoint("LEFT", self, "LEFT", controlX, 0)
@@ -821,7 +818,7 @@ function UI.BarSlotArt(b, w, h, atlas)
         t:SetTexture("Interface\\Buttons\\UI-Quickslot2")
         return t, false
     end
-    b.slotFrame = Frame("OVERLAY")
+    Frame("OVERLAY")
     local hover, ok = Frame("HIGHLIGHT")
     if ok then
         hover:SetBlendMode("ADD")

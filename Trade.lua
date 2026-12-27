@@ -42,7 +42,7 @@ function ns.TradePriceRange(entries, auctionPrice)
     local low, high = 0, 0
     for _, e in ipairs(entries) do
         local vendor = e.f and e.f.price
-        local auction = auctionPrice(e.itemID)
+        local auction = auctionPrice(ns.PriceKey and ns.PriceKey(e.itemID, e.link) or e.itemID)
         if not (e.f and e.f.vendorPriceKnown) or type(vendor) ~= "number" or type(auction) ~= "number"
             or vendor < 0 or auction < 0 or auction < vendor then return nil end
         local count = e.count or 1
@@ -285,14 +285,15 @@ local function Create(host)
     window.onRoom = function() ns.RefreshTrade() end
     ns.UI.SidePage(window, {
         foot = 52,   -- the price you may ask
-        views = "trade", line2 = true,
+        views = "trade", line2 = true, oneHeight = ns.AuctionOn() and 660 or nil,
         words = { never = "Never trade...", neverName = "Never trade", neverTip = "Pick the list it belongs to instead.",
             skipTip = "Not traded this time.", take = "Trade it after all", add = "Trade" },
         tick = function(item, on) choice[item.key] = on end,
         refresh = function() ns.RefreshTrade() end,
         view = function(item)
             local e = item.entry
-            return { sub = item.note, rows = ns.UI.WorthRows(e.itemID, e.count or 1, e.f and e.f.price),
+            local rows, chart = ns.HistoryView(e, e.count or 1, e.f and e.f.price)
+            return { sub = item.note, rows = rows, chart = chart,
                 notes = { ns.ReasonLines(e.reason)[1] } }
         end,
         main = function() Fill(window.batch or {}) end,

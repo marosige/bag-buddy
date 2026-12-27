@@ -1557,7 +1557,7 @@ local function CreateWindow()
             ns.RefreshCleanup()
         end
         f.views = { all = ns.UI.ViewChoice(f.columns, "List", function() Pick("all") end),
-            one = ns.UI.ViewChoice(f.columns, "One by one", function() Pick("one") end) }
+            one = ns.UI.ViewChoice(f.columns, "Detail", function() Pick("one") end) }
         f.views.all:SetPoint("LEFT", label, "RIGHT", 12, 0)
         f.views.one:SetPoint("LEFT", f.views.all.words, "RIGHT", 18, 0)
         f.value = ns.UI.Text(f.columns, "GameFontNormalSmall")

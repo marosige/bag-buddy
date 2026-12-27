@@ -762,7 +762,7 @@ function ns.PackKeeps(key)
     return keeps
 end
 
-local function CaptureInventory(bankType)
+local function CaptureInventory()
     local inventory, bankBags = {}, {}
     local sides = { { ns.CarriedBags(), false } }
     local types = Enum and Enum.BankType or {}
@@ -818,7 +818,7 @@ local function Plan()
     end
     run.inventory, run.bankBags = nil, nil
     if #run.queue > 0 then
-        run.inventory, run.bankBags = CaptureInventory(run.bankType)
+        run.inventory, run.bankBags = CaptureInventory()
         if not run.inventory then return Stop("the inventory could not be verified") end
     end
     run.dirty = {}

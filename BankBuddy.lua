@@ -79,6 +79,28 @@ local function TrimBank()
     Inside(panel.PurchasePrompt, 10, -60, -10 - TRIM, 70)
     Inside(panel.LockPrompt, 10, -30, -10 - TRIM, 40)
 end
+-- (owner, 2026-12-27: the eight bag slots ran past the trimmed part) the row under the bank starts further left than the
+-- game's: bags = the first slot, in the slot's own three quarter units (the game: 200); text = "Bag Slots:", its box of
+-- 120 written from the right (15); cost = "Cost:" (101). The saved bank takes the same (BankView.lua)
+local ROW = { bags = 136, text = -26, cost = 60 }
+ns.BANK_ROW = ROW
+local function TrimRow()
+    if not active then return end
+    local function Move(object, point, x, y)
+        if not (object and object.ClearAllPoints) then return end
+        SavePoints(object)
+        object:ClearAllPoints()
+        object:SetPoint(point, bank, "BOTTOMLEFT", x, y)
+    end
+    Move(bank.BagText, "BOTTOMLEFT", ROW.text, 67)
+    Move(bank.BagCost, "BOTTOMLEFT", ROW.cost, 45)   -- (the price and the button hang on it)
+    -- (the slots come from a pool: the first is the one the game hangs on the bank, the others hang on it)
+    for _, b in ipairs({ bank:GetChildren() }) do
+        local point, relative, _, x, y = b:GetPoint(1)
+        if point == "LEFT" and relative == bank and x == 200 and y == 115 then Move(b, "LEFT", ROW.bags, 115) end
+    end
+end
+
 local function PlaceTop()
     if not top then return end
     top:ClearAllPoints()
@@ -762,40 +784,12 @@ end
 -- The window
 ---------------------------------------------------------------------------
 
-local function VendorSlots()
-    local n = 0
-    for bag = 0, (NUM_BAG_SLOTS or 4) do
-        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
-            local e = ns.PlaceOf(bag, slot)
-            if e and e.place == "sell" and e.sellTo == "vendor" then n = n + 1 end
-        end
-    end
-    return n
-end
-
-local function FreeText()
-    local free, total = ns.FreeSlots()
-    local vendor = VendorSlots()
-    frame.free:SetText("")
-    -- (owner, 0.1.369) the bank's own free slots on the icon
-    if frame.bankCount and not active then frame.bankCount:Set(nil) end
-    if frame.bankCount and active then
-        local info = ns.BankFree()
-        frame.bankCount:Set(nil)   -- (owner, 2026-12-21: no free count on the bank's icon)
-    end
-end
-
-local function Preview()
-    if ns.RefreshMarks then ns.RefreshMarks() end
-end
-
 local function Refresh()
     if not (frame and frame:IsVisible()) then return end
     if ns.RefreshMarks then ns.RefreshMarks() end
     if frame.PlaceStrip then frame:PlaceStrip() end
     Layout()
-    FreeText()
-    LayoutBagSlots()   -- (after the free slots' text: the row keeps clear of it)
+    LayoutBagSlots()
     frame.sell:Update()
     frame.character:RefreshCharacter(nil)
     ns.RefreshBankBuddyTop()
@@ -809,10 +803,6 @@ local function QueueRefresh()
         refreshPending = false
         Refresh()
     end)
-end
-
-ns.RefreshBankBuddy = function()
-    if frame and frame:IsVisible() then Update() end
 end
 
 -- (owner, 0.1.371: "both windows movable") where you left Bank Buddy: its top left in UIParent's
@@ -919,6 +909,7 @@ local function Widen(given)
         end
     end
     TrimBank()
+    TrimRow()
     PlaceTop()
     local money = _G.BankPanel and _G.BankPanel.MoneyFrame
     if money then
@@ -1159,21 +1150,6 @@ local function Create()
     inset:SetPoint("TOPLEFT", 0, -21)
     inset:SetPoint("BOTTOMRIGHT", 0, BAR)
     inset:SetFrameLevel(mid:GetFrameLevel())
-    f.free = mid:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.free:SetJustifyH("RIGHT")   -- (placed beside the bag slots, LayoutBagSlots)
-    f.freeHover = CreateFrame("Frame", nil, mid)
-    f.freeHover:SetAllPoints(f.free)
-    f.freeHover:EnableMouse(false)
-    f.freeHover:Hide()
-    f.freeHover:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Free bag slots")
-        GameTooltip:AddDoubleLine("Empty", tostring(self.empty or 0), 1, 0.82, 0, 1, 1, 1)
-        GameTooltip:AddDoubleLine("To sell at a vendor", tostring(self.vendor or 0), 1, 0.82, 0, 1, 1, 1)
-        GameTooltip:AddDoubleLine("After selling", tostring((self.empty or 0) + (self.vendor or 0)), 1, 0.82, 0, 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    f.freeHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
     box = CreateFrame("Frame", nil, mid)
     box:SetPoint("TOPLEFT", PAD, -TOP)
     box:SetPoint("BOTTOMRIGHT", -PAD, BOTTOM)
@@ -1229,7 +1205,6 @@ local function Create()
         end)
         mover:SetScript("OnLeave", function() GameTooltip:Hide() end)
         mover:Hide()
-        f.mover = mover
         -- away from the bank: the game's own bag search (it filters the items of your bags; the events above refill the
         -- slots), and the saved bank looks for the same words
         local ok, search = pcall(CreateFrame, "EditBox", "BagBuddyBankBagSearch", top, "BagSearchBoxTemplate")
@@ -1311,12 +1286,12 @@ local function Create()
             end
         end
         packArea.divider:ClearAllPoints()
-        -- (owner, 2026-12-20: a dot and some air at both ends)
-        -- (the offsets are in the picture's own scale: 6 px of air each side, whatever the scale is)
+        -- (owner, 2026-12-20: a dot and some air at both ends; 2026-12-27: the same air at both: the row runs on under the
+        -- tabs, so the right end stops sooner. The offsets are in the picture's own scale)
         local k = packArea.divider:GetScale() or 1
         if k <= 0 then k = 1 end
-        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 6 / k, -6 / k)
-        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", -6 / k, -6 / k)
+        packArea.divider:SetPoint("TOPLEFT", packArea, "BOTTOMLEFT", 2 / k, -6 / k)
+        packArea.divider:SetPoint("TOPRIGHT", packArea, "BOTTOMRIGHT", -10 / k, -6 / k)
         ShowOptions(packArea.optionsShown ~= false)
         if frame and frame.LayoutPack then frame.LayoutPack() end
     end
@@ -1352,9 +1327,8 @@ local function Create()
     ns.On("placesChanged", function() if f:IsVisible() then QueueRefresh() end end)
     ns.On("settings", function()
         if f:IsVisible() then
-            Preview()
+            if ns.RefreshMarks then ns.RefreshMarks() end
             Update()
-            FreeText()
             p:RefreshPockets()
         end
     end)
@@ -1387,7 +1361,6 @@ function LivePieces(on)
     frame.sell:SetShown(on)
     if frame.portraitButton then frame.portraitButton:SetShown(on) end
     if frame.dragBar then frame.dragBar:SetShown(on) end
-    if frame.bankCount and not on then frame.bankCount:Set(nil) end
 end
 
 -- (owner, 0.1.370) away from the bank: the middle and the right in the saved view of your bank,
@@ -1444,6 +1417,8 @@ function ns.OpenBankBuddy()
         hooksecurefunc(bank, "SetSize", function(_, w) Widen(w) end)
         -- (owner, 0.1.371) where you left it, again after every place the game gives it
         hooksecurefunc(bank, "SetPoint", PlaceBank)
+        -- (the game places its bag slots anew here)
+        if bank.RefreshBagButtons then hooksecurefunc(bank, "RefreshBagButtons", TrimRow) end
         if bank.RefreshPageTabs then
             hooksecurefunc(bank, "RefreshPageTabs", function() BankTabsBelow() end)
         end
@@ -1486,8 +1461,6 @@ function ns.OpenBankBuddy()
         frame.portraitDone = true
         frame.portraitButton = PortraitButton(frame)
         frame.dragBar = DragBar(frame)
-        local tex = PortraitTexture()
-        if tex then frame.bankCount = ns.UI.FreeCount(frame, tex) end
     end
     LivePieces(true)
     Title()

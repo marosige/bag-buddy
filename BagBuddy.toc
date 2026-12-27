@@ -30,7 +30,6 @@ Bank.lua
 BagSwap.lua
 BankBuddy.lua
 Merchant.lua
-SellSettings.lua
 Cooperation.lua
 Mail.lua
 Trade.lua

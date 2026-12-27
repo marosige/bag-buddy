@@ -574,10 +574,10 @@ main button at the bottom right.
   one** has one item in a card, the window much lower than the list's (a gear item's long tooltip is cut, not overlapping), arrows around "3 of 10" below (no decision), "Never sell...", "Skip for now", "Sell" or "Sell & approve". The radio buttons sit on one line with "Review:" beside the portrait; the choice is kept.
 - Auction house, mailbox, trade (the same look, 2026-12-25): "Review: List / One by one" on its own line under the head,
   each window keeping its own choice; no ticks, the two row buttons, "Skipped for now" at the foot. Auction: the lit row is
-  the one Post takes; one by one has "Post" / "Post & approve" in the card; "Settings" = price rule, time, least profit,
-  tooltips and the approved items, each with its X. Mail: "Requests" beside the views. Trade: the price under the list
+  the one Post takes; one by one has "Post" in the card; "Settings" = price rule, time, least profit and
+  tooltips. Mail: "Requests" beside the views. Trade: the price under the list
   (list view only). Nothing overlaps on the two top lines.
-- Auction window's head (2026-12-25): two lines beside the portrait say what a post goes by ("List for: ...", the time,
+- Auction window's head (2026-12-25): two lines beside the portrait say what a post goes by ("Price: ...", the time,
   "Auction: <amount>+ over vendor price"), "Settings" at their right; under them "Price scan" across the window, "Review:", the list;
   the two lines follow a change in Settings, and are not cut off; nothing overlaps, also while scanning and with nothing to list.
 - Clean Up (2026-12-25): an item whose tooltip says "Throw away" (on your Sell list, nobody buys it) is under
@@ -586,7 +586,7 @@ main button at the bottom right.
   under the mouse "To list..." and "Keep" / "Delete" in the price's place, not over the item's name.
 - Vendor, auction, mail and trade lists (2026-12-25): under the mouse "To list..." and "Skip" (or "Sell" / "Post" /
   "Send" / "Trade") where the price was, the price and the grey note hidden meanwhile; approved items: "Forget".
-- Auction "List for" (2026-12-25, not verified in game): hover "Recommended price" and "Weighted average": the tooltip says what
+- Auction settings, "Price" (2026-12-25, not verified in game): hover "Recommended price" and "Weighted average": the tooltip says what
   the price of the item shown came from. "Just under the cheapest": "Looking up...", then 1 copper under the cheapest
   auction (the same when it is yours), for a gear item and a stacking one; Post works only after it; never under vendor.
 - Mailbox (2026-12-25): no "Ask for items" and no "Requests" button; filling a letter works as before. The older
@@ -594,18 +594,18 @@ main button at the bottom right.
 - Shift-click (2026-12-25): on the item's icon in a companion's card, and on a row of its list, with the cursor in the
   auction house's search (or the chat line): the item goes there, as from your bags; a plain click as before.
 - "Recommended price" (2026-12-27): "Looking up...", then 1 copper under the cheapest auction when that is at your scans'
-  average or over it (the same when it is yours); under the average, or over double of it, the price from the scans stands and
-  the card says so. A stacking item and a gear one. Posting click after click still goes at a good pace, the list does not
+  average or over it (the same when it is yours); under the average, or over double of it, the price from the scans stands
+  (the tooltip of "Recommended price" says so, no grey line on the card). A stacking item and a gear one. Posting click after click still goes at a good pace, the list does not
   jump around, and browsing in the game's window beside it still works. No "more / fewer auctions than usual" line.
 - Free slots (2026-12-25): "Blizzard: (27)" is as large as "Bag Buddy: 27"; the bank's icon on the bar has its count too
   (white away from the bank too, none before the bank was seen; follows a deposit at the bank); "Not shown" hides both.
 - To-do list (2026-12-25): no setting for it; in Light and Full it is always beside the backpack, in Make Room never.
-- Posting (2026-12-25, was broken for stacking items): "Post & approve" on a stacking item and on a piece of gear makes
+- Posting (2026-12-25, was broken for stacking items): "Post" on a stacking item and on a piece of gear makes
   the auction; when the game asks about the price the button says "Confirm post"; a refusal says why in the chat.
 - Vendor (2026-12-25): the main button says "Sell & approve N items" while something not approved yet is ticked.
 - Views (2026-12-25): "List" and "One by one" are tabs on top of the list in the vendor, auction, mail and trade
   windows; check they do not cover the portrait, the head text or the scan box, and that the picked one is lit.
-- Auction window's head (2026-12-25): "Price scan", then "Your settings" (three lines and the Settings button), then the
+- Auction window's head (2026-12-25): "Price scan", then "Default settings" (three lines and the Settings button), then the
   tabs and the list; nothing cramped or cut beside the button; fits your screen in both views.
 - Default "Crafting" list (2026-12-25): a new character or Settings > Reset lists has a slot "Vials, dyes and other
   materials: my professions" in it; a click on it offers "All of them" and "not my professions".
@@ -623,50 +623,116 @@ main button at the bottom right.
 - "Vials, dyes and other materials: my professions" (2026-12-25): Leaded Vial counts as yours when you know a recipe
   that takes it, grey or not (First Aid).
 - Companion windows' look (2026-12-27): the bank's stone behind the head, a warm band behind each section's name, the tabs on their
-  own line; auction: List for, Listed for and Auction in three lines beside "Settings"; vendor: how many to review, junk and approved
+  own line; auction: "Default settings" with Price, Listed for and Auction beside "Settings", names in gold, the values in a column of their own; vendor: how many to review, junk and approved
   before, beside "Settings" (auto-sell, approved items). A short list gives a low window that does not shrink while you sell. A
   row's "Skip" / "To list..." come at its top right and leave the price and note in sight.
 - Auto-sell (2026-12-27): Settings > Vendor turns it on and off away from a vendor; the tick in the vendor window follows it. Full only.
-- Auction window > Settings: the price scan on top, the settings right under it, no "Your settings" part; Back brings it back.
-- Price chart (auction, One by one): a dot per day scanned, older left, a line for "Listed for", one for the weighted average only when it is 5% or more away;
-  a dot's tooltip says price and day. The window fits your screen.
-- Auction approvals (2026-12-27): "Post & approve" an item; the next stack of it stands under "Approved, at your price or
-  more", button "Post", also one by one's card says the price. When its price falls under that, it asks again. Settings: the price
-  under each approved item, "Edit" picks another. After the last approved one the button rests about a second. The chart: a green
-  "Approved" line, one line where it is the listed price; the window (718) fits your screen.
+- Auction window > Settings: the price scan on top, under it "Default settings", underlined, no
+  summary of them; the window is only as tall as that, its one button is Back.
+- Price chart (auction, vendor, mail, trade; "Detail"): a dot per day scanned, older left; a dot's tooltip says price and day.
+- No approvals at the auction house (2026-12-27), and no button under its list: a click on a row opens "Detail", "Post" there posts
+  it. The list says what each is meant to go for at the default price (all of it, and each), and the sum at its foot; one with
+  a price or a time you picked says so ("Your price: ..."). Where the game asks to confirm a price, "Detail" says so under the name
+  with that price; pick another price then: the button is "Post" again and posts the new one. Else the button reads "Confirm post", on that item's page only. No question after a post by hand in the game's Sell window. The
+  vendor's approvals are as before.
+- How many are up now (2026-12-27; auction "Detail"): right of the item's name, "4" with "up now" under it, set as the name and
+  the grey line on the left; "100+" when the game sent only a part of
+  the list. Check it against the game's own Buy tab for a stacking item with thousands and for a gear one; a long name is cut, not
+  under it.
+- No grey words under the prices for what is seen elsewhere (2026-12-27): nothing about yours that did not sell, a price under the
+  vendor's, or a cheapest one that is not followed.
 - Your own auctions (2026-12-27; a new file: quit the game and start it again): post with Bag Buddy's button and by hand in the
   game's Sell window; the chart shows each at once as "listed" (mouse on the dot: when it was posted and up to when). After the
   auction, open the mailbox (letters stay unread, nothing is taken): the dot turns green (sold, after about how long) or red (not
   sold); a stack sold in part orange. Collect the letters, open the mailbox again: nothing is counted twice. Check one sale time
-  against the clock, a stack that went to several buyers, a cancelled auction (off the chart). The card: "Your auctions: 5 of 7
-  sold, in about 40 min"; the mouse on the chart: the same by the time of day, for this item and for all.
-- The recommended price after one came back (2026-12-27): with a cheaper one there or none at all it is about 5% lower and the
-  card says "Yours did not sell at ..."; where you are the cheapest anyway it stays 1 copper under the cheapest.
-- "Post" (2026-12-27): an item approved at a lower price says "Post", also while "Looking up...", and stands with the approved ones.
+  against the clock, a stack that went to several buyers, a cancelled auction (off the chart). The card's "Your auctions" counts
+  them in the dots' colours, with the usual time to sell; the mouse on the chart: by the time of day, for this item and for all.
+- A few cheap ones (2026-12-27; Fused Wiring): where at most 20 pieces and a tenth of what is up are cheaper than "Cheap average
+  now", the recommended price is that average; once yours came back at it, 1 copper
+  under the cheapest again. Check with real posts whether these sell in the time you list them for.
+- The recommended price after one came back (2026-12-27): with a cheaper one there or none at all it is about 5% lower; where you are the cheapest anyway it stays 1 copper under the cheapest.
 - A looked-up price is today's price (2026-12-27): look at an item (one by one, or search it in the game's Sell window): the chart's
   "today" point, "Today" and the tooltip's "Auction:" follow. Looking again adds no second point. The window is a little wider:
   the coins beside the chart stay inside it.
-- "Auction pays" (2026-12-27): the card of the auction, vendor, mail and trade pages shows it under "A vendor pays", the same
-  number as the tooltip's "Auction:" (after the 5% cut): the one vendor or auction is decided by.
+- "Auction estimate, after 5% cut" (2026-12-27): the vendor, mail and trade cards show it beside "A vendor pays", the same number
+  as the tooltip's "Auction:": the one vendor or auction is decided by.
+- "You get" at the auction house (2026-12-27): it stands under the chart; "Listed for" and "You get" are underlined as the window's other sections; "Auction, after 5% cut" follows the price you chose,
+  also while you type your own, with what a vendor pays and the deposit under it.
 - Stepping one by one (2026-12-27): the chart stays put: no blue line flashing by before the yellow "Listed for" one.
-- The approved price in the list (2026-12-27): an item you approved shows "Approved <money>" over its price (green; orange when
-  it would go for less now); under the mouse the row's two buttons stand there.
-- "List for" tooltips (2026-12-27): two short sentences or less, no item or price in them; Recommended goes by what is for sale
-  now, Weighted average by the past scans.
+- A line under the mouse (2026-12-27; the card's chart): its row turns white, the others grey; on a dashed line all of its rows.
+  Check the lines are easy to hit and the dots still show their own price.
+- Price tooltips (2026-12-27): on the card, the mouse on a price row says what that value is, as the settings do ("Recommended
+  price": "Now above average: 1 copper under. / Now below average: near the average. / A few cheap ones are passed over."). Check no line breaks in the middle.
 - A row of the auction list (2026-12-27): no buttons under the mouse; a click opens "One by one" at that item (Skip for now and
   Never sell are there); a right click still offers the lists.
 - Stacks together (2026-12-27): two 20s and a 15 of Heavy Leather are one row, "55"; one Post makes one auction of 55 (check
   the game really takes it from all three, and the deposit). Skip for now skips all of it.
 - Two of the same sword (2026-12-27): one row with "2"; one Post makes two auctions, each at the shown price (check the price
   in "Auctions": not doubled). Cancel the game's progress bar half way: what was not posted is in the list again.
+- The side windows' look (2026-12-27): each head part has its title underlined in gold, no line between the parts; the tabs
+  read "List" and "Detail" and stand on a darker ground, as the list and the detail themselves. Check that nothing overlaps at
+  the top of the auction window.
+- The card's values are the chart's key (2026-12-27; auction "Detail"): each price has a small bar in the colour of its line on
+  the chart; the mouse on a row brings that line out, the others go dim; two at one height share a line in turns (dashes). Lines:
+  recommended (yellow), weighted average (pink), the three "now" prices in blues (cheapest dark, cheap average, median light),
+  your own (white), and what a vendor pays when it is near (copper). Check: the colours can be told apart, nothing overlaps, the window (746 high) fits your screen.
+- No item description on "Detail" (2026-12-27; all four windows): the mouse on the icon or the name shows the item's tooltip;
+  the rows start right under the name and the chart takes all that is left. Check an item with every row (posted
+  before, a stack): the chart is lower but readable. With no scans the chart says "No scan has seen it yet".
+- A price very far off (2026-12-27; Fused Wiring's median): its line stands at the top of the chart with its price beside it, a
+  grey "/////" band under it, and the other prices keep the rest of the height; the same at the foot for one far below. Check
+  that the band looks right.
+- The auction "Detail" loads in one go (2026-12-27): "Looking at the auction house..." with a turning circle under the item's
+  name until its prices are in, then all rows and the chart at once, and nothing moves after that. The next item is looked up ahead:
+  step slowly with the arrow and its card should be there at once. Without an answer the card comes after some 5 seconds.
+- Old code taken out (2026-12-27): after a `/reload` your lists, the saved bank, the approved vendor items and the auction prices
+  are as before; Bank Buddy at the bank and away opens without an error.
+- Which price to list for (2026-12-27; auction "Detail"): the rows under "Listed for" have the game's round buttons; a click
+  on a row lists for that price, the first one (or the row your setting goes by) takes it back. "Looking up..." / "..." stand
+  there until the answer, no row jumps when it comes. A value you picked stays picked when it moves (look again after a minute).
+- A time for one item (2026-12-27; auction "Detail"): "Time" under the prices has the game's three times; the one you pick is for
+  that item only and until you leave the auction house, the others keep "Default settings" > "Listed for". Check that the three
+  fit on the line, the deposit follows, the auction goes up for that time, and the list says it beside the price.
+- "Cheap average now" as the default "Price" (2026-12-27; auction settings): it lists for that row's price; with no scan of today, or
+  one far off the other days, for the weighted average. Check the settings view still has room for all of its lines.
+- The same card at a vendor, in the mail and in a trade (2026-12-27): its rows, colours and chart where the scans have seen the
+  item, with "Would be listed for" in place of the choices; an item without prices shows what a vendor pays, as before.
+- The vendor list (2026-12-27): no "to list" / "Skip" on its rows; a click opens "Detail", which has both, as at the
+  auction house. Mail and trade rows keep their buttons.
+- "Sell approved" (2026-12-27): at the foot of the vendor's "Detail"; it sells the approved items and junk that are not
+  skipped, never one still to review; greyed with none.
+- A skipped item's "Detail" at the vendor (2026-12-27): "Skip" reads "Undo skip" and takes it back.
+- "Remove approval" (2026-12-27): on the vendor's "Detail" beside "You approved this kind before"; the item goes back to
+  "To review", unticked, and its button says "Sell & approve".
+- Where it sells (2026-12-27): each group of the Sell list has two pictures, vendor and auction (both lit: where it pays).
+  "Put on a list" in a "Detail" offers "Sell only at a vendor" / "Sell only at auction": the item goes to the group "Vendor
+  only" / "Auction only" and leaves the other place's window at once. Check the two pictures look right.
+- "Median now" (2026-12-27): half of the pieces up now are at it or under it; not there when the game gives only part of the
+  auctions. Its line shows also when it is far over the scans' points (the scale makes room).
+- "Best price lately" (2026-12-27): a section of the auction list above "Sell now", for an item whose price
+  of today is 10% or more over its average, with no better day in the last 14 (within 2%) and three days seen; its "Detail"
+  says it under the name. Check after some days of scans that what lands there is really worth it.
+- A "... of the Tiger" kind of item (2026-12-27): a scan now keeps each kind's price apart, by its whole name. Before a new
+  scan it has no price ("No price yet"). After one, check its average against the "Buy" tab (the game's "Sell" tab lists every
+  kind of it); a kind with few auctions may stay without a price.
+- "Your own price" (2026-12-27; auction "Detail"): the last choice, with gold / silver / copper boxes; typing takes it, a click on
+  the row takes it and puts the cursor in, emptying the boxes goes back to your setting's price; it has a white line while it
+  is taken. "Post" posts at it. Check: the boxes line up, "Post" right after typing posts the typed price, the
+  cursor leaves the boxes when you step to another item.
+- Never seen at auction (2026-12-27; needs three days with a full scan): a plain item of your Sell list no scan ever saw goes to
+  the vendor, a rare one (blue and up) or a recipe stays with you. Both stand under "Never seen at auction" in the vendor window
+  and at the foot of the auction list, ticked in neither; at the vendor its "Detail" sells it ("Sell & approve"). With fewer
+  scans it says "Too few scans to tell". Check that what stands there is really never up.
+- Bag slots under the bank (2026-12-27): the row and "Bag Slots:" / "Cost:" start further left, at the banker and on the
+  saved bank. Check all eight slots stay left of the line to your bags, "Cost:" and the purchase button stay in place under
+  the label, and nothing jumps after buying a slot or changing pages.
 - One odd scan (2026-12-27): Schematic: Spellpower Goggles Xtreme no longer says "Wait about 7 days: back to 1g 21s"; its odd
   day is a grey dot at the chart's edge ("not counted" at the mouse), the other days can be told apart.
 - One by one (2026-12-27): each click on an arrow shows another item; equal stacks say "2 stacks like this". If one click still
   does nothing, note the item and the "3 of 10" under the card.
 - Your own price (2026-12-27): at the auction house, click the icon on the card (or drag a row of the list): the stack is on
-  the cursor, a second click puts it back; drop it into the game's Sell tab, set a price and post. Bag Buddy then asks
-  "Approve it at that price or more?" (a stacking item and a gear one, also a price the game asks to confirm); no question for
-  the price already approved, nor after Bag Buddy's own Post. No "action blocked" message anywhere.
+  the cursor, a second click puts it back; drop it into the game's Sell tab, set a price and post. No question comes
+  after it, and no "action blocked" message anywhere.
 - One search in Bank Buddy (2026-12-27): at the bank one box in the middle over both parts; typing dims what does not match in the
   bank and in your bags; the band's edges meet the window's, the round icon is not covered; closing the bank and opening it with
   Bag Buddy off shows the game's box in its own place. Away from the bank the same box finds in the saved bank (name, type,
@@ -682,7 +748,7 @@ main button at the bottom right.
 - Auction house: with no scan "No prices yet: scan once."; Scan Prices: the seconds, then the percent, then "you can leave" (the tooltip on the
   button has the whole text). What is worth waiting for is under its own name with no tick; tick it and Post works. Post three things in a
   row: each leaves the list, the next is shown, one you skipped stays skipped. Provoke a refusal (too little money for the deposit):
-  the item is in the list again. The gear: price rule, time, least profit over a vendor (with the money it is), tooltip prices, approvals.
+  the item is in the list again. The gear: price rule, time, least profit over a vendor (with the money it is), tooltip prices.
 - Mailbox: a section for each person; Fill letter fills the letter for the person whose item is in the card. Leave one out with its
   tick: the next one takes its place in "This letter". Open an ordinary letter: the button says "Ask for items"; open a request letter: "Review request".
   Ask for items takes the window over, Back brings the list back. The gear: Accepted requests.

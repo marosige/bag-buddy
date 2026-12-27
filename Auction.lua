@@ -12,7 +12,6 @@ local ADDON, ns = ...
 local KEEP_DAYS = 14
 local HALF_LIFE = 3       -- days: a day this old counts half
 local MIN_LISTINGS = 3    -- fewer auctions seen in all: no price
-local EVIDENCE_VERSION = 2
 -- (owner, 2026-12-20: "scan fast, then process: you have to stand there for it") reading takes most of a frame, working
 -- out the prices afterwards only a sliver of it, so the game stays smooth while you walk away
 local READ_MS, WORK_MS = 25, 6           -- milliseconds of a frame for each
@@ -155,11 +154,11 @@ function ns.KeepLookedUpPrice(itemID, list)
     if not store or not store.items then return false end
     local day, days = Today(), store.items[itemID] or {}
     local old = days[day]
-    if old and old[3] == EVIDENCE_VERSION then
+    if old then
         if (old[2] or 0) >= MIN_LISTINGS and seen < MIN_LISTINGS then return false end
         if old[1] == price and old[2] == seen then return false end
     end
-    days[day] = { price, seen, EVIDENCE_VERSION }
+    days[day] = { price, seen }
     store.items[itemID] = days
     cache = {}
     ns.Fire("rulesChanged")
@@ -186,14 +185,12 @@ end
 function ns.OddPrice(price, level) return price < level / 2 or price > level * 2 end
 
 -- The price to expect, from the days kept: days = { [day] = { price, auctions } }.
-local function EstimatePrice(days, today, accept, verifiedCounts)
+local function EstimatePrice(days, today, accept)
     local pts = {}
     for day, rec in pairs(days) do
         local age = today - day
         if age >= 0 and age < KEEP_DAYS and (rec[1] or 0) > 0 and (not accept or accept(rec[1])) then
-            -- Older scans counted discarded listings, so they prove only one accepted listing per day.
-            local count = verifiedCounts and rec[3] ~= EVIDENCE_VERSION and 1 or (rec[2] or 1)
-            table.insert(pts, { t = -age, p = rec[1], w = 0.5 ^ (age / HALF_LIFE), n = count })
+            table.insert(pts, { t = -age, p = rec[1], w = 0.5 ^ (age / HALF_LIFE), n = rec[2] or 1 })
         end
     end
     if #pts == 0 then return nil end
@@ -226,8 +223,8 @@ local function EstimatePrice(days, today, accept, verifiedCounts)
     return math.floor(forecast + 0.5), kept
 end
 
-function ns.EstimatePrice(days, today, accept, verifiedCounts)
-    return (EstimatePrice(days, today, accept, verifiedCounts))
+function ns.EstimatePrice(days, today, accept)
+    return (EstimatePrice(days, today, accept))
 end
 
 ---------------------------------------------------------------------------
@@ -295,10 +292,42 @@ end
 local QUEST_CLASS, JOKE_BELOW = 12, 100
 -- (the debug export records the rules the prices were worked out by)
 ns.AUCTION_RULES = { keepDays = KEEP_DAYS, halfLife = HALF_LIFE, minListings = MIN_LISTINGS,
-    evidenceVersion = EVIDENCE_VERSION, jokeBelow = JOKE_BELOW, jokeClass = QUEST_CLASS }
+    jokeBelow = JOKE_BELOW, jokeClass = QUEST_CLASS }
+
+-- (owner, 2026-12-27) "... of the Tiger" and "... of the Monkey" are one item number with different prices: gear is
+-- priced by its whole name too, under "<itemID>:<name>". Where a function takes an itemID for a price, it takes that
+local function BaseID(key)
+    if type(key) ~= "string" then return key end
+    return tonumber(key:match("^(%d+):")), key:match("^%d+:(.*)$")
+end
+ns.PriceItem = BaseID
+
+local function Gear(itemID)
+    local get = C_Item and C_Item.GetItemInfoInstant
+    local classID = get and select(6, get(itemID))
+    return classID == 2 or classID == 4
+end
+
+local function BaseName(itemID)
+    local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID) or C_Item.GetItemInfo(itemID)
+    return type(name) == "string" and name ~= "" and name or nil
+end
+
+-- what the price of this very item is kept under: its number, or with its name where that says more than the number
+function ns.PriceKey(itemID, link)
+    local name = itemID and type(link) == "string" and link:match("|h%[(.-)%]|h")
+    if not name or not Gear(itemID) then return itemID end
+    local base = BaseName(itemID)
+    if not base then
+        if ns.AwaitItem then ns.AwaitItem(itemID) end
+        return itemID
+    end
+    return name ~= base and (itemID .. ":" .. name) or itemID
+end
 
 local function Joke(itemID, price)
     if price >= JOKE_BELOW then return false end
+    itemID = BaseID(itemID)
     if not (C_Item and C_Item.GetItemInfo) then return nil end
     local ok, sells, class = pcall(function() return select(11, C_Item.GetItemInfo(itemID)) end)
     if not ok or type(sells) ~= "number" or type(class) ~= "number" then return nil end
@@ -311,6 +340,37 @@ function ns.AuctionDays(itemID)
     local days = store and store.items[itemID]
     if not days then return nil end
     return days, function(price) return Joke(itemID, price) == false end
+end
+
+-- (owner, 2026-12-27: "what never had an auction price should not go on the auction list by itself") on how many of the
+-- days kept the whole auction house was read: a day with this many different items is a scan, not items looked up one by one
+local SCAN_ITEMS, ENOUGH_SCANS = 100, 3
+local scanDays = {}   -- { items = the table counted, day = when, n }
+function ns.AuctionScanDays()
+    local store, today = Store(), Today()
+    if not (store and store.items) then return 0 end
+    if scanDays.items ~= store.items or scanDays.day ~= today then
+        local per, n = {}, 0
+        for _, days in pairs(store.items) do
+            for day in pairs(days) do
+                if today - day < KEEP_DAYS then per[day] = (per[day] or 0) + 1 end
+            end
+        end
+        for _, count in pairs(per) do if count >= SCAN_ITEMS then n = n + 1 end end
+        scanDays = { items = store.items, day = today, n = n }
+    end
+    return scanDays.n
+end
+
+-- what the scans know of an item: "priced" | "few" (seen, too seldom for a price) | "never" (not once in enough scans) |
+-- "unknown" (too few scans to say). An "of the Tiger" not seen yet while its plain number was: "few"
+function ns.AuctionSeen(itemID, link)
+    if not itemID or not ns.AuctionOn() then return "unknown" end
+    local store, key = Store(), ns.PriceKey(itemID, link)
+    if not (store and store.items) then return "unknown" end
+    if ns.AHPrice(key) then return "priced" end
+    if store.items[key] or store.items[itemID] then return "few" end
+    return ns.AuctionScanDays() >= ENOUGH_SCANS and "never" or "unknown"
 end
 
 function ns.AHPrice(itemID)
@@ -333,12 +393,12 @@ function ns.AHPrice(itemID)
             if joke == nil then unknown = true; return false end
             return not joke
         end
-        v = days and ns.EstimatePrice(days, day, Accept, true) or false
+        v = days and ns.EstimatePrice(days, day, Accept) or false
         if not unknown then cache[itemID] = v end
     end
     if v and Joke(itemID, v) then return nil end
     -- never more than a vendor sells it for: nobody pays more, whatever is asked at the auction house
-    local sold = v and ns.db.vendorSold and ns.db.vendorSold[itemID]
+    local sold = v and ns.db.vendorSold and ns.db.vendorSold[(BaseID(itemID))]
     if sold and v > sold then return sold end
     return v or nil
 end
@@ -346,8 +406,8 @@ end
 -- (pure; owner, 0.1.313, 0.1.321) how the price now compares with the usual one: ratio, usual,
 -- source. With a scan today: it over the weighted median of the days before ("today"); else the
 -- estimate (the trend followed) over the weighted median of all days ("trend"). 3 days at least
-function ns.PriceMood(days, today, accept, verifiedCounts)
-    local estimate, kept = EstimatePrice(days, today, accept, verifiedCounts)
+function ns.PriceMood(days, today, accept)
+    local estimate, kept = EstimatePrice(days, today, accept)
     if not estimate then return nil end
     local now
     for _, q in ipairs(kept) do if q.t == 0 then now = q.p break end end
@@ -532,7 +592,7 @@ local function Prepare(s)
             if not s.more() then coroutine.yield() end
         end
     end
-    local ids, counts, buyouts, byItem = s.ids, s.counts, s.buyouts, {}
+    local ids, counts, buyouts, names, byItem, variants = s.ids, s.counts, s.buyouts, s.names, {}, {}
     for i = 1, s.total do
         local buyout = buyouts[i]
         if buyout > 0 then
@@ -544,18 +604,30 @@ local function Prepare(s)
                 s.items = s.items + 1
             end
             list[#list + 1] = { buyout / count, count }
+            local name = names[i]
+            if name and name ~= BaseName(itemID) then
+                local key = itemID .. ":" .. name
+                variants[key] = variants[key] or {}
+                table.insert(variants[key], { buyout / count, count })
+            end
             s.auctions = s.auctions + 1
         end
         s.grouped = i
         Tick(1)
     end
-    s.ids, s.counts, s.buyouts = nil, nil, nil
+    s.ids, s.counts, s.buyouts, s.names = nil, nil, nil, nil
     local prices, seen = {}, {}
     for itemID, list in pairs(byItem) do
         local price, count = ScanPrice(list, Tick)
         if price then prices[itemID], seen[itemID] = price, count end
         byItem[itemID] = nil
         s.done = s.done + 1
+        Tick(1)
+    end
+    for key, list in pairs(variants) do
+        local price, count = ScanPrice(list, Tick)
+        if price then prices[key], seen[key] = price, count end
+        variants[key] = nil
         Tick(1)
     end
     s.state = "save"
@@ -575,9 +647,8 @@ local function Prepare(s)
     for itemID, price in pairs(prices) do
         local days = staged[itemID] or {}
         local old = days[s.day]
-        local reliableOld = old and old[3] == EVIDENCE_VERSION and (old[2] or 0) >= MIN_LISTINGS
-        if not reliableOld or seen[itemID] >= MIN_LISTINGS then
-            days[s.day] = { price, seen[itemID], EVIDENCE_VERSION }
+        if not old or (old[2] or 0) < MIN_LISTINGS or seen[itemID] >= MIN_LISTINGS then
+            days[s.day] = { price, seen[itemID] }
         end
         staged[itemID] = days
         Tick(1)
@@ -603,17 +674,19 @@ end
 -- a few auctions read into flat lists, or (the second read) compared with them. Returns why to stop, nil: go on
 local function ReadStep(s)
     local get, verify = C_AuctionHouse.GetReplicateItemInfo, s.state == "verify"
-    local ids, counts, buyouts = s.ids, s.counts, s.buyouts
+    local ids, counts, buyouts, names = s.ids, s.counts, s.buyouts, s.names
     local last = math.min(s.index + READ_STEP, s.total) - 1
     for i = s.index, last do
         s.at = i
-        local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = get(i)
+        local name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = get(i)
         if type(itemID) ~= "number" or itemID <= 0 or itemID % 1 ~= 0
             or type(count) ~= "number" or count <= 0 or count % 1 ~= 0
             or type(buyout) ~= "number" or buyout < 0 or buyout == math.huge or buyout % 1 ~= 0 then
             return "an auction was incomplete (" .. Row(i, itemID, count, buyout) .. ")."
         end
         local n = i + 1
+        -- (gear only; the game may not have a name yet at the first read: the second one fills it in)
+        if not names[n] and type(name) == "string" and name ~= "" and Gear(itemID) then names[n] = name end
         if not verify then
             ids[n], counts[n], buyouts[n] = itemID, count, buyout
         elseif ids[n] ~= itemID or counts[n] ~= count or buyouts[n] ~= buyout then
@@ -761,7 +834,7 @@ function ns.ScanAuctions(check)
         ns.Print("the auction house's market could not be identified.")
         return
     end
-    scan = { state = "wait", waited = 0, auctions = 0, items = 0, done = 0, grouped = 0, ids = {}, counts = {}, buyouts = {},
+    scan = { state = "wait", waited = 0, auctions = 0, items = 0, done = 0, grouped = 0, ids = {}, counts = {}, buyouts = {}, names = {},
         which = which, market = market, day = Today(), check = check and true or nil }
     if check then
         local ok, total = pcall(C_AuctionHouse.GetNumReplicateItems)
@@ -800,12 +873,6 @@ end
 ---------------------------------------------------------------------------
 
 local window, countdown = nil, 0
-
-ns.AUCTION_TEXT = {
-    shareNote = "Bag Buddy picks the auction house only when all you have of an item brings this much more "
-        .. "than a vendor pays, after the 5% auction cut (at least 1 silver). It must also pay 20% more "
-        .. "than a vendor, whatever you pick here.",
-}
 
 local function Ago(t)
     local s = time() - t

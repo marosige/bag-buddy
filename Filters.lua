@@ -245,7 +245,6 @@ end
 -- picture of the item a level 1 character knows: the client's own icon of it, the drawn one stays where it has none
 local FIRST_ITEM = { healing = 118, mana = 2455, buff = 2458, food = 117, drink = 159, bandage = 1251,
     ["parent:food"] = 117, ["parent:potions"] = 118, ["parent:aid"] = 1251 }
-ns.FIRST_ITEM = FIRST_ITEM
 local function FirstIcons()
     if not (C_Item and C_Item.GetItemIconByID) then return end
     for key, id in pairs(FIRST_ITEM) do

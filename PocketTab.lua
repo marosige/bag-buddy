@@ -1274,14 +1274,58 @@ local function SectionLabel(parent)
         if ns.Enchanted() then return false end
         tip:SetText("Rename the group or take it away")
     end)
+    -- (owner, 2026-12-27) a group of the Sell list says where its things sell, like a list's loadouts: two pictures,
+    -- both lit = where it pays; one of them = only there
+    b.places = {}
+    for i, place in ipairs({ { key = "vendor", icon = "Interface\\MoneyFrame\\UI-GoldIcon", text = "a vendor" },
+        { key = "ah", icon = "Interface\\Minimap\\Tracking\\Auctioneer", text = "the auction house" } }) do
+        local t = CreateFrame("Button", nil, b)
+        t:SetSize(18, 18)
+        t:SetPoint("RIGHT", b.menu, "LEFT", i == 1 and -29 or -8, 0)
+        t.tex = t:CreateTexture(nil, "ARTWORK")
+        t.tex:SetAllPoints()
+        t.tex:SetTexture(place.icon)
+        t:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        t.key = place.key
+        t:SetScript("OnClick", function()
+            local p, g = b.pocket, b.group
+            if not (p and g) then return end
+            -- (the last lit one stays lit: somewhere it has to go)
+            local only, other = ns.SectionOnly(p, g.id), place.key == "vendor" and "ah" or "vendor"
+            if only == nil then ns.SetSectionOnly(p, g.id, other)
+            elseif only == other then ns.SetSectionOnly(p, g.id, nil) end
+        end)
+        ns.UI.Tooltip(t, function(tip)
+            local p, g = b.pocket, b.group
+            if not (p and g) then return false end
+            local only = ns.SectionOnly(p, g.id)
+            tip:SetText("Sell at " .. place.text)
+            tip:AddLine(only == nil and "On: where it pays more. Click: not here."
+                or only == place.key and "Only here. The other picture adds the other place."
+                or "Off. Click: here too.", 1, 1, 1, true)
+        end)
+        b.places[i] = t
+    end
+
     function b:Fill(card, p, g, count)
         self.card, self.pocket, self.group = card, p, g
         self.name:SetText(g.name)
+        local choose = p.kind == "sell" and not ns.Enchanted() and ns.AuctionOn()
+        local only = choose and ns.SectionOnly(p, g.id)
+        for _, t in ipairs(self.places) do
+            t:SetShown(choose and true or false)
+            local on = only == nil or only == t.key
+            t.tex:SetDesaturated(not on)
+            t.tex:SetAlpha(on and 1 or 0.3)
+        end
+        self.count:ClearAllPoints()
+        self.count:SetPoint("RIGHT", choose and self.places[1] or self.menu, "LEFT", -10, 0)
         local simple = ns.Enchanted()
         local folded = p.foldedGroups and p.foldedGroups[g.id] and not simple
         self.name:ClearAllPoints()
         self.name:SetPoint("LEFT", self.fold, "RIGHT", 6, 0)
-        self.name:SetPoint("RIGHT", folded and self.count or self.menu, "LEFT", folded and -6 or -10, 0)
+        self.name:SetPoint("RIGHT", folded and self.count or choose and self.places[1] or self.menu, "LEFT",
+            folded and -6 or -10, 0)
         self:Look(p.kind, folded, count)
         -- (Light: a group neither folds nor has a menu)
         if simple then self:Fixed(g.name == "Move to bank") end
@@ -1722,7 +1766,6 @@ function ns.NewPocketFor(kind, anchor, after, key, valid)
     if ns.POCKET_KIND[kind].picks and anchor then
         -- (owner, 2026-12-19) a Send list starts with whom: a character of yours, a friend or any name; the list
         -- is named after them. "I'll decide later" makes a list with a name of its own and no one on it
-        local owner = key or ns.CharKey()
         local function Ready()
             if valid and not valid() then ns.Print("the item view changed; no list was created.") return false end
             return true
@@ -1761,6 +1804,16 @@ function ns.PocketMenu(owner, itemID, key, valid, link, continuedValid)
                 local pocket = p
                 root:CreateButton("|T" .. ns.PocketIcon(k.key) .. ":14|t " .. ns.PocketKindText(k.key, p.name),
                     function() C_Timer.After(0, function() ns.ChoosePocketContent(owner, pocket, itemID, nil, valid, link) end) end)
+            end
+        end
+        if ns.AuctionOn() and not ns.Enchanted() then
+            for _, place in ipairs({ { "vendor", "Sell only at a vendor" }, { "ah", "Sell only at auction" } }) do
+                root:CreateButton("|T" .. ns.PocketIcon("sell") .. ":14|t " .. place[2], function()
+                    C_Timer.After(0, function()
+                        if valid and not valid() then return end
+                        ns.PocketSellOnly(itemID, place[1], key)
+                    end)
+                end)
             end
         end
         root:CreateDivider()
@@ -2063,72 +2116,6 @@ local function Launcher(window)
     if window.onRows then window.onRows() end
 end
 
--- (owner, 2026-12-21: the Sell page has tabs, and a gear on the ones that are settings) the strip under the Sell page's heading
-local SELL_TABS = { { key = "lists", label = "Sell list" }, { key = "vendor", label = "Vendor", gear = true },
-    { key = "auction", label = "Auction", gear = true } }
-local function SellTabs(window)
-    if window.sellBar then return window.sellBar end
-    local bar = CreateFrame("Frame", nil, window.content)
-    bar.height = 30
-    bar:SetHeight(30)
-    bar.tabs = {}
-    local previous
-    local trim = ns.FLAG_TRIM
-    for _, def in ipairs(SELL_TABS) do
-        local b = CreateFrame("Button", nil, bar)
-        b:SetHeight(26)
-        b.text = ns.UI.Text(b, "GameFontNormal")
-        b.text:SetText(def.label)
-        local x = 8
-        if def.gear then
-            b.gear = b:CreateTexture(nil, "ARTWORK")
-            b.gear:SetSize(14, 14)
-            b.gear:SetPoint("LEFT", 8, 0)
-            if not ns.SetAtlas(b.gear, "questlog-icon-setting") then b.gear:SetTexture("Interface\\Buttons\\UI-OptionsButton") end
-            x = 26
-        end
-        b.text:SetPoint("LEFT", x, 0)
-        b:SetWidth(x + math.max(30, tonumber((b.text:GetStringWidth())) or 40) + 10)
-        b.under = b:CreateTexture(nil, "ARTWORK")
-        b.under:SetHeight(2)
-        b.under:SetPoint("BOTTOMLEFT", 0, 0)
-        b.under:SetPoint("BOTTOMRIGHT", 0, 0)
-        b.under:SetColorTexture(trim[1], trim[2], trim[3], 1)
-        b.light = b:CreateTexture(nil, "HIGHLIGHT")
-        b.light:SetAllPoints()
-        b.light:SetColorTexture(trim[1], trim[2], trim[3], 0.13)
-        b:SetPoint("BOTTOMLEFT", previous or bar, previous and "BOTTOMRIGHT" or "BOTTOMLEFT", previous and 2 or 0, 0)
-        b:SetScript("OnClick", function()
-            window.sellTab = def.key
-            Refresh(window)
-        end)
-        b.key = def.key
-        bar.tabs[#bar.tabs + 1] = b
-        previous = b
-    end
-    function bar:Paint(current)
-        for _, b in ipairs(self.tabs) do
-            local on = b.key == current
-            b.under:SetShown(on)
-            b.text:SetFontObject(on and "GameFontNormal" or "GameFontHighlight")
-            if b.gear then b.gear:SetDesaturated(not on) end
-        end
-    end
-    window.sellBar = bar
-    return bar
-end
-
-local function SellPage(window, which)
-    window.sellPages = window.sellPages or {}
-    local page = window.sellPages[which]
-    if not page then
-        local make = which == "vendor" and ns.VendorSettingsPage or ns.AuctionSettingsPage
-        page = make(window.content, ListWidth(window))
-        window.sellPages[which] = page
-    end
-    return page
-end
-
 -- a gap between the blocks of the Rules page
 local function AddSpacer(window, frames, i)
     window.spacers = window.spacers or {}
@@ -2196,8 +2183,6 @@ Refresh = function(window)
         for _, tab in ipairs(window.tabs) do tab:Hide() end
         if window.packTab then window.packTab:Hide() end
     end
-    if window.sellBar then window.sellBar:Hide() end
-    for _, page in pairs(window.sellPages or {}) do page:Hide() end
     if not kind and not enchanted then
         -- (owner, 2026-12-21: the groups of the page just left stayed over the Home screen after some ways of getting here)
         for _, pool in ipairs({ window.headers, window.rows, window.empties, window.recips, window.sections }) do
@@ -2207,7 +2192,6 @@ Refresh = function(window)
     end
     for _, row in ipairs(window.kindRows or {}) do row:Hide() end
     if window.packRow then window.packRow:Hide() end
-    if window.reAdd then window.reAdd:Hide() end
     window.intro:Show()
     local k = enchanted and ENCHANTED_K or ns.POCKET_KIND[kind]
 
@@ -2218,26 +2202,6 @@ Refresh = function(window)
     if enchanted then window.intro:Hide() else table.insert(frames, window.intro) end
     if window.sendBar then window.sendBar:SetShown(kind == "send") end
     if kind == "send" and window.sendBar then table.insert(frames, window.sendBar) end
-    -- the Sell page: its lists, or the settings of the vendor and of the auction house (not another character's)
-    if kind == "sell" and not window.characterKey or kind == "sell" and window.characterKey == ns.CharKey() then
-        local bar = SellTabs(window)
-        local tab = window.sellTab or "lists"
-        bar:Paint(tab)
-        table.insert(frames, bar)
-        if tab ~= "lists" then
-            local page = SellPage(window, tab)
-            window.headers:HideFrom(1)
-            window.rows:HideFrom(1)
-            window.empties:HideFrom(1)
-            window.recips:HideFrom(1)
-            window.sections:HideFrom(1)
-            if page.Update then page:Update() end
-            table.insert(frames, page)
-            ns.UI.Stack(window.content, frames)
-            return
-        end
-    end
-
     local nh, nr, ne, nt, nsec = 0, 0, 0, 0, 0
     local countItem = CountItems(window.characterKey or ns.CharKey())
     local cols, gap = ns.PocketColumns(ListWidth(window))
@@ -2476,7 +2440,7 @@ Refresh = function(window)
             promo.logo = promo:CreateTexture(nil, "ARTWORK")
             promo.logo:SetSize(32, 32)
             promo.logo:SetPoint("TOPLEFT", 14, -12)
-            promo.logo:SetTexture(ns.PORTRAIT or "Interface\\AddOns\\BagBuddy\\icon.tga")
+            promo.logo:SetTexture("Interface\\AddOns\\BagBuddy\\icon.tga")
             promo.title = ns.UI.Text(promo, "GameFontNormal")
             promo.title:SetPoint("LEFT", promo.logo, "RIGHT", 12, 0)
             promo.title:SetPoint("RIGHT", promo, "RIGHT", -34, 0)
@@ -2539,13 +2503,6 @@ function ns.RefreshPockets()
     for _, panel in ipairs(panels) do Refresh(panel) end
 end
 
--- open a kind (nil: the launcher) wherever the pockets are shown
-function ns.ShowPocketKind(kind)
-    for _, panel in ipairs(panels) do
-        panel.kind = kind
-        Refresh(panel)
-    end
-end
 
 -- (owner, 0.1.288: the list did not reach the right edge) the list takes the scroll bar's room while
 -- there is nothing to scroll; laid out again when that changes

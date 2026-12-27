@@ -362,7 +362,7 @@ local function Create()
     -- (owner, 0.1.380) back beside the mail when the window it made room for closes
     window.onRoom = function() ns.RefreshMail() end
     ns.UI.SidePage(window, {
-        views = "mail", line2 = true,
+        views = "mail", line2 = true, oneHeight = ns.AuctionOn() and 660 or nil,
         button = ns.REQUESTS and { text = "Requests", click = function(self)
             if MenuUtil and MenuUtil.CreateContextMenu then MenuUtil.CreateContextMenu(self, function(_, root) Menu(root) end) end
         end } or nil,
@@ -378,7 +378,8 @@ local function Create()
         refresh = function() ns.RefreshMail() end,
         view = function(item)
             local e = item.entry
-            return { sub = "To " .. item.group.display, rows = ns.UI.WorthRows(e.itemID, e.count or 1, e.f and e.f.price),
+            local rows, chart = ns.HistoryView(e, e.count or 1, e.f and e.f.price)
+            return { sub = "To " .. item.group.display, rows = rows, chart = chart,
                 notes = { ns.ReasonLines(e.reason)[1] } }
         end,
         main = function()

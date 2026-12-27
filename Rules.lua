@@ -623,6 +623,7 @@ function ns.Context(mode)
             return c and c.name or (key and key:match("^(.-)%-")) or key
         end,
         AHPrice = function(itemID) return ns.AHPrice and ns.AHPrice(itemID) end,
+        AuctionSeen = function(itemID, link) return ns.AuctionSeen and ns.AuctionSeen(itemID, link) end,
     }
 end
 
@@ -915,12 +916,20 @@ end
 local function SellTo(e, ctx)
     local f = e.f
     local vendor = f.price or 0
+    -- (owner, 2026-12-27) your Sell list's group says where; the third result: it can't be sold there
+    if e.sellOnly == "vendor" then
+        if vendor > 0 then return "vendor", "Your Sell list: a vendor only." end
+        return nil, "No vendor buys it, and your list says a vendor only: left alone.", true
+    elseif e.sellOnly == "ah" then
+        if ctx.auction ~= false and not e.bound and e.quality ~= 0 then return "ah", "Your Sell list: the auction house only." end
+        return nil, "Your list says auction only, and it can't go there: left alone.", true
+    end
     -- (the auction logic off: for sale is for sale, the vendor window or the auction house says what happens)
     if ctx.auction == false then return "vendor" end
     if e.bound then return vendor > 0 and "vendor" or nil, vendor > 0 and "Bound to you: only a vendor takes it." or nil end
     if e.quality == 0 then return vendor > 0 and "vendor" or nil, vendor > 0 and "Junk: a vendor takes it." or nil end
     -- scanned prices decide
-    local ah = ctx.AHPrice and ctx.AHPrice(e.itemID)
+    local ah = ctx.AHPrice and ctx.AHPrice(ns.PriceKey and ns.PriceKey(e.itemID, e.link) or e.itemID)
     if ah then
         if vendor <= 0 then return "ah", "No vendor buys it." end
         local net = ah * AH_CUT
@@ -930,6 +939,13 @@ local function SellTo(e, ctx)
         local more = ns.Money(gain) .. " more at auction."
         if net >= vendor * AH_MARGIN and gain >= ns.AHMinGain(ctx.money, ctx.ahShare) then return "ah", more end
         return "vendor", "Only " .. more
+    end
+    -- (owner, 2026-12-27: "what I never saw there is probably worth just that, but it may be very rare") not once in enough
+    -- scans: a plain thing goes to the vendor, a rare one or a recipe stays for you to decide. Neither is ticked by itself
+    if vendor > 0 and ctx.AuctionSeen and ctx.AuctionSeen(e.itemID, e.link) == "never" then
+        e.neverSeen = true
+        if e.quality >= 3 or f.classID == 9 then return "ah", "Never seen at auction: rare, or nobody wants it. You decide." end
+        return "vendor", "Never seen at auction: a vendor, most likely."
     end
     -- no prices yet: by kind
     local unknown = "No auction prices for it yet"
@@ -988,18 +1004,20 @@ function ns.Decide(entries, ctx)
         elseif e.why then
             e.reason = e.reason .. " " .. e.why
         end
-        e.sellTo, e.discard = nil, nil
+        e.sellTo, e.discard, e.neverSeen = nil, nil, nil
         if e.place == "sell" and e.questState == "active" then
             -- (nothing a quest in your log uses is sold or thrown away, whatever list it is on)
             e.place = "stay"
             e.reason = e.reason .. " A quest in your log uses it: left alone until that is done."
         elseif e.place == "sell" then
             -- (owner, 0.1.302: on your Sell list too: why a vendor or the auction house)
-            local why
-            e.sellTo, why = SellTo(e, ctx)
+            local why, blocked
+            e.sellTo, why, blocked = SellTo(e, ctx)
             -- (owner, 2026-12-20: an old quest item on the Sell list is to be destroyed) what nobody buys is marked to throw
             -- away; nothing is ever deleted without your click
-            if not e.sellTo and e.f.name and e.f.name ~= "" then
+            if blocked then
+                e.place = "stay"
+            elseif not e.sellTo and e.f.name and e.f.name ~= "" then
                 e.discard = true
                 why = "Nobody buys it: throw it away, or put it on another list."
             end
@@ -1344,8 +1362,7 @@ end
 
 -- a remembered place as the bank window shows it: "bags" (a character's bags), "char" (their bank)
 -- or "warband" -> { tabs = { {bag, size, icon, link} }, max = bag slots, items = { [bag] = { [slot]
--- = entry } } }, nil if never seen. key: the character (default: you). Seen before its shape was
--- kept: the bags it had items in, each as big as its last item
+-- = entry } } }, nil if never seen. key: the character (default: you)
 function ns.BankLayout(which, key)
     local db = ns.db
     if not db then return end
@@ -1358,22 +1375,13 @@ function ns.BankLayout(which, key)
     else
         list, shape = db.bank and db.bank[key], db.bankTabs and db.bankTabs[key]
     end
-    if not list then return end
-    local items, tabs = {}, shape and shape.tabs
+    if not (list and shape) then return end
+    local items = {}
     for _, rec in ipairs(list) do
         items[rec.bag] = items[rec.bag] or {}
         items[rec.bag][rec.slot] = rec
     end
-    if not tabs then
-        tabs = {}
-        for bag, slots in pairs(items) do
-            local size = 0
-            for slot in pairs(slots) do size = math.max(size, slot) end
-            table.insert(tabs, { bag = bag, size = size })
-        end
-        table.sort(tabs, function(a, b) return a.bag < b.bag end)
-    end
-    return { tabs = tabs, max = shape and shape.max, items = items, cost = shape and shape.cost }
+    return { tabs = shape.tabs, max = shape.max, items = items, cost = shape.cost }
 end
 
 -- The picture an empty slot shows of the bag it lies in, as the game's combined bag does (UI.EmptyBagLook).
@@ -1782,7 +1790,7 @@ function ns.AuctionPays(itemID, count)
     return unit and math.floor(unit * (count or 1) * AH_CUT + 0.5) or nil
 end
 
-function ns.PriceLines(itemID, count)
+function ns.PriceLines(itemID, count, link)
     if not itemID then return {} end
     local n = (count and count > 1) and count or 1
     local suffix = (n > 1 and (" |cff66ccffx" .. n .. "|r") or "") .. ":"
@@ -1792,7 +1800,7 @@ function ns.PriceLines(itemID, count)
     -- answer nil for a moment for an item whose price it told before) the last price seen stands in for a missing one
     if vendor then vendorSeen[itemID] = vendor else vendor = vendorSeen[itemID] end
     if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
-    local auction = ns.AuctionPays(itemID, n)
+    local auction = ns.AuctionPays(ns.PriceKey and ns.PriceKey(itemID, link) or itemID, n)
     if auction then table.insert(lines, { "Auction" .. suffix, auction }) end
     return lines
 end
@@ -1810,10 +1818,10 @@ local function EvenFont(tooltip, from)
     end
 end
 
-local function AddPrices(tooltip, itemID, count)
+local function AddPrices(tooltip, itemID, count, link)
     if IsShiftKeyDown and IsShiftKeyDown() then count = 1 end   -- (owner: Shift for one item)
     local from = (tonumber((tooltip:NumLines())) or 0) + 1
-    for _, line in ipairs(ns.PriceLines(itemID, count)) do
+    for _, line in ipairs(ns.PriceLines(itemID, count, link)) do
         tooltip:AddDoubleLine(line[1], MoneyText(line[2]), 1, 1, 1, 1, 1, 1)
     end
     EvenFont(tooltip, from)
@@ -1861,7 +1869,8 @@ local function OnItemTooltip(tooltip, data)
         info = C_Container.GetContainerItemInfo(bag, slot)
         count = info and info.stackCount or 1
     end
-    if ns.ShowAHPrice() then AddPrices(tooltip, data and data.id, count) end
+    local link = info and info.hyperlink or data and data.hyperlink
+    if ns.ShowAHPrice() then AddPrices(tooltip, data and data.id, count, link) end
     if not ns.Full() then return end
     if ns.db.showTooltip then
         -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)

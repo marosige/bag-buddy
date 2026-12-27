@@ -270,7 +270,15 @@ function ns.OwnAuctions(itemID)
         end
         for _, list in pairs(index) do table.sort(list, function(a, b) return a.at > b.at end) end
     end
-    return index[itemID] or {}
+    -- (a price key with a name, ns.PriceKey: yours of that very kind only)
+    local id, name = itemID, nil
+    if ns.PriceItem then id, name = ns.PriceItem(itemID) end
+    if not name then return index[id] or {} end
+    local out = {}
+    for _, r in ipairs(index[id] or {}) do
+        if r.name == name then table.insert(out, r) end
+    end
+    return out
 end
 ns.On("loaded", function() index = nil end)
 

@@ -37,19 +37,25 @@ widget"). Tests: `docs/before-release.md` 6g.
 Waiting for the owner's test:
 
 **One search in Bank Buddy, the saved bank's look, the side windows** (2026-12-26/27; on `main`):
+- Side windows: underlined head sections, "List" / "Detail" tabs on a darker ground,
+  "Remove approval" and "Sell approved" on the vendor's "Detail", no buttons on the vendor list's rows, a group of the
+  Sell list can say vendor only or auction only, a "Best price lately" section, your own price on the auction's "Detail". Each
+  price on the card has its line's colour on the chart and can be clicked to list for it, the last one is your own price; the item's description is only its tooltip, the chart has its
+  room, and a price very far off stands over a "/////" break; "Cheap average now" is a "List for" setting too; the vendor, mail and trade windows have the same card. What no scan ever saw has a section of its own.
+- Scan prices of "of the ..." kinds are kept apart (by whole name); they need a new scan. Loot's swap still
+  goes by the item number alone.
 - One search in the middle of a band over the bank and your bags, at the bank and away. The saved bank says so with a padlock
   and "Your bank as you last saw it" left of the search. The bank's part is narrower (check at a banker: nothing cut off or
   overlapping at its left edge, the bag slots row, and after closing the bank).
 - The bank's Filters button is gone, with its gear highlighting and the dungeon gear review; the roles of your characters
   moved to the Send list's "Goes to" menu.
-- Side windows: "Your settings" is short again (auction: three lines and a button; vendor: a button), the bank's stone behind
+- Side windows: "Default settings" is short (auction: three lines and a button; vendor: a button), the bank's stone behind
   the head, no summary over the auction's own settings, auto-sell also on the Settings page ("Vendor"), banded section names, as tall as the list. Row buttons top right, a price chart one by one.
 - Only what the mouse is on lights: a list's banner, a list's card, a slot, a pack option. Settings > Your items >
   "Highlight on hover" turns it off; while something is lit, no item has a quality or quest frame of its own.
 - Vendor, mailbox and trade do not open with nothing to do; Developer Options > "Always open side windows".
-- Auction: an approval is a price (the least you agreed to): at it or over it an item is listed first and goes click after
-  click, under it it asks again; "Edit" in the approved list picks another price of the scans or the average; the chart (a bit
-  taller) shows it. No auto-posting: the game wants a click for each auction. Approvals made before have no price: they ask again.
+- Auction: no approvals any more (owner, 2026-12-27): "Post" only on "Detail"; the list says what each is meant to go for at the default price. No
+  auto-posting: the game wants a click for each auction. "Detail" says how many are up now, beside the name.
 - Auction: one odd scan (a schematic at 1g 28s among days at 15s) no longer becomes the usual price: the days are measured
   against the middle one of the last five scans; the chart keeps such a day at its edge, grey, "not counted".
 - Your own auctions: every post is kept (also by hand in the Sell window), the mailbox says what sold, on the chart in green and
@@ -57,11 +63,9 @@ Waiting for the owner's test:
   before this are not known. A new file: the game is to be started again, a reload is not enough.
 - What you look up at the auction house (also in the game's own window) is kept as today's price of that item, one a day. The
   vendor, auction, mail and trade pages are a little wider.
-- The cards show "Auction pays", the price vendor or auction is decided by; the auction list shows "Approved <money>" over
-  the price; the chart no longer jumps while the cheapest is looked up.
+- The cards show "Auction pays", the price vendor or auction is decided by; the chart no longer jumps while the cheapest is looked up.
 - Auction list: equal items (stacks or two of the same sword) are one row and one post. A list row opens "One by one" (no buttons on it).
-- Your own price: the card's icon (or a row, dragged) picks the item up for the game's Sell window; after such a post Bag
-  Buddy asks whether that price is the approval limit.
+- Your own price: the card's icon (or a row, dragged) picks the item up for the game's Sell window.
 - Recommended price: 1 copper under the cheapest auction there is now, when that is not under the average (owner: it took
   the price down needlessly).
 - One by one: the arrows and "Skip for now" take equal stacks of an item as one, and the order holds for the visit.
@@ -212,8 +216,8 @@ category, overridden by filters). Make the filters the single source of truth.
 - **Built, not verified in game:** the auction window shows the usual and today's auction price, the vendor price, what it would be
   listed for (smart price, usual, +5%, +10%), the deposit and how long to wait. The Auction switch in Settings.
   The vendor window stays away when there is nothing to sell.
-- **Also built:** the Sell page's tabs (Sell list / Vendor / Auction), the last two with a gear: the auto-sell and approved
-  items of the vendor; the Auction switch, price rule, time, minimum profit, tooltip prices and approved items.
+- The Sell page has no Vendor / Auction tabs any more (owner, 2026-12-27): those settings are in the vendor and auction
+  windows and on the Settings page.
 - **Open:** the deposit, `PostItem` / `PostCommodity` and the durations are the game's calls, unseen on Forever; the card's height
   with a long tooltip; whether one Post click per auction is smooth enough (bulk selling, if the game has it, is not used).
 - **A scan stood long at single percents between 50% and 80%** (over 2 minutes): that was the pricing, at the auction
@@ -239,6 +243,10 @@ category, overridden by filters). Make the filters the single source of truth.
   many are for sale, nor the cheapest one. 10 000 Medium Leather for sale and it advised over the cheapest thousands.
 - Today's rule (2026-12-27): the cheapest auction is looked up for the item looked at; at the scans' average or over it,
   1 copper under it; else the scans' estimate, at most 10% over today's.
+
+### 12. Approvals at the auction house (maybe later; owner, 2026-12-27)
+- Taken out: every item was looked at one by one or posted at the recommended price anyway. If they come back, think first
+  about what they are for. They were a least price for each kind (commit `fd1a64b` has a first version).
 
 ## How to keep this board
 

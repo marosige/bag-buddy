@@ -264,6 +264,7 @@ local function Apply(e, hit, ctx, names)
         e.place, e.reason = "sell", on
         -- (the sort: the first on the Sell list goes furthest to the back of the bags)
         e.sellRank = ns.PocketPlace(p, hit.key)
+        e.sellOnly = ns.SectionOnly(p, (ns.PocketSectionOf(p, hit.key)))
     end
 end
 
@@ -294,6 +295,7 @@ function ns.ApplyLists(entries, ctx, names)
     local pools, order, ready = {}, {}, Ready(ctx.pockets, ctx.mode)
     for _, e in ipairs(entries) do
         e.yours, e.sendTo, e.sendName, e.sendList, e.listRank, e.sellRank, e.claim = nil, nil, nil, nil, nil, nil, nil
+        e.sellOnly = nil
         local hits, unsure = ns.PocketHits(ctx.pockets, e, ctx, ready)
         e.hits, e.fillHit, e.listOn, e.listLine = hits, nil, nil, nil
         local top = hits[1]
@@ -406,8 +408,8 @@ function ns.SupplyStatus(pockets, mode, entries, carried)
             end
         end
     end
-    local out, haveBy, every = {}, {}, {}
-    if next(asks) == nil then return out, haveBy, every end
+    local out, haveBy = {}, {}
+    if next(asks) == nil then return out, haveBy end
     for _, e in ipairs(entries or {}) do
         local count, size = e.count or 1, e.f and e.f.maxStack or 1
         for _, a in pairs(asks) do
@@ -425,9 +427,6 @@ function ns.SupplyStatus(pockets, mode, entries, carried)
     for _, a in pairs(asks) do
         haveBy[a.key] = a.have
         local want = a.size > 0 and a.stacks * a.size or nil
-        if a.have > 0 or a.banked > 0 then
-            table.insert(every, { key = a.key, label = a.label or "Supplies", have = a.have, banked = a.banked, want = want })
-        end
         local ratio = want and a.have / want or nil
         local level = a.have == 0 and "out" or (ratio and ratio <= CRITICAL_AT and "critical") or (ratio and ratio <= LOW_AT and "low") or nil
         if level then
@@ -439,21 +438,7 @@ function ns.SupplyStatus(pockets, mode, entries, carried)
         if x.ratio ~= y.ratio then return x.ratio < y.ratio end
         return x.key < y.key
     end)
-    table.sort(every, function(x, y) return x.key < y.key end)
-    return out, haveBy, every
-end
-
--- does a list of this kind hold the decided entry? found, and whether one of those lives in the loadout
--- (Bank Buddy's border around them)
-function ns.PocketOfKind(e, kind)
-    local found, live = false, false
-    for _, hit in ipairs(e and e.hits or {}) do
-        if hit.p.kind == kind then
-            found = true
-            live = live or hit.live
-        end
-    end
-    return found, live
+    return out, haveBy
 end
 
 ---------------------------------------------------------------------------
@@ -638,17 +623,6 @@ function ns.StartConfig()
     return ns.Enchanted and ns.Enchanted() and "enchanted" or "full"
 end
 
--- a list of this character's is that default when it was made from it, or has its name (never a
--- second one next to a list of yours)
-local function HasDefault(s, def)
-    for _, p in ipairs(s.list) do
-        if p.kind == "carry" and (p.default == def.id or (p.name or ""):lower() == def.name:lower()) then
-            return true
-        end
-    end
-    return false
-end
-
 -- the entries of a default onto a list
 local function FillDefault(p, contents)
     for _, entry in ipairs(contents) do
@@ -690,11 +664,11 @@ end
 local function Seed(s, key)
     if s.defaults then return end
     if not (key == ns.CharKey() or (ns.db.chars and ns.db.chars[key])) then return end
-    s.defaults = 4
+    s.defaults = true
     local config = ns.StartConfig()
     local packages = config == "full" and ns.DEFAULT_PACKAGES or ENCHANTED_PACKAGES
     for _, def in ipairs(packages) do
-        if not HasDefault(s, def) then MakeDefault(s, key, def) end
+        MakeDefault(s, key, def)
     end
     for _, p in ipairs(s.list) do
         local contents = config == "full" and p.fixed and ns.DEFAULT_SINGLES[p.kind]
@@ -704,15 +678,6 @@ local function Seed(s, key)
         if contents then
             p.order, p.amounts = {}, p.amounts or {}
             FillDefault(p, contents(CharClass(key)))
-        end
-    end
-end
-
--- (a filter the game version or Bag Buddy no longer knows says nothing: off the list)
-local function DropUnknown(p)
-    for _, set in ipairs({ p.groups, p.amounts or {} }) do
-        for key in pairs(set) do
-            if not (key:find("^i:") and p.items[tonumber(key:sub(3))]) and not ns.Filter(key) then set[key] = nil end
         end
     end
 end
@@ -740,7 +705,6 @@ local function Store(key)
     Seed(s, key)
     for _, p in ipairs(s.list) do
         owners[p] = key
-        DropUnknown(p)
     end
     return s
 end
@@ -774,7 +738,7 @@ function ns.PocketsOf(kind, key)
     return out
 end
 
--- (owner, 2026-12-18: "a pack button opens the tab of its lists when they are completely empty") the kind of
+-- (owner, 2026-12-18) an option whose lists are completely empty packs nothing: the kind of
 -- list a pack option works from, when there is nothing on it yet, else nil: a loadout reads the Carry lists lit
 -- in it, Sending the Send lists. Selling works from the prices, not from a list, so it is never "empty".
 -- A list holds something when it has an item, a category or an amount.
@@ -796,12 +760,6 @@ end
 -- a brush sorts, the packing waits for Full's detailed lists
 function ns.SimpleLists()
     return ns.Enchanted and ns.Enchanted() or false
-end
-
-function ns.OtherPocket(kind)
-    for _, p in ipairs(ns.Pockets()) do
-        if p.kind == kind and p.fixed then return p end
-    end
 end
 
 local function Changed()
@@ -867,11 +825,48 @@ end
 function ns.PocketRemoveSection(p, id)
     if not (p and p.sections and p.sections[id]) then return end
     p.sections[id] = nil
+    if p.only then p.only[id] = nil end
     for i, k in ipairs(p.order or {}) do
         if k == "s:" .. id then table.remove(p.order, i) break end
     end
     version = version + 1
     ns.Fire("rulesChanged")
+end
+
+-- (owner, 2026-12-27) a group of the Sell list may say where its things sell: only = "vendor" | "ah" (nil: where it
+-- pays, as the rest of the list)
+function ns.SectionOnly(p, id)
+    return id and p.only and p.only[id] or nil
+end
+
+function ns.SetSectionOnly(p, id, only)
+    if not (p and p.sections and p.sections[id]) then return end
+    p.only = p.only or {}
+    p.only[id] = only
+    version = version + 1
+    ns.Fire("rulesChanged")
+end
+
+local ONLY_NAMES = { vendor = "Vendor only", ah = "Auction only" }
+
+-- "sell this one only there", said from where you are looking at it: onto the Sell list, into the first group that
+-- says so (made if there is none)
+function ns.PocketSellOnly(itemID, only, key)
+    local p = ns.PocketsOf("sell", key)[1]
+    if not (p and itemID and ONLY_NAMES[only]) then return false end
+    local id
+    for _, s in ipairs(ns.PocketSections(p)) do
+        if not id and s.id and ns.SectionOnly(p, s.id) == only then id = s.id end
+    end
+    if not id then
+        id = ns.PocketAddSection(p, ONLY_NAMES[only])
+        ns.SetSectionOnly(p, id, only)
+    end
+    ns.PocketAdd(p, itemID)
+    ns.PocketPutIn(p, "i:" .. itemID, id)
+    version = version + 1
+    ns.Fire("rulesChanged")
+    return true
 end
 
 -- a new pocket: a Carry list lives in no loadout until you tick one, the put-away kinds in all
@@ -1218,20 +1213,4 @@ function ns.OnProtectingList(itemID, link, bag, slot)
     end
     if not (e.f and e.f.name and e.f.name ~= "" and e.f.classID ~= 99) then return true end
     return e.yours == true and e.place ~= "sell"
-end
-
--- Keep (the Clean Up window; owner, 2026-12-19): "keep it in your bags" or "keep it in the bank" = the item goes on
--- the Other list of that kind, which is a list like any other (a Carry one lit in every loadout), and
--- can be dragged to another list from there
-function ns.KeepItem(itemID, where)
-    if where == "bank" then
-        ns.PocketAdd(ns.OtherPocket("bank"), itemID)
-    elseif where == "bags" then
-        local p = ns.OtherPocket("carry")
-        for _, l in ipairs(ns.LOADOUTS) do p.live[l.key] = true end
-        ns.PocketAdd(p, itemID)
-    else
-        return false
-    end
-    return true
 end

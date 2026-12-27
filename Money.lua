@@ -36,7 +36,7 @@ function ns.Worth()
         local bags, bank = 0, 0
         local parts = { bags = { vendor = 0, ah = 0 }, bank = { vendor = 0, ah = 0 } }
         for _, e in ipairs(entries) do
-            local v = ns.SaleValue(e, ns.AHPrice and ns.AHPrice(e.itemID))
+            local v = ns.SaleValue(e, ns.AHPrice and ns.AHPrice(ns.PriceKey(e.itemID, e.link)))
             local where = mine[e.bag] and "bags" or "bank"
             if where == "bags" then bags = bags + v else bank = bank + v end
             if v > 0 then
