@@ -971,7 +971,7 @@ function ns.Decide(entries, ctx)
     local ids = {}
     for i, e in ipairs(entries) do
         e.total, e.order = totals[e.itemID], i
-        e.fits, e.fitsFor = nil, nil
+        e.fits, e.fitsFor, e.gearAdvice, e.gearFor = nil, nil, nil, nil
         e.group, e.base, e.why = ns.Judge(e, ctx)
         if e.base == "quest" then table.insert(ids, e.itemID) end
     end
@@ -1835,6 +1835,15 @@ function ns.HideSellPrice(tooltip)
     return lines ~= nil and lines[1] ~= nil and lines[1][1]:find("^Vendor") ~= nil   -- (ours says it)
 end
 
+-- what a weapon or armor is good for, and how it compares with yours (Gear.lua)
+local function AddGear(tooltip, itemID, link, at)
+    local from = (tonumber((tooltip:NumLines())) or 0) + 1
+    for _, line in ipairs(ns.GearTooltip(itemID, link, at)) do
+        if line[2] then tooltip:AddDoubleLine(line[1], line[2], 1, 1, 1, 1, 1, 1) else tooltip:AddLine(line[1], 1, 1, 1, true) end
+    end
+    EvenFont(tooltip, from)
+end
+
 -- "Bag Buddy: Sell to vendor - why": one reason stays on that line; several go under it, one
 -- bullet each (the reasons are sentences: Decide adds the price one to the rule's)
 function ns.ReasonLines(reason)
@@ -1872,9 +1881,15 @@ local function OnItemTooltip(tooltip, data)
     local link = info and info.hyperlink or data and data.hyperlink
     if ns.ShowAHPrice() then AddPrices(tooltip, data and data.id, count, link) end
     if not ns.Full() then return end
+    local seen = owner and owner.bagBuddyVerdict
+    if ns.ShowGear() then
+        -- (which piece it is, so it is not held against itself: its slot, the remembered bank's, or the one you wear)
+        AddGear(tooltip, data and data.id, link, { bag = bag or seen and seen.bag, slot = slot or seen and seen.slot,
+            guid = data and data.guid })
+    end
     if ns.db.showTooltip then
         -- every item of yours gets one: in the bags, the bank, and the remembered bank (BankView.lua)
-        local e = owner and owner.bagBuddyVerdict
+        local e = seen
         if not e and bag and slot then e = ns.PlaceOf(bag, slot) end
         if e and e.discard then
             local done = e.questState == "old" and ns.DoneQuest(e)

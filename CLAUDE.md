@@ -132,6 +132,19 @@ sort (`C_Container.SortBags` / `SortBank`); else what a lit Carry list names fir
 `Less`, `AsTheGame` in Sort.lua: consumables by vendor price, misc low subclass first, fishing pole after weapons), grey and "Move to bank"
 items at the back. Not verified in game: all of it.
 
+**Gear by role, better or worse than mine (owner, 2026-12-28; supersedes "No stat
+comparison" and every description of gear judged by level alone):** `Gear.lua` (loaded before Filters.lua), three pure steps:
+`ns.GearStats(itemID, link)` reads the item's own tooltip with the client's own strings (`LINES`: global string + English; `ns.ReadGearLines`;
+nil = not loaded, false = no gear; `special` / `set` / `random` = what it cannot weigh), `ns.GearRoles(s, level)` = the roles it suits (by the
+share of its stats, a class that can wear it), `ns.CompareGear(s, owned, role, class, level, at)` = against the best you own for that role
+and place (`ns.OwnedGear(ctx)`: worn, bags, bank as last seen; not what you put on Sell / Send by hand, not what you cannot wear yet; read
+once per context). `ns.GearAdvice` puts them together (`fit` = better / same / worse / other); `ns.GearLines` is the tooltip's text, between
+the prices and the advice (`db.showGear`, `ns.ShowGear()`). Better / worse need `CLEAR` 20 % in two views, health counting little (`HEAVY`) and
+half (`LIGHT`); an effect in words or a set never loses. The weights (`COST`, `ROLE`, `CLASS`) are our own coarse numbers: never copy an
+addon's or a guide's table (Pawn CC BY-NC-ND, RatingBuster GPL). Roles: `ns.PlayedRoles(key, class)` = the ones ticked (`db.profileRoles`,
+`ns.TogglePlayedRole`, Settings > Your gear), else all the class can play; your own tags go before the stats. Filters `role:<role>`, `mygear`
+(fit set `gear`); a node's `has` may answer nil (not known), which protects from Sell. Debug: `calc.gear`. Not verified in game: all of it.
+
 **Slots, bags and the saved bank (owner, 2026-12-22, on `main`; supersedes "nothing to click" of the saved view and the notes on
 taking a bag off below):** `UI.BagItemButton` / `UI.FillBagItemButton` (UI.lua) make and fill every item slot of ours (Bank Buddy's
 "Your bags", reagent bag, keys); while empty they show their bag's icon as the game's combined bag does (the template's own
@@ -167,7 +180,7 @@ item on a list offers the item itself (all variants) and its filters from type t
 (`ns.ChoosePocketContent`); roles only as the player tagged the item. Item rules cover all variants, while the link
 identifies the instance being inspected.
 Use the list owner's saved counts and role tags, never the active character's context for an alt;
-missing saved counts are unknown. Historical references below to two drop slots are superseded. There is no "Item stats" part in the tooltips (owner, 2026-12-19: removed; a stat advice is a big job and is left to the player or to another addon; the sale logic never used it, it judges by level and skill requirements and explicit class restrictions only). The saved bank supports
+missing saved counts are unknown. Historical references below to two drop slots are superseded. The saved bank supports
 explicit role tags and character roles; sending gear suggestions require a matching role, explicit
 class restriction and known sufficient level, and do not claim usability. Mail cooperation requires
 separate sender-and-purpose consent and review of each update.

@@ -1229,6 +1229,321 @@ def main():
     assert decide(ranked, tagged) == ["bags"]
     print("ok: the lists decide")
 
+    # ------------------------------------------------------------------
+    # gear (Gear.lua): the stats from the tooltip's own lines, what they are good for, better or worse than yours. The texts are
+    # the game's (Wowhead's tooltips of Forever, 2026-12)
+    # ------------------------------------------------------------------
+    lua.execute(r"""
+        local ns = ...
+        GEAR = {
+            -- { name, class, sub, where, quality, level it needs, item level, lines }
+            [12640] = { "Lionheart Helm", 4, 4, "INVTYPE_HEAD", 4, 56, 61, { "565 Armor", "+18 Strength", "Durability 100 / 100",
+                "Equip: Improves your chance to hit by 2.0%.", "Equip: Improves your chance to get a critical strike by 2.0%." } },
+            [252567] = { "Skycaller's Mail Shoulders", 4, 3, "INVTYPE_SHOULDER", 3, 42, 47, { "213 Armor", "+7 Stamina", "+9 Intellect",
+                "+6 Spirit", "Equip: Increases damage and healing done by magical spells and effects by up to 13." } },
+            [250577] = { "Sentinel's Pauldrons", 4, 4, "INVTYPE_SHOULDER", 3, 42, 47, { "375 Armor", "+8 Strength", "+13 Stamina",
+                "Equip: Increased Defense +10." } },
+            [19561] = { "Outrider's Bow", 2, 2, "INVTYPE_RANGED", 3, 28, 33, { "28 - 52 Damage", "Speed 2.40", "(16.67 damage per second)",
+                "+2 Agility", "+5 Stamina", "Requires Warsong Outriders - Revered" } },
+            [252533] = { "Mender's Leather Shoes", 4, 2, "INVTYPE_FEET", 3, 40, 45, { "92 Armor", "+5 Stamina", "+7 Intellect", "+7 Spirit",
+                "Equip: Increases healing done by up to 24 and damage done by up to 8 for all magical spells and effects." } },
+            [18168] = { "Force Reactive Disk", 4, 6, "INVTYPE_SHIELD", 4, 60, 65, { "2468 Armor", "44 Block", "+11 Stamina", "+80 Armor",
+                "Equip: When the shield blocks, it releases an electrical charge that damages all nearby enemies." } },
+            [253943] = { "Filigreed Shadow Leggings", 4, 1, "INVTYPE_LEGS", 3, 20, 25, { "37 Armor", "+5 Stamina", "+6 Intellect", "+4 Spirit",
+                "Equip: Increases damage done by Shadow spells and effects by up to 11." } },
+            [8175] = { "Nightscape Tunic", 4, 2, "INVTYPE_CHEST", 2, 36, 41, { "113 Armor", "+15 Agility", "+6 Stamina" } },
+            [22489] = { "Dreamwalker Legguards", 4, 2, "INVTYPE_LEGS", 4, 60, 88, { "221 Armor", "+22 Stamina", "+26 Intellect", "+20 Spirit",
+                "Equip: Restores 8 Mana per 5 sec.", "Equip: Increases healing done by magical spells and effects by up to 66.",
+                "Dreamwalker Raiment (0/9)", "Dreamwalker Boots", "(2) Set: +200 Strength" } },
+            [3184] = { "Hook Dagger", 2, 15, "INVTYPE_WEAPON", 2, 15, 20, { "10 - 20 Damage", "(10.00 damage per second)",
+                "<Random additional stats>" } },
+            [11289] = { "Lesser Mystic Wand", 2, 19, "INVTYPE_RANGEDRIGHT", 2, 26, 31, { "23 - 43 Arcane Damage", "(25.38 damage per second)",
+                "+4 Intellect" } },
+            -- (made up for the druid below: level 30)
+            [700001] = { "Bear Hood", 4, 2, "INVTYPE_HEAD", 2, 25, 30, { "101 Armor", "+15 Stamina", "+4 Strength" } },
+            [700002] = { "Cat Hood", 4, 2, "INVTYPE_HEAD", 2, 25, 30, { "101 Armor", "+10 Agility", "+9 Strength" } },
+            [700003] = { "Leaf Hood", 4, 2, "INVTYPE_HEAD", 2, 25, 30, { "101 Armor", "+12 Intellect", "+8 Spirit" } },
+            [700004] = { "Great Bear Hood", 4, 2, "INVTYPE_HEAD", 3, 28, 36, { "190 Armor", "+22 Stamina", "+6 Strength" } },
+            [700005] = { "Worn Cat Hood", 4, 2, "INVTYPE_HEAD", 2, 15, 20, { "80 Armor", "+3 Agility", "+4 Strength" } },
+            [700006] = { "Brawler's Hood", 4, 2, "INVTYPE_HEAD", 2, 25, 30, { "101 Armor", "+16 Strength", "+16 Stamina" } },
+            [700007] = { "Elder Bear Hood", 4, 2, "INVTYPE_HEAD", 3, 45, 50, { "260 Armor", "+30 Stamina" } },
+            [700008] = { "Whirling Hood", 4, 2, "INVTYPE_HEAD", 2, 15, 20, { "80 Armor", "+3 Agility", "Use: Spin around. (5 min cooldown)" } },
+            [700009] = { "Cloth Hood", 4, 1, "INVTYPE_HEAD", 1, 20, 25, { "30 Armor" } },
+            [700010] = { "Knight's Helm", 4, 4, "INVTYPE_HEAD", 3, 28, 33, { "300 Armor", "+15 Strength" } },
+            [700020] = { "Good Ring", 4, 0, "INVTYPE_FINGER", 2, 25, 30, { "+9 Agility", "+8 Strength" } },
+            [700021] = { "Plain Ring", 4, 0, "INVTYPE_FINGER", 2, 20, 25, { "+4 Agility" } },
+            [700022] = { "New Ring", 4, 0, "INVTYPE_FINGER", 2, 25, 30, { "+8 Agility", "+2 Strength" } },
+            [700030] = { "Wise Staff", 2, 10, "INVTYPE_2HWEAPON", 2, 25, 30, { "(18.0 damage per second)", "+12 Intellect" } },
+            [700031] = { "Wise Dagger", 2, 15, "INVTYPE_WEAPON", 2, 25, 30, { "(12.0 damage per second)", "+7 Intellect" } },
+            [700032] = { "Wise Orb", 4, 0, "INVTYPE_HOLDABLE", 2, 25, 30, { "+9 Intellect" } },
+            [700033] = { "Strong Maul", 2, 5, "INVTYPE_2HWEAPON", 2, 25, 30, { "(27.0 damage per second)", "+9 Strength" } },
+            [700034] = { "Old Maul", 2, 5, "INVTYPE_2HWEAPON", 2, 15, 20, { "(16.0 damage per second)", "+3 Strength" } },
+        }
+        local first = { "Item Level 1", "Binds when equipped" }
+        function GearLinesOf(id)
+            local g, lines = GEAR[id], {}
+            table.insert(lines, { leftText = g[1] })
+            for _, t in ipairs(first) do table.insert(lines, { leftText = t }) end
+            for _, t in ipairs(g[8]) do table.insert(lines, { leftText = t }) end
+            table.insert(lines, { leftText = "Requires Level " .. g[6] })
+            return lines
+        end
+        for id, g in pairs(GEAR) do
+            ITEMS[id] = { name = g[1], class = g[2], sub = g[3], loc = g[4], quality = g[5], req = g[6], ilvl = g[7], stack = 1, price = 100 }
+        end
+        C_TooltipInfo = { GetItemByID = function(id) return GEAR[id] and { lines = GearLinesOf(id) } or nil end }
+        C_TooltipInfo.GetHyperlink = function(link) return C_TooltipInfo.GetItemByID(tonumber(link:match("item:(%d+)"))) end
+        ns.ForgetFacts()
+
+        local function stats(id)
+            local s, out = ns.GearStats(id), {}
+            for _, key in ipairs(ns.GEAR_STATS) do if s.stats[key] then table.insert(out, key .. s.stats[key]) end end
+            for _, key in ipairs({ "special", "set", "random" }) do if s[key] then table.insert(out, key) end end
+            return table.concat(out, " ")
+        end
+        assert(stats(12640) == "armor565 str18 crit2 hit2" or stats(12640) == "armor565 str18 crit2.0 hit2.0", stats(12640))
+        assert(stats(252567) == "armor213 sta7 int9 spi6 sp13", stats(252567))
+        assert(stats(252533) == "armor92 sta5 int7 spi7 sdmg8 heal24", "both numbers of a healing line: " .. stats(252533))
+        assert(stats(18168) == "armor2548 shield44 sta11 special", "an effect in words cannot be weighed: " .. stats(18168))
+        assert(stats(22489) == "armor221 sta22 int26 spi20 heal66 mp58 set", "nothing is read from the set's own lines: " .. stats(22489))
+        assert(stats(3184):find("random"), "the stats of \"of the ...\" are not decided")
+        assert(stats(19561) == "dps16.67 agi2 sta5", stats(19561))
+        assert(ns.GearStats(2589) == false or ITEMS[2589] == nil, "cloth is no gear")
+
+        -- the client's own texts, whatever its language: other words, the numbers elsewhere, a decimal comma
+        local saved = {}
+        local german = {
+            TOOLTIP_ITEM_STAT_CRIT_PERCENT_INCREASE = "Anlegen: Erhöht Eure Chance, einen kritischen Treffer zu erzielen, um %1$.1f%%.",
+            TOOLTIP_ITEM_STAT_SPELL_HEALING_INCREASE_DAMAGE_INCREASE =
+                "Anlegen: Erhöht Schaden um bis zu %2$d und Heilung um bis zu %1$d.",
+            ITEM_MOD_STAMINA = "%c%s Ausdauer", ARMOR_TEMPLATE = "%s Rüstung", ITEM_SPELL_TRIGGER_ONEQUIP = "Anlegen:",
+            ITEM_SPELL_TRIGGER_ONUSE = "Benutzen:", ITEM_MOD_STAMINA_SHORT = "Ausdauer",
+        }
+        for k, v in pairs(german) do saved[k] = _G[k] or false _G[k] = v end
+        ns.ForgetGearTexts()
+        local read, extra = ns.ReadGearLines({ { leftText = "Helm" }, { leftText = "1.565 Rüstung" }, { leftText = "+18 Ausdauer" },
+            { leftText = "|cff00ff00Anlegen: Erhöht Eure Chance, einen kritischen Treffer zu erzielen, um 2,5%.|r" },
+            { leftText = "Anlegen: Erhöht Schaden um bis zu 8 und Heilung um bis zu 24." } })
+        assert(read.armor == 1565 and read.sta == 18 and read.crit == 2.5 and read.heal == 24 and read.sdmg == 8 and not extra.special)
+        assert(ns.GearStatName("sta") == "Ausdauer", "and the game's own names in what Bag Buddy says")
+        read, extra = ns.ReadGearLines({ { leftText = "Helm" }, { leftText = "Anlegen: Etwas ganz anderes." } })
+        assert(extra.special and next(read) == nil, "a line it does not know is said to be one, never left out in silence")
+        for k, v in pairs(saved) do _G[k] = v or nil end
+        ns.ForgetGearTexts()
+        read, extra = ns.ReadGearLines({ { leftText = "x" }, { leftText = "+5 Stamina" }, { leftText = "Retrieving item information" } })
+        assert(extra.unread)
+        read, extra = ns.ReadGearLines({ { leftText = "x" }, { leftText = "+7 Fire Resistance" }, { leftText = "+3 to All Resistances" },
+            { leftText = "-3 Stamina" }, { leftText = "Equip: +21 Attack Power against Beasts." }, { leftText = "+ 1 - 5 Damage" },
+            { leftText = "Enchanted: +9 Strength" }, { leftText = "Chance on hit: Blasts the target." } })
+        assert(read.res == 16 and read.sta == -3 and not read.ap and not read.str and extra.special, "an enchant is yours, not the item's")
+
+        -- what it is good for: one item, several roles
+        local function roles(id) return table.concat(ns.GearRoles(ns.GearStats(id), 60) or { "?" }, " ") end
+        for id, want in pairs({ [12640] = "melee", [252567] = "healer caster", [250577] = "tank", [252533] = "healer", [18168] = "tank",
+            [253943] = "caster", [22489] = "healer", [3184] = "?", [11289] = "healer caster", [700001] = "tank melee", [700010] = "melee",
+            [700009] = "", [700033] = "melee" }) do
+            assert(roles(id) == want, GEAR[id][1] .. ": " .. roles(id) .. ", not " .. want)
+        end
+        assert(roles(8175):find("melee") and roles(8175):find("ranged"), "agility leather: a rogue's, a cat's, a hunter's: " .. roles(8175))
+        assert(roles(19561):find("ranged") and not roles(19561):find("tank"), "a bow with stamina is no tank's: " .. roles(19561))
+    """, ns)
+    print("ok: gear: its stats in any language, and what it is good for")
+
+    lua.execute(r"""
+        local ns = ...
+        local function S(id) return ns.GearStats(id) end
+        local function Own(list)
+            local out = {}
+            for _, o in ipairs(list) do table.insert(out, { s = S(o[1]), where = o[2] or "worn", worn = o[3] }) end
+            return out
+        end
+        local function Say(id, own, role, class)
+            local r = ns.CompareGear(S(id), Own(own), role, class or "DRUID", 30)
+            return r.verdict .. (r.why and ":" .. r.why or ""), r
+        end
+        -- better and worse only when it is clear; a trade is told, not judged
+        assert(Say(700004, { { 700001 } }, "tank") == "better" and Say(700001, { { 700004 } }, "tank") == "worse")
+        assert(Say(700005, { { 700002 } }, "melee") == "worse" and Say(700002, { { 700005 } }, "melee") == "better")
+        local v, r = Say(700006, { { 700002 } }, "melee")
+        assert(v == "same" and r.second > 0.2, "more health for a little less damage is yours to decide: " .. v)
+        local text = ns.GearVerdictText(r)
+        assert(text:find("your call") and text:find("more health") and text:find("Cat Hood") and text:find("%(worn%)"), text)
+        assert(Say(700001, { { 700001 } }, "tank") == "same", "the same item")
+        assert(ns.GearVerdictText(select(2, Say(700001, { { 700001 } }, "tank"))):find("the same as your"))
+        -- a use, a proc, a set: never a verdict against the piece that has it
+        assert(Say(700008, { { 700002 } }, "melee") == "same:special" and Say(700002, { { 700008 } }, "melee") == "same:special")
+        -- two rings: against the weaker one; a free finger takes it; nothing at all there too
+        v, r = Say(700022, { { 700020 }, { 700021 } }, "melee")
+        assert(v == "better" and r.against[1].s.itemID == 700021)
+        assert(Say(700022, { { 700020 } }, "melee") == "better:free" and Say(700022, {}, "melee") == "better:empty")
+        assert(ns.GearVerdictText(select(2, Say(700022, {}, "melee"))):find("nothing for that place"))
+        -- both hands: a staff against the dagger and the orb together; what stays in the other hand is no difference
+        v, r = Say(700030, { { 700031 }, { 700032 } }, "caster")
+        assert(v ~= "better" and #r.against == 2, "12 against 16 Intellect: " .. v)
+        v, r = Say(700031, { { 700030 }, { 700032, "bags" } }, "caster")
+        assert(#r.against == 1 and r.with.s.itemID == 700032 and r.changes[1].key == "int" and r.changes[1].change == 4,
+            "the dagger with the orb you have, against the staff")
+        assert(ns.GearVerdictText(r):find("with your") and Say(700031, { { 700030 } }, "caster") == "same:hand")
+        v, r = Say(700032, { { 700031 }, { 700032 } }, "caster")
+        assert(v == "same" and #r.changes == 0 and #r.against == 1)
+        -- a druid's paws hit with the weapon; a maul and a dagger are not weighed against each other
+        assert(Say(700033, { { 700034 } }, "melee") == "better" and Say(700033, { { 700031 } }, "melee") == "same:alone")
+        -- one sword is no reason to have no second one
+        ITEMS[700040], ITEMS[700041] = { name = "Sword", class = 2, sub = 7, loc = "INVTYPE_WEAPON", quality = 2, req = 25, ilvl = 30, stack = 1 },
+            { name = "Old Sword", class = 2, sub = 7, loc = "INVTYPE_WEAPON", quality = 2, req = 15, ilvl = 20, stack = 1 }
+        GEAR[700040] = { "Sword", 2, 7, "INVTYPE_WEAPON", 2, 25, 30, { "(20.0 damage per second)", "+6 Strength" } }
+        GEAR[700041] = { "Old Sword", 2, 7, "INVTYPE_WEAPON", 2, 15, 20, { "(12.0 damage per second)", "+2 Strength" } }
+        assert(Say(700041, { { 700040 } }, "melee", "WARRIOR") == "same:second" and Say(700041, { { 700040 } }, "melee", "PALADIN") == "worse")
+        v, r = Say(700040, { { 700040 }, { 700041, "worn", 17 } }, "melee", "WARRIOR")
+        assert(v == "better" and r.against[1].s.itemID == 700041, "against the weaker of your two swords")
+
+        -- owner's example: a druid tanks in dungeons and fights as a cat elsewhere. Worn: the cat's hood; the bear's in the bank
+        ITEMS[2589] = { name = "Linen Cloth", class = 7, sub = 5, quality = 1, stack = 20, price = 1 }
+        local worn = 700002
+        local old = { GetInventoryItemLink, ns.DecisionBank, C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots, ns.db.profileRoles,
+            ns.db.gearRoles, ns.db.chars }
+        GetInventoryItemLink = function(_, slot) return slot == 1 and "item:" .. worn or nil end
+        local bank = { { itemID = 700001, link = "item:700001", bag = 6, slot = 3 } }
+        ns.DecisionBank = function() return bank, {} end
+        local carried = {}
+        C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 8 or 0 end
+        C_Container.GetContainerItemInfo = function(bag, slot)
+            local id = bag == 0 and carried[slot]
+            return id and { itemID = id, hyperlink = "item:" .. id, stackCount = 1, quality = ITEMS[id].quality } or nil
+        end
+        ns.db.profileRoles, ns.db.gearRoles = {}, {}
+        local key = ns.CharKey()
+        ns.db.chars = ns.db.chars or {}
+        ns.db.chars[key] = ns.db.chars[key] or { name = "Tester", class = "DRUID", level = 30 }
+        local function Ctx() return ns.Context("quest") end
+        local function Advice(id, at) return ns.GearAdvice(id, "item:" .. id, Ctx(), at) end
+        local a = Advice(700004)
+        assert(a.fit == "better" and a.results[1].role == "tank" and a.results[1].against[1].s.itemID == 700001
+            and a.results[1].against[1].where == "bank", "a tank's hood is held against the bear's in the bank, not the cat's worn")
+        local lines = ns.GearLines(a)
+        assert(lines[1][1] == "Good for:" and lines[1][2]:find("Tank"), lines[1][2])
+        assert(lines[2][1]:find("better") and lines[2][1]:find("Bear Hood") and lines[2][1]:find("in the bank"), lines[2][1])
+        assert(lines[3][1]:find("+7 Stamina", 1, true) and lines[3][1]:find("+89 Armor", 1, true), lines[3][1])
+        a = Advice(700005)
+        assert(a.fit == "worse", "worse for every role of yours: " .. tostring(a.fit))
+        -- never against itself; a copy of it is one more
+        a = Advice(700002)
+        assert(a.results[1].against[1].s.itemID == 700002)
+        carried[1] = 700004
+        a = Advice(700004, { bag = 0, slot = 1 })
+        assert(a.fit == "better" and a.results[1].against[1].s.itemID == 700001)
+        -- a better one you cannot wear yet does not make yours worse
+        carried[2] = 700007
+        a = Advice(700004, { bag = 0, slot = 1 })
+        assert(a.fit == "better" and Advice(700007).fit == "better", "the one above your level is still told")
+        -- what you put on the Sell list yourself is on its way out
+        carried[2] = nil
+        ns.PocketAdd(ns.OtherPocket("sell"), 700004)
+        assert(Advice(700001).fit ~= "worse", "nothing is held against what you sell")
+        ns.PocketRemoveItem(ns.OtherPocket("sell"), 700004)
+        assert(Advice(700001).results[1].verdict == "worse")
+        -- your roles: healing gear of a druid who does not heal
+        a = Advice(700003)
+        assert(a.fit == "better" and #a.mine >= 1)
+        assert(ns.TogglePlayedRole("healer") and ns.TogglePlayedRole("caster") and not ns.PlayedRoles(key, "DRUID").healer)
+        a = Advice(700003)
+        assert(a.fit == "other" and ns.GearLines(a)[2][1]:find("Not for your roles"))
+        assert(Advice(700010).fit == "other" and ns.GearLines(Advice(700010))[2][1]:find("Your class can't use it"))
+        assert(ns.TogglePlayedRole("tank") and not ns.TogglePlayedRole("melee"), "one role at least")
+        assert(ns.TogglePlayedRole("tank") and ns.TogglePlayedRole("healer") and ns.TogglePlayedRole("caster")
+            and ns.db.profileRoles[key] == nil, "all of them again: the class's own")
+        -- the tag you gave goes before the stats
+        ns.SetGearRoleTag(700003, "tank", true)
+        a = Advice(700003)
+        assert(a.tagged and a.suits[1] == "tank" and #a.suits == 1 and a.mine[1] == "tank" and #a.mine == 1)
+        ns.SetGearRoleTag(700003, "tank", false)
+        -- not read yet: nothing is said, and nothing sold by it
+        local tip = C_TooltipInfo.GetItemByID
+        C_TooltipInfo.GetItemByID = function(id) if id == 700001 then return nil end return tip(id) end
+        ns.ForgetFacts()
+        a = Advice(700005)
+        assert(a.fit == nil and #a.results == 0 and #a.mine > 0, "a hood of yours is not read yet: no verdict on hoods")
+        assert(ns.GearAdvice(700001, "item:700001", Ctx()) == nil)
+        C_TooltipInfo.GetItemByID = tip
+        ns.ForgetFacts()
+
+        -- the filters: by role, and compared with yours
+        carried[1] = nil
+        local ctx = Ctx()
+        local function Entry(id) local e = { itemID = id, link = "item:" .. id, f = ns.Facts(id, "item:" .. id), count = 1,
+            quality = ITEMS[id].quality, bag = 9, slot = 9 } e.group, e.base = ns.Judge(e, ctx) return e end
+        local function Is(filter, id) return ns.FilterMatches(filter, Entry(id), ctx) end
+        assert(Is("role:tank", 700004) and Is("role:tank@mine", 700004) and not Is("role:healer", 700004) and Is("role:healer", 700003))
+        assert(Is("role:melee", 8175) and Is("role:ranged", 8175) and Is("role:melee@above", 8175), "one item in several")
+        assert(Is("mygear@better", 700004) and Is("mygear@worse", 700005) and Is("mygear@other", 700010) and Is("mygear", 700010))
+        assert(Is("role:tank", 3184) == nil and Is("mygear@other", 3184) == nil, "not known: nil, it protects from the Sell list")
+        assert(Is("mygear", 2589) == false and Is("role:tank", 2589) == false)
+        assert(ns.Filter("mygear@other").label == "Gear compared to mine: not for my roles")
+        -- on the Sell list: what is not for you goes, what is not known and what a list keeps stays
+        local sell = ns.OtherPocket("sell")
+        ns.PocketAddGroup(sell, "mygear@other")
+        ctx = Ctx()
+        ctx.auction = false
+        local es = { Entry(700010), Entry(3184), Entry(700004), Entry(700005) }
+        ns.Decide(es, ctx)
+        assert(es[1].place == "sell" and es[2].place ~= "sell" and es[3].place ~= "sell" and es[4].place ~= "sell",
+            es[1].place .. " " .. es[2].place .. " " .. es[3].place .. " " .. es[4].place)
+        ns.PocketRemoveGroup(sell, "mygear@other")
+        -- (speed: a bank full of gear, decided by these filters, looks at what you own once)
+        ns.PocketAddGroup(sell, "mygear@worse")
+        local many, reads = {}, 0
+        for i = 1, 200 do many[i] = { itemID = 700005, link = "item:700005", bag = 6, slot = i } end
+        bank = many
+        local readBank = ns.DecisionBank
+        ns.DecisionBank = function(...) reads = reads + 1 return readBank(...) end
+        ctx = Ctx()
+        ctx.auction = false
+        es = {}
+        for i = 1, 200 do es[i] = Entry(700005) es[i].bag, es[i].slot = 6, i end
+        local started = os.clock()
+        ns.Decide(es, ctx)
+        local took = os.clock() - started
+        assert(reads == 1 and es[200].place == "sell", "what you own is read once for all of them: " .. reads .. " " .. es[200].place)
+        assert(took < 1, "200 pieces of gear in " .. took .. " s")
+        ns.PocketRemoveGroup(sell, "mygear@worse")
+        -- another character of yours: only what is not for them can be known
+        ns.db.chars["Mage-Realm"] = { name = "Mage", class = "MAGE", level = 30 }
+        local other = ns.FitContext("Mage-Realm")
+        ctx = other
+        assert(Is("mygear@other", 700004) == true and Is("mygear@better", 253943) == nil and Is("role:caster", 253943) == true)
+        ns.db.chars["Mage-Realm"] = nil
+
+        -- the tooltip: after the prices, before the advice; its own switch
+        local shown = {}
+        local oldTip, oldFull = GameTooltip, ns.Full
+        GameTooltip = setmetatable({ GetOwner = function() return nil end, NumLines = function() return #shown end,
+            AddLine = function(_, t) table.insert(shown, t) end, AddDoubleLine = function(_, l, r) table.insert(shown, l .. " " .. r) end },
+            { __index = function() return function() end end })
+        ns.Full = function() return true end
+        ns.ForgetOwnedGear()
+        BB_ITEM_TOOLTIP(GameTooltip, { id = 700004, hyperlink = "item:700004" })
+        local all = table.concat(shown, "|")
+        assert(all:find("Vendor:") and all:find("Good for:") and all:find("Vendor:") < all:find("Good for:"), all)
+        shown = {}
+        ns.db.showGear = false
+        BB_ITEM_TOOLTIP(GameTooltip, { id = 700004, hyperlink = "item:700004" })
+        assert(not table.concat(shown, "|"):find("Good for:"), "switched off")
+        ns.db.showGear = true
+        shown = {}
+        BB_ITEM_TOOLTIP(GameTooltip, { id = 2589, hyperlink = "item:2589" })
+        assert(not table.concat(shown, "|"):find("Good for:"), "cloth is no gear")
+        GameTooltip, ns.Full = oldTip, oldFull
+
+        GetInventoryItemLink, ns.DecisionBank, C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots = old[1], old[2], old[3], old[4]
+        ns.db.profileRoles, ns.db.gearRoles, ns.db.chars = old[5], old[6], old[7]
+        for id in pairs(GEAR) do ITEMS[id] = nil end
+        ITEMS[2589], GEAR, GearLinesOf, C_TooltipInfo = nil, nil, nil, nil
+        ns.ForgetFacts()
+        ns.ForgetGearStats()
+        ns.ForgetOwnedGear()
+    """, ns)
+    print("ok: gear: better or worse than yours, and the filters by it")
+
     lua.execute("""
         local ns = ...
         local oldMenu, oldFacts, oldEntry, oldContext = MenuUtil, ns.Facts, ns.EntryOf, ns.Context
@@ -4090,13 +4405,13 @@ def main():
                 return table.concat(keys, " ")
             end
             local top = "#How much should Bag Buddy do? [cards] "
-            assert(Listed() == top .. "#Settings for Full #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip showHighlight "
+            assert(Listed() == top .. "#Settings for Full #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip showHighlight #Your gear showGear gearRoles "
                 .. "#Lists bestIsMine resetLists #Vendor autoSell #Auction house auctionOn showAHPrice "
                 .. "#On your screen showMinimapButton moved #Developer Options", Listed())
             -- Light at once, its own settings
             cards[2].scripts.OnClick(cards[2])
             assert(ns.Level() == "enchanted" and Names() == "Make Room Light* Full" and not page.reload.shown)
-            assert(Listed() == top .. "#Settings for Light #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip showHighlight "
+            assert(Listed() == top .. "#Settings for Light #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip showHighlight #Your gear showGear gearRoles "
                 .. "#Lists clearLists #Auction house auctionOn showAHPrice "
                 .. "#On your screen showMinimapButton moved #Developer Options", Listed())
             -- Make Room waits for the reload; the page is already its own

@@ -32,6 +32,18 @@ What it is comes in three widths, so one click takes the right amount:
 | Materials | Cloth, Leather, Ore and bars, Herbs, Meat and fish, Elemental, Enchanting, Engineering parts, Gems, Vials and dyes | my professions / not my professions |
 | Everything else | Bags and quivers (bigger than mine / as big / smaller / not for me: quivers and ammo pouches of a non-hunter), Things to open, Lockboxes, Keys, Mounts and pets, Other things, Junk | |
 
+Weapons and armor also go by their stats (owner, 2026-12-28; `Gear.lua`), as types:
+
+| Type | Which of them |
+|---|---|
+| Tank gear, Healer gear, Caster gear, Melee gear, Ranged gear: what its stats are good for, one item can be in several; a role you tagged it with yourself goes before the stats | my level / below / above / not for me |
+| Gear compared to mine: held against the best you own for the role and the place, worn, in the bags or in the bank | better (for one of your roles) / about as good (or it cannot be said) / worse (for all of them) / not for my roles (or your class) |
+
+Your roles are all your class can play until you change them (Settings > Your gear > Your roles). To sell the good gear that
+is not for you: "Gear compared to mine: not for my roles" on the Sell list. An item whose stats are not known, or while
+something of yours for that place is not read yet, matches none of them and is not sold. What you put on a Sell or Send list
+by hand is on its way out: nothing is compared with it. For another character of yours only "not for my roles" can be known.
+
 The numbers behind "my level" (`ns.FILTER_RULES`): supplies count as small more than 15 levels below you, gear more than
 10, bandages 75 skill points. Gear that names no level goes by its item level. The best supply of each kind you own (the highest level, for bandages the highest skill) is always "my level",
 even when it is far below you, so a list asking for "my level" always finds something and the Sell list never sells the

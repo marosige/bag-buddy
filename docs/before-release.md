@@ -774,6 +774,23 @@ main button at the bottom right.
 - [ ] Auto-sell on, at a vendor with a type you never approved: "Vendor sell: N items" with only those.
 - [ ] No line ends in "...", on the bar or in the open list, also at a large UI scale; a long line goes on in the next.
 
+## 6h. Gear: what it is good for (2026-12-28, on a branch of its own)
+- [ ] Any weapon or armor: under the prices "Good for: ..." and a line per role of yours, with the stats gained (green) and lost
+  (red). Check five items against their own tooltips: no stat missing, none that is not there. Also one with "of the ..." in its name.
+- [ ] An item with "Equip: ..." in words, "Use:" or a set: "your call ... can't be weighed", never "worse".
+- [ ] Druid: wear the cat gear, leave the bear gear in the bank. A tank's hood names your bear hood "(in the bank)".
+  Also with the bank closed.
+- [ ] The item you wear, on the character window: compared with the next best, not with itself.
+- [ ] Rings and trinkets: against the weaker of the two. One-handed weapons with two worn: the same.
+- [ ] In a fight and just after logging in: no error. A verdict may be missing until the items are loaded; later it is there.
+- [ ] Settings > Your gear: "Gear in tooltips" off takes the block away; "Your roles": untick healer on a druid, healer
+  leather says "Not for your roles.".
+- [ ] A Sell list with "Gear compared to mine: not for my roles": a warrior's cloth with spell power gets the vendor or
+  auction mark, a green for your own role does not. Nothing is sold without your click.
+- [ ] Dragging a ring or a robe onto a list: the menu has "By its stats" at its foot, one line a filter.
+- [ ] Say where the direction feels wrong (item, class, level, against what): the weights are coarse on purpose and in one
+  place, `Gear.lua`. Developer Options > List calculations > Items > Gear shows what was read and how it was weighed.
+
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is

@@ -93,6 +93,28 @@ local function Pick(choices, get, set)
     end
 end
 
+-- the roles you play, ticks: what your class can play until you change it (Gear.lua)
+local function Roles(row)
+    local function Played()
+        local _, class = UnitClass("player")
+        return (ns.PlayedRoles(ns.CharKey(), class))
+    end
+    local dd = ns.UI.Dropdown(row, 190, function(_, root)
+        for _, r in ipairs(ns.GEAR_ROLES) do
+            root:CreateCheckbox(r.label, function() return Played()[r.key] == true end, function()
+                ns.TogglePlayedRole(r.key)
+                ns.Fire("settings")
+            end)
+        end
+    end, function()
+        local played, names = Played(), {}
+        for _, r in ipairs(ns.GEAR_ROLES) do if played[r.key] then table.insert(names, r.short) end end
+        return table.concat(names, ", ")
+    end)
+    function row:Update() if dd and dd.GenerateMenu then dd:GenerateMenu() end end
+    return dd
+end
+
 -- what you moved, each put back by itself (the points are where it stands now, nil = its own place)
 local MOVED = {
     { "bagPoint", "Bag Buddy window", function() ns.ResetBagPosition() end },
@@ -158,6 +180,10 @@ local SETTINGS = {
         icon = { "Interface\\Icons\\INV_Misc_Spyglass_03", "Interface\\Icons\\INV_Misc_Spyglass_02" } },
     showTooltip = { from = "enchanted", label = "Advice in tooltips", about = "What to do with each item, and why",
         icon = { "Interface\\GossipFrame\\GossipGossipIcon", "Interface\\Icons\\INV_Misc_Note_02" } },
+    showGear = { from = "enchanted", label = "Gear in tooltips", about = "What gear is good for, better or worse than yours",
+        icon = { "Interface\\Icons\\INV_Chest_Chain_05", "Interface\\Icons\\INV_Chest_Chain" } },
+    gearRoles = { from = "enchanted", label = "Your roles", about = "Gear is weighed for these, on this character",
+        icon = { "Interface\\Icons\\INV_Helmet_01", "Interface\\Icons\\INV_Chest_Chain" }, control = Roles },
     bestIsMine = { from = "full", label = "Best supply is mine", about = "The best food or potion you own counts as your level",
         icon = { "Interface\\Icons\\INV_Misc_Food_15", "Interface\\Icons\\INV_Misc_Bag_08" } },
     clearLists = { from = "enchanted", only = true, label = "Your lists", about = "Empty them all and start again",
@@ -201,6 +227,7 @@ local SETTINGS = {
 local SECTIONS = {
     { title = "Your bags", keys = { "bagStart", "freeSlots", "showBagSlots" } },
     { title = "Your items", keys = { "showCoin", "showTooltip", "showHighlight" } },
+    { title = "Your gear", keys = { "showGear", "gearRoles" } },
     { title = "Lists", keys = { "bestIsMine", "clearLists", "resetLists" } },
     { title = "Vendor", keys = { "autoSell" } },
     { title = "Auction house", keys = { "auctionOn", "showAHPrice" } },

@@ -376,12 +376,26 @@ filter accepts multiple selections; unknown data does not become a positive matc
 stored for the selected character, not inferred from talents. The game's item-use API is not proof
 that equipment can be worn and is not offered as an equipability filter.
 Equipment is for the player to review: armor material, stats, role guesses or item-level difference
-alone never make it sale or deletion material. Known level and learnable-skill requirements may place
+alone never make it sale or deletion material; a filter the player puts on a list does ("Gear compared to mine: not for my
+roles" on Sell). Known level and learnable-skill requirements may place
 it in the bank; a complete explicit class restriction can identify gear for another class. The
 optional ten-item-level proximity rule remains a filter, not an appraisal. Lists and role tags name
 an item type and apply to all its variants; item facts and comparisons use the exact item link.
-No stat comparison in the tooltips (owner, 2026-12-19: removed; that is a big job, left to the player or another addon). No talent
-reading, score, build advice or personal story. Collection may consider an alt's or
+**What gear is good for, and better or worse than mine** (owner, 2026-12-28; this replaces "No stat comparison in the
+tooltips" of 2026-12-19):
+- An item says which roles it suits: tank, healer, caster, melee, ranged damage. It can suit several.
+- For each role of yours it is held against the best you own for that role and place, worn, in the bags or in the bank. So a
+  druid's bear gear in the bank is what a tank's hood is measured by, not the cat gear worn, and nobody has to set up sets.
+- The threshold is high, because the player decides in the end: "better" or "worse" only when it is clear whether health
+  counts little or a lot. Otherwise "your call" with the direction ("less damage, more health": that is also the
+  difference between gear for quests and gear against players) and the stats gained and lost.
+- What cannot be weighed (a use, a proc, a set) is said, and never decides against the item that has it. What is not read
+  yet gets no verdict and is never sold by one.
+- No score, no weights to set, no talent reading, no build advice, no PvP role, no set manager. A set for dungeons is a
+  Carry list lit for Dungeons & Raids: the player puts exactly those items on it, the tooltip says what each is good for.
+- It can be switched off like the auction prices (Settings > Your gear), for who uses another addon for it.
+- By lists: "Tank gear", "Healer gear", ... and "Gear compared to mine: better / about as good / worse / not for my roles".
+No personal story. Collection may consider an alt's or
 friend's class, level, multiple roles and professions. For an alt with explicitly selected roles,
 otherwise sale-eligible role-tagged gear naming their class and within their remembered level can be
 set aside; gear awaiting the player's own review is not sent automatically. This is not proof that

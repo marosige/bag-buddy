@@ -14,9 +14,9 @@ SidePage.lua
 Companion.lua
 MaterialSkills.lua
 Rules.lua
+Gear.lua
 Filters.lua
 Pockets.lua
-Gear.lua
 SortOrder.lua
 Options.lua
 PocketTab.lua

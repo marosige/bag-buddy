@@ -20,6 +20,7 @@ ns.DEFAULTS = {
     showHighlight = true,       -- the mouse on a list or a pack lights its items in the bank
     showTooltip = true,         -- "Bag Buddy: what to do" in the tooltips of your items
     showAHPrice = true,         -- "Vendor" / "Auction" prices in tooltips (full mode)
+    showGear = true,            -- what gear is good for and how it compares with yours, in tooltips
     showMinimapButton = true,
 
     farewell = false,           -- the to-do lists the game settings Bag Buddy changed, to put back

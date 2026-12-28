@@ -58,7 +58,7 @@ end
 
 -- an entry's own values (its facts apart: they are in debug.items)
 -- (not the lists it is on, the context and the answers kept while it was decided)
-local INNER = { f = true, hits = true, fits = true, fitsFor = true }
+local INNER = { f = true, hits = true, fits = true, fitsFor = true, gearAdvice = true, gearFor = true }
 local function Plain(e)
     local out = {}
     for k, v in pairs(e) do
@@ -558,6 +558,7 @@ for _, l in ipairs(ns.LOADOUTS) do
                 table.insert(rows, { where = Where(e, carried), itemID = e.itemID, count = e.count, group = e.group,
                     placeText = r.placeText, reason = e.reason, bag = e.bag, slot = e.slot })
             end
+            ctx.ownedGear = nil   -- (what your gear is held against: "Gear" has it)
             return { inputs = { context = Copy(ctx), derived = Copy(Derived(ctx, entries)), rules = Copy(ns.DECISION_RULES),
                     filterRules = Copy(ns.FILTER_RULES), entries = "debug.sources[\"source.items\"].data.entries (bag and slot join them)",
                     facts = "debug.items[itemID].facts" },
@@ -586,6 +587,54 @@ Add({ id = "calc.places", kind = "calc", path = ITEMS, title = "Shown on your it
             results = results, rows = rows, columns = DECIDE_COLUMNS,
             summary = { { "Loadout", ns.LoadoutLabel and ns.LoadoutLabel() or ns.LoadoutMode() }, { "Items", #rows },
                 { "To throw away", Count(discard) } } }
+    end })
+
+local function Stats(s)
+    local out = {}
+    for _, key in ipairs(ns.GEAR_STATS) do
+        if s.stats[key] then table.insert(out, ("%g"):format(s.stats[key]) .. " " .. ns.GearStatName(key)) end
+    end
+    for _, key in ipairs({ "special", "set", "random" }) do if s[key] then table.insert(out, key) end end
+    return table.concat(out, ", ")
+end
+
+Add({ id = "calc.gear", kind = "calc", path = ITEMS, title = "Gear",
+    icon = "Interface\\Icons\\INV_Chest_Chain", code = "Gear.lua: ns.GearStats(itemID, link), ns.GearRoles, ns.GearAdvice(itemID, link, ctx, at) (ns.CompareGear, ns.GearWorth)",
+    uses = { "source.items", "source.character", "source.lists", "source.settings" },
+    about = "Every weapon and armor in your bags and bank: the stats read from its tooltip, the roles they suit, and for each role you play how it "
+        .. "compares with the best you own for the same place (worn, in the bags, in the bank). heavy and light are the two ways it is looked at (a share, "
+        .. "0.2 = clearly); both have to agree before it says better or worse. The filters and the tooltip read the same.",
+    run = function(snap)
+        local ctx = ns.Context()
+        local carried = Carried()
+        local results, rows = {}, {}
+        for _, e in ipairs((snap.Entries())) do
+            local a = e.f and (e.f.classID == 2 or e.f.classID == 4) and ns.GearAdvice(e.itemID, e.link, ctx, { bag = e.bag, slot = e.slot })
+            if a then
+                local r = { where = Where(e, carried), itemID = e.itemID, stats = Copy(a.s.stats), suits = Copy(a.suits), tagged = a.tagged,
+                    concerns = Copy(a.mine), fit = a.fit, compared = {} }
+                local says = {}
+                for _, c in ipairs(a.results) do
+                    local against = {}
+                    for _, o in ipairs(c.against) do table.insert(against, { itemID = o.s.itemID, where = o.where, stats = Copy(o.s.stats) }) end
+                    table.insert(r.compared, { role = c.role, verdict = c.verdict, why = c.why, heavy = c.heavy, light = c.light, against = against })
+                    table.insert(says, ns.GEAR_ROLE[c.role].short .. ": " .. c.verdict)
+                end
+                table.insert(results, r)
+                table.insert(rows, { where = r.where, itemID = e.itemID, stats = Stats(a.s), suits = table.concat(a.suits, ", "),
+                    fit = a.fit or "not known yet", says = table.concat(says, ", ") })
+            end
+        end
+        local played, own = ns.PlayedRoles(ns.CharKey(), ctx.class)
+        local names = {}
+        for _, role in ipairs(ns.GEAR_ROLES) do if played[role.key] then table.insert(names, role.label) end end
+        return { inputs = { roles = Copy(played), rolesPicked = own, class = ctx.class, level = ctx.level, rules = Copy(ns.GEAR_RULES),
+                tags = Copy(ctx.gearTags) },
+            results = results, rows = rows,
+            columns = { { key = "where", label = "Where", width = 1 }, ITEM_COL, { key = "stats", label = "Stats read", width = 4 },
+                { key = "suits", label = "Good for", width = 2 }, { key = "fit", label = "Filter", width = 1 }, { key = "says", label = "By role", width = 2 } },
+            summary = { { "Shown on tooltips", ns.ShowGear() and "yes" or "no" }, { "Your roles", table.concat(names, ", ") .. (own and "" or " (all your class can play)") },
+                { "Weapons and armor", #rows } } }
     end })
 
 local function Market()

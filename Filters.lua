@@ -77,6 +77,17 @@ ns.FIT_SETS = {
         { key = "fill", label = "to fill", icon = UP, about = "Supply crates that wait for their materials." },
         { key = "sealed", label = "ready to deliver", icon = READY, about = "For your faction's trade representative." },
     },
+    -- (Gear.lua: against the best you own for the role in the same place, worn, in the bags or in the bank)
+    gear = {
+        { key = "better", label = "better", icon = UP,
+          about = "Clearly better for one of your roles than anything you own for that place." },
+        { key = "same", label = "about as good", icon = READY,
+          about = "Better in some things and worse in others, or too close to say. Effects and sets are here too." },
+        { key = "worse", label = "worse", icon = DOWN,
+          about = "Clearly worse for every role of yours than something you own, worn, in your bags or in the bank." },
+        { key = "other", label = "not for my roles", icon = NOT,
+          about = "Your class can't use it, or its stats are for roles you don't play (Settings > Your gear > Your roles)." },
+    },
 }
 -- the same without "not for me", for what everyone can use
 ns.FIT_SETS.level3 = { ns.FIT_SETS.level[1], ns.FIT_SETS.level[2], ns.FIT_SETS.level[3] }
@@ -108,7 +119,8 @@ ns.FAMILIES = {
     { id = "camp", label = "Camping", icon = "Spell_Fire_Fire", cats = { "camping" } },
     { id = "tools", label = "Tools", fits = "craft", icon = "INV_Pick_02", cats = { "gathering", "crafting", "lure" } },
     { id = "gear", label = "Weapons and armor", fits = "level", icon = "INV_Chest_Chain", cats = { "weapon", "armor" },
-      types = { "subclass:4:1", "subclass:4:2", "subclass:4:3", "subclass:4:4", "subclass:4:6", "cloak", "jewelry",
+      types = { "mygear", "role:tank", "role:healer", "role:caster", "role:melee", "role:ranged",
+          "subclass:4:1", "subclass:4:2", "subclass:4:3", "subclass:4:4", "subclass:4:6", "cloak", "jewelry",
           "offhand", "shirt" } },
     { id = "recipes", label = "Recipes", icon = "INV_Scroll_03", cats = { "recipe" },
       types = { "subclass:9:6", "subclass:9:4", "subclass:9:5", "subclass:9:8", "subclass:9:3", "subclass:9:7",
@@ -191,6 +203,27 @@ for sub, name in pairs({ [0] = "One-Handed Axes", [1] = "Two-Handed Axes", [2] =
     TYPES["subclass:2:" .. sub] = { label = ok and own or name, icon = "INV_Sword_04", fits = "level", has = Sub(2, sub) }
 end
 
+-- what gear is good for (Gear.lua): an item can be in several. Its stats not read yet: nil, not known
+for _, r in ipairs(ns.GEAR_ROLES) do
+    local role = r.key
+    TYPES["role:" .. role] = { label = r.gear, icon = r.icon, fits = "level", stats = true,
+        about = "Weapons and armor whose stats suit it. An item can be good for several roles.",
+        has = function(e, ctx)
+            if e.f.classID ~= 2 and e.f.classID ~= 4 then return false end
+            local suits = ns.EntrySuits(e, ctx)
+            if not suits then return suits end
+            for _, key in ipairs(suits) do if key == role then return true end end
+            return false
+        end }
+end
+TYPES.mygear = { label = "Gear compared to mine", icon = "INV_Misc_Spyglass_02", fits = "gear", stats = true,
+    about = "All weapons and armor with stats Bag Buddy could read.",
+    has = function(e, ctx)
+        if e.f.classID ~= 2 and e.f.classID ~= 4 then return false end
+        local suits = ns.EntrySuits(e, ctx)
+        return suits and true or suits
+    end }
+
 -- whose class an item is for: what its tooltip says, else the class reagents' list
 local function ForClass(e, token)
     if ns.CompleteClassRestriction(e.f) then
@@ -223,7 +256,8 @@ for _, g in ipairs(ns.GROUPS) do
     end
 end
 for key, t in pairs(TYPES) do
-    NODES[key] = { key = key, label = t.label, icon = t.picture or (ICONS .. t.icon), level = 3, fits = t.fits, has = t.has }
+    NODES[key] = { key = key, label = t.label, icon = t.picture or (ICONS .. t.icon), level = 3, fits = t.fits, has = t.has,
+        about = t.about, stats = t.stats }
 end
 for _, family in ipairs(ns.FAMILIES) do
     for _, key in ipairs(family.types or {}) do NODES[key].family = family end
@@ -257,9 +291,9 @@ for sub in pairs({ [0] = 1, [1] = 1, [2] = 1, [3] = 1, [4] = 1, [5] = 1, [6] = 1
     NODES["subclass:2:" .. sub].family = FAMILY_OF.weapon
 end
 -- the roles you tagged gear with (Gear.lua), and what the people of a Send list can use (ns.SendTo)
-for _, r in ipairs({ { "tank", "Tank" }, { "healer", "Healer" }, { "melee", "Melee damage" }, { "ranged", "Ranged damage" } }) do
-    local role = r[1]
-    NODES["gear:role:" .. role] = { key = "gear:role:" .. role, label = "Gear you tagged " .. r[2],
+for _, r in ipairs(ns.GEAR_ROLES) do
+    local role = r.key
+    NODES["gear:role:" .. role] = { key = "gear:role:" .. role, label = "Gear you tagged " .. r.label,
         icon = ICONS .. "INV_Chest_Chain", level = 3, family = FAMILY_OF.armor, has = function(e, ctx)
             if e.f.classID ~= 2 and e.f.classID ~= 4 then return false end
             local tags = ctx and ctx.gearTags and ctx.gearTags[e.itemID]
@@ -352,6 +386,8 @@ local ARMOR = {
     [4] = { WARRIOR = 40, PALADIN = 40 },
     [6] = { WARRIOR = 1, PALADIN = 1, SHAMAN = 1 }, [7] = { PALADIN = 1 }, [8] = { DRUID = 1 }, [9] = { SHAMAN = 1 },
 }
+
+ns.ARMOR_FROM = ARMOR
 
 local function GearFit(e, ctx)
     local f, class, level = e.f, ctx.class, ctx.level
@@ -491,6 +527,14 @@ function RULE.waylaid(e)
     return false
 end
 
+-- better or worse than what you own: false for shirts and the like, nil while its stats are not known
+function RULE.gear(e, ctx)
+    if e.f.classID ~= 2 and e.f.classID ~= 4 then return false end
+    local a = ns.GearOf(e, ctx)
+    if not a then return a end
+    return a.fit
+end
+
 -- the fit of a judged entry in one of the sets (kept on the entry until it is judged again)
 function ns.FitOf(set, e, ctx)
     set = READS[set] or set
@@ -508,7 +552,8 @@ function ns.FilterMatches(key, e, ctx)
     local filter = ns.Filter(key)
     if not (filter and e) then return false end
     if not Loaded(e.f) then return nil end
-    if not filter.node.has(e, ctx) then return false end
+    local has = filter.node.has(e, ctx)
+    if not has then return has end   -- (false, or nil: not known yet)
     if not filter.fit then return true end
     local fit = ns.FitOf(filter.node.fits, e, ctx)
     if fit == nil then return nil end
@@ -555,7 +600,8 @@ function ns.FitContext(owner)
         if line then profs[line], byName[name] = { name = name, rank = rank }, line end
     end
     return { class = c.class, level = c.level, profs = profs,
-        profByName = byName, mode = ns.LoadoutMode(), gearTags = ns.db.gearRoles and ns.db.gearRoles[owner],
+        profByName = byName, mode = ns.LoadoutMode(), playedRoles = ns.PlayedRoles(owner, c.class),
+        gearTags = ns.db.gearRoles and ns.db.gearRoles[owner],
         mats = ns.db.profMats and ns.db.profMats[owner], learned = ns.db.recipes and ns.db.recipes[owner],
         other = true }
 end
@@ -567,7 +613,7 @@ function ns.FiltersOf(e, ctx)
     local function Add(key)
         local node = NODES[key]
         if not (node and node.has(e, ctx)) then return end
-        table.insert(out, { key = key, label = node.label, icon = node.icon, level = node.level,
+        table.insert(out, { key = key, label = node.label, icon = node.icon, level = node.level, stats = node.stats,
             fits = node.fits and ns.FIT_SETS[node.fits], fit = node.fits and ns.FitOf(node.fits, e, ctx) or nil })
     end
     local restricted = ns.CompleteClassRestriction(e.f)

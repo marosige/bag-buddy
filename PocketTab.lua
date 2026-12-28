@@ -565,9 +565,24 @@ function ns.ChoosePocketContent(anchor, pocket, itemID, from, valid, link, after
             end
         end
         for _, f in ipairs(choices.filters) do
-            root:CreateDivider()
-            root:CreateTitle(Picture(f.icon) .. f.label)
-            Fits(root, f)
+            if not f.stats then
+                root:CreateDivider()
+                root:CreateTitle(Picture(f.icon) .. f.label)
+                Fits(root, f)
+            end
+        end
+        -- (what gear is good for: a step further, or the menu of a ring would be three times as long)
+        local titled = false
+        for _, f in ipairs(choices.filters) do
+            if f.stats then
+                if not titled then
+                    root:CreateDivider()
+                    root:CreateTitle("By its stats")
+                    titled = true
+                end
+                local sub = root:CreateButton(Picture(f.icon) .. f.label)
+                if sub then Fits(sub, f) end
+            end
         end
         if #choices.roles > 0 then
             root:CreateDivider()
