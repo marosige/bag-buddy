@@ -805,6 +805,26 @@ main button at the bottom right.
 - [ ] The warband bank with something bound in your bags: "this bank does not take it", not a stop.
 - [ ] A bag on "Ignore" in the game's bag menu: a pack does not put its half stacks together.
 
+## 6j. The town run (2026-12-29, not on `main` yet)
+- [ ] In a capital with things to sell and to send in the bank: one line, "Pack for Town: N items", and in the open list its steps with
+  boxes. No line of its own for the vendor, the auction house, the letter or the scan beside it.
+- [ ] The boxes: an empty one, the green check and the faint one read well at that size, are easy to hit, and a click on one does not
+  keep or close the list. A click on the step's words does (as before).
+- [ ] Leave the letter out before the pack: "not now", the line becomes "Pack for Selling", its things stay in the bank. Take it back.
+- [ ] At the bank click the line: what you sell and what you send come out in one go; what had to make way comes back with the next pack.
+- [ ] Then the bar goes on by itself: the scan (only when your prices are over a day old), the auction house, the vendor, the mailbox. Try
+  another order too: at an open window it says that window's step.
+- [ ] Each step gets its check when nothing is left of it: after the last auction, the last sale, the letter sent.
+- [ ] A scan that moves something from the auction house to the vendor: the vendor's step is there, or open again.
+- [ ] Something you do not want to sell today: a click on its box, and the run goes on without it.
+- [ ] More to take out than fits: "Back to the bank: N more to take out", and at the bank a click takes them.
+- [ ] All done: "pack your bags again", at the bank "Pack for Questing: N items"; after it the run is gone. Nothing in the bank for you: gone at once.
+- [ ] Leave town half way: the red "Packed for Town: back to a bank"; back in town the checks are still there, also after a reload.
+- [ ] Full bags on arrival: first room is made (red lines), then the run. Full bags from the pack: no red line in town.
+- [ ] Prices down: "Auction sell: prices down, not now", its things stay in the bank; a click takes it in.
+- [ ] Selling clicked in Bank Buddy: the same checklist, the letter "not now".
+- [ ] A goblin town's bank: no word of an auction house after the pack. Light: no run at all.
+
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is

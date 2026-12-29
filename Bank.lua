@@ -4,6 +4,7 @@ Bag Buddy - at the bank: Pack Bags and the sell run (Bank Buddy's picker and but
              loadout wants comes out, as much as the free space you keep allows; then both are sorted.
   Selling    (the picker) everything to sell comes out, and only what then lacks room goes in.
   Sending    the same with what you send.
+  Town run   (the widget) both at once: what you sell and what you send, but not what you left out of the run.
   Both first swap what goes in with what comes out (a full side does not stop them; with full bags
   what you only take along to sell makes way for what the loadout carries), then use empty slots,
   and go round again while anything moved. A full bank or full bags are no error: what has no room stays
@@ -22,7 +23,8 @@ local TIMEOUT = 4      -- seconds to wait for a locked item
 local BATCH = 12
 
 -- (owner, 0.1.276) what you send waits in the bank; the send run takes it out
-local PHASES = { pack = { "deposit", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" } }
+-- (owner, 2026-12-29: one town run, one unpack) "town" takes out what you sell and what you send
+local PHASES = { pack = { "deposit", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" }, town = { "empty", "gather" } }
 -- (2026-12-29: a full bank took no cloth though a half stack of it lay there, and Selling put things away for room that
 -- the sort then made anyway) where room is short, partial stacks are put together first;
 -- (0.1.264: a sell run with a full bank banked only a few things, then took the items to sell out
@@ -51,7 +53,7 @@ end
 local function Moved(e, identity, action)
     if e.place ~= "stay" then return end
     local parked = ns.Parked()
-    if not e.inBank and action == "sell" then
+    if not e.inBank and (action == "sell" or action == "town") then
         parked[identity.guid] = { link = identity.link, count = identity.count }
     elseif e.inBank and e.parked then
         parked[identity.guid] = nil
@@ -174,6 +176,14 @@ local selling = false
 -- What you'd sell to a vendor or throw away never goes into the bank: every pack takes it along as far as it
 -- fits, after what the loadout carries, because you can get rid of it on the way.
 ---------------------------------------------------------------------------
+-- which of your things a phase takes along (pure). leave: what the player left out of the town run, { auction, vendor, mail = true }
+local function Wanted(phase, e, leave)
+    if phase == "clear" or phase == "fetch" then return e.place == "sell" end
+    if phase == "keep" or phase == "post" then return e.place == "send" end
+    local kind = e.place == "send" and "mail" or e.place == "sell" and (e.sellTo == "ah" and "auction" or "vendor") or nil
+    return kind ~= nil and not (leave and leave[kind])
+end
+
 function ns.PlanPack(phase, items, room)
     local function Rubbish(e) return e.place == "sell" and e.sellTo ~= "ah" end
     local list = {}
@@ -194,14 +204,18 @@ function ns.PlanPack(phase, items, room)
             -- (owner, 0.1.340) Selling empties the bags of everything not sold, "Leave where it is"
             -- too; those are parked and the next pack takes them back out
             go = not e.inBank and (e.place == "bags" or e.place == "bank" or e.place == "stay")
-        elseif phase == "fetch" then
-            go = e.inBank and e.place == "sell"
+        elseif phase == "empty" then
+            -- (auction things left out of the run wait in the bank, as after any pack)
+            go = not e.inBank and (e.place == "bags" or e.place == "bank" or e.place == "stay"
+                or (e.sellTo == "ah" and not Wanted(phase, e, items.leave)))
+        elseif phase == "fetch" or phase == "gather" then
+            go = e.inBank and Wanted(phase, e, items.leave)
         end
         if go and not e.refused and not e.decisionOnly then table.insert(list, e) end
     end
     -- what matters most first: the loadout's groups in order; for a sell run, auction items first
     table.sort(list, function(a, b)
-        if phase == "fetch" and (a.sellTo == "ah") ~= (b.sellTo == "ah") then return a.sellTo == "ah" end
+        if (phase == "fetch" or phase == "gather") and (a.sellTo == "ah") ~= (b.sellTo == "ah") then return a.sellTo == "ah" end
         -- what the loadout carries comes out before what you only take along to get rid of
         if phase == "take" and Rubbish(a) ~= Rubbish(b) then return Rubbish(b) end
         local x, y = ns.GROUP[a.group].index, ns.GROUP[b.group].index
@@ -211,27 +225,27 @@ function ns.PlanPack(phase, items, room)
     -- (owner, 2026-12-19: Selling takes out everything to sell and you can go on questing at once: what you carry goes into the
     -- bank only when it would not fit, the least important first. Owner, 2026-12-25: what belongs in the bank goes there
     -- anyway, as its bank mark says)
-    if phase == "clear" or phase == "keep" then
-        local want = phase == "clear" and "sell" or "send"   -- (Sending the same: it takes out what you send)
-        local fetch = 0
-        for _, e in ipairs(items) do
-            if e.inBank and e.place == want and not e.refused and not e.decisionOnly then fetch = fetch + 1 end
-        end
+    -- (Sending the same with what you send, a town run with both)
+    if phase == "clear" or phase == "keep" or phase == "empty" then
         -- (nor does one stack of an item make way for another of the same: that changes nothing, and could go on for ever)
-        local fetched = {}
+        local fetch, fetched = 0, {}
         for _, e in ipairs(items) do
-            if e.itemID and e.inBank and e.place == want and not e.refused and not e.decisionOnly then fetched[e.itemID] = true end
+            if e.inBank and Wanted(phase, e, items.leave) and not e.refused and not e.decisionOnly then
+                fetch = fetch + 1
+                if e.itemID then fetched[e.itemID] = true end
+            end
         end
         local belongs, carried = {}, {}
         for _, e in ipairs(list) do
-            if e.place == "bank" then table.insert(belongs, e)
+            if e.place == "bank" or (phase == "empty" and e.sellTo == "ah") then table.insert(belongs, e)
             elseif not (e.itemID and fetched[e.itemID]) then table.insert(carried, e) end
         end
         local shortage = math.max(0, fetch - room.bags - #belongs)
         for i = math.max(1, #carried - shortage + 1), #carried do table.insert(belongs, carried[i]) end
         list = belongs
     end
-    local free = (phase == "take" and room.bags - room.keepFree) or ((phase == "fetch" or phase == "post") and room.bags) or room.bank
+    local free = (phase == "take" and room.bags - room.keepFree)
+        or ((phase == "fetch" or phase == "post" or phase == "gather") and room.bags) or room.bank
     local moves = {}
     for i = 1, math.max(0, math.min(free, #list)) do moves[i] = list[i] end
     return moves
@@ -250,7 +264,7 @@ function ns.PlanSwaps(action, items, free, bankFree)
     local phases = PHASES[action] or PHASES.pack
     local into, out = {}, {}
     -- (Selling clears only what the room it has lacks)
-    local firstRoom = (action == "sell" or action == "mail") and { bags = math.max(0, free or 0), bank = math.huge, keepFree = 0, needOnly = true } or ENDLESS
+    local firstRoom = action ~= "pack" and { bags = math.max(0, free or 0), bank = math.huge, keepFree = 0, needOnly = true } or ENDLESS
     for _, e in ipairs(ns.PlanPack(phases[1], items, firstRoom)) do
         if e.plain ~= false then table.insert(into, e) end
     end
@@ -677,8 +691,8 @@ local function Stop(why)
     end
 end
 
--- (owner, 0.1.326) what your bags were last packed for: a loadout, "sell" or "mail". The widget warns
--- when you leave town with them packed for Crafting, Selling or Sending
+-- (owner, 0.1.326) what your bags were last packed for: a loadout, "sell", "mail" or "town". The widget warns
+-- when you leave town with them packed for Crafting, Selling, Sending or a town run
 function ns.PackedFor()
     local t = ns.db and ns.db.packedFor
     return t and t[ns.CharKey()]
@@ -697,9 +711,10 @@ local function KeepLast(key)
 end
 
 local function Done()
-    local action, bankType, out, back = run.action, run.bankType, run.out, run.back
+    local action, bankType, out, back, leave = run.action, run.bankType, run.out, run.back, run.leave
     local mode, owner = run.mode, ns.CharKey()
     local entries, empty, total = Read(bankType)
+    entries.leave = run.leave
     -- (a full bank or full bags stop nothing: all that had room has gone, the rest is said when all is done)
     local into, back_, barred = Remaining(entries, action)
     local noRoom = #into + #back_   -- (what this bank does not take lacks no room: only the chat line says it)
@@ -722,6 +737,7 @@ local function Done()
         ns.db.packedFor[owner] = action == "pack" and mode or action
         ns.RememberBank()
         KeepLast(key)
+        if ns.NoteTownPack then ns.NoteTownPack(key, leave) end
         ns.Fire("placesChanged")
         if out + back > 0 then
             ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
@@ -731,6 +747,8 @@ local function Done()
             ns.Print("Sending: what you send is in your bags. At a mailbox, use Fill letter.")
         elseif action == "sell" then
             ns.Print("Selling: what you sell is at the back of your bags, the useful things in front. Pack Bags when you come back.")
+        elseif action == "town" then
+            ns.Print("Town run: what you sell and send is in your bags, the useful things in front. The list by your bags says what is next.")
         end
     end
     ns.StartSort("bags", nil, function()
@@ -755,8 +773,9 @@ end
 -- was (the planning flips inBank); the entries end where the run would leave them
 local PLAN_READS = { "bag", "slot", "itemID", "count", "group", "place", "sellTo", "discard", "active", "parked",
     "plain", "refused", "decisionOnly", "inBank", "order" }
-local function PlanRound(action, mode, bankType, remembered)
+local function PlanRound(action, mode, bankType, remembered, leave)
     local entries, empty, total = Read(bankType, mode, remembered)
+    entries.leave = leave
     local before = {}
     for i, e in ipairs(entries) do
         local row = {}
@@ -770,7 +789,7 @@ local function PlanRound(action, mode, bankType, remembered)
     -- (owner, 2026-12-18: "the number is how many items you carry that belong in the bank and how many are in the bank that belong with
     -- you: how critical a bank trip is") the items out of place for this run, before anything is planned to move: not the moves
     -- (a swap is two, a stack may be split)
-    local misBank = #ns.PlanPack(phases[1], entries, (action == "sell" or action == "mail") and { bags = room.bags, bank = math.huge, keepFree = 0, needOnly = true } or ENDLESS)     -- (the first phase puts yours into the bank)
+    local misBank = #ns.PlanPack(phases[1], entries, action ~= "pack" and { bags = room.bags, bank = math.huge, keepFree = 0, needOnly = true } or ENDLESS)     -- (the first phase puts yours into the bank)
     local misBags = #ns.PlanPack(phases[2], entries, ENDLESS)     -- (the second brings the bank's to you)
     local free = { bags = room.bags, bank = room.bank, keepFree = room.keepFree }
     local after, listing, count = nil, true, 0
@@ -841,14 +860,14 @@ local function PlanRound(action, mode, bankType, remembered)
         misplaced = toBank + toBags, toBank = toBank, toBags = toBags, stuck = #into + #back }, entries
 end
 
--- (the debug export) the same first round for any run and loadout: action "pack", "sell" or "mail". Read
--- only. Returns the plan, or nil and why (the bank closed or not readable)
-function ns.PackPlan(action, mode)
+-- (the debug export) the same first round for any run and loadout: action "pack", "sell", "mail" or "town" (leave: what is
+-- left out of it). Read only. Returns the plan, or nil and why (the bank closed or not readable)
+function ns.PackPlan(action, mode, leave)
     if not PHASES[action] then return nil, "no such run" end
     if not ns.BankOpen() then
         return nil, "The bank is not open: a pack is planned from the bank's slots as they are then."
     end
-    local ok, plan = pcall(function() return (PlanRound(action, mode or ns.LoadoutMode(), ActiveBank())) end)
+    local ok, plan = pcall(function() return (PlanRound(action, mode or ns.LoadoutMode(), ActiveBank(), nil, leave)) end)
     if not ok then return nil, tostring(plan) end
     return plan
 end
@@ -939,6 +958,7 @@ local function Plan()
         end
     end
     local entries, empty, total = Read(run.bankType)
+    entries.leave = run.leave
     local room = { bags = #empty[false], bank = #empty[true], keepFree = math.ceil(total * ns.FreePercent() / 100) }
     run.queue = {}
     if step == "stack" then
@@ -1147,7 +1167,7 @@ local function Step()
     -- (owner, 2026-12-18: a "Calculating" step first) the first tick works out how many moves there will be; it comes
     -- 0.1 s after the click, so the picker has shown the step before the work is done
     if run.estimate == nil then
-        local planned, plan = pcall(PlanRound, run.action, run.mode, run.bankType)
+        local planned, plan = pcall(PlanRound, run.action, run.mode, run.bankType, nil, run.leave)
         run.estimate = planned and #plan.moves or 0
     end
     if run.pending then
@@ -1248,7 +1268,7 @@ end)
 -- the lists during a run is no error: the run starts over with the lists as they are now. The click that started it
 -- counts; a change that keeps coming ends it after AGAIN tries, so it can never go round for ever
 local AGAIN, AGAIN_WAIT = 3, 0.5
-local lastAction, restarts, waiting = nil, 0, false
+local lastAction, lastLeave, restarts, waiting = nil, nil, 0, false
 
 function ns.PackAgain()
     chain = nil
@@ -1264,7 +1284,7 @@ function ns.PackAgain()
     C_Timer.After(AGAIN_WAIT, function()
         if not waiting then return end
         waiting = false
-        if ns.BankOpen() then ns.Pack(lastAction, true) end
+        if ns.BankOpen() then ns.Pack(lastAction, true, lastLeave) end
     end)
 end
 
@@ -1277,13 +1297,13 @@ ns.On("decisionsChanged", function() if run then Stop(ns.DecisionsChangedText("d
 
 local tipShown = false
 
--- action "pack" (default) or "sell"
 -- packing or the sort after it still going (owner, 0.1.327: Pack Bags is greyed out meanwhile)
 function ns.PackBusy()
     return run ~= nil or ns.IsSorting()
 end
 
-function ns.Pack(action, again)
+-- action "pack" (default), "sell", "mail" or "town" (leave: the kinds left out of the town run, see Wanted)
+function ns.Pack(action, again, leave)
     -- (a click starts the count of starting over anew, and no restart still on its way counts)
     if not again then restarts, waiting = 0, false end
     action = PHASES[action] and action or "pack"
@@ -1312,11 +1332,11 @@ function ns.Pack(action, again)
         end
         local state = { action = action, phase = 1, round = 1, moves = 0, bankType = bankType,
             mode = ns.LoadoutMode(), wait = 0.1, out = 0, back = 0, questState = ns.QuestFingerprint(true),
-            actionToken = actionToken, bankSignature = ns.BankDecisionSignature() }
+            actionToken = actionToken, bankSignature = ns.BankDecisionSignature(), leave = action == "town" and leave or nil }
         if not ns.OwnsInventoryAction(actionToken) then return end
         chain = nil
         run = state
-        lastAction = action
+        lastAction, lastLeave = action, state.leave
         driver:SetScript("OnUpdate", OnUpdate)
     end)
     if not ok then

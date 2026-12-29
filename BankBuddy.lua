@@ -536,6 +536,7 @@ function ns.PackStatusText(st, o)
     local function What(key)
         if key == "sell" then return "Selling" end
         if key == "mail" then return "Sending" end
+        if key == "town" then return "Town" end
         return ns.LoadoutLabel(key)
     end
     if st then

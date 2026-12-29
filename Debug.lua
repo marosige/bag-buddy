@@ -990,6 +990,7 @@ local function PackRuns()
     end
     table.insert(runs, { id = "sell", action = "sell", label = "Selling" })
     table.insert(runs, { id = "mail", action = "mail", label = "Sending" })
+    table.insert(runs, { id = "town", action = "town", label = "Town run" })
     return runs
 end
 

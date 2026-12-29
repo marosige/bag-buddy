@@ -36,6 +36,13 @@ widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
+**The town run** (2026-12-29, made while the owner was away; on the working branch, not on `main` yet). Selling, auctioning and sending
+in one: one click at the bank takes all of it out, then the list by your bags is a checklist (scan, auction house, vendor, mailbox, bank
+again) with a check for what is done and a box to leave a step out ("not now"). The bar says the next step. Design: `docs/vision.md`
+"The town run". Tried on random bags and banks outside the game only. **To do, owner: try it in the game**, `docs/before-release.md`
+6j. Open, to decide after using it: is the auction house before the vendor right on a scan day; is a day the right age for a new scan; should
+Bank Buddy get an option for it (it marks none after this pack); "Auction sell" still has no click of its own.
+
 **Packing with full bags and a full bank** (2026-12-29, made while the owner was on the phone; on `main`). A full side stops nothing any more: a pack moves all that has room, then says how many items stay, of what and why. In a
 full bank the things a vendor takes make way for what belongs there; where room is short, half stacks are put together first,
 also from the bags onto the bank's; one click does it all. The number on an option is what a click can do, its tooltip says how many more
@@ -200,12 +207,7 @@ category, overridden by filters). Make the filters the single source of truth.
   a run with `/bab debug` after.
 
 ### 4. The widget (after 1)
-- **State logic.** Bank step ticked only after a full pack for selling; a started run keeps its state; loot
-  is not a mess; no forced selling run without a real shortage. (Done 2026-12-22: no vendor in a dungeon; the thresholds stay
-  4 free slots, back at 7: to tune after trying.)
-- **One city run (design).** A shared city run, one unpack, the player picks tasks, state like a quest log;
-  fresh scan before auctioning; "later is better" hint only from real price history; Sending may wait.
-  Auction sell has no action yet (undecided).
+- **The thresholds** (few free slots at 4, over again at 7): to tune after trying. (The rest of the state logic is in the town run.)
 
 ### 5. Bank Buddy window (after 1)
 - **Decision: junk threshold** (what counts as worthless, as a share of your money; never auto-delete).

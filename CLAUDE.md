@@ -88,6 +88,16 @@ letter"). The scan waits for the server's limit. Light: no sellrun, packed / rep
 returns the text and whether only its one word is left (then the amount goes), `ns.WidgetWrap` breaks a long line of the open list. Not
 verified in game: all of it.
 
+**The town run (2026-12-29, made on the owner's "do as you think best"; Full only; supersedes `sellrun`, `repack` and "pack for a run"
+in every paragraph below; `docs/vision.md` "The town run"):** pure `ns.TownRun(s)` (Widget.lua) = the one run for all that waits in the bank to
+be sold or sent: `kinds` vendor / auction / mail (`on`, `out`), `steps` (`state` done / todo / out, `pick`), `next`, `more`, `pack` + `leave`; `TownTask`
+makes it the line `townrun` (`steps`, `stepMoney`, `marks`; `under` = under way: the bar shows the next step and its money). `InRun(kind)`
+keeps those kinds from having lines of their own. Under way = `ns.PackedFor()` is sell / mail / town in a capital. Saved:
+`db.town[charKey]` = `choice` (`ns.TownPick`, a click on a step's box: `MarkButton`), `seen`, `open`; `ns.NoteTownPack(key, leave)` from a
+finished pack starts it, goes on with it or ends it; `KeepTown` (the widget's refresh only) notes what was with you; `ns.WidgetState` only reads. The
+pack: action "town" = phases "empty" / "gather" in Bank.lua, `ns.Pack("town", nil, leave)`; `leave` travels as `entries.leave`, read by
+`Wanted` in `ns.PlanPack`. `FRESH` = a scan older than a day is a step. Never let it post, sell or send. Not verified in game: all of it.
+
 **The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar writes nothing (the mouse on it still opens the list: "All set")
 shown at all (no "All set"). Away from town it says only what concerns you now: bags nearly full (`LOW` free slots) -> the ways
 out, two lines at most, what can be done here first: finished quest items (Throw away), "Make room: throw away N useless

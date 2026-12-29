@@ -343,6 +343,22 @@ for Selling", Sending) replaces the plain "pack your bags", so the to-do never a
 Beside the backpack sits Bank Buddy's bag in a slot of its own, the backpack's size and frame, lit
 while Bank Buddy is open.
 
+**The town run** (2026-12-29, made on the owner's "do as you think best"; from the backlog's "one shared town run, one unpack, the
+player picks the tasks, state like a quest log"; Full only). In a capital, all that waits in the bank to be sold or sent is one task:
+- **One unpack.** The bank's line is one click, "Pack for Town: 20 items": it takes out what you sell and what you send together.
+- **Its steps are a checklist in the open list:** the bank, the scan when your prices are over a day old, the auction house, the vendor,
+  the mailbox, the bank again. A step gets a green check when nothing of it is left. With a scan to do the auction house comes
+  before the vendor, because the new prices decide what goes where; without one the vendor comes first.
+- **The bar says the next step**, or at an open window what can be done there, so you can walk the town in any order.
+- **You pick.** A click on a step's empty box leaves it out: it says "not now", the pack leaves its things in the bank, nothing asks
+  for it, and a click on the faint box takes it back. Only the box is a click, the rest of the line is the list's.
+- **Later is better, only from your own scans:** with auction prices down the auction step starts as "prices down, not now".
+- **What had no room** at the first pack is a step of its own before the last one: "At the bank: take out 7 more".
+- **It never presses.** Full bags on arrival come first (make room), bags full from the pack are no alarm, and a run is over with the
+  pack for a loadout, or when nothing in the bank is meant for you. Selling and Sending in Bank Buddy start one too, with
+  what they did not ask for left out. A letter alone, or prices down with nothing else to do, keep their own lines.
+- Nothing is sold, posted or sent by it: each place's own click does that.
+
 ## Auction house
 Bag Buddy's own scan only; no code for other auction addons. The widget says when a scan is due.
 A button in the auction companion starts the scan and shows waiting, progress and the server limit.

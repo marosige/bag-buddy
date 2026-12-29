@@ -3128,6 +3128,88 @@ def main():
         assert abs(planned.stuck - after.stuck) <= 1, (seed, key, "the number before the click", planned.stuck, after.stuck)
         moved_some, left_some = moved_some + (planned.misplaced > 0), left_some + (after.stuck > 0)
     assert moved_some >= 20 and left_some >= 10, ("the cases are full enough to say something", moved_some, left_some)
+    # (owner, 2026-12-29: "one town run, one unpack") the town run's pack takes out what you sell and what you send at once
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local function E(id, place, inBank, sellTo) return { itemID = id, place = place, inBank = inBank, sellTo = sellTo, group = "food", order = id } end
+        local function Ids(phase, items, room)
+            local out = {}
+            for _, e in ipairs(ns.PlanPack(phase, items, room)) do table.insert(out, e.itemID) end
+            table.sort(out)
+            return table.concat(out, ",")
+        end
+        local items = { E(1, "sell", true, "ah"), E(2, "sell", true, "vendor"), E(3, "send", true), E(4, "bags", true), E(5, "bank", true),
+            E(6, "sell", false, "ah"), E(7, "sell", false, "vendor"), E(8, "send", false), E(9, "bags", false), E(10, "bank", false), E(11, "stay", false) }
+        local wide = { bags = 20, bank = 20, keepFree = 5 }
+        assert(Ids("gather", items, wide) == "1,2,3", "both at once: " .. Ids("gather", items, wide))
+        assert(Ids("empty", items, wide) == "10", "with room for all only what belongs in the bank goes in: " .. Ids("empty", items, wide))
+        assert(Ids("empty", items, { bags = 1, bank = 20, keepFree = 0 }) == "10,11", "one slot short: the least important of the rest too")
+        assert(Ids("gather", items, { bags = 2, bank = 20, keepFree = 5 }) == "1,2", "it uses every free slot, auction things first")
+        items.leave = { auction = true }
+        assert(Ids("gather", items, wide) == "2,3" and Ids("empty", items, wide) == "6,10", "left out: it stays in the bank, what you carry of it goes there")
+        items.leave = { vendor = true, mail = true }
+        assert(Ids("gather", items, wide) == "1" and Ids("empty", items, wide) == "10", "a vendor's things and letters left out stay where they are")
+        -- the other runs know nothing of it
+        assert(Ids("fetch", items, wide) == "1,2" and Ids("post", items, wide) == "3")
+        assert(BB_BENCH_NS.PackStatusText({ key = "town", kind = "pack" }, nil) == "Packing for\\nTown")
+    """)
+    town_moved, town_taken, town_parked = 0, 0, 0
+    lua.execute('ITEMS[998615] = {name="On no list", class=15, sub=0, quality=1, stack=1}')
+    town_items = full_items + [(998615, 1)] * 2
+    for seed in range(16):
+        rnd = random.Random(1000 + seed)
+        lua.execute("for b = 0, 7 do BAGS[b] = {} end PRINTED = {}")
+        lua.execute("BB_BENCH_NS.db.parked[BB_BENCH_NS.CharKey()] = {}")
+        for bag, size in ((0, rnd.choice((6, 12, 16))), (6, rnd.choice((4, 10, 20)))):
+            g.SIZES[bag] = size
+            for slot in range(1, size + 1):
+                if rnd.random() < (0.9 if seed % 2 else 1):
+                    item_id, most = rnd.choice(town_items)
+                    g.BAGS[bag][slot] = lua.table(itemID=item_id, count=most if rnd.random() < .5 else rnd.randint(1, most))
+        ns.MarkDirty()
+        out = [k for k in ("vendor", "auction", "mail") if rnd.random() < .3]
+        leave = lua.table_from({k: True for k in out})
+        total, planned = held(), ns.PackPlan("town", None, leave)
+        kind = lambda e: "mail" if e.place == "send" else ("auction" if e.sellTo == "ah" else "vendor") if e.place == "sell" else None
+        waiting = [e for e in planned.before.values() if e.inBank and kind(e) and kind(e) not in out]
+        ns.Pack("town", None, leave)
+        drive()
+        o, done = ns.PackOutcome(), ns.PackPlan("town", None, leave)
+        assert o.ok and o.key == "town" and not ns.PackBusy(), (seed, "a full side is no error")
+        assert held() == total and len(done.moves) == 0, (seed, "nothing is lost, one click does it")
+        rest = [e for e in done.before.values() if e.inBank and kind(e) and kind(e) not in out]
+        # what is on no list and went into the bank for room is remembered, so the next pack brings it back
+        stays = lambda plan, parked: sum(1 for e in plan.before.values() if e.inBank and e.place == "stay" and (e.parked or not parked))
+        assert stays(done, True) >= stays(done, False) - stays(planned, False), (seed, "put away for room and not remembered")
+        town_parked += stays(done, True)
+        assert not rest or done.room.bags == 0, (seed, "all that had room came out, both kinds")
+        assert ns.PackedFor() == "town" and ns.PackedLast() == "town", (seed, ns.PackedFor())
+        picked = ns.db.town[ns.CharKey()].choice
+        assert all(picked[k] == "out" for k in out), (seed, "what was left out of the pack stays left out of the run")
+        town_moved, town_taken = town_moved + len(planned.moves), town_taken + len(waiting) - len(rest)
+    assert town_moved >= 30 and town_taken >= 15 and town_parked >= 3, ("the cases have something to take out", town_moved, town_taken, town_parked)
+    # a list changed while it packs: it starts over by itself, and what you left out is still left out
+    lua.execute("""
+        for b = 0, 7 do BAGS[b] = {} end
+        BB_BENCH_NS.db.parked[BB_BENCH_NS.CharKey()] = {}
+        SIZES[0], SIZES[6] = 16, 20
+        for slot = 1, 20 do BAGS[6][slot] = { itemID = slot % 2 == 0 and 1710 or 4775, count = 5 } end
+    """)
+    ns.MarkDirty()
+    lua.execute("BB_LATER, BB_OLD_AFTER = {}, C_Timer.After C_Timer.After = function(_, fn) table.insert(BB_LATER, fn) end")
+    ns.Pack("town", None, lua.table_from({"mail": True}))
+    ns.Fire("rulesChanged")
+    assert not ns.PackBusy(), "stopped to start over"
+    lua.execute("C_Timer.After = BB_OLD_AFTER for _, fn in ipairs(BB_LATER) do fn() end")
+    assert ns.PackBusy(), "and started over"
+    drive()
+    ids_in = lambda bag: sorted({v.itemID for v in g.BAGS[bag].values()})
+    assert ns.PackedFor() == "town" and ids_in(0) == [4775] and ids_in(6) == [1710], (ns.PackedFor(), ids_in(0), ids_in(6))
+    ns.Pack("pack")
+    drive()
+    assert next(iter(ns.db.town[ns.CharKey()].items()), None) is None, "a pack for a loadout ends the run"
+    g.ITEMS[998615] = None
+    print("ok: the town run takes out what you sell and send in one pack, without what you left out")
     lua.execute("""
         BB_BENCH_NS.DeletePocket(BB_FULL_KEEP)
         BB_BENCH_NS.DeletePocket(BB_FULL_SEND)
@@ -3682,7 +3764,7 @@ def main():
     assert g.BB_MOVES == moves_before and g.BAGS[0][1].itemID == 2589 and g.BAGS[6][2].itemID == 6948, "exporting moves nothing"
     assert pack.results.bankOpen and pack.results.notWorkedOut is None
     runs = list(pack.results.runs.values())
-    assert [r.id for r in runs] == ["pack." + l.key for l in ns.LOADOUTS.values()] + ["sell", "mail"], [r.id for r in runs]
+    assert [r.id for r in runs] == ["pack." + l.key for l in ns.LOADOUTS.values()] + ["sell", "mail", "town"], [r.id for r in runs]
     for r in runs:
         assert r.moves is not None and r.phases[1] and r.phases[2] and r.room.bags is not None and r.after.bank is not None, r.id
     quest = next(r for r in runs if r.id == "pack.quest")
@@ -5765,7 +5847,7 @@ def main():
         assert(not ns.WidgetShowsAll({ a, b }, { "One" }), "a task that is not on the bar")
         assert(not ns.WidgetShowsAll({ a }, { "On" }), "a shorter line on the bar")
         assert(not ns.WidgetShowsAll({ { key = "x", text = "One", listText = "One, 2 in the bank" } }, { "One" }))
-        assert(not ns.WidgetShowsAll({ { key = "sellrun", text = "One", steps = { "a" } } }, { "One" }), "steps only the list shows")
+        assert(not ns.WidgetShowsAll({ { key = "townrun", text = "One", steps = { "a" } } }, { "One" }), "steps only the list shows")
     """)
     # (owner, 2026-12-22: "go through when it says what, in Full and in Light")
     def say(here=(), **kw):
@@ -5946,8 +6028,8 @@ def main():
     assert doing(sell=12, at="vendor") == [("vendorsell", "vendorsell", "yellow", True)]
     # the bank is open: the run's pack line is yellow and does the packing; not open (only in town): grey/green, no click
     bank_open = dict(bankAH=30, here=lua.table_from({"bank": True}), at="bank", scanAge=3600)
-    assert doing(**bank_open) == [("sellrun", "packsell", "yellow", True)], doing(**bank_open)
-    assert doing(bankAH=30, here=lua.table_from({"bank": True, "auction": True}), scanAge=3600) == [("sellrun", None, "green", False)]
+    assert doing(**bank_open) == [("townrun", "packrun", "yellow", True)], doing(**bank_open)
+    assert doing(bankAH=30, here=lua.table_from({"bank": True, "auction": True}), scanAge=3600) == [("townrun", None, "green", False)]
     # the auction house is open: the suggested scan is yellow and starts it, unless one runs or the server's wait is on
     ah = dict(here=lua.table_from({"auction": True}), at="auction")
     assert doing(**ah) == [("scan", "scan", "yellow", True)]
@@ -5961,27 +6043,27 @@ def main():
         local ns = ...
         local calls = {}
         local old = {ns.Pack, ns.ScanAuctions, ns.WidgetVendorSell, ns.BankOpen}
-        ns.Pack = function(a) table.insert(calls, "pack:" .. a) end
+        ns.Pack = function(a, _, leave) table.insert(calls, "pack:" .. a .. (leave and leave.mail and "-mail" or "")) end
         ns.ScanAuctions = function() table.insert(calls, "scan") end
         ns.WidgetVendorSell = function() table.insert(calls, "vendor") end
         ns.BankOpen = function() return true end
-        ns.WidgetDo("packsell") ns.WidgetDo("scan") ns.WidgetDo("vendorsell") ns.WidgetDo("nothing")
-        assert(table.concat(calls, ",") == "pack:sell,scan,vendor", table.concat(calls, ","))
+        ns.WidgetDo("packrun", { pack = "sell" }) ns.WidgetDo("packrun", { pack = "town", leave = { mail = true } }) ns.WidgetDo("scan") ns.WidgetDo("vendorsell") ns.WidgetDo("nothing")
+        assert(table.concat(calls, ",") == "pack:sell,pack:town-mail,scan,vendor", table.concat(calls, ","))
         ns.Pack, ns.ScanAuctions, ns.WidgetVendorSell, ns.BankOpen = old[1], old[2], old[3], old[4]
     """, ns)
     town = ("bank", "auction", "mail", "vendor")
     # what waits in the bank for the auction house: bank, then auction, one line
-    assert tasks(sellAH=3, bankAH=30, here=town, scanAge=3600) == [("sellrun", "green")], \
+    assert tasks(sellAH=3, bankAH=30, here=town, scanAge=3600) == [("townrun", "green")], \
         tasks(sellAH=3, bankAH=30, here=town, scanAge=3600)
-    assert tasks(bankAH=30, here=town, scanAge=3600, ahMood="low") == [("sellrun", "grey")]
+    assert tasks(bankAH=30, here=town, scanAge=3600, ahMood="low") == [("townrun", "grey")]
     # (0.1.397) the run is named by what is to be sold, and carried vendor items join its steps
-    assert tasks(sell=4, bankAH=30, here=town, scanAge=3600) == [("sellrun", "green")], "a vendor and the auction: one run"
-    assert tasks(bankSell=12, here=town, scanAge=3600) == [("sellrun", "green")], "banked vendor items alone: a run too"
+    assert tasks(sell=4, bankAH=30, here=town, scanAge=3600) == [("townrun", "green")], "a vendor and the auction: one run"
+    assert tasks(bankSell=12, here=town, scanAge=3600) == [("townrun", "green")], "banked vendor items alone: a run too"
     assert tasks(sell=4, sellAH=3, here=town, scanAge=3600) == [("sell", "green"), ("auction", "green")], \
         "nothing waits in the bank: no run, the lines as before"
     assert tasks(bankSell=12, at="vendor", here=town, scanAge=3600) == [], "at a vendor, a vendor-only run is not the task"
     assert tasks(bankAH=12, at="auction", here=town, scanAge=3600) == [], "at the auction house, an auction-only run is not"
-    assert tasks(bankAH=12, sell=3, at="auction", here=town, scanAge=3600) == [("sellrun", "green")], \
+    assert tasks(bankAH=12, sell=3, at="auction", here=town, scanAge=3600) == [("townrun", "green")], \
         "at the auction house, the vendor part is still to do"
     assert tasks(bankAH=3, scanAge=3600) == [], "far from town, a few: not yet"
     assert tasks(discard=1, bank=3, sell=2, sellAH=2, here=town) == \
@@ -5989,9 +6071,6 @@ def main():
         tasks(discard=1, bank=3, sell=2, sellAH=2, here=town)
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)])) == [], "a letter is said at a mailbox only"
     assert tasks(send=lua.table_from([lua.table(name="Ann", count=3)]), here=("mail",)) == [("send:Ann", "green")]
-    assert list(ns.WidgetSteps(lua.table(key="sellrun")).values()) == [
-        "At the bank: pack for Selling", "Auction sell",
-        "Pack for what's next"]
     assert list(ns.WidgetSteps(lua.table(key="send:Ann", place="bank")).values())[2] == "Review it and press Send"
     # (owner, 0.1.419) the last step is short, so the list does not cut it; (0.1.420) and it names no loadout
     # or goal: the player may pack Questing, Dungeons & Raids or Crafting there
@@ -6051,7 +6130,7 @@ def main():
         local byKey = {}
         for _, t in ipairs(list) do byKey[t.key] = t end
         assert(not byKey.bank, "no plain pack next to Pack for Selling")
-        assert(list[1].key == "sellrun" and list[1].text == "Pack for Selling: 28 items", list[1].text)
+        assert(list[1].key == "townrun" and list[1].text == "Pack for Selling: 28 items", list[1].text)
         assert(not list[1].tip:find("[Gg]et") and ns.WidgetMoney(list[1], true) == 0, "the open list: not on the pack line")
         -- (0.1.397) a vendor and the auction house both: one run, bank, pack, vendor, auction
         local steps = ns.WidgetSteps(list[1])
@@ -6069,7 +6148,7 @@ def main():
         -- what a vendor takes is not held back with it
         s.bankAH, s.bankAHMoney, s.ahMood = 28, 9000, "low"
         list = ns.WidgetTasks(s)
-        assert(list[1].key == "bank" and list[#list].key == "sellrun" and list[#list].colour == "grey")
+        assert(list[1].key == "bank" and list[#list].key == "townrun" and list[#list].colour == "grey")
         assert(list[#list].text == "Pack for Auction: 28 items (prices down)", list[#list].text)
         assert(list[#list].plain == "Pack for Auction: 28 items", "the run without its price note")
         local hasSell = false
@@ -6091,20 +6170,207 @@ def main():
         assert(#ns.WidgetSteps(vend[1]) == 4)
         -- a bank send run is a packing for a run too
         s.bankAH, s.bankAHMoney, s.ahMood = 0, 0, nil
-        s.send = {{name="Ann", count=3, carried=0}}
+        s.send, s.sell = {{name="Ann", count=3, carried=0}}, 0
         list = ns.WidgetTasks(s)
         byKey = {}
         for _, t in ipairs(list) do byKey[t.key] = t end
         assert(not byKey.bank and byKey["send:Ann"], "no plain pack next to Pack for Sending")
+        -- (2026-12-29) with something to sell as well it is one town run: one pack for both, no line of their own
+        s.sell = 2
+        list = ns.WidgetTasks(s)
+        assert(#list == 1 and list[1].key == "townrun" and list[1].text == "Pack for Town: 3 items", list[1].text)
         -- away from town: the two steps on one line, the money still on the auction step
         list = ns.WidgetTasks({free=20, sell=0, sellAH=1, bank=0, bankAH=30, discard=0, send={}, here={auction=true},
             scanAge=3600, bankAHMoney=7000, sellAHMoney=100})
-        assert(list[1].key == "sellrun" and list[1].text == "Bank, then auction: 31 items" and list[1].stepMoney[2] == 7100)
+        assert(list[1].key == "townrun" and list[1].text == "Bank, then auction: 31 items" and list[1].stepMoney[2] == 7100)
         assert(#ns.WidgetSteps(list[1]) == 3 and ns.WidgetSteps(list[1])[2] == "Auction sell")
         assert(ns.WidgetMoney(list[1]) == 7100 and ns.WidgetMoney(list[1], true) == 0)
         assert(ns.WidgetSmallCoins(12345) == "1|TInterface\\\\MoneyFrame\\\\UI-GoldIcon:10:10:1:0|t 23|TInterface\\\\MoneyFrame\\\\UI-SilverIcon:10:10:1:0|t")
         assert(ns.WidgetSmallCoins(0) == "" and ns.WidgetSmallCoins(nil) == "")
     """)
+    # (owner, 2026-12-29: "one town run, one unpack, the player picks the tasks, state like a quest log")
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local DAY = 86400
+        local function S(over)
+            local s = { free = 9, bank = 6, missing = 0, discard = 0, loadout = "Questing", packReady = true, scanWanted = true, scanAge = 3600,
+                here = { bank = true, auction = true, mail = true, vendor = true }, sell = 8, sellMoney = 4200, sellAH = 4, sellAHMoney = 21000,
+                bankAH = 12, bankAHMoney = 88000, bankSell = 3, bankSellMoney = 900, send = { { name = "Ann", count = 5, carried = 0 } } }
+            for k, v in pairs(over or {}) do s[k] = v end
+            return s
+        end
+        local MARK = { done = "x", todo = " ", out = "-" }
+        -- the run's line and its steps in short: "text|list text|colour|doing" and "[x]bank [ ]scan ..."
+        local function Look(s)
+            local list = ns.WidgetTasks(s)
+            local t
+            for _, one in ipairs(list) do
+                if one.key == "townrun" then assert(not t, "one line for the run") t = one end
+            end
+            if not t then return nil, nil, list end
+            local run, steps = ns.TownRun(s), {}
+            for i, step in ipairs(run.steps) do
+                assert(t.steps[i] == step.text and t.marks[i].state == step.state and t.marks[i].pick == step.pick, "the task has the run's steps")
+                steps[i] = "[" .. MARK[step.state] .. "]" .. step.key .. (step == run.next and "!" or "")
+            end
+            return t, table.concat(steps, " "), list
+        end
+        local function Same(got, want, why) assert(got == want, (why or "") .. " got: " .. tostring(got) .. " want: " .. want) end
+
+        -- coming to town: one line for all of it, whatever waits in the bank; nothing of it says anything of its own
+        local t, steps, list = Look(S())
+        Same(t.text, "Pack for Town: 20 items")
+        Same(steps, "[ ]bank [ ]vendor [ ]auction [ ]mail [ ]last")
+        assert(#list == 1 and t.colour == "green" and not t.doing, "one task, and away from the bank no click")
+        assert(t.stepMoney[2] == 5100 and t.stepMoney[3] == 109000 and ns.WidgetMoney(t) == 114100 and ns.WidgetMoney(t, true) == 0)
+        assert(t.steps[4] == "Mailbox: a letter to Ann" and t.steps[5] == "Pack for what's next")
+        -- the bank's two steps are not the player's to leave out
+        assert(t.marks[1].pick == nil and t.marks[2].pick == "vendor" and t.marks[5].pick == nil)
+        -- (owner: "a fresh scan before auctioning") prices of yesterday: scanned first, and the auction house before the vendor
+        t, steps, list = Look(S({ scanAge = 2 * DAY }))
+        Same(steps, "[ ]bank [ ]scan [ ]auction [ ]vendor [ ]mail [ ]last")
+        assert(#list == 1, "the scan is a step, not a line of its own too")
+        Same(select(2, Look(S({ scanAge = 2 * DAY, scanBusy = true }))), "[ ]bank [ ]vendor [ ]auction [ ]mail [ ]last", "the server allows no scan now")
+        Same(select(2, Look(S({ scanAge = 2 * DAY, scanWanted = false }))), "[ ]bank [ ]vendor [ ]auction [ ]mail [ ]last", "no auction house in the settings")
+        -- away from the bank it says where to begin
+        Same((Look(S({ here = { auction = true } }))).text, "Bank, then sell and send: 32 items")
+        -- at the bank the line is the pack
+        t = Look(S({ at = "bank" }))
+        assert(t.doing == "packrun" and t.pack == "town" and next(t.leave) == nil and t.colour == "yellow" and ns.WidgetClickable(t))
+
+        -- the player picks: a step left out is neither packed for nor asked for, and stays in sight
+        t, steps = Look(S({ at = "bank", town = { choice = { mail = "out" } } }))
+        Same(steps, "[ ]bank [ ]vendor [ ]auction [-]mail [ ]last")
+        assert(t.text == "Pack for Selling: 15 items" and t.pack == "sell" and t.leave == nil, "what is left is Bank Buddy's own Selling")
+        assert(t.steps[4] == "Mailbox: a letter to Ann, not now", t.steps[4])
+        t = Look(S({ at = "bank", town = { choice = { auction = "out" } } }))
+        assert(t.text == "Pack for Town: 8 items" and t.pack == "town" and t.leave.auction and not t.leave.mail and not t.stepMoney[3], t.text)
+        t = Look(S({ at = "bank", town = { choice = { auction = "out", vendor = "out" } } }))
+        assert(t.text == "Pack for Sending: 5 items" and t.pack == "town" and t.leave.auction and t.leave.vendor, "never the Sending pack: it would bank what you carry to sell")
+        -- all of it left out: a grey line that only says so, with the boxes to take it back; the ordinary lines are there again
+        t, steps, list = Look(S({ town = { choice = { auction = "out", vendor = "out", mail = "out" } } }))
+        assert(t.colour == "grey" and t.text == "Left in the bank for now: 20 items" and not t.doing, t.text)
+        Same(steps, "[-]vendor [-]auction [-]mail")
+        assert(list[1].key == "bank", "the plain pack is the bank's task again")
+
+        -- prices down (your own scans say so): the auction part waits by itself, a click takes it in; alone it is the grey hint
+        t, steps = Look(S({ ahMood = "low" }))
+        Same(steps, "[ ]bank [ ]vendor [-]auction [ ]mail [ ]last")
+        assert(t.steps[3] == "Auction sell: prices down, not now" and t.colour == "green" and not t.text:find("prices"), t.steps[3])
+        t, steps = Look(S({ ahMood = "low", town = { choice = { auction = "in" } } }))
+        assert(steps == "[ ]bank [ ]vendor [ ]auction [ ]mail [ ]last" and t.colour == "green" and t.text:find("prices down", 1, true))
+        t = Look(S({ ahMood = "low", bankSell = 0, send = {} }))
+        assert(t.colour == "grey" and t.text == "Pack for Auction: 12 items (prices down)")
+
+        -- under way: a tick for what is done, then one step after the other on the bar
+        local SEEN = { seen = { vendor = true, auction = true, mail = true, scan = true } }
+        local function Under(over)
+            local s = S({ packedFor = "town", town = SEEN, bankAH = 0, bankSell = 0, bankAHMoney = 0, bankSellMoney = 0, missing = 9, bank = 0, sell = 11, sellAH = 16,
+                sellMoney = 5100, sellAHMoney = 109000, scanAge = 5 * DAY, send = { { name = "Ann", count = 5, carried = 5 } }, free = 2 })
+            for k, v in pairs(over or {}) do s[k] = v end
+            return s
+        end
+        t, steps, list = Look(Under({ at = "bank" }))
+        Same(steps, "[x]bank [ ]scan! [ ]auction [ ]vendor [ ]mail [ ]last", "packed: not at once back into the bank")
+        assert(#list == 1 and t.text == "Scan the auction house" and t.listText == "Town run: 1 of 6 done" and not t.doing, t.listText)
+        assert(ns.WidgetMoney(t) == 0, "the bar's amount is the step's")
+        t, steps, list = Look(Under({ at = "auction" }))
+        assert(#list == 1 and t.doing == "scan" and t.colour == "yellow" and t.listText == nil, "at the auction house the line starts the scan, once")
+        t, steps = Look(Under({ at = "auction", scanBusy = true }))
+        Same(steps, "[x]bank [ ]scan [ ]auction! [ ]vendor [ ]mail [ ]last", "the scan is running: what comes next")
+        t, steps = Look(Under({ at = "auction", scanAge = 60 }))
+        Same(steps, "[x]bank [x]scan [ ]auction! [ ]vendor [ ]mail [ ]last")
+        assert(t.text == "Auction sell: 16 items" and t.money == 109000 and ns.WidgetMoney(t) == 109000 and not t.doing, "no auction by itself")
+        -- the open window's own step comes first, in whatever order you walk
+        t, steps, list = Look(Under({ at = "vendor" }))
+        Same(steps, "[x]bank [ ]scan [ ]auction [ ]vendor! [ ]mail [ ]last")
+        assert(#list == 1 and t.doing == "vendorsell" and t.text == "Vendor sell: 11 items", "one line at the vendor")
+        t = Look(Under({ at = "mail" }))
+        assert(t.text == "Fill a letter: 5 items for Ann" and t.colour == "pink" and t.rank == 2)
+        -- sold and sent: ticked, not gone; the last step is the bank's, and there the loadout's own pack
+        t, steps = Look(Under({ sellAH = 0, sellAHMoney = 0, scanAge = 60 }))
+        Same(steps, "[x]bank [x]scan [x]auction [ ]vendor! [ ]mail [ ]last")
+        assert(not t.stepMoney[3] and t.steps[3] == "Auction sell")
+        local over = { sell = 0, sellAH = 0, send = {}, scanAge = 60 }
+        t, steps = Look(Under(over))
+        Same(steps, "[x]bank [x]scan [x]auction [x]vendor [x]mail [ ]last!")
+        assert(t.text == "All done: pack your bags again" and t.colour == "orange" and t.steps[5] == "Mailbox: a letter")
+        over.at = "bank"
+        t = Look(Under(over))
+        assert(t.text == "Pack for Questing: 9 items" and t.doing == "pack", t.text)
+        -- nothing in the bank is meant for you: the run is over
+        over.missing = 0
+        assert(Look(Under(over)) == nil and ns.TownRun(Under(over)) == nil)
+        -- what had no room at the first pack: once more to the bank, before the last pack; there a click takes it out
+        t, steps = Look(Under({ sell = 0, sellAH = 0, send = {}, scanAge = 60, bankAH = 7, free = 12 }))
+        Same(steps, "[x]bank [x]scan [ ]auction [x]vendor [x]mail [ ]more! [ ]last")
+        assert(t.text == "Back to the bank: 7 more to take out" and t.steps[6] == "At the bank: take out 7 more", t.text)
+        t = Look(Under({ sell = 0, sellAH = 0, send = {}, scanAge = 60, bankAH = 7, free = 12, at = "bank" }))
+        assert(t.doing == "packrun" and t.pack == "town" and t.text == "Take out of the bank: 7 items")
+        t = Look(Under({ sell = 3, sellAH = 0, send = {}, scanAge = 60, bankAH = 7, free = 0, at = "bank" }))
+        assert(t.text == "Sell at a vendor: 3 items", "no room yet: sell first")
+        assert(select(2, Look(Under({ sell = 0, sellAH = 0, send = {}, scanAge = 60, bankAH = 7, warband = { auction = 7 } })))
+            == "[x]bank [x]scan [x]auction [x]vendor [x]mail [ ]last!", "what lies in the warband bank is not this pack's work")
+        -- full bags are what the pack made of them: no alarm in town, but out of town the way back
+        t, steps, list = Look(Under({ free = 0, low = true }))
+        assert(#list == 1 and list[1] == t, "one line, the run's")
+        t, steps, list = Look(Under({ free = 9, here = {} }))
+        assert(not t and list[1].text == "Packed for Town: back to a bank" and list[1].colour == "red")
+        -- at a goblin town's bank nothing is under way: no auction house is suggested there
+        t, steps, list = Look(Under({ at = "bank", here = { bank = true, vendor = true } }))
+        assert(not t, "no run")
+        for _, one in ipairs(list) do assert(not one.text:lower():find("auction"), one.text) end
+        -- Selling or Sending clicked in Bank Buddy starts a run too, and what it did not ask for is left out until you take it in
+        t, steps = Look(Under({ packedFor = "sell", town = { seen = { vendor = true, auction = true } }, scanAge = 60,
+            send = { { name = "Ann", count = 5, carried = 0 } } }))
+        Same(steps, "[x]bank [ ]vendor! [ ]auction [-]mail [ ]last")
+        assert(t.listText == "Selling: 1 of 4 done", t.listText)
+        -- nothing for it in Light or in a dungeon; not with full bags on arrival (room first); a letter alone keeps its own line
+        assert(ns.TownRun(S({ light = true })) == nil and ns.TownRun(S({ instance = true })) == nil)
+        assert(Look(S({ free = 0, low = true })) == nil)
+        t, steps, list = Look(S({ sell = 0, sellAH = 0, bankAH = 0, bankSell = 0, bank = 0 }))
+        assert(not t and list[1].key == "send:Ann" and #list == 1)
+        -- no step is ever longer than the list's narrowest amounts allow for (owner: "the text must fit")
+        for _, st in ipairs(Look(S({ scanAge = 2 * DAY })).steps) do assert(#st <= 28, st) end
+    """)
+    # what is remembered of a run: per character, what you picked, what was with you; a new one begins clean
+    lua.execute("""
+        local ns = BB_BENCH_NS
+        local key, was, wasPacked = ns.CharKey(), ns.db.town, ns.db.packedFor
+        ns.db.town, ns.db.packedFor = nil, {}
+        ns.TownPick("mail", true)
+        assert(ns.db.town[key].choice.mail == "out" and ns.WidgetState().town.choice.mail == "out")
+        ns.TownPick("mail", false)
+        assert(ns.db.town[key].choice.mail == "in", "a second click takes it back")
+        -- Selling asked for these two: an older "not now" of them is over, the others stay
+        ns.TownPick("auction", true) ns.TownPick("scan", true)
+        ns.NoteTownPack("sell")
+        assert(ns.db.town[key].choice.auction == nil and ns.db.town[key].choice.scan == "out" and ns.db.town[key].choice.mail == "in")
+        ns.NoteTownPack("town", { auction = true })
+        assert(ns.db.town[key].choice.auction == "out", "what the pack left in the bank is not asked for")
+        -- a second pack of a run still going keeps its ticks, one after a finished run starts clean
+        ns.db.town[key].seen, ns.db.town[key].open = { vendor = true }, true
+        ns.NoteTownPack("town")
+        assert(ns.db.town[key].seen.vendor)
+        ns.db.town[key].open = false
+        ns.NoteTownPack("town")
+        assert(next(ns.db.town[key].seen) == nil)
+        ns.NoteTownPack("quest")
+        assert(next(ns.db.town[key]) == nil, "a loadout's pack ends it")
+        -- reading the state keeps nothing, the widget's refresh does; a choice no run came of is forgotten after half a day
+        ns.db.town = nil
+        ns.WidgetState()
+        assert(ns.db.town == nil, "the debug export only reads")
+        ns.db.town = { [key] = { choice = { mail = "out" }, at = time() - 11 * 3600 } }
+        ns.RefreshWidget()
+        assert(ns.db.town[key].choice, "still today's")
+        ns.db.town[key].at = time() - 13 * 3600
+        ns.RefreshWidget()
+        assert(ns.db.town[key].choice == nil)
+        ns.db.town, ns.db.packedFor = was, wasPacked
+        ns.RefreshWidget()
+    """)
+    print("ok: the town run: one line, steps with ticks, what is left out, what comes next, when it is over")
     # (owner, 0.1.335) bag swap: the old bag's items into free slots they fit, special bags and the bank last
     it = lambda fam=0, reag=False: lua.table_from({"family": fam, "reagent": reag})
     sl = lambda bag, fam=0, reag=False, bank=False: lua.table_from({"bag": bag, "family": fam, "reagent": reag, "bank": bank})
@@ -6632,9 +6898,9 @@ def main():
         tasks(library=lib, scanAge=3600) == [("library", "green"), ("librarybank", "green")], tasks(library=lib, scanAge=3600)
     # (owner, 0.1.326) left town packed for town work
     assert tasks(packedFor="craft", scanAge=3600) == [("packed", "red")]
-    assert tasks(packedFor="sell", here=town, scanAge=3600) == [("repack", "orange")]
-    assert tasks(packedFor="sell", sell=4, here=town, scanAge=3600) == [("sell", "green")]
-    assert tasks(packedFor="mail", sendCarried=2, here=town, scanAge=3600) == []
+    assert tasks(packedFor="sell", here=town, scanAge=3600) == [("townrun", "orange")]
+    assert tasks(packedFor="sell", sell=4, here=town, scanAge=3600) == [("townrun", "green")]
+    assert tasks(packedFor="mail", sendCarried=2, here=town, scanAge=3600) == [("townrun", "pink")]
     assert tasks(packedFor="quest", scanAge=3600) == []
     assert tasks(here=town, scanAge=5 * 86400) == [("scan", "grey")]
     st = ns.WidgetState()   # (from the mock's bags: it runs)
@@ -6670,6 +6936,46 @@ def main():
         assert(s.light and s.packReady, "Light: the simple move")
         ns.DecisionSnapshot, ns.AutoSell, ns.VendorApproved, ns.db.runLog, ns.db.warband, ns.db.level = old[1], old[2], old[3], old[4], old[5], old[6]
         ns.WidgetState()
+    """, ns)
+    # (2026-12-29) a town run over the widget's own refreshes: what was with you is ticked when it is gone, only your own bank has work left
+    lua.execute("""
+        local ns = ...
+        local key = ns.CharKey()
+        local old = { ns.DecisionSnapshot, ns.AutoSell, ns.db.warband, ns.db.packedFor, ns.db.town, C_Map, ns.db.runLog }
+        local f = { price = 5, maxStack = 1 }
+        local function Row(bag, slot, sellTo) return { bag = bag, slot = slot, itemID = slot + 10, count = 1, place = "sell", sellTo = sellTo, f = f } end
+        local rows = { Row(0, 1, "vendor"), Row(0, 2, "ah"), { bag = 91, slot = 9, itemID = 5, count = 1, place = "bags", f = f } }
+        ns.DecisionSnapshot = function() return rows, {} end
+        ns.AutoSell = function() return false end
+        C_Map = { GetBestMapForUnit = function() return 1454 end, GetMapInfo = function() return {} end }
+        ns.db.warband = { { bag = 92, slot = 1, itemID = 6 } }
+        ns.db.packedFor = { [key] = "town" }
+        ns.db.town = nil
+        ns.NoteTownPack("town")
+        local function Steps()
+            ns.RefreshWidget()
+            local run, out = ns.TownRun(ns.WidgetState()), {}
+            for _, step in ipairs(run and run.steps or {}) do
+                if step.key ~= "scan" then table.insert(out, step.key .. ":" .. step.state) end
+            end
+            table.sort(out)
+            return table.concat(out, " "), run
+        end
+        assert(Steps() == "auction:todo bank:done last:todo vendor:todo", (Steps()))
+        assert(ns.db.town[key].seen.vendor and ns.db.town[key].seen.auction and ns.db.town[key].open == true)
+        table.remove(rows, 1)
+        assert(Steps() == "auction:todo bank:done last:todo vendor:done", (Steps()))
+        -- one more to auction in your bank, one in the warband bank: only the first is work for this run
+        table.insert(rows, Row(91, 3, "ah")) table.insert(rows, Row(92, 4, "ah"))
+        local text, run = Steps()
+        assert(text == "auction:todo bank:done last:todo more:todo vendor:done" and run.more == 1, text .. " " .. run.more)
+        table.remove(rows) table.remove(rows) table.remove(rows, 1)
+        assert(Steps() == "auction:done bank:done last:todo vendor:done", (Steps()))
+        assert(ns.db.town[key].open == false, "nothing left but the last pack")
+        table.remove(rows)
+        assert(Steps() == "", "nothing in the bank for you: over")
+        ns.DecisionSnapshot, ns.AutoSell, ns.db.warband, ns.db.packedFor, ns.db.town, C_Map, ns.db.runLog = old[1], old[2], old[3], old[4], old[5], old[6], old[7]
+        ns.RefreshWidget()
     """, ns)
     # the game's settings in Bag Buddy's way: asked, changed on a click, put back in farewell
     lua.execute("""
@@ -6905,7 +7211,7 @@ def main():
                     short = "Sell: 27 items", money = 14071 },
                 { key = "auction", colour = "grey", place = "auction", text = "Sell at auction: 22 items (prices down)",
                     plain = "Sell at auction: 22 items", short = "Auction: 22 items", money = 13084 },
-                { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items (prices up)",
+                { key = "townrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items (prices up)",
                     plain = "Pack for Selling: 22 items", short = "Pack for Selling: 22",
                     steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "Pack for what's next" },
                     stepMoney = { [2] = 14071, [3] = 13084 } } }
@@ -6966,6 +7272,41 @@ def main():
         ns.RefreshWidget()
         Step(1)
         assert(rows[2].text.written == "Sell at auction: 22 items (prices down)", "wide again: the price note is back")
+        -- (2026-12-29) a town run's steps have marks in place of numbers: a check, an empty box, a faint box, a dash for the bank's.
+        -- Only a box takes the mouse, and a click on it leaves the step out or takes it back; it is not the list's click
+        local townTasks = ns.WidgetTasks
+        ns.WidgetTasks = function()
+            return { { key = "sell", colour = "green", text = "Sell" },
+                { key = "send:Ann", colour = "green", place = "bank", text = "Bank, then mailbox: 3 items for Ann" },
+                { key = "townrun", colour = "green", place = "bank", text = "Sell at a vendor: 2 items", listText = "Town run: 1 of 4 done",
+                    under = true, money = 500, stepMoney = { [2] = 500 },
+                    steps = { "At the bank: pack for Town", "Vendor sell", "Auction sell, not now", "Mailbox: a letter to Ann", "Pack for what's next" },
+                    marks = { { state = "done" }, { state = "todo", pick = "vendor", now = true }, { state = "out", pick = "auction" },
+                        { state = "todo", pick = "mail" }, { state = "todo" } } } }
+        end
+        ns.RefreshWidget()
+        Step(1)
+        local marks = tree.marks
+        assert(#marks == 5 and tree.steps[1].written == "1. At the bank: pack for Sending", "a letter's own steps keep their numbers")
+        assert(tree.steps[5].written == "At the bank: pack for Town" and tree.steps[6].written == "Vendor sell", tree.steps[5].written)
+        assert(rows[3].text.written == "Town run: 1 of 4 done" and tree.stepValues[6].copper == 500)
+        local on, picked, wasPick, pinnedNow = {}, {}, ns.TownPick, ns.db.widgetPinned
+        for i, b in ipairs(marks) do b.EnableMouse = function(_, v) on[i] = v and "1" or "0" end end
+        ns.RefreshWidget()
+        assert(table.concat(on) == "01110", "only the steps you can leave out: " .. table.concat(on))
+        ns.TownPick = function(kind, out) table.insert(picked, kind .. ":" .. tostring(out)) end
+        for _, b in ipairs(marks) do b.scripts.OnClick(b, "LeftButton") end
+        assert(table.concat(picked, " ") == "vendor:true auction:false mail:true", table.concat(picked, " "))
+        assert(ns.db.widgetPinned == pinnedNow, "a box is not the list's click")
+        ns.TownPick = wasPick
+        -- the marks go with the run
+        local shownMarks = {}
+        for i, b in ipairs(marks) do b.Hide = function() shownMarks[i] = false end b.Show = function() shownMarks[i] = true end end
+        ns.WidgetTasks = townTasks
+        ns.RefreshWidget()
+        Step(1)
+        for i = 1, 5 do assert(shownMarks[i] == false, "no mark without its step") end
+        for i = #marks, 1, -1 do marks[i] = nil end
         -- (0.1.419) the pure chooser: all the coins only when asked-and-fitting, and only when there are more
         local asked = {}
         local function fitsAlways(text) asked[#asked + 1] = text return true end
@@ -6980,7 +7321,7 @@ def main():
             "1 gold and 5 copper: the copper only in the full form")
         -- the shut bar's line of a run says what its selling steps bring, small
         ns.WidgetTasks = function()
-            return { { key = "sellrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items",
+            return { { key = "townrun", colour = "green", place = "bank", text = "Pack for Selling: 22 items",
                 short = "Pack for Selling: 22",
                 steps = { "At the bank: pack for Selling", "Vendor sell", "Auction sell", "Pack for what's next" },
                 stepMoney = { [2] = 14071, [3] = 13084 } } }
