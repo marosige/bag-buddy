@@ -2712,7 +2712,49 @@ def main():
         assert(#ns.PlanSwaps("pack", {junk, want}, 0) == 1, "no free slot: the junk makes way")
         assert(#ns.PlanSwaps("pack", {junk, want}, 1) == 0, "a free slot for it: one move, no exchange")
         assert(#ns.PlanSwaps("pack", {junk, want}) == 1, "no count given: as before")
+
+        -- (2026-12-29) a full bank that holds things for a vendor: what belongs there takes their place, only for what the bank's
+        -- free slots cannot take
+        local rubbish = {itemID=23, inBank=true, group="other", order=23, place="sell", sellTo="vendor", plain=true}
+        local mine = {itemID=24, inBank=false, group="other", order=24, place="bank", plain=true}
+        local got = ns.PlanSwaps("pack", {mine, rubbish}, 0, 0)
+        assert(#got == 1 and got[1][1] == mine and got[1][2] == rubbish, "the vendor's things make way in a full bank")
+        assert(#ns.PlanSwaps("pack", {mine, rubbish}, 0, 1) == 0, "a free bank slot for it: one move, no exchange")
+        assert(#ns.PlanSwaps("sell", {mine, rubbish}, 0, 0) == 1, "Selling exchanged them before, and does so once")
+        rubbish.sellTo = "ah"
+        assert(#ns.PlanSwaps("pack", {mine, rubbish}, 0, 0) == 0, "what players buy stays in the bank")
+
+        -- the stacks to put together (pure)
+        local function stack(id, count, bank, place, extra)
+            local e = {itemID=id, link="item:" .. id, count=count, f={maxStack=20}, inBank=bank, group="other", order=id, place=place, plain=true}
+            for k, v in pairs(extra or {}) do e[k] = v end
+            return e
+        end
+        local function Text(list)
+            local t = {}
+            for i, s in ipairs(list) do t[i] = s.from.count .. ">" .. s.onto.count .. ":" .. s.amount .. (s.from.inBank == s.onto.inBank and "" or " across") end
+            return table.concat(t, ", ")
+        end
+        assert(Text(ns.PlanStacks("pack", {stack(1, 5, false, "bank"), stack(1, 12, true, "bank"), stack(1, 9, true, "bank")})) == "5>12:5 across",
+            "what goes to the bank goes onto the fullest stack there that takes all of it")
+        assert(Text(ns.PlanStacks("pack", {stack(1, 15, false, "bank"), stack(1, 12, true, "bank")})) == "", "not when it does not fit whole")
+        assert(Text(ns.PlanStacks("pack", {stack(1, 5, true, "bags"), stack(1, 12, false, "bags")})) == "5>12:5 across", "and out of the bank the same way")
+        assert(Text(ns.PlanStacks("pack", {stack(1, 7, true, "bank"), stack(1, 16, true, "bank")})) == "7>16:4", "two of one side: the smaller onto the bigger")
+        assert(Text(ns.PlanStacks("pack", {stack(1, 7, true, "bank"), stack(1, 6, true, "bank", {link="item:1:other"})})) == "", "never two kinds of one item")
+        for _, extra in ipairs({ {parked=true}, {ignored=true}, {decisionOnly=true} }) do
+            assert(Text(ns.PlanStacks("pack", {stack(1, 7, true, "bank"), stack(1, 6, true, "bank", extra)})) == "",
+                "nor what Selling put there, a bag the game is told to leave alone, or the bank that is not open")
+        end
+
+        -- the words (pure): a line for each reason
+        local function Kept(n, group) local t = {} for i = 1, n do t[i] = { group = group } end return t end
+        local lines = ns.PackLeftLines(Kept(2, "cloth"), Kept(1, "food"), Kept(1, "ore"), { bags = 3, bank = 0, keepFree = 3 })
+        assert(#lines == 3 and lines[1]:find("^2 items stay in your bags, the bank is full: ") and lines[2]:find("^1 item stays in your bags, this bank does not take it: ")
+            and lines[3]:find("^1 item stays in the bank, 3 bag slots are kept free for what you find: "), table.concat(lines, " / "))
+        assert(ns.PackLeftLines({}, Kept(1, "food"), {}, { bags = 0, bank = 4, keepFree = 3 })[1]:find("in the bank, your bags are full: "), "no room at all")
+        assert(#ns.PackLeftLines({}, {}, {}, { bags = 0, bank = 0, keepFree = 0 }) == 0, "nothing left: nothing said")
     """)
+    print("ok: a full bank and full bags: vendor things make way, stacks are put together, what stays is said")
 
     for parked_change in ("unchanged", "merged", "variant", "gone"):
         movement_fixture()
@@ -3033,6 +3075,89 @@ def main():
     assert all(k in ("pack:4", "none") for k in kinds), kinds
     movement_restore()
 
+    # (2026-12-29, board: "full bags, full bank, everything full: no stop, no wrong number") every option on random full bags
+    # and banks: nothing is lost, nothing stops for room, one click does all there is to do, and the number says what it does
+    full_items = [(2589, 20), (4775, 5), (929, 5), (1710, 5), (998611, 1), (998612, 20), (998613, 20), (998614, 20)]
+    movement_fixture()
+    lua.execute("""
+        BB_WAS_ITEMS = {}
+        for id, it in pairs({
+            [998611] = {name="Kept thing", class=15, sub=0, quality=1, stack=1}, [998612] = {name="Kept goods", class=15, sub=0, quality=1, stack=20},
+            [998613] = {name="Low food", class=0, sub=5, quality=1, stack=20, ilvl=5, req=1, spell=433},
+            [998614] = {name="Good food", class=0, sub=5, quality=1, stack=20, ilvl=45, req=20, spell=433} }) do ITEMS[id] = it end
+        BB_BENCH_NS.ForgetFacts()
+        BB_FULL_KEEP = BB_BENCH_NS.NewPocket("bank", "Keep in bank")
+        BB_FULL_KEEP.items[998611], BB_FULL_KEEP.items[998612] = true, true
+        BB_FULL_SEND = BB_BENCH_NS.NewPocket("send", "For a friend")
+        BB_FULL_SEND.items[1710] = true
+        BB_BENCH_NS.SetPocketRecipient(BB_FULL_SEND, "Friend", true)
+        for _, key in ipairs({ "quest", "raid", "craft", "sell", "mail" }) do
+            BB_FULL_NEEDS = (BB_FULL_NEEDS or "") .. (BB_BENCH_NS.PackNeedsList(key) and key .. " " or "")
+        end
+    """)
+    assert g.BB_FULL_NEEDS == "", ("every option has something on its lists", g.BB_FULL_NEEDS)
+    def held():
+        t = {}
+        for bag in (0, 1, 2, 3, 4, 6):
+            for item in (g.BAGS[bag] or {}).values():
+                t[item.itemID] = t.get(item.itemID, 0) + item.count
+        return t
+    full_mode, moved_some, left_some = ns.LoadoutMode(), 0, 0
+    for seed in range(40):
+        rnd = random.Random(seed)
+        lua.execute("for b = 0, 7 do BAGS[b] = {} end PRINTED = {}")
+        lua.execute("BB_BENCH_NS.db.parked[BB_BENCH_NS.CharKey()] = {}")
+        for bag, size in ((0, rnd.choice((6, 12, 16))), (6, rnd.choice((4, 10, 20)))):
+            g.SIZES[bag] = size
+            full = rnd.choice((1, 1, 0.9))
+            for slot in range(1, size + 1):
+                if rnd.random() < full:
+                    item_id, most = rnd.choice(full_items)
+                    g.BAGS[bag][slot] = lua.table(itemID=item_id, count=most if rnd.random() < .5 else rnd.randint(1, most))
+        ns.MarkDirty()
+        key = ("quest", "raid", "craft", "sell", "mail")[seed % 5]
+        action, mode = (key, None) if key in ("sell", "mail") else ("pack", key)
+        total, planned = held(), ns.PackPlan(action, mode)
+        ns.PackFor(key)
+        drive()
+        o, after, said = ns.PackOutcome(), ns.PackPlan(action, mode), list(g.PRINTED.values())
+        assert o.ok and not ns.PackBusy(), (seed, key, "a full side is no error", said)
+        assert held() == total, (seed, key, "nothing is lost and nothing appears")
+        assert len(after.moves) == 0 and after.misplaced == 0, (seed, key, "a second click has nothing to do", after.misplaced)
+        assert after.stuck == (o.left or 0) and (after.stuck == 0 or any(" stay" in m for m in said)), (seed, key, "what stays is said", said)
+        assert abs(planned.stuck - after.stuck) <= 1, (seed, key, "the number before the click", planned.stuck, after.stuck)
+        moved_some, left_some = moved_some + (planned.misplaced > 0), left_some + (after.stuck > 0)
+    assert moved_some >= 20 and left_some >= 10, ("the cases are full enough to say something", moved_some, left_some)
+    lua.execute("""
+        BB_BENCH_NS.DeletePocket(BB_FULL_KEEP)
+        BB_BENCH_NS.DeletePocket(BB_FULL_SEND)
+        BB_FULL_KEEP, BB_FULL_SEND = nil, nil
+        for id = 998611, 998614 do ITEMS[id] = nil end
+        BB_BENCH_NS.ForgetFacts()
+        BB_BENCH_NS.db.parked[BB_BENCH_NS.CharKey()] = {}
+    """)
+    ns.SetLoadoutMode(full_mode)
+    ns.SetBankSelling(False)
+    movement_restore()
+    print("ok: every pack on random full bags and banks finishes, loses nothing and leaves nothing for a second click")
+
+    # Selling beside empty bag slots puts nothing useful away (it used to count the slots a pack keeps free as full)
+    movement_fixture()
+    lua.execute("""
+        ITEMS[998611] = {name="Useful thing", class=15, sub=0, quality=1, stack=1}
+        BB_BENCH_NS.ForgetFacts()
+        SIZES[0], SIZES[6] = 4, 1
+        BAGS[0], BAGS[6] = {{itemID=998611, count=1}, {itemID=998611, count=1}, {itemID=998611, count=1}}, {{itemID=2589, count=20}}
+        BB_BENCH_NS.MarkDirty()
+    """)
+    ns.PackFor("sell")
+    drive()
+    assert g.BAGS[6][1] is None and len(list(g.BAGS[0].values())) == 4, "the cloth comes out into a free slot, nothing goes in for it"
+    lua.execute("ITEMS[998611] = nil BB_BENCH_NS.ForgetFacts() BB_BENCH_NS.db.parked[BB_BENCH_NS.CharKey()] = {}")
+    ns.SetLoadoutMode(full_mode)
+    ns.SetBankSelling(False)
+    movement_restore()
+
     for incomplete in ("no-space", "same-stack", "bank-refuses"):
         movement_fixture()
         lua.execute("""
@@ -3064,10 +3189,13 @@ def main():
             """)
         ns.Pack("pack")
         drive()
-        assert g.BB_MOVES == 0 and ns.db.packedFor[ns.CharKey()] == "before", incomplete
-        assert any("still need moving" in message for message in g.PRINTED.values()), incomplete
-        assert any("still need moving (" in message and " from " in message for message in g.PRINTED.values()), \
-            "the stop line says how many are left in which direction and of what"
+        # (2026-12-29: "no stop, a clear note of what stays") what has no room is no error: the pack is done and says what stays and why
+        said, o = [m.split("|r: ", 1)[-1] for m in g.PRINTED.values()], ns.PackOutcome()
+        assert ns.db.packedFor[ns.CharKey()] == "quest" and o.ok and not any("stopped" in m for m in said), (incomplete, said)
+        assert said == {"no-space": ["1 item stays in your bags, the bank is full: Cloth 1."],
+            "same-stack": ["1 item stays in your bags, the bank is full: Food 1.", "1 item stays in the bank, your bags are full: Food 1."],
+            "bank-refuses": ["1 item stays in your bags, this bank does not take it: Cloth 1."]}[incomplete], (incomplete, said)
+        assert o.left == {"no-space": 1, "same-stack": 2, "bank-refuses": None}[incomplete], (incomplete, o.left, "no room, not refused")
         lua.execute("""
             C_Bank.IsItemAllowedInBankType = BB_OLD_ALLOWED
             if BB_FULL_KEEP then BB_BENCH_NS.DeletePocket(BB_FULL_KEEP); BB_FULL_KEEP = nil end
@@ -11558,6 +11686,7 @@ def main():
         BB_NS.RefreshBankBuddyTop = function() painted = painted + 1 end
         b.scripts.OnClick(b)
         run.scripts.OnClick(run)
+        b:SetCount(0, false, {})
         assert(#pressed == 2 and pressed[1] == "raid" and pressed[2] == "sell" and painted == 2,
             "a click is the pack of that option, and the mark is painted again")
         BB_NS.PackFor, BB_NS.RefreshBankBuddyTop = oldPackFor, oldTop
@@ -11571,6 +11700,14 @@ def main():
         b:Look(false, true, false)
         b.scripts.OnEnter(b)
         assert(#lines == 2, "no note on an option that is not marked")
+        -- (2026-12-29) the number is what a click can do; what has no room is said apart, also when nothing else is left
+        b:SetCount(5, false, { toBags = 2, toBank = 3, stuck = 4 })
+        b.scripts.OnEnter(b)
+        assert(lines[3] == "5 items to move" and lines[6] == "4 more have no room" and #lines == 6, table.concat(lines, "; "))
+        b:SetCount(0, true, { toBags = 0, toBank = 0, stuck = 1 })
+        b.scripts.OnEnter(b)
+        assert(lines[3] == "1 item has no room" and lines[4] == "From the bank as last seen" and #lines == 4, table.concat(lines, "; "))
+        b:SetCount(0, true, { toBags = 0, toBank = 0, stuck = 0 })
         atBank = false
         b.scripts.OnEnter(b)
         assert(lines[2]:find("Sorts your bags for Dungeons & Raids", 1, true), "away from the bank a click sorts")
@@ -11637,6 +11774,10 @@ def main():
         title, sub = T(nil, { ok = true, key = "raid", nochange = true, sort = true })
         assert(title == "Already set" and sub:find("already in order", 1, true), "nothing to move: the choice says it is already right")
         assert(T(nil, { ok = false }) == "Stopped", "a stop is shown too, the chat says why")
+        title, sub = T(nil, { ok = true, key = "raid", left = 8 })
+        assert(title == "Done" and sub == "8 items have no room", "done, and what had no room")
+        title, sub = T(nil, { ok = true, key = "raid", left = 1, nochange = true })
+        assert(title == "No room" and sub == "1 item stays where it is", "a click that could do nothing says so")
         -- the quest log's print ignores an objective's progress (packing moves quest items, which changes it) but not its name
         local oldLog = C_QuestLog
         local progress, name, text = "0/5", "Tusk", nil

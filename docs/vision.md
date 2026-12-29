@@ -95,6 +95,9 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
   window's icon your bags only, Bank Buddy's icon your own bank only (its bought tabs, never the
   warband bank), live at the bank, grey as last seen away from it, none when never seen. Two looks:
   the game's "(27)" at the icon's foot, or Bag Buddy's bare "27" in its bottom right corner.
+  Full bags or a full bank stop nothing (owner's board, 2026-12-29): a pack moves all that has room and says how many items stay, of
+  what and why. Where room is short it puts half stacks together first, and in a full bank what a vendor takes makes way for what
+  belongs there. The number on an option is what a click can do; what has no room is said apart, in its tooltip.
   Questing and Crafting take eligible vendor items along if space permits. Bag Buddy lives mostly in
   the bank: the usual run starts at a bank (pack), then a vendor (sell), then out.
 

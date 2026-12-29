@@ -468,10 +468,13 @@ local function Option(l)
             else
                 GameTooltip:AddLine(string.format("%d items to move", self.moves), 0.7, 0.7, 0.7, true)
             end
-            -- (owner, 2026-12-19: its own line at the bottom, not in the plain grey) where the numbers come from
-            if self.movesAway then
-                GameTooltip:AddLine("From the bank as last seen", 0.62, 0.52, 0.34, true)
-            end
+        end
+        -- (2026-12-29: the number is what a click can do) what has no room where it belongs
+        local stuck = type(self.moves) == "number" and self.split and self.split.stuck or 0
+        if stuck > 0 then GameTooltip:AddLine(ns.NoRoomText(stuck, self.moves > 0), 0.7, 0.7, 0.7, true) end
+        -- (owner, 2026-12-19: its own line at the bottom, not in the plain grey) where the numbers come from
+        if self.movesAway and type(self.moves) == "number" and (self.moves > 0 or stuck > 0) then
+            GameTooltip:AddLine("From the bank as last seen", 0.62, 0.52, 0.34, true)
         end
         GameTooltip:Show()
     end)
@@ -523,6 +526,11 @@ end
 local status, flash, seen = nil, nil, nil
 local DONE_FOR = 3
 
+-- how many have no room where they belong (more: after a line that says how many go)
+function ns.NoRoomText(n, more)
+    return string.format("%d %s%s no room", n, more and "more " or "", n == 1 and (more and "has" or "item has") or (more and "have" or "items have"))
+end
+
 -- pure: the words. st: ns.PackStatus(); o: ns.PackOutcome()
 function ns.PackStatusText(st, o)
     local function What(key)
@@ -534,6 +542,10 @@ function ns.PackStatusText(st, o)
         -- (owner, 2026-12-25: "Packing for Dungeons & Raids" ran out of the window: two lines)
         return (st.kind == "sort" and "Sorting for\n" or "Packing for\n") .. What(st.key), nil
     end
+    -- (2026-12-29: a full bank or full bags stop nothing: it is done, and what had no room is said; the chat names it)
+    local left = o and o.ok and o.left or 0
+    if left > 0 and o.nochange then return "No room", string.format("%d %s", left, left == 1 and "item stays where it is" or "items stay where they are") end
+    if left > 0 then return "Done", ns.NoRoomText(left) end
     if o and o.ok and o.nochange then
         return "Already set", (o.sort and "Your bags are already in order for " or "Your bags are already packed for ")
             .. What(o.key or ns.LoadoutMode())

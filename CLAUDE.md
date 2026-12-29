@@ -424,6 +424,17 @@ right-click menu; the roles of your other characters (`ns.SetProfileRole`, read 
 **A list change never stops a run with an error (owner, 2026-12-25):** `rulesChanged` during a pack or a sort starts it over
 (`ns.PackAgain`, 3 times at the most per click). Supersedes "the lists changed" below.
 
+**Packing with full bags and a full bank (2026-12-29; supersedes every description below of the rounds, of "still need moving" and of
+a pack that stops for room):** `STEPS` in Bank.lua = "stack", "swap", then the run's two phases, round after round until nothing moves
+(`ROUNDS` 12 only guards). "stack" (`ns.PlanStacks`, pure) only where room is short (`Short`): a partial stack that is to cross goes onto one
+over there that takes all of it, else two of one side together; never a parked stack, a bag on "Ignore" (`e.ignored`, `ns.AutoSortDisabled`)
+or another link. Each move carries what its two slots hold afterwards (`afterFrom`, `afterTo`). `ns.PlanSwaps(action, items, free, bankFree)`
+ends with what has no room in the bank against the vendor's things in it. `Usable`: only a pack keeps slots free, Selling and Sending
+fill them all. `Done`: lack of room or a refusal is no Stop: outcome ok with `left`, one chat line per reason (`ns.PackLeftLines`, pure). A
+Stop is only for what cannot be verified. `PlanRound` plans the whole run (`moves` = the first round's): `misplaced` = what a click can put
+right, `stuck` = what has no room (`ns.NoRoomText`, the tooltip and the "Done" status). It may be one off when merged stacks change
+what a list counts (about one run in a hundred); deciding again there made each number three times as slow. Not verified in game: all of it.
+
 **Bank-marked items (owner, 2026-12-25):** Selling and Sending put every item whose place is the bank into it; only what
 you would otherwise keep with you waits for a shortage. Supersedes "only if it does not fit" above for them.
 

@@ -350,6 +350,7 @@ local function AsTheGame(e)
     end
 end
 
+-- (a bag the game is told not to clean up: neither the sort nor a pack puts its stacks together, Bank.lua)
 local function AutoSortDisabled(bag)
     if bag == 0 then
         return C_Container.GetBackpackAutosortDisabled and C_Container.GetBackpackAutosortDisabled()
@@ -357,6 +358,7 @@ local function AutoSortDisabled(bag)
     return C_Container.GetBagSlotFlag and Enum.BagSlotFlags and Enum.BagSlotFlags.DisableAutoSort
         and C_Container.GetBagSlotFlag(bag, Enum.BagSlotFlags.DisableAutoSort)
 end
+ns.AutoSortDisabled = AutoSortDisabled
 
 local REAGENT_BAG = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5
 

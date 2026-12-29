@@ -36,6 +36,14 @@ widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
+**Packing with full bags and a full bank** (2026-12-29, made while the owner was on the phone; on its own branch, not on `main`
+yet). A full side stops nothing any more: a pack moves all that has room, then says how many items stay, of what and why. In a
+full bank the things a vendor takes make way for what belongs there; where room is short, half stacks are put together first,
+also from the bags onto the bank's; one click does it all. The number on an option is what a click can do, its tooltip says how many more
+have no room. Also found: Selling put useful things into the bank beside empty bag slots, because it counted the slots a loadout
+keeps free as full. Tried on thousands of random full bags and banks outside the game, nothing in it yet. **To do, owner: test it in
+the game**, `docs/before-release.md` 6i.
+
 **Gear: what it is good for, better or worse than mine** (owner, 2026-12-28; on `main`). The tooltip names the roles an item
 suits (tank, healer, caster, melee, ranged) and holds it against the best you own for each role of yours, also in the bank;
 "better" / "worse" only when it is clear. New filters: gear by role, and "Gear compared to mine" with "not for my roles" for the
@@ -189,13 +197,8 @@ category, overridden by filters). Make the filters the single source of truth.
   (vendor, auction house, mailbox, trade; 2026-12-25), not tried in the game.
 
 ### 3. Packing engine (bugs stay valid, the rest waits for 1)
-- **Selling parks an item although bag room was left (open question).** Needs a `/bab debug` right before
-  and right after a Selling at the bank.
 - **Counts that look wrong (unconfirmed).** A swap pair counted as two, a "Move items" 2/2 then 3/3. Needs
   a run with `/bab debug` after.
-- **Pack logic rework.** Full bags, full bank, everything full: no stop, no wrong number, a clear note of
-  what stays (a 68/68 bank stopped a Dungeons pack). Every option, also away from the bank. Built on the
-  new model.
 - **Sort mark gaps.** Other bank's moves, hand-reordered stacks (is that a mess?), a changed list or rule
   clearing the mark, Selling staying marked after everything is sold, a lasting "already right" mark.
 

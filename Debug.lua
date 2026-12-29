@@ -1013,11 +1013,12 @@ local PACK_COLUMNS = { { key = "run", label = "Run", width = 2 }, { key = "step"
     { key = "group", label = "Category", width = 2 }, { key = "placeText", label = "Place", width = 2 } }
 
 Add({ id = "calc.pack", kind = "calc", path = MOVING, title = "Pack Bags, Selling and Sending",
-    icon = "Interface\\Minimap\\Tracking\\Banker", code = "Bank.lua: ns.PackPlan(run, loadout) (ns.PlanSwaps, ns.PlanPack, Remaining)",
+    icon = "Interface\\Minimap\\Tracking\\Banker", code = "Bank.lua: ns.PackPlan(run, loadout) (ns.PlanStacks, ns.PlanSwaps, ns.PlanPack, Remaining)",
     uses = PackUses(),
-    about = "What each run would move first at the bank: the swaps (what goes in with what comes out), then the first phase, then the second with "
-        .. "the first's items on their new side. Pack Bags for each loadout; Selling and Sending with the loadout you have now. The run repeats the "
-        .. "round while anything moved (up to 3 rounds), reading the bags again each time; this is the first round. Needs the bank open.",
+    about = "What each run would move first at the bank: where room is short the partial stacks it puts together, then the swaps (what goes in with "
+        .. "what comes out), then the first phase, then the second with the first's items on their new side. Pack Bags for each loadout; Selling and Sending with the loadout you have now. The run repeats the "
+        .. "round until nothing moves any more, reading the bags again each time; the moves listed are the first round's, \"no room\" is what the whole "
+        .. "run would leave where it is. Needs the bank open.",
     run = function()
         local open = ns.BankOpen()
         local results, rows, notes = { bankOpen = open, runs = {} }, {}, {}
@@ -1035,7 +1036,8 @@ Add({ id = "calc.pack", kind = "calc", path = MOVING, title = "Pack Bags, Sellin
                     for i, b in ipairs(plan.before) do shared.entries[i] = SharedRow(b) end
                 end
                 rec.phases, rec.bagSlots, rec.freePercent, rec.room, rec.after = plan.phases, plan.bagSlots, plan.freePercent, plan.room, plan.after
-                rec.remaining, rec.moves = plan.remaining, plan.moves
+                rec.remaining, rec.noRoom, rec.moves = plan.remaining, plan.stuck, plan.moves
+                if plan.stuck > 0 then table.insert(notes, string.format("%s: %d with no room where they belong.", r.label, plan.stuck)) end
                 for _, m in ipairs(plan.moves) do
                     table.insert(rows, { run = r.label, step = m.pair and ("swap " .. m.pair) or m.step, itemID = m.itemID, count = m.count,
                         from = m.fromBank and "Bank" or "Bags", group = m.group, placeText = PlaceText(m) })
@@ -1050,7 +1052,7 @@ Add({ id = "calc.pack", kind = "calc", path = MOVING, title = "Pack Bags, Sellin
         for _, rec in ipairs(results.runs) do if rec.moves then planned = planned + 1 end end
         return { inputs = { bankType = shared and shared.bankType, loadout = ns.LoadoutMode(), entries = shared and shared.entries or nil,
                 decisions = "calc.decide.<loadout>: the category, place and sale of each bag and slot (Selling and Sending use the loadout you have now)",
-                rules = "Bank.lua ns.PlanPack(phase, entries, room) and ns.PlanSwaps; the first round only" },
+                rules = "Bank.lua ns.PlanStacks, ns.PlanSwaps and ns.PlanPack(phase, entries, room); the first round's moves only" },
             results = results, rows = rows, columns = PACK_COLUMNS, notes = notes,
             summary = { { "Bank", open and "open now" or "closed" }, { "Runs planned", planned }, { "Moves", #rows } } }
     end })
@@ -1160,18 +1162,18 @@ Add({ id = "calc.loot", kind = "calc", path = MOVING, title = "Swapping loot for
 
 Add({ id = "source.runs", kind = "source", path = SAVED, title = "Packs and sorts as they ended",
     icon = "Interface\\Icons\\INV_Misc_Bag_08", code = "Bank.lua: ns.NotePackOutcome (BagBuddyDB.runLog)",
-    about = "The last twelve packs and sorts as they ended: whether they finished, why they stopped, the first round's moves, and when. It is what the "
+    about = "The last twelve packs and sorts as they ended: whether they finished, why they stopped, how many moved, how many had no room, and when. It is what the "
         .. "game really did, next to what the Packing and Sorting calculations plan.",
     keys = function() return { "runLog" } end,
     run = function()
         local rows = {}
         for _, r in ipairs(ns.db.runLog or {}) do
             table.insert(rows, { when = r.when and ((date and date("%Y-%m-%d %H:%M:%S", r.when)) or tostring(r.when)) or "", run = r.sort and ("sort " .. tostring(r.scope or "bags")) or tostring(r.key or "pack"),
-                result = r.ok and (r.nochange and "nothing to move" or "finished") or "stopped", moved = r.moved or "", why = r.why or "" })
+                result = r.ok and (r.nochange and "nothing to move" or "finished") or "stopped", moved = r.moved or "", left = r.left or "", why = r.why or "" })
         end
         return { rows = rows, count = #rows,
             columns = { { key = "when", label = "When", width = 3 }, { key = "run", label = "Run", width = 2 }, { key = "result", label = "Result", width = 2 },
-                { key = "moved", label = "First round", width = 1 }, { key = "why", label = "Why it stopped", width = 5 } },
+                { key = "moved", label = "Moved", width = 1 }, { key = "left", label = "No room", width = 1 }, { key = "why", label = "Why it stopped", width = 5 } },
             summary = { { "Runs kept", #rows } } }
     end })
 
@@ -1180,7 +1182,7 @@ local NOT_EXPORTED = {
     { what = "Every move after the first round",
         why = "The calculations export the first round each plan makes (what moves and from where). The run itself reads the bags again after every step, picks "
             .. "the empty slot each item lands in and plans the next rounds then (Bank.lua, Sort.lua, BagSwap.lua, Loot.lua). How each of the last runs ended is "
-            .. "in \"Packs and sorts as they ended\": finished or stopped, why, and the first round's moves." },
+            .. "in \"Packs and sorts as they ended\": finished or stopped, why, how many moved and how many had no room." },
     { what = "The single auctions of a scan",
         why = "Not kept: a scan keeps one price a day per item, with how many auctions it saw, not the listings (Auction.lua)." },
     { what = "A letter or trade you started, your cursor and the Shift key",

@@ -6,8 +6,9 @@ Bag Buddy - at the bank: Pack Bags and the sell run (Bank Buddy's picker and but
   Sending    the same with what you send.
   Both first swap what goes in with what comes out (a full side does not stop them; with full bags
   what you only take along to sell makes way for what the loadout carries), then use empty slots,
-  and go round again while anything moved.
-Items move into empty slots or by checked swaps, never sold or deleted. What
+  and go round again while anything moved. A full bank or full bags are no error: what has no room stays
+  where it is, and the chat says how many, of what and why.
+Items move into empty slots, onto a stack of the same item or by checked swaps, never sold or deleted. What
 Bag Buddy has no rule for ("Leave where it is") is never moved, except that Selling parks it in the
 bank and the next pack brings it back (owner, 0.1.340).
 ]]
@@ -22,11 +23,13 @@ local BATCH = 12
 
 -- (owner, 0.1.276) what you send waits in the bank; the send run takes it out
 local PHASES = { pack = { "deposit", "take" }, sell = { "clear", "fetch" }, mail = { "keep", "post" } }
+-- (2026-12-29: a full bank took no cloth though a half stack of it lay there, and Selling put things away for room that
+-- the sort then made anyway) where room is short, partial stacks are put together first;
 -- (0.1.264: a sell run with a full bank banked only a few things, then took the items to sell out
--- and left bank slots empty) first what can swap places directly (a full side does not matter),
+-- and left bank slots empty) then what can swap places directly (a full side does not matter),
 -- then each way into empty slots; the round again while anything moved
-local STEPS = { "swap", 1, 2 }
-local ROUNDS = 3
+local STEPS = { "stack", "swap", 1, 2 }
+local ROUNDS = 12   -- (each round moves something for good; this only keeps a mistake from going round for ever)
 
 -- (owner, 0.1.340) what Selling put away from the bags that Bag Buddy otherwise leaves where it is:
 -- Exact stack identities are kept per character; old item-ID-only records are not sufficient.
@@ -214,8 +217,16 @@ function ns.PlanPack(phase, items, room)
         for _, e in ipairs(items) do
             if e.inBank and e.place == want and not e.refused and not e.decisionOnly then fetch = fetch + 1 end
         end
+        -- (nor does one stack of an item make way for another of the same: that changes nothing, and could go on for ever)
+        local fetched = {}
+        for _, e in ipairs(items) do
+            if e.itemID and e.inBank and e.place == want and not e.refused and not e.decisionOnly then fetched[e.itemID] = true end
+        end
         local belongs, carried = {}, {}
-        for _, e in ipairs(list) do table.insert(e.place == "bank" and belongs or carried, e) end
+        for _, e in ipairs(list) do
+            if e.place == "bank" then table.insert(belongs, e)
+            elseif not (e.itemID and fetched[e.itemID]) then table.insert(carried, e) end
+        end
         local shortage = math.max(0, fetch - room.bags - #belongs)
         for i = math.max(1, #carried - shortage + 1), #carried do table.insert(belongs, carried[i]) end
         list = belongs
@@ -230,10 +241,12 @@ end
 -- important of each first; only items in plain bags (a bank item may not fit a special one)
 -- (needOnly: what a pack must move, not the vendor items it fills the rest of the bags with, from the back, as far as they fit)
 local ENDLESS = { bags = math.huge, bank = math.huge, keepFree = 0, needOnly = true }
+local EVERY = { bags = math.huge, bank = math.huge, keepFree = 0 }   -- (those vendor items too)
 -- free: the empty bag slots there are to use (those beyond what is kept free); given, what you only take along makes way only for
 -- what does not fit in them (owner, 2026-12-18: one herb back in the bank counted two moves, a vendor item out and the herb in,
 -- with a slot free for it); nil: as before, every one
-function ns.PlanSwaps(action, items, free)
+-- bankFree: the empty bank slots; given, what has no room in the bank changes places with what a vendor takes from there
+function ns.PlanSwaps(action, items, free, bankFree)
     local phases = PHASES[action] or PHASES.pack
     local into, out = {}, {}
     -- (Selling clears only what the room it has lacks)
@@ -300,7 +313,77 @@ function ns.PlanSwaps(action, items, free)
             end
         end
     end
+    -- (2026-12-29) a full bank that holds things for a vendor: they never belonged there, so what does takes their place
+    if action == "pack" and bankFree then
+        local paired, waiting, junk = {}, {}, {}
+        for _, pair in ipairs(pairs_) do paired[pair[1]], paired[pair[2]] = true, true end
+        for _, e in ipairs(into) do if not paired[e] then table.insert(waiting, e) end end
+        for _, e in ipairs(ns.PlanPack("take", items, EVERY)) do
+            if e.place == "sell" and e.plain ~= false and not paired[e] then table.insert(junk, e) end
+        end
+        for i = math.max(0, bankFree) + 1, #waiting do
+            for j, b in ipairs(junk) do
+                if Compatible(waiting[i], b) then
+                    table.insert(pairs_, { waiting[i], table.remove(junk, j) })
+                    break
+                end
+            end
+        end
+    end
     return pairs_
+end
+
+-- the partial stacks to put together where something has no room (pure): { { from, onto, amount }, ... }, no slot in two of
+-- them. First what is to go to the other side, onto a stack of it that stays there and takes all of it (its slot is free then,
+-- and none is needed over there); then two stacks of the same side, the smaller onto the bigger, as the sort does.
+-- Never a parked stack, nor the bags the game is told to leave alone; what Bag Buddy leaves where it is changes no side
+function ns.PlanStacks(action, items)
+    local phases = PHASES[action] or PHASES.pack
+    local going = {}
+    for _, phase in ipairs(phases) do
+        for _, e in ipairs(ns.PlanPack(phase, items, EVERY)) do going[e] = true end
+    end
+    local stacks, used = {}, {}
+    local function Size(e) return e.f and e.f.maxStack or 1 end
+    local function Partial(e) return e.itemID and Size(e) > 1 and (e.count or 1) < Size(e) and not e.parked and not e.decisionOnly end
+    local function Open(e) return Partial(e) and e.plain ~= false and not e.ignored end
+    local function Same(a, b) return a.itemID == b.itemID and a.link == b.link end
+    for _, e in ipairs(items) do
+        if going[e] and Partial(e) and e.place ~= "stay" and not used[e] then
+            local onto
+            for _, t in ipairs(items) do
+                if Open(t) and not going[t] and not used[t] and (t.inBank and true or false) ~= (e.inBank and true or false) and Same(e, t)
+                    and e.count + t.count <= Size(e) and (not onto or t.count > onto.count) then onto = t end
+            end
+            if onto then
+                used[e], used[onto] = true, true
+                table.insert(stacks, { from = e, onto = onto, amount = e.count })
+            end
+        end
+    end
+    local kinds, order = {}, {}
+    for _, e in ipairs(items) do
+        if Open(e) and not used[e] then
+            local key = (e.inBank and "bank:" or "bags:") .. tostring(e.link or e.itemID)
+            if not kinds[key] then kinds[key] = {} table.insert(order, key) end
+            table.insert(kinds[key], e)
+        end
+    end
+    for _, key in ipairs(order) do
+        local list = kinds[key]
+        for i, e in ipairs(list) do used[e] = i end
+        table.sort(list, function(a, b)
+            if a.count ~= b.count then return a.count < b.count end
+            return used[a] < used[b]
+        end)
+        local low, high = 1, #list
+        while low < high do
+            local from, onto = list[low], list[high]
+            table.insert(stacks, { from = from, onto = onto, amount = math.min(from.count, Size(onto) - onto.count) })
+            low, high = low + 1, high - 1
+        end
+    end
+    return stacks
 end
 
 ---------------------------------------------------------------------------
@@ -358,6 +441,7 @@ local function Read(bankType, mode, remembered)
             end
             -- quivers, herb bags, the reagent bag: nothing is put into them here
             local plain = family == 0 and (bank or bag <= (NUM_BAG_SLOTS or 4))
+            local ignored = size > 0 and ns.AutoSortDisabled(bag) and true or nil
             if not bank and plain then total = total + size end
             for slot = 1, size do
                 do
@@ -365,6 +449,7 @@ local function Read(bankType, mode, remembered)
                     if e then
                         e.inBank = bank
                         e.plain = plain
+                        e.ignored = ignored
                     elseif plain then
                         table.insert(empty[bank], { bag = bag, slot = slot })
                     end
@@ -409,6 +494,21 @@ local function Read(bankType, mode, remembered)
     return entries, empty, total
 end
 
+-- the empty bag slots a run may fill: a pack keeps some free for what you find; Selling and Sending use them all (2026-12-29:
+-- they swapped by the pack's count, and Selling put things into the bank beside two empty bag slots)
+local function Usable(action, room)
+    return room.bags - (action == "pack" and room.keepFree or 0)
+end
+
+-- is there less room than a run has things to move: only then are stacks put together first
+local function Short(action, entries, room)
+    local phases = PHASES[action]
+    local into, out = #ns.PlanPack(phases[1], entries, EVERY), #ns.PlanPack(phases[2], entries, EVERY)
+    return into > room.bank or out > Usable(action, room)
+end
+
+-- what a run would still move had it the room: the items of its first way (into the bank), of its second, and those the bank
+-- does not take
 local function Remaining(entries, action)
     local refused = {}
     for _, e in ipairs(entries) do
@@ -418,38 +518,52 @@ local function Remaining(entries, action)
     local phases = PHASES[action]
     local first = ns.PlanPack(phases[1], entries, ENDLESS)
     local second = ns.PlanPack(phases[2], entries, ENDLESS)
+    local into, barred = {}, {}
+    for _, e in ipairs(first) do table.insert(refused[e] and barred or into, e) end
     for _, e in ipairs(entries) do e.refused = refused[e] end
-    -- (owner, 2026-12-18: "23 items still need moving", then "26", and nothing to say why) what is left, by direction and
-    -- by category, so the stop line can say it
-    local function Words(list)
-        local by, order = {}, {}
-        for _, e in ipairs(list) do
-            local g = ns.GROUP[e.group]
-            local label = g and (g.short or g.label) or tostring(e.group)
-            if not by[label] then by[label] = 0; table.insert(order, label) end
-            by[label] = by[label] + 1
-        end
-        table.sort(order, function(a, b) if by[a] ~= by[b] then return by[a] > by[b] end return a < b end)
-        local out = {}
-        for i = 1, math.min(3, #order) do out[i] = order[i] .. " " .. by[order[i]] end
-        return table.concat(out, ", ") .. (#order > 3 and ", ..." or "")
-    end
-    local detail = {}
-    if #first > 0 then table.insert(detail, string.format("%d from %s: %s", #first, phases[1] == "deposit" and "your bags" or "the first step", Words(first))) end
-    if #second > 0 then table.insert(detail, string.format("%d from %s: %s", #second, phases[2] == "take" and "the bank" or "the second step", Words(second))) end
-    return #first + #second, table.concat(detail, "; ")
+    return into, second, barred
 end
 
--- the parked stacks a pack leaves behind (nil: none). Settled: planned to come out of the bank (moved, the
--- planning only), lying in your bags already, or lying in the bank under a rule that is not "Leave where it
--- is" any more (no pack brings that back: it goes where its rule says)
-local function ParkedLeft(action, entries, moved)
+-- how many of what: "Cloth 3, Herbs 2, Gems 1 and more"
+local function Words(list)
+    local by, order = {}, {}
+    for _, e in ipairs(list) do
+        local g = ns.GROUP[e.group]
+        local label = g and (g.short or g.label) or tostring(e.group)
+        if not by[label] then by[label] = 0; table.insert(order, label) end
+        by[label] = by[label] + 1
+    end
+    table.sort(order, function(a, b) if by[a] ~= by[b] then return by[a] > by[b] end return a < b end)
+    local out = {}
+    for i = 1, math.min(3, #order) do out[i] = order[i] .. " " .. by[order[i]] end
+    return table.concat(out, ", ") .. (#order > 3 and " and more" or "")
+end
+
+-- (pure; 2026-12-29: "no stop, no wrong number, a clear note of what stays") what a finished run left where it was, and why:
+-- a line for each reason. into, out, barred: what Remaining gives; room: the empty slots there are now ({ bags, bank, keepFree })
+function ns.PackLeftLines(into, out, barred, room)
+    local lines = {}
+    local function Add(list, where, why)
+        if #list == 0 then return end
+        table.insert(lines, string.format("%d %s in %s%s: %s.", #list, #list == 1 and "item stays" or "items stay", where, why, Words(list)))
+    end
+    Add(into, "your bags", room.bank <= 0 and ", the bank is full" or "")
+    Add(barred, "your bags", ", this bank does not take " .. (#barred == 1 and "it" or "them"))
+    local kept = math.min(room.bags, room.keepFree)
+    Add(out, "the bank", room.bags > room.keepFree and "" or kept > 0
+        and string.format(", %d bag %s free for what you find", kept, kept == 1 and "slot is kept" or "slots are kept") or ", your bags are full")
+    return lines
+end
+
+-- the parked stacks a pack cannot find again (nil: none). Settled: lying in your bags already, or in the open bank as it
+-- was put there (it comes back when there is room, or its rule is not "Leave where it is" any more)
+local function ParkedLeft(action, entries)
     if action ~= "pack" then return nil end
     local settled = {}
     for _, e in ipairs(entries) do
-        if e.parkedGUID and moved and moved[e] and not e.inBank then settled[e.parkedGUID] = true end
         if e.parkedHeld then settled[e.parkedHeld] = true end
-        if e.parkedGUID and e.place ~= "stay" then settled[e.parkedGUID] = true end
+        -- (one that lies in the open bank as it was put there only lacks room: the next pack brings it, Remaining counts it)
+        if e.parkedGUID then settled[e.parkedGUID] = true end
     end
     local left
     for guid, record in pairs(ParkedView()) do
@@ -503,7 +617,7 @@ function ns.NotePackOutcome(o)
         local log = ns.db.runLog or {}
         ns.db.runLog = log
         table.insert(log, { when = time and time() or 0, ok = o.ok and true or false, key = o.key, sort = o.sort and true or nil,
-            scope = o.scope, nochange = o.nochange and true or nil, moved = o.moved, why = o.why,
+            scope = o.scope, nochange = o.nochange and true or nil, moved = o.moved, why = o.why, left = o.left,
             character = ns.CharKey and ns.CharKey() or nil })
         while #log > 12 do table.remove(log, 1) end
     end
@@ -586,22 +700,11 @@ local function Done()
     local action, bankType, out, back = run.action, run.bankType, run.out, run.back
     local mode, owner = run.mode, ns.CharKey()
     local entries, empty, total = Read(bankType)
-    local remaining, detail = Remaining(entries, action)
-    local note
-    if remaining > 0 then
-        -- (owner, 2026-12-18: "26 items still need moving" stopped a pack that had done all the room allowed) with the slots there
-        -- really are, is anything left that a move could do? If not, what stays has no room (or is not allowed in the bank): the
-        -- pack is as done as it can be, and says what stays and why
-        local room = { bags = #empty[false], bank = #empty[true], keepFree = math.ceil(total * ns.FreePercent(mode) / 100) }
-        local could = #ns.PlanPack(PHASES[action][1], entries, room) + #ns.PlanPack(PHASES[action][2], entries, room)
-        -- (a pack that could move nothing at all still stops, as before: that is a problem to look at, not a full bank)
-        if could > 0 or out + back == 0 then
-            return Stop(string.format("%d items still need moving (%s); check space and bank restrictions [%d moved, %d could still move, %d free in the bank, %d in your bags]",
-                remaining, detail, out + back, could, room.bank, room.bags))
-        end
-        note = string.format("%d items stay where they are: no room for them (%d free in the bank, %d in your bags) or the bank does not take them (%s).",
-            remaining, room.bank, room.bags, detail)
-    end
+    -- (a full bank or full bags stop nothing: all that had room has gone, the rest is said when all is done)
+    local into, back_, barred = Remaining(entries, action)
+    local noRoom = #into + #back_   -- (what this bank does not take lacks no room: only the chat line says it)
+    local notes = ns.PackLeftLines(into, back_, barred,
+        { bags = #empty[false], bank = #empty[true], keepFree = math.ceil(total * ns.FreePercent(mode) / 100) })
     ForgetEnded(action, entries)
     local left = ParkedLeft(action, entries)
     if left then return Stop(ParkedMessage(left)) end
@@ -614,16 +717,16 @@ local function Done()
     local function Complete()
         moved = moved + (ns.sortMoves or 0)
         chain = nil
-        ns.NotePackOutcome({ ok = true, key = key, nochange = moved == 0, moved = first })
+        ns.NotePackOutcome({ ok = true, key = key, nochange = moved == 0, moved = first, left = noRoom > 0 and noRoom or nil })
         ns.db.packedFor = ns.db.packedFor or {}
         ns.db.packedFor[owner] = action == "pack" and mode or action
         ns.RememberBank()
         KeepLast(key)
         ns.Fire("placesChanged")
-        if note then ns.Print(note) end
         if out + back > 0 then
             ns.Print(string.format("%d into the bank, %d into your bags.", out, back))
         end
+        for _, line in ipairs(notes) do ns.Print(line) end
         if action == "mail" then
             ns.Print("Sending: what you send is in your bags. At a mailbox, use Fill letter.")
         elseif action == "sell" then
@@ -646,10 +749,10 @@ local function ActiveBank()
     return bankType
 end
 
--- the first round of a pack or a run, planned and not run: the swaps, then the first phase, then the
--- second one with the first's items on their new side (what the real run plans first, and what the
--- preview and the debug export show). `before` keeps what the planners read of each entry as it was
--- (the planning flips inBank); `moves` lists each move in order with the side it leaves
+-- a pack or a run, planned and not run: round after round as the real one goes (stacks where room is short, swaps, the
+-- first phase, the second with the first's items on their new side), until nothing moves any more. `moves` lists the first round's
+-- in order with the side each leaves (what the debug export shows); `before` keeps what the planners read of each entry as it
+-- was (the planning flips inBank); the entries end where the run would leave them
 local PLAN_READS = { "bag", "slot", "itemID", "count", "group", "place", "sellTo", "discard", "active", "parked",
     "plain", "refused", "decisionOnly", "inBank", "order" }
 local function PlanRound(action, mode, bankType, remembered)
@@ -663,43 +766,79 @@ local function PlanRound(action, mode, bankType, remembered)
     local percent = ns.FreePercent(mode)
     local room = { bags = #empty[false], bank = #empty[true], keepFree = math.ceil(total * percent / 100) }
     local phases = PHASES[action]
-    local moved, out, moves = {}, {}, {}
+    local moves = {}
     -- (owner, 2026-12-18: "the number is how many items you carry that belong in the bank and how many are in the bank that belong with
     -- you: how critical a bank trip is") the items out of place for this run, before anything is planned to move: not the moves
-    -- (a swap is two, a stack may be split), not what fits
+    -- (a swap is two, a stack may be split)
     local misBank = #ns.PlanPack(phases[1], entries, (action == "sell" or action == "mail") and { bags = room.bags, bank = math.huge, keepFree = 0, needOnly = true } or ENDLESS)     -- (the first phase puts yours into the bank)
     local misBags = #ns.PlanPack(phases[2], entries, ENDLESS)     -- (the second brings the bank's to you)
-    local misplaced = misBank + misBags
+    local free = { bags = room.bags, bank = room.bank, keepFree = room.keepFree }
+    local after, listing, count = nil, true, 0
     local function Move(e, step, pair)
-        moved[e] = true
-        out[e.bag .. ":" .. e.slot] = true
-        table.insert(moves, { step = step, pair = pair, bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count,
-            group = e.group, place = e.place, sellTo = e.sellTo, fromBank = e.inBank and true or false })
-    end
-    for n, pair in ipairs(ns.PlanSwaps(action, entries, room.bags - room.keepFree)) do
-        for _, e in ipairs(pair) do
-            Move(e, "swap", n)
-            e.inBank = not e.inBank
+        count = count + 1
+        if listing then
+            table.insert(moves, { step = step, pair = pair, bag = e.bag, slot = e.slot, itemID = e.itemID, count = e.count,
+                group = e.group, place = e.place, sellTo = e.sellTo, fromBank = e.inBank and true or false })
         end
     end
-    local first = ns.PlanPack(phases[1], entries, room)
-    local toBank = 0
-    for _, e in ipairs(first) do
-        Move(e, phases[1])
-        toBank = toBank + (e.inBank and -1 or 1)
+    local function Cross(e, into)
+        -- (a slot of a herb bag or a quiver is no room for just anything; the one it goes to is an ordinary one)
+        if e.plain ~= false then free[e.inBank and "bank" or "bags"] = free[e.inBank and "bank" or "bags"] + 1 end
         e.inBank = not e.inBank
+        if into ~= false then free[e.inBank and "bank" or "bags"] = free[e.inBank and "bank" or "bags"] - 1 end
+        e.plain = true
     end
-    local after = { bags = room.bags + toBank, bank = room.bank - toBank, keepFree = room.keepFree }
-    for _, e in ipairs(ns.PlanPack(phases[2], entries, after)) do
-        if not moved[e] then
-            Move(e, phases[2])
-            e.inBank = not e.inBank
+    -- one lot of stacks put together: whether there was any
+    local function Stack()
+        local stacks = Short(action, entries, free) and ns.PlanStacks(action, entries) or {}
+        for _, s in ipairs(stacks) do
+            Move(s.from, "stack")
+            s.onto.count, s.from.count = s.onto.count + s.amount, s.from.count - s.amount
+            if s.from.count <= 0 then
+                -- (its slot is free, and what was in it is part of the other stack now)
+                if (s.from.inBank and true or false) ~= (s.onto.inBank and true or false) then
+                    Cross(s.from, false)
+                elseif s.from.plain ~= false then
+                    local side = s.from.inBank and "bank" or "bags"
+                    free[side] = free[side] + 1
+                end
+                s.from.decisionOnly = true
+            end
         end
+        -- (the lists count stacks, so the run, which decides again after each step, may find one more or one less that belongs with
+        -- you; deciding again here too made each number three times as slow for that one in a hundred)
+        return #stacks > 0
     end
-    local remaining = Remaining(entries, action) > 0 or (not remembered and ParkedLeft(action, entries, moved) ~= nil)
+    for _ = 1, ROUNDS do
+        count = 0
+        local lots = 0
+        while lots < ROUNDS and Stack() do lots = lots + 1 end
+        for n, pair in ipairs(ns.PlanSwaps(action, entries, Usable(action, free), free.bank)) do
+            for _, e in ipairs(pair) do
+                Move(e, "swap", n)
+                Cross(e)
+            end
+        end
+        local bagsThen, bankThen, toBank = free.bags, free.bank, 0
+        for _, e in ipairs(ns.PlanPack(phases[1], entries, free)) do
+            Move(e, phases[1])
+            toBank = toBank + 1
+            Cross(e)
+        end
+        after = after or { bags = bagsThen + toBank, bank = bankThen - toBank, keepFree = room.keepFree }
+        for _, e in ipairs(ns.PlanPack(phases[2], entries, free)) do
+            Move(e, phases[2])
+            Cross(e)
+        end
+        listing = false
+        if count == 0 then break end
+    end
+    local into, back, barred = Remaining(entries, action)
+    local remaining = #into + #back + #barred > 0 or (not remembered and ParkedLeft(action, entries) ~= nil)
+    local toBank, toBags = math.max(0, misBank - #into), math.max(0, misBags - #back)
     return { action = action, mode = mode, bankType = bankType, phases = phases, before = before, room = room,
-        bagSlots = total, freePercent = percent, after = after, moves = moves, out = out, remaining = remaining,
-        misplaced = misplaced, toBank = misBank, toBags = misBags }, entries
+        bagSlots = total, freePercent = percent, after = after, moves = moves, remaining = remaining,
+        misplaced = toBank + toBags, toBank = toBank, toBags = toBags, stuck = #into + #back }, entries
 end
 
 -- (the debug export) the same first round for any run and loadout: action "pack", "sell" or "mail". Read
@@ -715,7 +854,8 @@ function ns.PackPlan(action, mode)
 end
 
 -- the items out of place for one option ("quest" ... "sell", "mail"; yours that belong in the bank plus the bank's that
--- belong with you): how many, how many each way { toBank, toBags }, and whether from the bank as you last saw it. nil
+-- belong with you) that a click would put right: how many, how many each way { toBank, toBags, stuck = and how many more have
+-- no room }, and whether from the bank as you last saw it. nil
 -- while something runs, or when it cannot be told. (One option a call: each is a whole plan, and all five in one frame
 -- were a hitch.)
 function ns.PackMoveCount(key)
@@ -734,10 +874,10 @@ function ns.PackMoveCount(key)
         end
     end
     if not plan then return nil end
-    return plan.misplaced, { toBank = plan.toBank, toBags = plan.toBags }, not ns.BankOpen()
+    return plan.misplaced, { toBank = plan.toBank, toBags = plan.toBags, stuck = plan.stuck }, not ns.BankOpen()
 end
 
--- the slots whose items that option's pack has you carry (its first round; lit under the mouse). Not all that merely
+-- the slots whose items that option's pack has you carry (as the run would leave them; lit under the mouse). Not all that merely
 -- stays in your bags (owner, 2026-12-26: throw-aways and what is meant for the bank lit too): for a loadout what its
 -- lists put with you, for Selling what you sell, for Sending what you send:
 -- { ["bag:slot"] = true }, from the bank as you last saw it when it is shut; nil when it cannot be told
@@ -799,21 +939,33 @@ local function Plan()
         end
     end
     local entries, empty, total = Read(run.bankType)
+    local room = { bags = #empty[false], bank = #empty[true], keepFree = math.ceil(total * ns.FreePercent() / 100) }
     run.queue = {}
-    if step == "swap" then
-        for _, pair in ipairs(ns.PlanSwaps(run.action, entries, #empty[false] - math.ceil(total * ns.FreePercent() / 100))) do
-            local a, b = pair[1], pair[2]
-            table.insert(run.queue, { from = a, to = { bag = b.bag, slot = b.slot }, with = b })
+    if step == "stack" then
+        local stacks = Short(run.action, entries, room) and ns.PlanStacks(run.action, entries) or {}
+        for _, s in ipairs(stacks) do
+            table.insert(run.queue, { from = s.from, to = { bag = s.onto.bag, slot = s.onto.slot }, onto = s.onto, amount = s.amount,
+                toBank = s.onto.inBank })
         end
-    else
-        local moves = ns.PlanPack(PHASES[run.action][step], entries, {
-            bags = #empty[false], bank = #empty[true],
-            keepFree = math.ceil(total * ns.FreePercent() / 100),
-        })
+        -- (nothing to put together, or room enough: the next step at once; else again, until there is nothing left to)
+        if #stacks > 0 and (run.lots or 0) < ROUNDS then
+            run.lots, run.phase = (run.lots or 0) + 1, run.phase - 1
+        else
+            run.queue, run.lots, run.phase = {}, nil, run.phase + 1
+            step = STEPS[run.phase]
+        end
+    end
+    if step == "swap" then
+        for _, pair in ipairs(ns.PlanSwaps(run.action, entries, Usable(run.action, room), room.bank)) do
+            local a, b = pair[1], pair[2]
+            table.insert(run.queue, { from = a, to = { bag = b.bag, slot = b.slot }, with = b, toBank = b.inBank })
+        end
+    elseif step ~= "stack" then
+        local moves = ns.PlanPack(PHASES[run.action][step], entries, room)
         for _, e in ipairs(moves) do
             local to = table.remove(empty[not e.inBank], 1)
             if not to then break end
-            table.insert(run.queue, { from = e, to = to })
+            table.insert(run.queue, { from = e, to = to, toBank = not e.inBank })
         end
     end
     run.inventory, run.bankBags = nil, nil
@@ -825,9 +977,17 @@ local function Plan()
     for _, move in ipairs(run.queue) do
         move.source = run.inventory[move.from.bag][move.from.slot]
         move.target = run.inventory[move.to.bag][move.to.slot]
-        if not move.source or move.target == nil or (move.with and not move.target)
-            or (not move.with and move.target ~= false) then
+        local filled = move.with or move.onto
+        if not move.source or move.target == nil or (filled and not move.target) or (not filled and move.target ~= false) then
             return Stop("an item or destination could not be verified")
+        end
+        -- what the two slots hold once it has arrived
+        move.afterFrom, move.afterTo = move.with and move.target or false, move.source
+        if move.onto then
+            local a, b = move.source, move.target
+            if a.link ~= b.link or a.count < move.amount then return Stop("two stacks could not be verified") end
+            move.afterFrom = a.count > move.amount and { itemID = a.itemID, link = a.link, guid = a.guid, count = a.count - move.amount } or false
+            move.afterTo = { itemID = b.itemID, link = b.link, guid = b.guid, count = b.count + move.amount }
         end
     end
     run.nextMove = 1
@@ -838,12 +998,15 @@ local function Arrived(move)
     local source = C_Container.GetContainerItemInfo(move.from.bag, move.from.slot)
     local target = C_Container.GetContainerItemInfo(move.to.bag, move.to.slot)
     if (source and source.isLocked) or (target and target.isLocked) then return false end
-    local sourceExpected = move.with and move.target or false
-    if not ns.SameSlot(sourceExpected, move.from.bag, move.from.slot)
-        or not ns.SameSlot(move.source, move.to.bag, move.to.slot) then return false end
+    if not ns.SameSlot(move.afterFrom, move.from.bag, move.from.slot)
+        or not ns.SameSlot(move.afterTo, move.to.bag, move.to.slot) then return false end
     local e = move.from
-    Moved(e, move.source, run.action)
-    if move.with then
+    -- (two stacks of one side put together: nothing went anywhere)
+    local crossed = (e.inBank and true or false) ~= (move.toBank and true or false)
+    if crossed then Moved(e, move.source, run.action) end
+    if not crossed then
+        run.stacked = (run.stacked or 0) + 1
+    elseif move.with then
         Moved(move.with, move.target, run.action)
         run.out, run.back = run.out + 1, run.back + 1
     elseif e.inBank then
@@ -851,8 +1014,8 @@ local function Arrived(move)
     else
         run.out = run.out + 1
     end
-    run.inventory[move.from.bag][move.from.slot] = sourceExpected
-    run.inventory[move.to.bag][move.to.slot] = move.source
+    run.inventory[move.from.bag][move.from.slot] = move.afterFrom
+    run.inventory[move.to.bag][move.to.slot] = move.afterTo
     run.moves = run.moves + 1
     -- what your bags were last packed for is no longer so once a run changes them, finished or not
     if not run.voided then
@@ -882,9 +1045,9 @@ local function Unchanged(active, bag, slot, identity)
     if ns.SameSlot(identity, bag, slot) then return true end
     for _, move in ipairs(active.pending or {}) do
         if move.from.bag == bag and move.from.slot == slot then
-            return ns.SameSlot(move.with and move.target or false, bag, slot)
+            return ns.SameSlot(move.afterFrom, bag, slot)
         elseif move.to.bag == bag and move.to.slot == slot then
-            return ns.SameSlot(move.source, bag, slot)
+            return ns.SameSlot(move.afterTo, bag, slot)
         end
     end
     return false
@@ -910,7 +1073,7 @@ end
 local function Send(active, move)
     local e = move.from
     local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
-    local other = move.with and C_Container.GetContainerItemInfo(move.to.bag, move.to.slot)
+    local other = (move.with or move.onto) and C_Container.GetContainerItemInfo(move.to.bag, move.to.slot)
     if (info and info.isLocked) or (other and other.isLocked) then
         return
     end
@@ -919,7 +1082,7 @@ local function Send(active, move)
     if not unchanged then
         return Stop("an item or destination changed")
     end
-    local goingIn = not e.inBank and e or (move.with and not move.with.inBank and move.with)
+    local goingIn = move.toBank and not e.inBank and e or (move.with and not move.with.inBank and move.with)
     if goingIn then
         if not (C_Bank and C_Bank.IsItemAllowedInBankType and ItemLocation and ItemLocation.CreateFromBagAndSlot) then
             return Stop("the bank's item restrictions could not be verified")
@@ -953,8 +1116,10 @@ local function Send(active, move)
         return
     end
     if not ns.CursorEmpty() then
-        local exchanged = move.with and ns.CursorFromSlot(move.target, move.to.bag, move.to.slot, move.source)
-            and ns.SameSlot(move.source, move.to.bag, move.to.slot)
+        -- (what came up in exchange, or what the other stack had no room for: both go where this one came from)
+        local exchanged = (move.with and ns.CursorFromSlot(move.target, move.to.bag, move.to.slot, move.source)
+                or move.onto and move.afterFrom and ns.CursorFromSlot(move.source, e.bag, e.slot))
+            and ns.SameSlot(move.afterTo, move.to.bag, move.to.slot)
             and ns.SameSlot(false, e.bag, e.slot)
         if run ~= active then return end
         if not exchanged then

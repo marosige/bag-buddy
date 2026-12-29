@@ -791,6 +791,20 @@ main button at the bottom right.
 - [ ] Say where the direction feels wrong (item, class, level, against what): the weights are coarse on purpose and in one
   place, `Gear.lua`. Developer Options > List calculations > Items > Gear shows what was read and how it was weighed.
 
+## 6i. Packing with full bags and a full bank (2026-12-29)
+- [ ] A full bank with something for a vendor in it, full bags with things for the bank: Questing. They change places, no red
+  "Stopped"; what is left is in the chat: "N items stay in your bags, the bank is full: Cloth 3, Herbs 2.".
+- [ ] A full bank with a half stack of cloth, a small stack of the same cloth in your bags: Dungeons. It goes onto the bank's stack
+  (nothing on the cursor, no lost piece: count it before and after).
+- [ ] The same with two half stacks in the bank that make more than one full: one full, the rest stays a stack of its own.
+- [ ] Right after a pack, the same option again: nothing moves, "Already set", or "No room" with how many items stay.
+- [ ] The number on each option before the click, and its tooltip ("N more have no room"): is it what then moved? Also away from the bank.
+- [ ] After a pack with something left: the option is yellow, and the widget does not ask for the same pack again.
+- [ ] Questing with 20 % kept free: "N bag slots are kept free for what you find" reads right, and that many are free.
+- [ ] Selling with a few empty bag slots: nothing useful goes into the bank while there is room for what you sell.
+- [ ] The warband bank with something bound in your bags: "this bank does not take it", not a stop.
+- [ ] A bag on "Ignore" in the game's bag menu: a pack does not put its half stacks together.
+
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is
