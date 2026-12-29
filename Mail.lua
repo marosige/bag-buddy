@@ -403,7 +403,7 @@ local function Create()
         open:HookScript("OnShow", function() Soon() end)
         open:HookScript("OnHide", function() Soon() end)
     end
-    if hooksecurefunc and type(_G.OpenMail_Update) == "function" then hooksecurefunc("OpenMail_Update", function() Soon() end) end
+    if open and hooksecurefunc and type(open.Update) == "function" then hooksecurefunc(open, "Update", function() Soon() end) end
 end
 
 ---------------------------------------------------------------------------

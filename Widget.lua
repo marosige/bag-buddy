@@ -736,8 +736,8 @@ local function InCapital()
 end
 
 -- (owner, 0.1.317) towns outside the capitals, by the subzone or minimap name the game shows (the
--- English client's; from memory of Classic, not checked on Forever). A mailbox and a vendor apart:
--- many small camps have a vendor and no mailbox
+-- English client's; every name is in Forever's own table of zones, whether a mailbox or a vendor is there
+-- is from memory of Classic). A mailbox and a vendor apart: many small camps have a vendor and no mailbox
 local MAIL_TOWNS = {}
 for _, name in ipairs({
     -- Alliance
@@ -770,8 +770,9 @@ for _, name in ipairs({
 
 local function TownHas(list)
     for _, f in ipairs({ GetSubZoneText, GetMinimapZoneText }) do
+        -- (some of the game's names end in a space: "Talonbranch Glade ")
         local name = f and f()
-        if name and list[name] then return true end
+        if name and list[name:match("^%s*(.-)%s*$")] then return true end
     end
     return false
 end

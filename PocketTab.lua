@@ -184,7 +184,7 @@ local function HeadLook(f)
             -- (what goes to the bank: the bank's own picture)
             self.fold:SetTexture(ns.PocketIcon("bank"))
         else
-            ok = ns.SetAtlas(self.fold, "UI-LFG-PadLock") or ns.SetAtlas(self.fold, "VignetteLoot-locked")
+            ok = ns.SetAtlas(self.fold, "VignetteLoot-locked")
             if not ok then self.fold:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon") end
         end
         self.fold:SetTexCoord(0, 1, 0, 1)

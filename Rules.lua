@@ -1687,7 +1687,7 @@ end
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED",
     "ZONE_CHANGED_NEW_AREA",
-    "LEARNED_SPELL_IN_TAB", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
+    "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYERBANKSLOTS_CHANGED", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_MONEY" }) do
     pcall(events.RegisterEvent, events, event)
 end
@@ -1729,7 +1729,7 @@ events:SetScript("OnEvent", function(self, event, arg1, loaded)
         if math.abs(now - moneySeen) <= moneySeen * 0.1 then return end
     end
     if event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "NEW_RECIPE_LEARNED"
-        or event == "LEARNED_SPELL_IN_TAB" then
+        or event == "LEARNED_SPELL_IN_SKILL_LINE" then
         ns.ForgetFacts()
     end
     if event == "BANKFRAME_OPENED" then bankOpened = true end

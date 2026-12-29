@@ -193,7 +193,7 @@ local TREE_W, TREE_ROW, ROW_H, INFO_H = 260, 18, 18, 200
 local MAX_COLUMNS = 8
 
 local function Arrow(tex, open)
-    if not ns.SetAtlas(tex, open and "Options_ListExpand_Down" or "Options_ListExpand_Right") then
+    if not ns.SetAtlas(tex, open and "Options_ListExpand_Right_Expanded" or "Options_ListExpand_Right") then
         tex:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
     end
 end

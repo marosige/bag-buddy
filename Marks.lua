@@ -128,8 +128,9 @@ local function Mark(button)
     holder.x = holder:CreateTexture(nil, "OVERLAY")
     holder.x:SetPoint("TOPLEFT", 1, -1)
     holder.x:SetSize(15, 15)
-    -- (owner, 0.1.353) to throw away: the game's trash can (the housing UI's), else its red cross
-    if not ns.SetAtlas(holder.x, "common-icon-delete") then
+    -- (owner, 0.1.353) to throw away: the game's trash can (the housing UI's, which Forever's picture list does not have;
+    -- there the one on the red delete button), else its red cross
+    if not (ns.SetAtlas(holder.x, "common-icon-delete") or ns.SetAtlas(holder.x, "128-redbutton-delete")) then
         holder.x:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
     end
     button.bagBuddyMark = holder
