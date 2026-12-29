@@ -764,13 +764,28 @@ end
 
 ---------------------------------------------------------------------------
 -- Deleting (one item at a time, only what is still there)
+-- The game deletes an item only inside a click, one for each click (DeleteCursorItem is restricted on Forever too;
+-- warcraft.wiki.gg, patches 9.0.2 and 9.1.5): never from a timer. So you are asked once for all of them, that click
+-- deletes the first, and the window's "Delete next" one more for each click.
 ---------------------------------------------------------------------------
 
 local deleter = CreateFrame("Frame")
 local queue, deleted, mode, earned, pendingAction = nil, 0, "delete", 0, nil
 local ACTION_TIMEOUT = 4
+local agreed   -- what you said yes to and is still to be deleted: { entry, ..., done = how many are gone }
 
 function ns.MerchantOpen() return MerchantFrame ~= nil and MerchantFrame:IsShown() end
+
+local function SayDeleted(n)
+    if n > 0 then ns.Print(string.format("deleted %d item%s.", n, n == 1 and "" or "s")) end
+end
+
+-- the yes is over: all of them are gone, or something changed (then you are asked again)
+local function EndAgreed()
+    local done = agreed and agreed.done or 0
+    agreed = nil
+    SayDeleted(done)
+end
 
 local function Finish(reason)
     local oldQueue, oldPending, oldMode, oldDeleted, oldEarned = queue, pendingAction, mode, deleted, earned
@@ -788,8 +803,11 @@ local function Finish(reason)
     end
     if oldMode == "sell" and oldDeleted > 0 then
         ns.Print(string.format("sold %d item%s for %s.", oldDeleted, oldDeleted == 1 and "" or "s", ns.Money(oldEarned)))
-    elseif oldMode == "delete" and oldDeleted > 0 then
-        ns.Print(string.format("deleted %d item%s.", oldDeleted, oldDeleted == 1 and "" or "s"))
+    elseif oldMode == "delete" and agreed then
+        agreed.done = agreed.done + oldDeleted
+        if reason or oldPending or #agreed == 0 then EndAgreed() end
+    elseif oldMode == "delete" then
+        SayDeleted(oldDeleted)
     end
     for _, e in ipairs(oldQueue or {}) do e.approvalPending = nil end
     ns.Fire("itemsChanged")
@@ -845,7 +863,7 @@ local function ConfirmAction()
         if mode == "delete" and action.updated then
             deleted = deleted + 1
             pendingAction = nil
-            return
+            return Finish()   -- (one for each click)
         elseif mode == "sell" then
             local buyback, money = Buyback(), GetMoney and GetMoney()
             if queue ~= active or pendingAction ~= action then return end
@@ -934,9 +952,11 @@ deleter:SetScript("OnEvent", function()
     if pendingAction then pendingAction.updated = true end
 end)
 
--- what = "delete" (default) or "sell" (needs the vendor window open; items without a value stay)
+-- what = "delete" (default: the first of them, now; call it from a click) or "sell" (all of them, needs the vendor window
+-- open; items without a value stay). Returns true when it began
 function ns.DeleteEntries(entries, what)
     if queue or #entries == 0 then return end
+    if what ~= "sell" then entries = { entries[1] } end
     if InCombatLockdown() then
         ns.Print("you can't do this in combat.")
         return
@@ -971,7 +991,7 @@ function ns.DeleteEntries(entries, what)
             if queue ~= active then return end
             local ran, failure = pcall(function()
                 acc = acc + elapsed
-                if acc < (mode == "sell" and 0.12 or 0.25) then return end
+                if acc < 0.12 then return end
                 acc = 0
                 DeleteStep()
             end)
@@ -980,11 +1000,23 @@ function ns.DeleteEntries(entries, what)
                 if geterrorhandler then geterrorhandler()(failure) end
             end
         end)
+        -- (the deletion itself belongs to the click; the timer above only waits until it is seen)
+        if mode == "delete" then DeleteStep() end
     end)
     if not ok then
         if queue == active then Finish("the action could not start; check your items.") end
         if geterrorhandler then geterrorhandler()(err) end
     end
+    return queue == active
+end
+
+-- (a click) the next one of those you said yes to
+function ns.DeleteNext()
+    if queue or not agreed then return end
+    local e = table.remove(agreed, 1)
+    if not e then return EndAgreed() end
+    -- (nothing began, e.g. something else moves your items: it is still the next one)
+    if not ns.DeleteEntries({ e }) and agreed then table.insert(agreed, 1, e) end
 end
 
 ---------------------------------------------------------------------------
@@ -1117,13 +1149,11 @@ local confirmation
 function ns.ConfirmCleanupDeletion(entries, loss)
     local request = { entries = entries }
     confirmation = request
-    local popup
-    if loss > 0 then
-        popup = StaticPopup_Show("BAGBUDDY_DELETE_LOSS", #entries, ns.Money(loss), request)
-    else
-        popup = StaticPopup_Show("BAGBUDDY_DELETE", #entries, nil, request)
-    end
-    if not popup then
+    local n = #entries
+    local text = "Delete " .. (n == 1 and "1 item" or n .. " items") .. " for good? " .. (n == 1 and "It" or "They") .. " can't be restored"
+        .. (loss > 0 and (", and a vendor would pay " .. ns.Money(loss) .. ".") or ".")
+    if n > 1 then text = text .. "\n\nThe game deletes one for each click: this one the first, \"Delete next\" the others." end
+    if not StaticPopup_Show("BAGBUDDY_DELETE", text, nil, request) then
         confirmation = nil
         ns.Print("could not show the deletion confirmation.")
     end
@@ -1132,7 +1162,9 @@ end
 local function AcceptDeletion(_, request)
     if request and request == confirmation then
         confirmation = nil
-        ns.DeleteEntries(request.entries)
+        agreed = { done = 0 }
+        for _, e in ipairs(request.entries) do table.insert(agreed, e) end
+        ns.DeleteNext()
     end
 end
 
@@ -1145,18 +1177,31 @@ local function Fit(button, text)
     button:SetWidth(math.max(90, (tonumber(button:GetTextWidth()) or 0) + 28))
 end
 
+-- whether what is ticked for deletion is still just what you said yes to
+local function StillAgreed(delete)
+    if #delete ~= #agreed then return false end
+    local ticked = {}
+    for _, e in ipairs(delete) do ticked[e.snapshot.guid] = true end
+    for _, e in ipairs(agreed) do if not ticked[e.guid] then return false end end
+    return true
+end
+
 local function UpdateButton()
     if not window then return end
     local chosen = CheckedEntries()
     local n = #chosen
     local sell, delete, gain, loss = ns.CleanUpSplit(chosen, ns.MerchantOpen())
+    if agreed and not queue and not StillAgreed(delete) then EndAgreed() end
+    local left = agreed and #agreed or 0
     local idle = not queue and not ns.IsIndexing()
     local one = View() == "one"
     -- Sell <what you get> at a vendor; Delete, with what you lose when it is worth something
     window.sell:SetShown(#sell > 0)
     Fit(window.sell, "Sell " .. ns.Money(gain))
     window.sell:SetEnabled(idle)
-    if loss > 0 then
+    if left > 0 then
+        Fit(window.delete, "Delete next (" .. left .. ")")
+    elseif loss > 0 then
         Fit(window.delete, "Delete |cffff5050(lose|r " .. ns.Money(loss) .. "|cffff5050)|r")
     else
         Fit(window.delete, #delete > 0 and ("Delete (" .. #delete .. ")") or DELETE or "Delete")
@@ -1599,7 +1644,16 @@ local function CreateWindow()
         if #sell == 0 then return end
         if ns.RequestVendorSale then ns.RequestVendorSale(sell) end
     end)
+    ns.UI.Tooltip(f.delete, function(tip)
+        local e = agreed and agreed[1]
+        local _, selected = ns.CleanUpSplit(CheckedEntries(), ns.MerchantOpen())
+        if not e and #selected < 2 then return false end
+        tip:SetText(e and "Delete next" or "Delete", 1, 1, 1)
+        if e then tip:AddLine(e.link) end
+        tip:AddLine("The game deletes one item for each click." .. (e and "" or " You are asked once for all of them."), 1, 0.82, 0, true)
+    end)
     f.delete:SetScript("OnClick", function()
+        if agreed and #agreed > 0 then return ns.DeleteNext() end
         local _, selected = ns.CleanUpSplit(CheckedEntries(), ns.MerchantOpen())
         local delete, loss = {}, 0
         for _, e in ipairs(selected) do
@@ -1621,6 +1675,7 @@ local function CreateWindow()
         confirmation = nil
         skippedNow, oneKey, onePos = {}, nil, 1
         StopCleanupActions()
+        EndAgreed()
     end)
     f:RegisterEvent("BAG_UPDATE_DELAYED")
     f:RegisterEvent("MERCHANT_SHOW")
@@ -1630,19 +1685,7 @@ local function CreateWindow()
 end
 
 StaticPopupDialogs["BAGBUDDY_DELETE"] = {
-    text = "Delete %d items for good? They can't be restored.",
-    button1 = DELETE or "Delete",
-    button2 = CANCEL or "Cancel",
-    timeout = 0,
-    whileDead = false,
-    hideOnEscape = true,
-    OnAccept = AcceptDeletion,
-    OnCancel = CancelDeletion,
-    OnHide = CancelDeletion,
-}
-
-StaticPopupDialogs["BAGBUDDY_DELETE_LOSS"] = {
-    text = "Delete %d items for good? They can't be restored, and a vendor would pay %s for them.",
+    text = "%s",
     button1 = DELETE or "Delete",
     button2 = CANCEL or "Cancel",
     timeout = 0,

@@ -6903,6 +6903,16 @@ def main():
     assert tasks(packedFor="mail", sendCarried=2, here=town, scanAge=3600) == [("townrun", "pink")]
     assert tasks(packedFor="quest", scanAge=3600) == []
     assert tasks(here=town, scanAge=5 * 86400) == [("scan", "grey")]
+    # (2026-12-29) some of the game's own zone names end in a space
+    lua.execute("""
+        local oldZone, oldMap = GetSubZoneText, C_Map
+        C_Map = nil
+        for name, vendor in pairs({ ["Talonbranch Glade "] = true, ["Brill"] = true, [" "] = false, ["Nowhere"] = false }) do
+            GetSubZoneText = function() return name end
+            assert((BB_NS.WidgetState().here.vendor or false) == vendor, "a town by its name: '" .. name .. "'")
+        end
+        GetSubZoneText, C_Map = oldZone, oldMap
+    """)
     st = ns.WidgetState()   # (from the mock's bags: it runs)
     # what the state counts for the new lines: the missing, the mailbox's, Auto-sell's leftovers, a settled pack
     lua.execute("""
@@ -8782,7 +8792,11 @@ def main():
             if BB_CURSOR_KIND then return BB_CURSOR_KIND end
             if BB_CURSOR then return "item", 4775, "item:4775" end
         end
+        -- (as the game does it: only inside a click, one item for each; else it is blocked and the item stays on the cursor)
+        BB_CLICKED, BB_BLOCKED = false, 0
         DeleteCursorItem = function()
+            if not BB_CLICKED then BB_BLOCKED = BB_BLOCKED + 1 return end
+            BB_CLICKED = false
             if BB_DELETE_MODE == "dialog" then return end
             BB_DELETES = BB_DELETES + 1; BB_CURSOR = false; BB_PRESENT = false
             if BB_DELETE_MODE == "instant" then BAG_CHANGED = true end
@@ -8790,9 +8804,13 @@ def main():
     """)
     cleanup = ns.VendorSnapshot(lua.table(bag=0, slot=1, itemID=4775, count=3, link="item:4775"), True)
     g.BB_CLEANUP_SNAPSHOT = cleanup
+    def click_delete(*items):
+        g.BB_CLICKED = True
+        ns.DeleteEntries(lua.table_from(list(items) or [cleanup]))
+        g.BB_CLICKED = False
     old_matches = ns.VendorMatches
     ns.VendorMatches = lua.eval('function() error("verification unavailable") end')
-    ns.DeleteEntries(lua.table_from([cleanup]))
+    click_delete()
     assert not ns.IsDeleting() and not ns.InventoryBusy() and g.BB_DELETES == 0, \
         "deletion setup errors release their action"
     ns.VendorMatches = old_matches
@@ -8841,13 +8859,11 @@ def main():
         local request
         StaticPopup_Show = function(_, _, _, data) request=data; return {} end
         BB_NS.ConfirmCleanupDeletion({BB_CLEANUP_SNAPSHOT}, 0)
-        BB_NS.DeleteEntries({BB_CLEANUP_SNAPSHOT})
         BB_CLEANUP_WIN:Hide()
-        assert(not BB_NS.IsDeleting() and BB_DELETES == 0,
-            "closing Clean Up stops its deletion queue: " .. tostring(BB_NS.IsDeleting()) .. "/" .. tostring(BB_DELETES)
-            .. "/" .. tostring(BB_CLEANUP_WIN.scripts.OnHide) .. "/" .. tostring(PRINTED[#PRINTED]))
+        BB_CLICKED = true
         StaticPopupDialogs.BAGBUDDY_DELETE.OnAccept(nil, request)
-        assert(not BB_NS.IsDeleting(), "a hidden review invalidates its old confirmation")
+        BB_CLICKED = false
+        assert(not BB_NS.IsDeleting() and BB_DELETES == 0, "a hidden review invalidates its old confirmation")
         BB_CLEANUP_WIN:Show()
         local salesBeforeHide = BB_SALES
         BB_CLEANUP_SNAPSHOT.approvalPending, BB_CLEANUP_SNAPSHOT.value, BB_CLEANUP_SNAPSHOT.requireVendor = true, 30, true
@@ -8860,6 +8876,7 @@ def main():
         StaticPopup_Show = oldPopup
     """)
     # (owner, 2026-12-25) Clean Up: two views with lists; Make Room keeps a tick you took off, for the item
+    g.ONE_FRAME = one_frame
     lua.execute("""
         local ui, ns = BB_NS.UI, BB_NS
         local cleanupIndex, oldWindow
@@ -8953,6 +8970,83 @@ def main():
         w.rows.list[1].check:Click()
         w:Hide()
 
+        -- (2026-12-29: the game deletes only inside a click, one item for each) asked once, then one more for each click
+        do
+            local old = { ns.VendorMatches, ns.CheckedQuestInUse, ns.CursorFromSlot, ns.SlotIdentity, ns.CarriedBags, ns.CursorEmpty,
+                C_Container.PickupContainerItem, C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots, DeleteCursorItem,
+                StaticPopup_Show, ns.CleanUpList, ns.VendorSnapshot }
+            local have, held, gone, asked, said = { true, true, true }, nil, {}, {}, #PRINTED
+            local function Mine() local out = {} for i = 1, 3 do if have[i] then table.insert(out, Entry(i, 9000 + i)) end end return out end
+            ns.CleanUpList = Mine
+            ns.VendorSnapshot = function(e) return { guid = "g" .. e.itemID, value = 0, bag = 0, slot = e.slot, itemID = e.itemID,
+                link = "item:" .. e.itemID, count = 1, cleanup = true, player = "p", name = "x" } end
+            local wasGUID = UnitGUID
+            UnitGUID = function() return "p" end
+            ns.VendorMatches = function(e) return have[e.slot] == true end
+            ns.CheckedQuestInUse, ns.CursorFromSlot = function() return false end, function(e) return held == e.slot end
+            ns.CarriedBags, ns.CursorEmpty = function() return { 0 } end, function() return held == nil end
+            ns.SlotIdentity = function(_, slot) return have[slot] and { guid = "g" .. (9000 + slot) } or false end
+            C_Container.GetContainerNumSlots = function() return 3 end
+            C_Container.GetContainerItemInfo = function(_, slot) return have[slot] and { itemID = 9000 + slot } or nil end
+            C_Container.PickupContainerItem = function(_, slot) held = slot end
+            DeleteCursorItem = function()
+                assert(BB_CLICKED, "blocked: a deletion outside a click")
+                BB_CLICKED = false
+                table.insert(gone, held)
+                have[held], held = nil, nil
+                BAG_CHANGED = true
+            end
+            StaticPopup_Show = function(which, text, _, data) table.insert(asked, { which = which, text = text, data = data }) return {} end
+            local function Click(fn, ...) BB_CLICKED = true fn(...) BB_CLICKED = false end
+            local function Wait() ONE_FRAME() ONE_FRAME() end
+            ns.db.cleanupSkip = nil
+            w = Open()
+            assert(w.delete.text == "Delete (3)", w.delete.text)
+            Click(w.delete.scripts.OnClick)
+            assert(#asked == 1 and #gone == 0 and asked[1].text:find("Delete 3 items for good?", 1, true) and asked[1].text:find("each click", 1, true))
+            Click(StaticPopupDialogs[asked[1].which].OnAccept, nil, asked[1].data)
+            assert(#gone == 1 and ns.IsDeleting(), "the yes deletes the first at once")
+            Click(w.delete.scripts.OnClick)
+            assert(#gone == 1, "not before the first is seen to be gone")
+            Wait()
+            assert(not ns.IsDeleting() and not ns.InventoryBusy() and #gone == 1, "no timer deletes the next")
+            assert(w.delete.text == "Delete next (2)", w.delete.text)
+            for i = said + 1, #PRINTED do assert(not PRINTED[i]:find("deleted"), "said once, at the end") end
+            Click(w.delete.scripts.OnClick)
+            Wait()
+            assert(#gone == 2 and #asked == 1 and w.delete.text == "Delete next (1)", "one click, one item, no second question")
+            -- in combat nothing begins: it is still the next one
+            local peace = InCombatLockdown
+            InCombatLockdown = function() return true end
+            Click(w.delete.scripts.OnClick)
+            InCombatLockdown = peace
+            assert(#gone == 2 and w.delete.text == "Delete next (1)", "a click in combat loses nothing")
+            -- something else is ticked or no longer: that yes does not count for it
+            w.rows.list[1].check:Click()
+            assert(w.delete.text == "Delete" and PRINTED[#PRINTED]:find("deleted 2 items", 1, true), w.delete.text .. PRINTED[#PRINTED])
+            w.rows.list[1].check:Click()
+            assert(w.delete.text == "Delete (1)")
+            Click(w.delete.scripts.OnClick)
+            assert(#gone == 2 and #asked == 2 and asked[2].text == "Delete 1 item for good? It can't be restored.", asked[2].text)
+            -- closing the window takes the yes back too
+            have = { true, true, nil }
+            w:Hide()
+            w = Open()
+            Click(w.delete.scripts.OnClick)
+            Click(StaticPopupDialogs[asked[3].which].OnAccept, nil, asked[3].data)
+            Wait()
+            assert(#gone == 3 and w.delete.text == "Delete next (1)")
+            w:Hide()
+            w = Open()
+            assert(w.delete.text == "Delete (1)", "asked again after closing")
+            w:Hide()
+            ns.VendorMatches, ns.CheckedQuestInUse, ns.CursorFromSlot, ns.SlotIdentity, ns.CarriedBags, ns.CursorEmpty,
+                C_Container.PickupContainerItem, C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots, DeleteCursorItem,
+                StaticPopup_Show, ns.CleanUpList, ns.VendorSnapshot = (table.unpack or unpack)(old)
+            UnitGUID = wasGUID
+            ns.db.cleanupSkip = { [ns.CharKey()] = { [9001] = true } }
+        end
+
         -- with lists: what was skipped stands at the foot; the row's button takes it back
         ns.Full = function() return true end
         w = Open()
@@ -8984,45 +9078,46 @@ def main():
         ns.db.cleanupSkip, ns.db.pageView = keep.db, keep.view
     """)
     for field, changed in (("BB_GUID", "different-stack"), ("BB_COUNT", 4), ("BB_PROTECTED", True)):
-        ns.DeleteEntries(lua.table_from([cleanup]))
         setattr(g, field, changed)
+        click_delete()
         drive()
         assert g.BB_DELETES == 0, f"{field} changed: do not delete"
         setattr(g, field, {"BB_GUID": "stack-a", "BB_COUNT": 3, "BB_PROTECTED": False}[field])
-    ns.DeleteEntries(lua.table_from([cleanup]))
     ns.NOTES[4775] = lua.table(verdict="keep")
+    click_delete()
     drive()
     assert g.BB_DELETES == 0, "a newly protected item must not be deleted"
     ns.NOTES[4775] = None
-    for field in ("BB_QUEST",):
-        ns.DeleteEntries(lua.table_from([cleanup]))
-        setattr(g, field, True)
-        drive()
-        assert g.BB_DELETES == 0, "a newly active quest must stop deletion"
-        setattr(g, field, False)
-    old_combat = g.InCombatLockdown
-    ns.DeleteEntries(lua.table_from([cleanup]))
-    g.InCombatLockdown = lua.eval("function() return true end")
+    g.BB_QUEST = True
+    click_delete()
     drive()
-    assert g.BB_DELETES == 0, "combat must stop a running deletion"
+    assert g.BB_DELETES == 0, "a newly active quest must stop deletion"
+    g.BB_QUEST = False
+    old_combat = g.InCombatLockdown
+    g.InCombatLockdown = lua.eval("function() return true end")
+    click_delete()
+    drive()
+    assert g.BB_DELETES == 0, "nothing is deleted in combat"
     g.InCombatLockdown = old_combat
-    ns.DeleteEntries(lua.table_from([cleanup]))
     g.BB_CURSOR = True
+    click_delete()
     drive()
     assert g.BB_DELETES == 0 and g.BB_CURSOR, "a player's held item is left alone"
     g.BB_CURSOR = False
-    ns.DeleteEntries(lua.table_from([cleanup]))
     g.BB_CURSOR_KIND = "spell"
+    click_delete()
     drive()
     assert g.BB_DELETES == 0 and g.BB_CURSOR_KIND == "spell", "non-item cursor contents are not replaced"
     g.BB_CURSOR_KIND = None
     g.BB_DELETE_MODE = "dialog"
-    ns.DeleteEntries(lua.table_from([cleanup]))
+    click_delete()
     drive()
     assert g.BB_DELETES == 0 and g.BB_CURSOR and not ns.IsDeleting(), \
         "a game confirmation must stop the queue without clearing its cursor"
     g.BB_CURSOR, g.BB_DELETE_MODE = False, "delay"
-    ns.DeleteEntries(lua.table_from([cleanup]))
+    assert g.BB_BLOCKED == 0, "every deletion was asked for inside the click"
+    click_delete()
+    assert g.BB_DELETES == 1, "the click itself deletes, no timer"
     one_frame()
     assert g.BB_DELETES == 1 and ns.IsDeleting(), "deletion waits for a bag update"
     g.BAG_CHANGED = True
@@ -9665,7 +9760,7 @@ def main():
         StaticPopupDialogs[dialogs[1].which].OnAccept(nil, dialogs[1].data)
         assert(#calls == 0, "an old popup must not accept a replacement list")
         StaticPopupDialogs[dialogs[2].which].OnAccept(nil, dialogs[2].data)
-        assert(#calls == 1 and calls[1] == second)
+        assert(#calls == 1 and #calls[1] == 1 and calls[1][1] == second[1])
         StaticPopupDialogs[dialogs[2].which].OnAccept(nil, dialogs[2].data)
         assert(#calls == 1, "a confirmation is single use")
         BB_NS.ConfirmCleanupDeletion(first, 0)
@@ -13925,7 +14020,14 @@ def main():
             local item = bags[slot]
             if item then cursor = {kind="item", id=item.itemID, link=item.hyperlink}; pending = slot; item.isLocked = true end
         end
-        DeleteCursorItem = function() deleted = deleted + 1; cursor = nil end
+        -- (as the game does it: only inside a click, one item for each)
+        local clicked = false
+        local function Delete()
+            assert(clicked, "blocked: a deletion outside a click")
+            clicked = false
+            deleted = deleted + 1; cursor = nil
+        end
+        DeleteCursorItem = Delete
         C_Item.GetItemMaxStackSizeByID = function() return 20 end
         C_Item.GetItemFamily = function() return lootFamily end
         C_Item.GetItemInfoInstant = function(link) return tonumber(link) or tonumber(link:match("item:(%d+)")) end
@@ -13981,8 +14083,9 @@ def main():
         end
         local function event(name, arg) events.scripts.OnEvent(events, name, arg) end
         local function start()
+            clicked = true
             swap()
-            assert(runner.scripts.OnUpdate, "loot runner starts only after the explicit action")
+            clicked = false
         end
         local function deletedConfirmed()
             bags[pending] = nil
@@ -14035,6 +14138,34 @@ def main():
             assert(offered[1].itemID == 101 and offered[1].sure == true and offered[1].reason == "A finished quest."
                 and offered[2].itemID == 102 and offered[2].sure == false and offered[2].value == 7
                 and offered[1].guid == nil and offered[2].guid == nil, "sure quest items first, no GUIDs")
+            -- (2026-12-29) the loot and what would be thrown away are measured alike: the vendor's price or the auction's
+            -- after the cut, by the item's own name; a bound one only by the vendor's
+            do
+                local oldPays, oldKey, oldGet, bag = BB_NS.AuctionPays, BB_NS.PriceKey, C_Item.GetItemInfo, bags[2]
+                BB_NS.PriceKey = function(itemID, link) return link == "item:102:bear" and "102:bear" or itemID end
+                BB_NS.AuctionPays = function(key, count) return ({ ["102:bear"] = 900, [102] = 40, [201] = 300 })[key] and
+                    ({ ["102:bear"] = 900, [102] = 40, [201] = 300 })[key] * (count or 1) or nil end
+                local binds, link = 0, "item:102"
+                C_Item.GetItemInfo = function() return "x", "", 1, 1, 1, "", "", 20, "", 1, 10, 0, 0, binds, 0, 0, false end
+                BB_NS.FindUnneeded = function() return {} end
+                BB_NS.FindRoom = function() return {{bag = 0, slot = 2, itemID = 102, quality = 2}} end
+                BB_NS.VendorSnapshot = function(e)
+                    return {bag = 0, slot = 2, itemID = 102, count = 2, link = link, guid = "g", quality = 2, value = 20}
+                end
+                local function Offered() local _, list = BB_NS.LootRoom() return list[1].value end
+                assert(Offered() == 80, "its auction price, for both of them: " .. Offered())
+                link = "item:102:bear"
+                assert(Offered() == 1800, "and by its own name, not by the item number alone")
+                bags[2] = item(102, 2)
+                bags[2].isBound = true
+                assert(Offered() == 20, "a bound one brings only what a vendor pays")
+                bags[2] = bag
+                assert(lootItems()[1].value == 300 and lootItems()[2].value == 10, "the loot the same way")
+                binds = 1
+                assert(lootItems()[1].value == 10, "what binds when picked up cannot be auctioned")
+                BB_NS.AuctionPays, BB_NS.PriceKey, C_Item.GetItemInfo = oldPays, oldKey, oldGet
+                BB_NS.FindUnneeded, BB_NS.FindRoom, BB_NS.VendorSnapshot = oldFind, oldRoom, oldSnapshot
+            end
             debug.setupvalue(BB_NS.LastLootSwap, lastIndex, {at = 1, space = {free = 0}, unavailable = 0,
                 need = {{slot = 1}, {slot = 2}}, loot = {{slot = 1, itemID = 5, link = "item:5", count = 1, guid = "loot-guid", value = 99},
                     {slot = 2, itemID = 6, link = "item:6", count = 1, value = 3}},
@@ -14087,10 +14218,9 @@ def main():
         assert(deleted == 0 and #looted == 0, "unknown loot family never causes deletion")
         reset(); lootReagent = nil; start(); tick()
         assert(deleted == 0 and #looted == 0, "unknown reagent status never causes deletion")
-        reset(); start(); player = "player-two"; tick()
-        assert(deleted == 0 and #looted == 0, "changed player stops before deletion")
-        reset(); start(); character = "character-two"; tick()
-        assert(deleted == 0 and #looted == 0, "changed character stops before deletion")
+        reset(); start(); assert(runner.scripts.OnUpdate and deleted == 1, "the click itself deletes, the timer waits")
+        character = "character-two"; tick()
+        assert(#looted == 0 and not runner.scripts.OnUpdate, "changed character stops before looting")
         reset(); player = nil; swap()
         assert(not runner.scripts.OnUpdate and deleted == 0, "unknown player cannot start")
         reset(); loot[1].count = 21; start(); tick()
@@ -14104,13 +14234,13 @@ def main():
         StaticPopup1 = nil
         reset()
         DeleteCursorItem = function()
-            deleted = deleted + 1; cursor = nil
+            Delete()
             StaticPopup1 = {IsShown=function() return true end}
         end
         start(); tick()
         assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate,
             "a deletion confirmation dialog stops without being accepted")
-        DeleteCursorItem = function() deleted = deleted + 1; cursor = nil end
+        DeleteCursorItem = Delete
         StaticPopup1 = nil
         reset(); start(); tick()
         assert(deleted == 1 and #looted == 0, "first delete requested only")
@@ -14119,10 +14249,26 @@ def main():
         tick(1); assert(deleted == 1, "wait for loot confirmation before another deletion")
         event("LOOT_SLOT_CLEARED", 1); tick()
         assert(deleted == 1, "cleared event alone is not a successful loot")
+        local realRefresh, refreshed = BB_NS.RefreshLootSwap, 0
+        BB_NS.RefreshLootSwap = function() refreshed = refreshed + 1 end
+        debug.setupvalue(realRefresh, select(2, up(realRefresh, "dismissed")), false)
         lootConfirmed(1, 1, 201); tick()
-        assert(deleted == 2 and #looted == 1, "second selected pair follows confirmed loot")
+        assert(deleted == 1 and #looted == 1 and refreshed == 1 and not runner.scripts.OnUpdate and not BB_NS.InventoryBusy(),
+            "the second pair needs a deletion: it waits for your next click, with the window as it is now")
+        assert(not up(realRefresh, "dismissed"), "and the window stays")
+        debug.setupvalue(swap, rowsIndex, { {ticked=false, throw=candidate(2,102), loot=loot[3]},
+            {ticked=true, throw=candidate(2,102), loot=loot[2]} })
+        start()
+        assert(deleted == 2 and #looted == 1, "the next click does the next pair")
         deletedConfirmed(); lootConfirmed(2, 2, 202); tick()
-        assert(deleted == 2 and #looted == 2 and looted[2] == 2, "unticked row is never processed")
+        assert(deleted == 2 and #looted == 2 and looted[2] == 2 and not runner.scripts.OnUpdate, "unticked row is never processed")
+        assert(up(realRefresh, "dismissed"), "nothing ticked is left: it closes")
+        -- what has room by then is looted without another click
+        reset(); start(); tick(); deletedConfirmed(); bags[2] = nil
+        bags[1] = item(201); loot[1] = nil
+        event("LOOT_SLOT_CLEARED", 1); tick(); tick()
+        assert(deleted == 1 and #looted == 2 and looted[2] == 2 and refreshed == 1, "room for the second: no deletion, no click")
+        BB_NS.RefreshLootSwap = realRefresh
         reset(); start(); tick(); tick(9)
         assert(deleted == 1 and #looted == 0 and not runner.scripts.OnUpdate, "rejected deletion times out")
         reset(); start(); tick(); bags[1] = nil; bags[2] = item(101)

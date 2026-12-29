@@ -134,10 +134,18 @@ local function Space()
     return space
 end
 
-local function LootValue(itemID, count)
-    local price = select(11, C_Item.GetItemInfo(itemID)) or 0
-    local ah = ns.Full() and ns.AHPrice and ns.AHPrice(itemID)
-    return math.max(price, ah or 0) * (count or 1)
+-- what it would bring: a vendor's price or the auction's after the cut, the better one. The loot and what makes room for
+-- it are measured alike, each by its own name ("of the Bear" is not "of the Owl"); a bound one only by the vendor's
+local function Worth(itemID, link, count, bound)
+    local vendor = (select(11, C_Item.GetItemInfo(itemID)) or 0) * (count or 1)
+    local auction = not bound and ns.Full() and ns.AuctionPays and ns.AuctionPays(ns.PriceKey(itemID, link), count)
+    return math.max(vendor, auction or 0)
+end
+
+-- (binds when picked up, or a quest item)
+local BINDS = { [(Enum and Enum.ItemBind and Enum.ItemBind.OnAcquire) or 1] = true, [(Enum and Enum.ItemBind and Enum.ItemBind.Quest) or 4] = true }
+local function LootWorth(itemID, link, count)
+    return Worth(itemID, link, count, BINDS[(select(14, C_Item.GetItemInfo(itemID)))] or false)
 end
 
 local function LootFacts(itemID)
@@ -167,7 +175,7 @@ local function LootItems()
                     count = quantity or 1, quality = quality, quest = isQuestItem or false,
                     maxStack = maxStack,
                     family = family, reagent = reagent,
-                    value = LootValue(itemID, quantity),
+                    value = LootWorth(itemID, link, quantity),
                 })
             elseif not currencyID then
                 unreadable = true
@@ -187,6 +195,8 @@ local function Candidates()
         if not snapshot then unavailable = unavailable + 1; return end
         seen[key] = true
         snapshot.reason, snapshot.sure = e.reason, sure
+        local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
+        snapshot.value = math.max(snapshot.value or 0, Worth(e.itemID, snapshot.link, snapshot.count, info and info.isBound))
         table.insert(list, snapshot)
     end
     local ok, quests = pcall(ns.FindUnneeded)
@@ -398,9 +408,10 @@ function ns.RefreshLootSwap(keep)
         window.question:SetText(unavailable > 0 and "No verified items can be swapped."
             or "No room, and nothing to throw away.")
     else
-        window.question:SetText("Permanently deletes selected items. Loot is not guaranteed.")
+        window.question:SetText("Permanently deletes " .. (n > 1 and "one item for each click" or "the selected item")
+            .. ". Loot is not guaranteed.")
     end
-    window.swap:SetText(n > 1 and ("Delete and loot (" .. n .. ")") or "Delete and loot")
+    window.swap:SetText(n > 1 and ("Delete and loot (1 of " .. n .. ")") or "Delete and loot")
     window.swap:SetEnabled(n > 0)
     window.content:SetHeight(math.max(1, #rows * ROW_H))
     window:SetHeight(WindowHeight(window, #rows))
@@ -449,7 +460,9 @@ function ns.LastLootSwap()
 end
 
 ---------------------------------------------------------------------------
--- Each deletion and loot must be observed before the next pair starts.
+-- Each deletion and loot must be observed before the next pair starts. The game deletes only inside a click, one item
+-- for each click (see Cleanup.lua), so a click does one pair: it deletes, the timer waits until that is seen and loots.
+-- Loot that has room by then goes on by itself; the next one to throw away waits for the next click.
 ---------------------------------------------------------------------------
 
 local runner = CreateFrame("Frame")
@@ -598,9 +611,8 @@ Swap = function()
     window.busy = true
     window.swap:SetEnabled(false)
     if run ~= active then return end
-    runner:SetScript("OnUpdate", function(_, elapsed)
-        if run ~= active then return end
-        local ok, err = pcall(function()
+    -- clicked = this is the click itself, which may delete
+    local function Step(elapsed, clicked)
         if not LootFrame or not LootFrame:IsShown() then
             dismissed = true
             Stop()
@@ -620,6 +632,11 @@ Swap = function()
             local space = Space()
             if not space then return Abort() end
             if #ns.LootFit({ loot }, space) == 0 then return StartLoot(loot) end
+            if not clicked then
+                Stop()
+                if not run then ns.RefreshLootSwap() end
+                return
+            end
             ns.MarkDirty()
             if not (ns.VendorMatches and ns.VendorMatches(t))
                 or not ns.CheckedQuestInUse
@@ -649,12 +666,17 @@ Swap = function()
                 run.index, run.phase, run.elapsed = run.index + 1, "next", 0
             end
         end
-        end)
+    end
+    local function Guarded(elapsed, clicked)
+        if run ~= active then return end
+        local ok, err = pcall(Step, elapsed, clicked)
         if not ok then
             if run == active then Abort() end
             if geterrorhandler then geterrorhandler()(err) end
         end
-    end)
+    end
+    runner:SetScript("OnUpdate", function(_, elapsed) Guarded(elapsed) end)
+    Guarded(0, true)
     end)
     if not started then
         if run == active then Abort() end
