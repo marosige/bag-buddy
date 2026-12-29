@@ -2,6 +2,33 @@
 
 The owner's checklist for the big test at the end (owner, 0.1.340). Each item needs the game.
 
+## 0. The short route (2026-12-29): about half an hour, the most important first
+What was built since the last time in the game, in the order you walk it with one character. Everything below this section is
+the long list, for later. **When something is wrong: go on, note the stop's number, take a screenshot, and type `/bab debug` right
+after it** (then Reload in its window). Red Lua errors matter most: `/console scriptErrors 1` before you start.
+
+**Before** (3 min): pull, then close the game and start it again (new files and pictures, a reload is not enough). In Settings >
+Bag Buddy the level is Full. Settings > Your gear > Your roles: tick yours.
+
+- [ ] **1. Anywhere, the bags** (3 min). Open them, look at five weapons or armor pieces: under the prices "Good for: ..." and
+  better or worse than yours. Right? Say which one is not. No error on opening, closing, sorting. (6h)
+- [ ] **2. Clean Up: one item for each click** (3 min). Tick two worthless things, "Delete (2)", yes: the first is gone at once, the
+  button says "Delete next (1)", a click deletes the second. This was changed because the game allows no more than one for each click:
+  if it says "blocked" or nothing goes, stop here and tell. (section 2)
+- [ ] **3. A capital's bank, bags as they are** (5 min). Bank Buddy > Questing. All that has room moves in one click, the bags are in
+  order, no red "Stopped"; what has no room is in the chat. Click it again: "Already set" or "No room". (6i)
+- [ ] **4. Still at the bank: the town run** (3 min). Put something to sell at a vendor, for the auction house and for a letter into
+  the bank first if there is none. The bar's line "Pack for Town" (with only some of them "Pack for Selling" or the like), a click:
+  all of it comes out at once. The list by the bags has its steps with boxes; a click on a box leaves it out. (6j)
+- [ ] **5. The auction house** (6 min). "Scan Prices" when the list asks for it, wait for "you can leave". The list's prices look
+  sensible, "Detail" has the chart; post one thing. The step on the bar goes to the next when all is posted. (6b, 6f)
+- [ ] **6. A vendor and a mailbox** (4 min). Vendor: the ticked list, "Sell N items". Mailbox: "Fill letter", then Send yourself. Each step gets
+  its green check. The last line sends you back to the bank, where one click packs for the road and the run is gone. (6f, 6j)
+- [ ] **7. Away from the bank: Shift-B** (2 min). The saved bank opens, the search finds something in it and in your bags; put one
+  item of the bank on a list. (6d)
+- [ ] **8. Later, with full bags: the loot window** (when it happens). "Bags Full" beside the loot: tick one, "Delete and loot": that one is
+  deleted and the loot is in your bags; with several ticked one more for each click. (section 2)
+
 ## 1. Prepare for testing
 - After the changes have actually landed on main, use the main version in the existing game through
   the usual update process. Back up the addon and saved variables first; preserve the player's
@@ -68,9 +95,10 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   once; its tooltip has the name and key only.
 - In Clean Up, inspect the deletion confirmation but cancel it. A stack without a readable item GUID
   must not be selectable. In a separate disposable-item test only, change a selected stack or put it
-  on a list after opening the confirmation; confirming must not delete that stack. Separately start a
-  multi-item deletion and close Clean Up, enter combat or hold another item before the next step:
-  it must stop without clearing the cursor. If the game asks for confirmation, handle or cancel it
+  on a list after opening the confirmation; confirming must not delete that stack. The game deletes one item for
+  each click (2026-12-29): with three ticked the yes deletes the first, the button says "Delete next (2)", a click deletes
+  one more, without a question; one line "deleted 3 items." at the end. Between two clicks change a tick, or close Clean Up:
+  you are asked again. Enter combat or hold another item before a click: nothing is deleted, the cursor is not cleared. If the game asks for confirmation, handle or cancel it
   yourself; Bag Buddy must not dismiss it or claim an unconfirmed deletion.
 - At a mailbox, inspect the recipients without pressing Fill letter. In a separate explicit test,
   fill but do not send a letter, change or close the host while filling, and check that filling
@@ -274,6 +302,9 @@ The owner's checklist for the big test at the end (owner, 0.1.340). Each item ne
   and that an incompatible freed slot does not cause deletion. Change the proposed stack, protection,
   or loot before its turn: processing must stop. Check that closing the loot window interrupts a run,
   and that a game deletion/loot confirmation is left for the player, never accepted automatically.
+  One click does one pair (2026-12-29: the game deletes one item for each click): with two ticked the button says "Delete and
+  loot (1 of 2)", after the first the window is back with the other. Loot that has room by then is taken without a click. A green "of the
+  ..." you carry for the auction house is worth its own auction price here: no tick for loot that is worth less.
   Verify each deletion and loot completes before another deletion; delayed or rejected outcomes must
   stop the run, which cannot guarantee a full swap. A new loot window must not continue an old run,
   even for identical loot; moved or unreadable stacks must not count as deleted. Check bags and loot

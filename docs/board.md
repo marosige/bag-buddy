@@ -34,7 +34,19 @@ what, in Full and in Light (owner, 2026-12-22): the order of urgency, Light's ow
 a full bank or what a pack left behind, no vendor or bank in a dungeon, no blinking at the edge, no "..." (`docs/vision.md` "The
 widget"). Tests: `docs/before-release.md` 6g.
 
-Waiting for the owner's test:
+Waiting for the owner's test (**start with the short route, `docs/before-release.md` section 0: half an hour, one character**):
+
+**Checked against the game's own files** (2026-12-29, while the owner was away; on `main`). Every function, event, window part,
+picture, text and city number the addon uses was looked up in Forever's own interface source and data tables. Found and repaired:
+- **Deleting would have been blocked.** The game deletes only inside a click, one item for each click; Clean Up and the loot swap did it
+  from a timer, several for one click. Now: asked once, the yes deletes the first, "Delete next (N)" one more for each click; the loot
+  swap does one pair for each click.
+- The loot swap measured the loot by its auction price but what it threw away by the vendor's only, and "of the ..." items by their
+  number: it could tick a good green for a worse one. Both are measured alike now, by their own names.
+- The trash can on throw-away items is not among Forever's pictures (a red cross stood there): now the one of the game's delete button.
+- Two camps with a vendor were never recognised (their names end in a space in the game); a spell you learn did not refresh what you can use.
+Not to be seen in files, only in the game: whether something is refused while fighting, and how it all looks. **To do, owner:** stops 2
+and 8 of the short route.
 
 **The town run** (2026-12-29, made while the owner was away; on `main`). Selling, auctioning and sending
 in one: one click at the bank takes all of it out, then the list by your bags is a checklist (scan, auction house, vendor, mailbox, bank
@@ -64,8 +76,7 @@ by its stats (now only by your own role tags); a loadout for fights against play
   Sell list can say vendor only or auction only, a "Best price lately" section, your own price on the auction's "Detail". Each
   price on the card has its line's colour on the chart and can be clicked to list for it, the last one is your own price; the item's description is only its tooltip, the chart has its
   room, and a price very far off stands over a "/////" break; "Cheap average now" is a "List for" setting too; the vendor, mail and trade windows have the same card. What no scan ever saw has a section of its own.
-- Scan prices of "of the ..." kinds are kept apart (by whole name); they need a new scan. Loot's swap still
-  goes by the item number alone.
+- Scan prices of "of the ..." kinds are kept apart (by whole name); they need a new scan.
 - One search in the middle of a band over the bank and your bags, at the bank and away. The saved bank says so with a padlock
   and "Your bank as you last saw it" left of the search. The bank's part is narrower (check at a banker: nothing cut off or
   overlapping at its left edge, the bag slots row, and after closing the bank).

@@ -255,7 +255,9 @@ When the bags are full, a companion beside the game's loot window shows the loot
 could throw away for it; the game's inventory-full warning stays. The worthwhile choices are
 preselected and can be unticked. **Delete and loot** warns that deletion is permanent and the loot
 may fail. It checks space and identities before each pair, then waits for the deletion and loot
-outcomes before considering the next pair. Cancel or close either window to stop.
+outcomes before considering the next pair. The game deletes only inside a click, one item for each, so a click does one pair;
+loot that has room by then follows by itself. Cancel or close either window to stop. The loot and what would be thrown away are
+measured alike: what a vendor pays or the auction after the cut, the better one, by the item's own name; a bound one only by the vendor.
 
 ## Swapping a bag (owner, 0.1.249: later; built in 0.1.335, BagSwap.lua)
 Drop a new bag on one of Bag Buddy's carried-bag slots to replace a non-empty bag. It first plans

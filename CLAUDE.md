@@ -98,6 +98,16 @@ finished pack starts it, goes on with it or ends it; `KeepTown` (the widget's re
 pack: action "town" = phases "empty" / "gather" in Bank.lua, `ns.Pack("town", nil, leave)`; `leave` travels as `entries.leave`, read by
 `Wanted` in `ns.PlanPack`. `FRESH` = a scan older than a day is a step. Never let it post, sell or send. Not verified in game: all of it.
 
+**Deleting is one item for each click (2026-12-29; supersedes every "0.25 s apart", "one item per 0.25 s" and queue of deletions
+below):** `DeleteCursorItem` works only inside a click (a hardware event) and once for each, on Forever too (warcraft.wiki.gg): never call
+it from an `OnUpdate`, a timer or an event. `ns.DeleteEntries(entries)` deletes the first, in the call; its timer only waits until that is seen.
+Clean Up asks once (`BAGBUDDY_DELETE`), keeps the rest in `agreed`, and `ns.DeleteNext()` (the button "Delete next (N)") does one more for each
+click; other ticks, a stop or closing the window end the yes. `Loot.lua`: `Swap` does one pair for each click (`Step(elapsed, clicked)`), goes on
+by itself only where there is room; `Worth` = the better of vendor and `ns.AuctionPays(ns.PriceKey(..))`, for the loot and for what
+is thrown away. The smoke test's `DeleteCursorItem` refuses anything else. How to look things up without the game: Gethe/wow-ui-source,
+branch `forever` (functions, events, templates), and wago.tools/db2 for the client's tables (`UiTextureAtlasMember` = the pictures that exist,
+`GlobalStrings`, `AreaTable`, `UiMap`). Not verified in game: all of it.
+
 **The widget is quiet (owner, 2026-12-21, supersedes the widget's older task rules below):** with nothing to say the bar writes nothing (the mouse on it still opens the list: "All set")
 shown at all (no "All set"). Away from town it says only what concerns you now: bags nearly full (`LOW` free slots) -> the ways
 out, two lines at most, what can be done here first: finished quest items (Throw away), "Make room: throw away N useless
