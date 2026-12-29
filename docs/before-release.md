@@ -805,7 +805,7 @@ main button at the bottom right.
 - [ ] The warband bank with something bound in your bags: "this bank does not take it", not a stop.
 - [ ] A bag on "Ignore" in the game's bag menu: a pack does not put its half stacks together.
 
-## 6j. The town run (2026-12-29, not on `main` yet)
+## 6j. The town run (2026-12-29, on `main`)
 - [ ] In a capital with things to sell and to send in the bank: one line, "Pack for Town: N items", and in the open list its steps with
   boxes. No line of its own for the vendor, the auction house, the letter or the scan beside it.
 - [ ] The boxes: an empty one, the green check and the faint one read well at that size, are easy to hit, and a click on one does not

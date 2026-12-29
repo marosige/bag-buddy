@@ -36,7 +36,7 @@ widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
-**The town run** (2026-12-29, made while the owner was away; on the working branch, not on `main` yet). Selling, auctioning and sending
+**The town run** (2026-12-29, made while the owner was away; on `main`). Selling, auctioning and sending
 in one: one click at the bank takes all of it out, then the list by your bags is a checklist (scan, auction house, vendor, mailbox, bank
 again) with a check for what is done and a box to leave a step out ("not now"). The bar says the next step. Design: `docs/vision.md`
 "The town run". Tried on random bags and banks outside the game only. **To do, owner: try it in the game**, `docs/before-release.md`
