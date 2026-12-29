@@ -774,7 +774,7 @@ main button at the bottom right.
 - [ ] Auto-sell on, at a vendor with a type you never approved: "Vendor sell: N items" with only those.
 - [ ] No line ends in "...", on the bar or in the open list, also at a large UI scale; a long line goes on in the next.
 
-## 6h. Gear: what it is good for (2026-12-28, on a branch of its own)
+## 6h. Gear: what it is good for (2026-12-28, on `main`)
 - [ ] Any weapon or armor: under the prices "Good for: ..." and a line per role of yours, with the stats gained (green) and lost
   (red). Check five items against their own tooltips: no stat missing, none that is not there. Also one with "of the ..." in its name.
 - [ ] An item with "Equip: ..." in words, "Use:" or a set: "your call ... can't be weighed", never "worse".

@@ -36,11 +36,13 @@ widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
-**Gear: what it is good for, better or worse than mine** (owner, 2026-12-28; on a branch of its own, not on `main`). The tooltip names the roles an item suits (tank, healer, caster, melee, ranged) and holds it against the best you own
-for each role of yours, also in the bank; "better" / "worse" only when it is clear. New filters: gear by role, and "Gear compared
-to mine" with "not for my roles" for the Sell list. Settings > Your gear: on or off, your roles. Design: `docs/vision.md`
-"Gear", `docs/lists.md`. Tests: `docs/before-release.md` 6h. Open, to decide after using it: sending gear to your other
-characters by its stats (now only by your own role tags); a loadout for fights against players.
+**Gear: what it is good for, better or worse than mine** (owner, 2026-12-28; on `main`). The tooltip names the roles an item
+suits (tank, healer, caster, melee, ranged) and holds it against the best you own for each role of yours, also in the bank;
+"better" / "worse" only when it is clear. New filters: gear by role, and "Gear compared to mine" with "not for my roles" for the
+Sell list. Settings > Your gear: on or off, your roles. Design: `docs/vision.md` "Gear", `docs/lists.md`. **To do, owner: test
+it in the game** (nothing of it was tried there yet), step by step in `docs/before-release.md` 6h; first pick your roles in
+Settings > Your gear, and restart the game after the pull. Open, to decide after using it: sending gear to your other characters
+by its stats (now only by your own role tags); a loadout for fights against players.
 
 **One search in Bank Buddy, the saved bank's look, the side windows** (2026-12-26/27; on `main`):
 - Side windows: underlined head sections, "List" / "Detail" tabs on a darker ground,
