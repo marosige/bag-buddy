@@ -96,7 +96,8 @@ A Send list made for one of your own characters starts with "What they can use".
 
 Only to see your rules better: "+ New group" under the list puts a named line into it. What follows the line, up to the
 next one, is in the group; a slot's menu has "Move to group", the plus of a group adds into it, dragging a slot across
-a line changes its group. A group changes nothing in what the list does. The tooltip of an item says which group it is
+a line changes its group. A group changes nothing in what the list does, with one exception: a group of the Sell list can
+say where its things sell, two pictures on its line (both lit: where it pays; one: only there). The tooltip of an item says which group it is
 in ("On your Bank list, in the group "Crafting later": ..."). Taking a group away keeps what is in it.
 
 ## The signs

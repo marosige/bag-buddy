@@ -11,16 +11,14 @@ When something changes, change its line here; do not add a paragraph that supers
 | File | What | When |
 |---|---|---|
 | `docs/board.md` | the active topic, what waits for the owner's test, the backlog, the open questions | read first in every session, keep current in the same commit |
-| `docs/vision.md` | what Bag Buddy is and does: **the main rule**, it overrides these notes where they disagree (but see below) | before changing what the player sees |
+| `docs/vision.md` | what Bag Buddy is and does: **the main rule**, it overrides these notes where they disagree | before changing what the player sees |
 | `docs/lists.md` | every filter, which list decides, the default lists and why | before touching lists, filters, decisions |
 | `docs/ui.md` | how every page is built and looks | before any window |
 | `docs/before-release.md` | the owner's in-game tests; section 0 is the short route, section 7 the AFK list | add what only the game can settle |
 | `docs/wowhead-check.md` | how to read Wowhead's Forever data again | when a patch changes it |
 | `docs/design.md`, `docs/filters.md`, `docs/blizzard-sort.md` | older designs: only their item data and the notes on the game's own sort are current | for reference |
 
-Parts of `docs/vision.md` that are older than the owner's later decisions: the **Keep** kind is gone (four kinds: Carry, Bank, Send,
-Sell); Bank Buddy opens on the pack options, not on a launcher of kinds; the group order is fixed, there is no Category order window;
-an amount is a number of stacks for any item or filter that stacks; what is on no list is left alone (never "Bag Buddy decides").
+When the owner decides something new, `docs/vision.md` gets the new decision in the place of the old one, not beside it.
 
 ## How to work (owner)
 Normally, one active topic:
@@ -143,7 +141,7 @@ room it steps aside and comes back).
 What a place lists and does stays in its file. A new companion is built from it.
 
 **Pockets.lua, Filters.lua, PocketTab.lua** the lists, their filters, their window (Bank Buddy's right side). Each list is a card with its contents as
-slots; groups in Bank and Sell are only headings. A remembered bank item at the mouse is ours, not the game's cursor
+slots; groups in Bank and Sell are headings, a Sell group can say vendor or auction only (`ns.SectionOnly`). A remembered bank item at the mouse is ours, not the game's cursor
 (`ns.HoldItem`, `ns.HeldItem`, `ns.DropHeld`): only a list takes it.
 
 **Marks.lua** the small mark top left (coin, gavel, banker, backpack, letter, trash can, "!" in progress, "?" to hand in), the light under the mouse
