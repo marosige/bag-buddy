@@ -1,66 +1,115 @@
 # Bag Buddy
 
-Takes bag management off your hands. Bag Buddy improves the game's bags and bank with item decisions, lists and loadouts. Packing and selling happen on your press, except for explicitly enabled vendor auto-sell of approved items.
+Takes bag management off your hands: your bags know what to carry, what to bank, what to sell and what to throw away, and one click does
+it. It looks and feels like the game's own bags. Nothing is sent, auctioned or deleted without your click;
+all that is ever sold by itself is grey junk (in Light) or the kinds of items you approved for it.
 
 Made for **World of Warcraft: Forever**. Where it is going: [docs/vision.md](docs/vision.md).
 
 > **Status: work in progress (0.1.x), needs testing in game.**
 
-## What it does
+## As much as you want: three levels
 
-- **Your lists decide.** What goes where is written on lists you can see and change; what is on none of them is left where it is. A list holds single items and filters: what it is (a family such as *Potions, elixirs and scrolls*, a category such as *Healing potions*, or a type such as *Leather armor* or *First Aid recipes*) and, if you like, which of them (*my level*, *below my level*, *above my level*, *my professions*, *my class*, *active* or finished quest items ...). The narrower one decides: *First Aid recipes* on the Bank list and *Recipes* on the Sell list keeps the First Aid ones and sells the rest. [docs/lists.md](docs/lists.md) has every filter and the default lists.
-- **Views**: Clean Up is a window of its own, and Bag Buddy's settings are a page in the game's options (Options > AddOns > Bag Buddy). The minimap button opens Clean Up, right-clicking it opens the settings; `/bab` opens Clean Up and `/bab options` the settings. Bank Buddy and the mailbox, trade, vendor and auction companions are separate views.
-  - **Clean Up**: what you can throw away, in three short sections: quest items of quests you finished (ticked: sure), quest items of quests that are not in your log, and what you probably don't need (story items, quest items no quest is known for). If that doesn't free as many bag slots as you want (top right, 10 at first), your cheapest things fill the list up to it. The buttons say the money: *Delete* what you lose (after a confirmation); with a vendor open, *Sell* what you get, and *Delete* only takes what no vendor buys. In Full and Light there are no ticks: review it as a list or one by one, and on a row choose *Never delete* (puts it on one of your lists) or *Skip for now*. In Make Room you tick and untick; an item you untick stays unticked next time. Needs the Questie addon for the quest sections to be sure.
-  - **Send to**: what you would sell, but another of your characters can use (materials for their recipes, recipes of their profession), says *Send to <name>* in its tooltip and gets a letter mark. At a mailbox a window lists the items under each person's name, with ticks, and says which go in this letter and which in the next. *Fill letter* adds their name and items to an empty letter; you press Send.
-  - **Trade**: a separate window shows items designated for the current partner, distinguishing what fits now from what remains. *Fill trade* checks each pickup and waits for the item's link and count to be confirmed in a free slot before continuing; you review and accept the trade yourself. An optional price for the next batch or confirmed added items can be adjusted when every item's vendor and filtered auction values are known and form a valid range. If prices change, review the new total before filling; the price is not sent or entered automatically.
-  - **Bank Buddy** (when Bag Buddy runs your bags): at the bank, one big window: the bank on the left, your bags in the middle, your pockets on the right with the pack options under them. The grey-banded chest icon beside the backpack (or Shift-B; B opens Bag Buddy) also opens the last saved bank away from a bank, in the same window: your bags in the middle, editable lists, the loadouts sorting your bags (Selling and Sending need the bank), and the bank part marked "View only" (no item movements there). Choosing another character at the bank closes the live bank and opens their saved view. Drag a remembered item onto a list, or right-click it to pick one; it goes nowhere else away from a bank. A gold glow shows what a pack would move at the bank (the eye turns it off).
-  - **Gear**: the tooltip of a weapon or armor says what it is good for (*Tank, Melee damage*, ...) and, for each role you play, whether it is better or worse than the best you own for that place, worn, in your bags or in the bank, with the stats you would gain and lose. *Better* and *worse* are said only when it is clear, else it is your call; it is a direction, not a score. Settings > Your gear turns it off or picks your roles. The same can go on your lists: *Tank gear*, *Healer gear*, ... or *Gear compared to mine: not for my roles* on Sell. Lists and role tags apply to all variants of an item type; facts and raw comparisons use the exact item link. Right-click gear to tag it for a role, and choose your other characters' roles where a Send list asks whom it is for; otherwise sale-eligible role-tagged items that name their class and fit their remembered level can be set aside for that alt. Your own gear awaiting review is not sent automatically. A Send list recipient can also have a manually entered friend profile with class, approximate level and roles. Check usability yourself.
-  - **Lists** (in Bank Buddy): the tabs on the window's right edge are **Carry** (several lists: in your bags for the loadouts you light, in the bank for the others), **Bank**, **Send** (a list per person, for one of your characters or a friend) and **Sell** (what nobody buys is marked to throw away). With no tab open, Bank Buddy lists the kinds; click the open tab again to close it. A list looks like a small bag: drop an item on it and choose the item itself or one of its filters, or click an empty slot and pick a filter. Click a slot to say how many, which of them, to move it to another list or take it off; drag slots and lists into the order you want in your bags. Right-click an item in Clean Up to put it on a list. At the bank, the items on the kind you open get a ring in its colour (the eye turns it off).
-  - **Quantity**: on a Carry list any item or filter of things that stack can be a number of stacks (2 stacks of Leaded Vials for Crafting); the best you have fill them, the rest goes where another list says, else into the bank. When several lists lit for a loadout ask for the same, the larger number counts.
-  - **Default lists**: every character starts with Carry lists for what is always with you, supplies, dungeon supplies, active quest items, camping and crafting, a Bank list (what is above your level) and a Sell list (junk, what you outgrew, what you have no use for). Change or delete anything on them. Settings > Lists > *Reset to defaults* deletes every list and makes these again.
-  - **Settings** (Options > AddOns > Bag Buddy, or `/bab options`): how much Bag Buddy does, then only what that level has: where your bags start, the free slots on the bag window's icon, the bag slots, marks and advice on items, your lists, the auction house, the to-do list, the minimap button and putting moved windows back. Bank preview eyes are local to the bank; vendor and auction controls are in their own companion windows.
-- **Three loadouts**, *Questing*, *Dungeons & Raids* and *Crafting*: what you carry comes from your Carry lists, the ones lit for that loadout, and (Questing and Dungeons & Raids) a free-space target for ordinary bag slots. A pack limits what it takes from the bank to that target when space allows. *Crafting* has no free-space target and carries what its lists say; the Hearthstone stays except during Selling. Switch at the bank.
-- **Sorting**: what your Carry lists hold from the top, in the order of the lists and of what is on them; then what is on no list; from the bottom what goes to the bank, what you sell, the junk last. It plans moves in rounds after merging stacks, waits for moves to be confirmed and stops if the inventory or bank context changes. If a cursor item or its origin cannot be verified, it stops without clearing it.
-- **Changing a bag**: drop a new bag on one of Bag Buddy's carried-bag slots. A non-empty bag is emptied only if all its items fit elsewhere; the open character bank can provide temporary space. Each move and bag change is checked, and items left in the bank are reported. Bag Buddy's inventory operations cannot overlap. Taking off a non-empty bag requires the game to leave the verified drag on the cursor for the drop hook; this needs testing in game.
-- **Marks in the bags**: a yellow "!" on items a quest in your log uses, a "?" once that quest only waits to be handed in, the banker's bag on what goes to the bank, a coin on what to sell to a vendor, a gavel on what to sell at the auction house, and in the bank a backpack on what a pack would take out.
-- **Camp recipes** (camp chair, first aid kit ...): their materials, and what you make those from with your own recipes, count as materials of your professions even when they give no skill points. Open your profession window once; after that Bag Buddy follows it.
-- **Quest items whose quest is done** are on the Sell list at first (*Quest items: quest done*); what no vendor buys gets a trash-can mark and goes to the bottom right corner of the bags. Put one item, or all of them, on the Bank list to keep them. Nothing is deleted without your click.
-- **Sort Bags** and **Clean Up**: beside the bag window's search box. *Sort Bags* (the game's own button look) sorts your bags as Bag Buddy does, with what goes to the bank at the bottom, also at the bank; *Clean Up* opens the Clean Up window.
-- **Packing**: Bank Buddy's five options, each with its name beside its picture: *Questing*, *Dungeons & Raids*, *Crafting*, *Selling* and *Sending*. A click is the pack itself. At the bank it packs (what belongs in the bank goes in, what your loadout wants comes out, both sorted); away from the bank a loadout sorts your bags, with what goes to the bank at the bottom (*Selling* and *Sending* need the bank). The marked option is what your bags were last packed for, as long as nothing was taken out of or put into the bank by hand since; loot, use and sales do not clear it. What you'd sell to a vendor or throw away stays in the bank for *Dungeons & Raids*, and comes along (as far as it fits) for *Questing* and *Crafting*. *Selling* takes everything to sell out (auction items at the top, vendor items at the bottom) and banks the rest. After a sell run your Hearthstone, and after a sell run or a Crafting pack your camp things and active quest items, are at the top left of the bank.
-  Decisions count all carried bags and both banks, using the last complete snapshot when a bank is not readable. Only the accessible selected bank can be moved. Put the mouse on a pack option to light what would be in your bags after it, or on a list to light what it holds. Selling remembers exact parked stacks, not just item types, and Bag Buddy's own sorts leave them as they are; if you change or merge one yourself, the next pack names it and stops rather than expecting an uncertain return (a stack you took out, or whose list changed, is simply let go). `/bab parked` lists the parked stacks and where each is now; after checking both banks, `/bab forgetparked` clears that tracking without moving items.
-- **At a vendor**: a separate window lists the exact stacks to sell; the game's buttons are unchanged. *Sell N items* attempts only the selected stacks and approves a new item type for this character only after its first sale is confirmed. Forget approvals individually or all at once. *Auto-sell approved* is off by default; when enabled, it sells only approved items still marked for a vendor. Clean Up uses the same approval window. A changed, locked or unconfirmed item stops the queue.
-- **At the auction house**: the separate companion's **Scan Prices** button reads every auction twice, as fast as the game stays smooth, and then says you can leave: the prices are worked out afterwards, wherever you are. While it waits or reads it stops when the window closes or the auctions change (the game loading item data in between is no change). Prices are saved only when both readings are the same. Bag Buddy keeps two weeks of filtered prices, separately by faction and ruleset, and recommends the auction house when it pays enough more than a vendor; choose the share in the companion. At least three listings must support the retained prices; high outliers do not count for a cheap price. Earlier scans whose sample counts cannot be verified count as at most one listing per day. An unidentified ruleset cannot share or create a market. In item tooltips **Vendor** and **Auction** show the whole stack's price; hold Shift for one item. The server allows a full scan about every 15 minutes. `/bab scancheck` reads the auctions the game still holds and says whether a scan could save them; it asks the server for nothing and saves nothing.
-- **Reagent bag in the combined bag**: its slots sit under the others, no second window.
-- **Where your bags start**: from the top left (Bag Buddy's, the Hearthstone in the corner) or from the bottom right like the game (Settings > Your bags).
-- **The bag window**: named Bag Buddy, moved by its title (Settings puts it back), a gear for the settings; a click on its icon (or Bank Buddy's) opens one window for both icons: Bag Buddy's own pictures, bags and banks, or every icon of the game; nothing changes until Okay. The game's bag menu is not used. Your bank and your other characters' bags and banks open from Bank Buddy's bag on the bag bar.
-- **What selling would bring**: the bags show your money plus the planned sales from the bags; the bank and remembered view include the bank too (auction prices counted 20% less). Hover to see the breakdown. Bank Buddy's free count is empty slots now, with a separate after-selling estimate in its tooltip.
-- **Three levels**, so Bag Buddy does as much as you want; each adds to the one before, and the settings page shows what each can do and only the settings it has:
-  - *Make Room*: your bags stay the game's or another bag addon's (Bagnon and the like, found by itself). The Clean Up window on the minimap button and the loot swap.
-  - *Light*: Bag Buddy runs your bags and bank with a few simple lists: one-click sorting, locked slots, move to bank, grey items sold at a vendor, the to-do list, auction prices.
-  - *Full* (the default): detailed lists: packing for questing, dungeons and crafting, selling and sending, auction or vendor by price, filters.
-  - Bag Buddy uses its own auction scan only; an auction addon (Auctionator ...) needs its own scan.
-- **Loot swap**: when the loot window has something your bags have no room for, a small window beside it offers a swap: what you loot on the left, what you would throw away for it on the right (your cheapest things: quest items you surely don't need, junk, then what you would sell; never what you keep, nothing rare). The worthwhile swaps are ticked; untick one and the rest follows. *Delete and loot* permanently deletes selected items when needed, but the loot may still fail. It checks each result before continuing. *Cancel* leaves it until the next loot window. Works at every level.
-- **Item tooltips** of everything in your bags and bank say what to do with it (*Bag Buddy: Keep in bags*, *Keep in bank*, ...) with the reasons as bullets (can be turned off).
+Pick one in Options > AddOns > Bag Buddy; each adds to the one before.
+
+- **Make Room**: your bags stay the game's, or another bag addon's (Bagnon and the like: found by itself). You get the Clean Up window on
+  the minimap button and the loot swap.
+- **Light**: Bag Buddy runs your bags and bank with two simple lists, what stays in your bags and what goes to the bank. One-click sorting, a small
+  to-do list, auction prices. Grey items are sold by themselves when you open a vendor.
+- **Full** (the default): packing for questing, dungeons and crafting, selling and sending, vendor or auction by price, detailed lists.
+
+## Your lists decide
+
+What goes where is written on lists you can see and change. What is on none of them is left where it is: there is no hidden rule.
+
+- **Carry**: in your bags for the loadouts you light (Questing, Dungeons & Raids, Crafting), in the bank for the others.
+- **Bank**: into the bank at every visit.
+- **Send**: mailed to one of your characters or a friend.
+- **Sell**: at a vendor or at auction; what nobody buys is marked to throw away.
+
+A list holds single items and filters: *Healing potions*, *Leather armor*, *First Aid recipes*, and if you like which of them: *my level*,
+*above my level*, *not my professions*, *quest done*, ... The narrower one decides: *First Aid recipes* on Bank and *Recipes* on Sell keeps the First
+Aid ones and sells the rest. On a Carry list anything that stacks can be a number of stacks: the best you have fill them.
+
+You start with ready-made lists: what is always with you, supplies, quest items, camping, crafting, what you will grow into, what you
+outgrew. Change or delete anything on them; Settings > Lists puts them back. All filters and the default lists: [docs/lists.md](docs/lists.md).
+
+## At the bank: Bank Buddy
+
+One window: the bank, your bags beside it, your lists on the right.
+
+- **One click packs**: *Questing*, *Dungeons & Raids* or *Crafting* puts away what belongs in the bank, takes out what you carry for it and sorts
+  both. *Selling* and *Sending* take out what you sell or send. The number on an option says how many items are out of place.
+- **Full bags or a full bank are no problem**: things swap places, half stacks are put together, and the chat says what had no room and why.
+- **Put the mouse on** an option or a list, and its items light up.
+- **From anywhere**: Shift-B (or the chest beside your backpack) shows your bank as you last saw it, and your other characters' bags and banks. Nothing
+  moves out of it, but you can edit your lists there.
+
+## The to-do list
+
+A small line in the place of your bag slots says what is worth doing here and now; the mouse on it opens the whole list. Empty is good.
+
+In a capital it plans **one town run** for all that waits in your bank to be sold or sent: one click at the bank takes it all out, then the list
+is a checklist: auction prices, auction house, vendor, mailbox, bank again. It ticks off what is done, and you can leave a step out.
+
+## Making room
+
+- **Clean Up**: what you can throw away or sell, the surest first: quest items of quests you finished, of quests you are not on, then your cheapest things
+  until as many bag slots are free as you want. Deleting asks once, then takes one click for each item: the game allows no more.
+- **Loot swap**: your bags are full and the mob has something better. A small window beside the loot shows what you would throw away for it, never
+  anything you keep and nothing rare. Each click does one swap.
+- **Swap a bag** by dropping the new one on the old one's slot, even when that one is full: its items move over by themselves if they fit.
+
+## Selling and sending
+
+- **At a vendor**: a window beside the vendor's lists what your lists sell. The game's own buttons stay as they are. *Auto-sell* is off at first
+  and sells only kinds of items you approved before.
+- **At the auction house**: *Scan Prices* reads every auction, then you can walk on while the prices are worked out. Bag Buddy keeps two weeks of them,
+  says what to list an item for and whether it pays to wait, and posts one auction for each click. An item goes to the auction house only when that pays
+  clearly more than a vendor. It remembers how your own auctions went.
+- **At the mailbox**: what is meant for someone is listed by person. *Fill letter* adds the name and the items; you press Send.
+- **Trading**: the same for the one you trade with. You accept the trade yourself.
+- **For your other characters**: a Send list with *What they can use* sends a character of yours the recipes, the materials and the class items
+  you would otherwise sell.
+
+It has its own auction prices only. If you use another auction addon, switch this part off in the settings.
+
+## In your bags
+
+- **Small marks**: a coin (vendor), a gavel (auction), the banker's bag (bank), a letter (send), a trash can (throw away), "!" and "?" for quests in your
+  log.
+- **Tooltips** say what to do with an item and why, and what a vendor or an auction would bring.
+- **Gear**: what a weapon or armor is good for (tank, healer, caster, melee, ranged), and whether it is better or worse than the best you own for
+  each role you play, also in the bank. Said only when it is clear; the choice is yours, and there is no score.
+- **Sort Bags** beside the search box: what your lists carry first, in their order; what leaves your bags last.
+- The reagent bag, your keys and your bag slots are in the same window.
+
+The marks, the tooltips' lines and the bag slots can be switched off in the settings.
 
 ## Commands
 
 | Command | Action |
 | --- | --- |
-| `/bab`, `/bagbuddy` | open the Bag Buddy window |
-| `/bab options` | open the settings |
+| `/bab`, `/bagbuddy` | open the Clean Up window (also: the minimap button) |
+| `/bab options` | open the settings (also: right-click the minimap button) |
 | `/bab sort [bank]` | sort the bags (or the open bank) |
 | `/bab pack` | at the bank: pack for your loadout |
-| `/bab debug` | prepare a debug export (as Settings > Developer Options > Debug export); `/reload` writes it into the saved variables file |
-| `/bab sellrun` | at the bank: a sell run |
-| `/bab mode` | switch to the next loadout |
+| `/bab sellrun` | at the bank: pack for Selling |
+| `/bab mode` | the next loadout |
+| `/bab parked` | list what Selling put away for a while, and where it is |
 | `/bab why <item>` | what Bag Buddy knows about a quest item |
+| `/bab scancheck` | at the auction house: test the price scan without asking the server |
+| `/bab debug` | export Bag Buddy's data and calculations for a bug report (then `/reload`) |
 | `/bab help` | list all commands |
+
+Keys: B opens your bags, Shift-B your bank. A key you gave something else stays yours; Bank Buddy has its own line in the game's Key Bindings.
 
 ## Install
 
-Needs the [Questie](https://www.curseforge.com/wow/addons/questie) addon for a sure Clean Up list (its quest database); without it the list is shorter and less certain.
+Copy this folder into `_forever_/Interface/AddOns/` and name it `BagBuddy`, so that `BagBuddy/BagBuddy.toc` exists, and start the game again.
 
-Copy this folder into `_forever_/Interface/AddOns/` and name it `BagBuddy`, so that `BagBuddy/BagBuddy.toc` exists. Then `/reload`.
+[Questie](https://www.curseforge.com/wow/addons/questie) is optional but worth it: with its quest database Clean Up knows for sure which quest items you
+no longer need; without it the list is shorter.
 
 ## License
 
