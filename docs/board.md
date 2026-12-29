@@ -198,8 +198,6 @@ category, overridden by filters). Make the filters the single source of truth.
 ### 3. Packing engine (bugs stay valid, the rest waits for 1)
 - **Counts that look wrong (unconfirmed).** A swap pair counted as two, a "Move items" 2/2 then 3/3. Needs
   a run with `/bab debug` after.
-- **Sort mark gaps.** Other bank's moves, hand-reordered stacks (is that a mess?), a changed list or rule
-  clearing the mark, Selling staying marked after everything is sold, a lasting "already right" mark.
 
 ### 4. The widget (after 1)
 - **State logic.** Bank step ticked only after a full pack for selling; a started run keeps its state; loot
@@ -210,10 +208,8 @@ category, overridden by filters). Make the filters the single source of truth.
   Auction sell has no action yet (undecided).
 
 ### 5. Bank Buddy window (after 1)
-- **Decision: free row and junk threshold** (`Free: n / m`, smaller framed numbers: best pack, after
-  vendor, after worthless junk; junk threshold as a share of money; never auto-delete; clear conflicting
-  earlier layout requests first).
-- **Decision: opening the two windows** (and a possible "Interface action failed" in combat at the bank).
+- **Decision: junk threshold** (what counts as worthless, as a share of your money; never auto-delete).
+- **A possible "Interface action failed"** in combat at the bank.
 - **Decision: bag and bank bar, left end** (default WoW bag icon, not movable; do not guess).
 - **Filter detail view in the rustic look** (folds into the filter UI of topic 1).
 - **Layout and pages, later.**
@@ -246,15 +242,7 @@ category, overridden by filters). Make the filters the single source of truth.
 - "Ask for items" (a request letter for gear and materials), reviewing a received request and the accepted
   requests. Built (`Cooperation.lua`, `Mail.lua`), switched off with `ns.REQUESTS = false`; never tried in the game.
 
-### 11. What the Recommended price goes by (research first; owner, 2026-12-25)
-- A thorough research: by what is it worth putting things on the auction house, and at what price, so that
-  "Recommended price" can use it. It may be over today's price when there is a reason for it.
-- Known now: a scan keeps one price a day per item (the cheap end) and how many auctions stood near it, **not** how
-  many are for sale, nor the cheapest one. 10 000 Medium Leather for sale and it advised over the cheapest thousands.
-- Today's rule (2026-12-27): the cheapest auction is looked up for the item looked at; at the scans' average or over it,
-  1 copper under it; else the scans' estimate, at most 10% over today's.
-
-### 12. Approvals at the auction house (maybe later; owner, 2026-12-27)
+### 11. Approvals at the auction house (maybe later; owner, 2026-12-27)
 - Taken out: every item was looked at one by one or posted at the recommended price anyway. If they come back, think first
   about what they are for. They were a least price for each kind (commit `fd1a64b` has a first version).
 
