@@ -1108,6 +1108,7 @@ end
 
 function ns.BrowseBankCharacter(key)
     if not key or key == ns.CharKey() or not ns.BankOpen() then return end
+    if InCombatLockdown() then ns.Print("you can't do this in combat.") return end   -- (the bank has to close first)
     if ns.PackBusy() or ns.InventoryBusy() then ns.Print("wait for the current inventory action to finish first."); return end
     if not HideUIPanel then ns.Print("close the bank before viewing another character."); return end
     ns.RememberBank()
@@ -1489,10 +1490,13 @@ function ns.BankBuddyShown()
 end
 
 -- (owner, 0.1.361) the bank bag beside the backpack: Bank Buddy open or closed, at the bank the live
--- one (closing it closes the bank, as the game's own close button does), else as you last saw it
+-- one (closing it closes the bank, as the game's own close button does), else as you last saw it.
+-- In combat the game refuses an addon closing a panel ("Interface action failed because of an AddOn"): there only
+-- its own ways do it
 function ns.ToggleBankBuddy()
     if ns.BankOpen() then
         if frame and frame:IsVisible() and HideUIPanel then
+            if InCombatLockdown() then ns.Print("in combat press Escape to close the bank.") return end
             HideUIPanel(_G.BankFrame)
         else
             ns.CloseBankView()

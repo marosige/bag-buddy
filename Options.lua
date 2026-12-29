@@ -543,8 +543,10 @@ local function Category()
 end
 ns.On("loaded", Category)
 
--- the game's options, on Bag Buddy's page (/bab options, the bag window's gear, the minimap button)
+-- the game's options, on Bag Buddy's page (/bab options, the bag window's gear, the minimap button). Not in combat:
+-- the game's documentation marks the call as restricted, and a refused one shows an error or nothing at all
 function ns.OpenSettings()
+    if InCombatLockdown() then ns.Print("you can't open the settings in combat.") return end
     local made = Category()
     if not made then
         ns.Print("the game's options are not available, so the settings cannot be shown.")

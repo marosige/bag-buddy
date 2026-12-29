@@ -48,6 +48,12 @@ picture, text and city number the addon uses was looked up in Forever's own inte
 Not to be seen in files, only in the game: whether something is refused while fighting, and how it all looks. **To do, owner:** stops 2
 and 8 of the short route.
 
+**No "Interface action failed" in a fight** (2026-12-29, made while the owner was on the phone; the backlog's "possible" one at the bank was
+real). The game refuses an addon opening or closing its panels in combat. Three places asked it all the same: Shift-B or the bank's bag on the bar at an
+open bank, choosing another character there, and opening the settings (that call is marked as restricted in the game's own
+documentation, without saying when). Now a chat line says it. **To do, owner:**
+`docs/before-release.md` 6k.
+
 **The town run** (2026-12-29, made while the owner was away; on `main`). Selling, auctioning and sending
 in one: one click at the bank takes all of it out, then the list by your bags is a checklist (scan, auction house, vendor, mailbox, bank
 again) with a check for what is done and a box to leave a step out ("not now"). The bar says the next step. Design: `docs/vision.md`
@@ -223,7 +229,6 @@ category, overridden by filters). Make the filters the single source of truth.
 
 ### 5. Bank Buddy window (after 1)
 - **Decision: junk threshold** (what counts as worthless, as a share of your money; never auto-delete).
-- **A possible "Interface action failed"** in combat at the bank.
 - **Decision: bag and bank bar, left end** (default WoW bag icon, not movable; do not guess).
 - **Filter detail view in the rustic look** (folds into the filter UI of topic 1).
 - **Layout and pages, later.**

@@ -856,6 +856,12 @@ main button at the bottom right.
 - [ ] Selling clicked in Bank Buddy: the same checklist, the letter "not now".
 - [ ] A goblin town's bank: no word of an auction house after the pack. Light: no run at all.
 
+## 6k. In a fight: the settings and the bank (2026-12-29)
+- [ ] In any fight, right-click the minimap button, then try `/bab options`: a chat line says you can't open the settings in combat, no "Interface action
+  failed". After the fight both open them.
+- [ ] When you happen to be in a fight at an open bank (a duel beside the banker does it): Shift-B and the bank's bag on the bar say "in
+  combat press Escape to close the bank", and Escape closes it. Choosing another character in Bank Buddy's head says you can't do it now.
+
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
 added in the same commit as the change; it goes when the owner approves the topic in the game. None is

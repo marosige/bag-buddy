@@ -231,6 +231,22 @@ def main():
         assert found <= allowed, "%s is called in %s: a new place that acts on your items needs its review" % (call, sorted(found - allowed))
     print("ok: the guarded calls are where they were reviewed")
 
+    # the game refuses an addon opening or closing one of its panels in combat ("Interface action failed because of
+    # an AddOn"): each such call has a combat check before it in the same function
+    panels = 0
+    for f in TOC_FILES:
+        if not f.endswith(".lua"): continue
+        checked = False
+        for n, line in enumerate(open(os.path.join(ROOT, f), encoding="utf-8"), 1):
+            if line[:1] not in (" ", "\t", "\n", "-", "\r"): checked = False   # (a new function of the file begins)
+            code = line.split("--")[0]
+            checked = checked or "InCombatLockdown()" in code
+            if re.search(r"\b(ShowUIPanel|HideUIPanel|ToggleUIPanel)\(|\bOpenToCategory\b[,(]", code):
+                panels += 1
+                assert checked, "%s:%d opens or closes a game panel with no combat check before it" % (f, n)
+    assert panels >= 4, "the panel calls are found (%d)" % panels
+    print("ok: no game panel is opened or closed in combat")
+
     # one name, one function: a second "function ns.X" in a later file silently replaces the first
     defined = {}
     for f in TOC_FILES:
@@ -4554,6 +4570,12 @@ def main():
         assert(#opened == 1 and opened[1] == 42, "opened on its page with the game's own call")
         ns.OpenSettings()
         assert(#registered == 1 and #added == 1 and #opened == 2, "made known once, opened each time")
+        local wasCombat, said = InCombatLockdown, #PRINTED
+        InCombatLockdown = function() return true end
+        ns.OpenSettings()
+        InCombatLockdown = wasCombat
+        assert(#opened == 2 and #PRINTED == said + 1 and PRINTED[#PRINTED]:find("in combat", 1, true),
+            "in combat the game refuses it: a line says so")
         canvas:Show()
         assert(canvas.content and canvas.reload and not canvas.reload.shown, "built when the options show it")
         assert(#canvas.scroll.points == 2 and canvas.scroll.parent == canvas and canvas.scroll.points[1][3] == -54,
@@ -11852,6 +11874,17 @@ def main():
         BB_NS.CloseWithBags()
         later[4]()
         assert(#closed == 2 and closed[2] == fakeBank, "at the bank: the bank")
+        -- Shift-B and the bank's bag on the bar: the same; in combat a line, and the game is not asked
+        local wasVisible, said = fake.IsVisible, #PRINTED
+        fake.IsVisible = function() return true end
+        InCombatLockdown = function() return true end
+        BB_NS.ToggleBankBuddy()
+        InCombatLockdown = oldCombat
+        assert(#closed == 2 and #PRINTED == said + 1 and PRINTED[#PRINTED]:find("Escape", 1, true),
+            "in combat an addon may not close the bank")
+        BB_NS.ToggleBankBuddy()
+        assert(#closed == 3 and closed[3] == fakeBank and #PRINTED == said + 1, "out of combat it closes")
+        fake.IsVisible = wasVisible
         -- Bank Buddy's close button: the bank's at the bank, the saved view's away, none when shut
         local bankX, viewX, visible = Rec(), Rec(), fake.IsVisible
         fakeBank.CloseButton = bankX
@@ -12542,6 +12575,11 @@ def main():
         BB_NS.BrowseBankCharacter("Alt-Realm")
         assert(hides == 0 and not shown, "character switching cannot interrupt packing")
         busy = false
+        local wasCombat = InCombatLockdown
+        InCombatLockdown = function() return true end
+        BB_NS.BrowseBankCharacter("Alt-Realm")
+        InCombatLockdown = wasCombat
+        assert(hides == 0 and remembered == 0 and not shown, "in combat the game refuses closing the bank: nothing starts")
         BB_NS.BrowseBankCharacter("Alt-Realm")
         assert(hides == 1 and remembered == 1 and shown.key == "Alt-Realm" and shown.page == "char"
             and not shown.bankOpen, "an alt opens only after the live bank closes")
