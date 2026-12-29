@@ -66,6 +66,12 @@ same window, 404 wide and as tall as its list (660 at most, the auction house 69
 - Two companions have another shape but the same bands and rows: the request review (`UI.Page`, 404 wide) and the loot swap
   (pairs in two columns, 480 wide).
 
+**The card and its chart** (owner, 2026-12-27; the "Detail" view of all four): the card's rows are the chart's key. A row and its line
+have one colour, a small bar beside the row; the text stays white. The mouse on a row lights its line. The chart has no legend
+and no words of its own; one price a scanned day and the average make its scale, a line far outside stands beyond a break ("/////"). A
+row with a dot is a price to list for. No item description on the card (its tooltip is on icon and name) and no grey note for what a row, a
+dot or a tooltip shows. The auction house's card is shown only when its prices are in.
+
 The lists scroll within the available screen height. A letter and a trade say which items go now and which in the next one;
 request permissions identify the sender and purpose and expose every requested material.
 

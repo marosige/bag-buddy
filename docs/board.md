@@ -170,7 +170,8 @@ build the filter logic from there": nothing built in that the player cannot see 
 - The header of a tab has no picture any more (the tab beside it has it): its name, one line, its colour at the edge.
 - The back of the bags, from the back: junk to a vendor, junk for the auction house, what is sent, the bank.
 - Open: when going to the bank without a sell run, where do vendor items go (owner's note unclear).
-- Open: whether gear below your level belongs on the default Sell list (now: left alone, the player drops it there).
+- Open: whether gear below your level (outgrown gear) belongs on the default Sell list. Now: left alone, the player drops it there. Owner,
+  2026-12-29: it stays so for now; decide after trying "better or worse than mine" in the game (`docs/before-release.md` 6h).
 Not verified in game: all of it, above all the menus (submenus with ticks and radio buttons, their tooltips), the small
 pictures in the slots' corner, "Requires <profession>" read from tooltips, `GetItemSubClassInfo` for the weapon types.
 The old single filter list (`feat/filters`, never accepted) is deleted.
