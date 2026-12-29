@@ -791,7 +791,7 @@ main button at the bottom right.
 - [ ] Say where the direction feels wrong (item, class, level, against what): the weights are coarse on purpose and in one
   place, `Gear.lua`. Developer Options > List calculations > Items > Gear shows what was read and how it was weighed.
 
-## 6i. Packing with full bags and a full bank (2026-12-29)
+## 6i. Packing with full bags and a full bank (2026-12-29, on `main`)
 - [ ] A full bank with something for a vendor in it, full bags with things for the bank: Questing. They change places, no red
   "Stopped"; what is left is in the chat: "N items stay in your bags, the bank is full: Cloth 3, Herbs 2.".
 - [ ] A full bank with a half stack of cloth, a small stack of the same cloth in your bags: Dungeons. It goes onto the bank's stack

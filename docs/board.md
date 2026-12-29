@@ -36,8 +36,7 @@ widget"). Tests: `docs/before-release.md` 6g.
 
 Waiting for the owner's test:
 
-**Packing with full bags and a full bank** (2026-12-29, made while the owner was on the phone; on its own branch, not on `main`
-yet). A full side stops nothing any more: a pack moves all that has room, then says how many items stay, of what and why. In a
+**Packing with full bags and a full bank** (2026-12-29, made while the owner was on the phone; on `main`). A full side stops nothing any more: a pack moves all that has room, then says how many items stay, of what and why. In a
 full bank the things a vendor takes make way for what belongs there; where room is short, half stacks are put together first,
 also from the bags onto the bank's; one click does it all. The number on an option is what a click can do, its tooltip says how many more
 have no room. Also found: Selling put useful things into the bank beside empty bag slots, because it counted the slots a loadout
