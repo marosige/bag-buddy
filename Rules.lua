@@ -64,6 +64,22 @@ for _, s in ipairs(ns.QUEST_SERIES) do
     for _, id in ipairs(s.ids) do ns.SERIES_OF[id] = s.key end
 end
 
+-- (owner, 2026-12-28) battlegrounds: the Marks of Honor, and what each one gives that is only of use there (its own
+-- food and bandages, Alterac Valley's turn-ins). Ids from the client's item tables (build 1.60.1.71542)
+ns.BG_ITEMS = {}
+for key, ids in pairs({
+    mark = "20558-20560 274895",
+    bg_wsg = "19060-19062 19066-19068",
+    bg_ab = "20062-20067 20222-20227 20232 20234 20235 20237 20243 20244",
+    bg_av = "17306 17323-17328 17353 17362 17363 17422 17423 17442 17502-17507 17522 17542 17626 17642 17643 17689 "
+        .. "19045 19046 19301 19307 19316-19318",
+    bg_dsi = "272053-272058",
+}) do
+    for from, to in ids:gmatch("(%d+)%-?(%d*)") do
+        for id = tonumber(from), tonumber(to) or tonumber(from) do ns.BG_ITEMS[id] = key end
+    end
+end
+
 -- the categories, in Bag Buddy's order (Filters.lua has the tree they sit in). amount: a Carry list can ask
 -- for a number of stacks: "best" of the best ones of the category, "each" of every item of it
 ns.GROUPS = {
@@ -97,6 +113,11 @@ ns.GROUPS = {
     -- fill, the sealed ones for the trade representative
     { key = "waylaid", label = "Waylaid Crates", sort = "quest" },
     { key = "book", label = "Library books", sort = "quest" },
+    { key = "mark", label = "Marks of Honor", sort = "quest" },
+    { key = "bg_wsg", label = "Warsong Gulch supplies", sort = "potions", amount = "each" },
+    { key = "bg_ab", label = "Arathi Basin supplies", sort = "potions", amount = "each" },
+    { key = "bg_av", label = "Alterac Valley items", sort = "potions", amount = "each" },
+    { key = "bg_dsi", label = "Darkspear Islands supplies", sort = "potions", amount = "each" },
     { key = "open", label = "Things to open", sort = "quest" },
     -- (owner, 0.1.272: a category of their own, for a rogue)
     { key = "lockbox", label = "Lockboxes", sort = "quest" },
@@ -158,9 +179,10 @@ end
 ns.LOADOUTS = {
     { key = "quest", label = "Questing", icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
     { key = "raid", label = "Dungeons & Raids", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01" },
-    { key = "craft", label = "Crafting", icon = "Interface\\Icons\\Trade_BlackSmithing" } }
+    { key = "craft", label = "Crafting", icon = "Interface\\Icons\\Trade_BlackSmithing" },
+    { key = "pvp", label = "PvP", icon = "Interface\\Icons\\INV_BannerPVP_02" } }
 -- percent of the bags Pack Bags leaves empty; Crafting has none (it fills up)
-local FREE = { quest = 20, raid = 10 }
+local FREE = { quest = 20, raid = 10, pvp = 10 }
 
 -- (the debug export records the numbers the decisions follow, next to their inputs)
 ns.DECISION_RULES = { ahCut = AH_CUT, ahMargin = AH_MARGIN,
@@ -197,6 +219,7 @@ Ids("2862 2863 2871 3239-3241 3824 3829 7964 7965 12404 12643 18262 20744-20750 
 Ids("6529 6530 6532 6533 6811 7307 268880 291005", "lure", KIND)
 Ids("4405-4407 10546 10548 18283 279272", "kit", KIND)                           -- scopes
 Ids("5509-5514 9421 8007 8008 19004-19013 5232 16892 16893 16895 16896", "stone", KIND)   -- healthstones, mana gems, soulstones
+Ids("18606 18607", "gadget", KIND)                                             -- Battle Standards
 Ids("12662 20520 255663", "stone", KIND)                                         -- Demonic and Dark Runes, Windstones
 Ids("2633 6452 6453 19440 255715-255722", "cure", KIND)                          -- anti-venoms, poultices, tourniquets
 Ids("241650 247239-247242 282011", "healing", KIND)                              -- (the discolored ones, the restored one)
@@ -856,6 +879,8 @@ local function Category(e)
     if kind == "writ" then return "writ" end
     -- (owner, 2026-12-21) a page or a book of a quest series: its own category, whether or not a quest wants it
     if ns.SERIES_OF[id] then return ns.SERIES_OF[id] end
+    -- (before the quest items: Alterac Valley's turn-ins are quest items to the game)
+    if ns.BG_ITEMS[id] then return ns.BG_ITEMS[id] end
     -- (owner, 2026-12-20) "This Item Begins a Quest": a quest item, before its quest is taken too
     if f.startsQuest then return "quest" end
     local note = ns.NOTES and ns.NOTES[id]
@@ -937,6 +962,7 @@ local function SellTo(e, ctx)
         local gain = math.floor((net - vendor) * (e.total or e.count or 1))
         if gain < 1 then return "vendor", "Same at auction." end
         local more = ns.Money(gain) .. " more at auction."
+        e.ahMore = more   -- (the tooltip says it again with your own price at the auction house)
         if net >= vendor * AH_MARGIN and gain >= ns.AHMinGain(ctx.money, ctx.ahShare) then return "ah", more end
         return "vendor", "Only " .. more
     end
@@ -1800,7 +1826,10 @@ function ns.PriceLines(itemID, count, link)
     -- answer nil for a moment for an item whose price it told before) the last price seen stands in for a missing one
     if vendor then vendorSeen[itemID] = vendor else vendor = vendorSeen[itemID] end
     if vendor and vendor > 0 then table.insert(lines, { "Vendor" .. suffix, vendor * n }) end
-    local auction = ns.AuctionPays(ns.PriceKey and ns.PriceKey(itemID, link) or itemID, n)
+    -- at the auction house: what this very one is listed for, so the tooltip and the window beside it say the same
+    local listed = ns.ListedUnit and ns.ListedUnit(link, itemID, vendor)
+    local auction = listed and math.floor(listed * n * AH_CUT + 0.5)
+        or ns.AuctionPays(ns.PriceKey and ns.PriceKey(itemID, link) or itemID, n)
     if auction then table.insert(lines, { "Auction" .. suffix, auction }) end
     return lines
 end
@@ -1864,6 +1893,32 @@ local function AddVerdict(tooltip, what, reason, head)
     EvenFont(tooltip, from)
 end
 
+-- is it one of our windows, or something in one (all of them are named BagBuddy...)
+local function Ours(frame)
+    for _ = 1, 20 do
+        if not frame then return false end
+        local name = frame.GetName and frame:GetName()
+        if type(name) == "string" and name:find("^BagBuddy") then return true end
+        frame = frame.GetParent and frame:GetParent()
+    end
+    return false
+end
+
+-- (owner, 2026-12-27: "the same tooltip as in the bag, everywhere") a window of ours shows an item with no slot of its own:
+-- the decision made of that item of yours, the very one before another and a carried one before the bank's. Not for what is
+-- worn (a bag in its slot) nor for another character's things
+local function Mine(owner, link, itemID)
+    if not itemID or owner.inv or owner.bagBuddyNotYours or not Ours(owner) then return nil end
+    local best, top = nil, -1
+    for _, e in ipairs(ns.DecisionSnapshot() or {}) do
+        if e.itemID == itemID then
+            local rank = (e.link == link and 2 or 0) + (e.decisionBankType and 0 or 1)
+            if rank > top then best, top = e, rank end
+        end
+    end
+    return best
+end
+
 local function OnItemTooltip(tooltip, data)
     if not ns.db or tooltip ~= GameTooltip then return end
     local owner = tooltip:GetOwner()
@@ -1879,9 +1934,11 @@ local function OnItemTooltip(tooltip, data)
         count = info and info.stackCount or 1
     end
     local link = info and info.hyperlink or data and data.hyperlink
+    local mine = ns.Full() and not info and owner and not owner.bagBuddyVerdict and Mine(owner, link, data and data.id) or nil
+    if mine then count, link = mine.count or 1, link or mine.link end
     if ns.ShowAHPrice() then AddPrices(tooltip, data and data.id, count, link) end
     if not ns.Full() then return end
-    local seen = owner and owner.bagBuddyVerdict
+    local seen = owner and owner.bagBuddyVerdict or mine
     if ns.ShowGear() then
         -- (which piece it is, so it is not held against itself: its slot, the remembered bank's, or the one you wear)
         AddGear(tooltip, data and data.id, link, { bag = bag or seen and seen.bag, slot = slot or seen and seen.slot,
@@ -1902,6 +1959,13 @@ local function OnItemTooltip(tooltip, data)
                 or e.place == "send" and ("Send to " .. (e.sendName or "?"))
                 or ns.PLACE_TEXT[e.place]
             local reason, head = e.reason, nil
+            local listed = e.ahMore and ns.ListedUnit and ns.ListedUnit(link, e.itemID, e.f and e.f.price)
+            local from, to = nil, nil
+            if listed then from, to = reason:find(e.ahMore, 1, true) end
+            if from then
+                local gain = math.floor((listed * AH_CUT - (e.f.price or 0)) * (e.total or e.count or 1))
+                reason = reason:sub(1, from - 1) .. (gain > 0 and (ns.Money(gain) .. " more at auction.") or "") .. reason:sub(to + 1)
+            end
             if e.listOn and e.listLine and reason:sub(1, #e.listOn) == e.listOn then
                 reason, head = reason:sub(#e.listOn + 1), e.listLine
             end
@@ -1923,7 +1987,10 @@ local shift = CreateFrame("Frame")
 shift:RegisterEvent("MODIFIER_STATE_CHANGED")
 shift:SetScript("OnEvent", function(_, _, key)
     if not (key == "LSHIFT" or key == "RSHIFT") then return end
-    if GameTooltip and GameTooltip:IsShown() and GameTooltip.RefreshData and ns.db and ns.ShowAHPrice() then
-        pcall(GameTooltip.RefreshData, GameTooltip)
-    end
+    -- (owner, 2026-12-28: an error in a battleground) only an item's: rebuilt from our code, a player's or a
+    -- creature's tooltip meets values only the game itself may read
+    if not (GameTooltip and GameTooltip:IsShown() and GameTooltip.RefreshData and ns.db and ns.ShowAHPrice()) then return end
+    local data = GameTooltip.GetPrimaryTooltipData and GameTooltip:GetPrimaryTooltipData()
+    local item = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
+    if data and item and data.type == item then pcall(GameTooltip.RefreshData, GameTooltip) end
 end)

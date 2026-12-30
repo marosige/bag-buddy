@@ -725,7 +725,7 @@ end
 
 -- the mini talent tree (owner, 2026-12-18: "top left Questing, an arrow down to raiding; in the middle Crafting, nothing
 -- under it; the right column Sending, an arrow down to Selling"; the arrows went): where each option stands, { column, row }
-local PACK_GRID = { quest = { 1, 1 }, raid = { 1, 2 }, craft = { 2, 1 }, mail = { 3, 1 }, sell = { 3, 2 } }
+local PACK_GRID = { quest = { 1, 1 }, raid = { 1, 2 }, craft = { 2, 1 }, mail = { 3, 1 }, sell = { 3, 2 }, pvp = { 2, 2 } }
 
 -- pure: the nodes in a panel w x h for the options `keys` (in PACK_GRID's places): three columns, two rows, the
 -- picture of each at the top of its cell (the node frame reaching FRAME_PAD round it) with its name under it; the
@@ -828,18 +828,19 @@ function ns.BankPointOf(f)
     return { x = left * scale / parent, y = top * scale / parent }
 end
 
--- home: for the saved view, which has no game window to ask: your place, else the place the game gave the bank when it last
--- opened (db.bankHome), else the game's usual one for a panel on the left
+-- home: for the saved view, which has no game window to ask: your place, else the game's own for a window on the left.
+-- (owner, 2026-12-27: Shift-B opened it 500 to the right, never dragged: the place the bank last had at a banker was kept, and the
+-- game puts it beside a window that is open there) never where the bank happened to stand
+local HOME_X, HOME_Y = 16, -116
 function ns.SetBankPoint(f, home)
-    local p = ns.db.bankPoint or (home and ns.db.bankHome)
-    if not p and home then
-        f:ClearAllPoints()
-        f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
-        return true
-    end
-    if not p then return false end
+    local p = ns.db.bankPoint
+    if not p and not home then return false end
     local k = (tonumber((UIParent:GetEffectiveScale())) or 1) / (tonumber((f:GetEffectiveScale())) or 1)
     f:ClearAllPoints()
+    if not p then
+        f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", HOME_X * k, HOME_Y * k)
+        return true
+    end
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p.x * k, p.y * k)
     return true
 end
@@ -1460,8 +1461,6 @@ function ns.OpenBankBuddy()
             clamped = bank:IsClampedToScreen(), clampInsets = { bank:GetClampRectInsets() } }
         active = true
         SavePoints(bank)
-        -- (the game's own place, for the saved view to open at)
-        if not ns.db.bankPoint and ns.BankPointOf then ns.db.bankHome = ns.BankPointOf(bank) or ns.db.bankHome end
         bank:SetClampRectInsets(-40, 40, 0, 0)
         bank:SetClampedToScreen(true)
         original.movable = bank:IsMovable()

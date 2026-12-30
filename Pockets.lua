@@ -554,12 +554,12 @@ end
 -- you are on, the camp, and what you craft with. contents(class) = the entries in their order: a filter's key, an
 -- itemID, or { either, stacks }. A list made from one carries default = id.
 ns.DEFAULT_PACKAGES = {
-    { id = "basics", name = "Always with me", live = { "quest", "raid", "craft" },
+    { id = "basics", name = "Always with me", live = { "quest", "raid", "craft", "pvp" },
       -- The Hearthstone, the sleeping bag, your class reagents and your gathering tools.
       contents = function(class)
           return { 6948, 211527, { "classitem@mine", 1 }, class == "HUNTER" and "ammo@mine" or false, "gathering@mine" }
       end },
-    { id = "supplies", name = "Supplies", live = { "quest", "raid" },
+    { id = "supplies", name = "Supplies", live = { "quest", "raid", "pvp" },
       -- Food, drink, bandages and potions of your level, a few stacks of each.
       contents = function(class)
           return { { "food@mine", 1 }, ns.UsesMana(class) and { "drink@mine", 1 } or false, { "bandage@mine", 2 },
@@ -570,6 +570,14 @@ ns.DEFAULT_PACKAGES = {
       contents = function(class)
           return { { "healing@mine", 4 }, ns.UsesMana(class) and { "mana@mine", 4 } or { "rage@mine", 4 },
               ns.UsesMana(class) and { "drink@mine", 2 } or false, { "buff@mine", 1 }, { "oil@mine", 1 }, { "classitem@mine", 2 } }
+      end },
+    { id = "pvp", name = "Battleground supplies", live = { "pvp" },
+      -- (owner, 2026-12-28: nothing dear, you die a lot) a potion to run, one against slows (the cheap, bound one and
+      -- the plain Swiftness Potion) and each battleground's own food and bandages. No explosives: an unlit list banks
+      -- what it names, and an engineer throws them while questing too
+      contents = function()
+          return { { 2459, 1 }, { 288898, 1 }, { 287975, 1 }, { 287976, 1 },
+              "bg_wsg", "bg_ab", "bg_av", "bg_dsi" }
       end },
     { id = "quest", name = "Quest items", live = { "quest", "raid", "craft" },
       -- What the quests in your log use, and the rest of the quest items and deliveries: writs, crates, what begins a quest.
@@ -592,7 +600,7 @@ ns.DEFAULT_SINGLES = {
         -- (owner, 2026-12-20: groups like the Sell list)
         return { "#Supplies for later", "parent:potions@above", "parent:food@above", "parent:aid@above",
             "#Gear for later", "parent:gear@above", "#Recipes for later", "recipe@later",
-            "#Books and crates", "book", "waylaid@fill", "#Other" }
+            "#Books and crates", "book", "waylaid@fill", "#Battlegrounds", "parent:pvp", "#Other" }
     end,
     sell = function(class)
         -- (owner, 2026-12-20: "groups by category, easier to see through")
@@ -615,7 +623,7 @@ end
 --   full      = Full: the default lists above
 -- the two sets are kept apart: going from one level to the other and back brings your lists back (db.listSets)
 local ENCHANTED_PACKAGES = {
-    { id = "locked", name = "Bag", live = { "quest", "raid", "craft" },
+    { id = "locked", name = "Bag", live = { "quest", "raid", "craft", "pvp" },
       contents = function() return {} end },   -- (owner, 2026-12-22: no filter at the start)
 }
 

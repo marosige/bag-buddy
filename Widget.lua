@@ -157,7 +157,7 @@ end
 local ACTION = {
     sell = "Sell", auction = "Auction", bank = "Bank",
     packed = "Bank", discard = "Review", room = "Clean",
-    vendorsell = "Sell", scan = "Scan", library = "Books", librarybank = "Bank", combined = "Setup", done = "All set",
+    vendorsell = "Sell", scan = "Scan", library = "Books", librarybank = "Bank", combined = "Setup", pvp = "PvP", done = "All set",
 }
 
 function ns.WidgetFit(task, width, measure)
@@ -485,9 +485,27 @@ function ns.WidgetTasks(s)
             text = text, short = (s.light and "Move: " or "Pack: ") .. Plural(moves, "item", "items"),
             tip = bankCount .. " go into the bank, " .. missing .. " come into your bags." }
     end
+    -- (owner, 2026-12-28) in a battleground, or waiting for one wherever you are, with the bags not packed for PvP. A battleground has
+    -- no bank: there it is only a warning. At the open bank a click packs. Light has no loadouts
+    local toPvp = false
+    if not s.light and s.packedFor ~= "pvp" then
+        if s.pvp then
+            Add({ key = "pvp", colour = "red", text = "Careful: not packed for PvP", short = "Not packed for PvP",
+                tip = "Your bags were not packed for PvP. What you carry is what you have in here." })
+        elseif s.queued and s.pvpReady == false then
+            Add({ key = "pvp", colour = "orange", rank = 1, text = "Battleground queue: no Carry list for PvP", short = "No list for PvP",
+                tip = "No Carry list with something on it is lit for PvP, so there is nothing to pack for it. Light one in Bank Buddy." })
+        elseif s.queued then
+            toPvp = true
+            Add({ key = "pvp", colour = s.at == "bank" and "yellow" or "orange", rank = 1, place = "bank",
+                doing = s.at == "bank" and "packpvp" or nil,
+                text = "Battleground queue: pack for PvP", short = "Pack for PvP",
+                tip = "You are waiting for a battleground and your bags are not packed for PvP. At a bank, click PvP in Bank Buddy." })
+        end
+    end
     -- (owner, 0.1.326) out of town with the bags packed for town work: the things you go out with are
     -- in the bank. (Selling and Sending leave them with you when they fit: said only when something was left behind.)
-    local packed = not s.light and s.packedFor and PACKED_FOR_TOWN[s.packedFor]
+    local packed = not s.light and not toPvp and s.packedFor and PACKED_FOR_TOWN[s.packedFor]
     local left = s.packedFor == "craft" or s.missing == nil or missing > 0
     local run = ns.TownRun(s)
     local under = run and run.started
@@ -512,13 +530,13 @@ function ns.WidgetTasks(s)
         -- at a vendor would even say to throw away what you can sell there)
         local solved = (s.at == "vendor" and vendor > 0) or (s.at == "auction" and ah > 0)
             or (s.at == "bank" and bankUse and bankCount > 0) or (s.at == "mail" and toSend > 0)
-        if s.discard > 0 then
+        if s.discard > 0 and not s.pvp then
             table.insert(ways, { key = "discard", open = "cleanup",
                 text = "Throw away " .. Plural(s.discard, "finished quest item", "finished quest items"),
                 short = "Review quest items: " .. s.discard,
                 tip = "Their quests are done. Click to see them in Clean Up." })
         end
-        if (s.room or 0) > 0 and not solved then
+        if (s.room or 0) > 0 and not solved and not s.pvp then
             table.insert(ways, { key = "room", open = "cleanup",
                 text = "Make room: throw away " .. Plural(s.room, "useless item", "useless items"),
                 short = "Make room: " .. s.room,
@@ -540,7 +558,7 @@ function ns.WidgetTasks(s)
                 tip = items(ah) .. " things that sell better at auction." .. Mood(s.ahMood, s.ahSource) })
         end
         if s.at == "bank" then
-            if bankUse and bankCount > 0 then table.insert(ways, PackHere()) end
+            if bankUse and bankCount > 0 and not toPvp then table.insert(ways, PackHere()) end
         elseif not solved and bankCount > 0 and not s.bankFull and not s.instance and (full or bankCount >= MANY_TO_BANK or #ways == 0) then
             table.insert(ways, { key = "bank", place = "bank",
                 text = full and "Bags full: go to a bank" or "Go to a bank: few free slots",
@@ -553,7 +571,7 @@ function ns.WidgetTasks(s)
         for _, w in ipairs(ways) do table.insert((w.place and here[w.place]) and first or rest, w) end
         for _, w in ipairs(rest) do table.insert(first, w) end
         ways = first
-        if #ways == 0 and not solved then
+        if #ways == 0 and not solved and not s.pvp then
             ways[1] = { key = "room", text = full and "Bags full: make room" or "Make room: few free slots",
                 tip = "Nothing is clearly spare. Clean Up shows what it would let go.", open = "cleanup" }
         end
@@ -566,7 +584,7 @@ function ns.WidgetTasks(s)
             Add(w)
         end
     else
-        if s.discard > 0 then
+        if s.discard > 0 and not s.pvp then
             Add({ key = "discard", colour = "yellow", open = "cleanup",
                 text = "Throw away " .. Plural(s.discard, "finished quest item", "finished quest items"),
                 short = "Review quest items: " .. s.discard,
@@ -576,6 +594,8 @@ function ns.WidgetTasks(s)
         -- place in turn; what you carry goes along. (owner, 0.1.397) named by what is to be done
         local cheap = s.ahMood == "low"
         local runTask = run and TownTask(run, s, PackHere)
+        -- (the run is done and a battleground waits: the pack for PvP is the one to make)
+        if toPvp and under and run.next.key == "last" then runTask = nil end
         -- (owner, 0.1.361) the plain pack only when no packing for a run is asked for here: "pack your
         -- bags" (for your loadout) next to "pack for Selling" said two things at once
         local packRun = under or (run and not run.none and not run.cheap and (here.bank or s.at == "bank"))
@@ -585,7 +605,7 @@ function ns.WidgetTasks(s)
         if packRun and runTask then
             Add(runTask)
             runTask = nil
-        elseif bankUse and here.bank and not packRun then
+        elseif bankUse and here.bank and not packRun and not toPvp then
             -- (a line goes when it is done, not when the window opens: at the open bank it is the click)
             Add(s.at == "bank" and PackHere() or { key = "bank", colour = "green", place = "bank",
                 text = s.light and "At the bank: move your items" or "At the bank: pack your bags",
@@ -1007,6 +1027,20 @@ local function WarbandBags()
     return bags
 end
 
+-- whether you wait for a battleground, or are asked to enter one (as the game's own queue eye reads it)
+local function Queued()
+    if not GetBattlefieldStatus then return false end
+    local ok, yes = pcall(function()
+        for i = 1, GetMaxBattlefieldID and GetMaxBattlefieldID() or 3 do
+            local status = GetBattlefieldStatus(i)
+            if status == "queued" or status == "confirm" then return true end
+        end
+        return false
+    end)
+    return ok and yes
+end
+local wasQueued = false
+
 local function State()
     local s = { free = FreeSlots(), sell = 0, sellAH = 0, bankAH = 0, bankSell = 0, bank = 0, sendCarried = 0,
         sellMoney = 0, sellAHMoney = 0, bankAHMoney = 0, bankSellMoney = 0, discard = 0, room = 0, send = {}, at = at,
@@ -1023,7 +1057,11 @@ local function State()
     wasLow = s.low
     local inside, kind = false, nil
     if IsInInstance then inside, kind = IsInInstance() end
-    s.instance = inside and (kind == "party" or kind == "raid") or false
+    -- (owner, 2026-12-28: "not while in a battleground") a fight against players: nothing to throw away either
+    s.pvp = inside and (kind == "pvp" or kind == "arena") or false
+    s.instance = inside and (kind == "party" or kind == "raid") or s.pvp
+    s.queued = not s.pvp and Queued()
+    s.pvpReady = not (ns.PackNeedsList and ns.PackNeedsList("pvp"))
     local bank = ns.BankFree and ns.BankFree()
     s.bankFull = bank ~= nil and bank.total > 0 and bank.free == 0
     s.scanBusy = ns.ScanRunning() or (ns.ScanWait and ns.ScanWait() > 0) or false
@@ -1136,6 +1174,7 @@ local DOING = {
         if not ns.BankOpen() or (ns.PackBusy and ns.PackBusy()) then return end
         if ns.Enchanted() then ns.Pack("pack") else ns.PackFor(ns.LoadoutMode()) end
     end,
+    packpvp = function() if ns.BankOpen() then ns.PackFor("pvp") end end,
     vendorsell = function() ns.WidgetVendorSell() end,
     scan = function() ns.ScanAuctions() end,
 }
@@ -2136,7 +2175,8 @@ local function Create()
     end
     -- (the pointer does not open the list after a pack or a pick for Dungeons & Raids, bank or not)
     widget.QuietPick = function()
-        return (ns.PackedFor and ns.PackedFor() == "raid") or (ns.PackedLast and ns.PackedLast() == "raid")
+        local packed, last = ns.PackedFor and ns.PackedFor(), ns.PackedLast and ns.PackedLast()
+        return packed == "raid" or last == "raid" or packed == "pvp" or last == "pvp"
     end
     -- (owner, 2026-12-19: "it must not vanish at once, my pointer is right there: show it, and close it when I take the pointer away")
     -- the place forgotten and the list let go, but a list that is showing stays showing, over the bar, until the pointer is off it
@@ -2381,10 +2421,16 @@ ns.On("loaded", function()
         "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "CVAR_UPDATE", "UNIT_INVENTORY_CHANGED", "BAG_CONTAINER_UPDATE",
         "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
-        "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
+        "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "UPDATE_BATTLEFIELD_STATUS" }) do
         pcall(events.RegisterEvent, events, event)
     end
     events:SetScript("OnEvent", function(_, event)
+        -- (comes again and again while you wait: only joining or leaving a queue is news)
+        if event == "UPDATE_BATTLEFIELD_STATUS" then
+            local queued = Queued()
+            if queued == wasQueued then return end
+            wasQueued = queued
+        end
         -- (fires just before the combat lockdown: the last moment to change a secure button)
         if event == "PLAYER_REGEN_DISABLED" then
             TogetherClick(true)

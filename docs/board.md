@@ -74,7 +74,27 @@ suits (tank, healer, caster, melee, ranged) and holds it against the best you ow
 Sell list. Settings > Your gear: on or off, your roles. Design: `docs/vision.md` "Gear", `docs/lists.md`. **To do, owner: test
 it in the game** (nothing of it was tried there yet), step by step in `docs/before-release.md` 6h; first pick your roles in
 Settings > Your gear, and restart the game after the pull. Open, to decide after using it: sending gear to your other characters
-by its stats (now only by your own role tags); a loadout for fights against players.
+by its stats (now only by your own role tags).
+
+**The auction window with the game's Sell tab** (2026-12-28; on `main`):
+- Recommended price: with a tiny deposit it waits for more (the middle price of what is up, a fifth over the cheap ones at most;
+  not on a day far over your average); a few pieces up far under your
+  average are passed over. Recommended time: no 8 hours at night.
+- The item on "Detail" is also in the game's Sell tab, price, time and quantity filled, both ways; another addon's page is left
+  alone. A new file: restart the game.
+- The auction window looks like the game's Sell tab (wider); the other side windows are unchanged.
+- Settings > Side windows: each window opens as left, or always List / Detail.
+Tests: `docs/before-release.md` 6l.
+
+**PvP and battlegrounds** (2026-12-28; on `main`):
+- A sixth pack option, "PvP": your supplies, the Swiftness Potion, the bound Free Action Potion and each battleground's own
+  food and bandages. No elixirs, oils or explosives.
+- Marks of Honor and the battleground items have their own categories ("Battlegrounds") and are on the default Bank list.
+- Lists you already have do not get them: Settings > Lists > Reset to defaults, or add them by hand.
+- A Swiftness Potion now waits in the bank while you quest (it is on the PvP list only).
+- The widget warns in a battleground when your bags are not packed for PvP, and while you queue for one it asks you to pack.
+- Card: the grey line under the name says why on mouse-over; "Add to list to avoid auction"; Post is as wide as Skip.
+Tests: `docs/before-release.md` 6m.
 
 **One search in Bank Buddy, the saved bank's look, the side windows** (2026-12-26/27; on `main`):
 - Side windows: underlined head sections, "List" / "Detail" tabs on a darker ground,
@@ -86,6 +106,8 @@ by its stats (now only by your own role tags); a loadout for fights against play
 - One search in the middle of a band over the bank and your bags, at the bank and away. The saved bank says so with a padlock
   and "Your bank as you last saw it" left of the search. The bank's part is narrower (check at a banker: nothing cut off or
   overlapping at its left edge, the bag slots row, and after closing the bank).
+- Shift-B opens the saved bank on the left again, where a banker's window stands, unless you dragged it (owner, 2026-12-27: it opened
+  some 500 to the right, "Nothing moved"). It had kept the place the bank last had at a banker.
 - The bank's Filters button is gone, with its gear highlighting and the dungeon gear review; the roles of your characters
   moved to the Send list's "Goes to" menu.
 - Side windows: "Default settings" is short (auction: three lines and a button; vendor: a button), the bank's stone behind
@@ -94,7 +116,9 @@ by its stats (now only by your own role tags); a loadout for fights against play
   "Highlight on hover" turns it off; while something is lit, no item has a quality or quest frame of its own.
 - Vendor, mailbox and trade do not open with nothing to do; Developer Options > "Always open side windows".
 - Auction: no approvals any more (owner, 2026-12-27): "Post" only on "Detail"; the list says what each is meant to go for at the default price. No
-  auto-posting: the game wants a click for each auction. "Detail" says how many are up now, beside the name.
+  auto-posting: the game wants a click for each auction. "Detail" says how many are for sale now, beside the name.
+- Auction: the chart shows each scan's cheapest price (a faint line down from its dot) and how many were up (grey bars at the
+  foot); "for sale now" says many or few against the days before. Only from new scans on; the recommended price does not use it yet.
 - Auction: one odd scan (a schematic at 1g 28s among days at 15s) no longer becomes the usual price: the days are measured
   against the middle one of the last five scans; the chart keeps such a day at its edge, grey, "not counted".
 - Your own auctions: every post is kept (also by hand in the Sell window), the mailbox says what sold, on the chart in green and
@@ -226,6 +250,11 @@ category, overridden by filters). Make the filters the single source of truth.
 
 ### 4. The widget (after 1)
 - **The thresholds** (few free slots at 4, over again at 7): to tune after trying. (The rest of the state logic is in the town run.)
+- **Left town still packed for Selling, nothing said** (owner, 2026-12-27). Packed for Selling in Thunder Bluff, used the
+  Hearthstone, and the widget did not say the bags were still packed for Selling. All the questing things may have fitted, so
+  nothing needed was left behind; but a lot of auction goods came along, and that alone deserves at least a warning. In the code: "Packed for
+  Selling: back to a bank" is said only when something of yours was left in the bank (`left` in `ns.WidgetTasks`).
+  To decide: from how many auction goods on, and how urgent it looks.
 
 ### 5. Bank Buddy window (after 1)
 - **Decision: junk threshold** (what counts as worthless, as a share of your money; never auto-delete).
@@ -261,7 +290,14 @@ category, overridden by filters). Make the filters the single source of truth.
 - "Ask for items" (a request letter for gear and materials), reviewing a received request and the accepted
   requests. Built (`Cooperation.lua`, `Mail.lua`), switched off with `ns.REQUESTS = false`; never tried in the game.
 
-### 11. Approvals at the auction house (maybe later; owner, 2026-12-27)
+### 11. The recommended price and time, the rest of it (owner, 2026-12-25)
+- After some days of scans that counted the pieces (since 2026-12-27): many up against the usual -> just under the cheapest; few up ->
+  hold the average (`ns.UsualSupply`, `ns.SupplyNow`; they only show for now).
+- "Later is better": waiting for a better price is measured on 7 scans only; measure again with more of them.
+- Recommended time: with 10-20 closed auctions of yours, by how long yours took to sell. None was in the saved file on 2026-12-27:
+  check after the next posts that they are recorded.
+
+### 12. Approvals at the auction house (maybe later; owner, 2026-12-27)
 - Taken out: every item was looked at one by one or posted at the recommended price anyway. If they come back, think first
   about what they are for. They were a least price for each kind (commit `fd1a64b` has a first version).
 

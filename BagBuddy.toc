@@ -37,6 +37,7 @@ Widget.lua
 Auction.lua
 AuctionLog.lua
 AuctionSell.lua
+AuctionMirror.lua
 Money.lua
 BankView.lua
 BagButton.lua

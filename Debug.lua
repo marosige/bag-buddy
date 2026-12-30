@@ -210,7 +210,7 @@ Add({ id = "source.settings", kind = "source", path = SAVED, title = "Settings",
 
 Add({ id = "source.auction", kind = "source", path = SAVED, title = "Auction scans",
     icon = "Interface\\Minimap\\Tracking\\Auctioneer", code = "Auction.lua: BagBuddyDB.auction",
-    about = "For each auction house (faction and ruleset): per item one price a day for the last days and how many auctions it was worked out from.",
+    about = "For each auction house (faction and ruleset): per item one price a day for the last days, how many auctions it was worked out from, the cheapest one and how many pieces were up.",
     keys = function() return { "auction", "auctionAsked", "auctionScan", "auctionLog" } end,
     run = function()
         local rules = ns.AUCTION_RULES or {}
@@ -229,7 +229,7 @@ Add({ id = "source.auction", kind = "source", path = SAVED, title = "Auction sca
         return { rows = rows, count = #rows,
             freshness = { what = "last scan of " .. tostring(current or "this auction house"), at = fresh, when = When(fresh), age = Age(fresh) },
             notes = { "Kept per item: one price a day for the last " .. tostring(rules.keepDays or "?")
-                .. " days, with how many auctions it was worked out from. The single auctions of a scan are not kept.",
+                .. " days (the average of the cheap end), with how many auctions it was worked out from, the cheapest one and how many pieces were up. The single auctions of a scan are not kept.",
                 "A scan at a goblin auction house is kept under \"Neutral ...\" and never priced from." },
             columns = { { key = "market", label = "Auction house", width = 3 }, { key = "current", label = "Here", width = 1 },
                 { key = "last", label = "Last scan", width = 2 }, { key = "age", label = "Age", width = 1 },
@@ -663,16 +663,18 @@ Add({ id = "calc.auction.prices", kind = "calc", path = MONEY, title = "Auction 
             local base, variant = ns.PriceItem(itemID)
             local okInfo, sellPrice, classID = pcall(function() return select(11, C_Item.GetItemInfo(base)) end)
             table.insert(results, { itemID = base, variant = variant, price = price, days = Count(days), lastDay = last,
-                lastPrice = rec[1], lastAuctions = rec[2], vendorCap = ns.db.vendorSold and ns.db.vendorSold[base],
+                lastPrice = rec[1], lastAuctions = rec[2], lastCheapest = rec.low, lastPieces = rec.up,
+                usualPieces = today and ns.UsualSupply(days, today) or nil, vendorCap = ns.db.vendorSold and ns.db.vendorSold[base],
                 gameSellPrice = okInfo and sellPrice or nil, gameClassID = okInfo and classID or nil })
         end
         return { inputs = { market = market, today = today, rules = Copy(ns.AUCTION_RULES),
-                days = "debug.sources[\"source.auction\"].data.auction[market].items[itemID] = { [day] = { price, auctions } }",
+                days = "debug.sources[\"source.auction\"].data.auction[market].items[itemID] = { [day] = { price, auctions, low = cheapest, up = pieces up } }",
                 vendorSold = "debug.sources[\"source.vendor\"].data.vendorSold" },
             results = results, rows = results,
             columns = { ITEM_COL, { key = "price", label = "Price", kind = "money", width = 2 },
                 { key = "days", label = "Days", kind = "number", width = 1 }, { key = "lastPrice", label = "Last day", kind = "money", width = 2 },
-                { key = "lastAuctions", label = "Auctions", kind = "number", width = 1 }, { key = "vendorCap", label = "Vendor sells", kind = "money", width = 2 } },
+                { key = "lastAuctions", label = "Auctions", kind = "number", width = 1 }, { key = "lastPieces", label = "For sale", kind = "number", width = 1 },
+                { key = "vendorCap", label = "Vendor sells", kind = "money", width = 2 } },
             summary = { { "Auction house", market or "not known" }, { "Day", today }, { "Items scanned", #results },
                 { "Items priced", priced } } }
     end })
@@ -1185,7 +1187,7 @@ local NOT_EXPORTED = {
             .. "the empty slot each item lands in and plans the next rounds then (Bank.lua, Sort.lua, BagSwap.lua, Loot.lua). How each of the last runs ended is "
             .. "in \"Packs and sorts as they ended\": finished or stopped, why, how many moved and how many had no room." },
     { what = "The single auctions of a scan",
-        why = "Not kept: a scan keeps one price a day per item, with how many auctions it saw, not the listings (Auction.lua)." },
+        why = "Not kept: a scan keeps one price a day per item, with how many auctions it saw, the cheapest one and the pieces up, not the listings (Auction.lua)." },
     { what = "A letter or trade you started, your cursor and the Shift key",
         why = "They exist only while you use them (Mail.lua, Trade.lua). The vendor window's rows and ticks are in the vendor calculation (`window`); the letter and "
             .. "trade calculations say what Bag Buddy would offer, not what you picked." },

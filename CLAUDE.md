@@ -88,7 +88,7 @@ Git:
 |---|---|
 | pocket | a list |
 | level keys `sidekick`, `enchanted`, `full` (`ns.LEVELS`) | Make Room, Light, Full |
-| loadout keys `quest`, `raid`, `craft` (`ns.LOADOUTS`) | Questing, Dungeons & Raids, Crafting |
+| loadout keys `quest`, `raid`, `craft`, `pvp` (`ns.LOADOUTS`) | Questing, Dungeons & Raids, Crafting, PvP |
 | pack actions `pack`, `sell`, `mail`, `town` | a loadout's pack, Selling, Sending, the town run |
 | places `bags`, `bank`, `send`, `sell` (with `sellTo` = `vendor` / `ah`), `stay` | keep in bags / in bank / send to / sell / leave where it is |
 
@@ -107,12 +107,15 @@ Light, `ns.SimpleLists()` = Light's lists. New UI must ask one of them.
    more and a share of your money (`db.ahShare`, `ns.AHMinGain`) more; without a price by kind (materials, recipes, green gear to auction). Never
    seen at auction in 3 full scans = a vendor, a rare one or a recipe is the player's to decide. A group of the Sell list can say where.
 - `ns.PlaceOf(bag, slot)` = the place, always fresh: **what acts asks this**. `ns.ShownPlace` = the same, decided once a frame: **what draws asks this**.
+- An item's tooltip on any frame of ours (a parent named `BagBuddy...`) has the bag's lines, for an item of yours; not for worn bags or another character's.
 - The bags are decided together with the open bank, else with the bank as last seen (`ns.RememberedBank`, `db.bank`, `db.warband`,
   `db.bankTabs` for its shape), so every view says the same.
 - What a list cannot sell and nobody buys (finished quest items) is `e.discard`: a trash can, last in the bags; deleting is a click.
 - Lists are kept per character in `db.pockets[charKey]`, each level's own set in `db.listSets`. An alt's lists use that alt's saved
   counts, tags and level, never the active character's; missing counts are unknown, not zero.
 - Defaults: `ns.DEFAULT_PACKAGES`, `ns.DEFAULT_SINGLES`; Settings > Lists > Reset (`ns.ResetLists`). Light starts empty (`ENCHANTED_PACKAGES`).
+- Marks of Honor and each battleground's own items are categories (`ns.BG_ITEMS`, the family "Battlegrounds"), judged before any quest rule and
+  never finished-quest leftovers. The default Bank list has them; "Battleground supplies" is a Carry list lit in PvP only.
 - A quest series with many items (Green Hills, Shredder Manual) is one entry in `ns.QUEST_SERIES`, judged before any quest rule. Waylaid
   Crates (`ns.WAYLAID`) and library books are categories too; in the librarian's city `ns.CheckLibrary` asks once per visit.
 - Camp recipes' materials count as your professions' (`ns.CampMats`), also when the recipe gives no skill point.
@@ -138,7 +141,8 @@ turns `db.iconStyle` / `iconBag` / `iconBank` into a picture), `UI.Companion` (b
 room it steps aside and comes back).
 
 **SidePage.lua** the one page of vendor, auction house, mailbox and trade (`docs/ui.md`, "One page for all of them"); two views, List and Detail.
-What a place lists and does stays in its file. A new companion is built from it.
+What a place lists and does stays in its file. A new companion is built from it. Only the auction house's has the look of the game's Sell tab
+(`opts.look = "auction"`, 460 wide). Settings > Side windows: each opens as you left it, always List or always Detail (`db.pageStart`).
 
 **Pockets.lua, Filters.lua, PocketTab.lua** the lists, their filters, their window (Bank Buddy's right side). Each list is a card with its contents as
 slots; groups in Bank and Sell are headings, a Sell group can say vendor or auction only (`ns.SectionOnly`). A remembered bank item at the mouse is ours, not the game's cursor
@@ -180,9 +184,19 @@ swap does one pair for each click and values the loot and what is thrown away al
 **Auction.lua** the scan: asks once (`ReplicateItems`, the server answers every 15 minutes), only the first `REPLICATE_ITEM_LIST_UPDATE` is the answer; reads
 twice and keeps only what reads the same; then you can leave, the prices are worked out in the background and saved at once. 14 days, per faction
 and ruleset (`ns.AuctionKey`). "... of the Tiger" gear has its own price: always go through `ns.PriceKey(itemID, link)`. A looked-up price
-counts as today's (`ns.KeepLookedUpPrice`). Neutral auction houses are kept apart and never priced from. `/bab scancheck` tests without the server.
+counts as today's (`ns.KeepLookedUpPrice`). A day's record is `{ price, auctions near it, low = cheapest, up = pieces up }`; `low` / `up` nil = not known. Neutral auction houses are kept apart and never priced from. `/bab scancheck` tests without the server.
 **AuctionSell.lua** what to list it for (`ns.PriceAdvice`, `ns.RecommendedPrice`, `ns.ListingPrice`; modes in `ns.AH_PRICE_MODES`), the page, and the card
-with its chart for every companion (`ns.HistoryView`; `docs/ui.md`, "The card and its chart").
+with its chart for every companion (`ns.HistoryView`; `docs/ui.md`, "The card and its chart"). The recommended price (pure, with the reason in `ns.PriceWhy`):
+- A day's deposit is next to nothing (`advice.long`): no hurry. The middle price of what is up, at most a fifth over the cheap ones (`ASK`), never under
+  your average, a step lower each time it came back. Not on a day over 10 % above your average (`HIGH`): such prices fall back, so sold fast. Measured on 7
+  scans: a little over the cheapest paid worst, a fifth over 3-5 % better than selling at once.
+- Only the 8-hour deposit is small (`advice.patient`): your average on a cheap day, else the cheap average.
+- Else 1 copper under the cheapest, unless that is under your average, far over it, or only a few are cheaper (`ns.FewCheaper`). At most 20 up at under half
+  your average (`THIN`): your average. Never over what a vendor sells it for (`ns.VendorCap`).
+- The recommended time (`ns.RecommendedTime`) goes by the deposit against the gain; never 8 hours from 22:00 to 04:00.
+- Once asked about on this visit, an item's tooltip says the price it is listed for (`ns.ListedUnit`); vendor or auction is decided by the scans alone.
+**AuctionMirror.lua** the item on "Detail" in the game's own Sell tab, price, time and quantity both ways. It leaves alone another addon's page, a question
+of the game's, a tab you picked and an item you put there yourself; it never posts.
 **AuctionLog.lua** what became of your own auctions, read from the letters' headers and invoices; never opens a letter (that marks it read).
 `db.auctionOn` off = no scan, no window, no auction price anywhere.
 
@@ -195,7 +209,8 @@ and RatingBuster have licences that forbid it).
 
 **Widget.lua** our bag bar in the place of the game's (built only out of combat, away during Edit Mode) and the to-do over its bag slots. The texts and
 their order are pure (`ns.WidgetTasks`), so test them there. Rules (`docs/vision.md` "The widget"): empty is the goal; the most urgent
-first; at an open window only what to do there; no "...". The town run is `ns.TownRun` (pure), its choices in `db.town`: it never posts, sells or sends.
+first; at an open window only what to do there; no "...". In a battleground nothing about throwing away or making room; bags not packed for
+PvP are a red warning there, and a call to the bank while you queue (`s.pvp`, `s.queued` from `GetBattlefieldStatus`, `s.pvpReady`). The town run is `ns.TownRun` (pure), its choices in `db.town`: it never posts, sells or sends.
 Keys are overrides, never saved bindings (`ns.KeyPlan`).
 
 **Options.lua** the settings page: `SETTINGS` (one entry per row), `SECTIONS`. **Minimap.lua** left Clean Up, right settings.

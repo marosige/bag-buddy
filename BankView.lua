@@ -296,6 +296,7 @@ local function BagSlot(i)
     b.lock:SetAllPoints()
     if not ns.SetAtlas(b.lock, "bankslot-icon-lock") then b.lock:SetColorTexture(0, 0, 0, 0.6) end
     b:SetHighlightTexture("Interface\\Buttons\\CheckButtonHilight", "ADD")
+    b.bagBuddyNotYours = true   -- (a bag in its slot: nothing is decided about it)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if self.link then
@@ -464,7 +465,7 @@ function Fill()
         end
         ns.SetAtlas(b.frame, e and "bank-frame-bag-slotframe" or "bank-frame-item-slotframe")
         local verdict = e and verdicts[s.bag .. ":" .. s.slot] or nil
-        b.bagBuddyVerdict = verdict   -- (the tooltip's "Bag Buddy:" line)
+        b.bagBuddyVerdict, b.bagBuddyNotYours = verdict, other and true or nil   -- (the tooltip's "Bag Buddy:" line)
         ns.ShowMarks(b, ns.Full() and ns.db.showCoin and verdict or nil, true, carried)
         if ns.Full() then ns.ShowPocketBorder(b, verdict) end
         b:Show()
@@ -569,6 +570,12 @@ end
 local function Create()
     local f = ns.UI.Window("BagBuddyBankView", "Bank Buddy", WIDTH + (ns.Full() and GAP + POCKETS_W or 0), HEIGHT)
     f.originalScale = f:GetScale()
+    -- (owner, 2026-12-27: a book opened from your bags went under it) on the game's own windows' layer: what you open
+    -- after it comes on top
+    f:SetFrameStrata("MEDIUM")
+    if ItemTextFrame and ItemTextFrame.HookScript then
+        ItemTextFrame:HookScript("OnShow", function(book) if f:IsShown() then book:Raise() end end)
+    end
     f:HookScript("OnHide", ChangeView)
     -- (Bank Buddy's middle and right go back to the bank's window)
     f:HookScript("OnHide", function()
@@ -767,7 +774,7 @@ function ns.CloseBankView()
     if window then window:Hide() end
 end
 
--- (Settings > On your screen > Moved windows) back in the middle of the screen
+-- (Settings > On your screen > Moved windows) back to its place on the left
 function ns.ResetBankViewPosition()
     if not window then return end
     if ns.SetBankPoint then ns.SetBankPoint(window, true) end

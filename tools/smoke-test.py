@@ -212,6 +212,8 @@ def main():
         "DeleteCursorItem": {"Cleanup.lua", "Loot.lua"},
         "UseContainerItem": {"Cleanup.lua"},
         "C_AuctionHouse.PostItem": {"AuctionSell.lua"}, "C_AuctionHouse.PostCommodity": {"AuctionSell.lua"},
+        # (your click on an item puts it into the game's own Sell tab, with its price: posting it stays your click there)
+        "SetPostItem": {"AuctionMirror.lua"}, "ConfirmPost": set(), "PostButton": set(),
         "SendMail": set(), "AcceptTrade": set(), "ConfirmTrade": set(), "BuyMerchantItem": set(),
         "SellCursorItem": set(), "DeleteInboxItem": set(), "TakeInboxItem": set(), "AutoLootMailItem": set(),
         "C_Container.PickupContainerItem": {"Bank.lua", "BagSwap.lua", "Cleanup.lua", "Loot.lua", "Mail.lua", "Sort.lua",
@@ -1158,7 +1160,7 @@ def main():
     # the lists a character starts with: what most people do with their bags, every rule of it on a list
     def lists(cls):
         out = []
-        for d in list(ns.DEFAULT_PACKAGES.values()) + [lua.table(id=k, name=n, contents=ns.DEFAULT_SINGLES[k], live=lua.table_from(every))
+        for d in list(ns.DEFAULT_PACKAGES.values()) + [lua.table(id=k, name=n, contents=ns.DEFAULT_SINGLES[k], live=lua.table_from(list(every) + ["pvp"]))
                                                        for k, n in (("bank", "Bank"), ("sell", "Sell"))]:
             contents = [c for c in (d.contents(cls)[i] for i in range(1, 30)) if c]
             items, groups, amounts = [], [], {}
@@ -1185,7 +1187,7 @@ def main():
     assert names == ["Junk and finished quests", "Food and drink", "Potions", "Bandages and cures", "Recipes", "Gear and the rest", "Other"], names
     bank = [p for p in ns.PocketsOf("bank").values()][0]
     names = [sec.name for sec in ns.PocketSections(bank).values() if sec.name]
-    assert names == ["Supplies for later", "Gear for later", "Recipes for later", "Books and crates", "Other"], names
+    assert names == ["Supplies for later", "Gear for later", "Recipes for later", "Books and crates", "Battlegrounds", "Other"], names
     START = [   # what, questing, dungeons, crafting (a quest you are not on: bags too, owner 2026-12-20: the rest of the quest items are on the list)
         (item(itemID=6948, cls=15), "bags", "bags", "bags"), (item(itemID=211527, cls=15), "bags", "bags", "bags"),
         (item(itemID=2901, cls=2, sub=14), "bags", "bags", "bags"), (item(itemID=279981, sub=8), "bags", "bags", "bags"),
@@ -1208,6 +1210,13 @@ def main():
         got = [decide(ctx(level=35, profs=["First Aid", "Mining", "Cooking"], pockets=mine, quests=states, mode=m), e)[0] for m in every]
         assert got == want, (e.base, e.itemID, want, got, e.reason)
     warrior = lists("WARRIOR")
+    # (owner, 2026-12-28) battlegrounds: the marks always wait in the bank; a battleground's own food and bandages
+    # come along for PvP only
+    for itemID, cls, name in ((20558, 0, "mark"), (274895, 0, "mark"), (17422, 12, "bg_av"), (19066, 0, "bg_wsg"),
+            (272053, 0, "bg_dsi"), (20222, 0, "bg_ab")):
+        e = item(itemID=itemID, cls=cls)
+        got = [decide(ctx(level=45, pockets=mine, mode=m), e)[0] for m in ("quest", "raid", "craft", "pvp")]
+        assert got == ["bank", "bank", "bank", "bank" if name == "mark" else "bags"] and e.base == name, (itemID, got, e.base, e.reason)
     assert placed(item(sub=5, spell=430, req=25), cls="WARRIOR", pockets=warrior) == "sell", "a warrior has no use for drinks"
     assert placed(item(sub=1, spell=437, req=25), cls="WARRIOR", pockets=warrior) == "sell" and placed(item(sub=1, spell=6612, req=25), cls="WARRIOR", pockets=warrior) == "bags"
 
@@ -1732,7 +1741,18 @@ def main():
     print("ok: pockets")
 
     # auction house prices: the cheap end of a scan, without a troll's 1c auction
-    sp = lambda lst: ns.ScanPrice(lua.table_from([lua.table_from(x) for x in lst]))
+    scanned = lambda lst: ns.ScanPrice(lua.table_from([lua.table_from(x) for x in lst]))
+    sp = lambda lst: scanned(lst)[:2]
+    # the cheapest that is believed (not the troll's), and all the pieces that are up (owner, 2026-12-27)
+    assert scanned([[1, 1], [100, 20], [105, 20], [500, 5]])[2:] == (100, 46)
+    assert scanned([[90, 2], [100, 200], [101, 300]])[2:] == (90, 502) and scanned([[50, 1]])[2:] == (50, 1)
+    usual = lambda d, today=100: ns.UsualSupply(lua.table_from({k: lua.table_from({1: 5, 2: 5, "up": n} if n else {1: 5, 2: 5, 3: 2}) for k, n in d.items()}), today)
+    assert usual({100: 9000, 99: 100, 98: 300, 97: 200}) == 200, "today is what is compared"
+    assert usual({99: 100, 98: 300, 97: None}) is None, "a day that did not count them does not count"
+    assert usual({99: 1, 98: 1, 97: 1, 80: 9}) == 1
+    assert ns.SupplyNow(300, 200) == "many" and ns.SupplyNow(130, 200) == "few" and ns.SupplyNow(250, 200) is None
+    assert ns.SupplyNow(130, 200, True) is None and ns.SupplyNow(300, 200, True) == "many", "a part of them: at least so many"
+    assert ns.SupplyNow(3, 1) is None and ns.SupplyNow(0, 2) is None and ns.SupplyNow(5, None) is None, "a piece or two says nothing"
     assert sp([[1, 1], [100, 20], [105, 20], [500, 5]]) == (100, 2)
     assert sp([[100, 1], [105, 1], [100000, 1]]) == (100, 2), "the high outlier does not support the cheap price"
     assert sp([[100, 1], [105, 1], [110, 1]])[1] == 3, "similar small listings support the price"
@@ -1817,7 +1837,7 @@ def main():
         begin(list); finish()
         local days = ns.db.auction["Horde AHTest"].items[4775]
         assert(#reads == 8 and reads[1] == 0 and reads[4] == 3 and reads[5] == 0 and reads[8] == 3
-            and days[200][1] == 120 and days[200][2] == 3 and #days[200] == 2,
+            and days[200][1] == 120 and days[200][2] == 3 and days[200].low == 120 and days[200].up == 4 and #days[200] == 2,
             "partial metadata is accepted and both passes read exactly 0..N-1")
         local original = days[200]
         local store = ns.db.auction["Horde AHTest"]
@@ -2249,11 +2269,13 @@ def main():
     # (owner, 0.1.279: Hearthstone, sleeping bag, campfire, camp, gathering tools, food, drink, healing,
     # mana, then quest items; the sword, gear to check, after them)
     # (owner, 2026-12-19: the default lists decide: Basics, Supplies, then Camping)
-    assert got[:11] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick",
+    assert got[:10] == ["Hearthstone", "Cozy Sleeping Bag", "Mining Pick",
                         "Tough Jerky", "Refreshing Spring Water", "Greater Healing Potion", "Healing Potion",
-                        "Mana Potion", "Kodo Skin Scroll", "Basic Campfire Kit", "Swiftness Potion"] and got[11] is None, got
+                        "Mana Potion", "Kodo Skin Scroll", "Basic Campfire Kit"] and got[10] is None, got
+    # (owner, 2026-12-28: the Swiftness Potion is on the PvP list: unlit while questing, so it waits for the bank)
+    assert "Swiftness Potion" in got[11:], got
     # (owner, 2026-12-20: weapons not for you are on the default Sell list: the druid's sword goes to the back with it)
-    assert got[-4:] == ["Linen Cloth", "Sword", "Minor Healing Potion", "Cracked Bill"], got
+    assert got[-3:] == ["Sword", "Minor Healing Potion", "Cracked Bill"], got
     sorted_line = [m for m in g.PRINTED.values() if "sorted:" in m][-1]
     moves = int(re.search(r"(\d+) moves", sorted_line).group(1))
     print("ok: Bag Buddy's order (%d moves)" % moves)
@@ -4638,13 +4660,13 @@ def main():
             end
             local top = "#How much should Bag Buddy do? [cards] "
             assert(Listed() == top .. "#Settings for Full #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip showHighlight #Your gear showGear gearRoles "
-                .. "#Lists bestIsMine resetLists #Vendor autoSell #Auction house auctionOn showAHPrice "
+                .. "#Lists bestIsMine resetLists #Vendor autoSell #Auction house auctionOn showAHPrice #Side windows startAuction startVendor startTrade startMail "
                 .. "#On your screen showMinimapButton moved #Developer Options", Listed())
             -- Light at once, its own settings
             cards[2].scripts.OnClick(cards[2])
             assert(ns.Level() == "enchanted" and Names() == "Make Room Light* Full" and not page.reload.shown)
             assert(Listed() == top .. "#Settings for Light #Your bags bagStart freeSlots showBagSlots #Your items showCoin showTooltip showHighlight #Your gear showGear gearRoles "
-                .. "#Lists clearLists #Auction house auctionOn showAHPrice "
+                .. "#Lists clearLists #Auction house auctionOn showAHPrice #Side windows startAuction startVendor startTrade startMail "
                 .. "#On your screen showMinimapButton moved #Developer Options", Listed())
             -- Make Room waits for the reload; the page is already its own
             cards[1].scripts.OnClick(cards[1])
@@ -4812,7 +4834,7 @@ def main():
     # character starts with the default lists
     assert ns.SetAmount is None and ns.CustomAmount is None, "no Packing amounts"
     defaults = {p["default"]: p for p in ns.Pockets().values() if p["default"]}
-    assert set(defaults) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"}, "a character starts with the default Carry lists"
+    assert set(defaults) == {"basics", "supplies", "dungeon", "pvp", "camping", "quest", "crafting"}, "a character starts with the default Carry lists"
     contents = lambda p: {k: ns.PocketAmountOf(p, k) for k in ns.PocketEntries(p).values()}
     assert list(contents(defaults["basics"])) == ["i:6948", "i:211527", "g:classitem@mine", "g:gathering@mine"], contents(defaults["basics"])
     assert "g:parent:gear@above" in contents(ns.OtherPocket("bank")) and "g:parent:potions@above" in contents(ns.OtherPocket("bank"))
@@ -4823,8 +4845,11 @@ def main():
     sup, dun = defaults["supplies"], defaults["dungeon"]
     assert contents(sup) == {"g:food@mine": 1, "g:drink@mine": 1, "g:bandage@mine": 2, "g:healing@mine": 2, "g:stone": None, "g:mana@mine": 2}
     assert contents(dun)["g:healing@mine"] == 4 and contents(dun)["g:buff@mine"] == 1
-    assert dict(sup["live"].items()) == {"quest": True, "raid": True} and dict(dun["live"].items()) == {"raid": True}
+    assert dict(sup["live"].items()) == {"quest": True, "raid": True, "pvp": True} and dict(dun["live"].items()) == {"raid": True}
     assert sup["kind"] == "carry" and not sup["fixed"]
+    pvp = contents(defaults["pvp"])
+    assert dict(defaults["pvp"]["live"].items()) == {"pvp": True} and "g:bg_wsg" in pvp and pvp["i:2459"] == 1 and "g:mark" not in pvp
+    assert "g:parent:pvp" in contents(ns.OtherPocket("bank")), "the marks wait in the bank"
 
     # editing a Carry list: how many of an item or a filter (owner: "2 stacks of Leaded Vials")
     mine = ns.NewPocket("carry", "Mine")
@@ -4863,7 +4888,7 @@ def main():
         ns.db.chars["War-Realm"] = { name = "War", realm = "Realm", class = "WARRIOR" }
     ''', ns)
     war = {p["default"]: p for p in ns.Pockets("War-Realm").values() if p["default"]}
-    assert set(war) == {"basics", "supplies", "dungeon", "camping", "quest", "crafting"} and not war["supplies"]["amounts"]["drink@mine"] and war["supplies"]["amounts"]["rage@mine"] == 2
+    assert set(war) == {"basics", "supplies", "dungeon", "pvp", "camping", "quest", "crafting"} and not war["supplies"]["amounts"]["drink@mine"] and war["supplies"]["amounts"]["rage@mine"] == 2
     assert ns.Pockets("Alt-Realm") and {p["default"]: p for p in ns.Pockets("Alt-Realm").values() if p["default"]}["supplies"]["amounts"]["drink@mine"] == 1
     assert not [p for p in ns.Pockets("Nobody-Realm").values() if p["default"]] and ns.db.pockets["Nobody-Realm"]["defaults"] is None
     ns.db.pockets["Nobody-Realm"], ns.db.pockets["War-Realm"], ns.db.chars["War-Realm"] = None, None, None
@@ -5219,7 +5244,7 @@ def main():
             return { price = 300, stackCount = 5, numAvailable = i == 1 and -1 or 1 } end }
     """)
     ns.LearnVendor()
-    assert ns.AHPrice(9001) == 60 and ns.db.vendorSold[9002] is None, ns.AHPrice(9001)
+    assert ns.AHPrice(9001) == 59 and ns.db.vendorSold[9002] is None, ns.AHPrice(9001)
     lua.execute("GetMerchantNumItems, GetMerchantItemID, C_MerchantFrame = nil, nil, nil")
     # (owner, 0.1.365) the auction window says what matters in full: no cut-off choice, plain names
     lua.execute("""
@@ -5897,6 +5922,27 @@ def main():
     # in a dungeon only what can be done there
     assert say(free=0, sell=5, bank=9, room=3, instance=True) == [("Make room: throw away 3 useless items", None)]
     assert say(packedFor="craft", instance=True) == []
+    # (owner, 2026-12-28) in a battleground nothing is to be thrown away, full bags or not
+    assert say(free=0, discard=5, room=3, instance=True, pvp=True, packedFor="pvp") == []
+    assert say(discard=5, instance=True, pvp=True, packedFor="pvp") == []
+    # (owner, 2026-12-28) not packed for PvP: a warning in a battleground; in a queue, wherever you are, a call to the bank
+    warned = [("Careful: not packed for PvP", None)]
+    assert say(instance=True, pvp=True) == warned and say(instance=True, pvp=True, packedFor="quest", queued=True) == warned
+    assert say(instance=True, pvp=True, light=True) == [] and say(queued=True, light=True) == [], "Light has no loadouts"
+    waits = "Battleground queue: pack for PvP"
+    assert say(queued=True) == [(waits, None)] and say(queued=True, packedFor="raid", instance=True) == [(waits, None)]
+    assert say(queued=True, packedFor="craft") == [(waits, None)], "one way back to the bank, not two"
+    assert say(queued=True, bank=5, missing=2, loadout="Questing", **atbank) == [(waits, "packpvp")], "a click there; not Questing beside it"
+    assert say(queued=True, free=0, bank=5, loadout="Questing", **atbank) == [(waits, "packpvp")]
+    assert (waits, None) in say(queued=True, sell=5, free=0, discard=3, here=("vendor",))[:2], "on the bar, whatever else there is"
+    assert say(queued=True, packedFor="pvp") == [] and say(packedFor="quest") == []
+    # with a town run under way: its steps go on, but at its end only the pack for PvP is asked for
+    under = dict(packedFor="town", scanAge=3600, missing=2, loadout="Questing")
+    assert say(queued=True, sell=3, **under, here=city)[0] == (waits, None) and len(say(queued=True, sell=3, **under, here=city)) == 2
+    assert len(say(**under, here=city)) == 1 and say(queued=True, **under, here=city) == [(waits, None)]
+    assert say(queued=True, **under, **atbank) == [(waits, "packpvp")]
+    assert say(queued=True, pvpReady=False) == [("Battleground queue: no Carry list for PvP", None)]
+    assert ("Pack for Questing: 5 items", "pack") in say(queued=True, pvpReady=False, bank=5, loadout="Questing", **atbank)
     # Selling left everything you quest with in your bags: no way back to a bank
     assert say(packedFor="sell", missing=0) == [] and say(packedFor="sell", missing=2) != []
     # nearly full is taken back only with room to spare: no flicker at the edge
@@ -6968,6 +7014,25 @@ def main():
         assert(s.light and s.packReady, "Light: the simple move")
         ns.DecisionSnapshot, ns.AutoSell, ns.VendorApproved, ns.db.runLog, ns.db.warband, ns.db.level = old[1], old[2], old[3], old[4], old[5], old[6]
         ns.WidgetState()
+        -- (owner, 2026-12-28) waiting for a battleground: the game says it by queue slot; an odd answer is no error
+        do
+            local get, most, needs = GetBattlefieldStatus, GetMaxBattlefieldID, ns.PackNeedsList
+            GetMaxBattlefieldID = function() return 2 end
+            local second = "none"
+            GetBattlefieldStatus = function(i) if i == 2 then return second, "Warsong Gulch" end return "none" end
+            ns.PackNeedsList = function(key) return key == "pvp" and "carry" or nil end
+            assert(ns.WidgetState().queued == false)
+            for _, status in ipairs({ "queued", "confirm" }) do
+                second = status
+                assert(ns.WidgetState().queued == true and ns.WidgetState().pvpReady == false, status)
+            end
+            second = "active"
+            assert(ns.WidgetState().queued == false, "inside it is no queue")
+            GetBattlefieldStatus = function() error("not now") end
+            ns.PackNeedsList = function() return nil end
+            assert(ns.WidgetState().queued == false and ns.WidgetState().pvpReady == true)
+            GetBattlefieldStatus, GetMaxBattlefieldID, ns.PackNeedsList = get, most, needs
+        end
     """, ns)
     # (2026-12-29) a town run over the widget's own refreshes: what was with you is ticked when it is gone, only your own bank has work left
     lua.execute("""
@@ -11169,7 +11234,7 @@ def main():
         end
         local held = 0
         for _, p in ipairs(ns.PocketsOf("carry", alt)) do held = held + #ns.PocketEntries(p) end
-        assert(page.kindRows[1].count.text == held .. " in 6", "Carry holds the default lists' filters: " .. tostring(page.kindRows[1].count.text))
+        assert(page.kindRows[1].count.text == held .. " in 7", "Carry holds the default lists' filters: " .. tostring(page.kindRows[1].count.text))
         assert(page.kindRows[3].count.text == "empty", "Send starts empty")
         assert(page.kindRows[4].count.text ~= "empty", "Sell starts with its default rules: " .. page.kindRows[4].count.text)
         page.kindRows[3].scripts.OnClick(page.kindRows[3])
@@ -11371,7 +11436,7 @@ def main():
         ns.ResetLists()
         local names = {}
         for _, p in ipairs(ns.Pockets()) do if p.kind == "carry" and not p.fixed then names[#names + 1] = p.name end end
-        assert(table.concat(names, ",") == "Always with me,Supplies,Dungeon supplies,Quest items,Camping,Crafting", table.concat(names, ","))
+        assert(table.concat(names, ",") == "Always with me,Supplies,Dungeon supplies,Battleground supplies,Quest items,Camping,Crafting", table.concat(names, ","))
         assert(ns.OtherPocket("bank").groups["parent:gear@above"] and not ns.OtherPocket("bank").items[2589], "the Bank list is the default again")
         assert(StaticPopupDialogs.BAGBUDDY_RESET_LISTS.OnAccept, "a confirm popup")
     """)
@@ -12052,6 +12117,8 @@ def main():
         assert(c[1].x == c[2].x and c[1].y < c[2].y, "Dungeons & Raids under Questing")
         assert(c[3].y == c[1].y and c[3].x > c[1].x and c[5].x > c[3].x and c[5].y == c[1].y, "Crafting in the middle, Sending right, on the top row")
         assert(c[4].x == c[5].x and c[4].y == c[2].y, "Selling under Sending")
+        local six = BB_NS.PackRows(300, 300, { "quest", "raid", "craft", "pvp", "sell", "mail" }).cells
+        assert(#six == 6 and six[4].x == six[3].x and six[4].y == six[2].y, "PvP under Crafting")
         assert(c[1].y >= 2 and c[1].y <= 12, "under the ribbon, with little air: " .. tostring(c[1].y))
         assert(c[4].y + c[4].height <= 300 - 12 and c[5].x + c[5].width <= 300 - 12, "all of it inside the panel")
         assert(plan.gap >= 18 and plan.gap <= 26, "the room between the rows stays between its bounds")
@@ -12362,13 +12429,17 @@ def main():
         debug.setupvalue(placeBank, activeI, false)
         placeBank()
         assert(#live.points == 0, "only while it is Bank Buddy")
-        -- Reset: the setting gone, the saved view back in the middle
+        -- Reset: the setting gone, the saved view back on the left
         local resetView = 0
         local oldView = BB_NS.ResetBankViewPosition
         BB_NS.ResetBankViewPosition = function() resetView = resetView + 1 end
         BB_NS.ResetBankPosition()
         assert(BB_NS.db.bankPoint == nil and resetView == 1)
         assert(not BB_NS.SetBankPoint(b), "no point: the game's place")
+        -- (owner, 2026-12-27) the saved view then opens on the left, wherever the bank last stood at a banker
+        b.points, BB_NS.db.bankHome = {}, { x = 520, y = 1084 }
+        assert(BB_NS.SetBankPoint(b, true) and b.points[1][3] == "TOPLEFT" and b.points[1][4] == 32 and b.points[1][5] == -232, b.points[1][4])
+        BB_NS.db.bankHome = nil
         BB_NS.ResetBankViewPosition = oldView
         debug.setupvalue(placeBank, bankI, bank)
         debug.setupvalue(placeBank, activeI, active)
@@ -12878,7 +12949,12 @@ def main():
         assert(ns.KeepLookedUpPrice(9, rows) and Today(9)[1] == 19988 and Today(9)[2] == 3 and fired == 1, Today(9)[1] .. " " .. Today(9)[2])
         assert(not ns.KeepLookedUpPrice(9, rows) and fired == 1, "the same auctions again: nothing new")
         assert(not ns.KeepLookedUpPrice(9, { { 5000, 1, 1 } }) and Today(9)[1] == 19988, "one auction does not replace a fuller day")
+        assert(Today(9).low == 19988 and Today(9).up == 189, "the cheapest and the pieces with it")
         assert(ns.KeepLookedUpPrice(9, { { 15000, 40, 4 } }) and Today(9)[1] == 15000 and Today(9)[2] == 4)
+        assert(ns.KeepLookedUpPrice(9, { { 15000, 41, 4 } }) and Today(9).up == 41, "only the pieces changed: kept too")
+        -- (a part of the auctions: how many are up is not known from it, a count of the same day stands)
+        assert(ns.KeepLookedUpPrice(9, { { 14000, 20, 4 } }, true) and Today(9)[1] == 14000 and Today(9).up == 41, Today(9).up)
+        assert(ns.KeepLookedUpPrice(8, { { 14000, 20, 4 } }, true) and Today(8).up == nil and Today(8).low == 14000)
         local count = 0
         for _ in pairs(ns.AuctionDays(9)) do count = count + 1 end
         assert(count == 1, "one price a day")
@@ -13020,6 +13096,8 @@ def main():
         assert(low.wait >= 1 and low.wait <= 7 and low.waitPrice and low.waitPrice > 900, "wait: " .. tostring(low.wait))
         assert(ns.WaitText(low):find("^Wait about"), ns.WaitText(low))
         assert(ns.WaitText(steady) == "Sell now")
+        assert(ns.WaitWhy(steady):find("waiting would gain little") or ns.WaitWhy(steady):find("later day"), ns.WaitWhy(steady))
+        assert(ns.WaitWhy(steady, true):find("Few people play") and ns.WaitWhy(nil):find("No scan"))
         -- never under what a vendor pays after the cut
         local cheap = ns.PriceAdvice(Days({100, 100, 100, 100, 100}, {20, 20, 20, 20, 20}), today, nil, 95)
         assert(ns.ListingPrice(cheap, "smart", 95) >= math.ceil(95 / 0.95) and ns.ListingPrice(cheap, "auto", 95) >= 100)
@@ -13163,6 +13241,11 @@ def main():
                 low, high, far = UI.ChartScale({}, { 500, 100 })
                 assert(low == 100 and high == 100 and far[1] == "above", "no scan yet: from the cheapest")
                 assert(UI.ChartScale({}, {}) == nil)
+                -- (the cheapest of each day stretches it down while there is room, never past a line that stands beyond the break)
+                low, high, far = UI.ChartScale({ 155, 199 }, { 230 }, { 145, 150, 20 })
+                assert(low == 145 and high == 230 and next(far) == nil, low)
+                low, high, far = UI.ChartScale({ 180, 183, 192 }, { 150 }, { 176, 149 })
+                assert(far[1] == "below" and low == 176, low)
                 low, high, far = UI.ChartScale({ 180, 183, 192 }, { 140, 186, 190 })
                 assert(low == 180 and high == 192 and far[1] == "below" and not far[2], "a quarter under: beyond the break")
             end
@@ -13227,6 +13310,25 @@ def main():
         f.steppingAside = nil
         f:Hide() Fill()
         assert(f:Current().key == "a", "a new visit starts at the top")
+
+        -- (owner, 2026-12-28) a window opens as left, or with the view your setting names; a pick holds for the visit
+        do
+            local pages, starts = ns.db.pageView, ns.db.pageStart
+            local w = Window()
+            UI.SidePage(w, { views = "vendor", tick = function() end, refresh = function() end, view = function() return {} end })
+            ns.db.pageView, ns.db.pageStart = { vendor = "one" }, nil
+            assert(w:View() == "one", "as left")
+            ns.db.pageStart = { vendor = "all" }
+            assert(w:View() == "all")
+            w:SetView("one")
+            assert(w:View() == "one", "picked: for this visit")
+            w:Hide()
+            assert(w:View() == "all" and ns.db.pageView.vendor == "one", "the next visit opens by the setting again")
+            ns.db.pageStart = { vendor = "one" }
+            ns.db.pageView = { vendor = "all" }
+            assert(w:View() == "one")
+            ns.db.pageView, ns.db.pageStart = pages, starts
+        end
 
         -- the auction house on it
         local keep = { carried = ns.EvaluateCarried, identity = ns.SlotIdentity, same = ns.SameSlot, place = ns.PlaceOf, advice = ns.AdviceFor,
@@ -13425,7 +13527,7 @@ def main():
             fn({ SetText = function() end, AddLine = function(_, line) assert(type(line) == "string") end })
         end
         local said = ns.AuctionSummary()
-        assert(#said == 3 and said[1][1] == "Price" and said[2][1] == "Listed for" and said[3][2]:find("over vendor price"))
+        assert(#said == 3 and said[1][1] == "Price" and said[2][1] == "Listed for" and said[3][2]:find("over vendor"))
         assert(w.summary[1].name.text == "Price" and w.summary[1].value.text == said[1][2] and w.summary[3].value.text == said[3][2],
             "a name and its value apart")
         -- (owner, 2026-12-27) over the settings no summary of them; the price scan stays, it may be running
@@ -13461,6 +13563,117 @@ def main():
             assert(Rec(nil) == "100 nil" and Rec({ price = 130 }) == "129 under" and Rec({ price = 100 }) == "99 under"
                 and Rec({ price = 130, own = true }) == "130 own" and Rec({ price = 60 }) == "100 low"
                 and Rec({ price = 500 }) == "100 high" and Rec({}) == "100 none")
+            -- (owner, 2026-12-27) its tooltip says why it is that price, of this very case
+            do
+                local function Why(found, vendor, more)
+                    local a = { usual = 100, smart = 100, estimate = 100 }
+                    for k, v in pairs(more or {}) do a[k] = v end
+                    return (ns.PriceWhy(a, found, vendor))
+                end
+                assert(Why({ price = 130 }) == "The cheapest one is above your\\naverage, so this is just 1 copper\\nunder it:\\n" .. ns.Money(130),
+                    Why({ price = 130 }))
+                assert(Why({ price = 130, own = true }):find("already yours"), Why({ price = 130, own = true }))
+                assert(Why({ price = 60, few = 120, fewUnder = 7 }):find("^Only 7 items are cheaper"), Why({ price = 60, few = 120, fewUnder = 7 }))
+                assert(Why({ price = 60, few = 120, fewUnder = 1 }):find("^Only 1 item is cheaper"))
+                assert(Why({ price = 60 }):find("is below") and Why({ price = 500 }):find("far above"))
+                -- (owner, 2026-12-27: Ice Cold Milk) sold by a vendor too: listed under the vendor's price, and says so
+                do
+                    local a = { usual = 100, smart = 100, estimate = 100, cap = 24 }
+                    assert(ns.ListingPrice(a, "smart", 6) == 24 and ns.ListingPrice(a, "auto", 6) == 24)
+                    assert(ns.PriceWhy(a, { price = 130 }):find("under the vendor's price:\\n" .. ns.Money(25), 1, true))
+                end
+                -- (owner, 2026-12-27) every price of the card says why it is good or not
+                do
+                    local a, list = { usual = 100 }, { { 80, 5 }, { 95, 45 }, { 110, 50 } }
+                    local function V(price, vendor, live) return ns.PriceVerdict(price, a, live or { price = 80, list = list }, vendor) or "" end
+                    assert(V(80):find("Nobody is cheaper") and V(80):find("20%% less"), V(80))
+                    assert(V(95):find("Only 5 are cheaper") and V(95):find("5%% less"), V(95))
+                    assert(V(100) == "50 of 100 are cheaper:\\nit has to wait for them to sell.", V(100))
+                    assert(V(120):find("100 of 100 are cheaper:\\nit may not sell in time") and V(120):find("20%% more"), V(120))
+                    assert(V(120, nil, { price = 80, list = list, more = true }):find("^At least 100 are cheaper"))
+                    assert(V(80, 90):find("^A vendor pays as much") and V(100, nil, {}) == "None of it is for sale now.")
+                    a.cap = 90
+                    assert(V(100):find("a vendor sells it for less"))
+                end
+                assert(Why({}):find("None of it is for sale") and Why(nil):find("not checked yet") and Why(nil):find("Based on your scans"))
+                local held = Why({ price = 60 }, nil, { calc = { "Prices are much lower today." } })
+                assert(held:find("much lower today") and not held:find("Based on your scans"), held)
+                assert(Why({ price = 60 }, 200):find("Not below what a vendor pays"))
+                assert(Why({}, nil, { own = { failed = 100 } }):find("yours did not sell at\\n" .. ns.Money(100), 1, true), Why({}, nil, { own = { failed = 100 } }))
+            end
+            -- (owner, 2026-12-28) with a small deposit it asks more: not the median, what the scans say pays
+            do
+                -- the owner's screenshot: 21 of 548 under the cheap average of 1g 98s, today's price over the average
+                local wires = { { 19410, 3, 3 }, { 19510, 2, 2 }, { 19550, 16, 2 }, { 19800, 153, 5 }, { 19849, 74, 1 }, { 19900, 3, 3 },
+                    { 21300, 48, 1 }, { 21399, 1, 1 }, { 21400, 39, 1 }, { 22000, 209, 9 } }
+                assert(not ns.FewCheaper(wires), "21 are not a few")
+                local wide, under = ns.FewCheaper(wires, true)
+                assert(wide and wide >= 19700 and wide <= 19850 and under == 21, tostring(wide) .. " " .. tostring(under))
+                local a = { usual = 18003, smart = 18500, now = 19776, days = 7, top = 19776 }
+                local live = { price = 19410, wide = wide, wideUnder = under, count = 548, list = wires }
+                assert(ns.RecommendedPrice(a, live) == 19409, "a deposit that counts: just under the cheapest")
+                a.patient = true
+                local price, how, _, raised = ns.RecommendedPrice(a, live)
+                assert(price == wide and how == "few" and raised == "wide")
+                assert(ns.PriceWhy(a, live, 0):find("^21 of 548 are cheaper than this") and ns.PriceWhy(a, live, 0):find("posting it"))
+                do
+                    local top = { usual = 17000, now = 19776 }
+                    assert(ns.PriceVerdict(21300, top, live, 0):find("mostly fall\\nback"), ns.PriceVerdict(21300, top, live, 0))
+                end
+                assert(not ns.PriceVerdict(wide, a, live, 0):find("mostly fall"))
+                -- came back at it: not asked again
+                a.own = { failed = wide }
+                assert(ns.RecommendedPrice(a, live) == 19409)
+                -- cheap now: your average, a step lower once it came back
+                a = { usual = 1000, smart = 880, now = 800, days = 5, top = 1200, patient = true }
+                price, how, _, raised = ns.RecommendedPrice(a, { price = 790 })
+                assert(price == 1000 and how == "low" and raised == "average" and ns.PriceWhy(a, { price = 790 }, 0):find("your average"))
+                a.own = { failed = 1000 }
+                price, how, _, raised = ns.RecommendedPrice(a, { price = 790 })
+                assert(price == 950 and not raised and ns.PriceWhy(a, { price = 790 }, 0):find("did not sell"), price)
+                a.own, a.patient = nil, false
+                assert(ns.RecommendedPrice(a, { price = 790 }) == 880, "a deposit that counts: near today's price")
+                -- nobody has one: the scans' highest; two days of scans are too few for either
+                a.patient = true
+                price, how, _, raised = ns.RecommendedPrice(a, {})
+                assert(price == 1200 and raised == "top")
+                a.days = 2
+                assert(ns.RecommendedPrice(a, {}) == 880 and ns.RecommendedPrice(a, { price = 790 }) == 880)
+            end
+            -- (owner's screenshot: Fused Wiring) 408 up from 1g 93s 79c, the middle at 2g 14s, a day's deposit of 1 copper: no
+            -- hurry, so the middle price and not the lowest
+            do
+                local a = { usual = 18387, smart = 18900, now = 19410, days = 8, top = 19622, patient = true, long = true }
+                local live = { price = 19379, median = 21400, count = 408 }
+                local price, how, learned, raised = ns.RecommendedPrice(a, live)
+                assert(price == 21400 and how == "wait" and raised == "median", tostring(price))
+                assert(ns.PriceWhy(a, live, 0):find("middle price") and not ns.PriceWhy(a, live, 0):find("cheapest"))
+                -- a middle far off: a fifth over the cheap ones at most
+                live.median = 39000
+                price, how, learned, raised = ns.RecommendedPrice(a, live)
+                assert(price == 23292 and raised == "ask" and ns.PriceWhy(a, live, 0):find("a fifth more"), tostring(price))
+                -- it came back: a step lower each time, down to the average, then the plain rules
+                live.median, a.own = 21400, { failed = 21400 }
+                price, how, learned = ns.RecommendedPrice(a, live)
+                assert(price == 20330 and how == "wait" and learned == "failed", tostring(price))
+                assert(ns.PriceWhy(a, live, 0):find("no\\nhurry") and ns.PriceWhy(a, live, 0):find("did not sell at"))
+                a.own = { failed = 19000 }
+                assert(select(2, ns.RecommendedPrice(a, live)) == "under")
+                a.own = nil
+                -- a middle under the average: the average. A day far over it: sold fast, and it says why
+                live.median, live.price, a.now = 18200, 17900, 18000
+                price, how, learned, raised = ns.RecommendedPrice(a, live)
+                assert(price == 18387 and how == "wait" and raised == "average" and ns.PriceWhy(a, live, 0):find("asks your average"))
+                live.median, live.price, a.now = 25000, 21000, 21100
+                assert(ns.RecommendedPrice(a, live) == 20999 and ns.PriceWhy(a, live, 0):find("sell fast"), ns.PriceWhy(a, live, 0))
+                -- a day's deposit that counts, or too few scans: nothing is waited for
+                live.median, live.price, a.now = 21400, 19379, 19410
+                a.long = false
+                assert(ns.RecommendedPrice(a, live) == 19378)
+                a.long, a.days = true, 2
+                assert(ns.RecommendedPrice(a, live) == 19378)
+                assert(ns.WaitText({ wait = 0, calm = true }):find("No hurry") and ns.WaitWhy({ wait = 0, calm = true }):find("deposit is tiny"))
+            end
             -- (owner's screenshot: Fused Wiring) 7 of 82 are cheaper than the cheap average: not followed down
             do
                 local wires = { { 18020, 4, 1 }, { 18089, 3, 3 }, { 19989, 11, 8 }, { 25989, 2, 2 }, { 26945, 8, 2 }, { 39088, 1, 1 }, { 39089, 53, 1 } }
@@ -13560,12 +13773,31 @@ def main():
                 Answer() w:Refresh()
                 assert(not w.single.loader.shown and Rows() > 5 and w.single.chart.shown and w.one.enabled, "all of it at once")
                 -- (owner, 2026-12-27) how many are up, beside the name
-                assert(w.single.side.shown and w.single.side.words.text == "1" and w.single.side.under.text == "up now", w.single.side.words.text)
+                assert(w.single.side.shown and w.single.side.words.text == "1" and w.single.side.under.text == "for sale now", w.single.side.words.text)
                 C_AuctionHouse.HasFullCommoditySearchResults = function() return false end
                 Forget() w:Refresh() Answer() w:Refresh()
                 assert(w.single.side.words.text == "1+" and #w.single.side.tip == 3, "a part of them: at least so many")
-                C_AuctionHouse.HasFullCommoditySearchResults = nil
+                -- (owner, 2026-12-28: stuck at "0+") nothing yet and more to come is no answer: the next one is taken
+                local num = C_AuctionHouse.GetNumCommoditySearchResults
+                C_AuctionHouse.GetNumCommoditySearchResults = function() return 0 end
                 Forget() w:Refresh() Answer() w:Refresh()
+                assert(not w.single.side.shown or w.single.side.words.text ~= "0+", "still waited for: " .. tostring(w.single.side.words.text))
+                C_AuctionHouse.GetNumCommoditySearchResults = num
+                C_AuctionHouse.HasFullCommoditySearchResults = nil
+                Answer() w:Refresh()
+                assert(w.single.side.words.text == "1", w.single.side.words.text)
+                Forget() w:Refresh() Answer() w:Refresh()
+                -- (owner, 2026-12-27) whether that is many or few for it, by the days before
+                do
+                    local plain, day = ns.AuctionDays, ns.AuctionToday()
+                    local function Up(n) return { usual, 5, low = usual, up = n } end
+                    ns.AuctionDays = function() return { [day] = Up(1), [day - 1] = Up(1000), [day - 2] = Up(40), [day - 4] = Up(60) } end
+                    w:Refresh()
+                    assert(w.single.side.under.text == "for sale now, few" and w.single.side.tip[3] == "On most days about 60.", w.single.side.under.text)
+                    ns.AuctionDays = plain
+                    w:Refresh()
+                    assert(w.single.side.under.text == "for sale now" and #w.single.side.tip == 2, "too few days that counted: nothing is said")
+                end
                 now = now + 61
                 w:Refresh()
                 assert(not ns.LivePrice(e.link) and not w.single.loader.shown and Rows() > 5, "asked again: the card stands")
@@ -13621,6 +13853,89 @@ def main():
                 assert(ns.ListTime(e.link) == 1)
                 ns.db.ahDuration = 2
                 assert(ns.ListTime(e.link) == 2, "back at your setting's: it follows it")
+                -- (owner, 2026-12-27) the recommended time: long only for a small deposit, else the shortest; at night better later
+                do
+                    local function Rec(deposits, gain, hour)
+                        local key, whys, quiet = ns.RecommendedTime(deposits, gain, hour)
+                        for i = 1, 3 do assert(type(whys[i]) == "string" and whys[i] ~= "", "every time says why") end
+                        local why = whys[key]
+                        return key .. (quiet and " quiet" or "") .. (why:find("Many people", 1, true) and " many" or "")
+                    end
+                    -- the owner's Heavy Leather: 1g 32s 19c after the cut, a vendor pays 82s 50c, 49s 50c for 24 hours
+                    local leather = { 412, 1650, 4950 }
+                    assert(Rec(leather, 13219 - 8250, 23) == "1 many", Rec(leather, 13219 - 8250, 23))
+                    assert(Rec(leather, 4969, 1) == "1 many" and Rec(leather, 4969, 4) == "1 quiet" and Rec(leather, 4969, 14) == "1")
+                    assert(Rec({ 1, 4, 12 }, 18780, 4) == "3", "a small deposit: the hour does not matter")
+                    assert(Rec({ 83, 333, 1000 }, 8333, 14) == "2" and Rec({ 1, 4, 12 }, -5, 14) == "1" and Rec(nil, 100, 14) == "1")
+                    -- (owner, 2026-12-28, Tiger Meat at half past midnight) no 8 hours through the night
+                    assert(Rec({ 69, 278, 834 }, 9216, 0) == "1 many" and Rec({ 69, 278, 834 }, 9216, 14) == "2")
+                    local _, night = ns.RecommendedTime({ 69, 278, 834 }, 9216, 0)
+                    assert(night[2]:find("through the night", 1, true), night[2])
+                    local _, late = ns.RecommendedTime({ 1, 4, 12 }, 18780, 23)
+                    assert(late[2]:find("only this much", 1, true), "a day covers the night: said as before")
+                    do
+                        local a = { usual = 703, smart = 220, estimate = 663, now = 200, days = 7 }
+                        local price, how = ns.RecommendedPrice(a, { price = 200, count = 10 })
+                        assert(price == 703 and how == "thin", price)
+                        assert(ns.PriceWhy(a, { price = 200, count = 10 }, 87):find("Only 10 are for sale", 1, true))
+                        assert(ns.RecommendedPrice(a, { price = 200, count = 500 }) == 220, "a real supply is the market")
+                        assert(ns.RecommendedPrice(a, { price = 200, count = 10, more = true }) == 220)
+                        assert(ns.RecommendedPrice(a, { price = 500, count = 10 }) == 220, "not far under: as before")
+                        -- (owner, 2026-12-28) the tooltip says the price the card lists for, not the scans' estimate
+                        do
+                            local listedFor = ns.ListedUnit
+                            ns.ListedUnit = function(link) return link == "item:2589" and 799 or nil end
+                            local function Auction(link)
+                                for _, line in ipairs(ns.PriceLines(2589, 16, link)) do if line[1]:find("^Auction") then return line[2] end end
+                            end
+                            assert(Auction("item:2589") == 12145, tostring(Auction("item:2589")))
+                            assert(Auction("item:other") ~= 12145, "away from the card: the estimate")
+                            ns.ListedUnit = listedFor
+                        end
+                        a.own = { failed = 703 }
+                        assert(ns.RecommendedPrice(a, { price = 200, count = 10 }) < 703, "yours did not sell there")
+                    end
+                    local _, whys = ns.RecommendedTime(leather, 4969, 23)
+                    assert(whys[3]:find("you lose:\\n" .. ns.Money(4950), 1, true) and whys[3]:find(ns.Money(4969), 1, true), whys[3])
+                    _, whys = ns.RecommendedTime({ 1, 4, 12 }, 18780, 23)
+                    assert(whys[1]:find("smaller:\\n" .. ns.Money(11), 1, true) and whys[2]:find("smaller:\\n" .. ns.Money(8), 1, true), whys[1])
+                    -- (owner, 2026-12-27) our own windows' item tooltips say what the bag's say; nobody else's do
+                    do
+                        local tip, snapshot, shown = GameTooltip, ns.DecisionSnapshot, ns.db.showTooltip
+                        local owner, lines
+                        GameTooltip = setmetatable({ GetOwner = function() return owner end, NumLines = function() return #lines end,
+                            AddLine = function(_, text) table.insert(lines, text) end },
+                            { __index = function() return function() end end })
+                        ns.DecisionSnapshot = function() return { { itemID = 7, link = "L7", count = 3, place = "sell", sellTo = "vendor", reason = "Why." } } end
+                        ns.db.showTooltip = true
+                        local function Says(frame, id)
+                            owner, lines = frame, {}
+                            BB_ITEM_TOOLTIP(GameTooltip, { id = id or 7, hyperlink = "L7" })
+                            return table.concat(lines, "/"):find("Bag Buddy:", 1, true) ~= nil
+                        end
+                        local window = { GetName = function() return "BagBuddyMail" end }
+                        local inner = { GetParent = function() return window end }
+                        assert(Says(window) and Says(inner), "a window of ours, and what is in it")
+                        assert(not Says(inner, 8), "not yours: nothing")
+                        assert(not Says({ GetName = function() return "MerchantItem1" end }), "not on the game's own")
+                        assert(not Says({ inv = 20, GetParent = function() return window end }), "not on a worn bag")
+                        assert(not Says({ bagBuddyNotYours = true, GetParent = function() return window end }), "not on another's")
+                        GameTooltip, ns.DecisionSnapshot, ns.db.showTooltip = tip, snapshot, shown
+                    end
+                    local advice = ns.TimeAdvice
+                    ns.TimeAdvice = function() return 2, { "one", "two", "three" } end
+                    ns.db.ahDuration = "rec"
+                    ns.SetListTime(e.link, nil)
+                    ns.db.pageView = { auction = "one" } w:Refresh()
+                    assert(ns.ListTime(e.link, e) == 2 and ns.ListTime(e.link) == 1 and o.buttons[2].radio.checked, "rec goes by the advice")
+                    assert(o.buttons[2].recommended and not o.buttons[1].recommended and not o.buttons[3].recommended)
+                    assert(o.buttons[1].why[2] == "one" and o.buttons[3].why[2] == "three" and o.buttons[2].why[1]:find(": recommended"),
+                        "each time has its own tooltip")
+                    ns.db.ahDuration = 1 w:Refresh()
+                    assert(o.buttons[1].radio.checked and o.buttons[2].recommended and not o.buttons[1].recommended,
+                        "the recommended one is marked while another is taken")
+                    ns.TimeAdvice = advice
+                end
                 ns.db.ahDuration, ns.db.pageView = was, pages
                 w:Refresh()
             end
@@ -13842,11 +14157,41 @@ def main():
             end
             assert(Lines().listed and Lines().own == 1, "a line for each, your own price alone at its height")
             assert(w.single.chart.gaps.below.shown and not w.single.chart.gaps.above.shown and w.single.chart.h >= 100, w.single.chart.h)
+            -- (owner, 2026-12-28) a tall chart of the auction's has prices up its side between the top and the foot
+            assert(w.single.chart.gridded >= 1 and w.single.chart.mids.frames[1].words.shown, w.single.chart.gridded)
             ns.SetListPrice("item:21", 90000)
             w:Refresh()
             assert(w.single.chart.broken and w.single.chart.gaps.above.shown and not w.single.chart.gaps.below.shown
                 and w.single.chart.above.text == ns.Money(90000) and Lines().own == 1, "far off: over the break, its price beside it")
             assert(w.single.chart.gaps.above.middle > 5 and w.single.chart.gaps.above.middle < 30, w.single.chart.gaps.above.middle)
+            -- (owner, 2026-12-27) each day's cheapest and how many were up; days that did not count them have neither
+            do
+                local chart, plain = w.single.chart, ns.AuctionDays
+                local function Shown(pool) local n = 0 for _, f in ipairs(pool.frames) do if f.shown then n = n + 1 end end return n end
+                assert(Shown(chart.dots) == 2 and Shown(chart.tails) == 0 and Shown(chart.bars) == 0 and chart.most.text == "", "old days: as before")
+                local at
+                chart.low.SetPoint = function(_, _, _, _, _, y) at = y end
+                w:Refresh()
+                local foot = at
+                -- (a day with a third number only, as the owner's older days: it is no price)
+                ns.AuctionDays = function() return { [day] = { 880, 5, low = 860, up = 300 }, [day - 1] = { 950, 5, low = 950, up = 1200 },
+                    [day - 2] = { 940, 5, 2 } } end
+                ns.SetListPrice("item:21", nil)
+                w:Refresh()
+                assert(Shown(chart.dots) == 3 and Shown(chart.tails) == 1 and Shown(chart.bars) == 2, Shown(chart.tails) .. " " .. Shown(chart.bars))
+                assert(chart.most.text == "1200 items" and at > foot, "the fullest day's number beside them, the prices over them")
+                local tall = {}
+                for _, b in ipairs(chart.bars.frames) do if b.shown then tall[b.point.age] = b.tex.h end end
+                assert(tall[1] == 16 and tall[0] == 4, tostring(tall[1]) .. " " .. tostring(tall[0]))
+                local said = {}
+                local tip = GameTooltip
+                GameTooltip = setmetatable({ SetText = function(_, t) table.insert(said, t) end,
+                    AddDoubleLine = function(_, a, b) table.insert(said, a .. " " .. b) end }, { __index = function() return function() end end })
+                for _, d in ipairs(chart.dots.frames) do if d.shown and d.point.age == 1 then d.hooked.OnEnter[1](d) end end
+                GameTooltip = tip
+                assert(table.concat(said, "|") == "Yesterday|Cheap average " .. ns.Money(950) .. "|Cheapest " .. ns.Money(950) .. "|Items for sale 1200", table.concat(said, "|"))
+                ns.AuctionDays, chart.low.SetPoint = plain, nil
+            end
             ns.SetListPrice("item:21", 900)
             w:Refresh()
             assert(Lines().listed > 1 and Lines().own > 1, "at one height they take turns")
@@ -13949,6 +14294,205 @@ def main():
         CreateFrame, MenuUtil, GameTooltip, C_TooltipInfo, ns.PocketMenu, ns.AHPrice = old.create, old.menu, old.tip, old.info, old.pocket, old.price
     """)
     print("ok: the companions' page, auctions on it")
+
+    # (owner, 2026-12-28) the item on "Detail" in the game's own Sell tab, price and time both ways. The window below does what
+    # Blizzard's does (Blizzard_AuctionHouseFrame.lua, Blizzard_AuctionHouseSellFrame.lua, branch forever)
+    lua.execute("""
+        local ns = BB_NS
+        local old = { ah = AuctionHouseFrame, modes = AuctionHouseFrameDisplayMode, loc = ItemLocation, guid = C_Item.GetItemGUID,
+            same = ns.SameSlot, asked = ns.AuctionAsked, setPrice = ns.SetListPrice, setTime = ns.SetListTime, typed = ns.TypedPrice, time = ns.ListTime,
+            multi = AuctionHouseMultisellProgressFrame }
+        AuctionHouseMultisellProgressFrame = nil
+        local guids = { [1] = "a", [2] = "b", [3] = "c" }   -- by slot
+        ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { slot = slot, IsValid = function(self) return guids[self.slot] ~= nil end } end }
+        C_Item.GetItemGUID = function(location) return guids[location.slot] end
+        ns.SameSlot = function(_, _, slot) return guids[slot] ~= nil end
+        local asked, prices, times, puts = {}, {}, {}, 0
+        ns.AuctionAsked = function(e, commodity) table.insert(asked, { e.link, commodity }) end
+        ns.TypedPrice = function(link) return prices[link] end
+        ns.ListTime = function(link) return times[link] or 3 end
+        local modes = { Buy = { "BrowseResultsFrame" }, ItemSell = { "ItemSellFrame" }, CommoditiesSell = { "CommoditiesSellFrame" } }
+        AuctionHouseFrameDisplayMode = modes
+        local ah = { shown = true, IsVisible = function(self) return self.shown end, GetDisplayMode = function(self) return self.mode end }
+        AuctionHouseFrame = ah
+        local function Part()
+            local p = { amount = 0, duration = 1, quantity = 1 }
+            local function Box() return { HasFocus = function() return p.focus == true end } end
+            p.IsVisible = function() return ah.mode and ah[ah.mode[1]] == p end
+            p.GetItem = function() return p.item end
+            p.GetMaxQuantity = function() return 40 end
+            p.GetDefaultPrice = function() return 150 end
+            p.UpdatePostState = function() end
+            p.GetDuration = function() return p.duration end
+            p.PriceInput = { MoneyInputFrame = { GoldBox = Box(), SilverBox = Box(), CopperBox = Box() },
+                SetAmount = function(_, v) p.amount, p.writes = v, (p.writes or 0) + 1 end, GetAmount = function() return p.amount end }
+            p.QuantityInput = { SetQuantity = function(_, v) p.quantity, p.cursor = v, nil end,
+                InputBox = { SetCursorPosition = function(_, v) p.cursor = v end } }
+            p.Duration = { SetDuration = function(_, v) p.duration = v end, Dropdown = { GenerateMenu = function() end } }
+            return p
+        end
+        ah.BrowseResultsFrame, ah.ItemSellFrame, ah.CommoditiesSellFrame = Part(), Part(), Part()
+        ah.mode = modes.Buy
+        function ah:SetPostItem(location)
+            puts = puts + 1
+            self.ItemSellFrame.item, self.CommoditiesSellFrame.item = nil, nil
+            self.mode = location.slot == 3 and modes.ItemSell or modes.CommoditiesSell
+            local p = self[self.mode[1]]
+            p.item, p.amount, p.quantity = location, 150, 1
+        end
+        local sell = ah.CommoditiesSellFrame
+        local shown, byClick
+        local function E(guid, slot, unit, more)
+            local e = { guid = guid, bag = 0, slot = slot, link = "item:" .. guid, itemID = slot, count = 20, unit = unit, base = unit, identity = {} }
+            for k, v in pairs(more or {}) do e[k] = v end
+            return e
+        end
+        local entry
+        local function Show(e, click) entry = e ns.Fire("auctionItem", e, click) end
+        -- (what the page does after a change: drawn again with the new price)
+        ns.SetListPrice = function(link, copper)
+            prices[link] = copper
+            entry.unit = copper or entry.base
+            entry.fresh = true
+        end
+        ns.SetListTime = function(link, key) times[link] = key entry.fresh = true end
+        local watch
+        local function Wait(seconds)
+            for _ = 1, math.floor(seconds / 0.1 + 0.5) do
+                AdvanceTime(0.1)
+                if entry and entry.fresh then entry.fresh = nil Show(entry) end
+                for _, f in ipairs(ALL_FRAMES) do
+                    if f.events.AUCTION_HOUSE_CLOSED and f.scripts.OnUpdate then watch = f f.scripts.OnUpdate(f, 0.1) end
+                end
+            end
+        end
+
+        -- the auction house opens on Buy with "Detail" on: nothing is switched; the Sell tab, once opened, has the item
+        Show(E("a", 1, 2000))
+        Wait(1)
+        assert(puts == 0 and ah.mode == modes.Buy, "your tab is not switched without a click")
+        ah.mode = modes.CommoditiesSell
+        Wait(0.3)
+        assert(puts == 1 and sell.item.slot == 1 and sell.amount == 2000 and sell.duration == 3 and sell.quantity == 20,
+            "opened: the item, its price, its time and all of it")
+        assert(sell.cursor == 0, "and the number is in sight")
+        assert(#asked == 1 and asked[1][1] == "item:a" and asked[1][2] == true, "goods: the game's question is ours too")
+        -- a click on another opens the tab by itself
+        ah.mode = modes.Buy
+        Show(E("b", 2, 900), true)
+        assert(puts == 2 and ah.mode == modes.CommoditiesSell and sell.amount == 900, "a click brings it up")
+        -- typed there: taken over once it stands still, never written over while you type
+        sell.focus, sell.amount = true, 1
+        Wait(0.2)
+        sell.amount = 12
+        Wait(0.2)
+        assert(prices["item:b"] == nil and sell.amount == 12, "not while it changes")
+        sell.amount = 1200
+        Wait(0.9)
+        assert(prices["item:b"] == 1200 and sell.amount == 1200 and entry.unit == 1200, "yours is the price on Detail")
+        -- emptied to type another: waits; left empty: the price of Detail is back
+        sell.amount = 0
+        Wait(1)
+        assert(prices["item:b"] == 1200 and sell.amount == 0)
+        sell.focus = nil
+        Wait(0.5)
+        assert(sell.amount == 1200, sell.amount)
+        -- back to your setting's price there: no price of its own any more
+        sell.amount = 900
+        Wait(0.9)
+        assert(prices["item:b"] == nil and entry.unit == 900)
+        -- changed on Detail: written there at once
+        ns.SetListPrice("item:b", 777)
+        entry.fresh = nil
+        Show(entry)
+        assert(sell.amount == 777)
+        -- the time, both ways
+        sell.duration = 1
+        Wait(0.9)
+        assert(times["item:b"] == 1)
+        times["item:b"] = 2
+        Show(entry)
+        assert(sell.duration == 2)
+        -- nothing changed: nothing written
+        local writes = sell.writes
+        Wait(3)
+        assert(sell.writes == writes, "the two sides do not talk back and forth")
+        -- the price is not known yet: the game's own stands, also when it takes the cheapest one's; then ours
+        Show(E("a", 1, 500, { awaited = true }), true)
+        assert(sell.amount == 150)
+        sell.amount = 480
+        Wait(1)
+        assert(prices["item:a"] == nil, "what the game fills in by itself is not your price")
+        Show(E("a", 1, 640))
+        assert(sell.amount == 640)
+        -- the game's button took it out (posted): not put back; the rest of it goes in again, the next one too
+        local before = puts
+        sell.item = nil
+        Wait(1)
+        assert(puts == before, "what you take out stays out")
+        Show(E("a", 1, 640, { count = 5 }))
+        assert(puts == before + 1 and sell.quantity == 5)
+        sell.item, guids[1] = nil, nil
+        Show(E("b", 2, 777))
+        assert(puts == before + 2 and sell.item.slot == 2)
+        -- an item you put there yourself: Detail is told once and it is left alone, also when the list moves on by itself
+        guids[1] = "z"
+        local follows = {}
+        ns.On("auctionFollow", function(guid) table.insert(follows, guid) end)
+        ah:SetPostItem(ItemLocation:CreateFromBagAndSlot(0, 1))
+        before = puts
+        Wait(1)
+        assert(#follows == 1 and follows[1] == "z" and sell.amount == 150 and puts == before)
+        Show(E("c", 3, 100))
+        Wait(1)
+        assert(puts == before and sell.item.slot == 1, "yours stays until you ask for another")
+        Show(E("c", 3, 100), true)
+        assert(puts == before + 1 and ah.mode == modes.ItemSell and ah.ItemSellFrame.item.slot == 3 and asked[#asked][2] == false)
+        -- another addon's page: its own mode, no mode, a hidden or see-through window. Nothing is touched, not even by a click
+        before = puts
+        for _, how in ipairs({ function() ah.mode = {} end, function() ah.mode = nil end, function() ah.mode, ah.shown = modes.ItemSell, false end,
+            function() ah.shown, ah.GetEffectiveAlpha = true, function() return 0 end end }) do
+            how()
+            Show(E("b", 2, 900), true)
+            Wait(1)
+            Show(E("c", 3, 200), true)
+            Wait(1)
+            assert(puts == before, "another addon's page is not ours to handle")
+        end
+        ah.GetEffectiveAlpha = nil
+        -- and a question of the game's is not swept away
+        ah.mode, ah.BuyDialog = modes.Buy, { IsShown = function() return true end }
+        Show(E("b", 2, 900), true)
+        assert(puts == before and ah.mode == modes.Buy)
+        ah.BuyDialog = nil
+        Wait(1)
+        assert(puts == before, "nor is the tab switched later")
+        -- opened on "Detail": the game is taken to its Sell tab, once its window is there and has picked its own tab
+        Show(nil)
+        ah.mode, ah.shown = modes.Buy, false
+        before = puts
+        Show(E("b", 2, 900), "open")
+        Wait(1)
+        assert(puts == before, "not before the game's window is seen")
+        ah.shown = true
+        Wait(0.3)
+        assert(puts == before + 1 and ah.mode == modes.CommoditiesSell and sell.item.slot == 2, "opened: it follows")
+        -- another addon's page there as it opens: left alone, also later
+        Show(nil)
+        ah.mode = {}
+        Show(E("c", 3, 200), "open")
+        Wait(6)
+        ah.mode = modes.Buy
+        Wait(1)
+        assert(puts == before + 1 and ah.mode == modes.Buy)
+        -- the list, the settings, a closed window: nothing watches
+        Show(nil)
+        assert(watch.scripts.OnUpdate == nil)
+        AuctionHouseFrame, AuctionHouseFrameDisplayMode, ItemLocation, C_Item.GetItemGUID, ns.SameSlot = old.ah, old.modes, old.loc, old.guid, old.same
+        ns.AuctionAsked, ns.SetListPrice, ns.SetListTime, ns.TypedPrice, ns.ListTime = old.asked, old.setPrice, old.setTime, old.typed, old.time
+        AuctionHouseMultisellProgressFrame = old.multi
+    """)
+    print("ok: the item on Detail in the game's own Sell tab, both ways")
 
     # Loot swaps are explicit, sequential, and wait for both server outcomes.
     lua.execute("""

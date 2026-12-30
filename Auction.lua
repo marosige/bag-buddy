@@ -32,7 +32,8 @@ end
 -- The math (pure)
 ---------------------------------------------------------------------------
 
--- One scan, one item: list = { { unit, count }, ... } -> the day's price, and how many auctions.
+-- One scan, one item: list = { { unit, count }, ... } -> the day's price, how many auctions stand near it, the cheapest one
+-- that is believed, how many pieces are up in all.
 -- A few auctions under a quarter of the median are left out (a 1c troll, a typo); a whole crowd of
 -- them (3 or more, a tenth of what is listed) is the real market and the high ones are the joke: then
 -- the quarter is of their median. Of what is left the cheapest
@@ -65,6 +66,7 @@ local function ScanPrice(list, tick)
     local total = 0
     for _, l in ipairs(list) do total = total + l[2]; if tick then tick(1) end end
     if total <= 0 then return nil end
+    local pieces = total
     -- the price half of what is in the set is listed at or under
     local function Median(set, quantity)
         local sum = 0
@@ -130,7 +132,7 @@ local function ScanPrice(list, tick)
         if l[1] >= mean / 1.2 and l[1] <= mean * 1.2 then seen = seen + (l[3] or 1) end
         if tick then tick(1) end
     end
-    return math.floor(mean + 0.5), seen
+    return math.floor(mean + 0.5), seen, math.floor(sane[1][1] + 0.5), pieces
 end
 
 function ns.ScanPrice(list)
@@ -144,21 +146,23 @@ local Store
 -- (owner, 2026-12-27: "keep the price then too, not only at a full scan") what was looked up for one item counts as today's
 -- price of it, by the scan's own rule. One price a day: looking again only brings it up to date, and the same auctions read
 -- again change nothing. A look with too few auctions does not replace a day that had enough.
--- list = { { unit price, count, auctions (1 when not said) }, ... } -> true when the day changed
-function ns.KeepLookedUpPrice(itemID, list)
+-- list = { { unit price, count, auctions (1 when not said) }, ... }, part = the game sent only a part of them (how many are up
+-- is not known from it) -> true when the day changed
+function ns.KeepLookedUpPrice(itemID, list, part)
     if not (itemID and ns.AuctionOn()) or scan then return false end
     local which = ns.AtNeutralAuctions()
     if which == nil then return false end
-    local price, seen = ScanPrice(list)
+    local price, seen, low, pieces = ScanPrice(list)
     local store = price and Store(which and "Neutral" or nil)
     if not store or not store.items then return false end
     local day, days = Today(), store.items[itemID] or {}
     local old = days[day]
     if old then
         if (old[2] or 0) >= MIN_LISTINGS and seen < MIN_LISTINGS then return false end
-        if old[1] == price and old[2] == seen then return false end
     end
-    days[day] = { price, seen }
+    if part then pieces = old and old.up and math.max(old.up, pieces) or nil end
+    if old and old[1] == price and old[2] == seen and old.low == low and old.up == pieces then return false end
+    days[day] = { price, seen, low = low, up = pieces }
     store.items[itemID] = days
     cache = {}
     ns.Fire("rulesChanged")
@@ -179,6 +183,27 @@ function ns.UsualLevel(pts)
     for i = 1, math.min(LEVEL_SCANS, #last) do prices[i] = last[i].p end
     table.sort(prices)
     return prices[math.floor((#prices + 1) / 2)]
+end
+
+-- (pure; owner, 2026-12-27: "should it not say how many there were, and when?") how many pieces are up as a rule: the middle
+-- of the days before today that counted them (days = { [day] = record }); nil: under SUPPLY_DAYS.
+-- ns.SupplyNow = "many" | "few" | nil (as usual), by SUPPLY_OFF times and SUPPLY_LEAST pieces at the least; part = at least so many
+local SUPPLY_DAYS, SUPPLY_OFF, SUPPLY_LEAST = 3, 1.5, 3
+function ns.UsualSupply(days, today)
+    local list = {}
+    for day, rec in pairs(days or {}) do
+        if today - day > 0 and today - day < KEEP_DAYS and rec.up then table.insert(list, rec.up) end
+    end
+    if #list < SUPPLY_DAYS then return nil end
+    table.sort(list)
+    return list[math.floor((#list + 1) / 2)]
+end
+
+function ns.SupplyNow(count, usual, part)
+    if not (count and usual) or math.abs(count - usual) < SUPPLY_LEAST then return nil end
+    if count >= usual * SUPPLY_OFF then return "many" end
+    if not part and count * SUPPLY_OFF <= usual then return "few" end
+    return nil
 end
 
 -- (pure) a day too far from that level counts in no average
@@ -228,7 +253,9 @@ function ns.EstimatePrice(days, today, accept)
 end
 
 ---------------------------------------------------------------------------
--- What is kept: BagBuddyDB.auction[faction and ruleset] = { last = time, items = { [itemID] = days } }
+-- What is kept: BagBuddyDB.auction[faction and ruleset] = { last = time, items = { [itemID] = days } },
+-- days = { [day] = { price (the cheap average), auctions near it, low = the cheapest, up = pieces up } }. low and up go by
+-- name: a record may hold a third number that means nothing (owner, 2026-12-27: "Cheapest 2c")
 ---------------------------------------------------------------------------
 
 -- (owner, 0.1.313: Bag Buddy does not use the goblins' auction houses) a scan at a neutral one is
@@ -397,10 +424,16 @@ function ns.AHPrice(itemID)
         if not unknown then cache[itemID] = v end
     end
     if v and Joke(itemID, v) then return nil end
-    -- never more than a vendor sells it for: nobody pays more, whatever is asked at the auction house
-    local sold = v and ns.db.vendorSold and ns.db.vendorSold[(BaseID(itemID))]
-    if sold and v > sold then return sold end
+    -- under what a vendor sells it for (owner, 2026-12-27: "who would buy it at the auction house?")
+    local cap = v and ns.VendorCap(itemID)
+    if cap and v > cap then return cap end
     return v or nil
+end
+
+-- the most an auction of it can ask when a vendor sells it too: 1 copper under the vendor (nil: no vendor seen with it)
+function ns.VendorCap(itemID)
+    local sold = ns.db.vendorSold and ns.db.vendorSold[(BaseID(itemID))]
+    return sold and sold > 1 and sold - 1 or nil
 end
 
 -- (pure; owner, 0.1.313, 0.1.321) how the price now compares with the usual one: ratio, usual,
@@ -616,17 +649,17 @@ local function Prepare(s)
         Tick(1)
     end
     s.ids, s.counts, s.buyouts, s.names = nil, nil, nil, nil
-    local prices, seen = {}, {}
+    local found = {}   -- [itemID or key] = the day's record
     for itemID, list in pairs(byItem) do
-        local price, count = ScanPrice(list, Tick)
-        if price then prices[itemID], seen[itemID] = price, count end
+        local price, count, low, pieces = ScanPrice(list, Tick)
+        if price then found[itemID] = { price, count, low = low, up = pieces } end
         byItem[itemID] = nil
         s.done = s.done + 1
         Tick(1)
     end
     for key, list in pairs(variants) do
-        local price, count = ScanPrice(list, Tick)
-        if price then prices[key], seen[key] = price, count end
+        local price, count, low, pieces = ScanPrice(list, Tick)
+        if price then found[key] = { price, count, low = low, up = pieces } end
         variants[key] = nil
         Tick(1)
     end
@@ -644,12 +677,10 @@ local function Prepare(s)
         if next(copy) then staged[itemID] = copy end
         Tick(1)
     end
-    for itemID, price in pairs(prices) do
+    for itemID, rec in pairs(found) do
         local days = staged[itemID] or {}
         local old = days[s.day]
-        if not old or (old[2] or 0) < MIN_LISTINGS or seen[itemID] >= MIN_LISTINGS then
-            days[s.day] = { price, seen[itemID] }
-        end
+        if not old or (old[2] or 0) < MIN_LISTINGS or rec[2] >= MIN_LISTINGS then days[s.day] = rec end
         staged[itemID] = days
         Tick(1)
     end
@@ -960,7 +991,7 @@ local function Setup()
     local ah = _G.AuctionHouseFrame
     if not ah or not ah:IsShown() or not ns.ScanWanted() then return end
     if window then return Open() end
-    window = ns.UI.Companion("BagBuddyAuctionWindow", "Bag Buddy - Auction", ns.UI.SIDE_W, ns.UI.SIDE_H, ah, function(aside)
+    window = ns.UI.Companion("BagBuddyAuctionWindow", "Bag Buddy - Auction", ns.UI.AUCTION_W, ns.UI.SIDE_H, ah, function(aside)
         countdown = countdown + 1
         -- (a scan you started goes on while the window makes room for one of the game's, and once the auctions are read)
         if scan and not aside and AtAuctionHouse(scan) then Finish("auction house scan stopped.") end

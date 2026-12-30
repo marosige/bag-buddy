@@ -113,6 +113,8 @@ ns.FAMILIES = {
       cats = { "ammo", "oil", "kit", "explosive", "gadget" } },
     { id = "quest", label = "Quest items and deliveries", icon = "INV_Misc_Note_02",
       cats = { "greenhills", "shredder", "quest", "writ", "waylaid", "book" } },
+    { id = "pvp", label = "Battlegrounds", icon = "INV_BannerPVP_02",
+      cats = { "mark", "bg_wsg", "bg_ab", "bg_av", "bg_dsi" } },
     { id = "class", label = "Class items", fits = "class", icon = "INV_Misc_Dust_01", cats = { "classitem" }, types = {} },
     -- (owner, 2026-12-20: "the tent is not a material, my professions mean nothing for it") the campfire, chair and tent are
     -- one category of their own with no fits; the tools are another family, and they do ask for a profession
@@ -146,6 +148,9 @@ local CATEGORY = {
     quest = { fits = "quest", icon = "INV_Misc_Note_02" }, writ = { icon = "INV_Scroll_08" },
     greenhills = { icon = "INV_Misc_Book_08" }, shredder = { icon = "INV_Misc_Book_09" },
     waylaid = { fits = "waylaid", icon = "INV_Crate_07" }, book = { icon = "INV_Misc_Book_09" },
+    mark = { icon = "INV_Jewelry_Necklace_21" }, bg_wsg = { icon = "INV_Misc_Rune_07" },
+    bg_ab = { icon = "INV_Jewelry_Amulet_07" }, bg_av = { icon = "INV_Jewelry_Necklace_21" },
+    bg_dsi = { icon = "INV_BannerPVP_01" },
     classitem = { fits = "class", icon = "INV_Misc_Dust_01" },
     camping = { icon = "Spell_Fire_Fire" }, gathering = { fits = "craft", icon = "INV_Pick_02" },
     crafting = { fits = "craft", icon = "INV_Hammer_20" }, lure = { icon = "INV_Misc_Food_26" },
@@ -342,7 +347,7 @@ function ns.FilterWords(key)
     if not f then return nil end
     local base = f.node.key
     if base:find("^subclass:2:") then return f.node.label:lower() end
-    if base:find("^subclass:9:[1-9]") or base:find("^for_") or base == "waylaid" then return f.node.label end
+    if base:find("^subclass:9:[1-9]") or base:find("^for_") or base == "waylaid" or base == "mark" or base:find("^bg_") then return f.node.label end
     return f.node.label:sub(1, 1):lower() .. f.node.label:sub(2)
 end
 

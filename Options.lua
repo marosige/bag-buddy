@@ -224,6 +224,20 @@ local SETTINGS = {
         control = Push("Open", function() ns.OpenCalculations() end) },
 }
 
+-- (owner, 2026-12-28) how each window beside the game's opens: as you left it, or always one of its two views
+local START = { { "last", "As you left it" }, { "all", "Always List" }, { "one", "Always Detail" } }
+for key, w in pairs({ startAuction = { "auction", "Auction window", "Interface\\Icons\\INV_Misc_Coin_01" },
+    startVendor = { "vendor", "Vendor window", "Interface\\Icons\\INV_Misc_Coin_03" },
+    startTrade = { "trade", "Trade window", "Interface\\Icons\\INV_Misc_Bag_08" },
+    startMail = { "mail", "Mail window", "Interface\\Icons\\INV_Letter_15" } }) do
+    local view = w[1]
+    SETTINGS[key] = { from = "enchanted", label = w[2], about = "Opens with the list, or with one item", icon = { w[3] },
+        control = Pick(START, function() return ns.db.pageStart and ns.db.pageStart[view] or "last" end, function(value)
+            ns.db.pageStart = ns.db.pageStart or {}
+            ns.db.pageStart[view] = value ~= "last" and value or nil
+        end) }
+end
+
 local SECTIONS = {
     { title = "Your bags", keys = { "bagStart", "freeSlots", "showBagSlots" } },
     { title = "Your items", keys = { "showCoin", "showTooltip", "showHighlight" } },
@@ -231,6 +245,7 @@ local SECTIONS = {
     { title = "Lists", keys = { "bestIsMine", "clearLists", "resetLists" } },
     { title = "Vendor", keys = { "autoSell" } },
     { title = "Auction house", keys = { "auctionOn", "showAHPrice" } },
+    { title = "Side windows", keys = { "startAuction", "startVendor", "startTrade", "startMail" } },
     { title = "On your screen", keys = { "showMinimapButton", "moved", "farewell" } },
     -- (owner, 0.1.385) closed at first; opened or closed it stays so (saved)
     { title = "Developer Options", keys = { "devOpenTogether", "devAlwaysCompanions", "debugExport", "debugLast", "debugCalc" },

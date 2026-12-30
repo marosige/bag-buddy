@@ -415,8 +415,10 @@ Bag Buddy the level is Full. Settings > Your gear > Your roles: tick yours.
   and stays there while other windows open beside it (the character window, a vendor); close and
   reopen the bank: same place. Away from the bank the saved view opens at the same top left; drag
   it, then open the bank: the live one follows. Settings > On your screen > Moved windows > "Bank Buddy window":
-  the bank opens where the game puts it again, the saved view in the middle. Nothing jumps while
+  the bank opens where the game puts it again, the saved view on the left, where a banker's window stands. Nothing jumps while
   dragging, also when an item is looted meanwhile.
+- Shift-B opens on the left (2026-12-27): with "Nothing moved" in Moved windows, open the bank at a banker while the character
+  window is open, close both, walk away and press Shift-B: Bank Buddy stands at the left edge, not where the bank just was.
 - Keys (0.1.374, after a full game restart: Bindings.xml is new): B opens Bag Buddy, Shift-B opens
   and closes Bank Buddy (at the bank it closes the bank), the chest button's tooltip says
   "(Shift-B)". One chat line says Shift-B opens Bank Buddy, then not again. Key Bindings > AddOns >
@@ -710,6 +712,26 @@ main button at the bottom right.
 - No item description on "Detail" (2026-12-27; all four windows): the mouse on the icon or the name shows the item's tooltip;
   the rows start right under the name and the chart takes all that is left. Check an item with every row (posted
   before, a stack): the chart is lower but readable. With no scans the chart says "No scan has seen it yet".
+- Each scan's cheapest and how many were up (2026-12-27; needs a new scan, older days show their dot only): a faint line goes from
+  a day's dot down to its cheapest price; grey bars at the chart's foot show how many were up, the fullest day's number at their
+  left ("467 items"). The mouse on a dot or a bar names all three: "Cheap average", "Cheapest", "Items for sale". Check: the bars and the days under them
+  do not touch, the chart is still high enough, today's bar fits "for sale now".
+- "for sale now, many" / "for sale now, few" (2026-12-27; auction "Detail", after three days of new scans): half as many again as on most days, or
+  under two thirds of it; its tooltip says how many there are on most days. Check that an item's long name still has room.
+- Why this price (2026-12-27; auction "Detail", the mouse on "Recommended price"): it says why it is that very price for this item,
+  with the cheapest and your average where they decide; the settings keep the general words. Check the lines break well.
+- Recommended time (2026-12-27): first and the default in "Default settings" > "Listed for". On "Detail" the recommended one of the
+  three times has a gold radio ring (the other two the game's), also while another is taken; the mouse on any of the three says why it is good or not. A deposit of at most 5 % of what the
+  auction brings over a vendor: 24 (or 8) hours; else 2 hours; between 2 and 10 at night the grey line says "Better in the
+  daytime". Check: Heavy Leather late in the evening = 2 hours, Fused Wiring = 24; that the ring takes the gold (the game's radio art); that the game's clock is the server's.
+- Sold by a vendor too (2026-12-27; Ice Cold Milk): open that vendor once; the auction price then stays 1 copper under what
+  the vendor sells it for, and "Recommended price" says so. Also in the tooltip's "Auction:" line.
+- A book over the saved bank (2026-12-27): with Bank Buddy open away from the bank, read a book from your bags: it lies on top,
+  and the game's other windows opened after Bank Buddy do too.
+- Which price is good (2026-12-27): on "Detail" the mouse on each price says how many are cheaper, how far it is from your
+  average, or that a vendor pays as much. Check it against the auction house's own list, and the lines' breaks.
+- Item tooltips in our windows (2026-12-27): the mouse on an item in the auction, vendor, mail, trade, clean-up, loot and Bank
+  Buddy windows shows the same "Vendor / Auction / Bag Buddy:" lines as in the bag, for the stack.
 - A price very far off (2026-12-27; Fused Wiring's median): its line stands at the top of the chart with its price beside it, a
   grey "/////" band under it, and the other prices keep the rest of the height; the same at the foot for one far below. Check
   that the band looks right.
@@ -861,6 +883,43 @@ main button at the bottom right.
   failed". After the fight both open them.
 - [ ] When you happen to be in a fight at an open bank (a duel beside the banker does it): Shift-B and the bank's bag on the bar say "in
   combat press Escape to close the bank", and Escape closes it. Choosing another character in Bank Buddy's head says you can't do it now.
+
+## 6l. The auction window with the game's Sell tab (2026-12-28; restart the game first: a new file)
+- [ ] Open the auction house with the window on "Detail": the game goes to Sell with that item; Quantity shows all of it (the
+  number is in the box, not only in Total Price), price and time match.
+- [ ] Change price or time in the game's fields: "Detail" follows. Change them on "Detail": the game's fields follow, at once.
+  Nothing jumps back and forth while you type.
+- [ ] Post with the game's "Create Auction": the next item comes on "Detail" and in the Sell tab.
+- [ ] Put an item into the Sell tab yourself: "Detail" goes to it, or your item stays if it is not in the list.
+- [ ] Gear and goods both; go to Buy and Auctions (the tab stays yours); with Auctionator's tab open nothing changes.
+- [ ] After the auction house: the Hearthstone and other items work (no "only available to the Blizzard UI").
+- [ ] Only a few for sale, far under your average: the recommended price is your average, and the row's tooltip says why.
+- [ ] Late at night the recommended time is not 8 hours.
+- [ ] At the auction house an item's tooltip "Auction:" equals the card's "Auction, after 5% cut" (also after picking a price).
+- [ ] Recommended price on a cheap, common material: higher than 1 copper under the cheapest; its tooltip says why.
+- [ ] The new look: header and icon, striped rows, section tabs, the chart not cramped, nothing cut off at your UI scale; the
+  vendor, mail and trade windows as before.
+- [ ] Settings > Side windows: "Always List" and "Always Detail" per window.
+- [ ] At the top two boxes side by side, their texts not cut (also while a scan runs); the chart is taller, with more prices
+  up its side that do not run into each other.
+- [ ] In a battleground the to-do says nothing about throwing things away.
+
+## 6m. PvP and the card (2026-12-28)
+- [ ] Settings > Lists > Reset to defaults: a "Battleground supplies" list, and "Battlegrounds" on the Bank list.
+- [ ] Bank Buddy shows six options, PvP under Crafting; nothing is cut or overlapping, and the Carry lists' four loadout
+  icons fit in their headers.
+- [ ] At the bank, PvP takes out the supplies and the battleground food and bandages; the Marks of Honor stay in the bank.
+- [ ] Join a battleground queue with your bags packed for anything but PvP: within a second the widget says "Battleground queue:
+  pack for PvP"; at the bank a click packs and the line goes; it also goes when you leave the queue.
+- [ ] The same in the middle of a town run: the queue's line stands first, and at the end it is the only pack asked for.
+- [ ] Enter a battleground without packing for PvP: "Careful: not packed for PvP" in red. Packed for PvP: no line.
+- [ ] A mark gained in a battleground is shown as "Battlegrounds", never as a finished quest item.
+- [ ] Auction window: the grey line under the name explains itself on mouse-over; "Add to list to avoid auction" fits;
+  Post is as wide as "Skip for now".
+- [ ] The "Default settings" box's "Auction" line is not cut.
+- [ ] "for sale now" never stays at "0+" (it did now and then until you stepped back and forward).
+- [ ] Fused Wiring (a deposit of 1 copper): the recommended price is the median, not the cheapest; the grey line says "No
+  hurry, so it asks more"; the game's Sell tab has the same price; once it comes back by mail it is a step lower.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,

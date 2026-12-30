@@ -9,6 +9,12 @@ local ADDON, ns = ...
 
 local HALF_LIFE = 3           -- days (as the scans' own estimate)
 local CUT = 0.05              -- what the auction house keeps
+-- a deposit is small while it is at most this part of what the auction brings over a vendor; DEPOSIT_8 = the deposit for 8 hours,
+-- of the vendor's price (5, 20 and 60 % for 2, 8 and 24 hours)
+local SMALL_DEPOSIT, DEPOSIT_8, DEPOSIT_24 = 0.05, 0.20, 0.60
+-- (owner, 2026-12-28: Tiger Meat, 10 up at 2s against an average of 7s, and it listed for 2s 20c) this few pieces at
+-- under half the average are not the market: they go, and yours is listed for the average
+local THIN, THIN_UNDER = 20, 0.5
 -- (owner, 2026-12-27) "Best price lately": this far over the average, no day of the last BEST_DAYS better than by
 -- BEST_NEAR, and at least BEST_SEEN days seen, today one of them
 local BEST_OVER, BEST_NEAR, BEST_DAYS, BEST_SEEN = 0.10, 0.02, 14, 3
@@ -19,7 +25,7 @@ local WAIT_GAP, WAIT_DONE, WAIT_MAX = 0.12, 0.05, 7   -- a price this far under 
 
 -- (owner, 2026-12-27: "make these simpler, the difference of the first two does not come through") a short line or two each
 ns.AH_PRICE_MODES = {
-    { key = "smart", label = "Recommended price", about = "Now above average: 1 copper under.\nNow below average: near the average.\nA few cheap ones are passed over." },
+    { key = "smart", label = "Recommended price", about = "Just under the cheapest one, but it\npasses over a few cheap ones.\nWith a tiny deposit there is no hurry,\nso it asks more and waits." },
     { key = "cheapest", label = "Just under the cheapest", short = "Under cheapest", about = "1 copper under the cheapest now." },
     { key = "now", label = "Cheap average now", about = "What the cheap ones ask today.\nNo scan today: the average." },
     { key = "auto", label = "Weighted average", about = "The average of your scans.\nRecent days count more than older ones." },
@@ -74,24 +80,29 @@ function ns.PriceAdvice(days, today, accept, vendor)
     local smart, why = estimate, out.why
     if now and smart > now * CAP_OVER_TODAY then
         smart = now * CAP_OVER_TODAY
-        table.insert(why, "Today's price is much lower: held near it.")
+        table.insert(why, "Prices are much lower today,\nso it stays close to them.")
     elseif now and smart > now then
-        table.insert(why, "The average is over today's price: it may come back to it.")
+        table.insert(why, "Cheaper than usual today,\nso the price may go up.")
     end
     if smart > usual * CAP_OVER_USUAL then smart = usual * CAP_OVER_USUAL end
     if vendor and vendor > 0 then
         local floor = vendor / (1 - CUT)
         if smart < floor then
             smart = floor
-            table.insert(why, "A vendor pays about as much: not listed under it.")
+            table.insert(why, "Not below what a vendor pays.")
         end
     end
     out.smart = Round(smart)
+    -- the highest price a scan had, none of the odd ones
+    for _, q in ipairs(prices) do
+        if not ns.OddPrice(q.p, level) then out.top = math.max(out.top or 0, q.p) end
+    end
     out.calc = {}   -- (what moved the price, before the advice to wait adds its own lines)
     for i, line in ipairs(why) do out.calc[i] = line end
 
     -- whether to wait: today's cheap end well under the usual one is likely to come back; half the gap closes in a half-life
     out.wait, out.waitPrice = 0, nil
+    out.past = past
     if now and counted >= 3 and past > 0 then
         local gap = (past - now) / past
         if gap >= WAIT_GAP then
@@ -128,23 +139,60 @@ end
 -- (owner, 2026-12-27: "use this knowledge cleverly") where it is not the cheapest anyway, your own auctions move it
 -- (advice.own, ns.OwnEvidence): under the price it came back at by a STEP, with a cheaper one there never under that one nor
 -- FOLLOW of the average; with none near, a STEP over what it was sold at. At most REACH from the scans' price.
+-- (owner, 2026-12-28: "with next to no deposit ask more, I can post it again") advice.patient = the deposit is small, a try costs
+-- nothing. Measured on the owner's own scans (900 items, 7 days): with today's price RAISE_UNDER or more under the average, asking the
+-- average brought 5 % more than selling at once; near the average asking more brought nothing; over it, it cost 11-14 %, as such
+-- prices mostly fall the next day. So patient = your average when it is cheap now, the cheap average (live.wide) and not the
+-- cheapest otherwise, and the scans' highest price when nobody else has one.
+-- (owner, 2026-12-28: "it still sells at the cheapest, for a deposit of 1 copper and 24 hours: we have the time to wait")
+-- advice.long = a whole day's deposit is small too: put up again and again for a week. Measured that way (7 scans, 1678 items,
+-- a step lower each time it came back) a little more than the cheap ones brought the least of all; a fifth more brought 3 to 5 %
+-- over selling at once, as long as today is at most HIGH over the average. Beyond that prices fall back (a fifth to a half lost by
+-- waiting): sold fast. So: the middle price of what is up, at most ASK over the cheap ones, never under your average
 -- -> price, how: "few" | "under" | "own" (the cheapest is yours: the same) | "low" | "high" | "none" (no auction) | nil (not looked up),
---    learned: "failed" | "sold" | nil
-local STEP, REACH, FOLLOW, NEAR = 0.05, 0.15, 0.75, 0.02
+--    learned: "failed" | "sold" | nil, raised: "wide" | "average" | "top" | "median" | "ask" | nil (what being patient made of it)
+local STEP, REACH, FOLLOW, NEAR, RAISE_UNDER = 0.05, 0.15, 0.75, 0.02, 0.05
+local ASK, HIGH = 0.20, 0.10
+-- (pure) the price worth waiting for, and what it is; nil: no time to wait, not enough known, or too good a day for it
+local function Patient(advice, live)
+    if not (advice.long and live.price and live.median and advice.now) or (advice.days or 0) < 3 then return nil end
+    if advice.now > advice.usual * (1 + HIGH) then return nil end
+    local most = advice.now * (1 + ASK)
+    local price, which = math.min(live.median, most), live.median <= most and "median" or "ask"
+    if price < advice.usual then price, which = advice.usual, "average" end
+    if price <= live.price then return nil end
+    return price, which
+end
 function ns.RecommendedPrice(advice, live)
-    if not live then return advice.smart, nil end
+    local base, raised = advice.smart, nil
+    if advice.patient and (advice.days or 0) >= 3 and advice.now and advice.now <= advice.usual * (1 - RAISE_UNDER) and advice.usual > base then
+        base, raised = advice.usual, "average"
+    end
+    if not live then return base, nil, nil, raised end
     local own = advice.own or {}
     local function Failed(at) return own.failed ~= nil and at >= own.failed * (1 - NEAR) end
-    local few = live.few
-    if few and not live.own and few > live.price and few >= advice.usual and few <= advice.usual * 2 and not Failed(few) then
-        return few, "few"
+    if live.price and not live.own and not live.more and (live.count or THIN + 1) <= THIN and (advice.days or 0) >= 3
+        and live.price < advice.usual * THIN_UNDER and not Failed(advice.usual) then
+        return advice.usual, "thin"
     end
-    local price, how = advice.smart, not live.price and "none" or live.price < advice.usual and "low"
+    local ask, which = Patient(advice, live)
+    if ask and not Failed(ask) then return Round(ask), "wait", nil, which end
+    if ask then
+        -- (it came back: a step lower, down to your average; under that the rules below)
+        local lower = own.failed * (1 - STEP)
+        if lower > advice.usual and lower > live.price then return Round(lower), "wait", "failed", which end
+    end
+    local few = live.few or advice.patient and live.wide
+    if few and not live.own and few > live.price and few >= advice.usual and few <= advice.usual * 2 and not Failed(few) then
+        return few, "few", nil, not live.few and "wide" or nil
+    end
+    local price, how = base, not live.price and "none" or live.price < advice.usual and "low"
         or live.price > advice.usual * 2 and "high" or nil
     if not how then
         if live.own then return live.price, "own" end
         return live.price - 1, "under"
     end
+    if how == "none" and advice.patient and (advice.days or 0) >= 3 and (advice.top or 0) > price then price, raised = advice.top, "top" end
     if Failed(price) then
         local least = price * (1 - REACH)
         if how == "low" then least = math.max(live.own and live.price or live.price - 1, advice.usual * FOLLOW) end
@@ -155,7 +203,110 @@ function ns.RecommendedPrice(advice, live)
         if Failed(higher) then higher = math.max(own.sold, own.failed * (1 - STEP)) end
         if higher > price then return Round(higher), how, "sold" end
     end
-    return price, how
+    return price, how, nil, raised
+end
+
+-- (pure; owner, 2026-12-27: "say the price of THAT very case, only why, not what would have been") why the recommended price
+-- of this item is what it is, in a few lines
+function ns.PriceWhy(advice, live, vendor)
+    local price, how, learned, raised = ns.RecommendedPrice(advice, live)
+    local again = "If it does not sell, posting it\nagain costs little."
+    local cheapest = live and live.price and ns.Money(live.price)
+    local average = ns.Money(Round(advice.usual))
+    if advice.cap and Round(price) > advice.cap then
+        return "A vendor sells it too, so it is\nlisted just under the vendor's price:\n" .. ns.Money(advice.cap + 1)
+    end
+    local lines = {}
+    if raised == "wide" then
+        lines[1] = ns.UI.Number(live.wideUnder) .. " of " .. ns.UI.Number(live.count) .. " are cheaper than this.\n" .. again
+    elseif raised == "median" and not learned then
+        lines[1] = "The deposit is tiny, so there is no\nhurry: this asks the middle price of\nwhat is for sale now, not the lowest."
+    elseif raised == "ask" and not learned then
+        lines[1] = "The deposit is tiny, so there is no\nhurry: this asks a fifth more than\nthe cheap ones."
+    elseif how == "wait" and learned then
+        lines[1] = "The deposit is tiny, so there is no\nhurry to go down to the cheapest."
+    elseif raised == "average" and advice.now and advice.now > advice.usual * (1 - RAISE_UNDER) then
+        lines[1] = "The deposit is tiny, so there is no\nhurry: this asks your average, not\nthe lowest price."
+    elseif raised == "average" then
+        lines[1] = "Prices are low right now, so this\nasks your average instead.\n" .. again
+    elseif raised == "top" then
+        lines[1] = "None is for sale right now, so this\nasks the highest price your scans saw.\n" .. again
+    elseif how == "thin" then
+        lines[1] = "Only " .. ns.UI.Number(live.count) .. " are for sale, far below your\naverage. They should go soon, so this\nasks your average:\n" .. average
+    elseif how == "few" then
+        local n = live.fewUnder
+        lines[1] = n == 1 and "Only 1 item is cheaper than this,\nso it should still sell soon."
+            or "Only " .. (n or "a few") .. " items are cheaper than this,\nso it should still sell soon."
+    elseif how == "under" then
+        -- (owner, 2026-12-28: two sentences listing two prices read like a machine) the why, in one
+        lines[1] = advice.patient and advice.now and advice.now > advice.usual * (1 + HIGH)
+            and "Prices are unusually high now, so it\nis better to sell fast: 1 copper under\nthe cheapest one:\n" .. cheapest
+            or "The cheapest one is above your\naverage, so this is just 1 copper\nunder it:\n" .. cheapest
+    elseif how == "own" then
+        lines[1] = "The cheapest one is already yours,\nso the price stays the same."
+    else
+        if how == "low" then
+            lines[1] = "The cheapest one is below your\naverage, so this does not follow\nit down:\n" .. cheapest
+        elseif how == "high" then
+            lines[1] = "The cheapest one is far above your\naverage, too high to follow:\n" .. cheapest
+        elseif how == "none" then
+            lines[1] = "None of it is for sale now."
+        else
+            lines[1] = "The auction house is not checked yet."
+        end
+        for _, line in ipairs(advice.calc or {}) do table.insert(lines, line) end
+        if #lines == 1 then table.insert(lines, "Based on your scans. Average:\n" .. average) end
+    end
+    if learned == "failed" then
+        table.insert(lines, "A bit lower: yours did not sell at\n" .. ns.Money(advice.own.failed))
+    elseif learned == "sold" then
+        table.insert(lines, "A bit higher: yours sold at\n" .. ns.Money(advice.own.sold))
+    end
+    if vendor and vendor > 0 and math.ceil(vendor / (1 - CUT)) > Round(price) then
+        -- (the scans' own estimate may have said so already)
+        local said = false
+        for _, line in ipairs(lines) do said = said or line:find("a vendor pays", 1, true) ~= nil end
+        if not said then table.insert(lines, "Not below what a vendor pays.") end
+    end
+    return table.concat(lines, "\n")
+end
+
+-- what "only a few are cheaper" is: ns.PriceVerdict and ns.FewCheaper
+-- (WIDE_PART: for one whose deposit is small, that part of all however many it is)
+local FEW, FEW_PART, FEW_SELLERS, WIDE_PART = 20, 0.10, 3, 0.15
+
+-- (pure; owner, 2026-12-27: "which price is good or not, and why") what listing it for this price means now: how many are
+-- cheaper and sell before it, and how far it is from your average; nil when there is nothing to say
+function ns.PriceVerdict(price, advice, live, vendor)
+    if vendor and vendor > 0 and price * (1 - CUT) <= vendor then return "A vendor pays as much, without the wait." end
+    if advice.cap and price > advice.cap then
+        return "Nobody would buy it for this:\na vendor sells it for less.\n" .. ns.Money(advice.cap + 1)
+    end
+    local lines = {}
+    if live and not live.price then lines[1] = "None of it is for sale now."
+    elseif live and live.list then
+        local under, total, top = 0, 0, 0
+        for _, r in ipairs(live.list) do
+            total, top = total + r[2], math.max(top, r[1])
+            if r[1] < price then under = under + r[2] end
+        end
+        local N = ns.UI.Number
+        if under == 0 then lines[1] = "Nobody is cheaper: it should sell first."
+        elseif live.more and price > top then lines[1] = "At least " .. N(under) .. " are cheaper:\nit may not sell in time."
+        elseif under <= FEW and under <= total * FEW_PART then
+            lines[1] = "Only " .. N(under) .. (under == 1 and " is" or " are") .. " cheaper: it should sell soon."
+        else
+            lines[1] = N(under) .. " of " .. N(total) .. (live.more and "+" or "") .. " are cheaper:\n"
+                .. (under <= total / 2 and "it has to wait for them to sell." or "it may not sell in time.")
+        end
+    end
+    local off = advice.usual and advice.usual > 0 and Round((price / advice.usual - 1) * 100) or 0
+    -- (measured, see ns.RecommendedPrice: three of four prices that high were lower the next day)
+    if advice.now and advice.usual and advice.now > advice.usual * (1 + HIGH) and price > advice.now * (1 + NEAR) then
+        table.insert(lines, "Prices are high now and mostly fall\nback: " .. off .. "% more than your average.")
+    elseif off <= -5 then table.insert(lines, "You ask " .. -off .. "% less than your average.")
+    elseif off >= 5 then table.insert(lines, "You ask " .. off .. "% more than your average.") end
+    return #lines > 0 and table.concat(lines, "\n") or nil
 end
 
 -- (pure) what to list one for: a key of ns.AH_PRICE_MODES; never under what a vendor pays after the cut.
@@ -178,6 +329,7 @@ function ns.ListingPrice(advice, mode, vendor, live)
     elseif mode == "auto" then price = advice.usual
     else price = ns.RecommendedPrice(advice, live) end
     price = Round(price)
+    if advice.cap then price = math.min(price, advice.cap) end
     if vendor and vendor > 0 then price = math.max(price, math.ceil(vendor / (1 - CUT))) end
     return math.max(1, price)
 end
@@ -186,7 +338,13 @@ function ns.AdviceFor(itemID, vendor)
     local days, accept = ns.AuctionDays(itemID)
     if not days then return nil end
     local advice = ns.PriceAdvice(days, ns.AuctionToday(), accept, vendor)
-    if advice then advice.own = ns.OwnEvidence(ns.OwnAuctions(itemID), time()) end
+    if advice then
+        advice.own = ns.OwnEvidence(ns.OwnAuctions(itemID), time())
+        advice.cap = ns.VendorCap(itemID)
+        -- (vendor nil: the item is not loaded, nothing is known of its deposit)
+        advice.patient = vendor ~= nil and vendor * DEPOSIT_8 <= (advice.smart * (1 - CUT) - vendor) * SMALL_DEPOSIT
+        advice.long = advice.patient and vendor * DEPOSIT_24 <= (advice.smart * (1 - CUT) - vendor) * SMALL_DEPOSIT
+    end
     return advice
 end
 
@@ -196,7 +354,32 @@ function ns.WaitText(advice)
     if (advice.wait or 0) > 0 then
         return "Wait about " .. advice.wait .. (advice.wait == 1 and " day" or " days") .. ": back to " .. ns.Money(advice.waitPrice)
     end
+    if advice.calm then return "No hurry, so it asks more" end
     return advice.best and "Best price lately" or "Sell now"
+end
+
+-- (pure; owner, 2026-12-28) why the grey line under the name says what it does; quiet = the hour, not the price
+function ns.WaitWhy(advice, quiet)
+    if not advice then return "No scan has seen enough of it to say\nwhat it is worth." end
+    local days = advice.wait or 0
+    if days > 0 and advice.past and advice.now then
+        local gap = (advice.past - advice.now) / advice.past * 100
+        return string.format("Today it is %.0f%% under the days before.\nSuch prices tend to come back: in about\n"
+            .. "%d %s it may be near:\n%s", gap, days, days == 1 and "day" or "days", ns.Money(advice.waitPrice))
+    end
+    if advice.calm then return "The deposit is tiny, so it can stay up\nuntil someone pays more. If it comes\nback, it asks a bit less next time." end
+    if quiet then return "Few people play at this hour, so it may\nrun out unsold. The price is fine." end
+    if advice.best then return "Today's price is well over your average,\nand no recent day was much better." end
+    local why
+    if not advice.now then
+        why = "Nothing says a later day would pay more."
+    elseif advice.past and advice.now < advice.past * (1 - WAIT_GAP) then
+        why = "It is lower than usual today, but what\nis for sale now already backs your price."
+    else
+        why = "Today's price is not far under the days\nbefore, so waiting would gain little."
+    end
+    if advice.days and advice.days < 3 then why = why .. "\nOnly a few days of scans so far." end
+    return why
 end
 
 ---------------------------------------------------------------------------
@@ -301,11 +484,18 @@ function ns.TypedPrice(link) return typed[link], typedFrom[link] end
 
 -- (owner, 2026-12-27: "at a higher price I may leave that one up longer, the others not") how long an item is listed for:
 -- what you picked on its card, else your setting. key = 1, 2, 3; your setting's own time takes the pick back
-function ns.ListTime(link) return link and times[link] or ns.db.ahDuration or 1 end
+-- "rec" as your setting = the recommended time of this very entry (e, ns.TimeAdvice)
+function ns.ListTime(link, e)
+    local set = link and times[link] or ns.db.ahDuration or "rec"
+    if set == "rec" then set = e and ns.TimeAdvice(e) or 1 end
+    return set
+end
+
+function ns.PickedTime(link) return link and times[link] end
 
 function ns.SetListTime(link, key)
     if not link then return end
-    if key == (ns.db.ahDuration or 1) then key = nil end
+    if key == (ns.db.ahDuration or "rec") then key = nil end
     if times[link] == key then return end
     times[link] = key
     ns.Fire("auctionPosted")
@@ -318,9 +508,34 @@ function ns.LivePrice(link)
     return nil
 end
 
+-- (owner, 2026-12-28: the tooltip said 1g 13s, the card under it 1g 21s) what one of it is listed for, while the auction
+-- house has been asked about it on this visit: yours when picked, else your setting's. nil away from there
+function ns.ListedUnit(link, itemID, vendor)
+    local found = link and live[link]
+    if not found then return nil end
+    if typed[link] then return typed[link] end
+    local advice = ns.AdviceFor(ns.PriceKey and ns.PriceKey(itemID, link) or itemID, vendor)
+    return advice and ns.ListingPrice(advice, ns.db.ahPriceMode, vendor, found) or nil
+end
+
+-- the game's own Sell tab asks for this item (AuctionMirror.lua). beside = goods: its answer is ours too, so it is not asked
+-- twice; asWhole = other things: it asks for all levels of the item at once, which is no answer to our question
+local beside, asWhole
+function ns.AuctionAsked(e, commodity)
+    if not commodity then asWhole = { itemID = e.itemID, at = GetTime() } return end
+    local mine = { link = e.link, itemID = e.itemID, at = GetTime() }
+    beside = mine
+    C_Timer.After(LIVE_TIMEOUT, function()
+        if beside ~= mine then return end
+        beside = nil
+        ns.Fire("auctionPosted")   -- (no answer: asked by ourselves)
+    end)
+end
+
 -- asks the auction house; "auctionPosted" redraws when the answer is in
 function ns.AuctionLookUp(e)
     if asking or not (e and e.link) or (ns.ScanRunning and ns.ScanRunning()) then return false end
+    if beside and beside.link == e.link then return false end
     if failed[e.link] and GetTime() - failed[e.link] < LIVE_AGAIN then return false end
     if not CanSearch() then return false end
     local ah = C_AuctionHouse
@@ -393,8 +608,8 @@ end
 
 -- (pure) are only a few cheaper than the cheap average of what is up: at most FEW pieces and FEW_PART of all, with at least
 -- FEW_SELLERS auctions near that average -> the average, how many are cheaper; nil: more are, or none
-local FEW, FEW_PART, FEW_SELLERS = 20, 0.10, 3
-function ns.FewCheaper(list)
+-- wide = for one whose deposit is small: WIDE_PART of all, whatever their number
+function ns.FewCheaper(list, wide)
     if #list == 0 then return nil end
     local cheap, near = ns.ScanPrice(list)
     if not cheap or (near or 0) < FEW_SELLERS then return nil end
@@ -403,37 +618,56 @@ function ns.FewCheaper(list)
         total = total + r[2]
         if r[1] < cheap then under = under + r[2] end
     end
-    if under == 0 or under > FEW or under > total * FEW_PART then return nil end
+    if under == 0 or not wide and under > FEW or under > total * (wide and WIDE_PART or FEW_PART) then return nil end
     return cheap, under
 end
 
 local function Found(commodity, what)
     local a, ah = asking, C_AuctionHouse
+    -- (owner, 2026-12-28: it stuck at "0+ for sale now") an answer with nothing in it yet and more to come is no
+    -- answer: the one with the auctions is still waited for, and asked for
+    local num = ah and (commodity and ah.GetNumCommoditySearchResults or not commodity and ah.GetNumItemSearchResults)
+    local has = ah and (commodity and ah.HasFullCommoditySearchResults or not commodity and ah.HasFullItemSearchResults)
+    if what and num and has and has(what) == false and (num(what) or 0) == 0 then
+        local wanted = commodity and (a and a.itemID == what or beside and beside.itemID == what)
+            or not commodity and a and type(what) == "table" and a.itemID == what.itemID
+        local more = commodity and ah.RequestMoreCommoditySearchResults or not commodity and ah.RequestMoreItemSearchResults
+        if wanted and more then pcall(more, what) end
+        return
+    end
     local itemID = commodity and what or type(what) == "table" and what.itemID or nil
+    if commodity and beside and beside.itemID == what then
+        if not (a and a.itemID == what) then a = beside end
+        beside = nil
+    end
     local mine = a and (commodity and what == a.itemID or not commodity and (itemID == nil or itemID == a.itemID))
+    if mine and not commodity and itemID and asWhole and asWhole.itemID == itemID and GetTime() - asWhole.at < LIVE_AGAIN
+        and ((what.itemLevel or 0) ~= (a.key.itemLevel or 0) or (what.itemSuffix or 0) ~= (a.key.itemSuffix or 0)) then mine = false end
     if mine and not commodity then itemID = a.itemID end
     if not (itemID and ah) then return end
     local key = commodity and itemID or mine and a.key or what
     local list, price, own = Rows(commodity, key)
     -- (kept as today's price, also what you looked up in the game's own window. Not an item's page that is not all of it:
     -- it may be sorted the other way; nor one with a suffix, which is only a part of the item)
-    local whole = commodity or (type(key) == "table" and (key.itemSuffix or 0) == 0
-        and not (ah.HasFullItemSearchResults and ah.HasFullItemSearchResults(key) == false))
-    if whole and #list > 0 then ns.KeepLookedUpPrice(itemID, list) end
-    if not mine then return end
-    -- (the middle of a part of the auctions, the cheap ones, would only mislead)
-    -- (of this very item, also one with a suffix: what it needs is all of its own auctions)
     local full
     if commodity then full = not (ah.HasFullCommoditySearchResults and ah.HasFullCommoditySearchResults(itemID) == false)
     else full = not (ah.HasFullItemSearchResults and ah.HasFullItemSearchResults(key) == false) end
+    local whole = commodity or type(key) == "table" and (key.itemSuffix or 0) == 0 and full
+    if whole and #list > 0 then ns.KeepLookedUpPrice(itemID, list, not full) end
+    if not mine then return end
+    -- (the middle of a part of the auctions, the cheap ones, would only mislead)
+    -- (of this very item, also one with a suffix: what it needs is all of its own auctions)
     local median = full and ns.MedianPrice(list) or nil
     local suffixed = not commodity and type(key) == "table" and (key.itemSuffix or 0) ~= 0
     if full and suffixed and #list > 0 then ns.KeepLookedUpPrice(ns.PriceKey(itemID, a.link), list) end
-    asking, failed[a.link] = nil, nil
+    if a == asking then asking = nil end
+    failed[a.link] = nil
     -- count = how many pieces are up; more = there are others the game did not send with them
     local pieces = 0
     for _, r in ipairs(list) do pieces = pieces + r[2] end
-    live[a.link] = { price = price, own = own, median = median, few = (ns.FewCheaper(list)), count = pieces, more = not full, at = GetTime() }
+    local few, fewUnder = ns.FewCheaper(list)
+    local wide, wideUnder = ns.FewCheaper(list, true)
+    live[a.link] = { price = price, own = own, median = median, few = few, fewUnder = fewUnder, wide = wide, wideUnder = wideUnder, count = pieces, list = list, more = not full, at = GetTime() }
     ns.Fire("auctionPosted")
 end
 
@@ -442,7 +676,7 @@ for _, event in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULT
     pcall(searches.RegisterEvent, searches, event)
 end
 searches:SetScript("OnEvent", function(_, event, what)
-    if event == "AUCTION_HOUSE_CLOSED" then live, failed, asking, typed, typedFrom, typedLast, times = {}, {}, nil, {}, {}, {}, {} return end
+    if event == "AUCTION_HOUSE_CLOSED" then live, failed, asking, beside, asWhole, typed, typedFrom, typedLast, times = {}, {}, nil, nil, nil, {}, {}, {}, {} return end
     Found(event == "COMMODITY_SEARCH_RESULTS_UPDATED", what)
 end)
 
@@ -482,8 +716,9 @@ function ns.AuctionQueue()
             -- (posting waits for it: ns.AuctionCanPost)
             local last = found or live[e.link]
             if advice and last and Mode(ns.db.ahPriceMode).key == "smart" then
-                local _, how = ns.RecommendedPrice(advice, last)
-                if how == "few" or how == "under" or how == "own" or how == "high" then advice.wait = 0 end
+                local _, how, _, raised = ns.RecommendedPrice(advice, last)
+                advice.calm = how == "wait" and not typed[e.link] or nil
+                if raised or how == "thin" or how == "few" or how == "under" or how == "own" or how == "high" then advice.wait = 0 end
             end
             -- (a value picked on the card stays that value when it moves; gone, your setting's price is back)
             local from = typedFrom[e.link]
@@ -498,7 +733,8 @@ function ns.AuctionQueue()
             -- (no scan price any more: nothing to order or judge it by, so your own price rests too)
             local yours = advice and typed[e.link] or nil
             -- (the old answer prices it only while a new one is on its way: ns.AuctionCanPost goes by the same)
-            local base = ns.ListingPrice(advice, ns.db.ahPriceMode, e.f.price, found or pending and last or nil)
+            local by = found or pending and last or nil   -- (the answer it goes by)
+            local base = ns.ListingPrice(advice, ns.db.ahPriceMode, e.f.price, by)
             local unit, awaited = yours or base, pending and not last
             if yours then pending = false end   -- (your price waits for no answer)
             local identity = ns.SlotIdentity(e.bag, e.slot)
@@ -512,7 +748,7 @@ function ns.AuctionQueue()
                     live = last, pending = pending and unit ~= nil,
                     -- base = what your setting lists it for (awaited: not known yet); shown = the last answer
                     seen = not unit and (e.neverSeen and "never" or ns.AuctionSeen(e.itemID, e.link)) or nil, toVendor = e.sellTo ~= "ah",
-                    base = base, awaited = awaited, shown = last, here = true,
+                    base = base, by = by, awaited = awaited, shown = last, here = true,
                     -- (the order goes by the scans: an answer must not move the list under the mouse)
                     own = identity.count, rank = unit and ns.ListingPrice(advice, "smart", e.f.price) * identity.count })
             end
@@ -585,7 +821,7 @@ function ns.AuctionPost(e, unit, duration)
     end
     local location = ItemLocation and ItemLocation:CreateFromBagAndSlot(e.bag, e.slot)
     if not location or (location.IsValid and not location:IsValid()) then return false end
-    duration = duration or ns.ListTime(e.link)
+    duration = duration or ns.ListTime(e.link, e)
     local commodity = Commodity(e.bag, e.slot)
     local ok, confirm, again
     ours = unit
@@ -626,7 +862,7 @@ function ns.AuctionToConfirm() return posting and posting.confirm and posting or
 -- the game's question holds for what it was asked about: with another price, time or count it is to be posted anew
 function ns.AuctionStillAsked(e)
     local p = ns.AuctionToConfirm()
-    if p and p.guid == e.guid and (p.unit ~= e.unit or p.count ~= e.count or p.duration ~= ns.ListTime(e.link)) then
+    if p and p.guid == e.guid and (p.unit ~= e.unit or p.count ~= e.count or p.duration ~= ns.ListTime(e.link, e)) then
         posting, made = nil, nil
     end
 end
@@ -656,6 +892,7 @@ function ns.AuctionConfirm()
 end
 
 local function DurationText(key)
+    if key == "rec" then return "Recommended time" end
     return _G["AUCTION_DURATION_" .. (({ "ONE", "TWO", "THREE" })[key] or "")] or ("Time " .. key)
 end
 
@@ -761,6 +998,59 @@ local function Deposit(e, duration)
 end
 
 
+-- the hours few people play
+-- (a study of 34,000 players, Chen, Tarng, Huang 2008: most from 21 to 1, fewest from 4 to 10, going down between)
+local QUIET_FROM, QUIET_TO, MANY_FROM = 2, 10, 18
+local NIGHT_FROM, NIGHT_TO = 22, 4
+
+-- (pure; owner, 2026-12-27: 24 hours for a deposit of half a gold was "not the smartest"; late in the evening many still play,
+-- 2 hours do) deposits = { for 2, 8, 24 hours } or nil, gain = what it brings over a vendor, after the cut, hour = 0..23 now
+-- -> 1 | 2 | 3, whys = { a text for each of the three: why it is good or not for this item }, quiet (true: better posted in
+-- the daytime). An hour costs the same deposit in all three (5, 20 and 60 % of the vendor's price), and it is lost when nothing
+-- sells: the longest whose deposit is small, else the shortest
+function ns.RecommendedTime(deposits, gain, hour)
+    if not deposits then
+        local longer = "A longer time costs a bigger deposit."
+        return 1, { "The shortest risks the least.", longer, longer }
+    end
+    local best = 1
+    -- (owner, 2026-12-28: at half past midnight it said 8 hours) started now, those run out before anyone is up
+    local night = hour >= NIGHT_FROM or hour < NIGHT_TO
+    for key = 2, 3 do if deposits[key] <= gain * SMALL_DEPOSIT and not (key == 2 and night) then best = key end end
+    local quiet = best == 1 and hour >= QUIET_FROM and hour < QUIET_TO
+    local whys = {}
+    for key = 1, 3 do
+        local deposit = ns.Money(deposits[key])
+        if key == 2 and night and best == 1 and deposits[2] <= gain * SMALL_DEPOSIT then
+            whys[key] = "It would run through the night,\nwhen few people play."
+        elseif key > best then
+            whys[key] = "Too much to risk. If it does not\nsell, you lose:\n" .. deposit
+                .. (gain > 0 and "\nSelling brings only this over a\nvendor:\n" .. ns.Money(gain) or "\nSelling brings no more than a vendor.")
+        elseif key < best then
+            whys[key] = "Buyers have less time to find it,\nand the deposit is only this much\nsmaller:\n" .. ns.Money(deposits[best] - deposits[key])
+        elseif key > 1 then
+            whys[key] = "The deposit is small, so it can\nstay up long:\n" .. deposit
+        else
+            whys[key] = "The least to lose if it does not sell:\n" .. deposit
+            if quiet then whys[key] = whys[key] .. "\nFew people play now: better post it\nin the daytime."
+            elseif hour >= MANY_FROM or hour < QUIET_FROM then whys[key] = whys[key] .. "\nMany people play now." end
+        end
+    end
+    return best, whys, quiet
+end
+
+function ns.TimeAdvice(e)
+    if not (e and e.unit and e.bag) then return nil end
+    local ok, hour = pcall(function() return (GetGameTime()) end)
+    if not ok or type(hour) ~= "number" then hour = date and tonumber(date("%H")) or 12 end
+    local deposits = {}
+    for key = 1, 3 do
+        local d = Deposit(e, key)
+        if deposits and d then deposits[key] = d else deposits = nil end
+    end
+    return ns.RecommendedTime(deposits, (e.unit * (1 - CUT) - (e.vendor or 0)) * e.count, hour)
+end
+
 local OWN_DAYS = 14
 local OwnDots, OwnTip
 
@@ -859,7 +1149,7 @@ local function Chart(e)
             -- (a day that counts in no average stands apart: at the edge, dim, its price at the mouse)
             local level = e.advice and e.advice.level
             local odd = level and ns.OddPrice(price, level) or false
-            table.insert(points, { age = today - day, price = price, odd = odd })
+            table.insert(points, { age = today - day, price = price, odd = odd, low = rec.low, pieces = rec.up })
             if not odd then Span(price) end
         end
     end
@@ -907,9 +1197,21 @@ local function About(key)
         own = "The price you type." })[key]
 end
 
+-- the grey line under the name: days to wait, else whether now is a good hour
+local function Now(e)
+    local _, _, quiet = ns.TimeAdvice(e)
+    if quiet and e.advice and (e.advice.wait or 0) == 0 then return "Better in the daytime" end
+    return ns.WaitText(e.advice)
+end
+
+-- what a price of the card is, in a line (nil: its name says it)
+local WHAT = { usual = "The average of your scans.", now = "What the cheap ones ask today.", median = "Half of them cost this or less." }
+
 local function HistoryRows(e)
     local rows, chart = {}, Chart(e)
     local v, standard, name, about = Values(e)
+    -- (the recommended price says why it is this one for this item; the settings say how it works in general)
+    local why = e.advice and not e.awaited and Mode(ns.db.ahPriceMode).key == "smart" and ns.PriceWhy(e.advice, e.by, e.vendor) or nil
     local drawn = {}
     for _, l in ipairs(chart.lines) do drawn[l.key] = l.color end
     local function Add(row, key)
@@ -927,7 +1229,7 @@ local function HistoryRows(e)
         Add({ head = "You get" })
         Add(pays)
         if (e.vendor or 0) > 0 then Price("A vendor pays", e.vendor, "vendor") end
-        local duration = ns.ListTime(e.link)
+        local duration = ns.ListTime(e.link, e)
         local deposit = e.here and Deposit(e, duration)
         if deposit then Add({ "Deposit, " .. DurationText(duration), ns.Money(deposit) }) end
         for i = from, #rows do rows[i].foot = true end
@@ -936,7 +1238,10 @@ local function HistoryRows(e)
         Get(ns.UI.AuctionRow(ns.PriceKey(e.itemID, e.link), e.count))   -- (nil: no price)
         -- (nothing to choose: another window, or no price for it yet)
         if v.listed or v.usual or v.cheapest or v.median or own then Add({ head = "Market" }) end
-        if v.listed then Price("Would be listed for", v.listed, "listed") end
+        if v.listed then
+            local row = Price("Would be listed for", v.listed, "listed")
+            row.hint = why or row.hint
+        end
         if v.usual then Price("Weighted average", v.usual, "usual") end
         if v.cheapest then Price("Cheapest now", v.cheapest, "cheapest") end
         if v.now then Price("Cheap average now", v.now, "now") end
@@ -954,7 +1259,9 @@ local function HistoryRows(e)
         local line = key == "mode" and "listed" or key
         local row = price and Price(label, price, line) or Add({ label, text }, line)
         if key == standard then row.radio = yours == nil else row.radio = yours ~= nil and from == key and yours == price end
-        if key == "mode" then row.hint = about end
+        local verdict = price and e.advice and not (key == "mode" and why) and ns.PriceVerdict(price, e.advice, e.shown, e.vendor)
+        if key == "mode" then row.hint = why or about .. (verdict and "\n" .. verdict or "")
+        elseif verdict then row.hint = (WHAT[key] and WHAT[key] .. "\n" or "") .. verdict end
         if key == standard then row.pick = function() ns.SetListPrice(e.link, nil) end
         elseif price then row.pick = function() ns.SetListPrice(e.link, price, key) end end
     end
@@ -976,14 +1283,17 @@ local function HistoryRows(e)
     local value = v.own or typedLast[e.link] or not e.awaited and e.unit or v.usual
     local mine = Price("Your own price", value, "own")
     mine.edit = { value = value, link = e.link, set = function(copper) ns.SetListPrice(e.link, copper) end }
+    mine.hint = value and e.advice and ns.PriceVerdict(value, e.advice, e.shown, e.vendor) or mine.hint
     mine.radio = v.own ~= nil
     mine.pick = function() ns.SetListPrice(e.link, value) end
     -- how long, for this item alone
-    local options = {}
+    -- (owner, 2026-12-27: the recommended one is marked as such, also while another is taken)
+    local options, best, whys = {}, ns.TimeAdvice(e)
     for key = 1, 3 do
-        options[key] = { DurationText(key), ns.ListTime(e.link) == key, function() ns.SetListTime(e.link, key) end }
+        options[key] = { DurationText(key), ns.ListTime(e.link, e) == key, function() ns.SetListTime(e.link, key) end,
+            mark = key == best, tip = whys and { DurationText(key) .. (key == best and ": recommended" or ""), whys[key] } or nil }
     end
-    Add({ "Time", DurationText(ns.ListTime(e.link)), options = options })
+    Add({ "Time", DurationText(ns.ListTime(e.link, e)), options = options })
     if own then Add({ "Your auctions", own }) end
     return rows, chart
 end
@@ -1013,14 +1323,21 @@ local function Ready(e)
 end
 
 -- (owner, 2026-12-27: "the median says little without it: with 4 up it is worth asking, with ten thousand not") how many are up
--- now, beside the item's name
+-- now, beside the item's name; and whether that is many or few for it, by the days before
 local function UpNow(e)
     local shown = e.shown
     if not (shown and shown.count) then return nil end
-    local n = BreakUpLargeNumbers and BreakUpLargeNumbers(shown.count) or tostring(shown.count)
-    return { text = n .. (shown.more and "+" or ""), under = "up now",
-        tip = { "Up at auction now", "All pieces of this item together, yours too. The more there are, the longer a dear one waits.",
-            shown.more and "At least this many: the game sent only a part of the list." or nil } }
+    local usual = ns.UsualSupply((ns.AuctionDays(ns.PriceKey(e.itemID, e.link))), ns.AuctionToday())
+    local much = ns.SupplyNow(shown.count, usual, shown.more)
+    local tip = { "Items for sale now", "All of this item at the auction house together, yours too. The more there are, the longer a dear one waits." }
+    if usual then table.insert(tip, "On most days about " .. ns.UI.Number(usual) .. ".") end
+    if shown.more then table.insert(tip, "At least this many: the game sent only a part of the list.") end
+    return { text = ns.UI.Number(shown.count) .. (shown.more and "+" or ""), under = "for sale now" .. (much and ", " .. much or ""), tip = tip }
+end
+
+local function Why(e)
+    local _, _, quiet = ns.TimeAdvice(e)
+    return ns.WaitWhy(e.advice, quiet)
 end
 
 local function View(item)
@@ -1030,11 +1347,12 @@ local function View(item)
         local rows, chart = HistoryRows(e)
         local up = e.shown and (e.shown.price and "" or " None is up now either.") or ""
         if e.seen == "never" then
-            return { sub = "Not once in " .. ns.AuctionScanDays() .. " days of scans", side = UpNow(e), rows = rows, chart = chart, notes = { (e.toVendor
+            return { sub = "Not once in " .. ns.AuctionScanDays() .. " days of scans",
+                subTip = "Every full scan looked for it and none\nfound one for sale.", side = UpNow(e), rows = rows, chart = chart, notes = { (e.toVendor
                 and "Likely worth no more than a vendor pays." or "Rare, or nobody wants it.") .. up
-                .. " To try it, drag it into the game's Sell tab with a price of your own." } }
+                .. " To try it, type a price of your own in the game's Sell tab." } }
         end
-        return { sub = "No price for it yet", side = UpNow(e), rows = rows, chart = chart, notes = { (e.seen == "unknown" and "Too few scans to tell what it is worth."
+        return { sub = "No price for it yet", subTip = ns.WaitWhy(nil), side = UpNow(e), rows = rows, chart = chart, notes = { (e.seen == "unknown" and "Too few scans to tell what it is worth."
             or "No scan has seen enough auctions of it.") .. up .. " Scan prices, or list it yourself." } }
     end
     local rows, chart = HistoryRows(e)
@@ -1044,7 +1362,8 @@ local function View(item)
     if text == nil then text = e.advice.why[1] end
     local notes = text and not ns.TypedPrice(e.link) and { text } or nil
     local asked = ns.AuctionToConfirm()
-    return { sub = asked and asked.guid == e.guid and "The game asks: post it at " .. ns.Money(asked.unit) .. (e.count > 1 and " each?" or "?") or ns.WaitText(e.advice), side = UpNow(e), rows = rows, notes = notes, chart = chart }
+    local asking = asked and asked.guid == e.guid
+    return { subTip = not asking and Why(e) or nil, sub = asking and "The game asks: post it at " .. ns.Money(asked.unit) .. (e.count > 1 and " each?" or "?") or Now(e), side = UpNow(e), rows = rows, notes = notes, chart = chart }
 end
 
 -- what a post goes by, in plain words: the amount, not the percent it comes from
@@ -1088,13 +1407,24 @@ local function SettingsView(f)
         end
     end, ModeText)
     v.time = Field(60, "Listed for", function(_, root)
+        -- (owner, 2026-12-27: first of the list, and the default)
+        local radio = root:CreateRadio(DurationText("rec"), function() return (ns.db.ahDuration or "rec") == "rec" end, function()
+            ns.db.ahDuration = "rec"
+            ns.Fire("settings")
+        end)
+        if type(radio) == "table" and radio.SetTooltip then
+            radio:SetTooltip(function(tip)
+                tip:SetText(DurationText("rec"))
+                tip:AddLine("Small deposit: a long time.\nBig deposit: the shortest, so you\nrisk less if it does not sell.", 1, 1, 1, true)
+            end)
+        end
         for key = 1, 3 do
-            root:CreateRadio(DurationText(key), function() return (ns.db.ahDuration or 1) == key end, function()
+            root:CreateRadio(DurationText(key), function() return ns.db.ahDuration == key end, function()
                 ns.db.ahDuration = key
                 ns.Fire("settings")
             end)
         end
-    end, function() return DurationText(ns.db.ahDuration or 1) end)
+    end, function() return DurationText(ns.db.ahDuration or "rec") end)
     v.share = Field(88, "Auction over vendor by", function(_, root)
         for _, n in ipairs(ns.AH_SHARES) do
             -- (what that is with the money you have now: owner, 0.1.365)
@@ -1116,13 +1446,14 @@ end
 
 function ns.AuctionSummary()
     local mode = Mode(ns.db.ahPriceMode)
-    return { { "Price", mode.short or mode.label }, { "Listed for", DurationText(ns.db.ahDuration or 1) },
-        { "Auction", LeastOver(ns.AHShare()) .. "+ over vendor price" } }
+    return { { "Price", mode.short or mode.label }, { "Listed for", DurationText(ns.db.ahDuration or "rec") },
+        { "Auction", LeastOver(ns.AHShare()) .. "+ over vendor" } }
 end
 
 -- f = the companion, scan = the click on its scan button
 function ns.AuctionPage(f, scan)
     local viewing = false
+    local opened = false   -- (this visit has shown an item on "Detail" or its list)
     -- (owner, 2026-12-27) the list only shows; an item is posted from its own page. Asked = the game wants this one confirmed
     local function Asked(item)
         local p = ns.AuctionToConfirm()
@@ -1135,6 +1466,7 @@ function ns.AuctionPage(f, scan)
         ns.AuctionPost(item.entry, item.entry.unit)
     end
     ns.UI.SidePage(f, {
+        look = "auction",
         views = "auction", rowOpens = true, line2 = true, section = "Price scan",
         height = 746,   -- (one by one has the price chart; the screen is 768 at the least)
         summary = ns.AuctionSummary,
@@ -1142,7 +1474,7 @@ function ns.AuctionPage(f, scan)
             viewing = true
             f:Refresh()
         end },
-        words = { never = "Never sell...", skipTip = "Not posted this visit; next time it is offered again." },
+        words = { never = "Add to list to avoid auction", skipTip = "Not posted this visit; next time it is offered again." },
         tool = { text = "Scan Prices", width = 118, click = scan },
         tick = function(item, on) ns.AuctionTick(item.key, on) end,
         refresh = function() f:Refresh() end,
@@ -1152,7 +1484,7 @@ function ns.AuctionPage(f, scan)
             return Asked(item) and "Confirm post" or ns.AuctionPosting() and "Posting..." or "Post"
         end },
     })
-    f:HookScript("OnHide", function() looked = {} if not f.steppingAside then viewing = false end end)
+    f:HookScript("OnHide", function() looked = {} if not f.steppingAside then viewing, opened = false, false end end)
 
     function f:Refresh()
         local queue, unpriced = ns.AuctionQueue()
@@ -1171,8 +1503,8 @@ function ns.AuctionPage(f, scan)
                 or wait > 0 and ("Wait about " .. wait .. (wait == 1 and " day" or " days"))
                 or e.count > 1 and (ns.Money(e.unit) .. " each") or nil
             -- (a time of its own is said in the list too)
-            if ns.ListTime(e.link) ~= (ns.db.ahDuration or 1) then
-                item.note = (item.note and item.note .. ", " or "") .. DurationText(ns.ListTime(e.link))
+            if ns.PickedTime(e.link) then
+                item.note = (item.note and item.note .. ", " or "") .. DurationText(ns.PickedTime(e.link))
             end
             table.insert(wait > 0 and later or e.advice.best and best or now, item)
             if e.ticked then count, total = count + 1, total + e.total end
@@ -1200,6 +1532,14 @@ function ns.AuctionPage(f, scan)
         self.status:SetText(asked and "The game asks about " .. (asked.name or "an item") .. ": see \"Detail\"."
             or count > 0 and (count .. " to post: " .. ns.Money(total)) or "")
         local e = item and item.entry
+        -- (the game's own Sell tab shows it too: AuctionMirror.lua)
+        -- (owner, 2026-12-28: "opening on Detail, the auction house does not follow": the visit's first item takes the game
+        -- to its Sell tab, as a click does)
+        local how = rawget(self, "chosen") == true
+        if e and not opened then how, opened = how or "open", true end
+        if list then opened = true end
+        ns.Fire("auctionItem", not viewing and e or nil, how)
+        self.chosen = nil
         -- (the item's own page shows what is up now, whatever your setting lists for)
         if e and not viewing then
             if e.pending or not ns.LivePrice(e.link) then
@@ -1216,6 +1556,23 @@ function ns.AuctionPage(f, scan)
         end
     end
 
+    f:HookScript("OnHide", function() ns.Fire("auctionItem", nil) end)
+    -- (you put another item into the game's Sell tab: "Detail" goes to it, when it is in the list)
+    ns.On("auctionFollow", function(guid)
+        if viewing or not f:IsVisible() or f:View() ~= "one" then return end
+        local list, unpriced = ns.AuctionQueue()
+        for _, part in ipairs({ list, unpriced }) do
+            for _, e in ipairs(part) do
+                for _, s in ipairs(e.stacks) do
+                    if s.guid == guid then
+                        f:Look(e.guid)
+                        f:Refresh()
+                        return
+                    end
+                end
+            end
+        end
+    end)
     local Soon = ns.Once(function() if f:IsVisible() then f:Refresh() end end)
     for _, event in ipairs({ "auctionPosted", "auctionPosting", "placesChanged", "settings" }) do ns.On(event, Soon) end
 end

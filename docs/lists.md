@@ -24,6 +24,7 @@ What it is comes in three widths, so one click takes the right amount:
 | Bandages and cures | Bandages, Antidotes and cures | by First Aid skill / level |
 | Combat supplies | Sharpening stones and oils, Explosives, Gadgets, Armor kits and scopes, Arrows and bullets | my level / below / above / not for me |
 | Quest items and deliveries | Green Hills of Stranglethorn, Shredder Operating Manual (the pages, the chapters bound from them, the book), Quest items, Craftsman's Writs, Waylaid Crates, Library books | active / not in my log / quest done; to fill / ready to deliver |
+| Battlegrounds | Marks of Honor, Warsong Gulch, Arathi Basin, Alterac Valley and Darkspear Islands items (their own food and bandages; Alterac Valley's turn-ins) | |
 | Class items | Class reagents and poisons, and a type per class ("Mage items": the tooltip says "Classes: ...") | my class / other classes |
 | Camping (one category, no fits) | Campfires and camp things: fires, chair, tent, sleeping bag | a thing to use, not a material |
 | Tools | Gathering tools, Crafting tools, Fishing lures | my professions / not my professions |
@@ -79,13 +80,14 @@ need in front, carry the best of each supply and no more, bank what you grow int
 
 | List | Holds | Why |
 |---|---|---|
-| Carry: Always with me (every loadout) | Hearthstone, sleeping bag, class reagents of your class (1 stack of each), ammunition (hunter), gathering tools of your professions | Never worth leaving behind. A mining pick without Mining is no use, so only your own tools |
-| Carry: Supplies (Questing, Dungeons) | Food 1 stack, drink 1 (mana users), bandages 2, healing potions 2, healthstones, mana or rage / energy potions 2; all "my level" | One stack lasts a trip; small ones are sold, big ones wait |
+| Carry: Always with me (every loadout, PvP too) | Hearthstone, sleeping bag, class reagents of your class (1 stack of each), ammunition (hunter), gathering tools of your professions | Never worth leaving behind. A mining pick without Mining is no use, so only your own tools |
+| Carry: Supplies (Questing, Dungeons, PvP) | Food 1 stack, drink 1 (mana users), bandages 2, healing potions 2, healthstones, mana or rage / energy potions 2; all "my level" | One stack lasts a trip; small ones are sold, big ones wait |
 | Carry: Dungeon supplies (Dungeons) | Healing 4, mana / rage 4, drink 2, 1 stack of each elixir and of each stone or oil, 2 stacks of each class reagent; "my level" | More of it where you use it up; elixirs are wasted on questing |
-| Carry: Quest items (every loadout) | Active ones | Only what the quests in your log use |
-| Carry: Camping (every loadout) | Campfires and camp things | The fire and what stands around it |
+| Carry: Battleground supplies (PvP) | Swiftness Potion 1 stack, the bound Free Action Potion 1, each battleground's food and bandages | Nothing dear: you die a lot. No explosives: an engineer uses them while questing too |
+| Carry: Quest items (every loadout but PvP) | Active ones | Only what the quests in your log use |
+| Carry: Camping (every loadout but PvP) | Campfires and camp things | The fire and what stands around it |
 | Carry: Crafting (Crafting) | Crafting tools and materials of your professions (vials, dyes and the like have a slot of their own) | In the bank while you do not craft |
-| Bank | Potions, food, bandages, gear above your level; recipes you cannot learn yet; library books; Waylaid Crates to fill | You will use them later |
+| Bank | Potions, food, bandages, gear above your level; recipes you cannot learn yet; library books; Waylaid Crates to fill; Marks of Honor and battleground items | You will use them later |
 | Sell, the first goes furthest back | Junk; quest items whose quest is done; food, potions, bandages below your level; drink (no mana); potions not for you; recipes you know or cannot learn; weapons and armor not for you, other classes' items; bags no bigger than yours; materials of no profession of yours | What used to be hidden rules ("Far below your level") are entries you can take off |
 
 Not on a default list, so left where they are: gear of your level and below (no addon should sell gear without a word), quest items not in your log, keys, pets, lockboxes, writs, other things. Drop them on Sell if you want them sold.

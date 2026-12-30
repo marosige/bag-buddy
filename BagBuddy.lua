@@ -9,10 +9,10 @@ local PREFIX = "|cff66ccffBag Buddy|r: "
 
 -- account-wide saved variables; every setting has a default here
 ns.DEFAULTS = {
-    loadoutMode = "quest",      -- "quest" (Questing), "raid" (Dungeons & Raids) or "craft" (Crafting), Rules.lua
+    loadoutMode = "quest",      -- "quest" (Questing), "raid" (Dungeons & Raids), "craft" (Crafting) or "pvp", Rules.lua
     auctionOn = true,           -- (owner, 2026-12-21) Bag Buddy's auction logic at all: the companion, the scan, the prices, the choice of auction or vendor
     ahPriceMode = "smart",      -- what an auction is listed for: a key of ns.AH_PRICE_MODES (AuctionSell.lua)
-    ahDuration = 1,             -- how long: 1, 2 or 3, the game's own three (the shortest first)
+    ahDuration = "rec",         -- how long: "rec" = the recommended time, else 1, 2 or 3, the game's own three
     ahShare = 0.1,              -- sell at auction when it pays this % of your money more than a vendor
     autoSell = false,           -- sell previously approved vendor items when a vendor window opens
     showCoin = true,            -- the game's junk coin on items to sell to a vendor

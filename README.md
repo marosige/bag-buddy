@@ -22,7 +22,7 @@ Pick one in Options > AddOns > Bag Buddy; each adds to the one before.
 
 What goes where is written on lists you can see and change. What is on none of them is left where it is: there is no hidden rule.
 
-- **Carry**: in your bags for the loadouts you light (Questing, Dungeons & Raids, Crafting), in the bank for the others.
+- **Carry**: in your bags for the loadouts you light (Questing, Dungeons & Raids, Crafting, PvP), in the bank for the others.
 - **Bank**: into the bank at every visit.
 - **Send**: mailed to one of your characters or a friend.
 - **Sell**: at a vendor or at auction; what nobody buys is marked to throw away.

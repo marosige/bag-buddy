@@ -80,7 +80,7 @@ An explicit new send draft is not blocked by a reply identifier retained by the 
 - **Default lists**: every character starts with Carry lists (always with me, supplies, dungeon supplies, quest items, camping, crafting),
   a Bank list and a Sell list; `docs/lists.md` says what is on them and why. They are made once: a list the player deletes does not
   come back by itself. Settings > Lists > *Reset to defaults* makes them again.
-- **Loadouts** (Questing, Dungeons & Raids, Crafting): Questing and Dungeons & Raids keep 20 % and 10 % of the ordinary bag slots free (no
+- **Loadouts** (Questing, Dungeons & Raids, Crafting, PvP): Questing keeps 20 % of the ordinary bag slots free, Dungeons & Raids and PvP 10 % (no
   setting); Crafting, Selling and Sending keep none. The target limits what is taken out of the bank; it cannot make room when what you
   carry already fills the bags.
 - **Selling and Sending** take out all that is to be sold or sent, put in what belongs in the bank, and leave the rest with you unless it
@@ -217,7 +217,7 @@ There is no Keep list any more: what should be kept is on Carry or Bank, or on n
   the narrowest to the widest, or click an empty slot and pick one. Roles are your own tags and what the gear's stats are good for (Gear,
   below). Unknown facts match nothing and cannot authorize a sale or a deletion. A saved character's lists use that character's saved
   counts and tags; missing saved counts are unknown, not zero.
-- **Loadouts**: Questing, Dungeons & Raids and Crafting are built in. Only Carry lists show their loadout icons. Bank, Send and Sell apply in
+- **Loadouts**: Questing, Dungeons & Raids, Crafting and PvP are built in. Only Carry lists show their loadout icons. Bank, Send and Sell apply in
   every loadout. The Bank page also shows what your Carry lists bank ("Also banked by your Carry lists"), only to look at.
 - **Conflicts**: the narrower entry wins: the item itself, then type, category, family, "which of them" before "all of them". Between
   equals a lit Carry list, Send, Bank, Sell, then an unlit Carry list. An item that a quest in your log uses is never sold.
@@ -283,6 +283,8 @@ When it speaks, and about what (owner, 2026-12-22: Full and Light gone through):
 - Few free slots starts at 4 and ends only at 7, so loot and use at the edge do not make it blink.
 - Only what helps: nobody is sent to a full bank, what a finished pack could not move is not asked again until there is more, and
   in a dungeon or a raid it names no vendor and no bank, and asks for no game setting.
+- In a battleground it never speaks of throwing away or making room; with bags not packed for PvP it warns. While you wait in a battleground
+  queue, wherever you are, it asks you to pack for PvP (owner, 2026-12-28).
 - At the open bank the line is the pack itself, a click: "Pack for Questing: N items" in Full (the loadout in use), "Move to the
   bank: N items" or "Take out of the bank: N items" in Light.
 - With Auto-sell on it is silent about what sells by itself and names only what waits for your approval.
@@ -355,7 +357,9 @@ auction must also pay 20% more than a vendor).
 What is worth waiting for is listed apart. "Detail" shows one item with every price it could be listed for and posts it; one click is one
 auction (the game's rule), and there are no approvals here (owner, 2026-12-27). One the game refuses or never answers is in
 the list again. The recommended price looks at the cheapest auction now: just under it when that is at or over your average, near the average
-when it is not. A price looked up counts as today's. How your own auctions went is read from their letters.
+when it is not. With a deposit of next to nothing there is no hurry (owner, 2026-12-28): it asks the middle price of what is up, at most a
+fifth over the cheap ones, a little less each time it comes back; on a day far over your average it sells fast instead. The item on
+"Detail" is also in the game's own Sell tab, price, time and quantity both ways. A price looked up counts as today's. How your own auctions went is read from their letters.
 What was never seen in at least three scans is not listed by itself: a plain thing goes to a vendor, a rare one or a recipe is yours to decide.
 All of it can be switched off (Settings > Auction house), for who uses another auction addon.
 Scan fast, process afterwards (owner, 2026-12-20: "you have to stand there for it"): the auctions are read
@@ -490,6 +494,6 @@ One look, built on the game's own UI. What we invent must look as if Blizzard ha
 
 ## Later: to consider after using it (owner, 0.1.352)
 Not for the first release. The owner uses the addon first, then decides whether these are wanted:
-- **Your own loadouts** (PvP, Fishing) beside the three built in. Maybe not wanted at all.
+- **Your own loadouts** (Fishing, ...) beside the four built in. Maybe not wanted at all.
 - **One click for a whole list**: all of it into the bank, into the bags, or dissolve it. Not MVP.
 - **"Try the full experience"** in Make Room: a setup wizard. Not MVP.
