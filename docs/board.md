@@ -38,7 +38,7 @@ Auction house:
 - [ ] **T10 Recommended price and time.** Sensible for a cheap material, a few cheap ones, an item that came back; never 8 hours at
   night. (6l, 6f, end of 6m)
 - [ ] **T11 "Detail" and its chart.** Each price has its line, a click lists for it, your own price, a time for one item, nothing jumps or
-  overlaps. (6f)
+  overlaps; the grey line under the name says why. (6f, end of 6m)
 - [ ] **T12 Your own auctions.** Posted ones are on the chart; after the mailbox green (sold) or red (came back), letters stay unread. (6f)
 - [ ] **T13 The auction list.** Equal stacks are one row and one post, "Best price lately", "Never seen at auction", "of the ..." kinds
   with a price of their own. (6f)
@@ -247,8 +247,8 @@ restart the game, then look at the bar and the windows' round icon.
 in `docs/before-release.md` 6f, the design in `docs/ui.md` ("One page for all of them"):
 - Vendor, auction house, mailbox and trade are one page (`SidePage.lua`): a line and a gear on top, a list with ticks, a card about the
   item you look at, one main button. The request review and the loot swap have the same bands and rows.
-- New: "Sell this" sells the one in the card; auctions worth waiting for start unticked; mail and trade items can be left out one by
-  one; the mail window offers "Review request" when the open letter is one; an empty window is small.
+- New: the button on "Detail" sells or posts the one you look at; auctions worth waiting for start unticked; mail and trade items can be left out one by
+  one; an empty window is small.
 - Repaired on the way: an auction the game never answered blocked every later post, and each post brought the skipped items back.
 
 **The settings page and the three levels' names** (T32, T33; owner, 2026-12-22; on `main`, pushed at once). Built, nothing tried in the game;
@@ -269,14 +269,14 @@ in the game; the tests are in `docs/before-release.md` 6d:
 
 **Where the rest stands** (2026-12-22; T6, T8, T14, T31). Approved by the owner: the three levels, the
 quest series categories, the safety review and the debug export gaps (a bug ticket comes for anything wrong). Built and **not yet
-tried in the game:** the price advice and posting, the Auction switch, the Sell page tabs (Sell list / Vendor / Auction), the quiet
+tried in the game:** the price advice (posting works), the Auction switch, the quiet
 widget (empty bar opens its list; supplies grey under 40 %, orange at 20 %), the free count on the bag's icon, the darker icons with
 Bank Buddy's new chest (a new texture needs a game restart), and "no old logic, speed" (fast auction scan, 12 checked moves at once,
 decisions once a frame: `docs/before-release.md`, section 2). Next: the owner tries them and says what is wrong.
 
 **Dumb MVP: the lists are the rules** (T21; owner, 2026-12-19; on `main`). "A dumb MVP, and
 build the filter logic from there": nothing built in that the player cannot see on a list.
-- **Carry** lists (several, in an order; Questing / Dungeons & Raids / Crafting lit): the order of the lists and of what
+- **Carry** lists (several, in an order; lit for Questing, Dungeons & Raids, Crafting, PvP): the order of the lists and of what
   is on them is the order of the bags.
 - **A list looks like a small bag** (owner, 2026-12-20: the rows looked "like a Windows 98 menu"): a card, its name on
   top, its contents as item slots in the order of the bags. A category is a pile, its number of bag slots in the corner.
@@ -324,17 +324,17 @@ category, overridden by filters). Make the filters the single source of truth.
   package returns, the open package decisions (Camp, profession and gathering packages, quantity of one
   item, category-vs-Carry-slot precedence, free bag space), the MVP package rules not built, gear rules
   and filters. Decisions are made again under the new model, not before it.
-- **Next step:** the owner tries the active topic's lists and filters in the game; what is left of this topic is decided
+- **Next step:** the owner tries the lists and filters in the game (T20, T21); what is left of this topic is decided
   then. (`docs/filters.md` is the rejected rule builder's design.)
 
-### 2. Companion windows (built, see the active topic)
+### 2. Companion windows (built; T16-T18)
 - **Rule (owner, 2026-12-19):** the game's own windows at vendor, auction house, trade and mailbox are not
   changed. Only the bag and the bank (our own look, the addon is built on them) are the exception;
   everything else is a separate window beside the game's.
 
 - **The vendor window is hard to read (owner, 2026-12-24, seen in game).** It does not say what the ticked "New: your click
   approves them" line is, whether "Approve & sell" takes everything ticked (both sections), or whether "Sell this" approves
-  that kind too. The texts and the small top line are rewritten (not tried in the game).
+  that kind too. The texts and the small top line are rewritten ("Sell & approve N items", "Sell approved"; T16).
 - **Two views in every companion window** (owner, 2026-12-25), two tabs that are almost two separate UIs:
   go through the list, or one item at a time. The list with a card under it and two sell buttons misleads. Vendor, auction
   house, mailbox and trade are built alike (`SidePage.lua`), so it concerns all of them. Built for all four
@@ -374,12 +374,11 @@ category, overridden by filters). Make the filters the single source of truth.
 
 ### 7. Auction scan and selling (owner, 2026-12-21; on `main`)
 - **Built, not verified in game:** the auction window shows the usual and today's auction price, the vendor price, what it would be
-  listed for (smart price, usual, +5%, +10%), the deposit and how long to wait. The Auction switch in Settings.
+  listed for (the choices of `ns.AH_PRICE_MODES`), the deposit and how long to wait. The Auction switch in Settings.
   The vendor window stays away when there is nothing to sell.
 - The Sell page has no Vendor / Auction tabs any more (owner, 2026-12-27): those settings are in the vendor and auction
   windows and on the Settings page.
-- **Open:** the deposit, `PostItem` / `PostCommodity` and the durations are the game's calls, unseen on Forever; the card's height
-  with a long tooltip; whether one Post click per auction is smooth enough (bulk selling, if the game has it, is not used).
+- **Open:** (posting works, tried by the owner) whether one Post click per auction is smooth enough (bulk selling, if the game has it, is not used).
 - **A scan stood long at single percents between 50% and 80%** (over 2 minutes): that was the pricing, at the auction
   house. It runs after the reading, away from it; closed once the owner has seen it.
 

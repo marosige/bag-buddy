@@ -909,7 +909,6 @@ main button at the bottom right.
 - [ ] Settings > Side windows: "Always List" and "Always Detail" per window.
 - [ ] At the top two boxes side by side, their texts not cut (also while a scan runs); the chart is taller, with more prices
   up its side that do not run into each other.
-- [ ] In a battleground the to-do says nothing about throwing things away.
 
 ## 6m. PvP and the card (2026-12-28)
 - [ ] Settings > Lists > Reset to defaults: a "Battleground supplies" list, and "Battlegrounds" on the Bank list.
@@ -920,6 +919,7 @@ main button at the bottom right.
   pack for PvP"; at the bank a click packs and the line goes; it also goes when you leave the queue.
 - [ ] The same in the middle of a town run: the queue's line stands first, and at the end it is the only pack asked for.
 - [ ] Enter a battleground without packing for PvP: "Careful: not packed for PvP" in red. Packed for PvP: no line.
+- [ ] In a battleground the to-do says nothing about throwing things away.
 - [ ] A mark gained in a battleground is shown as "Battlegrounds", never as a finished quest item.
 - [ ] Auction window: the grey line under the name explains itself on mouse-over; "Add to list to avoid auction" fits;
   Post is as wide as "Skip for now".
