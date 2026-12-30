@@ -398,12 +398,13 @@ function ns.ForgetGearStats() wipe(read) readCount = 0 end
 local function Bare(link) return (link:gsub("(item:%-?%d+):%d+", "%1:", 1)) end
 
 -- what a weapon or a piece of armor gives: { itemID, link, name, quality, classID, sub, loc, place, ilvl, stats, special, set,
--- random }; false for what is no gear (shirts and tabards too), nil while the game has not loaded it or cannot say
+-- random }; false for what is no gear (shirts and tabards; owner, 2026-12-30: a Mining Pick, a Skinning Knife, a fishing pole:
+-- a tool is no weapon to weigh, nor one to weigh against), nil while the game has not loaded it or cannot say
 function ns.GearStats(itemID, link)
     local f = ns.Facts(itemID, link)
     if not f.name or f.name == "" then return nil end
     local place = WORN_LOC[f.equipLoc or ""]
-    if not place or (f.classID ~= 2 and f.classID ~= 4) then return false end
+    if not place or (f.classID ~= 2 and f.classID ~= 4) or ns.ToolProfession(itemID, f) then return false end
     local linked = type(link) == "string" and link:find("item:%-?%d") ~= nil
     local key = linked and link or itemID
     if read[key] and read[key].f == f then return read[key] end
@@ -653,8 +654,12 @@ end
 local CLEAR, HEAVY, LIGHT = 0.2, 0.2, 0.55
 local LEANS = 0.08          -- a difference worth naming ("more damage, less health")
 local FLOOR = 5             -- (a piece with next to nothing on it: one point more is no upgrade worth the name)
+-- a one-hander and a two-hander fight in ways a tooltip cannot weigh: for who hits with them the verdict needs half of the worth
+-- between them. HAND = a one-hander against a caster's staff with nothing of yours to hold beside it: a third of the staff's
+-- stats is usual for it, less than that and nothing in the free hand makes up for it
+local APART, HAND = 0.5, 0.65
 ns.GEAR_RULES = { clear = CLEAR, heavy = HEAVY, light = LIGHT, leans = LEANS, floor = FLOOR, good = GOOD, nearBest = NEAR_BEST,
-    mine = MINE }
+    mine = MINE, apart = APART, hand = HAND }
 
 local DUAL = { WARRIOR = 20, ROGUE = 10, HUNTER = 20 }   -- from which level they can hold a second weapon
 local STATS_ONLY = { healer = true, caster = true, ranged = true }   -- what the hands hold gives them stats, not swings
@@ -740,6 +745,29 @@ local function Ranked(owned, role, class, level)
     return kinds, owned.dualWorn
 end
 
+-- a weapon in the second hand hits for half
+local function Beside(p, role, class, level)
+    if p.s.classID ~= 2 or not p.s.stats.dps then return p end
+    if not p.beside then
+        local s = {}
+        for key, v in pairs(p.s) do s[key] = v end
+        s.stats = {}
+        for key, v in pairs(p.s.stats) do s.stats[key] = key == "dps" and v / 2 or v end
+        local main, second = ns.GearWorth(s, role, class, level)
+        p.beside = { s = s, o = p.o, worth = Round(main + 0.5 * second) }
+    end
+    return p.beside
+end
+
+-- (owner, 2026-12-30: "never the staff I have on") one-handers or a two-hander: which of the two do you use for a role? What
+-- you hold, unless the other kind you own is clearly worth more. mine, other = { worth, worn }, or nil
+local function UsesOther(mine, other)
+    if not (mine and other) then return other ~= nil end
+    if other.worn and not mine.worn then return other.worth >= (1 - CLEAR) * mine.worth end
+    if mine.worn and not other.worn then return mine.worth < (1 - CLEAR) * other.worth end
+    return other.worth > mine.worth
+end
+
 local function Itself(o, at, link)
     if not at or o.s.link ~= link then return false end
     return at.guid ~= nil and o.guid == at.guid or at.bag ~= nil and o.bag == at.bag and o.slot == at.slot and not o.worn
@@ -765,27 +793,51 @@ function ns.CompareGear(s, owned, role, class, level, at)
     local with, without, why = { s }, {}, nil
     local place = s.place
     if place == "relic" then return nil end
-    -- (nothing of its kind: a staff and a sword fight in ways a tooltip cannot weigh)
-    local function Alone() return { role = role, verdict = "same", why = "alone", against = {}, changes = {} } end
     local dual = dualWorn or DUAL[class or ""] and (level or 0) >= DUAL[class] or false
-    if STATS_ONLY[role] and (place == "one" or place == "two" or place == "off") then
-        -- (only the stats count: a staff against a dagger and a held item, whichever are your best)
-        local one, two, off = Best("one"), Best("two"), Best("off")
-        local second = dual and Best("one", 2)
-        if second and (not off or second.worth > off.worth) then off = second end
-        if place == "off" and not one and two then return Alone() end
-        if two and two.worth >= (one and one.worth or 0) + (one and off and off.worth or 0) then without = { two }
-        elseif one then without = { one, off } end
-        if place == "one" then table.insert(with, off == second and second and one or off)
-        elseif place == "off" then table.insert(with, one) end
+    local stats = STATS_ONLY[role]
+    local apart = false   -- (a one-hander against a two-hander, or the other way round)
+    if place == "one" or place == "two" or place == "off" and stats then
+        -- your two ways to fill the hands: a two-hander, or a one-hander and what goes beside it
+        local one, two = Best("one"), Best("two")
+        local off = (stats or role == "tank") and Best("off") or nil
+        local second = dual and Best("one", 2) or nil
+        if second and (not off or Beside(second, role, class, level).worth > off.worth) then off = second end
+        local pair = one and { worth = one.worth + (off and Beside(off, role, class, level).worth or 0),
+            worn = one.o.where == "worn" }
+        local single = two and { worth = two.worth, worn = two.o.where == "worn" }
+        if place == "off" then
+            if not one and two then
+                return { role = role, verdict = "same", why = "alone", against = {}, changes = {} }
+            end
+            if UsesOther(pair, single) then without = { two } elseif one then without = { one, off } end
+            table.insert(with, one)
+        else
+            local mine, other = pair, single
+            if place == "two" then mine, other = single, pair end
+            apart = UsesOther(mine, other)
+            if place == "two" and not apart then without = { two }
+            elseif place == "two" then
+                without = { one, off and Beside(off, role, class, level) }
+            else
+                -- (beside the new one-hander: what you would hold there, the better of your own if that is a weapon)
+                local held = off == second and second and one or off
+                if apart and not held and dual then held = one end
+                if apart then
+                    without = { two }
+                    table.insert(with, held and Beside(held, role, class, level))
+                elseif stats then
+                    without = { one, off }
+                    table.insert(with, held)
+                elseif dual and second then without = { second }
+                elseif dual and one then without, why = { one }, "second"   -- (one sword is no reason to want any second one)
+                else without = { one } end
+            end
+        end
     else
-        local places = (place == "finger" or place == "trinket" or place == "one" and dual) and 2 or 1
+        local places = (place == "finger" or place == "trinket") and 2 or 1
         local rival = Best(place, places)
         if rival then without = { rival }
-        elseif places == 2 and Best(place) then
-            -- (a finger without a ring is a place for this one; a single sword is no reason to want any second one)
-            if place == "one" then without, why = { Best(place) }, "second" else why = "free" end
-        elseif place == "one" and Best("two") or place == "two" and Best("one") then return Alone() end
+        elseif places == 2 and Best(place) then why = "free" end   -- (a finger without a ring is a place for this one)
     end
     -- (what stays in the other hand is no difference)
     local held, against = {}, {}
@@ -808,9 +860,12 @@ function ns.CompareGear(s, owned, role, class, level, at)
     if r.verdict == "worse" then
         if Flawed({ s }) then r.verdict, r.why = "same", "special"
         elseif why == "second" then r.verdict, r.why = "same", "second"
-        elseif place == "one" and #new == 1 and #was == 1 and was[1].place == "two" then r.verdict, r.why = "same", "hand" end
-    elseif r.verdict == "better" and Flawed(others) then
-        r.verdict, r.why = "same", "special"
+        elseif apart and place == "one" and #new == 1 and math.max(r.heavy, r.light) > -(stats and HAND or APART) then
+            r.verdict, r.why = "same", "hand"
+        elseif apart and not stats and math.max(r.heavy, r.light) > -APART then r.verdict = "same" end
+    elseif r.verdict == "better" then
+        if Flawed(others) then r.verdict, r.why = "same", "special"
+        elseif apart and not stats and math.min(r.heavy, r.light) < APART then r.verdict = "same" end
     end
     return r
 end
@@ -987,6 +1042,7 @@ end
 local GREEN, RED, GOLD, GREY = "|cff40ff40", "|cffff6060", "|cffffd100", "|cff9d9d9d"
 local WHERE = { worn = "worn", bags = "in your bags", bank = "in the bank" }
 local MOST_CHANGES = 6
+local LINE = 36   -- letters: the tooltip breaks a longer line where it likes (owner, 2026-12-30: "it wraps things oddly")
 
 function ns.GearStatName(key)
     if key == "dps" then return _G.ITEM_MOD_DAMAGE_PER_SECOND_SHORT or STAT.dps.english end
@@ -994,11 +1050,12 @@ function ns.GearStatName(key)
     return type(name) == "string" and name ~= "" and name or STAT[key].english
 end
 
--- "+12 Stamina, -2.0% Hit"
+-- "+12 Stamina", "-2.0% Hit"; the second: how many letters it shows
 function ns.GearChangeText(c)
     local decimal = STAT[c.key].unit == "%" or c.key == "dps"
     local number = decimal and ("%.1f"):format(math.abs(c.change)) or tostring(math.floor(math.abs(c.change) + 0.5))
-    return (c.change > 0 and GREEN .. "+" or RED .. "-") .. number .. (STAT[c.key].unit or "") .. " " .. ns.GearStatName(c.key) .. "|r"
+    local text = (c.change > 0 and "+" or "-") .. number .. (STAT[c.key].unit or "") .. " " .. ns.GearStatName(c.key)
+    return (c.change > 0 and GREEN or RED) .. text .. "|r", strlenutf8 and strlenutf8(text) or #text
 end
 
 local function PieceName(o)
@@ -1007,41 +1064,47 @@ local function PieceName(o)
     return hex .. o.s.name .. "|r"
 end
 
-local function Lean(share, more, less)
-    return share >= LEANS and "more " .. more or share <= -LEANS and "less " .. less or nil
+local WHY = { special = "An effect or a set can't be weighed.", hand = "It leaves a hand free.", second = "You have no second one.",
+    free = "You have a free place for it.", empty = "You own nothing for that place.", alone = "You own nothing of its kind." }
+
+-- which way it goes for these roles: { "more health", "less damage" }; a tank's threat is damage where another role is told
+-- of it too, and nothing where the roles do not agree
+local function Leans(results)
+    local list, way = {}, {}
+    for _, r in ipairs(results) do
+        local role = ns.GEAR_ROLE[r.role]
+        for _, l in ipairs({ { r.main or 0, role.main }, { r.second or 0, role.second } }) do
+            local word = #results > 1 and l[2] == "threat" and "damage" or l[2]
+            local dir = l[1] >= LEANS and "more " or l[1] <= -LEANS and "less " or nil
+            if dir and not way[word] then
+                way[word] = dir
+                table.insert(list, dir .. word)
+            elseif dir and way[word] ~= dir then return {} end
+        end
+    end
+    return #list <= 2 and list or {}
 end
 
-local CANT = { special = "an effect or a set can't be weighed", hand = "it leaves a hand free",
-    second = "you have no second one" }
-
--- (pure) what a comparison says, without its role: the verdict, and against what
-function ns.GearVerdictText(r)
-    local names, where = {}, nil
-    for _, o in ipairs(r.against) do table.insert(names, PieceName(o)) where = where or WHERE[o.where] end
-    if #names == 0 then
-        if r.why == "alone" then return GOLD .. "your call|r, you own nothing of its kind to compare" end
-        local why = r.why == "free" and "you have a free place for it" or "you own nothing for that place"
-        return (r.verdict == "better" and GREEN .. "better|r, " or GOLD .. "your call|r, ") .. why
-    end
-    local yours = "your " .. table.concat(names, " and ") .. (where and #names == 1 and " (" .. where .. ")" or "")
-    local held = r.with and " with your " .. PieceName(r.with) or ""
-    if #r.changes == 0 then return "the same as " .. yours end
-    if r.verdict == "better" then return GREEN .. "better|r" .. held .. " than " .. yours end
-    if r.verdict == "worse" then return RED .. "worse|r" .. held .. " than " .. yours end
-    local role, says = ns.GEAR_ROLE[r.role], {}
-    if CANT[r.why] then
-        local way = r.heavy >= LEANS and r.light >= LEANS and "better stats, but " or r.heavy <= -LEANS and r.light <= -LEANS
-            and "weaker stats, but " or ""
-        table.insert(says, way .. CANT[r.why])
+-- (pure) what comparisons with one verdict (roles that say the same) come to: the verdict, and a line under it or nil
+function ns.GearVerdictText(results)
+    local r = results[1]
+    if #r.against > 0 and #r.changes == 0 then return "the same" end
+    local why = WHY[r.why]
+    if r.verdict == "better" then return GREEN .. "better|r", why end
+    if r.verdict == "worse" then return RED .. "worse|r", why end
+    if r.why == "alone" or r.why == "empty" or r.why == "free" then return GOLD .. "your call|r", why end
+    local says = ""
+    if why then
+        if r.heavy >= LEANS and r.light >= LEANS then says = "better stats"
+        elseif r.heavy <= -LEANS and r.light <= -LEANS then says = "weaker stats" end
     else
-        table.insert(says, Lean(r.main, role.main, role.main))
-        table.insert(says, Lean(r.second, role.second, role.second))
-        if #says == 0 then says[1] = "about as good" end
+        says = table.concat(Leans(results), ", ")
+        if says == "" and #results == 1 then says = "about as good" end
     end
-    return GOLD .. "your call|r" .. held .. " against " .. yours .. ": " .. table.concat(says, ", ")
+    return GOLD .. "your call|r" .. (says ~= "" and ", " .. says or ""), why
 end
 
--- (pure) the lines of the tooltip: { { left, right } | { text } }
+-- (pure) the lines of the tooltip: { { left, right } | { text } }. None is longer than the tooltip is wide
 function ns.GearLines(a)
     local lines = {}
     if not a then return lines end
@@ -1058,17 +1121,26 @@ function ns.GearLines(a)
         table.insert(lines, { "  \226\128\162 " .. GREY .. (a.barred and "Your class can't use it.|r" or "Not for your roles.|r") })
         return lines
     end
-    -- (roles that say the same are one line; all of yours are "for you")
-    local groups, byText = {}, {}
+    -- (owner, 2026-12-30: "it says the Skinning Knife twice") each thing of yours is named once, and under it what the roles
+    -- held against it say; roles that say the same are one line, and if that is all of them it is "For you"
+    local groups, byRival, verdicts = {}, {}, 0
     for _, r in ipairs(a.results) do
-        local text = ns.GearVerdictText(r)
-        local g = byText[text]
+        local key = { r.with and "with:" .. tostring(r.with.s.link or r.with.s.itemID) or "" }
+        for _, o in ipairs(r.against) do table.insert(key, o.where .. ":" .. tostring(o.s.link or o.s.itemID)) end
+        key = table.concat(key, "|")
+        local g = byRival[key]
         if not g then
-            g = { text = text, roles = {}, changes = {}, seen = {}, first = r }
-            byText[text] = g
+            g = { first = r, verdicts = {}, by = {}, changes = {}, seen = {} }
+            byRival[key] = g
             table.insert(groups, g)
         end
-        table.insert(g.roles, ns.GEAR_ROLE[r.role].label)
+        local says = r.verdict .. ":" .. (r.why or "") .. ":" .. (#r.changes == 0 and "none" or "")
+        if not g.by[says] then
+            g.by[says] = {}
+            table.insert(g.verdicts, g.by[says])
+            verdicts = verdicts + 1
+        end
+        table.insert(g.by[says], r)
         for _, c in ipairs(r.changes) do
             if g.seen[c.key] then g.seen[c.key].weight = math.max(g.seen[c.key].weight, c.weight)
             else
@@ -1078,18 +1150,33 @@ function ns.GearLines(a)
         end
     end
     for _, g in ipairs(groups) do
-        local who = #groups == 1 and "For you" or table.concat(g.roles, ", ")
-        table.insert(lines, { "  \226\128\162 " .. who .. ": " .. g.text })
+        for _, o in ipairs(g.first.against) do table.insert(lines, { "Yours, " .. WHERE[o.where] .. ":", PieceName(o) }) end
+        if g.first.with then table.insert(lines, { "Held with your:", PieceName(g.first.with) }) end
+        for _, results in ipairs(g.verdicts) do
+            local who = {}
+            for _, r in ipairs(results) do table.insert(who, ns.GEAR_ROLE[r.role].short) end
+            local says, why = ns.GearVerdictText(results)
+            table.insert(lines, { (verdicts == 1 and "For you" or table.concat(who, ", ")) .. ":", says })
+            if why then table.insert(lines, { "  " .. GREY .. why .. "|r" }) end
+        end
         table.sort(g.changes, function(x, y)
             if x.weight ~= y.weight then return x.weight > y.weight end
             return x.key < y.key
         end)
-        local texts = {}
         -- (three points of armor are no news)
-        for _, c in ipairs(g.changes) do
-            if #texts < MOST_CHANGES and c.weight >= 0.2 then table.insert(texts, ns.GearChangeText(c)) end
+        local shown, line, long = 0, nil, 0
+        for _, c in ipairs(#g.first.against > 0 and g.changes or {}) do
+            if shown < MOST_CHANGES and c.weight >= 0.2 then
+                local text, letters = ns.GearChangeText(c)
+                shown = shown + 1
+                if line and long + 2 + letters <= LINE then
+                    line[1], long = line[1] .. ", " .. text, long + 2 + letters
+                else
+                    line, long = { "  " .. text }, 2 + letters
+                    table.insert(lines, line)
+                end
+            end
         end
-        if #texts > 0 then table.insert(lines, { "      " .. table.concat(texts, ", ") }) end
     end
     return lines
 end

@@ -1391,28 +1391,58 @@ def main():
         assert(Say(700005, { { 700002 } }, "melee") == "worse" and Say(700002, { { 700005 } }, "melee") == "better")
         local v, r = Say(700006, { { 700002 } }, "melee")
         assert(v == "same" and r.second > 0.2, "more health for a little less damage is yours to decide: " .. v)
-        local text = ns.GearVerdictText(r)
-        assert(text:find("your call") and text:find("more health") and text:find("Cat Hood") and text:find("%(worn%)"), text)
+        local text = ns.GearVerdictText({ r })
+        assert(text:find("your call") and text:find("more health"), text)
         assert(Say(700001, { { 700001 } }, "tank") == "same", "the same item")
-        assert(ns.GearVerdictText(select(2, Say(700001, { { 700001 } }, "tank"))):find("the same as your"))
+        assert(ns.GearVerdictText({ select(2, Say(700001, { { 700001 } }, "tank")) }) == "the same")
         -- a use, a proc, a set: never a verdict against the piece that has it
         assert(Say(700008, { { 700002 } }, "melee") == "same:special" and Say(700002, { { 700008 } }, "melee") == "same:special")
         -- two rings: against the weaker one; a free finger takes it; nothing at all there too
         v, r = Say(700022, { { 700020 }, { 700021 } }, "melee")
         assert(v == "better" and r.against[1].s.itemID == 700021)
         assert(Say(700022, { { 700020 } }, "melee") == "better:free" and Say(700022, {}, "melee") == "better:empty")
-        assert(ns.GearVerdictText(select(2, Say(700022, {}, "melee"))):find("nothing for that place"))
+        assert(select(2, ns.GearVerdictText({ select(2, Say(700022, {}, "melee")) })):find("nothing for that place"))
         -- both hands: a staff against the dagger and the orb together; what stays in the other hand is no difference
         v, r = Say(700030, { { 700031 }, { 700032 } }, "caster")
         assert(v ~= "better" and #r.against == 2, "12 against 16 Intellect: " .. v)
         v, r = Say(700031, { { 700030 }, { 700032, "bags" } }, "caster")
         assert(#r.against == 1 and r.with.s.itemID == 700032 and r.changes[1].key == "int" and r.changes[1].change == 4,
             "the dagger with the orb you have, against the staff")
-        assert(ns.GearVerdictText(r):find("with your") and Say(700031, { { 700030 } }, "caster") == "same:hand")
+        assert(Say(700031, { { 700030 } }, "caster") == "same:hand")
         v, r = Say(700032, { { 700031 }, { 700032 } }, "caster")
         assert(v == "same" and #r.changes == 0 and #r.against == 1)
-        -- a druid's paws hit with the weapon; a maul and a dagger are not weighed against each other
-        assert(Say(700033, { { 700034 } }, "melee") == "better" and Say(700033, { { 700031 } }, "melee") == "same:alone")
+        -- a druid's paws hit with the weapon
+        assert(Say(700033, { { 700034 } }, "melee") == "better")
+        -- (owner, 2026-12-30: "never the staff I have on") a one-hander is held against the two-hander you use, and the other way
+        -- round; between the two kinds a verdict needs half of the worth
+        ITEMS[700050], ITEMS[700051], ITEMS[700052], ITEMS[700053] =
+            { name = "Striking Staff", class = 2, sub = 10, loc = "INVTYPE_2HWEAPON", quality = 3, req = 25, ilvl = 30, stack = 1 },
+            { name = "Fine Mace", class = 2, sub = 4, loc = "INVTYPE_WEAPON", quality = 2, req = 25, ilvl = 30, stack = 1 },
+            { name = "Rusty Mace", class = 2, sub = 4, loc = "INVTYPE_WEAPON", quality = 1, req = 5, ilvl = 8, stack = 1 },
+            { name = "Skinning Knife", class = 2, sub = 15, loc = "INVTYPE_WEAPON", quality = 1, req = 1, ilvl = 4, stack = 1 }
+        ITEMS[7005], ITEMS[2901] = ITEMS[700053],
+            { name = "Mining Pick", class = 2, sub = 14, loc = "INVTYPE_WEAPONMAINHAND", quality = 1, req = 1, ilvl = 4, stack = 1 }
+        GEAR[700050] = { "Striking Staff", 2, 10, "INVTYPE_2HWEAPON", 3, 25, 30, { "(31.3 damage per second)", "+9 Strength", "+6 Stamina", "+14 Intellect" } }
+        GEAR[700051] = { "Fine Mace", 2, 4, "INVTYPE_WEAPON", 2, 25, 30, { "(25.0 damage per second)", "+5 Strength" } }
+        GEAR[700052] = { "Rusty Mace", 2, 4, "INVTYPE_WEAPON", 1, 5, 8, { "(5.0 damage per second)" } }
+        GEAR[700053] = { "Skinning Knife", 2, 15, "INVTYPE_WEAPON", 1, 1, 4, { "(1.3 damage per second)" } }
+        GEAR[7005], GEAR[2901] = GEAR[700053], { "Mining Pick", 2, 14, "INVTYPE_WEAPONMAINHAND", 1, 1, 4, { "(1.5 damage per second)" } }
+        local staff, other = { 700050 }, { 700053, "bags" }
+        v, r = Say(700052, { staff, other }, "melee")
+        assert(v == "worse" and #r.against == 1 and r.against[1].s.itemID == 700050, "against the staff you hold, not a knife in the bags: " .. v)
+        v, r = Say(700052, { staff, other }, "tank")
+        assert(r.against[1].s.itemID == 700050, "for the tank too")
+        v, r = Say(700051, { staff, other }, "melee")
+        assert(v == "same:hand" and r.against[1].s.itemID == 700050, "a good one-hander: yours to decide, it leaves a hand free: " .. v)
+        v, r = Say(700051, { { 700050, "bank" }, { 700052 } }, "melee")
+        assert(r.against[1].s.itemID == 700050, "the staff in the bank is clearly what you own: " .. r.against[1].s.name)
+        v, r = Say(700050, { { 700051 } }, "melee")
+        assert(v == "same" and r.against[1].s.itemID == 700051 and r.main > 0, "a staff against the mace you hold: more damage, your call: " .. v)
+        assert(Say(700050, { { 700052 } }, "melee") == "better", "over twice the worth is clear")
+        v, r = Say(700051, { { 700052 }, { 700050, "bank" } }, "melee", "WARRIOR")
+        assert(r.against[1].s.itemID == 700050 and r.with.s.itemID == 700052, "with two weapons: your other one beside it")
+        -- a tool is no gear: nothing is said of it, and nothing held against it
+        assert(ns.GearStats(2901) == false and ns.GearStats(7005) == false, "a Mining Pick and a Skinning Knife")
         -- one sword is no reason to have no second one
         ITEMS[700040], ITEMS[700041] = { name = "Sword", class = 2, sub = 7, loc = "INVTYPE_WEAPON", quality = 2, req = 25, ilvl = 30, stack = 1 },
             { name = "Old Sword", class = 2, sub = 7, loc = "INVTYPE_WEAPON", quality = 2, req = 15, ilvl = 20, stack = 1 }
@@ -1447,8 +1477,36 @@ def main():
             and a.results[1].against[1].where == "bank", "a tank's hood is held against the bear's in the bank, not the cat's worn")
         local lines = ns.GearLines(a)
         assert(lines[1][1] == "Good for:" and lines[1][2]:find("Tank"), lines[1][2])
-        assert(lines[2][1]:find("better") and lines[2][1]:find("Bear Hood") and lines[2][1]:find("in the bank"), lines[2][1])
-        assert(lines[3][1]:find("+7 Stamina", 1, true) and lines[3][1]:find("+89 Armor", 1, true), lines[3][1])
+        local said = {}
+        for _, l in ipairs(lines) do table.insert(said, l[1] .. " " .. (l[2] or "")) end
+        said = table.concat(said, "\n")
+        assert(lines[2][1] == "Yours, in the bank:" and lines[2][2]:find("Bear Hood"), said)
+        assert(lines[3][2]:find("better") and lines[4][1]:find("+7 Stamina", 1, true) and lines[4][1]:find("+89 Armor", 1, true), said)
+        -- (owner, 2026-12-30: "it says the Skinning Knife twice", "it wraps things oddly") a thing of yours is named once, however
+        -- many roles are held against it, and every line is short by itself
+        local function Words(a2)
+            local out, longest = {}, 0
+            for _, l in ipairs(ns.GearLines(a2)) do
+                local text = (l[1] .. (l[2] and " " .. l[2] or "")):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                table.insert(out, text)
+                if not l[2] then longest = math.max(longest, #text) end
+            end
+            return table.concat(out, "\n"), longest
+        end
+        do
+            local own = Own({ { 700050 } })
+            local results = {}
+            for i, role in ipairs({ "tank", "melee" }) do results[i] = ns.CompareGear(S(700052), own, role, "DRUID", 30) end
+            local text2, longest = Words({ suits = { "melee", "tank" }, mine = { "tank", "melee" }, results = results })
+            assert(select(2, text2:gsub("Striking Staff", "")) == 1 and text2:find("Yours, worn: Striking Staff", 1, true)
+                and text2:find("-26.3 ", 1, true) and select(2, text2:gsub("26%.3", "")) == 1, text2)
+            assert(longest <= 38, "short lines: " .. longest .. "\n" .. text2)
+            GEAR_SAID = text2
+            for i, role in ipairs({ "tank", "melee" }) do results[i] = ns.CompareGear(S(700051), own, role, "DRUID", 30) end
+            text2, longest = Words({ suits = { "melee", "tank" }, mine = { "tank", "melee" }, results = results })
+            assert(select(2, text2:gsub("Striking Staff", "")) == 1 and longest <= 40, text2)
+            GEAR_SAID = GEAR_SAID .. "\n--\n" .. text2 .. "\n--\n" .. Words(Advice(700006)) .. "\n--\n" .. Words(Advice(700003))
+        end
         a = Advice(700005)
         assert(a.fit == "worse", "worse for every role of yours: " .. tostring(a.fit))
         -- never against itself; a copy of it is one more

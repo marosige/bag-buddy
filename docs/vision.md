@@ -396,6 +396,12 @@ tooltips" of 2026-12-19):
 - An item says which roles it suits: tank, healer, caster, melee, ranged damage. It can suit several.
 - For each role of yours it is held against the best you own for that role and place, worn, in the bags or in the bank. So a
   druid's bear gear in the bank is what a tank's hood is measured by, not the cat gear worn, and nobody has to set up sets.
+- A weapon is held against the weapon you use, one-handed or two-handed (owner, 2026-12-30: a mace is measured by the staff you
+  have on): what you hold, unless something else you own is clearly better. Between a one-hander and a two-hander "better" and
+  "worse" need half of the worth, because they fight differently; short of that it is your call.
+- A tool is no gear (owner, 2026-12-30): a Mining Pick, a Skinning Knife, a Blacksmith Hammer or a fishing pole is not weighed,
+  and nothing is held against it.
+- The tooltip names a thing of yours once, whatever number of roles is held against it, in short lines that never wrap.
 - The threshold is high, because the player decides in the end: "better" or "worse" only when it is clear whether health
   counts little or a lot. Otherwise "your call" with the direction ("less damage, more health": that is also the
   difference between gear for quests and gear against players) and the stats gained and lost.

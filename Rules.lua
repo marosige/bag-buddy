@@ -1868,7 +1868,8 @@ end
 local function AddGear(tooltip, itemID, link, at)
     local from = (tonumber((tooltip:NumLines())) or 0) + 1
     for _, line in ipairs(ns.GearTooltip(itemID, link, at)) do
-        if line[2] then tooltip:AddDoubleLine(line[1], line[2], 1, 1, 1, 1, 1, 1) else tooltip:AddLine(line[1], 1, 1, 1, true) end
+        -- (short lines by themselves: never wrapped, the tooltip grows a little instead)
+        if line[2] then tooltip:AddDoubleLine(line[1], line[2], 1, 1, 1, 1, 1, 1) else tooltip:AddLine(line[1], 1, 1, 1, false) end
     end
     EvenFont(tooltip, from)
 end

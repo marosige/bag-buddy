@@ -75,6 +75,9 @@ Sell list. Settings > Your gear: on or off, your roles. Design: `docs/vision.md`
 it in the game** (nothing of it was tried there yet), step by step in `docs/before-release.md` 6h; first pick your roles in
 Settings > Your gear, and restart the game after the pull. Open, to decide after using it: sending gear to your other characters
 by its stats (now only by your own role tags).
+First try (owner, 2026-12-30, a Mining Pick with a staff on): held against a Skinning Knife, twice, never against the staff, and oddly wrapped.
+Repaired: tools are no gear, a weapon is held against the one you use whatever its hands, each thing of yours is named once, short lines.
+**To do, owner: look again**, the second line of 6h.
 
 **The auction window with the game's Sell tab** (2026-12-28; on `main`):
 - Recommended price: with a tiny deposit it waits for more (the middle price of what is up, a fifth over the cheap ones at most;
@@ -248,6 +251,9 @@ category, overridden by filters). Make the filters the single source of truth.
 - **Counts that look wrong (unconfirmed).** A swap pair counted as two, a "Move items" 2/2 then 3/3. Needs
   a run with `/bab debug` after.
 
+- **A sort can leave an ordinary item in a bag assigned to quest items while there is room elsewhere** (found 2026-12-30 by the smoke test with
+  seed 53, `python3 tools/smoke-test.py 53`; not new). Nothing is lost, only the place is wrong; not looked into yet.
+
 ### 4. The widget (after 1)
 - **The thresholds** (few free slots at 4, over again at 7): to tune after trying. (The rest of the state logic is in the town run.)
 - **Left town still packed for Selling, nothing said** (owner, 2026-12-27). Packed for Selling in Thunder Bluff, used the
@@ -255,6 +261,10 @@ category, overridden by filters). Make the filters the single source of truth.
   nothing needed was left behind; but a lot of auction goods came along, and that alone deserves at least a warning. In the code: "Packed for
   Selling: back to a bank" is said only when something of yours was left in the bank (`left` in `ns.WidgetTasks`).
   To decide: from how many auction goods on, and how urgent it looks.
+
+- **One "Town" option in Bank Buddy instead of Selling and Sending** (owner, 2026-12-30: "Pack for Town can only be started from the
+  widget, there is no button for it at the bank"). Next after the gear tooltip. A step can be left out in the list anyway, so one option can
+  do for both. To decide: what it does at a bank outside a capital, where there is no town run (today Selling and Sending work there).
 
 ### 5. Bank Buddy window (after 1)
 - **Decision: junk threshold** (what counts as worthless, as a share of your money; never auto-delete).

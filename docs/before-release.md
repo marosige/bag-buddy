@@ -830,8 +830,10 @@ main button at the bottom right.
 ## 6h. Gear: what it is good for (2026-12-28, on `main`)
 - [ ] Any weapon or armor: under the prices "Good for: ..." and a line per role of yours, with the stats gained (green) and lost
   (red). Check five items against their own tooltips: no stat missing, none that is not there. Also one with "of the ..." in its name.
-- [ ] An item with "Equip: ..." in words, "Use:" or a set: "your call ... can't be weighed", never "worse".
-- [ ] Druid: wear the cat gear, leave the bear gear in the bank. A tank's hood names your bear hood "(in the bank)".
+- [ ] (2026-12-30) A Mining Pick or a Skinning Knife: no "Good for" at all. Any one-handed weapon with your staff on: "Yours, worn: Striking
+  Staff", named once, then "For you: ..." and the stats in short lines. No line breaks in the middle.
+- [ ] An item with "Equip: ..." in words, "Use:" or a set: "your call", under it "An effect or a set can't be weighed.", never "worse".
+- [ ] Druid: wear the cat gear, leave the bear gear in the bank. A tank's hood says "Yours, in the bank: ..." and names your bear hood.
   Also with the bank closed.
 - [ ] The item you wear, on the character window: compared with the next best, not with itself.
 - [ ] Rings and trinkets: against the weaker of the two. One-handed weapons with two worn: the same.
