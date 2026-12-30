@@ -80,9 +80,8 @@ Widget, settings:
 ## To decide (owner)
 
 Asked and not answered yet, or to be decided after trying. A session does not decide these itself.
-- **D1 One "Town" option in Bank Buddy instead of Selling and Sending?** (backlog 4; the next topic.) Proposal: yes, also at a bank outside a
-  capital: there it takes out what you sell and send together, without the list of steps, and a step can still be left out in the
-  list. Not started, waits for the owner's word.
+- **D1 One option in Bank Buddy instead of Selling and Sending:** decided how (owner, 2026-12-31; backlog 4), not started: the owner tests
+  first and says when. Proposal still to confirm: with things to send and nothing to sell its name is "Mail".
 - **D2 The town run:** is the auction house before the vendor right on a scan day; is a day the right age for a new scan; should "Auction sell"
   get a click of its own. (After T3.)
 - **D3 Left town still packed for Selling:** from how many auction goods on is that a warning, and how urgent. (Backlog 4.)
@@ -114,7 +113,7 @@ These bind every session (from the earlier sessions, owner):
 
 ## Active topic
 
-**None in development** (2026-12-30). All that is built is on `main`, no topic branch is open. The next topic is D1, once the owner has answered it;
+**None in development** (2026-12-30). All that is built is on `main`, no topic branch is open. The next topic is D1, when the owner says so;
 what the owner finds while testing goes first.
 
 ## What waits for the test, in detail
@@ -356,11 +355,18 @@ category, overridden by filters). Make the filters the single source of truth.
   Selling: back to a bank" is said only when something of yours was left in the bank (`left` in `ns.WidgetTasks`).
   To decide: from how many auction goods on, and how urgent it looks.
 
-- **One "Town" option in Bank Buddy instead of Selling and Sending** (owner, 2026-12-30: "Pack for Town can only be started from the
-  widget, there is no button for it at the bank"). Next after the gear tooltip. A step can be left out in the list anyway, so one option can
-  do for both. To decide: what it does at a bank outside a capital, where there is no town run (today Selling and Sending work there): D1.
-  Where: `PACK_GRID` and the option texts in `BankBuddy.lua`, `ns.TownRun` in `Widget.lua` (it runs in a capital only), the action `town` in
-  `Bank.lua` (it exists already).
+- **One option in Bank Buddy instead of Selling and Sending** (owner, 2026-12-30: "Pack for Town can only be started from the widget, there is
+  no button for it at the bank"). The next topic, once the owner has tested.
+  - The name says what the click does (owner, 2026-12-31: "Town" is not clear to everyone, and many never send anything): **"Sell"** when no Send
+    list has a person picked, or there is nothing to send them; **"Sell & Mail"** when there is. The same option in the same place.
+  - "To send" counts your bags and the bank, away from the bank as last seen. What is on a Send list with nobody picked is not
+    "to send": the pack leaves it where it is.
+  - The widget, the pack's status line and the warnings use the same names, so "Town", "Selling" and "Sending" go there too.
+  - Outside a capital it works as well: it takes out what you sell and send together, without the list of steps.
+  - A step can still be left out in the widget's list.
+  - Where: `SELL`, `MAIL`, `PACK_GRID`, `ns.PackStatusText` in `BankBuddy.lua`; `TOWN_PACK`, `PACKED_FOR_TOWN`, `ns.TownRun` in `Widget.lua` (a run
+    in a capital only); the action `town` in `Bank.lua` (it exists; `ns.PackMoveCount` does not know it yet). `docs/vision.md` names the two
+    options in several places: change them with it.
 
 ### 5. Bank Buddy window (after 1)
 - **Decision: junk threshold** (what counts as worthless, as a share of your money; never auto-delete).
