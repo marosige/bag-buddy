@@ -10,7 +10,7 @@ When something changes, change its line here; do not add a paragraph that supers
 ## Where things are written
 | File | What | When |
 |---|---|---|
-| `docs/board.md` | the active topic, what waits for the owner's test, the backlog, the open questions | read first in every session, keep current in the same commit |
+| `docs/board.md` | what to test in the game (T1, T2, ...), what the owner has to decide (D1, ...), the active topic, the backlog | read first in every session, keep current in the same commit |
 | `docs/vision.md` | what Bag Buddy is and does: **the main rule**, it overrides these notes where they disagree | before changing what the player sees |
 | `docs/lists.md` | every filter, which list decides, the default lists and why | before touching lists, filters, decisions |
 | `docs/ui.md` | how every page is built and looks | before any window |
@@ -244,7 +244,7 @@ Whether something is refused in combat, and how it looks, only the game tells.
 - `luacheck *.lua`: no errors (it warns about the game's globals).
 - The owner also has Bagnon installed: with it on, only Make Room runs, so it is off when testing Light or Full.
 - Textures come from `tools/make-*.py` (Pillow, numpy).
-- What only the game can show goes into `docs/before-release.md` as a concrete step, and the board says it waits.
+- What only the game can show goes into `docs/before-release.md` as a concrete step, with a T line on the board's list.
 
 ## Decided against: do not bring back
 Copying the game's sort or its presets; a window to order the groups; a Keep list; a "Pack Bags" button beside the options; a menu

@@ -2,16 +2,18 @@
 
 The owner's checklist for the big test at the end (owner, 0.1.340). Each item needs the game.
 
-## 0. The short route (2026-12-29): about half an hour, the most important first
+## 0. The short route (2026-12-30): about half an hour, the most important first
 What was built since the last time in the game, in the order you walk it with one character. Everything below this section is
-the long list, for later. **When something is wrong: go on, note the stop's number, take a screenshot, and type `/bab debug` right
+the long list, for later; what is on it at all, numbered T1, T2, ..., stands on top of `docs/board.md`. Some old lines below name things that
+are gone (a Keep list, request letters, eyes): the line with the later date holds. **When something is wrong: go on, note the stop's number, take a screenshot, and type `/bab debug` right
 after it** (then Reload in its window). Red Lua errors matter most: `/console scriptErrors 1` before you start.
 
 **Before** (3 min): pull, then close the game and start it again (new files and pictures, a reload is not enough). In Settings >
 Bag Buddy the level is Full. Settings > Your gear > Your roles: tick yours.
 
 - [ ] **1. Anywhere, the bags** (3 min). Open them, look at five weapons or armor pieces: under the prices "Good for: ..." and
-  better or worse than yours. Right? Say which one is not. No error on opening, closing, sorting. (6h)
+  better or worse than yours. Right? Say which one is not. A Mining Pick has none; a one-hander is held against the staff you wear, named
+  once. No error on opening, closing, sorting. (6h)
 - [ ] **2. Clean Up: one item for each click** (3 min). Tick two worthless things, "Delete (2)", yes: the first is gone at once, the
   button says "Delete next (1)", a click deletes the second. This was changed because the game allows no more than one for each click:
   if it says "blocked" or nothing goes, stop here and tell. (section 2)
@@ -21,13 +23,17 @@ Bag Buddy the level is Full. Settings > Your gear > Your roles: tick yours.
   the bank first if there is none. The bar's line "Pack for Town" (with only some of them "Pack for Selling" or the like), a click:
   all of it comes out at once. The list by the bags has its steps with boxes; a click on a box leaves it out. (6j)
 - [ ] **5. The auction house** (6 min). "Scan Prices" when the list asks for it, wait for "you can leave". The list's prices look
-  sensible, "Detail" has the chart; post one thing. The step on the bar goes to the next when all is posted. (6b, 6f)
+  sensible, "Detail" has the chart, and the same item stands in the game's Sell tab with that price; post one thing. The step on the bar
+  goes to the next when all is posted. (6b, 6f, 6l)
 - [ ] **6. A vendor and a mailbox** (4 min). Vendor: the ticked list, "Sell N items". Mailbox: "Fill letter", then Send yourself. Each step gets
   its green check. The last line sends you back to the bank, where one click packs for the road and the run is gone. (6f, 6j)
 - [ ] **7. Away from the bank: Shift-B** (2 min). The saved bank opens, the search finds something in it and in your bags; put one
   item of the bank on a list. (6d)
 - [ ] **8. Later, with full bags: the loot window** (when it happens). "Bags Full" beside the loot: tick one, "Delete and loot": that one is
   deleted and the loot is in your bags; with several ticked one more for each click. (section 2)
+- [ ] **9. In any fight** (when it happens). Right-click the minimap button: a chat line, no "Interface action failed". (6k)
+- [ ] **10. When you go for a battleground.** Settings > Lists > Reset to defaults first (it makes the lists new, your own changes go). In the queue the
+  widget asks to pack for PvP, at the bank a click does it. (6m)
 
 ## 1. Prepare for testing
 - After the changes have actually landed on main, use the main version in the existing game through
@@ -548,8 +554,7 @@ open bank's verdicts match the remembered bank's after a `/reload`.
 - Questing far from town with roomy bags: no bar text at all, only the bag slots. Nothing about the bank or a vendor.
 - Bags nearly full in the field: Throw away (yellow) and "Make room: throw away N useless items" (click opens Clean Up with the
   same N); a vendor line only when full or when it is the way out.
-- A slot-asked supply (drink, food, bandages, potions) under 30 % of its slots: grey "running low"; under 20 %: yellow; the open
-  list says how many wait in the bank. Check the numbers against a real stack of 20.
+- A slot-asked supply (drink, food, bandages, potions) under 40 % of its slots: grey "running low"; at 20 %: orange. Check the numbers against a real stack of 20.
 - In a capital: bank, vendor, auction and mailbox lines come back.
 
 ## 6d. Slots, bags and the saved bank (2026-12-22, on `main`)
@@ -922,6 +927,22 @@ main button at the bottom right.
 - [ ] "for sale now" never stays at "0+" (it did now and then until you stepped back and forward).
 - [ ] Fused Wiring (a deposit of 1 copper): the recommended price is the median, not the cheapest; the grey line says "No
   hurry, so it asks more"; the game's Sell tab has the same price; once it comes back by mail it is a step lower.
+
+## 6n. The lists (2026-12-20 to 25; steps written down 2026-12-30)
+Use things you can spare; nothing here sells or deletes. What each filter takes is in `docs/lists.md`.
+- [ ] Drop an item on a Carry list: the menu offers the item, its type and its kinds, with "All of them" and which of them (level, professions,
+  class); pick one, its slot shows it, and the tooltips of your items name the list.
+- [ ] Click a slot: "Quantity" (All, 1, 2, ...), "Move to" and, last, "Take it off the list". With 2 stacks a pack keeps two, the rest goes to the
+  next list or the bank. Two lit lists that ask for the same: the larger number.
+- [ ] Drag a slot to another place, to another list, and a list by its title: a line shows where it lands; the bags follow that order after a sort.
+- [ ] The loadout icons on a Carry list: unlit for Questing, its things go to the bank with the Questing pack.
+- [ ] Bank and Sell: "New group", rename it, move a slot into it, take the group away. "Send to someone new...", "Choose who", "Change".
+- [ ] The narrower one decides: "Recipes" on Sell and one kind of recipe on Bank: that kind is kept, the others are for sale.
+- [ ] A quest item whose quest is done is marked with a trash can, last in the bags; one that a quest in your log uses never is.
+- [ ] A recipe says rightly whether you know it, can learn it, or not yet; weapons and armor say rightly whether your class can use them.
+- [ ] Close the game and start it again: the lists are as you left them. Settings > Lists > Reset to defaults: the lists of `docs/lists.md`.
+- [ ] Light: Bag, Bank and "Move to bank" start empty; each item has an X in its corner; a sort puts the Bag list first, then the game's own
+  order, junk and what goes to the bank last. "Clear lists" empties them and leaves Full's lists alone.
 
 ## 7. After an AFK session (0.1.394)
 The AFK rules are in `CLAUDE.md` ("How to work"). One entry per topic prepared while the owner is away,
